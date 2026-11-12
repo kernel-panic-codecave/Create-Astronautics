@@ -18,14 +18,13 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.CollisionContext
 import net.neoforged.neoforge.client.event.ClientTickEvent
-import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent
 import net.neoforged.neoforge.common.NeoForge
 import org.joml.Vector3d
 import java.io.File
 import kotlin.math.tan
 
 /**
- * `/relativityref`: the current view traced exactly, to hold the lens against. A screenshot is taken, then light from
+ * `/relativitydebug ref`: the current view traced exactly, to hold the lens against. A screenshot is taken, then light from
  * the camera's pose at that moment is followed back through every source in the level (physics-core's
  * [HamiltonianRay], all holes and field sources composed) a few rows a tick, and the picture it sees saved beside the
  * screenshot (`<time>_reference.png`): blocks in their map colours shaded by face, light blue where light escapes,
@@ -48,13 +47,11 @@ object ReferenceShot {
 	private var job: Job? = null
 
 	fun init() {
-		NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent::class.java) { event ->
-			event.dispatcher.register(net.minecraft.commands.Commands.literal("relativityref").executes { start(); 1 })
-		}
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { tick() }
 	}
 
-	private fun start() {
+	/** Starts a reference shot of the current view (/relativitydebug ref). */
+	fun start() {
 		val minecraft = Minecraft.getInstance()
 		val level = minecraft.level ?: return
 		val camera = minecraft.gameRenderer.mainCamera

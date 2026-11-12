@@ -328,6 +328,14 @@ object VertexLens {
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, ::onRenderStage)
 	}
 
+	/**
+	 * Debug: the level drawn as wireframe (after the sky to the end of the level: every triangle as the lens drew it,
+	 * tessellation's pieces and the geometry stage's copies too; the post pass's sky and shadow behind). Toggled by the
+	 * client command /relativitydebug wire (DebugCommands); GameTests set it directly.
+	 */
+	@JvmField
+	var wireframe = false
+
 	/** Debug: draws every vertex at its flat-space direction, without the image table (GameTests). */
 	@JvmField
 	var skipTable = false
@@ -355,12 +363,14 @@ object VertexLens {
 				drawingLevel = true
 				if (timeLevel) levelTimer.begin()
 				if (countLevel) levelCounter.begin()
+				if (wireframe) GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_LINE)
 			}
 			RenderLevelStageEvent.Stage.AFTER_ENTITIES -> drawSelfImage(event.partialTick.getGameTimeDeltaPartialTick(false))
 			RenderLevelStageEvent.Stage.AFTER_LEVEL -> {
 				drawingLevel = false
 				if (timeLevel) levelTimer.end()
 				if (countLevel) levelCounter.end()
+				if (wireframe) GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_FILL)
 				if (recordFrames) {
 					val now = System.nanoTime()
 					if (lastFrame != 0L) synchronized(frames) { frames += (now - lastFrame) / 1e6 }

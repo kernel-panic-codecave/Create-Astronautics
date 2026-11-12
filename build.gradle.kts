@@ -52,6 +52,15 @@ loom {
             System.getProperty("relativity.tessellationTable")?.let { property("relativity.tessellationTable", it) }
             System.getProperty("relativity.tessellationSkip")?.let { property("relativity.tessellationSkip", it) }
             System.getProperty("relativity.imageReach")?.let { property("relativity.imageReach", it) }
+            // (RenderDoc preloaded, for frame captures from the tests: `-Drelativity.renderdoc`, after
+            // `./gradlew downloadRenderDoc extractRenderDoc`. RenderDocCapture.)
+            if (System.getProperty("relativity.renderdoc") != null) {
+                val renderDoc = file("build/renderdoc").listFiles()?.firstOrNull { it.name.startsWith("renderdoc_") }
+                    ?: throw GradleException("RenderDoc not found under build/renderdoc: run downloadRenderDoc extractRenderDoc first")
+                // (By name, found on the library path: LD_PRELOAD splits on spaces, and this project's path has one.)
+                environmentVariable("LD_LIBRARY_PATH", renderDoc.resolve("lib").absolutePath + (System.getenv("LD_LIBRARY_PATH")?.let { ":$it" } ?: ""))
+                environmentVariable("LD_PRELOAD", "librenderdoc.so")
+            }
             property("archie.gametest", "true")
             property("archie.gametest.modid", modId)
             property("neoforge.enabledGameTestNamespaces", modId)

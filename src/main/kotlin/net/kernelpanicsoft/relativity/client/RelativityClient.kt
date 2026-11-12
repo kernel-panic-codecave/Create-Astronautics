@@ -31,6 +31,7 @@ object RelativityClient {
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)
 		NeoForge.EVENT_BUS.addListener(ProperTimeHud::onDebugText)
 		ReferenceShot.init()
+		DebugCommands.init()
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult::class.java, net.kernelpanicsoft.relativity.client.maglev.MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult::class.java, net.kernelpanicsoft.relativity.client.maglev.MaglevBogeyRender::onModifyBakingResult)

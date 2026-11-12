@@ -2323,9 +2323,19 @@ class LensClientGameTest {
 				}
 			}
 			val median = DoubleArray(1) { k -> samples.map { it[k] }.filter { it.isFinite() }.sorted().let { if (it.isEmpty()) Double.NaN else it[it.size / 2] } }
+			// (With RenderDoc loaded, the frame captured too: build/renderdoc/captures/ground_<view>_<mode>_frame<N>.rdc.)
+			runOnClient { net.kernelpanicsoft.relativity.client.RenderDocCapture.capture(java.io.File("build/renderdoc/captures/ground_${name}_$mode")) }
 			val shot = takeScreenshot("ground_${name}_$mode")
 			val wrong = LensReference.compare(reference, shot)
 			wrongBy[mode] = wrong
+			// (And the same view as wireframe, for looking at the triangles behind any wrong pixels.)
+			if (mode == "lens") {
+				runOnClient { VertexLens.wireframe = true }
+				waitTicks(2)
+				takeScreenshot("ground_${name}_wire")
+				runOnClient { VertexLens.wireframe = false }
+				waitTicks(2)
+			}
 			CreateRelativity.LOGGER.info(
 				"Lens vs reference, {} ({}): {}% of pixels in the wrong class; GPU lens {} ms",
 				name, mode, "%.1f".format(wrong * 100), "%.2f".format(median[0]),
