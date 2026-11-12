@@ -592,6 +592,51 @@ class LensClientGameTest {
 	 * the same images per pixel before, so the whole lens should barely change), and the frame rate either way.
 	 */
 	/**
+	 * A Krasnikov tube and no hole (warps 2 and 9.99, radius 5), seen along it from beside its start, across it and from
+	 * inside: no picture solid red. (2026-11-12: with no hole the escape table was never built, its sampler left unset,
+	 * and Veil's placeholder for it invalidated the whole post draw: lens_out kept its clear colour, the screen red.)
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.fastTube() {
+		if (!ClientTestInput.selected("fastTube")) return
+		runOnClient { minecraft ->
+			minecraft.options.renderDistance().set(8)
+			minecraft.options.hideGui = true
+			SpacetimeDebugRenderer.hidden = true
+			minecraft.options.bobView().set(false)
+		}
+		val failures = ArrayList<String>()
+		withTestWorld {
+			waitTicks(60)
+			for (command in listOf("gamemode spectator @a", "time set noon", "gamerule doDaylightCycle false", "tick freeze")) command(command)
+			command("relativity bh clear")
+			val poses = listOf("along" to "-18.4 -59.9 -2.4 -90 0", "across" to "50 -58 -20 0 10", "inside" to "20 -59 0 -90 0")
+			for (warp in listOf(2.0, 9.99)) for ((view, pose) in poses) {
+				command("relativity tube clear")
+				command("relativity tube add 0 -60 0 100 -60 0 $warp 5")
+				command("tp @a $pose")
+				waitTicks(40)
+				val shot = takeScreenshot("fast_tube_${view}_$warp")
+				val red = Files.newInputStream(shot).use { NativeImage.read(it) }.use { image ->
+					var reds = 0L
+					for (y in 0 until image.height) for (x in 0 until image.width) {
+						val abgr = image.getPixelRGBA(x, y)
+						val r = abgr and 0xFF
+						val g = (abgr shr 8) and 0xFF
+						val b = (abgr shr 16) and 0xFF
+						if (r > 120 && r > 2 * g && r > 2 * b) reds += 1
+					}
+					reds.toDouble() / (image.width.toLong() * image.height)
+				}
+				CreateRelativity.LOGGER.info("Fast tube, warp {}, {}: {}% of the picture red", warp, view, "%.1f".format(red * 100))
+				if (red > 0.01) failures += "warp $warp, $view: ${"%.0f".format(red * 100)}% red"
+			}
+			command("relativity tube clear")
+		}
+		if (failures.isNotEmpty()) throw AssertionError(failures.joinToString("; "))
+	}
+
+	/**
 	 * The chain's second images (relativityFieldImage the long way round) against physics-core's tracer, round a lone
 	 * hole: for floor points round and behind the camera, where the true second images lie (their angle off the hole
 	 * against its shadow's) and which of them the shader finds, by that angle.

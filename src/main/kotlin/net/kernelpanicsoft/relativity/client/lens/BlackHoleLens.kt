@@ -192,6 +192,26 @@ object BlackHoleLens {
 		id
 	}
 
+	/** A 1 x 1 2D texture for 2D samplers with nothing to read yet (the escape table: built only once there's a hole). */
+	private val placeholder2d: Int by lazy {
+		val id = GL11.glGenTextures()
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
+		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 1, 1, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, null as java.nio.ByteBuffer?)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		id
+	}
+
+	/** A 1 x 1 signed-integer 2D texture reading -1 (no detail) for the light table's tile map while there's none. */
+	private val placeholderTiles: Int by lazy {
+		val id = GL11.glGenTextures()
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
+		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, org.lwjgl.opengl.GL30.GL_R32I, 1, 1, 0, org.lwjgl.opengl.GL30.GL_RED_INTEGER, GL11.GL_INT, intArrayOf(-1))
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST)
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		id
+	}
+
 	/** Starts this frame's GPU timer query, first reading the one from two frames ago (long finished by now). */
 	private fun beginTimer() {
 		if (timerRunning) return
@@ -279,13 +299,14 @@ object BlackHoleLens {
 			VertexLens.linkProgram(it.program)
 			it.setTexture("RelativityImages", GL12.GL_TEXTURE_3D, VertexLens.texture.takeIf { id -> id != 0 } ?: placeholder3d)
 			// (The field lens's holes: the escape table, here as the vertex shaders read it.)
-			escapeTexture().takeIf { id -> id != 0 }?.let { id -> it.setTexture("RelativityEscape", GL11.GL_TEXTURE_2D, id) }
+			// (Every one bound, a placeholder where the real one isn't built: one left unset invalidates the whole draw, and
+			// lens_out keeps its clear colour, the screen solid red. A world with a tube and no hole had no escape table.)
+			it.setTexture("RelativityEscape", GL11.GL_TEXTURE_2D, escapeTexture().takeIf { id -> id != 0 } ?: placeholder2d)
 			it.setTexture("RelativitySecondImages", GL12.GL_TEXTURE_3D, VertexLens.secondTexture.takeIf { id -> id != 0 } ?: placeholder3d)
 			it.setTexture("RelativityLightTable", org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY, LightTable.texture.takeIf { id -> id != 0 } ?: placeholderArray)
 			it.setTexture("RelativityLightSeeds", org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY, LightTable.seeds.takeIf { id -> id != 0 } ?: placeholderSeeds)
-			// (Its detail, where it traced blocks finer: only read with the table, which builds them.)
-			LightTable.detail.takeIf { id -> id != 0 }?.let { id -> it.setTexture("RelativityLightDetail", org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY, id) }
-			LightTable.tiles.takeIf { id -> id != 0 }?.let { id -> it.setTexture("RelativityLightTiles", GL11.GL_TEXTURE_2D, id) }
+			it.setTexture("RelativityLightDetail", org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY, LightTable.detail.takeIf { id -> id != 0 } ?: placeholderArray)
+			it.setTexture("RelativityLightTiles", GL11.GL_TEXTURE_2D, LightTable.tiles.takeIf { id -> id != 0 } ?: placeholderTiles)
 		}
 	}
 }
