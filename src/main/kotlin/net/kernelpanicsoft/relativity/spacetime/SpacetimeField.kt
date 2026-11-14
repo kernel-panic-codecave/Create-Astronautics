@@ -7,11 +7,9 @@ import net.kernelpanicsoft.relativity.physics.geodesic.CoordinateAcceleration
 import net.kernelpanicsoft.relativity.physics.geodesic.Geodesic
 import net.kernelpanicsoft.relativity.physics.spacetime.field.ComposedSpacetime
 import net.kernelpanicsoft.relativity.physics.spacetime.field.FieldSample
-import net.kernelpanicsoft.relativity.physics.spacetime.field.KerrSource
 import net.kernelpanicsoft.relativity.physics.spacetime.field.MetricSource
 import net.kernelpanicsoft.relativity.physics.spacetime.field.WarpEllipsoid
 import net.kernelpanicsoft.relativity.physics.spacetime.field.WarpTube
-import net.kernelpanicsoft.relativity.physics.weakfield.PostNewtonian
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import org.joml.Vector3d
@@ -36,17 +34,8 @@ object SpacetimeField {
 	private val cache: MutableMap<Level, Pair<Long, List<BlackHole>>> = Collections.synchronizedMap(WeakHashMap())
 	@Volatile private var generation = 0L
 
-	/**
-	 * Inside this fraction of `r_s` the field isn't evaluated: the point is well inside the horizon, where
-	 * anything is already captured, and the connection diverges toward the singularity.
-	 */
-	private const val SINGULARITY_CUTOFF = 0.1
-
 	/** Pulls weaker than this (blocks/s², ~1/3000 of vanilla gravity) are ignored, so distant holes cost nothing. */
 	private const val MIN_ACCELERATION = 0.01
-
-	/** Beyond this many r_s the cheap 1PN acceleration replaces the exact geodesic one (error ~ (r_s/r)²). */
-	private const val WEAK_FIELD_RADII = 50.0
 
 	/** Things this deep inside the horizon (fraction of r_s, spheroidal radius) have reached the singularity. */
 	const val SINGULARITY_RADIUS = 0.15
@@ -94,7 +83,8 @@ object SpacetimeField {
 		return doomed.size
 	}
 
-	private val providers: MutableList<FieldSource.Provider> = CopyOnWriteArrayList()
+	// (The holes, from their entities, one provider among the rest: every system sees every source alike.)
+	private val providers: MutableList<FieldSource.Provider> = CopyOnWriteArrayList(listOf(FieldSource.Provider { blackHoles(it) }))
 
 	/** Adds a supplier of non-hole sources (gravity generators, warp drives, tests); [removeProvider] takes it away. */
 	fun addProvider(provider: FieldSource.Provider) {
@@ -105,58 +95,47 @@ object SpacetimeField {
 		providers -= provider
 	}
 
-	/** Whether nothing curves spacetime in [level]: no holes, no other sources. */
-	fun isFlat(level: Level): Boolean = blackHoles(level).isEmpty() && fieldSources(level).isEmpty()
+	/** Whether nothing curves spacetime in [level]. */
+	fun isFlat(level: Level): Boolean = sources(level).isEmpty()
 
-	/** Every source in [level]: its holes first, then the rest ([fieldSources]). */
-	fun sources(level: Level): List<FieldSource> = blackHoles(level) + fieldSources(level)
+	/** Every source in [level], holes among them: what every system that asks about spacetime there sees. */
+	fun sources(level: Level): List<FieldSource> = providers.flatMap { it.sources(level) }
 
-	/** Every non-hole source in [level]. */
-	fun fieldSources(level: Level): List<FieldSource> =
-		if (providers.isEmpty()) emptyList() else providers.flatMap { it.sources(level) }
+	/** The same as [sources]. */
+	fun fieldSources(level: Level): List<FieldSource> = sources(level)
 
 	/**
-	 * The curvature sources that matter at [position]: each hole as a [KerrSource] centred relative to [position]
-	 * (physics axes, so the point itself is the origin and precision doesn't depend on how far out in the world it is),
-	 * leaving out holes whose pull there is below [minPull] (blocks/s²) and holes whose singularity it's at; then every
-	 * other source ([fieldSources]) as strong as that.
+	 * The curvature sources that matter at [position], each centred relative to it (physics axes, so the point itself is
+	 * the origin and precision doesn't depend on how far out in the world it is): every source whose pull there reaches
+	 * [minPull] (blocks/s²) and whose field is evaluated there ([FieldSource.excludes]), alike. Gridded sources by their
+	 * section's lattice (FieldGrid), once built.
 	 */
 	private fun sourcesAt(level: Level, position: Vector3dc, minPull: Double): Sources {
-		val holes = blackHoles(level)
-		val others = fieldSources(level)
-		if (holes.isEmpty() && others.isEmpty()) return Sources.NONE
+		val all = sources(level)
+		if (all.isEmpty()) return Sources.NONE
 		val c = RelativityConfig.speedOfLight(level.dimension())
-		val rel = Vector3d()
-		val p = DoubleArray(3)
 		val out = Sources()
-		for (hole in holes) {
-			Vector3d(hole.x, hole.y, hole.z).sub(position, rel)
-			val r = rel.length()
-			if (r < SINGULARITY_CUTOFF * hole.schwarzschildRadius) continue
-			if (c * c * hole.mass / (r * r) < minPull) continue
-			GameFrame.toPhysics(rel, p)
-			out.holes += hole to KerrSource(p[0], p[1], p[2], hole.mass, hole.spin * hole.mass)
-		}
-		// The section's lattice for the gridded sources it holds (FieldGrid), once built; the rest analytic.
-		val section = FieldGrid.sectionAt(level, others, position)
+		val section = FieldGrid.sectionAt(level, all, position)
 		if (section != null) {
 			val shift = DoubleArray(3)
 			GameFrame.toPhysics(Vector3d(position).sub(section.origin), shift)
-			out.others += FieldGrid.Shifted(section.field, shift[0], shift[1], shift[2])
+			out.grids += FieldGrid.Shifted(section.field, shift[0], shift[1], shift[2])
 		}
-		for (source in others) {
+		for (source in all) {
 			if (section != null && source in section.sources) continue
-			if (c * c * source.strengthAt(position) < minPull || source.strengthAt(position) == 0.0) continue
-			out.others += source.toPhysics(position)
+			if (source.excludes(position)) continue
+			val strength = source.strengthAt(position)
+			if (strength == 0.0 || c * c * strength < minPull) continue
+			out.sources += source to source.toPhysics(position)
 		}
 		return out
 	}
 
 	private class Sources {
-		val holes: MutableList<Pair<BlackHole, KerrSource>> = ArrayList()
-		val others: MutableList<MetricSource> = ArrayList()
-		fun isEmpty() = holes.isEmpty() && others.isEmpty()
-		fun all() = holes.map { it.second } + others
+		val sources: MutableList<Pair<FieldSource, MetricSource>> = ArrayList()
+		val grids: MutableList<MetricSource> = ArrayList()
+		fun isEmpty() = sources.isEmpty() && grids.isEmpty()
+		fun all() = sources.map { it.second } + grids
 
 		companion object {
 			val NONE = Sources()
@@ -177,15 +156,21 @@ object SpacetimeField {
 		val a = DoubleArray(3)
 		val add = Vector3d()
 		GameFrame.toPhysics(Vector3d(velocity).div(c), v)
-		val weak = sources.others.isEmpty() && sources.holes.all { (hole, source) ->
-			sqrt(source.cx * source.cx + source.cy * source.cy + source.cz * source.cz) > WEAK_FIELD_RADII * hole.schwarzschildRadius
-		}
-		if (weak) {
-			for ((hole, source) in sources.holes) {
-				PostNewtonian.acceleration(hole.mass, doubleArrayOf(-source.cx, -source.cy, -source.cz), v, a)
-				dest.add(GameFrame.toGame(a, 0, add).mul(c * c))
+		// (Where every source has its own cheap far-field acceleration, their sum; else the exact one, all together.)
+		if (sources.grids.isEmpty()) {
+			val parts = ArrayList<DoubleArray>()
+			for ((source, _) in sources.sources) {
+				val part = DoubleArray(3)
+				if (!source.weakAcceleration(position, v, part)) {
+					parts.clear()
+					break
+				}
+				parts += part
 			}
-			return dest
+			if (parts.size == sources.sources.size) {
+				for (part in parts) dest.add(GameFrame.toGame(part, 0, add).mul(c * c))
+				return dest
+			}
 		}
 		CoordinateAcceleration(ComposedSpacetime(sources.all())).compute(DoubleArray(4), v, a)
 		return dest.add(GameFrame.toGame(a, 0, add).mul(c * c))
@@ -219,7 +204,7 @@ object SpacetimeField {
 		val v = DoubleArray(3)
 		GameFrame.toPhysics(Vector3d(velocity).div(c), v)
 		// At a singularity (left out of the sources) no clock runs, as anywhere inside a horizon.
-		if (blackHoles(level).any { position.distance(it.x, it.y, it.z) < SINGULARITY_CUTOFF * it.schwarzschildRadius }) return 0.0
+		if (sources(level).any { it.excludes(position) }) return 0.0
 		val sources = sourcesAt(level, position, 0.0)
 		if (sources.isEmpty()) {
 			val beta2 = minOf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2], 1.0)
@@ -227,7 +212,7 @@ object SpacetimeField {
 		}
 		val spacetime = ComposedSpacetime(sources.all())
 		val rate = Geodesic.properTimeRate(spacetime, DoubleArray(4), v)
-		if (rate > 0.0 || sources.others.none { it is WarpEllipsoid || it is WarpTube }) return rate
+		if (rate > 0.0 || sources.all().none { it is WarpEllipsoid || it is WarpTube }) return rate
 		// Not timelike: at rest (or too slow) against a warp push faster than light, which nothing can be (a bubble
 		// standing still, as `relativity bubble add` places, flows past what's in it). It rides the push instead, as a
 		// ship's riders do, on the clock of the push's own observer: the lapse, 1 / sqrt(−g^tt) (1 for a warp push).
@@ -279,9 +264,12 @@ object SpacetimeField {
 		return Vector3d(from).fma(t, seg).distance(hole.x, hole.y, hole.z)
 	}
 
-	/** The hole whose singularity [position] has reached, if any. */
+	/**
+	 * The hole whose end [position] has reached, if any: a spinning hole's inner horizon (BlackHole.innerHorizonRadius,
+	 * the wall that destroys what falls in), or a hole's singularity ([SINGULARITY_RADIUS] r_s), whichever is farther out.
+	 */
 	fun atSingularity(level: Level, position: Vector3dc): BlackHole? =
-		blackHoles(level).firstOrNull { spheroidalRadius(it, position) < SINGULARITY_RADIUS * it.schwarzschildRadius }
+		blackHoles(level).firstOrNull { spheroidalRadius(it, position) < maxOf(it.innerHorizonRadius, SINGULARITY_RADIUS * it.schwarzschildRadius) }
 
 	private fun spheroidalRadius(hole: BlackHole, position: Vector3dc): Double {
 		val p = DoubleArray(3)

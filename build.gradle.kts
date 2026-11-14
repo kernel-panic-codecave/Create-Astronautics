@@ -52,6 +52,9 @@ loom {
             System.getProperty("relativity.tessellationTable")?.let { property("relativity.tessellationTable", it) }
             System.getProperty("relativity.tessellationSkip")?.let { property("relativity.tessellationSkip", it) }
             System.getProperty("relativity.imageReach")?.let { property("relativity.imageReach", it) }
+            System.getProperty("relativity.imageSplit")?.let { property("relativity.imageSplit", it) }
+            System.getProperty("relativity.imageInstanced")?.let { property("relativity.imageInstanced", it) }
+            System.getProperty("relativity.trimVaryings")?.let { property("relativity.trimVaryings", it) }
             // (RenderDoc preloaded, for frame captures from the tests: `-Drelativity.renderdoc`, after
             // `./gradlew downloadRenderDoc extractRenderDoc`. RenderDocCapture.)
             if (System.getProperty("relativity.renderdoc") != null) {
@@ -64,6 +67,18 @@ loom {
             property("archie.gametest", "true")
             property("archie.gametest.modid", modId)
             property("neoforge.enabledGameTestNamespaces", modId)
+        }
+        // Archie datagen: `./gradlew runDatagen` writes src/main/generated (the language file: RelativityLang
+        // and the Ponder scenes' text). RelativityDatagen.
+        create("datagen") {
+            data()
+            name("Minecraft Datagen")
+            property("archie.datagen", "true")
+            property("archie.datagen.client", "true")
+            property("archie.datagen.server", "true")
+            programArgs("--all", "--mod", modId)
+            programArgs("--output", file("src/main/generated").absolutePath)
+            programArgs("--existing", file("src/main/resources").absolutePath)
         }
         forEach { config ->
             config.ideConfigGenerated(true)
@@ -138,6 +153,10 @@ dependencies {
     // Archie's GameTest harness: dev-time only, referenced only behind AGameTestPlatform.isGameTest
     modCompileOnly("net.kernelpanicsoft.archie:archie-core-gametest-neoforge:${property("archie_version")}") { isTransitive = false }
     modLocalRuntime("net.kernelpanicsoft.archie:archie-core-gametest-neoforge:${property("archie_version")}") { isTransitive = false }
+
+    // Archie's datagen: dev-time only, referenced only behind ADataGeneratorPlatform.isDataGen (RelativityDatagen)
+    modCompileOnly("net.kernelpanicsoft.archie:archie-core-datagen-neoforge:${property("archie_version")}") { isTransitive = false }
+    modLocalRuntime("net.kernelpanicsoft.archie:archie-core-datagen-neoforge:${property("archie_version")}") { isTransitive = false }
 
     // Pure-Kotlin relativity math, shipped inside our jar
     implementation(project(":physics-core"))
@@ -229,3 +248,6 @@ val checkShaders by tasks.registering(Exec::class) {
     commandLine("tools/check-shaders.sh")
 }
 tasks.check { dependsOn(checkShaders) }
+
+// Datagen's output (RelativityDatagen): the language file, generated from src/main/lang and the Ponder scenes.
+sourceSets.main.get().resources.srcDir("src/main/generated")

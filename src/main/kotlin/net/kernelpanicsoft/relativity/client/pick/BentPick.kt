@@ -73,7 +73,7 @@ object BentPick {
 	 */
 	fun path(level: net.minecraft.world.level.Level, eye: Vec3, view: Vec3, reach: Double): List<Vec3>? {
 		val holes = SpacetimeField.blackHoles(level)
-		val sources = SpacetimeField.fieldSources(level)
+		val sources = SpacetimeField.sources(level)
 		val masses = sources.filterIsInstance<FieldSource.Mass>()
 		val at = { x: Double, y: Double, z: Double -> V3(x - eye.x, y - eye.y, z - eye.z) }
 		val d = V3(view.x, view.y, view.z)
@@ -89,6 +89,7 @@ object BentPick {
 		// Through a tube's or bubble's walls, as drawn: the first whose light isn't straight.
 		for (source in sources) {
 			val module: LensModule = when (source) {
+				is BlackHole -> continue // (Holes above: the orbit field.)
 				is FieldSource.Krasnikov -> TubeModule(
 					source.spine.asReversed().map { at(it.x(), it.y(), it.z()) }, TubeModule.Interior.Krasnikov(source.k), source.radius,
 					// (Each segment at its ends' tilts' mean: a tube easing back to flat toward its end.)

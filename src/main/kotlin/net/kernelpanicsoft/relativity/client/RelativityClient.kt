@@ -21,6 +21,8 @@ object RelativityClient {
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.client.lens.SceneCapture::onRenderFrame)
 		BlackHoleLens.init()
+		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)
+		net.createmod.ponder.foundation.PonderIndex.addPlugin(net.kernelpanicsoft.relativity.client.ponder.RelativityPonderPlugin)
 		net.kernelpanicsoft.relativity.client.lens.VertexLens.init()
 		net.kernelpanicsoft.relativity.client.lens.LensTwins.register()
 		net.kernelpanicsoft.relativity.client.lens.LensStageProcessor.register()

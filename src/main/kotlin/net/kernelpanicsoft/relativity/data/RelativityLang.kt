@@ -1,0 +1,202 @@
+package net.kernelpanicsoft.relativity.data
+
+import net.kernelpanicsoft.archie.data.client.ALanguageProvider
+import net.kernelpanicsoft.relativity.content.RelativityBlocks
+import net.kernelpanicsoft.relativity.entity.RelativityEntities
+
+/**
+ * The mod's English text, written into its language file by datagen (RelativityDatagen): every entry is added here,
+ * none by hand in the file. Grouped by what it's for; the Ponder scenes' own text is added from the scenes.
+ */
+internal object RelativityLang {
+	fun ALanguageProvider.english() {
+		forceGroups()
+		config()
+		commands()
+		deaths()
+		gamerules()
+		entities()
+		advancements()
+		generators()
+		createWorld()
+		blocks()
+		itemGroups()
+		create()
+		misc()
+		debug()
+		items()
+	}
+
+	private fun ALanguageProvider.forceGroups() {
+		add("force_group.create_relativity.spacetime_curvature", "Spacetime Curvature")
+		add("force_group.create_relativity.spacetime_curvature.description", "Geodesic acceleration from nearby gravitational sources")
+	}
+
+	private fun ALanguageProvider.config() {
+		add("config.create_relativity.physics", "Physics")
+		add("config.create_relativity.physics.speed_of_light", "Default Speed of Light (blocks/s)")
+		add("config.create_relativity.physics.speed_of_light.comment", "Used in every dimension without an override, when Light Follows Physics is off. Low values make special relativity reachable; real c would make every effect invisible.")
+		add("config.create_relativity.physics.unit_radius_mass", "Mass of a 1-Block Black Hole")
+		add("config.create_relativity.physics.unit_radius_mass.comment", "Sable mass whose Schwarzschild radius is one block; sets the gravitational constant. Default block mass is 1.0.")
+		add("config.create_relativity.physics.speed_of_light_overrides", "Speed of Light per Dimension")
+		add("config.create_relativity.physics.speed_of_light_overrides.comment", "Dimension id -> c in blocks/s, for dimensions whose c differs from the default (e.g. a planet, whose gravity at Minecraft-scale c would make it nearly a black hole).")
+		add("config.create_relativity.render", "Rendering")
+		add("config.create_relativity.render.lensing", "Gravitational Lensing")
+		add("config.create_relativity.render.lensing.comment", "Bend light around black holes (post-processing). Turn off if it clashes with a shader pack.")
+		add("config.create_relativity.physics.planck_length", "Planck Length (blocks)")
+		add("config.create_relativity.physics.planck_length.comment", "Sets ħ, and with it Hawking evaporation: a hole evaporates in 5120π·M³/(l_P²·c) seconds (M = r_s/2) and vanishes in a burst when r_s reaches this.")
+		add("config.create_relativity.black_holes", "Black Holes")
+		add("config.create_relativity.black_holes.eat_budget", "Blocks Eaten per Tick")
+		add("config.create_relativity.black_holes.eat_budget.comment", "Most blocks inside a horizon removed per tick, per hole (their mass is swallowed). Growth needs the relativityBlackHoleGrowth gamerule.")
+		add("config.create_relativity.black_holes.rip_budget", "Blocks Ripped per Tick")
+		add("config.create_relativity.black_holes.rip_budget.comment", "Most blocks per tick, per hole, torn loose by tides into falling debris that spirals in. Scales down as the hole nears its Eddington limit.")
+		add("config.create_relativity.black_holes.rip_acceleration", "Ground Hold Strength (blocks/s²)")
+		add("config.create_relativity.black_holes.rip_acceleration.comment", "A block tears loose when the hole's pull plus the world's gravity exceeds this × (1 + hardness). Dirt goes early, stone later, obsidian barely; unbreakable blocks never.")
+		add("config.create_relativity.black_holes.eddington_rate", "Eddington Rate (mass/s per block of r_s)")
+		add("config.create_relativity.black_holes.eddington_rate.comment", "Feeding faster than this makes the disk's radiation push loose matter away.")
+		add("config.create_relativity.black_holes.max_radius", "Maximum Schwarzschild Radius")
+		add("config.create_relativity.black_holes.max_radius.comment", "Holes stop growing here.")
+		add("config.create_relativity.black_holes.hawking", "Hawking Evaporation")
+		add("config.create_relativity.black_holes.hawking.comment", "Small holes evaporate (lifetime grows with mass cubed) and pop at the Planck length.")
+		add("config.create_relativity.black_holes.body_tolerance", "Body Tidal Tolerance (blocks/s²)")
+		add("config.create_relativity.black_holes.body_tolerance.comment", "Tidal stretch across a body (2GM·height/r³) it can take before it starts to spaghettify. Small holes do it well outside their horizon; big ones swallow you whole.")
+		add("config.create_relativity.black_holes.ship_tidal_strength", "Ship Tidal Strength (blocks/s²)")
+		add("config.create_relativity.black_holes.ship_tidal_strength.comment", "Tidal stretch across a Sable ship (2GM·length/r³) it can take before it tears across its middle. The halves are checked again, so ships break up in a cascade as they fall.")
+		add("config.create_relativity.time", "Time")
+		add("config.create_relativity.time.dilate_ticks", "Dilate Local Ticks")
+		add("config.create_relativity.time.dilate_ticks.comment", "Entities, block entities, random ticks and scheduled ticks run at their local proper-time rate: near a hole or aboard a fast ship, machines, crops and mobs slow down by dτ/dt. Players are exempt (their clock only drifts on the HUD).")
+		add("config.create_relativity.time.max_frame_speedup", "Max Singleplayer Speedup")
+		add("config.create_relativity.time.max_frame_speedup.comment", "In singleplayer the world runs relative to your own clock: when you're dilated by dτ/dt the server ticks 1/(dτ/dt) times faster while you stay at normal speed. This caps that speedup (the server has to keep up).")
+		add("config.create_relativity.render.light_delay", "Light Delay")
+		add("config.create_relativity.render.light_delay.comment", "See distant things as they were when their light left them: block and entity updates are held for distance / c. At c = 64 b/s, something 64 blocks away is a second in the past.")
+		add("config.create_relativity.time.shaft_torsion", "Shaft Torsion (su per rpm)")
+		add("config.create_relativity.time.shaft_torsion.comment", "Create networks spanning different clock rates twist: each block adds this × |its dτ/dt − the source's| stress per rpm. Long shafts down a gravity well overstress. 0 turns it off.")
+		add("config.create_relativity.render.disk_scheme", "Accretion Disk Colours")
+		add("config.create_relativity.render.disk_scheme.comment", "Realistic: blackbody light, shifted and beamed by the gas's motion and gravity (bluer and brighter where it comes toward you). Movie: the film look, warm orange to white by heat alone. Custom: the gradient below.")
+		add("config.create_relativity.render.disk_gradient", "Custom Disk Gradient")
+		add("config.create_relativity.render.disk_gradient.comment", "The Custom scheme's colours, from the hot inner edge (left) to the cool outer edge (right): click the bar to add a colour, drag one to move it, right-click to remove it. The gas's motion still shifts along it and beams it.")
+		add("config.create_relativity.physics.light_follows_physics", "Light Follows Physics")
+		add("config.create_relativity.physics.light_follows_physics.comment", "The speed of light set by the physics: as fast as Sable's physics steps can follow smoothly (Light Blocks per Step x 20 x its substeps per tick). Off: the Speed of Light value. Per-dimension overrides apply either way.")
+		add("config.create_relativity.physics.light_blocks_per_step", "Light Blocks per Step")
+		add("config.create_relativity.physics.light_blocks_per_step.comment", "How far light goes in one Sable physics substep (blocks), with Light Follows Physics. Higher is faster light but jumpier motion near it. 1.6 at Sable's default 2 substeps is 64 blocks/s.")
+		add("config.create_relativity.trains", "Trains")
+		add("config.create_relativity.trains.maglev_top_speed", "Maglev Top Speed")
+		add("config.create_relativity.trains.maglev_top_speed.comment", "How many times Create's train top speed a train on maglev bogeys reaches (no wheels, no rolling friction).")
+		add("config.create_relativity.trains.maglev_turning_speed", "Maglev Turning Speed")
+		add("config.create_relativity.trains.maglev_turning_speed.comment", "How many times Create's turning top speed a train on maglev bogeys takes curves at (the guideway holds it).")
+		add("config.create_relativity.trains.maglev_acceleration", "Maglev Acceleration")
+		add("config.create_relativity.trains.maglev_acceleration.comment", "How many times Create's train acceleration and braking a train on maglev bogeys has (low friction: less of its drive is lost).")
+		add("config.create_relativity.trains.max_warp", "Maximum Warp")
+		add("config.create_relativity.trains.max_warp.comment", "The highest warp factor a warp drive can be set to (the Next Generation scale: warp 1 is light speed, warp 9 about 1516 c, warp 10 infinitely fast). Below 10.")
+		add("config.create_relativity.trains.krasnikov_warp", "Krasnikov Tube Warp")
+		add("config.create_relativity.trains.krasnikov_warp.comment", "How fast light runs along a Krasnikov tube, as a warp factor (the Next Generation scale: warp 1 is light speed, warp 9 about 1516 c, warp 10 infinite); trains in one go at up to 90% of that. Below warp 10 (at most 9.99): an instant tube would let light reach its own past.")
+	}
+
+	private fun ALanguageProvider.commands() {
+		add("commands.create_relativity.bh.created", "Black hole at %s %s %s: r_s=%s, spin=%s, mass=%s")
+		add("commands.create_relativity.bh.list", "%s black hole(s) in this dimension:")
+		add("commands.create_relativity.bh.removed", "Removed black hole at %s %s %s")
+		add("commands.create_relativity.bh.cleared", "Removed %s black hole(s)")
+		add("commands.create_relativity.bh.none", "No black holes in this dimension")
+		add("commands.create_relativity.bh.feed", "Feeding the nearest black hole at %s mass/s (Eddington limit %s mass/s; anything above is blown away)")
+		add("commands.create_relativity.tube.added", "Krasnikov tube from %s %s %s to %s %s %s: light along it at warp %s (%s c), radius %s")
+		add("commands.create_relativity.tube.extended", "Extended the last tube to %s %s %s")
+		add("commands.create_relativity.tube.none", "No tube placed by command in this dimension")
+		add("commands.create_relativity.tube.cleared", "Removed %s tube(s)")
+		add("commands.create_relativity.bubble.added", "Warp bubble round %s to %s: warp %s (%s c), moving along %s")
+		add("commands.create_relativity.bubble.cleared", "Removed %s bubble(s)")
+	}
+
+	private fun ALanguageProvider.deaths() {
+		add("death.attack.create_relativity.singularity", "%1\$s was crushed into a singularity")
+		add("death.attack.create_relativity.singularity.player", "%1\$s was crushed into a singularity while fleeing %2\$s")
+		add("death.attack.create_relativity.singularity_density", "%1\$s became infinitely dense")
+		add("death.attack.create_relativity.singularity_density.player", "%1\$s became infinitely dense trying to get away from %2\$s")
+		add("death.attack.create_relativity.singularity_divide", "%1\$s divided by zero")
+		add("death.attack.create_relativity.singularity_divide.player", "%1\$s divided by zero to escape %2\$s. It didn't help")
+		add("death.attack.create_relativity.singularity_future", "%1\$s ran out of future")
+		add("death.attack.create_relativity.singularity_future.player", "%1\$s ran out of future, and so did their argument with %2\$s")
+		add("death.attack.create_relativity.singularity_rounding", "%1\$s is now a rounding error in a black hole's mass")
+		add("death.attack.create_relativity.singularity_rounding.player", "%1\$s is now a rounding error in a black hole's mass, thanks to %2\$s")
+		add("death.attack.create_relativity.singularity_information", "%1\$s's information is technically preserved. Probably")
+		add("death.attack.create_relativity.singularity_information.player", "%1\$s's information is technically preserved. %2\$s's grudge definitely is")
+		add("death.attack.create_relativity.singularity_bottom", "%1\$s found out what's at the bottom")
+		add("death.attack.create_relativity.singularity_bottom.player", "%1\$s found out what's at the bottom while running from %2\$s")
+		add("death.attack.create_relativity.singularity_entropy", "%1\$s contributed to the black hole's entropy")
+		add("death.attack.create_relativity.singularity_entropy.player", "%1\$s and %2\$s contributed to the black hole's entropy. Mostly %1\$s")
+		add("death.attack.create_relativity.spaghettification", "%1\$s was spaghettified")
+		add("death.attack.create_relativity.spaghettification.player", "%1\$s was spaghettified while fleeing %2\$s")
+		add("death.attack.create_relativity.spaghettification_noodle", "%1\$s became a very long noodle")
+		add("death.attack.create_relativity.spaghettification_noodle.player", "%1\$s became a very long noodle, chased there by %2\$s")
+		add("death.attack.create_relativity.spaghettification_al_dente", "%1\$s was cooked al dente by tidal forces")
+		add("death.attack.create_relativity.spaghettification_al_dente.player", "%1\$s was cooked al dente by tidal forces; %2\$s will be served next")
+		add("death.attack.create_relativity.spaghettification_disagreement", "%1\$s's head and feet disagreed about gravity")
+		add("death.attack.create_relativity.spaghettification_disagreement.player", "%1\$s's head and feet disagreed about gravity, and about running from %2\$s")
+		add("death.attack.create_relativity.spaghettification_stretch", "%1\$s stretched a bit too far")
+		add("death.attack.create_relativity.spaghettification_stretch.player", "%1\$s stretched a bit too far to get away from %2\$s")
+		add("death.attack.create_relativity.spaghettification_extruded", "%1\$s was extruded through spacetime")
+		add("death.attack.create_relativity.spaghettification_extruded.player", "%1\$s was extruded through spacetime by %2\$s's persistence")
+	}
+
+	private fun ALanguageProvider.gamerules() {
+		add("gamerule.relativityBlackHoleGrowth", "Black holes eat blocks and grow")
+	}
+
+	private fun ALanguageProvider.entities() {
+		add(RelativityEntities.BLACK_HOLE.get(), "Black Hole")
+	}
+
+	private fun ALanguageProvider.advancements() {
+		add("advancements.create_relativity.noodle_incident.title", "The Noodle Incident")
+		add("advancements.create_relativity.noodle_incident.description", "Be stretched to death by a black hole's tides")
+	}
+
+	private fun ALanguageProvider.generators() {
+		add("generator.create_relativity.ponderflat", "Ponderflat")
+	}
+
+	private fun ALanguageProvider.createWorld() {
+		add("createWorld.customize.create_relativity.ponderflat.title", "Customize Ponderflat")
+		add("createWorld.customize.create_relativity.ponderflat.light", "Light squares")
+		add("createWorld.customize.create_relativity.ponderflat.dark", "Dark squares")
+		add("createWorld.customize.create_relativity.ponderflat.preset.ponder", "Ponder")
+		add("createWorld.customize.create_relativity.ponderflat.preset.contrast", "Contrast")
+		add("createWorld.customize.create_relativity.ponderflat.swap", "Swap Squares")
+		add("createWorld.customize.create_relativity.ponderflat.squares", "Squares")
+		add("createWorld.customize.create_relativity.ponderflat.size", "Square Size: %s")
+	}
+
+	private fun ALanguageProvider.blocks() {
+		add(RelativityBlocks.MAGLEV_TRACK.get(), "Maglev Track")
+		add(RelativityBlocks.MAGLEV_BOGEY.get(), "Maglev Bogey")
+		add(RelativityBlocks.WARP_CORE.get(), "Warp Core")
+		add(RelativityBlocks.WARP_COIL.get(), "Warp Coil")
+		add(RelativityBlocks.KRASNIKOV_TRACK.get(), "Krasnikov Track")
+	}
+
+	private fun ALanguageProvider.itemGroups() {
+		add("itemGroup.create_relativity", "Create: Relativity")
+	}
+
+	private fun ALanguageProvider.create() {
+		add("create.track.create_relativity.other_type", "Cannot join a different type of track")
+	}
+
+	private fun ALanguageProvider.misc() {
+		add("create_relativity.bogey.style.maglev", "Maglev")
+		add("create_relativity.warp_drive.max_warp", "Maximum Warp")
+		add("create_relativity.krasnikov_track.warp", "Network Warp")
+		add("create_relativity.krasnikov_track.warp_set", "Krasnikov network set to warp %s")
+		add("create_relativity.warp_factor", "Warp")
+	}
+
+	private fun ALanguageProvider.debug() {
+		add("debug.create_relativity.spacetime_grid.on", "Spacetime grid: shown")
+		add("debug.create_relativity.spacetime_grid.off", "Spacetime grid: hidden")
+		add("debug.create_relativity.spacetime_grid.help", "F3 + Z = Show spacetime grid (space's flow round every source, coloured by clock rate, and each source's outline)")
+	}
+
+	private fun ALanguageProvider.items() {
+		add(RelativityBlocks.BLACK_HOLE_ITEM.get(), "Black Hole")
+	}
+}

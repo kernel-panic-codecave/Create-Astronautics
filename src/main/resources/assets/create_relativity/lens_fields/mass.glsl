@@ -1,5 +1,6 @@
-// Masses (lens MassField): the weak field of a mass M (either sign), softened by e inside the body,
-// Phi = -M / sqrt(r^2 + e^2): A = -1 + 2 Phi, D = 1 + 2 Phi (PointMass), each mass's added in.
+// Masses (lens MassField): each bends light by its weak field's acceleration (fieldAcceleration: toward it across the
+// light's way, 2 M |v|^2 / (r^2 + e^2)^(3/2), e its softening inside the body; either sign), added to the march's
+// force, no metric of its own: as the orbit field and the reference (physics-core OrbitField) bend it.
 // Data (MassField): [2i] mass i: xyz its centre (view space), w M (blocks); [2i + 1] x its softening e.
 
 void fieldSample(vec3 x, inout LensFieldSample s) {
@@ -7,14 +8,24 @@ void fieldSample(vec3 x, inout LensFieldSample s) {
     for (int i = 0; i < masses; i += 1) {
         vec4 mass = fieldData(2 * i);
         float e = fieldData(2 * i + 1).x;
-        vec3 rel = x - mass.xyz;
-        float r2 = dot(rel, rel) + e * e;
-        float r = sqrt(r2);
-        float phi = -mass.w / r;
-        vec3 gPhi = (mass.w / (r2 * r)) * rel;
-        lensFieldAddIsotropic(s, 2.0 * phi, 2.0 * gPhi, 2.0 * phi, 2.0 * gPhi);
+        float r = sqrt(dot(x - mass.xyz, x - mass.xyz) + e * e);
         lensFieldStep(s, max(0.2 * r, 0.02));
     }
+}
+
+vec3 fieldAcceleration(vec3 x, vec3 v) {
+    vec3 total = vec3(0.0);
+    float speed2 = dot(v, v);
+    vec3 u = v * inversesqrt(max(speed2, 1e-20));
+    for (int i = 0; i < fieldCount(); i += 1) {
+        vec4 mass = fieldData(2 * i);
+        float e = fieldData(2 * i + 1).x;
+        vec3 d = x - mass.xyz;
+        vec3 across = d - u * dot(d, u);
+        float q = dot(d, d) + e * e;
+        total += across * (-2.0 * mass.w * speed2 / (q * sqrt(q)));
+    }
+    return total;
 }
 
 // ---- Splitting (the tessellation stage) ----
@@ -23,19 +34,6 @@ void fieldSample(vec3 x, inout LensFieldSample s) {
 // mass (it spreads light: no ring).
 const float fieldMost = 32.0;
 
-int fieldStrongest() {
-    int strongest = -1;
-    float best = 0.0;
-    for (int i = 0; i < fieldCount(); i += 1) {
-        float m = fieldData(2 * i).w;
-        float pull = m / max(length(fieldData(2 * i).xyz), 1.0);
-        if (m > 0.0 && pull > best) {
-            best = pull;
-            strongest = i;
-        }
-    }
-    return strongest;
-}
 
 // The least distance from the centre of the line of sight to view-space point p (or of p itself from it).
 float fieldSightline(vec3 p, vec3 centre) {
@@ -64,10 +62,11 @@ float fieldPieces(vec3 a, vec3 b) {
         float distance = max(length(m - fieldData(2 * i).xyz), fieldData(2 * i + 1).x);
         if (distance < 8.0 * rs) pieces = max(pieces, ceil(48.0 / max(distance, 1e-3)));
     }
-    int k = fieldStrongest();
-    if (k >= 0) {
+    // (Round every positive mass's own axis, not the strongest's alone: each has its Einstein ring.)
+    for (int k = 0; k < fieldCount(); k += 1) {
         vec3 c = fieldData(2 * k).xyz;
         float rs = 2.0 * fieldData(2 * k).w;
+        if (rs <= 0.0) continue;
         float D = max(length(c), rs);
         float K = 33.0 * sqrt(sqrt(min(2.0 * rs / D, 1.0)));
         vec3 u = c / max(length(c), 1e-6);

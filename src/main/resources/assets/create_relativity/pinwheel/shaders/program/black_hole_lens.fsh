@@ -215,7 +215,7 @@ vec4 diskSample(vec3 dir, float sceneDist) {
 void main() {
     vec3 dir = viewRay(texCoord);
     vec4 original = texture(DiffuseSampler0, texCoord);
-    if ((relativityFieldCount() == 0 && !relativityWalls()) || LensMode == 4) { fragColor = original; return; }
+    if (!relativityFieldComposed() || LensMode == 4) { fragColor = original; return; }
     float sceneDist = sceneDistance(texCoord);
     // The geometry is already where its light appears, every image of it.
     vec3 scene = original.rgb;
@@ -223,10 +223,7 @@ void main() {
     if (sceneDist >= 1e29) {
         vec3 viewDir = normalize((VeilCamera.ViewMat * vec4(dir, 0.0)).xyz);
         vec3 escape;
-        vec3 from = vec3(0.0);
-        bool tableCaptured;
-        bool tabled = relativityTableOn() && relativityTableEscape(viewDir, escape, tableCaptured);
-        bool escaped = tabled ? !tableCaptured : relativityFieldLeg(viewDir, from, escape);
+        bool escaped = relativityEscapes(viewDir, escape);
         scene = vec3(0.0);
         if (escaped) scene = skyAt(normalize((VeilCamera.IViewMat * vec4(escape, 0.0)).xyz));
     }

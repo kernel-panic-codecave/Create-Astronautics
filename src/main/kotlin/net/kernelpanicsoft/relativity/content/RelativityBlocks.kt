@@ -72,6 +72,12 @@ object RelativityBlocks {
 
 	val MAGLEV_TRACK_ITEM: DeferredItem<TrackBlockItem> = ITEMS.register("maglev_track") { -> TrackBlockItem(MAGLEV_TRACK.get(), Item.Properties()) }
 
+	/**
+	 * The black hole's Ponder entry (its scenes: RelativityPonderPlugin): an item for the Ponder index only, not in the
+	 * creative tab. Holes themselves are made by `/relativity bh create`.
+	 */
+	val BLACK_HOLE_ITEM: DeferredItem<Item> = ITEMS.register("black_hole") { -> Item(Item.Properties().stacksTo(1)) }
+
 	val TAB = TABS.register("main") { ->
 		CreativeModeTab.builder()
 			.title(Component.translatable("itemGroup.create_relativity"))

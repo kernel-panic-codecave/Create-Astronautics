@@ -72,6 +72,38 @@ object TessellationStage {
 	@JvmField
 	var skip = System.getProperty("relativity.tessellationSkip", "0").toInt()
 
+	/**
+	 * Debug (GameTests): whether the control stage tallies its edges ([lastTally]: measured, wanting more than 64 pieces,
+	 * wanting more by their second images alone), into a buffer at SSBO binding 7.
+	 */
+	@JvmField
+	var tally = false
+
+	/** The last frame's tally while [tally]. */
+	@JvmField
+	var lastTally = LongArray(3)
+
+	private var tallyBuffer = 0
+
+	/** Before the level's drawn: the tally zeroed and bound. */
+	fun beginTally() {
+		if (!tally) return
+		if (tallyBuffer == 0) tallyBuffer = org.lwjgl.opengl.GL15.glGenBuffers()
+		org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, tallyBuffer)
+		org.lwjgl.opengl.GL15.glBufferData(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, IntArray(4), org.lwjgl.opengl.GL15.GL_DYNAMIC_READ)
+		org.lwjgl.opengl.GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 7, tallyBuffer)
+	}
+
+	/** After: read back (a stall; debug only). */
+	fun endTally() {
+		if (!tally || tallyBuffer == 0) return
+		org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BARRIER_BIT or org.lwjgl.opengl.GL42.GL_BUFFER_UPDATE_BARRIER_BIT)
+		val out = IntArray(4)
+		org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, tallyBuffer)
+		org.lwjgl.opengl.GL15.glGetBufferSubData(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 0L, out)
+		lastTally = LongArray(3) { out[it].toLong() and 0xFFFFFFFFL }
+	}
+
 	/** Debug: the most pieces an edge's split into (the lens block's [11].w), 0 the control stage's own. */
 	@JvmField
 	var most = System.getProperty("relativity.tessellationMost", "0").toFloat()

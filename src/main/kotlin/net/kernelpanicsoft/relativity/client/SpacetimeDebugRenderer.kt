@@ -32,7 +32,8 @@ import kotlin.math.sqrt
 
 /**
  * F3 + Z's wireframe gizmos (with [SpacetimeGrid]'s grid), one kind per source. A black hole: the horizon (oblate when
- * spinning) and the ergosphere as meridians, with chevrons showing which way it drags, and photon orbits and ISCOs as
+ * spinning), a spinning one's inner horizon (deep red: the wall that destroys what falls in) and the ergosphere as
+ * meridians, frame dragging as arrows round the equator, with chevrons showing which way it drags, and photon orbits and ISCOs as
  * equatorial rings (prograde bright, retrograde dim). A mass: its softened core as three great circles and a cross at
  * its centre. A warp bubble (round or ellipsoidal): its wall (white) as three rings and an arrow along its push. A warp tube or
  * Krasnikov tube: its spine, rings of its radius along it and chevrons the way it's fast. They mark true positions,
@@ -42,6 +43,7 @@ import kotlin.math.sqrt
 object SpacetimeDebugRenderer {
 	private const val SEGMENTS = 96
 	private const val HORIZON = 0x9b30ff
+	private const val INNER_HORIZON = 0xc01030
 	private const val PHOTON = 0xffd23f
 	private const val ISCO = 0x3fe0ff
 	private const val ERGOSPHERE = 0xff5a3f
@@ -212,20 +214,32 @@ object SpacetimeDebugRenderer {
 	private fun drawHoles(lines: VertexConsumer, poseStack: PoseStack, camera: Vec3, holes: List<BlackHole>) {
 		for (hole in holes) poseStack {
 			translate(hole.x - camera.x, hole.y - camera.y, hole.z - camera.z)
-			val pose = last()
-			val a = hole.spin * hole.mass
-			val horizon = hole.horizonRadius
-			surface(lines, pose, a, HORIZON) { horizon }
-			if (hole.spin != 0.0) {
-				surface(lines, pose, a, ERGOSPHERE, hole::ergosphereRadius)
-				spinChevrons(lines, pose, hole.equatorialExtent(hole.ergosphereRadius(0.0)), hole.spin)
-			}
-			ring(lines, pose, hole.equatorialExtent(hole.photonOrbit(prograde = true)), Plane.XZ, PHOTON, 255)
-			ring(lines, pose, hole.equatorialExtent(hole.isco(prograde = true)), Plane.XZ, ISCO, 255)
-			if (hole.spin != 0.0) {
-				ring(lines, pose, hole.equatorialExtent(hole.photonOrbit(prograde = false)), Plane.XZ, PHOTON, 110)
-				ring(lines, pose, hole.equatorialExtent(hole.isco(prograde = false)), Plane.XZ, ISCO, 110)
-			}
+			drawHoleGizmos(lines, last(), hole, drag = true)
+		}
+	}
+
+	/**
+	 * One hole's gizmos about the origin of [pose] (its centre): horizon, inner horizon, ergosphere, frame-dragging
+	 * arrows ([drag]: from the level's own field, so only for a hole in it), photon orbits and ISCOs. Also the Ponder
+	 * scenes' (BlackHoleElement).
+	 */
+	fun drawHoleGizmos(lines: VertexConsumer, pose: PoseStack.Pose, hole: BlackHole, drag: Boolean) {
+		val a = hole.spin * hole.mass
+		val horizon = hole.horizonRadius
+		surface(lines, pose, a, HORIZON) { horizon }
+		if (hole.spin != 0.0) {
+			// (The inner horizon: the wall that destroys what reaches it, SpacetimeField.atSingularity.)
+			val inner = hole.innerHorizonRadius
+			surface(lines, pose, a, INNER_HORIZON) { inner }
+			surface(lines, pose, a, ERGOSPHERE, hole::ergosphereRadius)
+			spinChevrons(lines, pose, hole.equatorialExtent(hole.ergosphereRadius(0.0)), hole.spin)
+		}
+		if (hole.spin != 0.0 && drag) dragArrows(lines, pose, hole)
+		ring(lines, pose, hole.equatorialExtent(hole.photonOrbit(prograde = true)), Plane.XZ, PHOTON, 255)
+		ring(lines, pose, hole.equatorialExtent(hole.isco(prograde = true)), Plane.XZ, ISCO, 255)
+		if (hole.spin != 0.0) {
+			ring(lines, pose, hole.equatorialExtent(hole.photonOrbit(prograde = false)), Plane.XZ, PHOTON, 110)
+			ring(lines, pose, hole.equatorialExtent(hole.isco(prograde = false)), Plane.XZ, ISCO, 110)
 		}
 	}
 
@@ -251,6 +265,57 @@ object SpacetimeDebugRenderer {
 			}
 		}
 	}
+
+	/**
+	 * Frame dragging itself: on the equatorial plane, rings of arrows from just outside the horizon out to
+	 * [DRAG_REACH] r_s, each the twist round the spin axis of the field's own observers there (SpacetimeField.flow: its
+	 * part round the axis, not the fall inward), [DRAG_LENGTH] horizon radii long per c. Red where space is carried round
+	 * faster than light (inside the ergosphere: nothing can stand still there), orange elsewhere.
+	 */
+	private fun dragArrows(lines: VertexConsumer, pose: PoseStack.Pose, hole: BlackHole) {
+		val level = Minecraft.getInstance().level ?: return
+		val flow = Vector3d()
+		val at = Vector3d()
+		val inner = hole.equatorialExtent(hole.horizonRadius) * 1.15
+		val outer = DRAG_REACH * hole.schwarzschildRadius
+		for (k in 0 until DRAG_RINGS) {
+			val radius = inner * Math.pow(outer / inner, k / (DRAG_RINGS - 1.0))
+			val count = DRAG_ARROWS
+			for (i in 0 until count) {
+				val angle = 2 * PI * (i + 0.5 * (k % 2)) / count
+				val x = radius * cos(angle)
+				val z = radius * sin(angle)
+				SpacetimeField.flow(level, at.set(hole.x + x, hole.y, hole.z + z), flow)
+				// (Its part round the axis (game up): along (z, 0, -x) / ρ, the way positive spin turns.)
+				val round = (flow.x * z - flow.z * x) / radius
+				if (abs(round) < 1e-4) continue
+				val length = round * DRAG_LENGTH * hole.horizonRadius
+				val tx = z / radius
+				val tz = -x / radius
+				val tail = floatArrayOf(x.toFloat(), 0f, z.toFloat())
+				val tip = floatArrayOf((x + tx * length).toFloat(), 0f, (z + tz * length).toFloat())
+				val rgb = if (abs(round) >= 1.0) DRAG_FAST else DRAG
+				segment(lines, pose, tail, tip, rgb, 255)
+				// (A head: two short strokes back from the tip.)
+				val size = 0.3 * abs(length)
+				val sign = if (length > 0) 1.0 else -1.0
+				for (side in listOf(-1.0, 1.0)) {
+					val back = floatArrayOf(
+						(x + tx * length - sign * tx * size + side * (x / radius) * size * 0.5).toFloat(), 0f,
+						(z + tz * length - sign * tz * size + side * (z / radius) * size * 0.5).toFloat(),
+					)
+					segment(lines, pose, back, tip, rgb, 255)
+				}
+			}
+		}
+	}
+
+	private const val DRAG = 0xffa040
+	private const val DRAG_FAST = 0xff3030
+	private const val DRAG_RINGS = 6
+	private const val DRAG_ARROWS = 16
+	private const val DRAG_REACH = 8.0
+	private const val DRAG_LENGTH = 1.5
 
 	/** Chevrons around the ergosphere's equator pointing the way it drags things (prograde). */
 	private fun spinChevrons(lines: VertexConsumer, pose: PoseStack.Pose, radius: Double, spin: Double) {

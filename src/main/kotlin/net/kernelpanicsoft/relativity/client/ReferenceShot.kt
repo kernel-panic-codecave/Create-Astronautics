@@ -57,11 +57,7 @@ object ReferenceShot {
 		val camera = minecraft.gameRenderer.mainCamera
 		val eye = camera.position
 		val at = Vector3d(eye.x, eye.y, eye.z)
-		val sources = SpacetimeField.blackHoles(level).map { hole ->
-			val p = DoubleArray(3)
-			GameFrame.toPhysics(Vector3d(hole.x, hole.y, hole.z).sub(at), p)
-			KerrSource(p[0], p[1], p[2], hole.mass, hole.spin * hole.mass) as MetricSource
-		} + SpacetimeField.fieldSources(level).map { it.toPhysics(at) }
+		val sources = SpacetimeField.sources(level).map { it.toPhysics(at) }
 		val aspect = minecraft.window.width.toDouble() / minecraft.window.height
 		val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss"))
 		Screenshot.grab(minecraft.gameDirectory, "${stamp}.png", minecraft.mainRenderTarget) { }

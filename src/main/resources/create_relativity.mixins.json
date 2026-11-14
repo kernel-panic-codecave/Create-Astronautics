@@ -5,9 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "client.GlStateManagerTessellationMixin",
-    "client.CompositeRenderTypeAccessor",
-    "client.CompositeStateAccessor",
-    "client.ShaderStateShardAccessor",
+    "client.ponder.PonderUIMixin",
     "client.BlockEntityRenderDispatcherMixin",
     "client.create.AnimationTickHolderMixin",
     "client.create.RotatingInstanceMixin",

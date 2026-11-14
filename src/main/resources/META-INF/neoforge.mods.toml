@@ -11,6 +11,8 @@ license="${mod_license}"
     '''
     authors="${mod_authors}"
 
+[[accessTransformers]]
+    file="META-INF/accesstransformer.cfg"
 [[mixins]]
     config="create_relativity.mixins.json"
 [[mixins]]

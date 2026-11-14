@@ -65,6 +65,8 @@ class LensClientGameTest {
 				"under" to "-17.651 -50.12229 4.946 -81.9 32.7", // above, a pillar under the hole in front of its shadow
 			)
 			for ((pose, at) in plain) lensPose(pose, 0.0, at, failures)
+			// (A spinning hole, spin 0.9: by the light table's exact Kerr march, against the Kerr reference.)
+			for ((pose, at) in plain.take(2)) lensPose("${pose}_spin", 0.9, at, failures)
 			// A busier world: more surfaces off screen and behind others, where the voxel grid answers.
 			server.runOnServer { minecraft ->
 				val level = minecraft.overworld()
@@ -592,6 +594,56 @@ class LensClientGameTest {
 	 * the same images per pixel before, so the whole lens should barely change), and the frame rate either way.
 	 */
 	/**
+	 * What the light table's build costs, rebuilt every frame (as a moving camera rebuilds it): its GPU time and the frame
+	 * rate with and without, round a lone hole, two holes (twoHoles') and a tube with no hole.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.tableBuild() {
+		if (!ClientTestInput.selected("tableBuild")) return
+		runOnClient { minecraft ->
+			minecraft.options.renderDistance().set(8)
+			minecraft.options.hideGui = true
+			SpacetimeDebugRenderer.hidden = true
+			minecraft.options.bobView().set(false)
+			minecraft.options.enableVsync().set(false)
+			minecraft.window.updateVsync(false)
+			minecraft.options.framerateLimit().set(260)
+		}
+		withTestWorld {
+			waitTicks(60)
+			for (command in listOf("gamemode spectator @a", "time set noon", "gamerule doDaylightCycle false", "gamerule relativityBlackHoleGrowth false", "tick freeze")) command(command)
+			val scenes = listOf(
+				"lone hole" to listOf("relativity bh create 0.5 -54 0.5 2 0"),
+				"two holes" to listOf("relativity bh create 0.5 -54 0.5 2 0", "relativity bh create 16.5 -54 -6.5 1.5 0"),
+				"tube" to listOf("relativity tube add 0 -60 0 100 -60 0 2 5"),
+			)
+			for ((scene, commands) in scenes) {
+				command("relativity bh clear")
+				command("relativity tube clear")
+				commands.forEach { command(it) }
+				command("tp @a -14.5 -54 0.5 -90 10")
+				runOnClient { LightTable.timeBuild = true }
+				waitTicks(60)
+				settle()
+				for (rebuild in listOf(false, true)) {
+					runOnClient { VertexLens.rebuildTable = rebuild }
+					waitTicks(20)
+					val samples = (0 until 6).map {
+						waitTicks(5)
+						computeOnClient { Pair(it.fps.toDouble(), LightTable.buildTimer.millis) }
+					}
+					CreateRelativity.LOGGER.info("Table build, {}, {}: {} fps; build {} ms on the GPU (table on: {})", scene,
+						if (rebuild) "rebuilt every frame" else "built once", "%.0f".format(samples.map { it.first }.average()),
+						"%.2f".format(samples.map { it.second }.filter { it.isFinite() }.average()), computeOnClient { LightTable.on })
+				}
+				runOnClient { VertexLens.rebuildTable = false; LightTable.timeBuild = false }
+			}
+			command("relativity bh clear")
+			command("relativity tube clear")
+		}
+	}
+
+	/**
 	 * A Krasnikov tube and no hole (warps 2 and 9.99, radius 5), seen along it from beside its start, across it and from
 	 * inside: no picture solid red. (2026-11-12: with no hole the escape table was never built, its sampler left unset,
 	 * and Veil's placeholder for it invalidated the whole post draw: lens_out kept its clear colour, the screen red.)
@@ -637,13 +689,14 @@ class LensClientGameTest {
 	}
 
 	/**
-	 * The chain's second images (relativityFieldImage the long way round) against physics-core's tracer, round a lone
-	 * hole: for floor points round and behind the camera, where the true second images lie (their angle off the hole
-	 * against its shadow's) and which of them the shader finds, by that angle.
+	 * The lens's ways of placing a point against physics-core's tracer (CpuLensReference): the chain of sources'
+	 * primary image (relativityFieldImage), the light table's (relativityTableImage), the chain's second image, round a
+	 * lone hole and round two (twoHoles' holes, from its side view). For floor points and points round the holes: how
+	 * many each finds, and how far (pixels) from the nearest true image.
 	 */
 	@ClientGameTest
-	fun ClientGameTestContext.secondImageProbe() {
-		if (!ClientTestInput.selected("secondImageProbe")) return
+	fun ClientGameTestContext.imageProbe() {
+		if (!ClientTestInput.selected("imageProbe")) return
 		runOnClient { minecraft ->
 			minecraft.options.renderDistance().set(8)
 			minecraft.options.hideGui = true
@@ -653,61 +706,106 @@ class LensClientGameTest {
 		withTestWorld {
 			waitTicks(60)
 			for (command in listOf("gamemode spectator @a", "time set noon", "gamerule doDaylightCycle false", "gamerule relativityBlackHoleGrowth false", "tick freeze")) command(command)
+			val holesOf = mapOf(
+				"lone hole" to listOf(doubleArrayOf(0.5, -54.0, 0.5, 2.0)),
+				"two holes" to listOf(doubleArrayOf(0.5, -54.0, 0.5, 2.0), doubleArrayOf(16.5, -54.0, -6.5, 1.5)),
+			)
+			for ((scene, holes) in holesOf) {
+				command("relativity bh clear")
+				for (h in holes) command("relativity bh create ${h[0]} ${h[1]} ${h[2]} ${h[3]} 0")
+				command("tp @a -14.5 -54 0.5 -90 10")
+				waitTicks(60)
+				settle()
+				val (eye, rotation) = computeOnClient { minecraft ->
+					val camera = minecraft.gameRenderer.mainCamera
+					camera.position to org.joml.Quaternionf(camera.rotation()).conjugate()
+				}
+				val eyeD = org.joml.Vector3d(eye.x, eye.y, eye.z)
+				val gameFromView = org.joml.Quaternionf(rotation).conjugate()
+				val placer = CpuLensReference(emptyList<net.kernelpanicsoft.relativity.physics.spacetime.field.MetricSource>(), eyeD, gameFromView)
+				val truth = CpuLensReference(holes.map { h ->
+					val c = placer.toPhysics(org.joml.Vector3d(h[0] - eye.x, h[1] - eye.y, h[2] - eye.z))
+					net.kernelpanicsoft.relativity.physics.spacetime.field.KerrSource(c[0], c[1], c[2], 0.5 * h[3], 0.0) as net.kernelpanicsoft.relativity.physics.spacetime.field.MetricSource
+				}, eyeD, gameFromView)
+				fun view(x: Double, y: Double, z: Double) = rotation.transform(org.joml.Vector3f((x - eye.x).toFloat(), (y - eye.y).toFloat(), (z - eye.z).toFloat())).let { floatArrayOf(it.x, it.y, it.z) }
+				val points = ArrayList<FloatArray>()
+				for (x in -8..40 step 4) for (z in -24..24 step 4) points += view(x + 0.5, -60.0, z + 0.5)
+				val random = java.util.Random(7)
+				for (h in holes) repeat(60) {
+					val d = org.joml.Vector3d(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize()
+					val r = h[3] * (1.6 + random.nextDouble() * 6.0)
+					points += view(h[0] + d.x * r, h[1] + d.y * r, h[2] + d.z * r)
+				}
+				val (chain, table, second) = computeOnClient { _ ->
+					Triple(LensCheck.run(points, VertexLens.lastProjection, chainPrimary = true), LensCheck.run(points, VertexLens.lastProjection, tableImage = true), LensCheck.run(points, VertexLens.lastProjection, chainSecond = true))
+				}
+				// (Why the table's search gave up where it did: relativityTableWhy's x, 1 off the table, 2 no data, 3 no data
+				// a step over, 4 degenerate, 5 out of steps, 7 no seed in the inverse map, 8 another signature's image.)
+				val whys = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, table = true) }
+				val slots = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, tableSlots = true) }
+				val returns = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, tableReturn = true) }
+				val pixel = computeOnClient { minecraft -> 2.0 / (VertexLens.lastProjection.m11() * minecraft.window.height) }
+				fun angle(a: FloatArray, b: FloatArray): Double {
+					val n = kotlin.math.sqrt((a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).toDouble()) * kotlin.math.sqrt((b[0] * b[0] + b[1] * b[1] + b[2] * b[2]).toDouble())
+					return kotlin.math.acos(((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / n).coerceIn(-1.0, 1.0)) / pixel
+				}
+				// Every true image found from the straight line and the shaders' answers: by the lens's own model, the
+				// superposed orbit field, as twoHoles' references are traced (LensReference.traceField); the summed
+				// Kerr-Schild metric (truth) differs from it by ~20 px with two holes.
+				val model = OrbitFieldReference(net.kernelpanicsoft.relativity.physics.lens.field.OrbitField(holes.map { h ->
+					net.kernelpanicsoft.relativity.physics.lens.field.HoleModule(net.kernelpanicsoft.relativity.physics.lens.field.V3(h[0] - eye.x, h[1] - eye.y, h[2] - eye.z), h[3])
+				}, emptyList()), gameFromView)
+				truth.hashCode()
+				val truths = points.indices.toList().parallelStream().map { i ->
+					val seeds = listOf(chain[i], table[i], second[i], slots[i]).filter { it[3] > 0f }.map { floatArrayOf(it[0], it[1], it[2]) }
+					model.images(points[i], seeds, pixel)
+				}.toList()
+				for ((label, answers) in listOf("chain, primary" to chain, "table" to table, "chain, second" to second)) {
+					val offs = points.indices.filter { answers[it][3] > 0f && truths[it].isNotEmpty() }.map { i -> truths[i].minOf { t -> angle(t, answers[i]) } }.sorted()
+					CreateRelativity.LOGGER.info("Image probe, {}, {}: {} of {} points found ({} with no true image); off the nearest true image (px) median {}, 90% {}, max {}",
+						scene, label, answers.count { it[3] > 0f }, points.size, points.indices.count { answers[it][3] > 0f && truths[it].isEmpty() },
+						"%.2f".format(offs.getOrElse(offs.size / 2) { Double.NaN }), "%.2f".format(offs.getOrElse(offs.size * 9 / 10) { Double.NaN }), "%.1f".format(offs.lastOrNull() ?: Double.NaN))
+				}
+				CreateRelativity.LOGGER.info("Image probe, {}: {} points with a true image ({} with more than one)", scene, truths.count { it.isNotEmpty() }, truths.count { it.size > 1 })
+				val missed = points.indices.filter { table[it][3] <= 0f && truths[it].isNotEmpty() }
+				// (Only misses whose true image is on screen matter: the table covers the view, and a little more.)
+				val (m00, m11) = computeOnClient { _ -> VertexLens.lastProjection.m00().toDouble() to VertexLens.lastProjection.m11().toDouble() }
+				fun onScreen(t: FloatArray) = t[2] < 0f && kotlin.math.abs(t[0] / -t[2]) * m00 < 1.0 && kotlin.math.abs(t[1] / -t[2]) * m11 < 1.0
+				val missedOnScreen = missed.filter { i -> truths[i].any { onScreen(it) } }
+				// (Their primary image (the CPU's from the straight line, its first) on screen: what the table's primary
+				// search must find. The floor points first, then those round the holes.)
+				val floorCount = points.size - holes.size * 60
+				val primaryMissed = missed.filter { i -> onScreen(truths[i][0]) }
+				// The other images (the CPU's beyond its first) on screen: what the slots should find.
+				val withSecond = points.indices.filter { i -> truths[i].size > 1 && truths[i].drop(1).any { onScreen(it) } }
+				// The images by the shadows' edges (within 1.3 times a hole's shadow angle of it): what the return crossings
+				// are for. Found by them, and how near the truth.
+				fun nearRing(t: FloatArray): Boolean = holes.any { h ->
+					val c = rotation.transform(org.joml.Vector3f((h[0] - eye.x).toFloat(), (h[1] - eye.y).toFloat(), (h[2] - eye.z).toFloat()))
+					val u0 = (h[3] / c.length()).coerceAtMost(0.66)
+					val shadow = kotlin.math.asin(kotlin.math.min(2.59807621 * u0 * kotlin.math.sqrt(1.0 - u0), 1.0))
+					val n = kotlin.math.sqrt((t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).toDouble())
+					kotlin.math.acos(((t[0] * c.x + t[1] * c.y + t[2] * c.z) / (n * c.length())).coerceIn(-1.0, 1.0)) < 1.3 * shadow
+				}
+				val ringPoints = points.indices.filter { i -> truths[i].drop(1).any { onScreen(it) && nearRing(it) } }
+				val ringFound = ringPoints.filter { returns[it][3] > 0f }
+				val ringOffs = ringFound.map { i -> truths[i].drop(1).minOf { t -> angle(t, returns[i]) } }.sorted()
+				CreateRelativity.LOGGER.info("Image probe, {}: points with an image by a shadow's edge on screen {}; the return crossings find {} (off the nearest (px) median {}, 90% {}); misses by why: {}; the slots find {} of them", scene,
+					ringPoints.size, ringFound.size, "%.1f".format(ringOffs.getOrElse(ringOffs.size / 2) { Double.NaN }), "%.1f".format(ringOffs.getOrElse(ringOffs.size * 9 / 10) { Double.NaN }),
+					ringPoints.filter { returns[it][3] <= 0f }.groupingBy { returns[it][0].toInt() }.eachCount().toSortedMap(), ringPoints.count { slots[it][3] > 0f })
+				val slotFound = withSecond.filter { slots[it][3] > 0f }
+				val slotOffs = slotFound.map { i -> truths[i].drop(1).minOf { t -> angle(t, slots[i]) } }.sorted()
+				CreateRelativity.LOGGER.info("Image probe, {}: points with another image on screen {}; the slots find {} (off the nearest other image (px) median {}, 90% {}); misses by why: {}", scene,
+					withSecond.size, slotFound.size, "%.1f".format(slotOffs.getOrElse(slotOffs.size / 2) { Double.NaN }), "%.1f".format(slotOffs.getOrElse(slotOffs.size * 9 / 10) { Double.NaN }),
+					withSecond.filter { slots[it][3] <= 0f }.groupingBy { slots[it][0].toInt() }.eachCount().toSortedMap())
+				CreateRelativity.LOGGER.info("Image probe, {}: misses with the primary on screen {} ({} floor, {} round the holes) of {} such points; by why: {}", scene,
+					primaryMissed.size, primaryMissed.count { it < floorCount }, primaryMissed.count { it >= floorCount }, truths.count { it.isNotEmpty() && onScreen(it[0]) },
+					primaryMissed.groupingBy { whys[it][0].toInt() }.eachCount().toSortedMap())
+				CreateRelativity.LOGGER.info("Image probe, {}: the table's misses by why (x: count): {}; {} of the {} with a true image on screen, by why: {}; points with one on screen {}", scene,
+					missed.groupingBy { whys[it][0].toInt() }.eachCount().toSortedMap(), missedOnScreen.size, missed.size,
+					missedOnScreen.groupingBy { whys[it][0].toInt() }.eachCount().toSortedMap(), truths.count { t -> t.any { onScreen(it) } })
+			}
 			command("relativity bh clear")
-			command("relativity bh create 0.5 -54 0.5 2.0 0")
-			command("tp @a -14.5 -54 0.5 -90 5")
-			waitTicks(40)
-			settle()
-			val (eye, rotation) = computeOnClient { minecraft ->
-				val camera = minecraft.gameRenderer.mainCamera
-				camera.position to org.joml.Quaternionf(camera.rotation()).conjugate()
-			}
-			val eyeD = org.joml.Vector3d(eye.x, eye.y, eye.z)
-			val holeView = rotation.transform(org.joml.Vector3f((0.5 - eye.x).toFloat(), (-54.0 - eye.y).toFloat(), (0.5 - eye.z).toFloat()))
-			val reference = CpuLensReference(emptyList<net.kernelpanicsoft.relativity.physics.spacetime.field.MetricSource>(), eyeD, org.joml.Quaternionf(rotation).conjugate())
-			val c = reference.toPhysics(org.joml.Vector3d(0.5 - eye.x, -54.0 - eye.y, 0.5 - eye.z))
-			val truth = CpuLensReference(listOf(net.kernelpanicsoft.relativity.physics.spacetime.field.KerrSource(c[0], c[1], c[2], 1.0, 0.0)), eyeD, org.joml.Quaternionf(rotation).conjugate())
-			// Floor points round and behind the camera (y -60), within 24 blocks.
-			val points = ArrayList<FloatArray>()
-			for (x in -24..24 step 4) for (z in -24..24 step 4) {
-				val v = rotation.transform(org.joml.Vector3f((-14.5 + x - eye.x).toFloat(), (-60.0 - eye.y).toFloat(), (0.5 + z - eye.z).toFloat()))
-				points += floatArrayOf(v.x, v.y, v.z)
-			}
-			val gpu = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, chainSecond = true) }
-			val pixel = computeOnClient { minecraft -> 2.0 / (VertexLens.lastProjection.m11() * minecraft.window.height) }
-			val h = org.joml.Vector3f(holeView).normalize()
-			val u0 = 2.0 / holeView.length()
-			val shadow = kotlin.math.asin(kotlin.math.min(2.59807621 * u0 * kotlin.math.sqrt(1.0 - u0), 1.0))
-			fun off(d: FloatArray): Double {
-				val n = kotlin.math.sqrt((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).toDouble())
-				return kotlin.math.acos(((d[0] * h.x + d[1] * h.y + d[2] * h.z) / n).coerceIn(-1.0, 1.0)) / shadow
-			}
-			// Seeds round the shadow's edge on the side opposite each point (where a second image lies), a little out.
-			val rows = points.indices.toList().parallelStream().map { i ->
-				val p = points[i]
-				val side = org.joml.Vector3f(p[0], p[1], p[2]).sub(org.joml.Vector3f(h).mul(org.joml.Vector3f(p[0], p[1], p[2]).dot(h))).normalize().negate()
-				val seeds = listOf(1.01, 1.05, 1.2, 1.5).map { k ->
-					val a = shadow * k
-					org.joml.Vector3f(h).mul(kotlin.math.cos(a).toFloat()).add(org.joml.Vector3f(side).mul(kotlin.math.sin(a).toFloat())).let { floatArrayOf(it.x, it.y, it.z) }
-				} + listOfNotNull(gpu[i].takeIf { it[3] > 0f })
-				// (A second image: off the straight direction's side of the hole.)
-				val images = truth.images(p, seeds, pixel).filter { d -> (d[0] * p[0] + d[1] * p[1] + d[2] * p[2]) < 0.999f * kotlin.math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * kotlin.math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) && off(d) < 3.0 }
-				i to images.minByOrNull { off(it) }
-			}.toList()
-			val bins = listOf(1.02, 1.05, 1.1, 1.2, 1.5, 3.0)
-			for ((k, top) in bins.withIndex()) {
-				val bottom = if (k == 0) 0.0 else bins[k - 1]
-				val inBin = rows.filter { (_, t) -> t != null && off(t) >= bottom && off(t) < top }
-				val found = inBin.count { (i, _) -> gpu[i][3] > 0f }
-				val near = inBin.filter { (i, _) -> gpu[i][3] > 0f }.map { (i, t) ->
-					val g = gpu[i]; val n = kotlin.math.sqrt((g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).toDouble()) * kotlin.math.sqrt((t!![0] * t[0] + t[1] * t[1] + t[2] * t[2]).toDouble())
-					kotlin.math.acos(((g[0] * t[0] + g[1] * t[1] + g[2] * t[2]) / n).coerceIn(-1.0, 1.0)) / pixel
-				}.sorted()
-				CreateRelativity.LOGGER.info("Second image probe, true image at {}..{} x the shadow's angle: {} points, the chain finds {} (off the truth median {} px)",
-					"%.2f".format(bottom), "%.2f".format(top), inBin.size, found, "%.1f".format(near.getOrElse(near.size / 2) { Double.NaN }))
-			}
-			CreateRelativity.LOGGER.info("Second image probe: {} points, {} with a true second image, the chain finds {} ({} where the truth has none)",
-				points.size, rows.count { it.second != null }, gpu.count { it[3] > 0f }, rows.count { (i, t) -> t == null && gpu[i][3] > 0f })
 		}
 	}
 
@@ -745,22 +843,33 @@ class LensClientGameTest {
 				}
 			}
 			command("tick freeze")
+			// (A lone hole, then twoHoles' two: the composite field's cost.)
+			for ((scene, holes) in listOf("lone hole" to listOf("0.5 -54 0.5 2.0"), "two holes" to listOf("0.5 -54 0.5 2.0", "16.5 -54 -6.5 1.5"))) {
 			command("relativity bh clear")
-			command("relativity bh create 0.5 -54 0.5 2.0 0")
+			holes.forEach { command("relativity bh create $it 0") }
 			command("tp @a -14.5 -54 0.5 -90 5")
 			runOnClient { it.player?.deltaMovement = net.minecraft.world.phys.Vec3.ZERO; VertexLens.timeLevel = true; VertexLens.countLevel = true }
 			waitTicks(40)
 			settle()
-			for ((most, skip) in listOf(1f to 0, 0f to 0, 1f to 7)) {
+			for ((most, skip) in listOf(1f to 0, 0f to 0, 1f to 1, 1f to 7)) {
 				runOnClient { net.kernelpanicsoft.relativity.client.lens.TessellationStage.most = most; net.kernelpanicsoft.relativity.client.lens.TessellationStage.skip = skip }
 				waitTicks(10)
 				val samples = (0 until 3).map {
 					waitTicks(10)
 					computeOnClient { Triple(it.fps.toDouble(), VertexLens.levelTimer.millis, VertexLens.levelCounter.count.toDouble()) }
 				}
-				CreateRelativity.LOGGER.info("Tessellation cost, edges in at most {} pieces, skipping {}: {} fps, level {} ms on the GPU, {} triangles",
+				CreateRelativity.LOGGER.info("Tessellation cost, {}, edges in at most {} pieces, skipping {}: {} fps, level {} ms on the GPU, {} triangles", scene,
 					if (most == 0f) "64 (its own)" else "%.0f".format(most), listOfNotNull("midpoints".takeIf { skip and 1 != 0 }, "image search".takeIf { skip and 2 != 0 }, "copies".takeIf { skip and 4 != 0 }).ifEmpty { listOf("nothing") }.joinToString(" + "), "%.0f".format(samples.map { it.first }.average()),
 					"%.1f".format(samples.map { it.second }.average()), "%.0f".format(samples.map { it.third }.average()))
+				// (At its own cap, the edges that wanted more than it gives: TessellationStage.tally.)
+				if (most == 0f && skip == 0) {
+					runOnClient { net.kernelpanicsoft.relativity.client.lens.TessellationStage.tally = true }
+					waitTicks(10)
+					val tally = computeOnClient { net.kernelpanicsoft.relativity.client.lens.TessellationStage.lastTally.copyOf() }
+					runOnClient { net.kernelpanicsoft.relativity.client.lens.TessellationStage.tally = false }
+					CreateRelativity.LOGGER.info("Tessellation cap, {}: {} edges measured, {} wanted more than 64 pieces, {} of them by their second images alone", scene, tally[0], tally[1], tally[2])
+				}
+			}
 			}
 			runOnClient { net.kernelpanicsoft.relativity.client.lens.TessellationStage.most = 0f; net.kernelpanicsoft.relativity.client.lens.TessellationStage.skip = 0; VertexLens.timeLevel = false; VertexLens.countLevel = false }
 		}
@@ -2194,7 +2303,7 @@ class LensClientGameTest {
 			command("relativity tube clear")
 			command("relativity bubble clear")
 			waitTicks(5)
-			val left = computeOnClient { minecraft -> SpacetimeField.fieldSources(minecraft.level!!).size }
+			val left = computeOnClient { minecraft -> SpacetimeField.sources(minecraft.level!!).count { it !is net.kernelpanicsoft.relativity.spacetime.BlackHole } }
 			assertTrue(left == 0) { "$left sources left after clear" }
 		}
 	}
@@ -2343,6 +2452,26 @@ class LensClientGameTest {
 			}
 			for (row in first until minOf(first + 8, rows)) reference[row] = part[row]
 		}
+		// (The side view's picture as the exact trace sees it, far past the comparison's reach (400 blocks, any render
+		// distance): what's really in the band round the shadow. ground_side_reference_picture.png.)
+		if (name == "side") {
+			val wide = 240
+			val tall = computeOnClient { wide * it.window.height / it.window.width }
+			val picture = IntArray(wide * tall)
+			for (first in 0 until tall step 4) {
+				val part = computeOnClient { minecraft ->
+					LensReference.picture(minecraft, SpacetimeField.blackHoles(minecraft.level!!).single(), wide, tall, 400.0, first until minOf(first + 4, tall))
+				}
+				for (row in first until minOf(first + 4, tall)) System.arraycopy(part, row * wide, picture, row * wide, wide)
+			}
+			NativeImage(wide, tall, false).use { image ->
+				for (row in 0 until tall) for (column in 0 until wide) {
+					val argb = picture[row * wide + column]
+					image.setPixelRGBA(column, row, (argb and 0xFF00FF00.toInt()) or ((argb shr 16) and 0xFF) or ((argb and 0xFF) shl 16))
+				}
+				image.writeToFile(java.nio.file.Path.of("build/gametests/screenshots/captures/ground_side_reference_picture.png"))
+			}
+		}
 		val wrongBy = HashMap<String, Double>()
 		val traced = camera()
 		// The lens, and the vertex lens alone (the post pass passing the frame through).
@@ -2396,6 +2525,37 @@ class LensClientGameTest {
 	private fun ClientGameTestContext.camera(): Pair<net.minecraft.world.phys.Vec3, net.minecraft.world.phys.Vec3> = computeOnClient {
 		val camera = it.gameRenderer.mainCamera
 		camera.position to net.minecraft.world.phys.Vec3(camera.lookVector)
+	}
+
+	/**
+	 * The black hole's Ponder scenes: its entry opened and each scene run a while and screenshotted partway through
+	 * (ponder_black_hole_<n>), so they build and run without errors and their text and holes show.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.blackHolePonder() {
+		if (!ClientTestInput.selected("blackHolePonder")) return
+		withTestWorld {
+			waitTicks(20)
+			runOnClient { net.createmod.catnip.gui.ScreenOpener.open(net.createmod.ponder.foundation.ui.PonderUI.of(net.minecraft.world.item.ItemStack(net.kernelpanicsoft.relativity.content.RelativityBlocks.BLACK_HOLE_ITEM.get()))) }
+			// (Which scene it shows: PonderUI's own index.)
+			val index = net.createmod.ponder.foundation.ui.PonderUI::class.java.getDeclaredField("index").apply { isAccessible = true }
+			for (scene in 0 until 4) {
+				// (Ponder doesn't pause the game in tests: PonderUIMixin.)
+				waitTicks(120)
+				takeScreenshot("ponder_black_hole_$scene")
+				if (scene == 3) break
+				// The next scene as a player gets it: the key for its next button (strafe right, D by default).
+				val shown = computeOnClient { minecraft ->
+					val screen = minecraft.screen
+					check(screen is net.createmod.ponder.foundation.ui.PonderUI) { "The Ponder screen closed (now ${screen?.javaClass?.simpleName})" }
+					val key = minecraft.options.keyRight.key
+					screen.keyPressed(key.value, org.lwjgl.glfw.GLFW.glfwGetKeyScancode(key.value), 0)
+					index.getInt(screen)
+				}
+				assertTrue(shown == scene + 1) { "Ponder stayed on scene $shown after the next key (expected ${scene + 1})" }
+			}
+			runOnClient { it.setScreen(null) }
+		}
 	}
 
 	/** The overworld's hole: its Schwarzschild radius and spin. */

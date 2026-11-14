@@ -59,7 +59,7 @@ internal object LensReference {
 		val level = minecraft.level!!
 		// Holes and masses: the lens's own model, the superposed orbit field (OrbitField), followed finely, so what's
 		// measured is the lens's error and not the model's (the summed metric the physics uses differs from it).
-		val field = SpacetimeField.fieldSources(level)
+		val field = SpacetimeField.sources(level)
 		if (field.all { it is net.kernelpanicsoft.relativity.spacetime.FieldSource.Mass || it is BlackHole }) {
 			val v3 = { x: Double, y: Double, z: Double -> net.kernelpanicsoft.relativity.physics.lens.field.V3(x - eye.x, y - eye.y, z - eye.z) }
 			val modules = SpacetimeField.blackHoles(level).map { net.kernelpanicsoft.relativity.physics.lens.field.HoleModule(v3(it.x, it.y, it.z), it.schwarzschildRadius) } +
@@ -77,11 +77,7 @@ internal object LensReference {
 			}
 		}
 
-		val sources = SpacetimeField.blackHoles(level).map { hole ->
-			val p = DoubleArray(3)
-			GameFrame.toPhysics(Vector3d(hole.x, hole.y, hole.z).sub(at), p)
-			KerrSource(p[0], p[1], p[2], hole.mass, hole.spin * hole.mass) as MetricSource
-		} + SpacetimeField.fieldSources(level).map { it.toPhysics(at) }
+		val sources = SpacetimeField.sources(level).map { it.toPhysics(at) }
 		val ray = HamiltonianRay(ComposedSpacetime(sources), rtol = 1e-8, atol = 1e-10)
 		return traceWith(minecraft, eye, columns, rows, fogFree, only) { origin, direction ->
 			ray.trace(origin, direction, maxLength, maxSegment = 0.5, arriving = true)
@@ -207,11 +203,7 @@ internal object LensReference {
 	fun sourcesAround(minecraft: Minecraft, eye: Vec3): List<MetricSource> {
 		val level = minecraft.level!!
 		val at = Vector3d(eye.x, eye.y, eye.z)
-		return SpacetimeField.blackHoles(level).map { hole ->
-			val p = DoubleArray(3)
-			GameFrame.toPhysics(Vector3d(hole.x, hole.y, hole.z).sub(at), p)
-			KerrSource(p[0], p[1], p[2], hole.mass, hole.spin * hole.mass) as MetricSource
-		} + SpacetimeField.fieldSources(level).map { it.toPhysics(at) }
+		return SpacetimeField.sources(level).map { it.toPhysics(at) }
 	}
 
 	/**
@@ -402,6 +394,8 @@ internal object LensReference {
 			b > 1.4 * r && b > 1.2 * g && r < 80 -> Kind.BLUE
 			b > 1.2 * r && r >= 80 -> Kind.SKY
 			high - low < 40 && high > 110 -> Kind.WHITE
+			// (A white face in shade: Minecraft darkens block sides, the reference draws faces flat.)
+			high - low < 25 && high >= 60 -> Kind.WHITE
 			else -> Kind.UNKNOWN
 		}
 	}
@@ -411,6 +405,12 @@ internal object LensReference {
 	 * same class across its 3×3 neighbourhood, so edges don't count). Also writes the reference and the mismatches
 	 * next to the screenshot.
 	 */
+	/**
+	 * The class [kind] is compared as: white and blue as one (the checkered floor: at the reference's resolution its
+	 * squares rarely fill a pixel's neighbourhood, and the floor went uncompared, drawn wherever).
+	 */
+	private fun compared(kind: Kind?): Kind? = if (kind == Kind.BLUE) Kind.WHITE else kind
+
 	fun compare(reference: Array<Array<Kind?>>, screenshot: Path): Double {
 		val rows = reference.size
 		val columns = reference[0].size
@@ -419,14 +419,14 @@ internal object LensReference {
 				var compared = 0
 				var wrong = 0
 				for (row in 0 until rows) for (column in 0 until columns) {
-					val expected = reference[row][column]
+					val expected = compared(reference[row][column])
 					val px = ((column + 0.5) / columns * image.width).toInt()
 					val py = ((row + 0.5) / rows * image.height).toInt()
-					val seen = classify(image.getPixelRGBA(px, py))
-					out.setPixelRGBA(column, row, expected?.color ?: 0xFF444444.toInt())
+					val seen = compared(classify(image.getPixelRGBA(px, py)))
+					out.setPixelRGBA(column, row, reference[row][column]?.color ?: 0xFF444444.toInt())
 					var uniform = expected != null
 					for (dy in -1..1) for (dx in -1..1) {
-						val neighbour = reference.getOrNull(row + dy)?.getOrNull(column + dx)
+						val neighbour = compared(reference.getOrNull(row + dy)?.getOrNull(column + dx))
 						if (neighbour != expected) uniform = false
 					}
 					var mark = 0xFF444444.toInt()

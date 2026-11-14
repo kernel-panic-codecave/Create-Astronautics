@@ -35,16 +35,14 @@ uniform usampler2DArray RelativityLightSeeds; // LightTable's inverse, per kept 
 uniform sampler2DArray RelativityLightTable; // LightTable: per view direction, where its light first crosses each sphere
                                              // round the camera (layer 2k: xyz, w 1 if it does) and its heading there
                                              // (2k + 1); layer 2 n: where it ends heading (w 1 out, 0 captured)
-uniform sampler2DArray RelativityLightDetail; // LightTable's detail atlas: blocks of the table's rays traced again
-                                               // RELATIVITY_TABLE_FINE times as finely where the table's too coarse
-uniform isampler2D RelativityLightTiles;       // LightTable's block map: per block of RELATIVITY_TABLE_TILE rays, its slot in
-                                               // the atlas, -1 none
+uniform sampler2DArray RelativityLightDetail; // LightTable's detail atlas: blocks of the table's rays traced again more
+                                               // finely, as many times as their rays spread apart
+uniform isampler2D RelativityLightTiles;       // LightTable's block map: per block of RELATIVITY_TABLE_TILE rays, .x its
+                                               // tile's origin in the atlas (x | y << 16), .y its factor (under 2: none)
 const int RELATIVITY_TABLE_TILE = 8;           // LightTable.TILE: rays a block's side
-const int RELATIVITY_TABLE_FINE = 3;           // LightTable.FINE: how many times as finely the atlas traces a block
+const int RELATIVITY_TABLE_FINE_MOST = 8;      // LightTable.FINE_MOST: the most times as finely a block is traced
 const int RELATIVITY_TABLE_APRON = 1;          // detail rays round a block's edge (so it filters across it)
-const int RELATIVITY_TABLE_STRIDE = 26;        // TILE * FINE + 2 * APRON: a slot's side in the atlas
-const int RELATIVITY_TABLE_SLOTS_X = 8;        // LightTable.SLOTS_X: slots a row of the atlas
-const int RELATIVITY_TABLE_DETAIL_SLOTS = 64;  // LightTable.DETAIL_SLOTS
+const int RELATIVITY_TABLE_ATLAS = 256;        // LightTable.ATLAS: the atlas's side
 uniform sampler2D RelativityEscape; // SchwarzschildLens' escape table (BlackHoleLens's LUT): (sqrt u0, sqrt(psi / pi)) to
                                     // the escape angle and whether the light falls in; the field lens's holes
 // Whether this draw places vertices at their secondary images ([11].y bit 2).
@@ -71,7 +69,6 @@ bool relativityLevelProjection(mat4 proj) {
     float diff = abs(d[0][0]) + abs(d[1][1]) + abs(d[2][2]) + abs(d[3][2]) + abs(d[2][3]) + abs(d[2][0]) + abs(d[2][1]);
     return diff < 1e-4;
 }
-
 
 // The Schwarzschild image of view-space point p: 1 with seen its view direction; 2 where there's nothing to bend
 // (no hole, too weak, or inside the radius: seen is p's own direction); -1 with no primary image (hidden behind the
@@ -154,43 +151,8 @@ int relativitySchwarzschildImage(vec3 p, out vec3 seen, out bool nearAxis) {
     return relativitySchwarzschildImageAt(p, RelativityLensData[0].xyz, seen, nearAxis);
 }
 
-// The bending acceleration of light at x heading v (unit), round a hole at hole of radius rs: the photon orbit equation
-// in Cartesian form (as lightBend in lens_scene).
-vec3 relativityLightBend(vec3 x, vec3 v, vec3 hole, float rs) {
-    vec3 d = x - hole;
-    float r2 = dot(d, d);
-    vec3 hv = cross(d, v);
-    return -1.5 * rs * dot(hv, hv) * d / (r2 * r2 * sqrt(r2));
-}
-
-// Near the camera, the tables (centred on the hole) are coarse, so light is followed there directly: from the camera
-// along e, four RK4 steps to p's distance, and e corrected by where that lands short of p; three rounds (a short path's
-// landing point moves with e almost one for one). The view direction of view-space point p.
-vec3 relativityNearImage(vec3 p, vec3 hole, float rs) {
-    float d = length(p);
-    vec3 e = p / d;
-    float h = 0.25 * d;
-    int rounds = 3 + relativityRuntimeZero();
-    for (int round = 0; round < rounds; round += 1) {
-        vec3 x = vec3(0.0);
-        vec3 v = e;
-        int steps = 4 + relativityRuntimeZero();
-        for (int k = 0; k < steps; k += 1) {
-            vec3 a1 = relativityLightBend(x, v, hole, rs);
-            vec3 a2 = relativityLightBend(x + 0.5 * h * v, v + 0.5 * h * a1, hole, rs);
-            vec3 a3 = relativityLightBend(x + 0.5 * h * v + 0.25 * h * h * a1, v + 0.5 * h * a2, hole, rs);
-            vec3 a4 = relativityLightBend(x + h * v + 0.5 * h * h * a2, v + h * a3, hole, rs);
-            x += h * v + h * h / 6.0 * (a1 + a2 + a3);
-            v = normalize(v + h / 6.0 * (a1 + 2.0 * a2 + 2.0 * a3 + a4));
-        }
-        e = normalize(e + (p - x) / d);
-    }
-    return e;
-}
-
 // Points this close to the camera (a fraction of its distance from the hole) take the near image, blending into the
 // tables' over the next stretch.
-const float RELATIVITY_NEAR = 0.25;
 
 const float RELATIVITY_NEAR_BLEND = 0.35;
 
@@ -203,7 +165,6 @@ const float RELATIVITY_NEAR_BLEND = 0.35;
 // tangents of the light's path (the camera's own directions, as the rest of the lens takes them).
 // [28] x: how many sources, y 1 if the post pass fills from the scene capture (relativityCaptureFills); [29 + 2k]: source k's centre (view space) and type (1 hole, 2 mass); [30 + 2k]: its
 // parameters (hole: x r_s; mass: x mass, y softening). VertexLens.uploadField.
-const int RELATIVITY_MAX_FIELD = 8; // VertexLens.MAX_FIELD_SOURCES
 const float RELATIVITY_FAR = 1e7;   // blocks: "out past everything"
 
 // (Not clamped to RELATIVITY_MAX_FIELD here, VertexLens never uploads more: with the bound known, the compiler unrolled
@@ -431,15 +392,97 @@ int relativityFieldGroup(int k, int left) {
     return group;
 }
 
-// Whether any two sources are coupled (then images are solved on the composition: relativityFieldImage).
-bool relativityFieldAnyCoupled() {
-    int n = relativityFieldCount();
-    for (int a = 0; a < n; a += 1) {
-        for (int b = a + 1; b < n; b += 1) {
-            if (relativityFieldCoupled(a, b)) return true;
-        }
+// A hole's spin (params yzw: a in blocks along its axis, view space; 0 none).
+vec3 relativityHoleSpin(int k) { return relativityFieldParams(k).yzw; }
+
+// Whether any hole in the field spins: its light isn't the non-spinning closed form's (relativityTabled).
+bool relativityFieldSpinning() {
+    for (int k = 0; k < relativityFieldCount(); k += 1) {
+        if (relativityFieldHole(k) && dot(relativityHoleSpin(k), relativityHoleSpin(k)) > 1e-12) return true;
     }
     return false;
+}
+
+// Dual numbers (x the value, yzw its gradient), for Kerr's field and its derivatives at once.
+vec4 relativityDMul(vec4 a, vec4 b) { return vec4(a.x * b.x, a.yzw * b.x + a.x * b.yzw); }
+vec4 relativityDDiv(vec4 a, vec4 b) { return vec4(a.x / b.x, (a.yzw * b.x - a.x * b.yzw) / (b.x * b.x)); }
+vec4 relativityDSqrt(vec4 a) {
+    float s = sqrt(max(a.x, 0.0));
+    return vec4(s, a.yzw * (0.5 / max(s, 1e-20)));
+}
+
+// Light's acceleration d²x/dλ² at d from a hole of mass m, spin a along +z, heading v: exact Kerr in Kerr–Schild
+// coordinates (OrbitField.kerrAcceleration, its derivation there). At a = 0 the Schwarzschild term exactly. Zero where
+// no light heads the way v does (inside the horizon).
+vec3 relativityKerrAcceleration(vec3 d, vec3 v, float m, float a) {
+    vec4 px = vec4(d.x, 1.0, 0.0, 0.0);
+    vec4 py = vec4(d.y, 0.0, 1.0, 0.0);
+    vec4 pz = vec4(d.z, 0.0, 0.0, 1.0);
+    float a2 = a * a;
+    vec4 zz = relativityDMul(pz, pz) * a2;
+    vec4 w0 = relativityDMul(px, px) + relativityDMul(py, py) + relativityDMul(pz, pz) - vec4(a2, 0.0, 0.0, 0.0);
+    vec4 r2 = 0.5 * w0 + relativityDSqrt(0.25 * relativityDMul(w0, w0) + zz);
+    vec4 r = relativityDSqrt(r2);
+    vec4 denom = r2 + vec4(a2, 0.0, 0.0, 0.0);
+    vec4 h = relativityDDiv(2.0 * m * relativityDMul(r, r2), relativityDMul(r2, r2) + zz);
+    vec4 lx = relativityDDiv(relativityDMul(r, px) + a * py, denom);
+    vec4 ly = relativityDDiv(relativityDMul(r, py) - a * px, denom);
+    vec4 lz = relativityDDiv(pz, r);
+    vec3 l = vec3(lx.x, ly.x, lz.x);
+    // (Column j: l_j's gradient. J v: Σ_j v_j ∇l_j; v J: (v·∇) l.)
+    mat3 jac = mat3(lx.yzw, ly.yzw, lz.yzw);
+    float q = dot(l, v);
+    float speed2 = dot(v, v);
+    float hv = h.x;
+    float disc = hv * q * q + (1.0 - hv) * speed2;
+    if (disc < 0.0) return vec3(0.0);
+    float den = sqrt(disc) - hv * q;
+    if (den <= 1e-20) return vec3(0.0);
+    float w = (hv * q * q + speed2) / den + q;
+    vec3 gh = h.yzw;
+    float vgh = dot(gh, v);
+    vec3 vgl = v * jac;
+    vec3 g = 0.5 * gh * w * w + hv * w * (jac * v) - vgh * l * w - hv * w * vgl;
+    float wdot = vgh * w + dot(v, vgl) + dot(l, g);
+    return g - hv * l * wdot;
+}
+
+// Hole k's pull on light at x heading v (any length): its photon orbit's, -3/2 r_s h^2 x / r^5 (h = |x × v|), or a
+// spinning one's exact Kerr light (relativityKerrAcceleration, in its own frame), which at spin 0 is the same.
+vec3 relativityHoleAcceleration(int k, vec3 x, vec3 v) {
+    vec3 d = x - relativityFieldCentre(k);
+    float rs = relativityFieldParams(k).x;
+    vec3 s = relativityHoleSpin(k);
+    float a = length(s);
+    if (a < 1e-6) {
+        float r2 = dot(d, d);
+        vec3 hv = cross(d, v);
+        return d * (-1.5 * rs * dot(hv, hv) / (r2 * r2 * sqrt(r2)));
+    }
+    vec3 e3 = s / a;
+    vec3 helper = vec3(0.0, 0.0, 1.0);
+    if (abs(e3.z) > 0.9) helper = vec3(1.0, 0.0, 0.0);
+    vec3 e1 = normalize(cross(helper, e3));
+    vec3 e2 = cross(e3, e1);
+    vec3 local = relativityKerrAcceleration(vec3(dot(d, e1), dot(d, e2), dot(d, e3)), vec3(dot(v, e1), dot(v, e2), dot(v, e3)), 0.5 * rs, a);
+    return e1 * local.x + e2 * local.y + e3 * local.z;
+}
+
+// Whether light at x heading v is past saving by hole k: inside its innermost photon orbit heading in (1.5 r_s without
+// spin; a spinning one's prograde orbit, 2 m (1 + cos(2/3 acos(-a/m))), on its spheroidal radius).
+bool relativityHoleDoomed(int k, vec3 x, vec3 v) {
+    vec3 d = x - relativityFieldCentre(k);
+    if (dot(d, v) >= 0.0) return false;
+    float rs = relativityFieldParams(k).x;
+    vec3 s = relativityHoleSpin(k);
+    float a = length(s);
+    if (a < 1e-6) return length(d) <= 1.5 * rs;
+    float m = 0.5 * rs;
+    float z = dot(d, s / a);
+    float w = dot(d, d) - a * a;
+    float r = sqrt(0.5 * w + sqrt(0.25 * w * w + a * a * z * z));
+    float orbit = 2.0 * m * (1.0 + cos(2.0 / 3.0 * acos(-min(a / m, 1.0))));
+    return r <= orbit;
 }
 
 // The superposed orbit field of the holes in `group` (OrbitField): light at x heading v (any length) accelerates by
@@ -448,10 +491,7 @@ vec3 relativityOrbitField(int group, vec3 x, vec3 v) {
     vec3 a = vec3(0.0);
     for (int k = 0; k < relativityFieldCount(); k += 1) {
         if ((group & (1 << k)) == 0) continue;
-        vec3 d = x - relativityFieldCentre(k);
-        float r2 = dot(d, d);
-        vec3 hv = cross(d, v);
-        a += d * (-1.5 * relativityFieldParams(k).x * dot(hv, hv) / (r2 * r2 * sqrt(r2)));
+        a += relativityHoleAcceleration(k, x, v);
     }
     return a;
 }
@@ -471,7 +511,7 @@ bool relativityFieldMarch(int group, inout vec3 x, inout vec3 v) {
             if ((group & (1 << k)) == 0) continue;
             vec3 d = x - relativityFieldCentre(k);
             float r = length(d);
-            if (r <= 1.5 * relativityFieldParams(k).x && dot(d, v) < 0.0) return false;
+            if (relativityHoleDoomed(k, x, v)) return false;
             nearest = min(nearest, r);
             if (r < relativityFieldNear(k) || dot(d, v) <= 0.0) outside = false;
         }
@@ -599,68 +639,9 @@ bool relativityFieldPropagate(inout vec3 o, inout vec3 d) {
     return true;
 }
 
-// How far light leaving the camera along view direction d passes from `target`, past every source (FieldLens.miss):
-// the target less the nearest point of its path.
-vec3 relativityFieldMiss(vec3 d, vec3 target) {
-    relativityMissTracking = true;
-    relativityMissTarget = target;
-    relativityMissBest = 1e30;
-    relativityMissVector = vec3(1e9);
-    vec3 o = vec3(0.0);
-    vec3 e = d;
-    relativityFieldPropagate(o, e);
-    relativityMissTracking = false;
-    return relativityMissVector;
-}
-
 // The view direction whose light passes through `target`, from `guess` (FieldLens.solve): Gauss-Newton on the miss,
 // finite differences across the direction; false if it doesn't get within half a pixel's angle at the target.
-const int RELATIVITY_SOLVE_STEPS = 4;
 float relativitySolveResidual = -1.0; // debug (LensCheck): the last solve's miss, in pixels' angle at the target
-const float RELATIVITY_SOLVE_STEP = 5e-4; // radians: the finite differences' step
-bool relativityFieldSolve(vec3 target, vec3 guess, out vec3 seen) {
-    vec3 d = normalize(guess);
-    seen = d;
-    float tolerance = 0.5 * RelativityLensData[11].x * length(target);
-    vec3 e1 = vec3(1.0, 0.0, 0.0);
-    vec3 e2 = vec3(0.0, 1.0, 0.0);
-    vec3 r = vec3(0.0);
-    vec3 j1 = vec3(0.0);
-    // Each round three walks (the direction, and a step across it each way), from one call site: it's inlined whole.
-    // The last round's first walk only checks the last step.
-    int walks = 3 * RELATIVITY_SOLVE_STEPS + 1 + relativityRuntimeZero();
-    for (int w = 0; w < walks; w += 1) {
-        int part = w - 3 * (w / 3);
-        if (part == 0) {
-            e1 = normalize(abs(d.y) < 0.9 ? cross(d, vec3(0.0, 1.0, 0.0)) : cross(d, vec3(1.0, 0.0, 0.0)));
-            e2 = cross(d, e1);
-        }
-        vec3 probe = part == 0 ? d : normalize(d + (part == 1 ? e1 : e2) * RELATIVITY_SOLVE_STEP);
-        vec3 m = relativityFieldMiss(probe, target);
-        if (part == 0) {
-            r = m;
-            relativitySolveResidual = length(r) / (RelativityLensData[11].x * length(target));
-            if (length(r) < tolerance) { seen = d; return true; }
-        } else if (part == 1) {
-            j1 = (m - r) / RELATIVITY_SOLVE_STEP;
-        } else {
-            vec3 j2 = (m - r) / RELATIVITY_SOLVE_STEP;
-            // (Least squares on the 3 x 2 Jacobian: (J^T J) step = -J^T r.)
-            float a = dot(j1, j1);
-            float b = dot(j1, j2);
-            float c = dot(j2, j2);
-            float det = a * c - b * b;
-            if (abs(det) < 1e-20) break;
-            vec2 step = vec2(c * -dot(j1, r) - b * -dot(j2, r), a * -dot(j2, r) - b * -dot(j1, r)) / det;
-            // (At most a tenth of a radian a step: far from the image the map is anything but linear.)
-            float size = length(step);
-            if (size > 0.1) step *= 0.1 / size;
-            d = normalize(d + e1 * step.x + e2 * step.y);
-        }
-    }
-    seen = d;
-    return false;
-}
 
 // ---- The light table (LightTable: light_table.comp fills it each frame) ----
 // A grid of view directions over (a little past) the screen, each one's light marched the whole way through the
@@ -674,6 +655,14 @@ vec2 relativityTableSize() { return RelativityLensData[7].xy; }
 int relativityTableShells() { return int(RelativityLensData[7].z + 0.5); }
 float relativityTableRadius(float k) {
     return RelativityLensData[6].z * exp(log(RelativityLensData[6].w / RelativityLensData[6].z) * k / float(relativityTableShells() - 1));
+}
+
+// Light that comes back in (gone round a hole, toward the camera) is kept on its own radii, from where it was farthest
+// (sample 0, the peak) inward: sample j at peak (1 - C j²), dense by the turn (where its distance hardly changes along
+// a long way round the hole), down to 40% of the peak's distance. Layers 2 shells + 1 + 2j, + 1 its heading.
+const float RELATIVITY_TABLE_RETURN_C = 0.6 / 961.0;
+float relativityTableReturnRadius(float peak, float j) {
+    return peak * (1.0 - RELATIVITY_TABLE_RETURN_C * j * j);
 }
 
 // The view direction through table position uv (texel units, centres at half-integers).
@@ -691,28 +680,36 @@ bool relativityTableUv(vec3 d, out vec2 uv) {
 }
 
 vec4 relativityTableRead(vec2 uv, int layer) {
-    // (Where the block's traced finer, its detail: rays RELATIVITY_TABLE_FINE times as close, an apron of them round it.)
+    // (Where the block's traced finer, its detail: rays its factor times as close, an apron of them round it. Not the
+    // return crossings: the detail holds light's way out only.)
     ivec2 tile = ivec2(floor(uv / float(RELATIVITY_TABLE_TILE)));
-    int slot = texelFetch(RelativityLightTiles, clamp(tile, ivec2(0), textureSize(RelativityLightTiles, 0) - 1), 0).r;
-    if (slot >= 0) {
-        vec2 local = (uv - vec2(tile * RELATIVITY_TABLE_TILE)) * float(RELATIVITY_TABLE_FINE) + float(RELATIVITY_TABLE_APRON);
-        ivec2 origin = ivec2(slot - (slot / RELATIVITY_TABLE_SLOTS_X) * RELATIVITY_TABLE_SLOTS_X, slot / RELATIVITY_TABLE_SLOTS_X) * RELATIVITY_TABLE_STRIDE;
-        return texture(RelativityLightDetail, vec3((vec2(origin) + local) / vec2(textureSize(RelativityLightDetail, 0).xy), float(layer)));
+    ivec2 info = texelFetch(RelativityLightTiles, clamp(tile, ivec2(0), textureSize(RelativityLightTiles, 0) - 1), 0).xy;
+    if (info.y >= 2 && layer <= 2 * relativityTableShells()) {
+        vec2 local = (uv - vec2(tile * RELATIVITY_TABLE_TILE)) * float(info.y) + float(RELATIVITY_TABLE_APRON);
+        vec2 origin = vec2(float(info.x & 65535), float(info.x >> 16));
+        return texture(RelativityLightDetail, vec3((origin + local) / float(RELATIVITY_TABLE_ATLAS), float(layer)));
     }
     return texture(RelativityLightTable, vec3(uv / relativityTableSize(), float(layer)));
 }
 
-// Where the light through uv is at distance r from the camera; false where the table has none there.
-bool relativityTablePoint(vec2 uv, float r, out vec3 p) {
+// Where the light through uv is at distance r from the camera, going out (base 0) or coming back in (base 2 shells + 1:
+// the return crossings, light_table.comp); false where the table has none there.
+bool relativityTablePointIn(vec2 uv, float r, int base, out vec3 p) {
     p = vec3(0.0);
     float s = log(r / RelativityLensData[6].z) / log(RelativityLensData[6].w / RelativityLensData[6].z) * float(relativityTableShells() - 1);
+    if (base > 0) {
+        // (Coming back in: on its own radii from its peak, relativityTableReturnRadius.)
+        float peak = length(relativityTableRead(uv, base).xyz);
+        if (r > peak) return false;
+        s = sqrt(max(1.0 - r / max(peak, 1e-6), 0.0) / RELATIVITY_TABLE_RETURN_C);
+    }
     int k = int(clamp(floor(s), 0.0, float(relativityTableShells() - 2)));
-    vec4 a = relativityTableRead(uv, 2 * k);
-    vec4 b = relativityTableRead(uv, 2 * k + 2);
+    vec4 a = relativityTableRead(uv, base + 2 * k);
+    vec4 b = relativityTableRead(uv, base + 2 * k + 2);
     // (The far one may be partial, w 0.5: where captured light was last, short of that sphere.)
     if (a.w < 0.999 || b.w < 0.4) return false;
-    vec3 ta = normalize(relativityTableRead(uv, 2 * k + 1).xyz);
-    vec3 tb = normalize(relativityTableRead(uv, 2 * k + 3).xyz);
+    vec3 ta = normalize(relativityTableRead(uv, base + 2 * k + 1).xyz);
+    vec3 tb = normalize(relativityTableRead(uv, base + 2 * k + 3).xyz);
     float span = length(b.xyz - a.xyz);
     // (The parameter whose point is at distance r: from the radii's ratio, then Newton.)
     float t = clamp((r - length(a.xyz)) / max(length(b.xyz) - length(a.xyz), 1e-6), 0.0, 1.0);
@@ -730,15 +727,17 @@ bool relativityTablePoint(vec2 uv, float r, out vec3 p) {
     return true;
 }
 
+bool relativityTablePoint(vec2 uv, float r, out vec3 p) { return relativityTablePointIn(uv, r, 0, p); }
+
 // Where the camera sees view-space point p by the table: Newton across it from `guess` (a view direction: the seed
-// map's ray through p, relativityTableImage); false if it doesn't get within half a pixel's angle (by a shadow's edge,
-// or light that comes back: a second image).
+// map's ray through p, relativityTableImage), along light's way out (base 0) or its way back in (base 2 shells + 1);
+// false if it doesn't get within half a pixel's angle.
 const int RELATIVITY_TABLE_STEPS = 16;
 // How near its seed (table texels) an image of another signature is taken for the pass's own (relativityTableImage).
 const float RELATIVITY_TABLE_SEAM = 4.0;
 vec4 relativityTableWhy = vec4(0.0); // debug (LensCheck): how the last inversion ended (x: 1 off the table, 2 no data, 3 no
                                      // data a step over, 4 degenerate, 5 out of steps, 6 found), y steps, zw uv
-bool relativityTableImageFrom(vec3 p, vec3 guess, out vec3 seen) {
+bool relativityTableImageFromIn(vec3 p, vec3 guess, int base, out vec3 seen) {
     float r = length(p);
     seen = normalize(guess);
     vec2 uv;
@@ -754,7 +753,7 @@ bool relativityTableImageFrom(vec3 p, vec3 guess, out vec3 seen) {
     for (int i = 0; i < steps; i += 1) {
         vec3 q;
         relativityTableWhy = vec4(2.0, float(i), uv);
-        bool inside = relativityTablePoint(uv, r, q);
+        bool inside = relativityTablePointIn(uv, r, base, q);
         if (!inside && i == 0) return false;
         vec3 miss = p - q;
         if (inside && length(miss) < tolerance) { relativityTableWhy = vec4(6.0, float(i), uv); seen = relativityTableDirection(uv); return true; }
@@ -768,7 +767,7 @@ bool relativityTableImageFrom(vec3 p, vec3 guess, out vec3 seen) {
         vec3 qu;
         vec3 qv;
         relativityTableWhy = vec4(3.0, float(i), uv);
-        if (!relativityTablePoint(uv + vec2(0.25, 0.0), r, qu) || !relativityTablePoint(uv + vec2(0.0, 0.25), r, qv)) return false;
+        if (!relativityTablePointIn(uv + vec2(0.25, 0.0), r, base, qu) || !relativityTablePointIn(uv + vec2(0.0, 0.25), r, base, qv)) return false;
         vec3 ju = (qu - q) * 4.0;
         vec3 jv = (qv - q) * 4.0;
         float a = dot(ju, ju);
@@ -788,6 +787,7 @@ bool relativityTableImageFrom(vec3 p, vec3 guess, out vec3 seen) {
     return false;
 }
 
+bool relativityTableImageFrom(vec3 p, vec3 guess, out vec3 seen) { return relativityTableImageFromIn(p, guess, 0, seen); }
 
 // An image's signature (LightTable.signature): bit k set if its light, seen along view direction d, passes hole k on the
 // other side from view-space point p, as seen from the camera: (c × d) · (c × p) < 0. 0 the primary image; within one
@@ -857,16 +857,25 @@ bool relativityTableImageInFrom(vec3 p, int slot, vec2 hint, out vec3 seen) {
             best = min(best, texelFetch(RelativityLightSeeds, ivec3(at.x + face * RELATIVITY_TABLE_CUBE, at.y, slot * relativityTableShells() + k), 0).r);
         }
         relativityTableWhy = vec4(7.0, float(face), uv);
-        if (best == 0xFFFFFFFFu) return false;
-        int index = int(best & 0xFFFFFu);
-        int width = int(relativityTableSize().x);
-        seed = vec2(float(index % width), float(index / width)) + 1.0;
+        if (best == 0xFFFFFFFFu) {
+            // (No seed there (the map's gaps: by folds, where light is magnified past its quads' reach): from the
+            // point's straight-line direction instead, where that's on the table; Newton walks from it.)
+            vec2 straight;
+            if (!relativityTableUv(normalize(p), straight)) return false;
+            seed = straight;
+        } else {
+            int index = int(best & 0xFFFFFu);
+            int width = int(relativityTableSize().x);
+            seed = vec2(float(index % width), float(index / width)) + 1.0;
+        }
     }
     if (!relativityTableImageFrom(p, relativityTableDirection(seed), seen)) return false;
     // An image of another signature close by the seed is this one across a false seam (light passing close to another
     // hole's axis: that hole's bit is noise there), kept, or the triangles across the seam are drawn in no pass. Far off,
     // it's another image (that pass draws it).
-    if (relativityTableSignature(seen, p) != signature && length(relativityTableWhy.zw - seed) > RELATIVITY_TABLE_SEAM) {
+    // (Not for the primary draw, slot 0: whatever image its search lands on is one of the point, and refused it leaves a
+    // hole where neighbouring vertices fall in different slots (by the far side of a second hole).)
+    if (slot > 0 && relativityTableSignature(seen, p) != signature && length(relativityTableWhy.zw - seed) > RELATIVITY_TABLE_SEAM) {
         relativityTableWhy = vec4(8.0, float(relativityTableSignature(seen, p)), seed);
         return false;
     }
@@ -902,884 +911,33 @@ bool relativityTableEscape(vec3 d, out vec3 escape, out bool captured) {
 // [45] x: how many tubes, y how many spine points in all, z the walk's most events, w the aim's most steps; [46 + 3j]:
 // tube j's radius ([122].y: the aim's most traces); [47 + 3j]: its inside's g^tt, g^ts, g^ss and its observers' alpha; [48 + 3j]: their beta, gamma
 // (TubeModule.Interior); [58 + i]: spine point i (view space) and its tube. VertexLens.uploadTubes.
-const int RELATIVITY_MAX_TUBES = 4;        // VertexLens.MAX_TUBES
-const int RELATIVITY_MAX_TUBE_POINTS = 64; // VertexLens.MAX_TUBE_POINTS
-const float RELATIVITY_TUBE_EPS = 1e-3;    // blocks: off a wall, past a joint
 
 int relativityTubeCount() { return int(RelativityLensData[45].x + 0.5); }
-int relativityTubePoints() { return int(RelativityLensData[45].y + 0.5); }
-int relativityTubeEvents() { return int(RelativityLensData[45].z + 0.5); }
-int relativityTubeSteps() { return int(RelativityLensData[45].w + 0.5); }
-vec3 relativityTubePoint(int i) { return RelativityLensData[58 + i].xyz; }
-int relativityTubeOf(int i) { return int(RelativityLensData[58 + i].w + 0.5); }
 
 // Warp bubbles (physics-core's BubbleModule, which these mirror): the same walk, the same crossings, an ellipsoidal wall
 // round a uniform warp push, frozen where it is. [122] x: how many; [123 + 7e]: bubble e's centre (view space); [124 +
 // 7e ..]: its three semi-axes ([122].y: the walls' aim's most traces) (unit, then length); [127 + 7e]: its inside's g^tt, g^ts, g^ss, alpha; [128 + 7e]: beta,
 // gamma; [129 + 7e]: its push's direction (reversed, as the tubes' spines: light followed arriving). VertexLens.uploadBubbles.
 // Bubble e is region RELATIVITY_BUBBLE_REGION + e.
-const int RELATIVITY_MAX_BUBBLES = 4;        // VertexLens.MAX_BUBBLES
-const int RELATIVITY_BUBBLE_REGION = 1000;
 
 int relativityBubbleCount() { return int(RelativityLensData[122].x + 0.5); }
-bool relativityIsBubble(int region) { return region >= RELATIVITY_BUBBLE_REGION; }
-vec3 relativityBubbleCentre(int e) { return RelativityLensData[123 + 7 * e].xyz; }
-
-// Whether any tube or bubble is in view.
-bool relativityWalls() { return relativityTubeCount() > 0 || relativityBubbleCount() > 0; }
-
-// x in bubble e's semi-axes (1 on its wall).
-vec3 relativityBubbleLocal(vec3 x, int e) {
-    vec3 r = x - relativityBubbleCentre(e);
-    vec4 a0 = RelativityLensData[124 + 7 * e];
-    vec4 a1 = RelativityLensData[125 + 7 * e];
-    vec4 a2 = RelativityLensData[126 + 7 * e];
-    return vec3(dot(r, a0.xyz) / a0.w, dot(r, a1.xyz) / a1.w, dot(r, a2.xyz) / a2.w);
-}
-
-// Bubble e's wall's outward normal at (or by) x.
-vec3 relativityBubbleNormal(vec3 x, int e) {
-    vec3 u = relativityBubbleLocal(x, e);
-    vec4 a0 = RelativityLensData[124 + 7 * e];
-    vec4 a1 = RelativityLensData[125 + 7 * e];
-    vec4 a2 = RelativityLensData[126 + 7 * e];
-    return normalize(a0.xyz * (u.x / a0.w) + a1.xyz * (u.y / a1.w) + a2.xyz * (u.z / a2.w));
-}
-
-// Where the line x + w t is inside bubble e: range, false if nowhere.
-bool relativityBubbleSpan(vec3 x, vec3 w, int e, out vec2 range) {
-    vec3 u = relativityBubbleLocal(x, e);
-    vec3 du = relativityBubbleLocal(x + w, e) - u;
-    float qa = dot(du, du);
-    float qb = 2.0 * dot(u, du);
-    float qc = dot(u, u) - 1.0;
-    float disc = qb * qb - 4.0 * qa * qc;
-    range = vec2(1.0, 0.0);
-    if (qa > 1e-20 && disc >= 0.0) range = vec2(-qb - sqrt(disc), -qb + sqrt(disc)) / (2.0 * qa);
-    return range.x <= range.y;
-}
-
-// Whether spine points g and g + 1 make a segment (are the same tube's). Segment g is region g; -1 is outside.
-bool relativityTubeSegment(int g) { return g >= 0 && g + 1 < relativityTubePoints() && relativityTubeOf(g) == relativityTubeOf(g + 1); }
-float relativityTubeRadius(int g) { return RelativityLensData[46 + 3 * relativityTubeOf(g)].x; }
 
 // The walks over segments go a run of RELATIVITY_TUBE_CLUSTER at a time, skipping runs whose ball (VertexLens's
 // [151..158]) the line or point misses: a long tube's segments are mostly far from any one line.
-const int RELATIVITY_TUBE_CLUSTER = 8; // VertexLens.TUBE_CLUSTER
-const int RELATIVITY_TUBE_CLUSTERS = 8; // MAX_TUBE_POINTS / TUBE_CLUSTER
-// Whether the line x + w t comes within margin of run c's ball.
-bool relativityTubeClusterLine(vec3 x, vec3 w, int c, float margin) {
-    vec4 ball = RelativityLensData[151 + c];
-    if (ball.w < 0.0) return false;
-    vec3 to = ball.xyz - x;
-    vec3 off = to - w * (dot(to, w) / max(dot(w, w), 1e-20));
-    float reach = ball.w + margin;
-    return dot(off, off) <= reach * reach;
-}
-// Whether x is within run c's ball.
-bool relativityTubeClusterHas(vec3 x, int c) {
-    vec4 ball = RelativityLensData[151 + c];
-    vec3 to = ball.xyz - x;
-    return ball.w >= 0.0 && dot(to, to) <= ball.w * ball.w;
-}
 
 // Region g's inside (outside: flat): g^tt, g^ts, g^ss and alpha; beta and gamma; its direction t.
 // A tube whose tilt changes along it (a Krasnikov tube easing back to flat: VertexLens, its y): each point's tilt rides
 // in its w after the tube's index (RELATIVITY_TUBE_TILT_SCALE of it); a segment is the Krasnikov interior of its ends'
 // mean (TubeModule.Interior.Krasnikov).
-const float RELATIVITY_TUBE_TILT_SCALE = 0.4; // VertexLens.TUBE_TILT_SCALE
-bool relativityTubeTilted(int g) { return RelativityLensData[46 + 3 * relativityTubeOf(g)].y > 0.5; }
-float relativityTubeTilt(int i) { return (RelativityLensData[58 + i].w - float(relativityTubeOf(i))) / RELATIVITY_TUBE_TILT_SCALE; }
-float relativityTubeSegmentTilt(int g) { return 0.5 * (relativityTubeTilt(g) + relativityTubeTilt(g + 1)); }
-vec4 relativityTubeMetric(int g) {
-    vec4 inside = vec4(-1.0, 0.0, 1.0, 0.0);
-    if (relativityIsBubble(g)) {
-        inside = RelativityLensData[127 + 7 * (g - RELATIVITY_BUBBLE_REGION)];
-    } else if (g >= 0) {
-        inside = RelativityLensData[47 + 3 * relativityTubeOf(g)];
-        if (relativityTubeTilted(g)) {
-            float k = relativityTubeSegmentTilt(g);
-            float q = 1.0 / ((1.0 + k) * (1.0 + k));
-            inside = vec4(-4.0 * k * q, -2.0 * (1.0 - k) * q, 4.0 * q, -(1.0 - k) * 0.5);
-        }
-    }
-    return inside;
+
+// Whether the field lens places the geometry: any source at all (a lone hole as any other, a tube, a bubble).
+bool relativityFieldComposed() { return relativityFieldCount() > 0 || relativityTubeCount() > 0 || relativityBubbleCount() > 0; }
+
+// Whether the light's exact closed form places the geometry rather than the light table: one source in all, a hole that
+// doesn't spin or a mass (relativityFieldImage). Anything else, the table (marched through every source's field).
+bool relativityClosedForm() {
+    return relativityFieldCount() == 1 && relativityTubeCount() == 0 && relativityBubbleCount() == 0 && !relativityFieldSpinning();
 }
-vec2 relativityTubeObservers(int g) {
-    vec2 inside = vec2(1.0, 0.0);
-    if (relativityIsBubble(g)) {
-        inside = RelativityLensData[128 + 7 * (g - RELATIVITY_BUBBLE_REGION)].xy;
-    } else if (g >= 0) {
-        inside = RelativityLensData[48 + 3 * relativityTubeOf(g)].xy;
-        if (relativityTubeTilted(g)) inside = vec2((1.0 + relativityTubeSegmentTilt(g)) * 0.5, 0.0);
-    }
-    return inside;
-}
-vec3 relativityTubeAxis(int g) {
-    vec3 axis = vec3(1.0, 0.0, 0.0);
-    if (relativityIsBubble(g)) axis = RelativityLensData[129 + 7 * (g - RELATIVITY_BUBBLE_REGION)].xyz;
-    else if (g >= 0) axis = normalize(relativityTubePoint(g + 1) - relativityTubePoint(g));
-    return axis;
-}
-
-vec3 relativityTubeClosest(vec3 x, int g) {
-    vec3 a = relativityTubePoint(g);
-    vec3 d = relativityTubePoint(g + 1) - a;
-    float l2 = dot(d, d);
-    float u = 0.0;
-    if (l2 > 0.0) u = clamp(dot(x - a, d) / l2, 0.0, 1.0);
-    return a + d * u;
-}
-
-// A wall's outward normal at x, region g's (a tube's segment, or a bubble).
-vec3 relativityWallOutward(vec3 x, int g) {
-    vec3 n = vec3(0.0, 1.0, 0.0);
-    if (relativityIsBubble(g)) n = relativityBubbleNormal(x, g - RELATIVITY_BUBBLE_REGION);
-    else n = normalize(x - relativityTubeClosest(x, g));
-    return n;
-}
-
-// How big the walls are, for the aim's search: the first tube's radius, or the first bubble's longest semi-axis.
-float relativityWallSize() {
-    float size = 1.0;
-    if (relativityBubbleCount() > 0) size = max(RelativityLensData[124].w, max(RelativityLensData[125].w, RelativityLensData[126].w));
-    if (relativityTubeCount() > 0) size = relativityTubeRadius(0);
-    return size;
-}
-
-// Between segments g and g + 1: the normal (toward g + 1) of the plane through their joint halving the turn.
-vec3 relativityTubeJoint(int g) { return normalize(relativityTubeAxis(g) + relativityTubeAxis(g + 1)); }
-
-
-// The region x is in: a bubble it's inside, else the nearest segment within its tube's radius (then across its joints'
-// planes), else -1.
-int relativityTubeRegion(vec3 x) {
-    int n = relativityTubePoints();
-    int bubble = -1;
-    for (int e = 0; e < relativityBubbleCount(); e += 1) {
-        if (bubble < 0 && length(relativityBubbleLocal(x, e)) < 1.0) bubble = RELATIVITY_BUBBLE_REGION + e;
-    }
-    int best = -1;
-    float bestD = 1e30;
-    for (int c = 0; c < RELATIVITY_TUBE_CLUSTERS && c * RELATIVITY_TUBE_CLUSTER < n - 1; c += 1) {
-    if (!relativityTubeClusterHas(x, c)) continue;
-    for (int g = c * RELATIVITY_TUBE_CLUSTER; g < min(n, (c + 1) * RELATIVITY_TUBE_CLUSTER); g += 1) {
-        if (!relativityTubeSegment(g)) continue;
-        // (Beyond the ball round the segment's capsule: not in it.)
-        vec3 a = relativityTubePoint(g);
-        vec3 b = relativityTubePoint(g + 1);
-        float reach = 0.5 * length(b - a) + relativityTubeRadius(g);
-        vec3 c = 0.5 * (a + b) - x;
-        if (dot(c, c) > reach * reach) continue;
-        float d = length(x - relativityTubeClosest(x, g));
-        if (d < relativityTubeRadius(g) && d < bestD) { bestD = d; best = g; }
-    }
-    }
-    int k = best;
-    if (k >= 0) {
-        for (int i = 0; i < n; i += 1) {
-            if (relativityTubeSegment(k + 1) && dot(x - relativityTubePoint(k + 1), relativityTubeJoint(k)) > 0.0) k += 1;
-            else break;
-        }
-        for (int i = 0; i < n; i += 1) {
-            if (relativityTubeSegment(k - 1) && dot(x - relativityTubePoint(k), relativityTubeJoint(k - 1)) < 0.0) k -= 1;
-            else break;
-        }
-    }
-    if (bubble >= 0) k = bubble;
-    return k;
-}
-
-// Widens range (lo, hi) to take in where the line o + w t is inside the sphere of radius r round the origin.
-void relativityTubeSphere(vec3 o, vec3 w, float r, inout vec2 range) {
-    float qa = dot(w, w);
-    float qb = 2.0 * dot(o, w);
-    float qc = dot(o, o) - r * r;
-    float disc = qb * qb - 4.0 * qa * qc;
-    if (disc >= 0.0) {
-        float s = sqrt(disc);
-        range = vec2(min(range.x, (-qb - s) / (2.0 * qa)), max(range.y, (-qb + s) / (2.0 * qa)));
-    }
-}
-
-// Where the line x + w t is inside segment g's capsule: range (it's convex), false if nowhere.
-bool relativityTubeCapsule(vec3 x, vec3 w, int g, out vec2 range) {
-    vec3 a = relativityTubePoint(g);
-    vec3 b = relativityTubePoint(g + 1);
-    float radius = relativityTubeRadius(g);
-    range = vec2(1e30, -1e30);
-    // (Missing the ball round the whole capsule, it misses the capsule: most segments, for most lines, cheaply.)
-    vec3 c = 0.5 * (a + b) - x;
-    float reach = 0.5 * length(b - a) + radius;
-    float along = dot(c, w) / max(dot(w, w), 1e-20);
-    vec3 off = c - w * along;
-    if (dot(off, off) > reach * reach) return false;
-    relativityTubeSphere(x - a, w, radius, range);
-    relativityTubeSphere(x - b, w, radius, range);
-    // The cylinder's side, within the slab between the ends.
-    vec3 axis = normalize(b - a);
-    float len = length(b - a);
-    vec3 o = x - a;
-    vec3 wp = w - axis * dot(w, axis);
-    vec3 op = o - axis * dot(o, axis);
-    float qa = dot(wp, wp);
-    vec2 side = vec2(-1e30, 1e30);
-    if (qa < 1e-12) {
-        if (dot(op, op) > radius * radius) side = vec2(1.0, 0.0);
-    } else {
-        float qb = 2.0 * dot(op, wp);
-        float qc = dot(op, op) - radius * radius;
-        float disc = qb * qb - 4.0 * qa * qc;
-        side = vec2(1.0, 0.0);
-        if (disc >= 0.0) side = vec2(-qb - sqrt(disc), -qb + sqrt(disc)) / (2.0 * qa);
-    }
-    if (side.x <= side.y) {
-        float wa = dot(w, axis);
-        float oa = dot(o, axis);
-        if (abs(wa) < 1e-12) {
-            if (oa < 0.0 || oa > len) side = vec2(1.0, 0.0);
-        } else {
-            float s0 = -oa / wa;
-            float s1 = (len - oa) / wa;
-            side = vec2(max(side.x, min(s0, s1)), min(side.y, max(s0, s1)));
-        }
-        if (side.x <= side.y) range = vec2(min(range.x, side.x), max(range.y, side.y));
-    }
-    return range.x <= range.y;
-}
-
-// The momentum across a wall of normal n for light of energy at infinity pt and momentum pT along it, in region g,
-// going along n (sense 1) or against it (-1), future-directed: the smaller if two; false if none.
-bool relativityTubeSolve(float pt, vec3 pT, vec3 n, int g, float sense, out float q) {
-    vec4 f = relativityTubeMetric(g);
-    vec3 t = relativityTubeAxis(g);
-    // p = pT + q n, p_s = a0 + b0 q; null: g^tt pt^2 + 2 g^ts pt p_s + g^ss p_s^2 + |p|^2 - p_s^2 = 0.
-    float a0 = dot(pT, t);
-    float b0 = dot(n, t);
-    float qa = 1.0 + (f.z - 1.0) * b0 * b0;
-    float qb = 2.0 * (f.z - 1.0) * a0 * b0 + 2.0 * f.y * pt * b0;
-    float qc = (f.z - 1.0) * a0 * a0 + 2.0 * f.y * pt * a0 + f.x * pt * pt + dot(pT, pT);
-    vec2 roots = vec2(0.0);
-    int count = 0;
-    if (abs(qa) < 1e-6) {
-        if (abs(qb) > 1e-9) { roots.x = -qc / qb; count = 1; }
-    } else {
-        float disc = qb * qb - 4.0 * qa * qc;
-        if (disc >= 0.0) {
-            roots = vec2(-qb - sqrt(disc), -qb + sqrt(disc)) / (2.0 * qa);
-            count = 2;
-        }
-    }
-    bool found = false;
-    q = 0.0;
-    for (int i = 0; i < count; i += 1) {
-        float r = roots.x;
-        if (i == 1) r = roots.y;
-        vec3 p = pT + n * r;
-        float ps = dot(p, t);
-        float td = f.x * pt + f.y * ps;
-        float vn = (r + b0 * ((f.z - 1.0) * ps + f.y * pt)) / td;
-        if (td > 1e-6 && vn * sense > 0.0 && (!found || abs(r) < abs(q))) { q = r; found = true; }
-    }
-    return found;
-}
-
-// Light's coordinate velocity (per unit coordinate time) in region g.
-vec3 relativityTubeVelocity(vec3 p, float pt, int g) {
-    vec4 f = relativityTubeMetric(g);
-    vec3 t = relativityTubeAxis(g);
-    float ps = dot(p, t);
-    return (p + t * ((f.z - 1.0) * ps + f.y * pt)) / (f.x * pt + f.y * ps);
-}
-
-// Crosses into region `into` at a wall of normal n (unit, the way the light goes), keeping p's part along the wall and
-// pt and solving for the part across. False if it can't: reflected, or if not even that, captured.
-bool relativityTubeCross(int into, vec3 n, float pt, inout vec3 p, inout int region, inout bool captured) {
-    vec3 pT = p - n * dot(p, n);
-    float q;
-    bool crossed = false;
-    if (relativityTubeSolve(pt, pT, n, into, 1.0, q)) {
-        p = pT + n * q;
-        region = into;
-        crossed = true;
-    } else if (relativityTubeSolve(pt, pT, n, region, -1.0, q)) {
-        p = pT + n * q;
-    } else {
-        captured = true;
-    }
-    return crossed;
-}
-
-// On to the next wall or joint: 1 once outside for good (x where it last crossed), -1 if captured, 0 still going. (Each
-// helper at one call site: they're inlined whole, and the world's programs all carry this.)
-int relativityTubeStep(inout vec3 x, inout vec3 p, float pt, inout int region) {
-    vec3 w = relativityTubeVelocity(p, pt, region);
-    // Outside: the first capsule or bubble it enters; inside segment k (or a bubble): where it leaves it.
-    float event = 1e30;
-    int hit = -1;
-    for (int e = 0; e < relativityBubbleCount(); e += 1) {
-        int r = RELATIVITY_BUBBLE_REGION + e;
-        if (region >= 0 && r != region) continue;
-        vec2 range;
-        if (!relativityBubbleSpan(x, w, e, range)) continue;
-        if (region >= 0) {
-            event = max(range.y, 0.0);
-            hit = r;
-        } else if (range.x > RELATIVITY_TUBE_EPS && range.x < event && range.y > range.x) {
-            event = range.x;
-            hit = r;
-        }
-    }
-    // (Inside a segment only its own capsule; inside a bubble none; outside every one.)
-    int first = 0;
-    int last = relativityTubePoints();
-    if (relativityIsBubble(region)) last = 0;
-    else if (region >= 0) { first = region; last = region + 1; }
-    for (int c = first / RELATIVITY_TUBE_CLUSTER; c < RELATIVITY_TUBE_CLUSTERS && c * RELATIVITY_TUBE_CLUSTER < last; c += 1) {
-    int c0 = max(first, c * RELATIVITY_TUBE_CLUSTER);
-    int c1 = min(last, (c + 1) * RELATIVITY_TUBE_CLUSTER);
-    if (c0 >= c1 || (region < 0 && !relativityTubeClusterLine(x, w, c, 0.0))) continue;
-    for (int g = c0; g < c1; g += 1) {
-        if (!relativityTubeSegment(g)) continue;
-        vec2 range;
-        if (!relativityTubeCapsule(x, w, g, range)) continue;
-        if (region >= 0) {
-            event = max(range.y, 0.0);
-            hit = g;
-        } else if (range.x > RELATIVITY_TUBE_EPS && range.x < event && range.y > range.x) {
-            event = range.x;
-            hit = g;
-        }
-    }
-    }
-    int outcome = 0;
-    if (region < 0 && hit < 0) {
-        outcome = 1;
-    } else {
-        if (region >= 0 && hit < 0) event = 0.0;
-        // Inside, a joint first: across into the next segment.
-        int next = -1;
-        vec3 n = vec3(0.0);
-        if (region >= 0 && !relativityIsBubble(region) && relativityTubeSegment(region + 1)) {
-            vec3 m = relativityTubeJoint(region);
-            float wm = dot(w, m);
-            if (wm > 1e-9) {
-                float t = dot(relativityTubePoint(region + 1) - x, m) / wm;
-                if (t > -RELATIVITY_TUBE_EPS && t < event) { event = max(t, 0.0); next = region + 1; n = m; }
-            }
-        }
-        if (relativityTubeSegment(region - 1)) {
-            vec3 m = relativityTubeJoint(region - 1);
-            float wm = dot(w, m);
-            if (wm < -1e-9) {
-                float t = dot(relativityTubePoint(region) - x, m) / wm;
-                if (t > -RELATIVITY_TUBE_EPS && t < event) { event = max(t, 0.0); next = region - 1; n = -m; }
-            }
-        }
-        x += w * event;
-        // Where it goes, across what: a joint's plane; into a tube, the region just past the wall (or the capsule's);
-        // out of one, the region past it if another tube's, else outside.
-        int into = next;
-        if (next < 0) {
-            int beyond = relativityTubeRegion(x + w * RELATIVITY_TUBE_EPS);
-            // (Into a wall: its normal turned in, at the one it hit.)
-            int wall = region;
-            if (region < 0) wall = hit;
-            n = relativityWallOutward(x, wall);
-            if (region < 0) {
-                n = -n;
-                into = beyond;
-                if (beyond < 0) into = hit;
-            } else if (beyond >= 0 && beyond != region) {
-                into = beyond;
-            }
-        }
-        int was = region;
-        bool captured = false;
-        // (Reflected off a tube's wall from inside: stepped back in, off it.)
-        if (!relativityTubeCross(into, n, pt, p, region, captured) && !captured && was >= 0 && into < 0) x -= n * RELATIVITY_TUBE_EPS;
-        if (captured) outcome = -1;
-    }
-    return outcome;
-}
-
-// Light at x heading along d (inside a tube, as its observers see it): its momentum, energy at infinity and region.
-void relativityTubeStart(vec3 x, vec3 d, out vec3 p, out float pt, out int region) {
-    region = relativityTubeRegion(x);
-    p = d;
-    pt = -1.0;
-    if (region >= 0) {
-        vec4 f = relativityTubeMetric(region);
-        vec2 o = relativityTubeObservers(region);
-        float ms = dot(d, relativityTubeAxis(region));
-        p = d + relativityTubeAxis(region) * (f.w + (o.x - 1.0) * ms);
-        pt = -1.0 + o.y * ms;
-    }
-}
-
-// The direction region g's observers see light of momentum p and energy pt (any scale) going (TubeModule.observe).
-vec3 relativityTubeObserve(vec3 p, float pt, int g) {
-    vec4 f = relativityTubeMetric(g);
-    vec2 o = relativityTubeObservers(g);
-    vec3 t = relativityTubeAxis(g);
-    float ps = dot(p, t);
-    float scale = -(1.0 + o.y * f.w / o.x) / (pt - o.y * ps / o.x);
-    return normalize((p - t * ps) * scale + t * ((scale * ps - f.w) / o.x));
-}
-
-// Light from o along d (as seen there) through the tubes: the line it leaves on, from where it last crossed, or false if
-// captured (or still inside when the walk runs out).
-bool relativityTubePass(inout vec3 o, inout vec3 d) {
-    vec3 p;
-    float pt;
-    int region;
-    relativityTubeStart(o, d, p, pt, region);
-    vec3 x = o;
-    bool out_ = false;
-    for (int e = 0; e < relativityTubeEvents(); e += 1) {
-        vec3 w = relativityTubeVelocity(p, pt, region);
-        int outcome = relativityTubeStep(x, p, pt, region);
-        if (outcome < 0) break;
-        if (outcome > 0) {
-            o = x;
-            d = normalize(w);
-            out_ = true;
-            break;
-        }
-    }
-    return out_;
-}
-
-// How far light leaving the camera along d misses target: the target less the nearest point of its path (the straight
-// pieces between walls, up to where it's captured, if it is: what's seen is the target's light, wherever it goes after).
-bool relativityTubeMiss(vec3 d, vec3 target, out vec3 miss) {
-    vec3 p;
-    float pt;
-    int region;
-    vec3 x = vec3(0.0);
-    relativityTubeStart(x, d, p, pt, region);
-    float best = 1e30;
-    miss = vec3(1e9);
-    for (int e = 0; e < relativityTubeEvents(); e += 1) {
-        vec3 a = x;
-        vec3 w = normalize(relativityTubeVelocity(p, pt, region));
-        int outcome = relativityTubeStep(x, p, pt, region);
-        // (Out for good: on without end; else to the wall it met, captured there or not.)
-        float len = 1e30;
-        if (outcome != 1) len = length(x - a);
-        vec3 near = a + w * clamp(dot(target - a, w), 0.0, len);
-        if (length(target - near) < best) { best = length(target - near); miss = target - near; }
-        if (outcome != 0) break;
-    }
-    return best < 1e30;
-}
-
-// Whether the straight line from the camera to target stays clear of every tube (both ends outside): unbent.
-bool relativityTubeClear(vec3 target) {
-    bool clear = relativityTubeRegion(vec3(0.0)) < 0 && relativityTubeRegion(target) < 0;
-    for (int c = 0; c < RELATIVITY_TUBE_CLUSTERS && c * RELATIVITY_TUBE_CLUSTER < relativityTubePoints() - 1 && clear; c += 1) {
-        if (!relativityTubeClusterLine(vec3(0.0), target, c, 0.0)) continue;
-        for (int g = c * RELATIVITY_TUBE_CLUSTER; g < min(relativityTubePoints(), (c + 1) * RELATIVITY_TUBE_CLUSTER) && clear; g += 1) {
-            vec2 range;
-            if (relativityTubeSegment(g) && relativityTubeCapsule(vec3(0.0), target, g, range) && range.y > 0.0 && range.x < 1.0) clear = false;
-        }
-    }
-    for (int e = 0; e < relativityBubbleCount() && clear; e += 1) {
-        vec2 range;
-        if (relativityBubbleSpan(vec3(0.0), target, e, range) && range.y > 0.0 && range.x < 1.0) clear = false;
-    }
-    return clear;
-}
-
-// Inside region k, the direction its observers see light going whose path runs along unit `along` (closed form: light
-// seen along m runs along (m across, A + B m_s)); false if there's none.
-bool relativityTubeStraightAt(vec3 along, int k, out vec3 m) {
-    vec3 t = relativityTubeAxis(k);
-    vec4 f = relativityTubeMetric(k);
-    vec2 o = relativityTubeObservers(k);
-    float aa = f.z * f.w - f.y;
-    float bb = f.z * o.x + f.y * o.y;
-    float ss = dot(along, t);
-    vec3 across = along - t * ss;
-    float sigma = length(across);
-    m = along;
-    bool ok = true;
-    if (sigma < 1e-6) {
-        m = t * sign(ss);
-        if ((aa + bb * sign(ss)) * ss < 0.0) m = -m;
-    } else {
-        float qa = bb * bb * sigma * sigma + ss * ss;
-        float qb = 2.0 * aa * bb * sigma * sigma;
-        float qc = aa * aa * sigma * sigma - ss * ss;
-        float disc = qb * qb - 4.0 * qa * qc;
-        ok = disc >= 0.0;
-        if (ok) {
-            float ms = (-qb + sqrt(disc)) / (2.0 * qa);
-            // (The root whose light runs toward it, not away along t.)
-            if ((aa + bb * ms) * ss < 0.0 || abs(ms) > 1.0) ms = (-qb - sqrt(disc)) / (2.0 * qa);
-            ms = clamp(ms, -1.0, 1.0);
-            m = t * ms + across * (sqrt(1.0 - ms * ms) / sigma);
-        }
-    }
-    return ok;
-}
-
-const int RELATIVITY_WALL_SCAN = 8;       // TubeModule.WALL_SCAN
-const int RELATIVITY_WALL_BISECTIONS = 8; // TubeModule.WALL_BISECTIONS
-const float RELATIVITY_TUBE_THROUGH_MARGIN = 3.0; // blocks: how far outside a tube's wall the image stage sees through it too
-
-// The aim's first guesses, in closed form, from inside a tube (TubeModule.guess; else the straight line). A target in
-// the same straight piece, exactly (the direction whose light runs straight at it). One outside: the light leaving
-// through the side in the target's plane through the axis (the piece taken as endless), where its line out runs at the
-// target (a scan along the axis, then bisection; TubeModule.wallGuess); failing that, as if it left the straight line's
-// way through a wall facing the target. Or (beside, and where neither has light) as if it ran inside to the wall beside
-// the target and left there.
-vec3 relativityTubeGuess(vec3 target, bool beside) {
-    vec3 s = normalize(target);
-    vec3 guess = s;
-    int k = relativityTubeRegion(vec3(0.0));
-    if (k >= 0) {
-        vec3 t = relativityTubeAxis(k);
-        vec4 f = relativityTubeMetric(k);
-        vec2 o = relativityTubeObservers(k);
-        float radius = 0.0;
-        if (!relativityIsBubble(k)) radius = relativityTubeRadius(k);
-        // The straight line inside to aim along (closed form, below), unless the light leaves the straight line's way.
-        vec3 along = s;
-        bool inside = relativityTubeRegion(target) == k;
-        bool bubble = relativityIsBubble(k);
-        // (A bubble's "axis point" its centre, and nothing's beside it: it has no length.)
-        vec3 base = relativityTubePoint(max(k, 0));
-        if (bubble) {
-            base = relativityBubbleCentre(k - RELATIVITY_BUBBLE_REGION);
-            radius = 0.0;
-            beside = false;
-        }
-        vec3 rel = target - base;
-        float zTarget = dot(rel, t);
-        vec3 radial = rel - t * zTarget;
-        bool found = false;
-        if (!inside && !beside && !bubble && length(radial) > radius) {
-            vec3 n = normalize(radial);
-            float zFrom = dot(-base, t);
-            float lo = min(zFrom, zTarget) - length(radial);
-            float hi = max(zFrom, zTarget) + length(radial);
-            bool bisecting = false;
-            bool prevOk = false;
-            float prevZ = lo;
-            float prevF = 0.0;
-            float z0 = lo;
-            float z1 = hi;
-            float f0 = 0.0;
-            for (int i = 0; i < RELATIVITY_WALL_SCAN + 1 + RELATIVITY_WALL_BISECTIONS + relativityRuntimeZero(); i += 1) {
-                if (!bisecting && i > RELATIVITY_WALL_SCAN) break;
-                float z = lo + (hi - lo) * float(i) / float(RELATIVITY_WALL_SCAN);
-                if (bisecting) z = 0.5 * (z0 + z1);
-                // How far the light out misses the target's way along the axis, leaving at z.
-                vec3 wall = relativityTubePoint(k) + t * z + n * radius;
-                vec3 m;
-                bool ok = relativityTubeStraightAt(normalize(wall), k, m);
-                float fz = 0.0;
-                if (ok) {
-                    float ms = dot(m, t);
-                    vec3 p = m + t * (f.w + (o.x - 1.0) * ms);
-                    float pt = -1.0 + o.y * ms;
-                    vec3 pT = p - n * dot(p, n);
-                    float q;
-                    ok = relativityTubeSolve(pt, pT, n, -1, 1.0, q);
-                    if (ok) fz = dot(normalize(pT + n * q), t) - dot(normalize(target - wall), t);
-                }
-                if (bisecting) {
-                    if (ok) {
-                        guess = m;
-                        if ((fz <= 0.0) == (f0 <= 0.0)) { z0 = z; f0 = fz; } else z1 = z;
-                    }
-                } else {
-                    if (ok && prevOk && (prevF <= 0.0) != (fz <= 0.0)) {
-                        bisecting = true;
-                        found = true;
-                        z0 = prevZ;
-                        z1 = z;
-                        f0 = prevF;
-                        guess = m;
-                    }
-                    prevZ = z;
-                    prevF = fz;
-                    prevOk = ok;
-                }
-            }
-        }
-        if (!inside && !beside && !found) {
-            // Out the side facing the target, or (beside the axis) the end.
-            vec3 n = t;
-            if (dot(s, t) < 0.0) n = -t;
-            if (length(radial) > radius) n = normalize(radial);
-            if (bubble) n = normalize(rel);
-            vec3 pT = s - n * dot(s, n);
-            float q;
-            if (relativityTubeSolve(-1.0, pT, n, k, 1.0, q)) guess = relativityTubeObserve(pT + n * q, -1.0, k);
-            else beside = true;
-        }
-        if (beside && !inside) {
-            // The wall's point nearest the target.
-            vec3 near = relativityTubePoint(0);
-            for (int g = 0; g < relativityTubePoints(); g += 1) {
-                if (!relativityTubeSegment(g)) continue;
-                vec3 c = relativityTubeClosest(target, g);
-                if (length(target - c) < length(target - near)) near = c;
-            }
-            along = normalize(near + normalize(target - near) * (0.999 * radius));
-        }
-        if (inside || beside) {
-            vec3 m;
-            if (relativityTubeStraightAt(along, k, m)) guess = m;
-        }
-    }
-    return guess;
-}
-
-// Two unit vectors perpendicular to unit d and each other (FieldLens.tangents).
-void relativityTangents(vec3 d, out vec3 e1, out vec3 e2) {
-    vec3 helper = vec3(1.0, 0.0, 0.0);
-    if (abs(d.y) < 0.9) helper = vec3(0.0, 1.0, 0.0);
-    e1 = normalize(cross(d, helper));
-    e2 = cross(d, e1);
-}
-
-const float RELATIVITY_TUBE_STEP = 1e-4;      // TubeModule.QUICK_STEP: the aim's finite-difference step (radians)
-const float RELATIVITY_TUBE_TOLERANCE = 2e-4; // TubeModule.QUICK_TOLERANCE: its miss allowed, of the distance
-const int RELATIVITY_TUBE_HALVINGS = 4;       // TubeModule.QUICK_HALVINGS
-const int RELATIVITY_TUBE_GRID = 1;           // TubeModule.QUICK_GRID
-const int RELATIVITY_TUBE_AXIS_SCAN = 1;      // TubeModule.AXIS_SCAN
-
-// Where the camera sees target through the tubes (TubeModule.quickAim): from either closed-form guess (from outside, the
-// best of a few directions along the tube's axis as seen from here, the straight line among them), or failing both the
-// best of a coarse grid over the tube's size as seen from here, Gauss-Newton steps on
-// the traced path's miss, done once it misses by little or a step turns it by less than a quarter of a pixel (where the
-// tube squeezes the view, a wide miss is a small angle); false if none gets there (the target hidden). One trace a pass round a single loop (each call
-// is inlined whole).
-// Whether the straight line from the camera to target passes by a tube's wall: within its radius and a margin of the
-// spine (a corner of a triangle across the outline is a few blocks from it at most). For the image stage (ImageStage),
-// which draws a triangle across a tube's outline again with all its corners seen each way.
-bool relativityTubeByWall(vec3 target) {
-    for (int c = 0; c < RELATIVITY_TUBE_CLUSTERS && c * RELATIVITY_TUBE_CLUSTER < relativityTubePoints() - 1; c += 1) {
-    if (!relativityTubeClusterLine(vec3(0.0), target, c, RELATIVITY_TUBE_THROUGH_MARGIN)) continue;
-    for (int g = c * RELATIVITY_TUBE_CLUSTER; g < min(relativityTubePoints(), (c + 1) * RELATIVITY_TUBE_CLUSTER); g += 1) {
-        if (!relativityTubeSegment(g)) continue;
-        vec3 a = relativityTubePoint(g);
-        vec3 u = relativityTubePoint(g + 1) - a;
-        // (Missing the ball round the segment and the margin, it's far from the wall: most segments, cheaply.)
-        float ball = 0.5 * length(u) + relativityTubeRadius(g) + RELATIVITY_TUBE_THROUGH_MARGIN;
-        vec3 mid = a + 0.5 * u;
-        float t = clamp(dot(mid, target) / max(dot(target, target), 1e-9), 0.0, 1.0);
-        vec3 gap = mid - target * t;
-        if (dot(gap, gap) > ball * ball) continue;
-        // Closest points of the sight line (0 to target) and the segment.
-        float uu = dot(u, u);
-        float tt = dot(target, target);
-        float ut = dot(u, target);
-        float ua = dot(u, a);
-        float ta = dot(target, a);
-        float det = uu * tt - ut * ut;
-        float s = 0.0;
-        if (det > 1e-9) s = clamp((ta * uu - ua * ut) / det, 0.0, 1.0);
-        float v = clamp((s * ut - ua) / max(uu, 1e-9), 0.0, 1.0);
-        s = clamp((ta + v * ut) / max(tt, 1e-9), 0.0, 1.0);
-        if (distance(target * s, a + u * v) < relativityTubeRadius(g) + RELATIVITY_TUBE_THROUGH_MARGIN) return true;
-    }
-    }
-    return false;
-}
-
-// A start for the aim (relativityTubeAim) from the light table walked through the tubes (light_table.comp's tubeWalk):
-// set by the caller round the call; the aim refines it by the trace (no scan, no grid unless it fails).
-bool relativityTubeSeeded = false;
-vec3 relativityTubeSeed = vec3(0.0, 0.0, -1.0);
-
-bool relativityTubeAim(vec3 target, out vec3 seen) {
-    float distance = length(target);
-    vec3 straight = target / distance;
-    seen = straight;
-    if (relativityTubeClear(target)) return true;
-    // (A quarter of a pixel, or the CPU's tolerance where that's looser.)
-    float tolerance = max(RELATIVITY_TUBE_TOLERANCE, 0.25 * RelativityLensData[11].x) * max(distance, 1.0);
-    float reach = min(atan(3.0 * relativityWallSize(), max(distance, relativityWallSize())), 0.6);
-    int side = 2 * RELATIVITY_TUBE_GRID + 1;
-    vec3 start = straight;
-    vec3 e1 = vec3(0.0);
-    vec3 e2 = vec3(0.0);
-    bool fresh = true;
-    // From outside, the way along the tube's axis (its piece nearest the target) as seen from here.
-    bool outside = relativityTubeRegion(vec3(0.0)) < 0;
-    vec3 way = vec3(0.0);
-    if (outside) {
-        int nearest = 0;
-        float nearestD = 1e30;
-        for (int g = 0; g < relativityTubePoints(); g += 1) {
-            if (!relativityTubeSegment(g)) continue;
-            float d = length(target - relativityTubeClosest(target, g));
-            if (d < nearestD) { nearestD = d; nearest = g; }
-        }
-        vec3 t = relativityTubeAxis(nearest);
-        if (relativityTubeCount() == 0) t = relativityTubeAxis(RELATIVITY_BUBBLE_REGION);
-        way = t - straight * dot(t, straight);
-        if (length(way) > 1e-6) way = normalize(way);
-        else way = vec3(0.0);
-    }
-    vec3 scanDir = straight;
-    float scanMiss = 1e30;
-    // phase 0: the grid (its cell); 1: the miss where it is; 2, 3: either way a step off; 4: the step, halved as needed;
-    // 5: the scan along the axis (its cell).
-    int attempt = 0;
-    int phase = 1;
-    int cell = 0;
-    vec3 gridDir = straight;
-    float gridMiss = 1e30;
-    float a = 0.0;
-    float b = 0.0;
-    vec3 r = vec3(0.0);
-    vec3 ja = vec3(0.0);
-    float da = 0.0;
-    float db = 0.0;
-    int steps = 0;
-    int halvings = 0;
-    float bestMiss = 1e30;
-    vec3 bestDir = straight;
-    bool done = false;
-    bool settled = false;
-    // (At most as many traces as the block says: a group of vertices waits for its slowest.)
-    int budget = min(3 * (1 + relativityTubeSteps() * (2 + RELATIVITY_TUBE_HALVINGS)) + side * side, int(RelativityLensData[122].y + 0.5));
-    // (From the table's image: a few steps to refine it, no search after; [122].z the traces it may take.)
-    if (relativityTubeSeeded) budget = min(budget, int(RelativityLensData[122].z + 0.5));
-    for (int pass = 0; pass < budget && !done; pass += 1) {
-        // (An attempt's start, at one call site.)
-        if (fresh) {
-            if (attempt < 2) start = relativityTubeGuess(target, attempt == 1);
-            else start = straight;
-            if (attempt == 0 && relativityTubeSeeded) start = relativityTubeSeed;
-            relativityTangents(start, e1, e2);
-            if (attempt == 0 && outside && length(way) > 0.0 && !relativityTubeSeeded) phase = 5;
-            fresh = false;
-        }
-        vec3 dir;
-        if (phase == 5) {
-            dir = normalize(straight + way * (reach * float(cell - RELATIVITY_TUBE_AXIS_SCAN) / float(RELATIVITY_TUBE_AXIS_SCAN)));
-        } else if (phase == 0) {
-            int i = cell / side - RELATIVITY_TUBE_GRID;
-            int j = cell - side * (cell / side) - RELATIVITY_TUBE_GRID;
-            dir = normalize(straight + e1 * (reach * float(i) / float(RELATIVITY_TUBE_GRID)) + e2 * (reach * float(j) / float(RELATIVITY_TUBE_GRID)));
-        } else {
-            float qa = a;
-            float qb = b;
-            if (phase == 2) qa += RELATIVITY_TUBE_STEP;
-            if (phase == 3) qb += RELATIVITY_TUBE_STEP;
-            if (phase == 4) { qa += da; qb += db; }
-            dir = normalize(start + e1 * qa + e2 * qb);
-        }
-        vec3 m;
-        bool ok = relativityTubeMiss(dir, target, m);
-        bool finish = false;
-        if (phase == 5) {
-            if (ok && length(m) < scanMiss) { scanMiss = length(m); scanDir = dir; }
-            cell += 1;
-            if (cell > 2 * RELATIVITY_TUBE_AXIS_SCAN) {
-                start = scanDir;
-                relativityTangents(start, e1, e2);
-                cell = 0;
-                phase = 1;
-            }
-        } else if (phase == 0) {
-            if (ok && length(m) < gridMiss) { gridMiss = length(m); gridDir = dir; }
-            cell += 1;
-            if (cell == side * side / 2) cell += 1;
-            if (cell >= side * side) {
-                if (gridMiss >= 1e30) {
-                    done = true;
-                } else {
-                    start = gridDir;
-                    relativityTangents(start, e1, e2);
-                    a = 0.0;
-                    b = 0.0;
-                    phase = 1;
-                }
-            }
-        } else if (phase == 1) {
-            if (!ok) {
-                finish = true;
-            } else {
-                r = m;
-                steps = 0;
-                if (length(r) < tolerance || relativityTubeSteps() == 0) finish = true;
-                else phase = 2;
-            }
-            if (finish && !ok) r = vec3(1e30);
-        } else if (phase == 2) {
-            if (!ok) finish = true;
-            else { ja = (m - r) / RELATIVITY_TUBE_STEP; phase = 3; }
-        } else if (phase == 3) {
-            if (!ok) {
-                finish = true;
-            } else {
-                vec3 jb = (m - r) / RELATIVITY_TUBE_STEP;
-                // Least squares: [ja jb] [da db] = -r.
-                float aa = dot(ja, ja);
-                float ab = dot(ja, jb);
-                float bb = dot(jb, jb);
-                float det = aa * bb - ab * ab;
-                if (abs(det) < 1e-20) {
-                    finish = true;
-                } else {
-                    float ra = -dot(ja, r);
-                    float rb = -dot(jb, r);
-                    da = (bb * ra - ab * rb) / det;
-                    db = (aa * rb - ab * ra) / det;
-                    halvings = 0;
-                    phase = 4;
-                }
-            }
-        } else {
-            if (ok && length(m) < length(r)) {
-                a += da;
-                b += db;
-                r = m;
-                steps += 1;
-                if (length(r) < tolerance || steps >= relativityTubeSteps()) finish = true;
-                else phase = 2;
-                if (length(vec2(da, db)) < 0.25 * RelativityLensData[11].x && length(r) < 0.02 * max(distance, 1.0)) {
-                    finish = true;
-                    settled = true;
-                }
-            } else {
-                halvings += 1;
-                da *= 0.5;
-                db *= 0.5;
-                if (halvings >= RELATIVITY_TUBE_HALVINGS) finish = true;
-            }
-        }
-        if (finish) {
-            if (length(r) < bestMiss || settled) { bestMiss = length(r); bestDir = normalize(start + e1 * a + e2 * b); }
-            attempt += 1;
-            // (From outside the second guess is the first.)
-            if (outside && attempt == 1) attempt = 2;
-            // (Refining the table's image: once only.)
-            if (relativityTubeSeeded) attempt = 3;
-            if (bestMiss < tolerance || settled || attempt >= 3) {
-                done = true;
-            } else {
-                fresh = true;
-                a = 0.0;
-                b = 0.0;
-                phase = attempt == 2 ? 0 : 1;
-                cell = 0;
-            }
-        }
-    }
-    seen = bestDir;
-    return bestMiss < 0.02 * max(distance, 1.0);
-}
-
-// Whether the field lens places the geometry: any source (a lone hole as any other), or any tube.
-bool relativityFieldComposed() { return relativityFieldCount() > 0 || relativityWalls(); }
 
 // Where the light leaving the camera along d ends (FieldLens.sky): false if it's captured. Tubes first: they're round the
 // camera, or near it (nothing farther lenses them).
@@ -1789,11 +947,54 @@ bool relativityFieldComposed() { return relativityFieldCount() > 0 || relativity
 bool relativityFieldLeg(vec3 d, out vec3 o, out vec3 escape) {
     o = vec3(0.0);
     escape = d;
-    if (relativityWalls() && !relativityTubePass(o, escape)) return false;
     if (!relativityFieldPropagate(o, escape)) return false;
     float past = 0.0;
     for (int k = 0; k < relativityFieldCount(); k += 1) past = max(past, dot(relativityFieldCentre(k) - o, escape));
     o += escape * past;
+    return true;
+}
+
+// How close (in r_s) a pixel's straight line of sight passes a hole for its light to be marched (relativityEscapes):
+// none farther out is captured (a Kerr shadow's widest edge, retrograde at the most spin, is 3.4 r_s).
+const float RELATIVITY_CAPTURE_MARCH = 4.0;
+
+// Whether the light seen along view direction d escapes (where to: escape), as a pixel decides it: whether it's captured
+// from its own light, never the light table (a table texel spans many pixels: an edge drawn from it follows the table's
+// grid). One source in all by its closed form (relativityFieldLeg, exact). Else light passing close to a hole
+// (RELATIVITY_CAPTURE_MARCH) marched through the holes' field (relativityFieldMarch: exact, Kerr with spin), the rest
+// by the sources' closed forms; and where tubes or bubbles bend it too (their fields aren't marched here), the sky it
+// escapes to as the light table has it (only where it escapes: never whether).
+bool relativityEscapes(vec3 d, out vec3 escape) {
+    escape = d;
+    if (relativityClosedForm()) {
+        vec3 from = vec3(0.0);
+        return relativityFieldLeg(d, from, escape);
+    }
+    int group = 0;
+    bool close = false;
+    for (int k = 0; k < relativityFieldCount(); k += 1) {
+        if (!relativityFieldHole(k)) continue;
+        group |= 1 << k;
+        vec3 c = relativityFieldCentre(k);
+        float along = max(dot(c, d), 0.0);
+        if (length(c - d * along) < RELATIVITY_CAPTURE_MARCH * relativityFieldParams(k).x) close = true;
+    }
+    if (close) {
+        vec3 x = vec3(0.0);
+        vec3 v = d;
+        if (!relativityFieldMarch(group, x, v)) return false;
+        // (A step gone wrong by the ring singularity: not a number, taken as captured.)
+        if (any(isnan(v)) || any(isnan(x))) return false;
+        escape = normalize(v);
+    } else {
+        vec3 from = vec3(0.0);
+        if (!relativityFieldLeg(d, from, escape)) return false;
+    }
+    if (relativityTubeCount() > 0 || relativityBubbleCount() > 0) {
+        vec3 tabled;
+        bool captured;
+        if (relativityTableOn() && relativityTableEscape(d, tabled, captured) && !captured) escape = tabled;
+    }
     return true;
 }
 
@@ -1882,13 +1083,6 @@ bool relativityFieldImage(vec3 target, bool secondary, bool tubes, out vec3 seen
     // (One way hidden, the other found: that one, not a hole at the flip.)
     if (weights <= 0.0) return false;
     seen = normalize(blended);
-    // The tubes last, nearest the camera (as relativityFieldSky takes them first): the point as the sources show it,
-    // seen through them.
-    if (tubes && relativityWalls()) {
-        vec3 through;
-        if (!relativityTubeAim(seen * distance, through)) return false;
-        seen = through;
-    }
     // Where the chain's sources couple too strongly for it (light round two holes in turn), its answer can be light
     // that really falls in: never seen inside a hole's shadow (from the camera, the critical angle round it; past 90
     // degrees inside its photon sphere), unless nearer than the hole (in front of it). (Not where the light passes the
@@ -1907,7 +1101,6 @@ bool relativityFieldImage(vec3 target, bool secondary, bool tubes, out vec3 seen
     return true;
 }
 
-
 int relativityFarImage(vec3 p, out vec3 seen) {
     bool nearAxis = false;
     int image = relativitySchwarzschildImage(p, seen, nearAxis);
@@ -1920,6 +1113,14 @@ int relativityFarImage(vec3 p, out vec3 seen) {
 // Works in view space (camera at the origin): the projection alone recovers that from the clip position, whatever
 // space the draw's own vertices and model-view matrix use (chunk-relative, world, posed).
 // The bend itself, whether or not the level is being drawn with lensing on (the post pass uses it after).
+// Whether points are placed by the light table rather than a lone source's own exact image (relativityBend): several
+// sources, or any walls.
+bool relativityTabled() {
+    // (Debug, [8].x bit 128: the chain for several sources too.)
+    // (A spinning hole's light isn't the non-spinning closed form's: by the table, lone or not.)
+    return relativityTableOn() && !relativityClosedForm() && mod(RelativityLensData[8].x, 256.0) < 127.5;
+}
+
 vec4 relativityBend(vec4 clip, mat4 proj) {
     if (RelativityLensData[0].w <= 0.0) return clip;
     vec4 view = inverse(proj) * clip;
@@ -1932,34 +1133,17 @@ vec4 relativityBend(vec4 clip, mat4 proj) {
     vec3 seen;
     bool longWay = relativitySecond();
     bool found = false;
-    // Each source's own exact image, chained along the light (relativityFieldImage: a hole's by its image tables, a
-    // mass's weak bend). The light table only where the chain can't serve: tubes or bubbles (their walls), or no sources
-    // but them; and not the long way round (the table holds light's first crossings outward from the camera, and the
-    // light that comes back round a hole, the player's own image by the photon sphere, passes the camera again, inward).
-    bool table = relativityTableOn() && !longWay && (relativityFieldCount() == 0 || relativityWalls());
+    // A lone source by its own exact image (relativityFieldImage: a hole's by its image tables, a mass's weak bend). Several,
+    // or any walls (tubes, bubbles), by the light table: it marches light through their superposed field, where the
+    // chain of single sources is a thin-lens approximation whose order matters (sources at about the same depth, light
+    // wrapping round two at once: wrong). The chain still the long way round (the table holds light's first crossings
+    // outward from the camera; the light that comes back round a hole, the player's own image, passes it again, inward).
+    bool table = relativityTabled() && !longWay;
     if (!table) {
         found = relativityFieldImage(p, longWay, true, seen);
     } else {
-        // Tubes alone, the table walked through them: its image the tube aim's start (relativityTubeSeed), the aim after
-        // it from the point itself. Else the image through the other sources, then through the tubes.
-        vec3 aimAt = p;
-        vec3 image;
-        found = relativityTableImage(p, image);
-        if (relativityFieldCount() == 0) {
-            // ([122].w: start from it at all; off, the aim searches as without the table: debug, measured slower.)
-            relativityTubeSeeded = found && RelativityLensData[122].w > 0.5;
-            relativityTubeSeed = image;
-            found = true;
-        } else {
-            aimAt = image * d;
-        }
-        seen = normalize(aimAt);
-        if (found && relativityWalls()) {
-            vec3 through;
-            found = relativityTubeAim(aimAt, through);
-            seen = through;
-        }
-        relativityTubeSeeded = false;
+        // (The light marched through every source's field together, walls and all: its image as the table has it.)
+        found = relativityTableImage(p, seen);
     }
     if (!found) {
         vec4 hidden = proj * vec4(normalize(hole) * d, 1.0);
@@ -1971,6 +1155,13 @@ vec4 relativityBend(vec4 clip, mat4 proj) {
     float depth = d;
     if (longWay) depth += 4.0 * RelativityLensData[0].w;
     return proj * vec4(seen * depth, 1.0);
+}
+
+// The lens for a shader pack's level programs (VertexLens's pack path, which calls it from its generated main): the
+// level's projection, as uploaded.
+vec4 relativityLensLevel(vec4 clip) {
+    if (RelativityLensData[1].x < 0.5) return clip;
+    return relativityBend(clip, mat4(RelativityLensData[2], RelativityLensData[3], RelativityLensData[4], RelativityLensData[5]));
 }
 
 // The lens for draws that may not use the level's projection (vanilla, Sodium, Flywheel: the hand, GUI items...).
@@ -2006,8 +1197,6 @@ bool relativityLensed(mat4 proj) {
 
 // How far the light seen where a pixel's drawn may pass from the point it shows, through tubes: this much of its distance
 // and these many blocks (loose: where a tube squeezes the view a tiny turn is a long way at the point).
-const float RELATIVITY_TUBE_PIXEL_SLACK = 0.05;
-const float RELATIVITY_TUBE_PIXEL_BLOCKS = 0.3;
 
 // For the pixel showing view-space point unbent, drawn at view-space bent: whether it's in the wrong place.
 // Whether a pixel of the light table's other signatures' passes shows a face from behind: the light seen where it's
@@ -2024,42 +1213,7 @@ bool relativityTableBackFacing(vec3 unbent, vec3 bent, vec3 normal, bool always)
     return dot(normal, heading) > 0.0;
 }
 
-// Whether the pixel seeing view direction d lies inside a hole's Einstein ring, for view-space point p: its light
-// ends up on the other side of that hole's axis (the escape direction across the plane of the camera, the hole and d),
-// or a hole captures it, and the point is behind that hole (past it along the camera's line to it: a post beside the
-// hole, its light met long before the hole, isn't). There the post pass fills what the vertex lens left empty (the other
-// images, from the light itself: black_hole_lens.fsh's sceneCaptureMarch).
-bool relativityInsideRing(vec3 d, vec3 p) {
-    vec3 escape;
-    bool captured;
-    if (!relativityTableEscape(d, escape, captured)) {
-        // (By a shadow's edge, where the table's lookup gives up: inside, as the shadow is.)
-        vec2 uv;
-        if (!relativityTableUv(d, uv)) return false;
-        captured = true;
-    }
-    for (int k = 0; k < relativityFieldCount(); k += 1) {
-        if (!relativityFieldHole(k)) continue;
-        vec3 c = relativityFieldCentre(k);
-        if (dot(p, c) <= dot(c, c)) continue;
-        if (captured || dot(cross(c, d), cross(c, escape)) < 0.0) return true;
-    }
-    return false;
-}
-
 bool relativityPixelWrong(vec3 unbent, vec3 bent) {
-    // Tubes: the light seen where the pixel's drawn, followed (one trace: the aim per pixel is too dear), must pass by
-    // what it shows; a triangle stretched across a tube's wall (its corners seen through it and not) doesn't. (With
-    // other sources too, unchecked.)
-    if (relativityWalls()) {
-        if (relativityFieldCount() > 0 || mod(RelativityLensData[11].y, 2.0) > 0.5) return false;
-        // (Drawn where it is, its straight line clear of every wall: right as it is, without a trace. Most of the
-        // screen, from anywhere: the trace walks every tube segment at every step.)
-        if (length(normalize(bent) - normalize(unbent)) < 0.25 * RelativityLensData[11].x && relativityTubeClear(unbent)) return false;
-        vec3 miss;
-        if (!relativityTubeMiss(normalize(bent), unbent, miss)) return true;
-        return length(miss) > RELATIVITY_TUBE_PIXEL_SLACK * length(unbent) + RELATIVITY_TUBE_PIXEL_BLOCKS;
-    }
     // Composed: by the light table, forward (one read): the light seen where the pixel's drawn, at the point's distance,
     // must be by the point (inside the Einstein rings too: whichever way round the light went); else the pixel's own
     // image (a lookup per source) against where it's drawn.
@@ -2095,9 +1249,3 @@ bool relativityPixelWrong(vec3 unbent, vec3 bent) {
     return angle > slack * RelativityLensData[11].x;
 }
 
-// For shader packs' world programs (always the level's view; their projection may be jittered for TAA, which comes
-// through the lens as a slightly moved point): bends with the level's projection from the block.
-vec4 relativityLensLevel(vec4 clip) {
-    if (RelativityLensData[1].x < 0.5) return clip;
-    return relativityBend(clip, mat4(RelativityLensData[2], RelativityLensData[3], RelativityLensData[4], RelativityLensData[5]));
-}

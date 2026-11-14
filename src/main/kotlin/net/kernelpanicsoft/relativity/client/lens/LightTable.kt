@@ -52,25 +52,24 @@ object LightTable {
 	private var counts = 0
 
 	/**
-	 * The detail: blocks of [TILE] x [TILE] rays the marking pass (light_table_mark.comp) finds too coarse for the
-	 * table's own map (a wall, a fold, an Einstein ring), traced again [FINE] times as finely with an apron of [APRON]
-	 * round (light_table.comp with LIGHT_TABLE_DETAIL), [DETAIL_SLOTS] of them at most; the lookup reads them where
-	 * they are (vertex_lens_core.glsl's relativityTableRead). [detail] the atlas, [tiles] each block's slot (-1 none),
-	 * [tileSlots] each slot's block, [allocator] the next free slot.
+	 * The detail: each block of [TILE] x [TILE] rays traced again as many times as finely as its rays spread apart (where
+	 * they diverge, more of them make up for it: the marking pass, light_table_mark.comp, measures it, 1 to [FINE_MOST]
+	 * times), each in a tile of the [ATLAS] x [ATLAS] atlas with an apron of [APRON] rays round, the most spread placed
+	 * first (light_table.comp with LIGHT_TABLE_DETAIL traces them); the lookup reads them where they are
+	 * (vertex_lens_core.glsl's relativityTableRead). [detail] the atlas, [tiles] each block's tile (RG32I: its origin
+	 * x | y << 16, its factor), [owner] each atlas texel's block, [allocator] the packing's counts.
 	 */
 	const val TILE = 8
-	const val FINE = 3
+	const val FINE_MOST = 8
 	const val APRON = 1
-	const val STRIDE = TILE * FINE + 2 * APRON
-	const val SLOTS_X = 8
-	const val DETAIL_SLOTS = 64
+	const val ATLAS = 256
 	private val TILES_X = (WIDTH + TILE - 1) / TILE
 	private val TILES_Y = (HEIGHT + TILE - 1) / TILE
 	var detail = 0
 		private set
 	var tiles = 0
 		private set
-	private var tileSlots = 0
+	private var owner = 0
 	private var allocator = 0
 	private var markProgram = 0
 	private var detailProgram = 0
@@ -141,28 +140,24 @@ object LightTable {
 		GL20.glUseProgram(program)
 		GL43.glDispatchCompute((WIDTH + 7) / 8, (HEIGHT + 7) / 8, 1)
 		GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT)
-		// Blocks too coarse marked and given slots, then traced again finer.
-		org.lwjgl.opengl.GL44.glClearTexImage(tileSlots, 0, GL30.GL_RED_INTEGER, GL11.GL_INT, intArrayOf(-1))
+		// Each block's factor by how far its rays spread, the tiles packed into the atlas, then traced again finer.
+		org.lwjgl.opengl.GL44.glClearTexImage(owner, 0, GL30.GL_RED_INTEGER, GL11.GL_INT, intArrayOf(-1))
 		org.lwjgl.opengl.GL44.glClearTexImage(allocator, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, intArrayOf(0))
-		GL42.glBindImageTexture(4, tileSlots, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32I)
-		GL42.glBindImageTexture(5, tiles, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32I)
+		GL42.glBindImageTexture(4, owner, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32I)
+		GL42.glBindImageTexture(5, tiles, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_RG32I)
 		GL42.glBindImageTexture(6, allocator, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI)
 		link(markProgram)
 		GL20.glUseProgram(markProgram)
 		val stage = GL20.glGetUniformLocation(markProgram, "MarkStage")
-		for (pass in 0..3) {
+		for (pass in 0..2) {
 			GL20.glUniform1i(stage, pass)
-			when (pass) {
-				0 -> GL43.glDispatchCompute(TILES_X, TILES_Y, 1)
-				1 -> GL43.glDispatchCompute(1, 1, 1)
-				else -> GL43.glDispatchCompute((TILES_X + 7) / 8, (TILES_Y + 7) / 8, 1)
-			}
+			if (pass == 1) GL43.glDispatchCompute(1, 1, 1) else GL43.glDispatchCompute(TILES_X, TILES_Y, 1)
 			GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT)
 		}
 		GL42.glBindImageTexture(3, detail, 0, true, 0, GL15.GL_READ_WRITE, GL30.GL_RGBA32F)
 		link(detailProgram)
 		GL20.glUseProgram(detailProgram)
-		GL43.glDispatchCompute((SLOTS_X * STRIDE + 7) / 8, ((DETAIL_SLOTS / SLOTS_X) * STRIDE + 7) / 8, 1)
+		GL43.glDispatchCompute(ATLAS / 8, ATLAS / 8, 1)
 		GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or GL42.GL_TEXTURE_FETCH_BARRIER_BIT)
 		link(pickProgram)
 		GL20.glUseProgram(pickProgram)
@@ -181,17 +176,14 @@ object LightTable {
 	 * known a frame late, without waiting on the GPU.
 	 */
 
-	/**
-	 * The last build's detail (blocking; for tests): slots taken (beyond [DETAIL_SLOTS] counted too), then blocks marked
-	 * per severity bucket, then the cutoff bucket.
-	 */
+	/** The last build's detail (blocking; for tests): tiles placed, of those wanted, and the atlas's share used. */
 	fun detailBlocks(): String {
 		if (allocator == 0) return "none"
 		val out = IntArray(32)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, allocator)
 		GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
-		return "${out[0]} slots taken; marked by severity ${out.slice(1..16)}; cutoff ${out[17]}"
+		return "${out[0]} of ${out[2]} blocks traced finer; ${"%.0f".format(100.0 * out[1] / (ATLAS * ATLAS))}% of the atlas"
 	}
 
 	private fun readSlots() {
@@ -236,7 +228,9 @@ object LightTable {
 		if (failed) return false
 		texture = GL11.glGenTextures()
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, texture)
-		GL12.glTexImage3D(GL30.GL_TEXTURE_2D_ARRAY, 0, GL30.GL_RGBA32F, WIDTH, HEIGHT, 2 * SHELLS + 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
+		// (2 SHELLS + 1 layers as light first leaves the camera, then 2 SHELLS more where it comes back in across each
+		// sphere: light_table.comp's return crossings.)
+		GL12.glTexImage3D(GL30.GL_TEXTURE_2D_ARRAY, 0, GL30.GL_RGBA32F, WIDTH, HEIGHT, 4 * SHELLS + 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
@@ -254,26 +248,26 @@ object LightTable {
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		detail = GL11.glGenTextures()
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, detail)
-		GL12.glTexImage3D(GL30.GL_TEXTURE_2D_ARRAY, 0, GL30.GL_RGBA32F, SLOTS_X * STRIDE, (DETAIL_SLOTS / SLOTS_X) * STRIDE, 2 * SHELLS + 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
+		GL12.glTexImage3D(GL30.GL_TEXTURE_2D_ARRAY, 0, GL30.GL_RGBA32F, ATLAS, ATLAS, 2 * SHELLS + 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0)
-		fun intTexture(width: Int, format: Int, type: Int): Int {
+		fun intTexture(width: Int, height: Int, format: Int, pixel: Int, type: Int): Int {
 			val id = GL11.glGenTextures()
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
-			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, format, width, if (format == GL30.GL_R32I && width == TILES_X) TILES_Y else 1, 0, GL30.GL_RED_INTEGER, type, null as java.nio.IntBuffer?)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, format, width, height, 0, pixel, type, null as java.nio.IntBuffer?)
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST)
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 			return id
 		}
-		tiles = intTexture(TILES_X, GL30.GL_R32I, GL11.GL_INT)
-		org.lwjgl.opengl.GL44.glClearTexImage(tiles, 0, GL30.GL_RED_INTEGER, GL11.GL_INT, intArrayOf(-1))
-		tileSlots = intTexture(DETAIL_SLOTS, GL30.GL_R32I, GL11.GL_INT)
-		// (The next free slot at x 0, the severity histogram at 1..16, the cutoff at 17: light_table_mark.comp.)
-		allocator = intTexture(32, GL30.GL_R32UI, GL11.GL_UNSIGNED_INT)
+		tiles = intTexture(TILES_X, TILES_Y, GL30.GL_RG32I, GL30.GL_RG_INTEGER, GL11.GL_INT)
+		org.lwjgl.opengl.GL44.glClearTexImage(tiles, 0, GL30.GL_RG_INTEGER, GL11.GL_INT, intArrayOf(-1, 0))
+		owner = intTexture(ATLAS, ATLAS, GL30.GL_R32I, GL30.GL_RED_INTEGER, GL11.GL_INT)
+		// (Tiles placed at x 0, atlas texels used at 1, tiles wanted at 2: light_table_mark.comp.)
+		allocator = intTexture(32, 1, GL30.GL_R32UI, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT)
 		program = compile("light_table") ?: 0
 		pickProgram = compile("light_table_pick") ?: 0
 		seedsProgram = compile("light_table_seeds") ?: 0

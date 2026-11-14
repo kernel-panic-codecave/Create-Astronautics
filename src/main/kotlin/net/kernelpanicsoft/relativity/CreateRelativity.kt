@@ -76,6 +76,11 @@ object CreateRelativity {
 			AGametestEvents += MOD
 			RelativityGameTest.init()
 		}
+		// Only under runDatagen: Archie's datagen library isn't on the production classpath either.
+		if (net.kernelpanicsoft.archie.data.platform.ADataGeneratorPlatform.isDataGen) {
+			net.kernelpanicsoft.archie.events.datagen.ADatagenEvents += MOD
+			net.kernelpanicsoft.relativity.data.RelativityDatagen.init()
+		}
 		LOGGER.info("Create: Relativity initialized")
 	}
 }

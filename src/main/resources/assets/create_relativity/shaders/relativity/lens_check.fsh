@@ -8,6 +8,51 @@ out vec4 Result;
 
 void main() {
     vec3 p = texelFetch(Points, ivec2(gl_FragCoord.xy), 0).xyz;
+    if (Direct == 19) {
+        // p's image by the table's return crossings, as the image stage looks for it (lens_stage_vertex.glsl): from a
+        // little outside the shadow of the hole its line of sight passes nearest, on the far side. xyz where it's seen, w 1
+        // found, -1 not (x then why).
+        vec4 hole = vec4(0.0);
+        float nearest = 1e30;
+        for (int k = 0; k < relativityFieldCount(); k += 1) {
+            if (!relativityFieldHole(k)) continue;
+            vec3 c = relativityFieldCentre(k);
+            float impact = acos(clamp(dot(normalize(p), normalize(c)), -1.0, 1.0)) * length(c) / max(relativityFieldParams(k).x, 1e-6);
+            if (impact < nearest) { nearest = impact; hole = vec4(c, relativityFieldParams(k).x); }
+        }
+        Result = vec4(0.0, 0.0, 0.0, -1.0);
+        if (hole.w <= 0.0) return;
+        float far = length(hole.xyz);
+        vec3 h = hole.xyz / far;
+        vec3 n = normalize(p);
+        vec3 side = n - h * dot(n, h);
+        if (length(side) < 1e-6) return;
+        side = -normalize(side);
+        float u0 = min(hole.w / far, 0.66);
+        float critical = asin(min(2.59807621 * u0 * sqrt(1.0 - u0), 1.0));
+        vec3 guess = h * cos(1.08 * critical) + side * sin(1.08 * critical);
+        vec3 seen;
+        if (relativityTableImageFromIn(p, guess, 2 * relativityTableShells() + 1, seen)) Result = vec4(seen, 1.0);
+        else Result = vec4(relativityTableWhy.x, 0.0, 0.0, -1.0);
+        return;
+    }
+    if (Direct == 18) {
+        // p's other images by the table's slots 1 to 3 (relativityTableImageIn, as the image stage looks for them): the
+        // first found, xyz where it's seen, w its slot (-1 none; why's x of the last tried in .w's fraction: no).
+        vec3 seen;
+        for (int s = 1; s <= 3; s += 1) {
+            if (relativityTableImageIn(p, s, seen)) { Result = vec4(seen, float(s)); return; }
+        }
+        Result = vec4(relativityTableWhy.x, 0.0, 0.0, -1.0);
+        return;
+    }
+    if (Direct == 17) {
+        // p's primary image by the chain of sources (relativityFieldImage): xyz where it's seen, w 1 found, -1 not.
+        vec3 seen;
+        bool found = relativityFieldImage(p, false, true, seen);
+        Result = vec4(seen, found ? 1.0 : -1.0);
+        return;
+    }
     if (Direct == 16) {
         // p's second image by the chain of sources (relativityFieldImage the long way round): xyz where it's seen, w 1
         // found, -1 not.
@@ -124,13 +169,6 @@ void main() {
         vec3 escape;
         bool out_ = relativityFieldSky(normalize(p), escape);
         Result = vec4(escape, out_ ? 1.0 : -1.0);
-        return;
-    }
-    if (Direct == 7) {
-        // The field lens's tubes alone (relativityTubeAim): xyz where p is seen, w 1 found, -1 hidden.
-        vec3 seen;
-        bool found = relativityTubeAim(p, seen);
-        Result = vec4(seen, found ? 1.0 : -1.0);
         return;
     }
     if (Direct == 4) {

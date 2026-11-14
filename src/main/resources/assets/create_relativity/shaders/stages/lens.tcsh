@@ -10,6 +10,11 @@
 //@fields
 uniform mat4 ProjMat;
 layout(vertices = 3) out;
+// (Debug, TessellationStage.tally: edges measured, edges that wanted more than RELATIVITY_TESS_MOST pieces, and of those
+// the ones whose second images alone did; the block's [8].x bit 256.)
+layout(std430, binding = 7) buffer RelativityTessTally {
+    uint relativityTessTally[4];
+};
 //@varyings
 // Each corner's image as the vertex shader bent it (clip space): passed on, and the bend test's ends.
 in vec4 relativityVBent[];
@@ -58,7 +63,20 @@ float relativityTessPieces(vec3 da, vec3 db, vec3 dm, vec3 ua, vec3 ub) {
     float bent = acos(clamp(dot(da, dm), -1.0, 1.0)) + acos(clamp(dot(dm, db), -1.0, 1.0));
     float real = acos(clamp(dot(normalize(ua), normalize(ub)), -1.0, 1.0));
     if (bent > RELATIVITY_TESS_STRETCH * real) pieces = max(pieces, ceil(bent / RelativityLensData[11].x / RELATIVITY_TESS_SPAN));
-    return clamp(pieces, 1.0, RELATIVITY_TESS_MOST);
+    return max(pieces, 1.0);
+}
+
+// Whether a bent position is the lens's "no image": placed past the far plane (relativityBend's hidden).
+bool relativityTessHidden(vec4 clip) {
+    return clip.w > 0.0 && clip.z > clip.w;
+}
+
+// Corner i's image in slot s as the vertex shader found it (table position; 0 none).
+vec2 relativityTessCornerSlot(int i, int s) {
+    vec4 slots = relativityVSlotsA[i];
+    if (s >= 2) slots = relativityVSlotsB[i];
+    if (s % 2 == 0) return slots.xy;
+    return slots.zw;
 }
 
 vec3 relativityTessView(vec4 clip) {
@@ -86,21 +104,43 @@ void main() {
         // The bend, only where some field bends the triangle's image off straight enough to show (lensFieldNear): its
         // ends' images as the vertex shader found them, its midpoint's here.
         if (mod(RelativityLensData[8].x, 2.0) < 0.5 && lensFieldNear(relativityTessView(gl_in[0].gl_Position), relativityTessView(gl_in[1].gl_Position), relativityTessView(gl_in[2].gl_Position))) {
-            vec3 da = relativityTessDirection(relativityVBent[a]);
-            vec3 db = relativityTessDirection(relativityVBent[b]);
-            vec3 dm = relativityTessDirection(relativityLens(0.5 * (gl_in[a].gl_Position + gl_in[b].gl_Position), ProjMat));
-            pieces = relativityTessPieces(da, db, dm, va, vb);
-            off = relativityTessOff(da, db, dm);
+            // (An end or the midpoint with no image (the lens hides it past the far plane: a table miss, a shadow) says
+            // nothing of the bend: measured, it reads as the image swung to the hole's centre, and the edge split all it
+            // can, every piece searched again. Then only the field types' own rules split it.)
+            vec4 mid = relativityLens(0.5 * (gl_in[a].gl_Position + gl_in[b].gl_Position), ProjMat);
+            if (!relativityTessHidden(relativityVBent[a]) && !relativityTessHidden(relativityVBent[b]) && !relativityTessHidden(mid)) {
+                vec3 da = relativityTessDirection(relativityVBent[a]);
+                vec3 db = relativityTessDirection(relativityVBent[b]);
+                vec3 dm = relativityTessDirection(mid);
+                pieces = relativityTessPieces(da, db, dm, va, vb);
+                off = relativityTessOff(da, db, dm);
+            }
         }
         // (And each field type's extremes, where three points can't follow the bend: lensFieldPieces.)
         pieces = max(pieces, lensFieldPieces(va, vb));
         // (And its second image, where both ends have one: cut into pieces no longer than RELATIVITY_TESS_SPAN pixels.
         // By the shadow's edge an edge's second image is stretched round the ring far past its primary's, and a long
         // straight piece of it is a chord across the shadow.)
+        float second = 1.0;
         if (relativityVSecond[a].w > 0.5 && relativityVSecond[b].w > 0.5) {
             float arc = acos(clamp(dot(relativityVSecond[a].xyz, relativityVSecond[b].xyz), -1.0, 1.0));
-            pieces = max(pieces, ceil(arc / RelativityLensData[11].x / RELATIVITY_TESS_SPAN));
+            second = max(second, ceil(arc / RelativityLensData[11].x / RELATIVITY_TESS_SPAN));
         }
+        // (The table's other images too, slots 1 to 3, where both ends have one in a slot: so every second image comes
+        // in short pieces, whichever way it's found, as the CPU subdivision's small faces gave them.)
+        for (int s = 1; s < 4; s += 1) {
+            vec2 sa = relativityTessCornerSlot(a, s);
+            vec2 sb = relativityTessCornerSlot(b, s);
+            if (sa.x <= 0.0 || sb.x <= 0.0) continue;
+            float arc = acos(clamp(dot(relativityTableDirection(sa), relativityTableDirection(sb)), -1.0, 1.0));
+            second = max(second, ceil(arc / RelativityLensData[11].x / RELATIVITY_TESS_SPAN));
+        }
+        if (mod(RelativityLensData[8].x, 512.0) > 255.5) {
+            atomicAdd(relativityTessTally[0], 1u);
+            if (max(pieces, second) > RELATIVITY_TESS_MOST) atomicAdd(relativityTessTally[1], 1u);
+            if (second > RELATIVITY_TESS_MOST && pieces <= RELATIVITY_TESS_MOST) atomicAdd(relativityTessTally[2], 1u);
+        }
+        pieces = max(pieces, second);
         pieces = min(pieces, RELATIVITY_TESS_MOST);
         // (A debug cap: the block's [11].w, 0 none.)
         if (RelativityLensData[11].w > 0.5) pieces = min(pieces, RelativityLensData[11].w);

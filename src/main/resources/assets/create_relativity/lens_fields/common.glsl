@@ -4,7 +4,8 @@
 // mass) adds to A and D; an axial one (a tube, a bubble: tipped cones along an axis t) to A, B and C, the strongest one
 // there (the most inside) taking the axis, so overlapping ones merge (an SDF's union) rather than add up. Each part
 // comes with its gradient, in closed form (the march takes no differences), and a safe step: how far light may go before
-// the field changes much (an SDF's distance).
+// the field changes much (an SDF's distance). Holes and masses add no metric: they bend light by their exact
+// acceleration (each type's fieldAcceleration), added to the force.
 
 struct LensFieldSample {
     float a;      // A's isotropic part (flat -1)
@@ -26,6 +27,7 @@ struct LensFieldSample {
     float weight; // how far inside it the point is (0 none, 1 inside)
     float safe;   // how far light may go from here before the field changes much (blocks)
     bool absorbed; // inside a horizon: light here is lost
+    vec3 at;      // where it is (lensFieldAt's x): for the sources that bend light by their acceleration (holes, masses)
 };
 
 LensFieldSample lensFieldFlat() {
@@ -49,6 +51,7 @@ LensFieldSample lensFieldFlat() {
     s.weight = 0.0;
     s.safe = 1e30;
     s.absorbed = false;
+    s.at = vec3(0.0);
     return s;
 }
 
@@ -98,6 +101,10 @@ void lensFieldStep(inout LensFieldSample s, float safe) {
     s.safe = min(s.safe, safe);
 }
 
+// ---- after lensFieldAt ----
+// (LensFields puts what follows after the generated lensFieldAt, the field at a point with every type's added in: they
+// march light through it. Not a forward declaration of it before: Veil's shader processing can't print one.)
+
 // H for momentum p here.
 float lensFieldH(LensFieldSample s, vec3 p) {
     float ps = dot(p, s.axis);
@@ -109,18 +116,17 @@ vec3 lensFieldVelocity(LensFieldSample s, vec3 p) {
     return s.d * p + s.axis * (s.b + s.c * dot(p, s.axis));
 }
 
-// dp/dl = -dH/dx.
+// dp/dl = -dH/dx, and the sources that bend light by their own exact acceleration (holes, masses: their
+// fieldAcceleration, lensFieldAcceleration) at its velocity: where nothing else is there (D 1) p is the velocity, and
+// that's their light's own path; in a wall's band, theirs and the wall's added.
 vec3 lensFieldForce(LensFieldSample s, vec3 p) {
     float ps = dot(p, s.axis);
     vec3 grad = 0.5 * (s.ga + s.gAxialA + 2.0 * ps * s.gb + ps * ps * s.gc + dot(p, p) * s.gd);
     // (The axis turning: dH/d(p.t) = B + C p.t, d(p.t)/dx = (p.turn) gTurn.)
     grad += (s.b + s.c * ps) * dot(p, s.turn) * s.gTurn;
-    return -grad;
+    return -grad + lensFieldAcceleration(s.at, lensFieldVelocity(s, p));
 }
 
-// ---- after lensFieldAt ----
-// (LensFields puts what follows after the generated lensFieldAt, the field at a point with every type's added in: they
-// march light through it. Not a forward declaration of it before: Veil's shader processing can't print one.)
 
 // One step of light at x with momentum p through the fields (s: the field at x), the midpoint rule over the field's
 // safe step (at least minStep, at most maxStep): x, p and s moved on.

@@ -28,8 +28,27 @@ object ImageStage {
 	 * How near a hole (in its r_s; the block's [28].w) vertices' other images are looked for: farther out they're thin
 	 * slivers hugging the photon ring, left to the post pass.
 	 */
+	/**
+	 * Into how many pieces along each edge (at most) the image stage splits another image round its hole, so its edges
+	 * follow the arcs round the ring (no stretching across it). Costs every triangle through the stage on Intel, as its
+	 * declared output grows (3 + split² + 2 split vertices): -Drelativity.imageSplit.
+	 */
 	@JvmField
-	var reach = System.getProperty("relativity.imageReach", "20").toFloat()
+	val split = System.getProperty("relativity.imageSplit", "4").toInt().coerceIn(1, 6)
+
+	/**
+	 * Whether the split runs instanced: invocation 0 the triangle, one invocation a row of its other image, each
+	 * declaring a row's output (2 split + 1 vertices) rather than one declaring it all. -Drelativity.imageInstanced.
+	 */
+	@JvmField
+	val instanced = split > 1 && System.getProperty("relativity.imageInstanced", "true").toBoolean()
+
+	/** Whether the stage leaves out the pixel check's inputs where the fragment shader doesn't read them: -Drelativity.trimVaryings. */
+	@JvmField
+	val trimVaryings = System.getProperty("relativity.trimVaryings", "false").toBoolean()
+
+	@JvmField
+	var reach = System.getProperty("relativity.imageReach", "1000").toFloat()
 
 	/** Each program's shaders made here (to detach and delete when it's linked again). */
 	private val made = HashMap<Int, IntArray>()
@@ -80,7 +99,11 @@ object ImageStage {
 			val source = StageFiles.process(main, "vertex.vsh", GL20.GL_VERTEX_SHADER, name, format) ?: return
 			shaders += compile(GL20.GL_VERTEX_SHADER, source, "vertex") ?: return
 		}
-		val geometry = StageFiles.process(geometrySource(outputs) ?: return fail(), "image.gsh", GL32.GL_GEOMETRY_SHADER, name, format) ?: return fail()
+		// (The pixel check's inputs only where its fragment shader reads them: the pixel check, particles' and clouds'.)
+		val fragmentSource = present.firstOrNull { GL20.glGetShaderi(it, GL20.GL_SHADER_TYPE) == GL20.GL_FRAGMENT_SHADER }
+			?.let { GL20.glGetShaderSource(it, GL20.glGetShaderi(it, GL20.GL_SHADER_SOURCE_LENGTH)) }
+		val checked = !trimVaryings || fragmentSource == null || fragmentSource.contains("relativityChecked")
+		val geometry = StageFiles.process(geometrySource(outputs, checked) ?: return fail(), "image.gsh", GL32.GL_GEOMETRY_SHADER, name, format) ?: return fail()
 		shaders += compile(GL32.GL_GEOMETRY_SHADER, geometry, "geometry") ?: return fail()
 		// (Its own fragment shader, as it is: the triangles are judged whole above, no check per pixel.)
 		GL20.glDetachShader(program, vertex)
@@ -114,13 +137,34 @@ object ImageStage {
 	 * others' nearest images (any slot) close by, drawn there too (counter-clockwise on screen, so culling keeps it; relativityChecked 2, or 3 where that turned it
 	 * round: the pixel check checks it by the table alone and turns its normal back).
 	 */
-	private fun geometrySource(outputs: List<Output>): String? {
+	private fun geometrySource(outputs: List<Output>, checked: Boolean): String? {
 		val file = StageFiles.text("image.gsh") ?: return null
 		return StageFiles.fill(file, mapOf(
 			"varyings" to outputs.joinToString("\n") { o -> "${o.qualifiers} in ${o.type} ${renamed(o.name)}[];\n${o.qualifiers} out ${o.type} ${o.name};" },
 			"copy" to outputs.joinToString("\n") { o -> "    ${o.name} = ${renamed(o.name)}[corner];" },
+			// (Blended by relativityStageW, the corners' weights, for a point inside the triangle: flat and integer ones
+			// as the first corner's.)
+			"blend" to outputs.joinToString("\n") { o ->
+				val whole = o.qualifiers.contains("flat") || Regex("""^(int|uint|ivec|uvec|bool|bvec)""").containsMatchIn(o.type)
+				if (whole) "    ${o.name} = ${renamed(o.name)}[0];"
+				else "    ${o.name} = relativityStageW.x * ${renamed(o.name)}[0] + relativityStageW.y * ${renamed(o.name)}[1] + relativityStageW.z * ${renamed(o.name)}[2];"
+			},
 			// (Its other images drawn, or the triangle alone: -Drelativity.imageStage=false.)
-			"images" to "const bool RELATIVITY_STAGE_IMAGES = $enabled;",
+			"images" to "const bool RELATIVITY_STAGE_IMAGES = $enabled;\nconst int RELATIVITY_STAGE_MOST = $split;\n" +
+				"int relativityStageInvocation() { return ${if (instanced) "gl_InvocationID" else "-1"}; }",
+			// (The triangle, then its other image in up to split² pieces: rows of strips, split² + 2 split vertices.)
+			"lensOut" to if (checked) """out vec3 relativityUnbent;
+out vec3 relativityBent;
+flat out float relativityChecked;
+void relativityStageLensOut(vec3 unbent, vec3 bent, float checked) {
+    relativityUnbent = unbent;
+    relativityBent = bent;
+    relativityChecked = checked;
+}""" else "void relativityStageLensOut(vec3 unbent, vec3 bent, float checked) {\n}",
+			"layout" to "layout(triangle_strip, max_vertices = ${if (instanced) maxOf(3, 2 * split + 1) else 3 + split * split + 2 * split}) out;",
+			"input" to if (instanced) "layout(triangles, invocations = ${split + 1}) in;" else "layout(triangles) in;",
+			// (gl_InvocationID needs GLSL 4.00.)
+			"version" to if (instanced) "#version 400" else "#version 150",
 		))
 	}
 

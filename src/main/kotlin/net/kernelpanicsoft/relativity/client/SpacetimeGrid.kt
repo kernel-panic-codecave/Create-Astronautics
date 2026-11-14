@@ -16,11 +16,12 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * F3 + Z: a 3D grid round every source showing the flow of space there (the river picture, [SpacetimeField.flow]):
- * each node is moved along the flow (as seen by the player: their own motion taken off), round holes inward and
- * twisted by frame dragging, in a warp bubble or tube along its push, along a Krasnikov tube; and a little toward
- * what pulls (round a mass, which has no flow). Coloured by how fast a clock there runs (at rest, or riding a push).
- * Rebuilt each tick near the camera; drawn with the other gizmos (true positions, over the lensed frame).
+ * F3 + Z: a 3D grid round every source showing the flow of space there (the river picture, [SpacetimeField.flow]),
+ * in the player's own frame: each node is moved along the flow as the player measures it (its velocity relative to
+ * them, relativistically: [relative]), round holes inward and twisted by frame dragging, in a warp bubble or tube along
+ * its push, along a Krasnikov tube; and a little toward what pulls (round a mass, which has no flow). Coloured by how
+ * fast a clock moving with the player would run there, and drawn contracted along their motion by 1/γ (about the
+ * camera). Rebuilt each tick near the camera; drawn with the other gizmos (true positions, over the lensed frame).
  */
 object SpacetimeGrid {
 	@Volatile
@@ -38,7 +39,7 @@ object SpacetimeGrid {
 	}
 
 	/** Cells across each source's lattice (along its longest side). */
-	private const val CELLS = 8
+	private const val CELLS = 16
 
 	/** Sources this far from the camera (blocks) get no lattice; long ones are cut to it. */
 	private const val REACH = 64.0
@@ -48,7 +49,29 @@ object SpacetimeGrid {
 	private const val PULL_SHIFT = 0.35
 
 	/** Nodes worked out each tick: a rebuild is spread over several, to keep the tick short. */
-	private const val NODES_PER_TICK = 400
+	private const val NODES_PER_TICK = 1500
+
+	/** The player's velocity (units of c, game axes) the grid is drawn for: its length contraction. */
+	@Volatile
+	private var observing = Vector3d()
+
+	/**
+	 * Velocity [u] (units of c) as an observer moving at [v] measures it: relativistic velocity subtraction,
+	 * u'_∥ = (u_∥ − v) / (1 − u·v), u'_⊥ = u_⊥ / (γ (1 − u·v)).
+	 */
+	private fun relative(u: Vector3d, v: Vector3d): Vector3d {
+		val v2 = v.lengthSquared()
+		if (v2 < 1e-18) return u
+		val beta2 = minOf(v2, 0.999999)
+		val gamma = 1.0 / sqrt(1.0 - beta2)
+		val n = Vector3d(v).normalize()
+		val along = u.dot(n)
+		val denominator = 1.0 - u.dot(v)
+		if (kotlin.math.abs(denominator) < 1e-9) return u
+		val parallel = Vector3d(n).mul((along - sqrt(v2)) / denominator)
+		val perpendicular = Vector3d(u).sub(Vector3d(n).mul(along)).div(gamma * denominator)
+		return u.set(parallel).add(perpendicular)
+	}
 
 	/**
 	 * One source's lattice: [n] nodes a side from [origin] at [spacing], each drawn at [points] (xyz) with clock rate
@@ -91,6 +114,8 @@ object SpacetimeGrid {
 		val c = RelativityConfig.speedOfLight(level.dimension())
 		// The observer: the player (their motion, in units of c, is taken off the flow).
 		val observer = Vector3d(player.deltaMovement.x, player.deltaMovement.y, player.deltaMovement.z).mul(20.0 / c)
+		observing = Vector3d(observer)
+		val moving = Vector3d(observer).mul(c)
 		val p = Vector3d()
 		val flow = Vector3d()
 		val pull = Vector3d()
@@ -105,7 +130,7 @@ object SpacetimeGrid {
 				val i = node / (lattice.n[1] * lattice.n[2])
 				val s = lattice.spacing
 				p.set(lattice.origin.x + i * s, lattice.origin.y + j * s, lattice.origin.z + k * s)
-				SpacetimeField.flow(level, p, flow).sub(observer)
+				relative(SpacetimeField.flow(level, p, flow), observer)
 				val speed = flow.length()
 				val shift = Vector3d()
 				if (speed > 1e-9) shift.set(flow).mul(s * FLOW_SHIFT * tanh(speed) / speed)
@@ -116,7 +141,7 @@ object SpacetimeGrid {
 				lattice.points[3 * node] = p.x + shift.x
 				lattice.points[3 * node + 1] = p.y + shift.y
 				lattice.points[3 * node + 2] = p.z + shift.z
-				lattice.rates[node] = SpacetimeField.properTimeRate(level, p, Vector3d())
+				lattice.rates[node] = SpacetimeField.properTimeRate(level, p, moving)
 				done[1]++
 				budget--
 			}
@@ -135,7 +160,7 @@ object SpacetimeGrid {
 	private fun start(level: net.minecraft.world.level.Level, camera: Vec3): Pair<List<Lattice>, IntArray>? {
 		val near = AABB(camera, camera).inflate(REACH)
 		val built = ArrayList<Lattice>()
-		for (source in SpacetimeField.blackHoles(level) + SpacetimeField.fieldSources(level)) {
+		for (source in SpacetimeField.sources(level)) {
 			val box = regionOf(source).intersect(near).takeIf { it.xsize > 0 && it.ysize > 0 && it.zsize > 0 } ?: continue
 			val s = max(box.xsize, max(box.ysize, box.zsize)) / CELLS
 			val n = intArrayOf((box.xsize / s).toInt() + 1, (box.ysize / s).toInt() + 1, (box.zsize / s).toInt() + 1)
@@ -150,6 +175,10 @@ object SpacetimeGrid {
 
 	/** The grid's lines into [lines], camera-relative at [camera] through [pose]. */
 	fun draw(lines: VertexConsumer, pose: PoseStack.Pose, camera: Vec3) {
+		val v = observing
+		val speed2 = minOf(v.lengthSquared(), 0.999999)
+		contraction = if (speed2 > 1e-12) 1.0 - sqrt(1.0 - speed2) else 0.0
+		if (contraction > 0.0) direction.set(v).normalize()
 		for (lattice in lattices) {
 			val n = lattice.n
 			for (i in 0 until n[0]) for (j in 0 until n[1]) for (k in 0 until n[2]) {
@@ -161,14 +190,31 @@ object SpacetimeGrid {
 		}
 	}
 
-	private fun line(lines: VertexConsumer, pose: PoseStack.Pose, lattice: Lattice, a: Int, b: Int, camera: Vec3) {
+	/** This draw's length contraction: 1 − 1/γ along [direction] (0 at rest). */
+	private var contraction = 0.0
+	private val direction = Vector3d()
+	private val placed = Vector3d()
+
+	/** Node [node] relative to [camera], contracted along the player's motion. */
+	private fun place(lattice: Lattice, node: Int, camera: Vec3): Vector3d {
 		val pts = lattice.points
-		val ax = (pts[3 * a] - camera.x).toFloat()
-		val ay = (pts[3 * a + 1] - camera.y).toFloat()
-		val az = (pts[3 * a + 2] - camera.z).toFloat()
-		val bx = (pts[3 * b] - camera.x).toFloat()
-		val by = (pts[3 * b + 1] - camera.y).toFloat()
-		val bz = (pts[3 * b + 2] - camera.z).toFloat()
+		placed.set(pts[3 * node] - camera.x, pts[3 * node + 1] - camera.y, pts[3 * node + 2] - camera.z)
+		if (contraction > 0.0) {
+			val along = contraction * placed.dot(direction)
+			placed.sub(direction.x * along, direction.y * along, direction.z * along)
+		}
+		return placed
+	}
+
+	private fun line(lines: VertexConsumer, pose: PoseStack.Pose, lattice: Lattice, a: Int, b: Int, camera: Vec3) {
+		val pa = place(lattice, a, camera)
+		val ax = pa.x.toFloat()
+		val ay = pa.y.toFloat()
+		val az = pa.z.toFloat()
+		val pb = place(lattice, b, camera)
+		val bx = pb.x.toFloat()
+		val by = pb.y.toFloat()
+		val bz = pb.z.toFloat()
 		val nx = bx - ax
 		val ny = by - ay
 		val nz = bz - az

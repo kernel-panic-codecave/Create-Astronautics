@@ -92,6 +92,10 @@ object VertexLens {
 	/** The level's drawing's GPU time while [timeLevel]. */
 	val levelTimer = GpuTimer()
 
+	/** Debug (GameTests): the light table rebuilt every frame, as a moving camera makes it (for timing its build). */
+	@JvmField
+	var rebuildTable = false
+
 	/** Debug (GameTests): counts the triangles the level's drawing makes (after every stage), [levelCounter]. */
 	@JvmField
 	var countLevel = false
@@ -232,7 +236,9 @@ object VertexLens {
 	 */
 	private class Centre(val x: Double, val y: Double, val z: Double, val scale: Double, val inner: Double, val hole: BlackHole?, val key: Any)
 
-	private fun centreOf(hole: BlackHole?, others: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, camera: net.minecraft.world.phys.Vec3): Centre? {
+	private fun centreOf(others: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, camera: net.minecraft.world.phys.Vec3): Centre? {
+		// (The nearest hole, where there's one: its shadow and disk are drawn round it.)
+		val hole = others.filterIsInstance<BlackHole>().minByOrNull { it.center.distanceToSqr(camera) }
 		if (hole != null) {
 			return Centre(hole.x, hole.y, hole.z, hole.schwarzschildRadius, 1.05 * hole.schwarzschildRadius, hole, hole.id)
 		}
@@ -256,7 +262,7 @@ object VertexLens {
 				val c = strongest.center
 				Centre(c.x(), c.y(), c.z(), maxOf(2.0 * abs(strongest.mass), strongest.softening / 3.0), maxOf(0.25 * strongest.softening, 0.05), null, strongest)
 			}
-			is BlackHole -> centreOf(strongest, emptyList(), camera)
+			is BlackHole -> centreOf(listOf(strongest), camera)
 			is net.kernelpanicsoft.relativity.spacetime.FieldSource.Tube, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov -> null
 		}
 	}
@@ -363,6 +369,7 @@ object VertexLens {
 				drawingLevel = true
 				if (timeLevel) levelTimer.begin()
 				if (countLevel) levelCounter.begin()
+				TessellationStage.beginTally()
 				if (wireframe) GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_LINE)
 			}
 			RenderLevelStageEvent.Stage.AFTER_ENTITIES -> drawSelfImage(event.partialTick.getGameTimeDeltaPartialTick(false))
@@ -370,6 +377,7 @@ object VertexLens {
 				drawingLevel = false
 				if (timeLevel) levelTimer.end()
 				if (countLevel) levelCounter.end()
+				TessellationStage.endTally()
 				if (wireframe) GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_FILL)
 				if (recordFrames) {
 					val now = System.nanoTime()
@@ -395,54 +403,88 @@ object VertexLens {
 		// Perspective renders (Veil level views, such as other mods' cameras) draw the level too, and stay unlensed.
 		val perspective = VeilLevelPerspectiveRenderer.isRenderingPerspective()
 		val camera = minecraft.gameRenderer.mainCamera.position
-		val holes = if (wanted && level != null && !perspective) BlackHoleLens.visibleHoles(level).sortedBy { it.center.distanceToSqr(camera) } else emptyList()
-		val others = if (wanted && level != null && !perspective) BlackHoleLens.visibleSources(level) else emptyList()
-		val nearest = holes.firstOrNull()
-		val centre = centreOf(nearest, others, camera)
-		if (!perspective) {
-			hole = nearest
-			lensCentre = centre
-			activeThisFrame = centre != null
-			relaxCaveCulling(centre != null)
-		}
+		// Every source in view, holes among them, alike.
+		val sources = if (wanted && level != null && !perspective) BlackHoleLens.visibleSources(level) else emptyList()
 		// The level's view rotation (as GameRenderer builds it): the shader works in view space.
 		val view = Quaternionf(minecraft.gameRenderer.mainCamera.rotation()).conjugate()
+		beginFrame(sources, camera, view, projection, perspective, level, ownLevel = true)
+	}
+
+	/** The level's flags while a draw outside it is lensed ([beginLensed]): put back by [endLensed]. */
+	private class Saved(val drawing: Boolean, val active: Boolean, val hole: BlackHole?, val centre: Centre?)
+
+	private var saved: Saved? = null
+
+	/**
+	 * Lenses what's drawn from here to [endLensed] by [sources] (world coordinates) seen from [camera] turned by [view]
+	 * through [projection], outside the level's own frame: Ponder's black hole scenes (PonderLens). The block, light
+	 * table and twins set up for it; false (nothing lensed, nothing to end) without sources or lensing.
+	 */
+	fun beginLensed(sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, camera: net.minecraft.world.phys.Vec3, view: Quaternionf, projection: Matrix4f): Boolean {
+		if (saved != null) endLensed()
+		if (!wanted || sources.isEmpty() || !ensureResources()) return false
+		saved = Saved(drawingLevel, activeThisFrame, hole, lensCentre)
+		beginFrame(sources, camera, view, projection, false, Minecraft.getInstance().level, ownLevel = false)
+		drawingLevel = true
+		return true
+	}
+
+	/** Ends [beginLensed]: the level's flags put back (its next frame sets up its own again, its table too). */
+	fun endLensed() {
+		val was = saved ?: return
+		saved = null
+		drawingLevel = was.drawing
+		activeThisFrame = was.active
+		hole = was.hole
+		lensCentre = was.centre
+		builtHash = uploadHash + 1
+	}
+
+	/** The lens set up for one frame or draw: [sources] round [camera]; the level's own when [ownLevel]. */
+	private fun beginFrame(
+		sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, camera: net.minecraft.world.phys.Vec3, view: Quaternionf,
+		projection: Matrix4f, perspective: Boolean, level: net.minecraft.world.level.Level?, ownLevel: Boolean,
+	) {
+		val centre = centreOf(sources, camera)
+		if (!perspective) {
+			hole = centre?.hole
+			lensCentre = centre
+			activeThisFrame = centre != null
+			if (ownLevel) relaxCaveCulling(centre != null)
+		}
 		// Every source the field lens has modules for (holes, lensed as non-spinning ones, masses, tubes, bubbles):
 		// composed in the shaders, nothing traced or solved per frame; a lone hole by its exact image tables.
-		val fieldCapable = holes.size + others.size >= 1
+		val fieldCapable = sources.isNotEmpty()
 		// (A lone hole too: no special case, composed as any source is.)
 		val fieldWanted = fieldCapable
 		if (!perspective) {
 			composed = fieldWanted
 			fieldSky = fieldCapable
 			val at = org.joml.Vector3d(camera.x, camera.y, camera.z)
-			tubeSources = others.filter { isTube(it) }.sortedBy { nearestOnSpine(spineOf(it), at).distanceSquared(at) }
-			bubbleSources = others.filterIsInstance<net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid>().sortedBy { it.center.distanceSquared(at) }
-			fieldSources = (holes + others.filter { !isWall(it) }).sortedBy { s ->
+			tubeSources = sources.filter { isTube(it) }.sortedBy { nearestOnSpine(spineOf(it), at).distanceSquared(at) }
+			bubbleSources = sources.filterIsInstance<net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid>().sortedBy { it.center.distanceSquared(at) }
+			fieldSources = sources.filter { !isWall(it) }.sortedBy { s ->
 				when (s) {
 					is BlackHole -> s.center.distanceToSqr(camera)
 					is net.kernelpanicsoft.relativity.spacetime.FieldSource.Mass -> s.center.distanceSquared(camera.x, camera.y, camera.z)
 					else -> Double.MAX_VALUE
 				}
 			}
-			loneHole = holes.size == 1 && others.isEmpty()
+			loneHole = sources.size == 1 && sources[0] is BlackHole
 		}
-		// The light table: composed sources with any that bend light (holes, masses) in this frame's own view; or tubes
-		// and bubbles alone, walked through their walls (light_table.comp's tubeWalk), each vertex refined from it.
-		// (Not with bubbles: the walk through them gave the sky wrong behind them.)
-		val walls = tubeTable && tubeSources.isNotEmpty() && bubbleSources.isEmpty()
-		LightTable.prepare(!perspective && fieldWanted && (fieldSources.isNotEmpty() || walls), projection)
+		// The light table, for every source in this frame's own view: the light marched through all their fields together
+		// (light_table.comp: holes and masses by their exact acceleration, tubes' and bubbles' thin walls by their metric).
+		LightTable.prepare(!perspective && fieldWanted, projection)
 		upload(centre, camera.x, camera.y, camera.z, view, projection, centre != null)
-		// The fields (LensFields): every registered type's sources, for the field march and its probes.
+		// The fields (LensFields): every registered type's sources, which the table is marched through.
 		if (level != null && !perspective) {
-			if (fields || fieldMarch || TessellationStage.enabled) net.kernelpanicsoft.relativity.client.lens.field.LensFields.upload(net.kernelpanicsoft.relativity.lens.LensFrame(
-				level, org.joml.Vector3d(camera.x, camera.y, camera.z), view, holes + others, pixelAngle(projection).toDouble(),
+			net.kernelpanicsoft.relativity.client.lens.field.LensFields.upload(net.kernelpanicsoft.relativity.lens.LensFrame(
+				level, org.joml.Vector3d(camera.x, camera.y, camera.z), view, sources, pixelAngle(projection).toDouble(),
 			))
 		}
-		// (The table stands while nothing it's made from has changed: the block, as uploaded, is all of it.)
-		// (The fields too, when the table's marched through them.)
-		val tableHash = if (fieldMarch) 31 * uploadHash + net.kernelpanicsoft.relativity.client.lens.field.LensFields.hash else uploadHash
-		if (!LightTable.on || tableHash != builtHash) LightTable.build { linkProgram(it) }
+		// (The table stands while nothing it's made from has changed: the block, as uploaded, and the fields.)
+		val tableHash = 31 * uploadHash + net.kernelpanicsoft.relativity.client.lens.field.LensFields.hash
+		if (!LightTable.on || tableHash != builtHash || rebuildTable) LightTable.build { linkProgram(it) }
 		if (LightTable.on) builtHash = tableHash
 
 		val previous = GlStateManager._getActiveTexture()
@@ -600,7 +642,7 @@ object VertexLens {
 			// flags.
 			LightTable.put(data)
 			// ([8].x: the tessellation stage's debug switches, TessellationStage.skip.)
-			data.put(TessellationStage.skip.toFloat())
+			data.put((TessellationStage.skip + if (TessellationStage.tally) 256 else 0).toFloat())
 			repeat(11) { data.put(0f) }
 			// (.w: the tessellation stage's most pieces an edge, 0 its own: TessellationStage.most.)
 			data.put(pixelAngle(projection)).put(modeFlags(false, CHECKED_AXIS_CUT)).put(0f).put(TessellationStage.most)
@@ -634,7 +676,13 @@ object VertexLens {
 			}
 			val at = view.transform(Vector3f((centre.x - camX).toFloat(), (centre.y - camY).toFloat(), (centre.z - camZ).toFloat()))
 			data.put(at.x).put(at.y).put(at.z).put(type)
-			data.put(params[0]).put(params[1]).put(0f).put(0f)
+			if (source is BlackHole) {
+				// (Its spin: a = spin m blocks along its axis, game +y (Kerr's +z: GameFrame), in view space; 0 none.)
+				val spin = view.transform(Vector3f(0f, (source.spin * 0.5 * source.schwarzschildRadius).toFloat(), 0f))
+				data.put(params[0]).put(spin.x).put(spin.y).put(spin.z)
+			} else {
+				data.put(params[0]).put(params[1]).put(0f).put(0f)
+			}
 		}
 		repeat(MAX_FIELD_SOURCES - sources.size) { repeat(8) { data.put(0f) } }
 		uploadTubes(data, camX, camY, camZ, view)

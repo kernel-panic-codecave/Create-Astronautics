@@ -29,6 +29,19 @@ sealed interface FieldSource {
 	val gridReach: Double get() = 0.0
 	val gridCentre: Vector3dc get() = org.joml.Vector3d()
 
+	/**
+	 * Whether its field isn't evaluated at [position]: where it diverges (a hole's singularity, where anything is long
+	 * captured). False for most.
+	 */
+	fun excludes(position: Vector3dc): Boolean = false
+
+	/**
+	 * Its own cheap acceleration of a free body at [position] (blocks) moving at [velocity] (physics axes, in units of c),
+	 * into [out] (physics axes, per c²), where it's weak enough for one; false where it has none (then the exact
+	 * geodesic acceleration of every source together is used). A hole far off has its 1PN one; the rest none.
+	 */
+	fun weakAcceleration(position: Vector3dc, velocity: DoubleArray, out: DoubleArray): Boolean = false
+
 	/** The lattice spacing (blocks) a section whose nearest point is [distance] from [gridCentre] needs: finer near it. */
 	fun gridSpacing(distance: Double): Double = 1.0
 

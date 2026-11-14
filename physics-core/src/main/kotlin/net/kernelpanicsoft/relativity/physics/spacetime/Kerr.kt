@@ -23,6 +23,9 @@ class Kerr(val m: Double, val a: Double = 0.0) : KerrSchildSpacetime() {
 	/** Outer horizon radius `r₊ = M + √(M² − a²)` (spheroidal r). */
 	val horizonRadius: Double get() = m + sqrt(m * m - a * a)
 
+	/** The inner (Cauchy) horizon's spheroidal radius, r₋ = m − sqrt(m² − a²): 0 without spin. */
+	val innerHorizonRadius: Double get() = m - sqrt(m * m - a * a)
+
 	/** Spheroidal radius at a Cartesian point. */
 	fun radius(x: Double, y: Double, z: Double): Double {
 		val w = x * x + y * y + z * z - a * a

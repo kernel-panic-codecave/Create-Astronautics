@@ -61,6 +61,8 @@ object LensFields {
 		val calls = ArrayList<String>()
 		val pieces = ArrayList<String>()
 		val nears = ArrayList<String>()
+		val accelerations = ArrayList<String>()
+		val dooms = ArrayList<String>()
 		for (entry in entries) {
 			val code = resource(entry.type.glsl, entry.type.javaClass)
 			if (code == null) {
@@ -73,6 +75,10 @@ object LensFields {
 			out.appendLine("vec4 ${name}_Data(int i) { return LensFieldData[${entry.base} + clamp(i, 0, ${entry.type.slots - 1})]; }")
 			out.appendLine(code.replace(Regex("""\bfield([A-Z][A-Za-z0-9_]*)\b""")) { "${name}_${it.groupValues[1]}" })
 			calls += "    if (${name}_Count() > 0) ${name}_Sample(x, s);"
+			// (Its sources' own acceleration of light, if it has one: holes', masses'.)
+			if (Regex("""\bvec3\s+fieldAcceleration\s*\(""").containsMatchIn(code)) accelerations += "    if (${name}_Count() > 0) a += ${name}_Acceleration(x, v);"
+			// (And where light is past saving, if it says: a hole's inside its innermost photon orbit, heading in.)
+			if (Regex("""\bbool\s+fieldDoomed\s*\(""").containsMatchIn(code)) dooms += "    if (${name}_Count() > 0 && ${name}_Doomed(x, v)) return true;"
 			// (Its splitting hooks, if it has them: how finely its extremes need the geometry cut, for the tessellation stage.)
 			if (Regex("""\bfloat\s+fieldPieces\s*\(""").containsMatchIn(code)) pieces += "    if (${name}_Count() > 0) n = max(n, ${name}_Pieces(a, b));"
 			// (A type that doesn't say where it bends light is taken to, wherever it has sources.)
@@ -82,8 +88,20 @@ object LensFields {
 		out.appendLine("// The field at x: every type's sources added in.")
 		out.appendLine("LensFieldSample lensFieldAt(vec3 x) {")
 		out.appendLine("    LensFieldSample s = lensFieldFlat();")
+		out.appendLine("    s.at = x;")
 		calls.forEach { out.appendLine(it) }
 		out.appendLine("    return s;")
+		out.appendLine("}")
+		out.appendLine("// Light's acceleration at x heading v (any length) by the sources that bend it by their own (their fieldAcceleration).")
+		out.appendLine("vec3 lensFieldAcceleration(vec3 x, vec3 v) {")
+		out.appendLine("    vec3 a = vec3(0.0);")
+		accelerations.forEach { out.appendLine(it) }
+		out.appendLine("    return a;")
+		out.appendLine("}")
+		out.appendLine("// Whether light at x heading v is past saving: some type's source will take it (their fieldDoomed).")
+		out.appendLine("bool lensFieldDoomed(vec3 x, vec3 v) {")
+		dooms.forEach { out.appendLine(it) }
+		out.appendLine("    return false;")
 		out.appendLine("}")
 		out.appendLine(common.substring(split))
 		out.appendLine("// How many pieces the edge from a to b (view space) needs for the types' extremes (their fieldPieces): the most any asks.")

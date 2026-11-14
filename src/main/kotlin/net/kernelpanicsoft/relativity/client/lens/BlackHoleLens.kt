@@ -108,7 +108,7 @@ object BlackHoleLens {
 		}
 
 		val level = minecraft.level
-		val wanted = level != null && RelativityConfig.Client.Render.lensing && (visibleHoles(level).isNotEmpty() || visibleSources(level).isNotEmpty())
+		val wanted = level != null && RelativityConfig.Client.Render.lensing && visibleSources(level).isNotEmpty()
 		val post = VeilRenderSystem.renderer().postProcessingManager
 		if (wanted && !post.isActive(PIPELINE)) post.add(PIPELINE)
 		else if (!wanted && post.isActive(PIPELINE)) post.remove(PIPELINE)
@@ -226,20 +226,17 @@ object BlackHoleLens {
 	/** The escape table's texture (GL_TEXTURE_2D: SchwarzschildLens.buildTable), or 0 until it's built. */
 	fun escapeTexture(): Int = if (textureReady) Minecraft.getInstance().textureManager.getTexture(LOOKUP_TEXTURE).id else 0
 
-	/** Holes close enough to bend light noticeably as seen from the camera. */
-	fun visibleHoles(level: Level): List<BlackHole> {
-		val camera = Minecraft.getInstance().gameRenderer.mainCamera.position
-		return SpacetimeField.blackHoles(level).filter { it.schwarzschildRadius > MIN_BENDING * it.center.distanceTo(camera) }
-	}
+	/** The holes among [visibleSources] (for what's a hole's own: its disk). */
+	fun visibleHoles(level: Level): List<BlackHole> = visibleSources(level).filterIsInstance<BlackHole>()
 
 	/**
-	 * Sources other than holes that bend light noticeably as seen from the camera (as holes: r_s 2|m| for a mass), and
-	 * that the field lens has modules for (a round bubble it hasn't: left out).
+	 * Every source that bends light noticeably as seen from the camera, holes among them (r_s 2|m| for a mass; tubes and
+	 * bubbles in view out to the render distance), and that the field lens has modules for.
 	 */
 	fun visibleSources(level: Level): List<FieldSource> {
 		val camera = Minecraft.getInstance().gameRenderer.mainCamera.position
 		val at = org.joml.Vector3d(camera.x, camera.y, camera.z)
-		return SpacetimeField.fieldSources(level).filter { source ->
+		return SpacetimeField.sources(level).filter { source ->
 			when (source) {
 				is FieldSource.Mass -> 2.0 * kotlin.math.abs(source.mass) > MIN_BENDING * source.center.distance(at)
 				is BlackHole -> source.schwarzschildRadius > MIN_BENDING * source.center.distanceTo(camera)

@@ -20,7 +20,7 @@ vec2 relativityVTailImage(vec3 p, int s) {
 
 bool relativityVTailNear(vec3 p) {
     for (int k = 0; k < relativityFieldCount(); k += 1) {
-        if (relativityFieldHole(k) && length(p - relativityFieldCentre(k)) < RelativityLensData[28].w * relativityFieldParams(k).x) return true;
+        if (length(p - relativityFieldCentre(k)) < RelativityLensData[28].w * relativityFieldScale(k)) return true;
     }
     return false;
 }
@@ -33,7 +33,7 @@ void relativityStageTail() {
     vec4 view = inverse(ProjMat) * gl_Position;
     vec3 p = view.xyz / view.w;
     // (Not with sources and no walls: their second images come from the chain, per vertex, not the table.)
-    bool chained = relativityFieldCount() > 0 && !relativityWalls();
+    bool chained = relativityClosedForm() || mod(RelativityLensData[8].x, 256.0) > 127.5;
     if (chained && relativityLensed(ProjMat) && mod(RelativityLensData[8].x, 4.0) < 1.5 && relativityVTailNear(p)) {
         vec3 seen;
         if (relativityFieldImage(p, true, true, seen)) relativityVSecond = vec4(seen, 1.0);

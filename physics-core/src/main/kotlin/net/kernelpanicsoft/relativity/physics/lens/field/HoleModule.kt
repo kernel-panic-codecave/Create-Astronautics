@@ -16,7 +16,12 @@ import kotlin.math.sqrt
  * Directions are coordinate tangents; a static observer's angle from the inward radial relates by
  * tan(static) = sqrt(1 - r_s / r) tan(coordinate) (proper radial length dr / sqrt(1 - r_s / r)).
  */
-class HoleModule(override val centre: V3, val rs: Double) : LensModule {
+class HoleModule(
+	override val centre: V3,
+	val rs: Double,
+	/** Its spin: a (blocks, a = J / M) along its axis; zero for none. Only [OrbitField] uses it (frame dragging). */
+	val spin: V3 = V3.ZERO,
+) : LensModule {
 	override val scale: Double get() = rs
 
 	override fun pass(line: LightLine): LightLine? {
