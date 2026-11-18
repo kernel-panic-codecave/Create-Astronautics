@@ -20,6 +20,13 @@ void main() {
             float impact = acos(clamp(dot(normalize(p), normalize(c)), -1.0, 1.0)) * length(c) / max(relativityFieldParams(k).x, 1e-6);
             if (impact < nearest) { nearest = impact; hole = vec4(c, relativityFieldParams(k).x); }
         }
+        // (A wormhole mouth too, its throat as a hole's shadow: as lens_stage_vertex.glsl takes it.)
+        for (int i = 0; i < relativityMouthCount(); i += 1) {
+            vec3 c = relativityMouth(i).xyz;
+            float scale = relativityMouth(i).w / 2.59807621;
+            float impact = acos(clamp(dot(normalize(p), normalize(c)), -1.0, 1.0)) * length(c) / max(scale, 1e-6);
+            if (impact < nearest) { nearest = impact; hole = vec4(c, scale); }
+        }
         Result = vec4(0.0, 0.0, 0.0, -1.0);
         if (hole.w <= 0.0) return;
         float far = length(hole.xyz);

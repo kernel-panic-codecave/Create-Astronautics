@@ -51,6 +51,9 @@ vec3 relativityStageAt(int corner, vec2 uv) {
 void relativityStageEmit(int corner, vec3 at, float checked) {
 //@copy
     gl_Position = mat4(RelativityLensData[2], RelativityLensData[3], RelativityLensData[4], RelativityLensData[5]) * vec4(at, 1.0);
+    // (A portal view's clipping (Immersive Portals: in the vertex shader, by its unbent place), the last stage's to write.)
+    gl_ClipDistance[0] = gl_in[corner].gl_ClipDistance[0];
+    // @clip1 gl_ClipDistance[1] = gl_in[corner].gl_ClipDistance[1];
     relativityStageLensOut(relativityStageUnbent[corner], at, checked);
     EmitVertex();
 }
@@ -62,6 +65,8 @@ void relativityStageEmitAt(vec3 w, vec3 at) {
     relativityStageW = w;
 //@blend
     gl_Position = mat4(RelativityLensData[2], RelativityLensData[3], RelativityLensData[4], RelativityLensData[5]) * vec4(at, 1.0);
+    gl_ClipDistance[0] = w.x * gl_in[0].gl_ClipDistance[0] + w.y * gl_in[1].gl_ClipDistance[0] + w.z * gl_in[2].gl_ClipDistance[0];
+    // @clip1 gl_ClipDistance[1] = w.x * gl_in[0].gl_ClipDistance[1] + w.y * gl_in[1].gl_ClipDistance[1] + w.z * gl_in[2].gl_ClipDistance[1];
     relativityStageLensOut(w.x * relativityStageUnbent[0] + w.y * relativityStageUnbent[1] + w.z * relativityStageUnbent[2], at, 2.0);
     EmitVertex();
 }

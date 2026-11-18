@@ -53,8 +53,9 @@ object EntitySpacetime {
 	fun onEntityTick(event: EntityTickEvent.Pre) {
 		val entity = event.entity
 		val level = entity.level()
-		// A hole sits inside its own horizon; it must not swallow itself (hole-hole interaction is M10's).
-		if (entity is BlackHoleEntity || entity.isSpectator || entity.isPassenger) return
+		// A hole sits inside its own horizon; it must not swallow itself (hole-hole interaction is M10's). A portal isn't a
+		// body (a wormhole's sits in its throat, where its clock would all but stop, and it carries things on its ticks).
+		if (entity is BlackHoleEntity || entity is qouteall.imm_ptl.core.portal.Portal || entity.isSpectator || entity.isPassenger) return
 		// Singleplayer frame: the player's own ticks follow their clock while the world runs faster around them.
 		if (entity is Player) {
 			val due = if (level.isClientSide) {
@@ -80,6 +81,8 @@ object EntitySpacetime {
 
 		if (!level.isClientSide) {
 			val previous = Vector3d(entity.xo, entity.yo + halfHeight, entity.zo)
+			// Through a wormhole's throat: out of its other mouth (players: the mouth's portal carries them).
+			if (net.kernelpanicsoft.relativity.spacetime.Wormholes.pass(level, entity, previous, center, halfHeight)) return
 			val hole = SpacetimeField.crossedHorizon(level, previous, center)
 			if (hole != null) {
 				val ticks = ticksInside.merge(entity, 1, Int::plus)!!

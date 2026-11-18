@@ -63,6 +63,10 @@ object LensFields {
 		val nears = ArrayList<String>()
 		val accelerations = ArrayList<String>()
 		val dooms = ArrayList<String>()
+		val extraH = ArrayList<String>()
+		val extraVelocity = ArrayList<String>()
+		val extraForce = ArrayList<String>()
+		val portals = ArrayList<String>()
 		for (entry in entries) {
 			val code = resource(entry.type.glsl, entry.type.javaClass)
 			if (code == null) {
@@ -77,6 +81,14 @@ object LensFields {
 			calls += "    if (${name}_Count() > 0) ${name}_Sample(x, s);"
 			// (Its sources' own acceleration of light, if it has one: holes', masses'.)
 			if (Regex("""\bvec3\s+fieldAcceleration\s*\(""").containsMatchIn(code)) accelerations += "    if (${name}_Count() > 0) a += ${name}_Acceleration(x, v);"
+			// (Its own Hamiltonian term, outside the A/B/C/D form, if it has one: a hole's Kerr-Schild metric.)
+			if (Regex("""\bfloat\s+fieldH\s*\(""").containsMatchIn(code)) {
+				extraH += "    if (${name}_Count() > 0) h += ${name}_H(x, p);"
+				extraVelocity += "    if (${name}_Count() > 0) v += ${name}_Velocity(x, p);"
+				extraForce += "    if (${name}_Count() > 0) f += ${name}_Force(x, p);"
+			}
+			// (A portal, if it has one: a wormhole's throat, light going on from its twin.)
+			if (Regex("""\bbool\s+fieldPortal\s*\(""").containsMatchIn(code)) portals += "    if (${name}_Count() > 0 && ${name}_Portal(x, p, entered, twin)) return true;"
 			// (And where light is past saving, if it says: a hole's inside its innermost photon orbit, heading in.)
 			if (Regex("""\bbool\s+fieldDoomed\s*\(""").containsMatchIn(code)) dooms += "    if (${name}_Count() > 0 && ${name}_Doomed(x, v)) return true;"
 			// (Its splitting hooks, if it has them: how finely its extremes need the geometry cut, for the tessellation stage.)
@@ -92,11 +104,36 @@ object LensFields {
 		calls.forEach { out.appendLine(it) }
 		out.appendLine("    return s;")
 		out.appendLine("}")
+		out.appendLine("// The types' own Hamiltonian terms at x for momentum p (their fieldH), and those terms' share of the velocity")
+		out.appendLine("// (dH/dp: fieldVelocity) and of the force (-dH/dx: fieldForce).")
+		out.appendLine("float lensFieldExtraH(vec3 x, vec3 p) {")
+		out.appendLine("    float h = 0.0;")
+		extraH.forEach { out.appendLine(it) }
+		out.appendLine("    return h;")
+		out.appendLine("}")
+		out.appendLine("vec3 lensFieldExtraVelocity(vec3 x, vec3 p) {")
+		out.appendLine("    vec3 v = vec3(0.0);")
+		extraVelocity.forEach { out.appendLine(it) }
+		out.appendLine("    return v;")
+		out.appendLine("}")
+		out.appendLine("vec3 lensFieldExtraForce(vec3 x, vec3 p) {")
+		out.appendLine("    vec3 f = vec3(0.0);")
+		extraForce.forEach { out.appendLine(it) }
+		out.appendLine("    return f;")
+		out.appendLine("}")
 		out.appendLine("// Light's acceleration at x heading v (any length) by the sources that bend it by their own (their fieldAcceleration).")
 		out.appendLine("vec3 lensFieldAcceleration(vec3 x, vec3 v) {")
 		out.appendLine("    vec3 a = vec3(0.0);")
 		accelerations.forEach { out.appendLine(it) }
 		out.appendLine("    return a;")
+		out.appendLine("}")
+		out.appendLine("// Whether light at x with momentum p reached a portal (a wormhole's throat, their fieldPortal): then moved through;")
+		out.appendLine("// entered the mouth it went into (xyz its centre, w its throat), twin the one it came out of (xyz its centre).")
+		out.appendLine("bool lensFieldPortal(inout vec3 x, inout vec3 p, out vec4 entered, out vec4 twin) {")
+		out.appendLine("    entered = vec4(0.0);")
+		out.appendLine("    twin = vec4(0.0);")
+		portals.forEach { out.appendLine(it) }
+		out.appendLine("    return false;")
 		out.appendLine("}")
 		out.appendLine("// Whether light at x heading v is past saving: some type's source will take it (their fieldDoomed).")
 		out.appendLine("bool lensFieldDoomed(vec3 x, vec3 v) {")

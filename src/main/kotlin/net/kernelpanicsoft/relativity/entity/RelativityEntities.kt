@@ -21,6 +21,11 @@ object RelativityEntities {
 			.build("black_hole")
 	}
 
+	/** A wormhole mouth's portal (Immersive Portals: what's round its twin shows on it; WormholePortal). */
+	val WORMHOLE_PORTAL: DeferredHolder<EntityType<*>, EntityType<net.kernelpanicsoft.relativity.portal.WormholePortal>> = REGISTER.register("wormhole_portal") { ->
+		qouteall.imm_ptl.core.portal.Portal.createPortalEntityType { type, level -> net.kernelpanicsoft.relativity.portal.WormholePortal(type, level) }
+	}
+
 	fun register() {
 		REGISTER.register(MOD_BUS)
 	}

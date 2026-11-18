@@ -1,5 +1,5 @@
-// Black holes (lens HoleField): each bends light by its own exact acceleration (fieldAcceleration: Kerr in Kerr-Schild
-// coordinates, its spin and all; spin 0 is Schwarzschild exactly), added to the march's force, no metric of its own.
+// Black holes (lens HoleField): each its full Kerr metric in Kerr-Schild form (fieldH, fieldVelocity, fieldForce: its
+// spin and all; spin 0 is Schwarzschild exactly), added to the field's Hamiltonian as the physics adds them.
 // Light inside its horizon (r+ = M + sqrt(M^2 - a^2), on its spheroidal radius) is lost.
 // Data (HoleField): [2i] hole i: xyz its centre (view space), w its mass M (blocks); [2i + 1] xyz its spin a (blocks,
 // along its axis), view space.
@@ -53,62 +53,79 @@ vec4 fieldDSqrt(vec4 a) {
     return vec4(r, a.yzw * (0.5 / max(r, 1e-20)));
 }
 
-// Light's acceleration d^2x/dl^2 at d from a hole of mass m, spin a along +z, heading v: exact Kerr in Kerr-Schild
-// coordinates (physics-core OrbitField.kerrAcceleration, its derivation there; vertex_lens_core.glsl's
-// relativityKerrAcceleration the same). Zero where no light heads the way v does (inside the horizon).
-vec3 fieldKerr(vec3 d, vec3 v, float m, float a) {
-    vec4 px = vec4(d.x, 1.0, 0.0, 0.0);
-    vec4 py = vec4(d.y, 0.0, 1.0, 0.0);
-    vec4 pz = vec4(d.z, 0.0, 0.0, 1.0);
+// Hole i's Kerr-Schild scalar h and null vector l (spatial part; l_t 1) at x, each with its gradient (dual numbers:
+// h.yzw, and l's components' as the columns of jac), in world (view) axes: computed in the hole's own frame (its spin
+// along +z) and turned back.
+void fieldKerrSchild(int i, vec3 x, out vec4 h, out vec3 l, out mat3 jac) {
+    vec3 d = x - fieldData(2 * i).xyz;
+    float m = fieldData(2 * i).w;
+    vec3 s = fieldSpin(i);
+    float a = length(s);
+    vec3 e3 = vec3(0.0, 0.0, 1.0);
+    if (a > 1e-6) e3 = s / a;
+    vec3 helper = vec3(0.0, 0.0, 1.0);
+    if (abs(e3.z) > 0.9) helper = vec3(1.0, 0.0, 0.0);
+    vec3 e1 = normalize(cross(helper, e3));
+    vec3 e2 = cross(e3, e1);
+    mat3 frame = mat3(e1, e2, e3);
+    vec3 q = transpose(frame) * d;
+    vec4 px = vec4(q.x, 1.0, 0.0, 0.0);
+    vec4 py = vec4(q.y, 0.0, 1.0, 0.0);
+    vec4 pz = vec4(q.z, 0.0, 0.0, 1.0);
     float a2 = a * a;
     vec4 zz = fieldDMul(pz, pz) * a2;
     vec4 w0 = fieldDMul(px, px) + fieldDMul(py, py) + fieldDMul(pz, pz) - vec4(a2, 0.0, 0.0, 0.0);
     vec4 r2 = 0.5 * w0 + fieldDSqrt(0.25 * fieldDMul(w0, w0) + zz);
     vec4 r = fieldDSqrt(r2);
     vec4 denom = r2 + vec4(a2, 0.0, 0.0, 0.0);
-    vec4 h = fieldDDiv(2.0 * m * fieldDMul(r, r2), fieldDMul(r2, r2) + zz);
+    vec4 hl = fieldDDiv(2.0 * m * fieldDMul(r, r2), fieldDMul(r2, r2) + zz);
     vec4 lx = fieldDDiv(fieldDMul(r, px) + a * py, denom);
     vec4 ly = fieldDDiv(fieldDMul(r, py) - a * px, denom);
     vec4 lz = fieldDDiv(pz, r);
-    vec3 l = vec3(lx.x, ly.x, lz.x);
-    mat3 jac = mat3(lx.yzw, ly.yzw, lz.yzw);
-    float q = dot(l, v);
-    float speed2 = dot(v, v);
-    float hv = h.x;
-    float disc = hv * q * q + (1.0 - hv) * speed2;
-    if (disc < 0.0) return vec3(0.0);
-    float den = sqrt(disc) - hv * q;
-    if (den <= 1e-20) return vec3(0.0);
-    float w = (hv * q * q + speed2) / den + q;
-    vec3 gh = h.yzw;
-    float vgh = dot(gh, v);
-    vec3 vgl = v * jac;
-    vec3 g = 0.5 * gh * w * w + hv * w * (jac * v) - vgh * l * w - hv * w * vgl;
-    float wdot = vgh * w + dot(v, vgl) + dot(l, g);
-    return g - hv * l * wdot;
+    // (Back to world axes: values and gradients alike turned by the frame; l's Jacobian on both sides.)
+    h = vec4(hl.x, frame * hl.yzw);
+    l = frame * vec3(lx.x, ly.x, lz.x);
+    jac = frame * mat3(lx.yzw, ly.yzw, lz.yzw) * transpose(frame);
 }
 
-vec3 fieldAcceleration(vec3 x, vec3 v) {
+// Each hole's Kerr metric in Kerr-Schild form, g^uv = eta^uv - h l^u l^v (l^u = (-1, l)): for light of energy 1 its
+// Hamiltonian term -h (1 + l.p)^2 / 2, added to the field's (holes superposed as the physics' ComposedSpacetime adds
+// its KerrSources). Its velocity, dH/dp = -h (1 + l.p) l; its force, -dH/dx = (1 + l.p)^2 grad h / 2 + h (1 + l.p) J p
+// ((J p)_i = sum_j d_i l_j p_j). Spin 0 is Schwarzschild exactly (in Kerr-Schild's coordinates: Schwarzschild's space).
+float fieldH(vec3 x, vec3 p) {
+    float total = 0.0;
+    for (int i = 0; i < fieldCount(); i += 1) {
+        vec4 h;
+        vec3 l;
+        mat3 jac;
+        fieldKerrSchild(i, x, h, l, jac);
+        float k = 1.0 + dot(l, p);
+        total -= 0.5 * h.x * k * k;
+    }
+    return total;
+}
+
+vec3 fieldVelocity(vec3 x, vec3 p) {
     vec3 total = vec3(0.0);
     for (int i = 0; i < fieldCount(); i += 1) {
-        vec3 d = x - fieldData(2 * i).xyz;
-        float m = fieldData(2 * i).w;
-        vec3 s = fieldSpin(i);
-        float a = length(s);
-        if (a < 1e-6) {
-            // (Spin 0: the Schwarzschild term, -3 M |d x v|^2 d / r^5, which the Kerr one is there.)
-            float r2 = dot(d, d);
-            vec3 hv = cross(d, v);
-            total += d * (-3.0 * m * dot(hv, hv) / (r2 * r2 * sqrt(r2)));
-        } else {
-            vec3 e3 = s / a;
-            vec3 helper = vec3(0.0, 0.0, 1.0);
-            if (abs(e3.z) > 0.9) helper = vec3(1.0, 0.0, 0.0);
-            vec3 e1 = normalize(cross(helper, e3));
-            vec3 e2 = cross(e3, e1);
-            vec3 local = fieldKerr(vec3(dot(d, e1), dot(d, e2), dot(d, e3)), vec3(dot(v, e1), dot(v, e2), dot(v, e3)), m, a);
-            total += e1 * local.x + e2 * local.y + e3 * local.z;
-        }
+        vec4 h;
+        vec3 l;
+        mat3 jac;
+        fieldKerrSchild(i, x, h, l, jac);
+        total -= h.x * (1.0 + dot(l, p)) * l;
+    }
+    return total;
+}
+
+vec3 fieldForce(vec3 x, vec3 p) {
+    vec3 total = vec3(0.0);
+    for (int i = 0; i < fieldCount(); i += 1) {
+        vec4 h;
+        vec3 l;
+        mat3 jac;
+        fieldKerrSchild(i, x, h, l, jac);
+        float k = 1.0 + dot(l, p);
+        total += 0.5 * k * k * h.yzw + h.x * k * (jac * p);
     }
     return total;
 }

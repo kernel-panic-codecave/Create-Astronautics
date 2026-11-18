@@ -90,6 +90,7 @@ object BentPick {
 		for (source in sources) {
 			val module: LensModule = when (source) {
 				is BlackHole -> continue // (Holes above: the orbit field.)
+				is FieldSource.WormholeMouth -> continue // (Not lensed yet.)
 				is FieldSource.Krasnikov -> TubeModule(
 					source.spine.asReversed().map { at(it.x(), it.y(), it.z()) }, TubeModule.Interior.Krasnikov(source.k), source.radius,
 					// (Each segment at its ends' tilts' mean: a tube easing back to flat toward its end.)

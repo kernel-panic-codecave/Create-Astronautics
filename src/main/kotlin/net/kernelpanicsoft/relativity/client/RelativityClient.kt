@@ -20,6 +20,7 @@ object RelativityClient {
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.client.lens.SceneCapture::onRenderFrame)
+		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.client.lens.WormholeCapture::onRenderFrame)
 		BlackHoleLens.init()
 		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)
 		net.createmod.ponder.foundation.PonderIndex.addPlugin(net.kernelpanicsoft.relativity.client.ponder.RelativityPonderPlugin)
@@ -34,12 +35,17 @@ object RelativityClient {
 		NeoForge.EVENT_BUS.addListener(ProperTimeHud::onDebugText)
 		ReferenceShot.init()
 		DebugCommands.init()
+		// (Wormhole crossings are judged by the player's centre: Immersive Portals' client check gives its eye.)
+		net.kernelpanicsoft.relativity.portal.WormholeCrossing.localPlayerEyeOffset = java.util.function.DoubleSupplier {
+			net.minecraft.client.Minecraft.getInstance().player?.let { net.kernelpanicsoft.relativity.portal.WormholeCrossing.eyeOffset(it) } ?: 0.0
+		}
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult::class.java, net.kernelpanicsoft.relativity.client.maglev.MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.ModelEvent.ModifyBakingResult::class.java, net.kernelpanicsoft.relativity.client.maglev.MaglevBogeyRender::onModifyBakingResult)
 		MOD_BUS.addListener(EntityRenderersEvent.RegisterRenderers::class.java) {
 			// Holes draw nothing themselves: the lens and disk passes show them.
 			it.registerEntityRenderer(RelativityEntities.BLACK_HOLE.get(), ::NoopRenderer)
+			it.registerEntityRenderer(RelativityEntities.WORMHOLE_PORTAL.get(), ::PortalEntityRendererFor)
 			// Maglev bogeys as Create's: its renderer, or its Flywheel visual where that's on.
 			val bogey = net.kernelpanicsoft.relativity.content.RelativityBlocks.MAGLEV_BOGEY_ENTITY.get()
 			it.registerBlockEntityRenderer(bogey) { context -> BogeyBlockEntityRenderer<net.kernelpanicsoft.relativity.content.MaglevBogeyBlockEntity>(context) }
@@ -47,3 +53,8 @@ object RelativityClient {
 		}
 	}
 }
+
+/** (Immersive Portals' portal renderer, for our portal types.) */
+@Suppress("UNCHECKED_CAST", "FunctionName")
+private fun PortalEntityRendererFor(context: net.minecraft.client.renderer.entity.EntityRendererProvider.Context): net.minecraft.client.renderer.entity.EntityRenderer<net.kernelpanicsoft.relativity.portal.WormholePortal> =
+	qouteall.imm_ptl.core.render.PortalEntityRenderer(context) as net.minecraft.client.renderer.entity.EntityRenderer<net.kernelpanicsoft.relativity.portal.WormholePortal>

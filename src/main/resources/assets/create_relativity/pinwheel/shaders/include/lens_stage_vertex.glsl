@@ -34,9 +34,21 @@ vec2 relativityStageImage(vec3 p, int s) {
 }
 
 // Whether p is within the stage's reach of a source, in its own scale (a hole's r_s, a mass's): any type alike.
+// The wormhole mouths, from the block (as the core's relativityMouthCount and relativityMouth: read here directly, the
+// tessellated vertex shader having this before the core's later parts).
+int relativityStageMouthCount() { return min(int(RelativityLensData[28].z + 0.5), 2); }
+vec4 relativityStageMouth(int i) { return RelativityLensData[12 + 2 * i]; }
+
+// A wormhole mouth i as the image stage takes it: a source with a shadow, its throat (light within b of it goes in, its
+// photon sphere at the throat with no redshift), as a hole's whose shadow is the same size (r_s = b / (3 sqrt 3 / 2)).
+float relativityStageMouthScale(int i) { return relativityStageMouth(i).w / 2.59807621; }
+
 bool relativityStageNear(vec3 p) {
     for (int k = 0; k < relativityFieldCount(); k += 1) {
         if (length(p - relativityFieldCentre(k)) < RelativityLensData[28].w * relativityFieldScale(k)) return true;
+    }
+    for (int i = 0; i < relativityStageMouthCount(); i += 1) {
+        if (length(p - relativityStageMouth(i).xyz) < RelativityLensData[28].w * relativityStageMouthScale(i)) return true;
     }
     return false;
 }
@@ -54,6 +66,15 @@ bool relativityStageShadowed(vec3 p, vec3 d) {
         if (D <= critical) continue;
         // (Drawn the long way round, a point near the camera too: its light would have to leave it the other way.)
         if (!relativitySecond() && dot(p, c / D) < D - 1.5 * relativityFieldParams(k).x) continue;
+        if (dot(normalize(d), c / D) > cos(asin(critical / D))) return true;
+    }
+    // (A mouth's throat likewise: what's past it shows the far side, the mouth's portal.)
+    for (int i = 0; i < relativityStageMouthCount(); i += 1) {
+        vec3 c = relativityStageMouth(i).xyz;
+        float D = length(c);
+        float critical = relativityStageMouth(i).w;
+        if (D <= critical) continue;
+        if (!relativitySecond() && dot(p, c / D) < D - critical) continue;
         if (dot(normalize(d), c / D) > cos(asin(critical / D))) return true;
     }
     return false;
@@ -79,6 +100,17 @@ void relativityStageVertex(vec3 unbent, vec3 bent, float checked) {
             nearest = impact;
             relativityStageH = vec4(c, scale);
             nearestHole = relativityFieldHole(k);
+        }
+    }
+    // (A mouth too, its throat as a hole's shadow: its second images, light gone round the throat, searched as a hole's.)
+    for (int i = 0; i < relativityStageMouthCount(); i += 1) {
+        vec3 c = relativityStageMouth(i).xyz;
+        float scale = relativityStageMouthScale(i);
+        float impact = acos(clamp(dot(normalize(unbent), normalize(c)), -1.0, 1.0)) * length(c) / max(scale, 1e-6);
+        if (impact < nearest) {
+            nearest = impact;
+            relativityStageH = vec4(c, scale);
+            nearestHole = true;
         }
     }
     if (checked > 0.5 && relativityStageShadowed(unbent, bent)) relativityStageT.z = 1.0;

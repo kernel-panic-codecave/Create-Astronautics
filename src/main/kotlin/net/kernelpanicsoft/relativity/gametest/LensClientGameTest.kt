@@ -67,6 +67,8 @@ class LensClientGameTest {
 			for ((pose, at) in plain) lensPose(pose, 0.0, at, failures)
 			// (A spinning hole, spin 0.9: by the light table's exact Kerr march, against the Kerr reference.)
 			for ((pose, at) in plain.take(2)) lensPose("${pose}_spin", 0.9, at, failures)
+			// (Spin just above 0: the Kerr path in the shaders, with the light all but Schwarzschild's. TEMP diagnostic.)
+			lensPose("side_tinyspin", 0.001, plain.first().second, failures)
 			// A busier world: more surfaces off screen and behind others, where the voxel grid answers.
 			server.runOnServer { minecraft ->
 				val level = minecraft.overworld()
@@ -2525,6 +2527,326 @@ class LensClientGameTest {
 	private fun ClientGameTestContext.camera(): Pair<net.minecraft.world.phys.Vec3, net.minecraft.world.phys.Vec3> = computeOnClient {
 		val camera = it.gameRenderer.mainCamera
 		camera.position to net.minecraft.world.phys.Vec3(camera.lookVector)
+	}
+
+	/**
+	 * Immersive Portals on trial: a 4×4 planar portal in the overworld looking into the nether (a cleared room with a gold
+	 * wall), a hole beside it. The world runs with both; Immersive Portals' client copy of the nether holds the wall; the
+	 * lens is on (its portal's view, a level render within the level's, doesn't undo the level's lens: the hole's shadow
+	 * shows). Screenshots: portal_trial (hole and portal), portal_plain (portal only).
+	 */
+	/** (portalTrial's portal, to take away for its hole-only shot.) */
+	@Volatile
+	private var trialPortal: net.minecraft.world.entity.Entity? = null
+
+	@ClientGameTest
+	fun ClientGameTestContext.portalTrial() {
+		if (!ClientTestInput.selected("portalTrial")) return
+		val nether = net.minecraft.world.level.Level.NETHER
+		val wall = BlockPos(111, 75, 100)
+		runOnClient { minecraft ->
+			minecraft.options.renderDistance().set(6)
+			minecraft.options.hideGui = true
+			SpacetimeDebugRenderer.hidden = true
+		}
+		val failures = ArrayList<String>()
+		withTestWorld {
+			waitTicks(40)
+			for (command in listOf("gamemode spectator @a", "time set noon", "gamerule doDaylightCycle false", "weather clear")) command(command)
+			server.runOnServer { minecraft ->
+				val level = minecraft.getLevel(nether)!!
+				for (x in 94..112) for (y in 70..82) for (z in 92..108) {
+					val inside = x in 95..111 && y in 71..81 && z in 93..107
+					level.setBlock(BlockPos(x, y, z), when {
+						x == 111 && inside -> Blocks.GOLD_BLOCK.defaultBlockState()
+						inside -> Blocks.AIR.defaultBlockState()
+						else -> Blocks.NETHERRACK.defaultBlockState()
+					}, 2)
+				}
+				val portal = qouteall.imm_ptl.core.portal.Portal.ENTITY_TYPE.create(minecraft.overworld())!!
+				portal.setOriginPos(net.minecraft.world.phys.Vec3(0.0, -59.0, 0.5))
+				portal.setOrientationAndSize(net.minecraft.world.phys.Vec3(0.0, 0.0, 1.0), net.minecraft.world.phys.Vec3(0.0, 1.0, 0.0), 4.0, 4.0)
+				portal.setDestinationDimension(nether)
+				portal.setDestination(net.minecraft.world.phys.Vec3(100.0, 75.0, 100.5))
+				qouteall.imm_ptl.core.api.PortalAPI.spawnServerEntity(portal)
+				trialPortal = portal
+			}
+			command("relativity bh clear")
+			command("relativity bh create 0.5 -56 7.5 1 0")
+			// (No tick freeze: Immersive Portals loads what a portal shows as the game ticks.)
+			command("time set noon")
+			command("tp @a -8.5 -58.5 2.5 -90 0")
+			runOnClient { it.player?.deltaMovement = net.minecraft.world.phys.Vec3.ZERO }
+			waitTicks(120)
+			val held = computeOnClient { qouteall.imm_ptl.core.ClientWorldLoader.getWorld(nether)?.getBlockState(wall)?.block?.descriptionId }
+			takeScreenshot("portal_trial")
+			if (!computeOnClient { VertexLens.activeThisFrame }) failures += "the lens isn't on with a hole in view beside a portal"
+			// (The same view with the hole and no portal: what the hole should look like.)
+			server.runOnServer { trialPortal?.discard() }
+			waitTicks(40)
+			takeScreenshot("hole_only")
+			command("relativity bh clear")
+			waitTicks(40)
+			takeScreenshot("portal_plain")
+			val worlds = computeOnClient { qouteall.imm_ptl.core.ClientWorldLoader.getClientWorlds().map { it.dimension().location().toString() } }
+			if (held != Blocks.GOLD_BLOCK.descriptionId) failures += "Immersive Portals' client nether shows $held at the wall, not gold; its client levels: $worlds"
+			runOnClient {
+				it.options.hideGui = false
+				SpacetimeDebugRenderer.hidden = false
+			}
+		}
+		assertTrue(failures.isEmpty()) { failures.joinToString("; ") }
+	}
+
+	/**
+	 * What the shaders find round a wormhole mouth (LensCheck): for floor points round it and points round its throat, the
+	 * table's primary image, the slots' other images, and the return crossings' (the second images by the throat's edge,
+	 * light gone round it), each with why it gave up where it did. Logged ("Wormhole probe").
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.wormholeProbe() {
+		if (!ClientTestInput.selected("wormholeProbe")) return
+		runOnClient { minecraft ->
+			minecraft.options.renderDistance().set(8)
+			minecraft.options.hideGui = true
+			SpacetimeDebugRenderer.hidden = true
+			minecraft.options.bobView().set(false)
+		}
+		withTestWorld {
+			waitTicks(40)
+			for (command in listOf("gamemode spectator @a", "time set noon", "gamerule doDaylightCycle false", "tick freeze")) command(command)
+			command("relativity wormhole clear")
+			command("relativity wormhole add 0.5 -57 0.5 30.5 -57 -2.5 2.0 0")
+			command("tp @a -9.5 -57 0.5 -90 0")
+			runOnClient { it.player?.deltaMovement = net.minecraft.world.phys.Vec3.ZERO }
+			waitTicks(60)
+			takeScreenshot("wormhole_probe")
+			val (eye, rotation) = computeOnClient { minecraft ->
+				val camera = minecraft.gameRenderer.mainCamera
+				camera.position to org.joml.Quaternionf(camera.rotation()).conjugate()
+			}
+			fun view(x: Double, y: Double, z: Double) = rotation.transform(org.joml.Vector3f((x - eye.x).toFloat(), (y - eye.y).toFloat(), (z - eye.z).toFloat())).let { floatArrayOf(it.x, it.y, it.z) }
+			val points = ArrayList<FloatArray>()
+			for (x in -6..14 step 2) for (z in -10..10 step 2) points += view(x + 0.5, -61.0, z + 0.5)
+			val floor = points.size
+			val random = java.util.Random(7)
+			repeat(120) {
+				val d = org.joml.Vector3d(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize()
+				val r = 2.0 * (1.2 + random.nextDouble() * 5.0)
+				points += view(0.5 + d.x * r, -57.0 + d.y * r, 0.5 + d.z * r)
+			}
+			// (The check program compiles cold after a shader change, past the harness's wait: once to warm it.)
+			try {
+				computeOnClient { _ -> LensCheck.run(points.take(1), VertexLens.lastProjection, tableImage = true) }
+			} catch (e: Throwable) {
+				waitTicks(400)
+			}
+			try {
+				val table = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, tableImage = true) }
+				val whys = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, table = true) }
+				val slots = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, tableSlots = true) }
+				val returns = computeOnClient { _ -> LensCheck.run(points, VertexLens.lastProjection, tableReturn = true) }
+				// The true images (the CPU's exact trace through both mouths' metric, light into a throat gone through), from
+				// the GPU's answers and guesses round mouth A's throat edge on both sides; how many of the other images on
+				// screen the slots find (within 3 px).
+				val eyeD = org.joml.Vector3d(eye.x, eye.y, eye.z)
+				val gameFromView = org.joml.Quaternionf(rotation).conjugate()
+				val mouthA = net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth(org.joml.Vector3d(0.5, -57.0, 0.5), 2.0, 0.0, org.joml.Vector3d(30.5, -57.0, -2.5))
+				val mouthB = net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth(org.joml.Vector3d(30.5, -57.0, -2.5), 2.0, 0.0, org.joml.Vector3d(0.5, -57.0, 0.5))
+				val truth = CpuLensReference(listOf(mouthA, mouthB), eyeD, gameFromView)
+				val pixel = computeOnClient { minecraft -> 2.0 / (VertexLens.lastProjection.m11() * minecraft.window.height) }
+				val (m00, m11) = computeOnClient { _ -> VertexLens.lastProjection.m00().toDouble() to VertexLens.lastProjection.m11().toDouble() }
+				fun onScreen(t: FloatArray) = t[2] < 0f && kotlin.math.abs(t[0] / -t[2]) * m00 < 1.0 && kotlin.math.abs(t[1] / -t[2]) * m11 < 1.0
+				fun angle(a: FloatArray, b: FloatArray): Double {
+					val n = kotlin.math.sqrt((a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).toDouble()) * kotlin.math.sqrt((b[0] * b[0] + b[1] * b[1] + b[2] * b[2]).toDouble())
+					return kotlin.math.acos(((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / n).coerceIn(-1.0, 1.0)) / pixel
+				}
+				val h = view(0.5, -57.0, 0.5).let { v -> org.joml.Vector3f(v[0], v[1], v[2]) }
+				val hd = h.length()
+				h.normalize()
+				val edge = kotlin.math.asin(2.0 / hd)
+				val truths = points.indices.toList().parallelStream().map { idx ->
+					val n = org.joml.Vector3f(points[idx][0], points[idx][1], points[idx][2]).normalize()
+					val side = org.joml.Vector3f(n).sub(org.joml.Vector3f(h).mul(n.dot(h)))
+					val guesses = ArrayList<FloatArray>()
+					if (side.length() > 1e-6f) {
+						side.normalize()
+						for (scale in listOf(1.02, 1.1, 1.3, 1.6)) for (way in listOf(-1f, 1f)) {
+							val g = org.joml.Vector3f(h).mul(kotlin.math.cos(scale * edge).toFloat()).add(org.joml.Vector3f(side).mul(way * kotlin.math.sin(scale * edge).toFloat()))
+							guesses += floatArrayOf(g.x, g.y, g.z)
+						}
+					}
+					val seeds = listOf(table[idx], slots[idx]).filter { it[3] > 0f }.map { floatArrayOf(it[0], it[1], it[2]) } + guesses
+					truth.images(points[idx], seeds, pixel)
+				}.toList()
+				for ((label, range) in listOf("floor" to (0 until floor), "round the throat" to (floor until points.size))) {
+					val withOther = range.filter { truths[it].size > 1 && truths[it].drop(1).any { t -> onScreen(t) } }
+					val found = withOther.filter { slots[it][3] > 0f && truths[it].drop(1).minOf { t -> angle(t, slots[it]) } < 3.0 }
+					val wrong = range.filter { slots[it][3] > 0f && (truths[it].size < 2 || truths[it].drop(1).minOf { t -> angle(t, slots[it]) } >= 3.0) }
+					CreateRelativity.LOGGER.info("Wormhole probe, {}: true other images on screen for {} points; the slots find {} of them; {} slot answers match no true other image; true primaries {} of {}",
+						label, withOther.size, found.size, wrong.size, range.count { truths[it].isNotEmpty() }, range.count())
+					// (Misses counted against true images on screen only: points with none there have nothing to find.)
+					val primaryOn = range.filter { truths[it].isNotEmpty() && onScreen(truths[it][0]) }
+					val primaryFound = primaryOn.filter { table[it][3] > 0f && angle(truths[it][0], table[it]) < 3.0 }
+					CreateRelativity.LOGGER.info("Wormhole probe, {}: true primaries on screen {}; the table finds {} (misses by why {}); other images missed by why {} (-1: found, but not a true image)",
+						label, primaryOn.size, primaryFound.size,
+						(primaryOn - primaryFound.toSet()).groupingBy { if (table[it][3] > 0f) -1 else whys[it][0].toInt() }.eachCount().toSortedMap(),
+						(withOther - found.toSet()).groupingBy { if (slots[it][3] > 0f) -1 else slots[it][0].toInt() }.eachCount().toSortedMap())
+				}
+				for ((label, range) in listOf("floor" to (0 until floor), "round the throat" to (floor until points.size))) {
+					CreateRelativity.LOGGER.info("Wormhole probe, {} ({} points): primary found {} (misses by why {}); slots found {} (misses by why {}); return crossings found {} (misses by why {})",
+						label, range.count(),
+						range.count { table[it][3] > 0f }, range.filter { table[it][3] <= 0f }.groupingBy { whys[it][0].toInt() }.eachCount().toSortedMap(),
+						range.count { slots[it][3] > 0f }, range.filter { slots[it][3] <= 0f }.groupingBy { slots[it][0].toInt() }.eachCount().toSortedMap(),
+						range.count { returns[it][3] > 0f }, range.filter { returns[it][3] <= 0f }.groupingBy { returns[it][0].toInt() }.eachCount().toSortedMap())
+				}
+			} catch (e: Throwable) {
+				CreateRelativity.LOGGER.error("Wormhole probe failed", e)
+			}
+			command("relativity wormhole clear")
+			runOnClient {
+				it.options.hideGui = false
+				SpacetimeDebugRenderer.hidden = false
+			}
+		}
+	}
+
+	/**
+	 * A dimension made while the game runs (`relativity dimension create`) is in Immersive Portals' dimension ids on the
+	 * client (its packets name levels by them), and leaves them when it's removed.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.dynamicDimensionIds() {
+		if (!ClientTestInput.selected("dynamicDimensionIds")) return
+		val key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, CreateRelativity.id("gametest_ids"))
+		fun known() = computeOnClient { qouteall.q_misc_util.dimension.DimensionIntId.getClientMap().containsDimId(key) }
+		val failures = ArrayList<String>()
+		withTestWorld {
+			waitTicks(20)
+			command("relativity dimension create gametest_ids")
+			waitTicks(10)
+			if (!known()) failures += "a made dimension isn't in Immersive Portals' ids on the client"
+			command("relativity dimension remove gametest_ids delete")
+			waitTicks(10)
+			if (known()) failures += "a removed dimension is still in Immersive Portals' ids on the client"
+		}
+		assertTrue(failures.isEmpty()) { failures.joinToString("; ") }
+	}
+
+	/**
+	 * A wormhole into the nether drawn by Immersive Portals (WormholePortal: a sphere portal at each mouth): mouth A ahead
+	 * in the overworld, mouth B in a cleared nether room with a gold wall beyond it. The mouth's portal reaches the client,
+	 * Immersive Portals' copy of the nether holds the wall, and the far side shows in the mouth (screenshots
+	 * wormhole_portal_ahead, wormhole_portal_side).
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.wormholePortal() {
+		if (!ClientTestInput.selected("wormholePortal")) return
+		val nether = net.minecraft.world.level.Level.NETHER
+		val wall = BlockPos(111, 75, 100)
+		runOnClient { minecraft ->
+			minecraft.options.renderDistance().set(6)
+			minecraft.options.hideGui = true
+			SpacetimeDebugRenderer.hidden = true
+		}
+		val failures = ArrayList<String>()
+		withTestWorld {
+			waitTicks(40)
+			for (command in listOf("gamemode spectator @a", "time set noon", "gamerule doDaylightCycle false", "weather clear")) command(command)
+			server.runOnServer { minecraft ->
+				val level = minecraft.getLevel(nether)!!
+				for (x in 94..112) for (y in 70..82) for (z in 92..108) {
+					val inside = x in 95..111 && y in 71..81 && z in 93..107
+					level.setBlock(BlockPos(x, y, z), when {
+						x == 111 && inside -> Blocks.GOLD_BLOCK.defaultBlockState()
+						inside -> Blocks.AIR.defaultBlockState()
+						else -> Blocks.NETHERRACK.defaultBlockState()
+					}, 2)
+				}
+			}
+			command("relativity wormhole clear")
+			command("relativity wormhole add 0.5 -57 0.5 100.5 76 100.5 2.0 0 minecraft:the_nether")
+			for ((name, at) in listOf("ahead" to "-9.5 -57.5 0.5 -90 0", "side" to "-6.5 -56.5 -6.5 -45 5")) {
+				command("tp @a $at")
+				runOnClient { it.player?.deltaMovement = net.minecraft.world.phys.Vec3.ZERO }
+				waitTicks(100)
+				takeScreenshot("wormhole_portal_$name")
+			}
+			val portals = computeOnClient { mc -> mc.level?.entitiesForRendering()?.count { it is net.kernelpanicsoft.relativity.portal.WormholePortal } ?: 0 }
+			if (portals == 0) failures += "no wormhole portal on the client"
+			val held = computeOnClient { qouteall.imm_ptl.core.ClientWorldLoader.getWorld(nether)?.getBlockState(wall)?.block?.descriptionId }
+			if (held != Blocks.GOLD_BLOCK.descriptionId) failures += "Immersive Portals' nether shows $held at the wall, not gold"
+			command("relativity wormhole clear")
+			runOnClient {
+				it.options.hideGui = false
+				SpacetimeDebugRenderer.hidden = false
+			}
+		}
+		assertTrue(failures.isEmpty()) { failures.joinToString("; ") }
+	}
+
+	/**
+	 * A wormhole drawn through the lens: one mouth ahead of the camera, its twin 30 blocks off beside a red pillar, which
+	 * should show inside the near mouth (light through its throat comes out of the twin). Screenshots (wormhole_ahead,
+	 * wormhole_side) and the lens on; no reference yet (the CPU trace doesn't go through throats).
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.wormholeLens() {
+		if (!ClientTestInput.selected("wormholeLens")) return
+		runOnClient { minecraft ->
+			minecraft.options.renderDistance().set(6)
+			minecraft.options.hideGui = true
+			SpacetimeDebugRenderer.hidden = true
+		}
+		withTestWorld { // ponderflat: the ground is at y = -61
+			waitTicks(40)
+			for (command in listOf("gamemode spectator @a", "time set noon", "gamerule doDaylightCycle false", "weather clear")) command(command)
+			server.runOnServer { minecraft ->
+				val level = minecraft.overworld()
+				for (y in -60..-55) level.setBlock(BlockPos(30, y, 2), Blocks.RED_CONCRETE.defaultBlockState(), 2)
+				// (By the far mouth, in line with the view through the near one: gold between the moved camera and it, which
+				// the portal's clipping must cut; lapis beyond it, which must show.)
+				for (y in -59..-56) for (z in -4..-1) {
+					level.setBlock(BlockPos(25, y, z), Blocks.GOLD_BLOCK.defaultBlockState(), 2)
+					level.setBlock(BlockPos(36, y, z), Blocks.LAPIS_BLOCK.defaultBlockState(), 2)
+				}
+			}
+			command("relativity wormhole clear")
+			command("relativity wormhole add 0.5 -57 0.5 30.5 -57 -2.5 2.0 0")
+			command("tick freeze")
+			for ((name, at) in listOf("ahead" to "-9.5 -57 0.5 -90 0", "side" to "-6.5 -56 -6.5 -45 5")) {
+				command("tp @a $at")
+				runOnClient { it.player?.deltaMovement = net.minecraft.world.phys.Vec3.ZERO }
+				waitTicks(40)
+				assertTrue(computeOnClient { VertexLens.activeThisFrame }) { "The lens isn't on with a wormhole in view ($name)" }
+				val shot = takeScreenshot("wormhole_$name")
+				if (name == "ahead") {
+					// (The mouth's middle on screen: what shows through it. Gold (yellow) none, lapis (deep blue) some.)
+					val (gold, lapis) = Files.newInputStream(shot).use { NativeImage.read(it) }.use { image ->
+						var g = 0
+						var l = 0
+						val cx = image.width / 2
+						val cy = image.height / 2
+						for (jj in cy - image.height / 8 until cy + image.height / 8) for (ii in cx - image.width / 12 until cx + image.width / 12) {
+							val c = image.getPixelRGBA(ii, jj)
+							val r = c and 255
+							val gg = (c shr 8) and 255
+							val b = (c shr 16) and 255
+							if (r > 180 && gg > 150 && b < 90) g++
+							if (b > 120 && r < 60 && gg < 90 && b > 2 * gg) l++
+						}
+						g to l
+					}
+					val fps = computeOnClient { it.fps }
+					CreateRelativity.LOGGER.info("Wormhole clipping: gold {} px, lapis {} px in the mouth; {} fps", gold, lapis, fps)
+				}
+			}
+			command("relativity wormhole clear")
+			runOnClient {
+				it.options.hideGui = false
+				SpacetimeDebugRenderer.hidden = false
+			}
+		}
 	}
 
 	/**

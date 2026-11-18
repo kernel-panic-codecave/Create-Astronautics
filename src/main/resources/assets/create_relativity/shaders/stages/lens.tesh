@@ -56,6 +56,9 @@ void main() {
 //@interpolate
     vec4 relativityTessClip = relativityTessW.x * gl_in[0].gl_Position + relativityTessW.y * gl_in[1].gl_Position + relativityTessW.z * gl_in[2].gl_Position;
     gl_Position = relativityTessBend(relativityTessClip, relativityTessW);
+    // (A portal view's clipping, blended as the place is: by the unbent places' sides of its plane.)
+    gl_ClipDistance[0] = relativityTessW.x * gl_in[0].gl_ClipDistance[0] + relativityTessW.y * gl_in[1].gl_ClipDistance[0] + relativityTessW.z * gl_in[2].gl_ClipDistance[0];
+    // @clip1 gl_ClipDistance[1] = relativityTessW.x * gl_in[0].gl_ClipDistance[1] + relativityTessW.y * gl_in[1].gl_ClipDistance[1] + relativityTessW.z * gl_in[2].gl_ClipDistance[1];
     vec4 relativityTessBefore = inverse(ProjMat) * relativityTessClip;
     relativityStageUnbent = relativityTessBefore.xyz / relativityTessBefore.w;
     vec4 relativityTessAfter = inverse(ProjMat) * gl_Position;

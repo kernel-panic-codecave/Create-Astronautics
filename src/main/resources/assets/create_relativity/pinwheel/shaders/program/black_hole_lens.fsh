@@ -18,6 +18,10 @@ uniform vec4 DiskGradient[8];  // the scheme's colours (movie's, or the custom o
 uniform sampler2D SkyProbe;   // sky_probe.fsh: the sky all round (latitude-longitude; alpha 0 where never seen)
 uniform vec3 SkyColor;          // the sky overhead and at the horizon (fog), for paths that escape with nothing else
 uniform int LensMode; // 0: the lens; 4 passes the frame through (debug)
+uniform sampler2D WormholeCapture;      // WormholeCapture: the nearest mouth's far side, rendered
+uniform sampler2D WormholeCaptureDepth;
+uniform mat4 WormholeCaptureMatrix;    // view space to its clip space
+uniform int WormholeCaptureOn;         // 1 when it holds this frame's
 
 in vec2 texCoord;
 out vec4 fragColor;
@@ -223,7 +227,19 @@ void main() {
     if (sceneDist >= 1e29) {
         vec3 viewDir = normalize((VeilCamera.ViewMat * vec4(dir, 0.0)).xyz);
         vec3 escape;
-        bool escaped = relativityEscapes(viewDir, escape);
+        // (Through a wormhole's throat: the sky its light goes on to from the twin. The geometry there the vertex lens has
+        // drawn already.)
+        vec3 at;
+        vec3 exit;
+        bool escaped;
+        if (relativityThroughMouth(viewDir, at, exit)) {
+            // (Light into a throat: what's there is the far side as the mouth's portal drew it (WormholePortal), its sky
+            // too; left as it is, not followed on through the twin.)
+            fragColor = original;
+            return;
+        } else {
+            escaped = relativityEscapes(viewDir, escape);
+        }
         scene = vec3(0.0);
         if (escaped) scene = skyAt(normalize((VeilCamera.IViewMat * vec4(escape, 0.0)).xyz));
     }

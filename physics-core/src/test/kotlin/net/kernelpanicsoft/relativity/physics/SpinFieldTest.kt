@@ -328,6 +328,59 @@ class SpinFieldTest {
 		}
 	}
 
+	/**
+	 * The ground test's spinning view (groundAroundHole side_spin): a camera 15 blocks from a hole of m 1, spin 0.9 (axis
+	 * up), floor 7 below, looking at it 10 degrees down; where a grid of its rays meets the floor (or that they're
+	 * captured), by the exact-Kerr orbit field and by the Kerr tracer, physics axes (z up). Prints how far apart.
+	 */
+	@Test
+	fun groundView() {
+		val m = 1.0
+		val a = 0.9
+		val camera = V3(-15.0, 0.0, 0.0)
+		val floor = -7.0
+		val field = OrbitField(listOf(HoleModule(V3.ZERO, 2.0 * m, V3(0.0, 0.0, a * m))), emptyList())
+		field.exactKerr = true
+		val ray = HamiltonianRay(ComposedSpacetime(listOf(KerrSource(0.0, 0.0, 0.0, m, a * m))), rtol = 1e-9, atol = 1e-11)
+		fun hitPoints(points: List<DoubleArray>): DoubleArray? {
+			for (k in 1 until points.size) {
+				val p = points[k - 1]
+				val q = points[k]
+				if (p[2] > floor && q[2] <= floor) {
+					val f = (p[2] - floor) / (p[2] - q[2])
+					return doubleArrayOf(p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1]))
+				}
+			}
+			return null
+		}
+		var worst = 0.0
+		var differ = 0
+		var compared = 0
+		val lines = ArrayList<String>()
+		for (i in -6..6) for (j in -4..4) {
+			val yaw = Math.toRadians(i * 5.0)
+			val pitch = Math.toRadians(-10.0 + j * 5.0)
+			val d = V3(kotlin.math.cos(pitch) * kotlin.math.cos(yaw), kotlin.math.cos(pitch) * kotlin.math.sin(yaw), kotlin.math.sin(pitch))
+			val traced = field.trace(camera, d, reach = 200.0, record = true, recordEvery = 0.05)
+			val modelHit = hitPoints(traced.points.map { doubleArrayOf(it.x, it.y, it.z) })
+			val path = ray.trace(doubleArrayOf(camera.x, camera.y, camera.z), doubleArrayOf(d.x, d.y, d.z), 300.0, maxSegment = 0.05)
+			val kerrHit = hitPoints(path.points)
+			val modelCaptured = traced.escape == null && modelHit == null
+			val kerrCaptured = path.end == NullRay.End.CAPTURED && kerrHit == null
+			if (modelHit != null && kerrHit != null) {
+				compared++
+				val dist = kotlin.math.hypot(modelHit[0] - kerrHit[0], modelHit[1] - kerrHit[1])
+				worst = maxOf(worst, dist)
+				if (dist > 0.05) lines += "  yaw %+3d pitch %+3d: model (%.2f, %.2f), Kerr (%.2f, %.2f), %.2f apart".format(i * 5, -10 + j * 5, modelHit[0], modelHit[1], kerrHit[0], kerrHit[1], dist)
+			} else if ((modelHit == null) != (kerrHit == null) || modelCaptured != kerrCaptured) {
+				differ++
+				lines += "  yaw %+3d pitch %+3d: model %s, Kerr %s".format(i * 5, -10 + j * 5, modelHit?.toList() ?: (if (modelCaptured) "captured" else "no floor"), kerrHit?.toList() ?: (if (kerrCaptured) "captured" else "no floor"))
+			}
+		}
+		println("== ground view, spin 0.9: %d rays hit the floor in both, worst %.3f blocks apart; %d differ in what they reach".format(compared, worst, differ))
+		lines.take(25).forEach { println(it) }
+	}
+
 	private fun solve3(a: Array<DoubleArray>, b: DoubleArray): DoubleArray {
 		val m = Array(3) { i -> doubleArrayOf(a[i][0], a[i][1], a[i][2], b[i]) }
 		for (col in 0 until 3) {

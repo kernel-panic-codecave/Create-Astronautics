@@ -70,6 +70,7 @@ void clearReturns(ivec2 texel, int shells, int returned) {
 // where it comes back in (its peak, then its own radii: relativityTableReturnRadius); where it escapes, or where it was
 // last before a horizon took it.
 const int FIELD_LIMIT = 1500;
+
 const float FIELD_MIN_STEP = 0.02;
 const float FIELD_TOLERANCE = 2e-3; // blocks a step may stray (in a wall's band: lensFieldAdvanceAdaptive)
 
@@ -100,7 +101,7 @@ void main() {
     bool gone = false; // out again after: no more samples
     // (On past the last sphere until it has left for good, for the light that comes back in.)
     for (int i = 0; i < FIELD_LIMIT; i += 1) {
-        if (k >= shells && length(x) > far * 1.01 && dot(x, w) > 0.0) break;
+        if (k >= shells && length(x) > far * 1.01 && dot(x, lensFieldVelocity(s, p)) > 0.0) break;
         vec3 a = x;
         if (s.safe <= FIELD_MIN_STEP) walled = true;
         lensFieldAdvanceAdaptive(x, p, s, h, FIELD_MIN_STEP, 0.1 * far, FIELD_TOLERANCE);
@@ -109,7 +110,19 @@ void main() {
             last = a;
             break;
         }
-        vec3 seg = x - a;
+        // (Into a wormhole's throat: what's beyond is the far side's own pass (WormholeCapture: the post pass draws it), so
+        // nothing is placed through it: the light's end here.)
+        vec4 entered;
+        vec4 twin;
+        vec3 through = x;
+        vec3 momentum = p;
+        if (lensFieldPortal(through, momentum, entered, twin)) {
+            captured = true;
+            last = a;
+            break;
+        }
+        vec3 seen = x;
+        vec3 seg = seen - a;
         float len = length(seg);
         vec3 u = seg / max(len, 1e-9);
         w = u;
@@ -130,7 +143,7 @@ void main() {
         }
         // Coming back in: its peak (where it starts to), then each of its own radii it falls through, the first time.
         float rx = length(a);
-        float rn = length(x);
+        float rn = length(seen);
         if (!back && rn < rx) {
             back = true;
             peak = rx;
@@ -143,7 +156,7 @@ void main() {
         if (back && !gone) {
             while (returned < shells && rn <= relativityTableReturnRadius(peak, float(returned))) {
                 float r = relativityTableReturnRadius(peak, float(returned));
-                vec3 at = mix(a, x, clamp((rx - r) / max(rx - rn, 1e-9), 0.0, 1.0));
+                vec3 at = mix(a, seen, clamp((rx - r) / max(rx - rn, 1e-9), 0.0, 1.0));
                 relativityStore(texel, 2 * shells + 1 + 2 * returned, vec4(at, 1.0));
                 relativityStore(texel, 2 * shells + 2 + 2 * returned, vec4(u, 0.0));
                 returned += 1;
@@ -163,6 +176,7 @@ void main() {
         relativityStore(texel, 2 * rest, vec4(0.0));
         relativityStore(texel, 2 * rest + 1, vec4(0.0));
     }
-    relativityStore(texel, 2 * shells, vec4(w, captured ? 0.0 : 1.0));
+    // (Where it escapes to, as it really heads: the sky.)
+    relativityStore(texel, 2 * shells, vec4(normalize(lensFieldVelocity(s, p)), captured ? 0.0 : 1.0));
     clearReturns(texel, shells, returned);
 }

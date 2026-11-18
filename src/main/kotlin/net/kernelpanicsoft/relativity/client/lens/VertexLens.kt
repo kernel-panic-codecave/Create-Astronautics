@@ -245,17 +245,20 @@ object VertexLens {
 		val at = org.joml.Vector3d(camera.x, camera.y, camera.z)
 		// (Tubes are the field lens's tube module's: with nothing else in view, the lens centres on the nearest.)
 		val tube = others.filter { isTube(it) }.minByOrNull { nearestOnSpine(spineOf(it), at).distanceSquared(at) }
-		val strongest = others.filter { it !is net.kernelpanicsoft.relativity.spacetime.FieldSource.Tube && it !is net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid && it !is net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov }.maxByOrNull { source ->
+		val strongest = others.filter { it !is net.kernelpanicsoft.relativity.spacetime.FieldSource.Tube && it !is net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid && it !is net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov && it !is net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth }.maxByOrNull { source ->
 			when (source) {
 				is net.kernelpanicsoft.relativity.spacetime.FieldSource.Mass -> 2.0 * abs(source.mass) / maxOf(source.center.distance(at), 1.0)
 				is BlackHole -> source.schwarzschildRadius / maxOf(source.center.distanceTo(camera), 1.0)
-				is net.kernelpanicsoft.relativity.spacetime.FieldSource.Tube, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov -> 0.0
+				is net.kernelpanicsoft.relativity.spacetime.FieldSource.Tube, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov,
+				is net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth -> 0.0
 			}
 		} ?: return tube?.let {
 			val p = nearestOnSpine(spineOf(it), at)
 			Centre(p.x, p.y, p.z, tubeRadius(it), 0.05, null, "tubes")
 		} ?: others.filterIsInstance<net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid>().minByOrNull { it.center.distanceSquared(at) }?.let {
 			Centre(it.center.x(), it.center.y(), it.center.z(), it.axes.maxOf { a -> a.length() }, 0.05, null, "bubbles")
+		} ?: others.filterIsInstance<net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth>().minByOrNull { it.center.distanceSquared(at) }?.let {
+			Centre(it.center.x(), it.center.y(), it.center.z(), it.throat, 0.05, null, "wormholes")
 		}
 		return when (strongest) {
 			is net.kernelpanicsoft.relativity.spacetime.FieldSource.Mass -> {
@@ -263,7 +266,8 @@ object VertexLens {
 				Centre(c.x(), c.y(), c.z(), maxOf(2.0 * abs(strongest.mass), strongest.softening / 3.0), maxOf(0.25 * strongest.softening, 0.05), null, strongest)
 			}
 			is BlackHole -> centreOf(listOf(strongest), camera)
-			is net.kernelpanicsoft.relativity.spacetime.FieldSource.Tube, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov -> null
+			is net.kernelpanicsoft.relativity.spacetime.FieldSource.Tube, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid, is net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov,
+			is net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth -> null
 		}
 	}
 
@@ -362,9 +366,45 @@ object VertexLens {
 	private val wanted: Boolean
 		get() = RelativityConfig.Client.Render.lensing && !off
 
+	/**
+	 * How many level renders are open inside the level's own (a portal's view: Immersive Portals draws what's beyond a
+	 * portal as a level render within the level's). The lens stands down for those (its block, table and fields left as
+	 * the level's own set them, for the rest of its frame and the post pass), and is back on when they end; so is Veil's
+	 * camera (each level render sets it, and the post pass rebuilds its view from it: [levelCamera]).
+	 */
+	private var nested = 0
+
+	/** Veil's camera as the level's own render set it (put back after a portal's view: [nested]). */
+	private val levelCamera = foundry.veil.api.client.render.CameraMatrices()
+
+	/** Whether a level render inside the level's own is being drawn (a portal's view: [nested]). */
+	@JvmStatic
+	val inNestedPass: Boolean get() = nested > 0
+
 	private fun onRenderStage(event: RenderLevelStageEvent) {
+		if (event.stage == RenderLevelStageEvent.Stage.AFTER_SKY && drawingLevel) {
+			nested++
+			drawingLevel = false
+			setEnabled(false)
+			return
+		}
+		if (nested > 0) {
+			if (event.stage == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+				nested--
+				if (nested == 0) {
+					drawingLevel = true
+					setEnabled(true)
+					bindTables()
+					foundry.veil.api.client.render.VeilRenderSystem.renderer().cameraMatrices.restore(levelCamera)
+				}
+			}
+			return
+		}
 		when (event.stage) {
 			RenderLevelStageEvent.Stage.AFTER_SKY -> {
+				foundry.veil.api.client.render.VeilRenderSystem.renderer().cameraMatrices.backup(levelCamera)
+				// (Sphere portals clip their views square to the way from this camera: SpherePortalShape.)
+				net.kernelpanicsoft.relativity.portal.SpherePortalShape.viewer = Minecraft.getInstance().gameRenderer.mainCamera.position
 				beginLevel(event.projectionMatrix)
 				drawingLevel = true
 				if (timeLevel) levelTimer.begin()
@@ -400,7 +440,14 @@ object VertexLens {
 		if (!ensureResources()) return
 		val minecraft = Minecraft.getInstance()
 		val level = minecraft.level
-		// Perspective renders (Veil level views, such as other mods' cameras) draw the level too, and stay unlensed.
+		// Perspective renders (Veil level views, such as other mods' cameras) draw the level too, and stay unlensed; but a
+		// wormhole's far side (WormholeCapture) is lensed from its own camera, as the far side looks.
+		if (WormholeCapture.rendering && level != null) {
+			val eye = WormholeCapture.eye
+			val sources = if (wanted) net.kernelpanicsoft.relativity.spacetime.SpacetimeField.sources(level) else emptyList()
+			beginFrame(sources, net.minecraft.world.phys.Vec3(eye.x, eye.y, eye.z), Quaternionf(WormholeCapture.orientation).conjugate(), projection, false, level, ownLevel = false)
+			return
+		}
 		val perspective = VeilLevelPerspectiveRenderer.isRenderingPerspective()
 		val camera = minecraft.gameRenderer.mainCamera.position
 		// Every source in view, holes among them, alike.
@@ -471,6 +518,9 @@ object VertexLens {
 				}
 			}
 			loneHole = sources.size == 1 && sources[0] is BlackHole
+			throughMouths = sources.filterIsInstance<net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth>().map {
+				org.joml.Vector4d(it.twin.x(), it.twin.y(), it.twin.z(), minOf(THROUGH_REACH * it.throat, THROUGH_MOST))
+			}
 		}
 		// The light table, for every source in this frame's own view: the light marched through all their fields together
 		// (light_table.comp: holes and masses by their exact acceleration, tubes' and bubbles' thin walls by their metric).
@@ -486,7 +536,12 @@ object VertexLens {
 		val tableHash = 31 * uploadHash + net.kernelpanicsoft.relativity.client.lens.field.LensFields.hash
 		if (!LightTable.on || tableHash != builtHash || rebuildTable) LightTable.build { linkProgram(it) }
 		if (LightTable.on) builtHash = tableHash
+		bindTables()
+	}
 
+	/** The lens's tables on their texture units (the world shaders read them there; a level render inside the level's,
+	 * a portal's view, can leave others bound there: [nested]). */
+	private fun bindTables() {
 		val previous = GlStateManager._getActiveTexture()
 		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 1)
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.texture)
@@ -607,8 +662,11 @@ object VertexLens {
 	private fun pixelAngle(projection: Matrix4f): Float =
 		(2.0 / (projection.m11() * Minecraft.getInstance().window.height)).toFloat()
 
-	/** Block entries [12..27] (once a spinning hole's shadow edge, now unused). */
+	/** Block entries [12..27]: the mouths at [12..15], the rest unused (floats). */
 	private const val EDGE_SAMPLES = 64
+
+	/** Wormhole mouths the core's block holds ([12..15]). */
+	const val MAX_MOUTHS = 2
 
 	/** Switches lensing in the shaders on or off without changing the hole (e.g. around gizmos drawn after the lens). */
 	fun setEnabled(enabled: Boolean) {
@@ -647,7 +705,17 @@ object VertexLens {
 			// (.w: the tessellation stage's most pieces an edge, 0 its own: TessellationStage.most.)
 			data.put(pixelAngle(projection)).put(modeFlags(false, CHECKED_AXIS_CUT)).put(0f).put(TessellationStage.most)
 			// [12..27] unused.
-			repeat(EDGE_SAMPLES) { data.put(0f) }
+			// [12..15]: the nearest MAX_MOUTHS wormhole mouths (vertex_lens_core.glsl's relativityMouth*): [12 + 2i] its
+			// centre (view space) and throat, [13 + 2i] its twin's centre and its redshift. [16..27] unused.
+			val mouths = if (fieldSky) fieldSources.filterIsInstance<net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth>()
+				.sortedBy { it.center.distanceSquared(camX, camY, camZ) }.take(MAX_MOUTHS) else emptyList()
+			for (mouth in mouths) {
+				val c = view.transform(Vector3f((mouth.center.x() - camX).toFloat(), (mouth.center.y() - camY).toFloat(), (mouth.center.z() - camZ).toFloat()))
+				val t = view.transform(Vector3f((mouth.twin.x() - camX).toFloat(), (mouth.twin.y() - camY).toFloat(), (mouth.twin.z() - camZ).toFloat()))
+				data.put(c.x).put(c.y).put(c.z).put(mouth.throat.toFloat())
+				data.put(t.x).put(t.y).put(t.z).put(mouth.redshift.toFloat())
+			}
+			repeat(EDGE_SAMPLES - 8 * mouths.size) { data.put(0f) }
 			uploadField(data, camX, camY, camZ, view)
 			data.position(0).limit(BLOCK_BYTES / 4)
 			var hash = 1
@@ -666,8 +734,10 @@ object VertexLens {
 	 * centre in view space and its type (1 hole, 2 mass), then its parameters (hole: r_s; mass: mass, softening).
 	 */
 	private fun uploadField(data: java.nio.FloatBuffer, camX: Double, camY: Double, camZ: Double, view: Quaternionf) {
-		val sources = if (fieldSky) fieldSources.take(MAX_FIELD_SOURCES) else emptyList()
-		data.put(sources.size.toFloat()).put(0f).put(0f).put(if (secondImages) ImageStage.reach else 0f)
+		// (Holes and masses: the core's own list. Sources only the fields know (wormhole mouths: LensFields) counted in z.)
+		val sources = if (fieldSky) fieldSources.filter { it is BlackHole || it is net.kernelpanicsoft.relativity.spacetime.FieldSource.Mass }.take(MAX_FIELD_SOURCES) else emptyList()
+		val portals = if (fieldSky) fieldSources.count { it is net.kernelpanicsoft.relativity.spacetime.FieldSource.WormholeMouth } else 0
+		data.put(sources.size.toFloat()).put(0f).put(portals.toFloat()).put(if (secondImages) ImageStage.reach else 0f)
 		for (source in sources) {
 			val (centre, type, params) = when (source) {
 				is BlackHole -> Triple(source.center.let { org.joml.Vector3d(it.x, it.y, it.z) }, 1f, floatArrayOf(source.schwarzschildRadius.toFloat(), 0f))
@@ -934,15 +1004,33 @@ object VertexLens {
 		}
 	}
 
-	/** Frustum override: boxes near the lens centre (the lensing hole, or another source) are always drawn. */
+	/**
+	 * Round each wormhole mouth's twin in view, what shows through the near mouth (x, y, z its centre, w how far out):
+	 * drawn wherever it is, on screen or not (alwaysVisible).
+	 */
+	@Volatile
+	private var throughMouths: List<org.joml.Vector4d> = emptyList()
+
+	/** How far round a twin mouth (throat radii) its surroundings show through the near one, and at most (blocks). */
+	private const val THROUGH_REACH = 32.0
+	private const val THROUGH_MOST = 128.0
+
+	/**
+	 * Frustum override: boxes near the lens centre (the lensing hole, or another source) are always drawn; and those round
+	 * a wormhole mouth's twin, which show through the near mouth whether or not they're on screen.
+	 */
 	@JvmStatic
 	fun alwaysVisible(box: AABB): Boolean {
 		if (!activeThisFrame) return false
+		for (twin in throughMouths) if (near(box, twin.x, twin.y, twin.z, twin.w)) return true
 		val hole = lensCentre ?: return false
-		val radius = minOf(RELAX_RADIUS * hole.scale, 256.0)
-		val dx = maxOf(box.minX - hole.x, 0.0, hole.x - box.maxX)
-		val dy = maxOf(box.minY - hole.y, 0.0, hole.y - box.maxY)
-		val dz = maxOf(box.minZ - hole.z, 0.0, hole.z - box.maxZ)
+		return near(box, hole.x, hole.y, hole.z, minOf(RELAX_RADIUS * hole.scale, 256.0))
+	}
+
+	private fun near(box: AABB, x: Double, y: Double, z: Double, radius: Double): Boolean {
+		val dx = maxOf(box.minX - x, 0.0, x - box.maxX)
+		val dy = maxOf(box.minY - y, 0.0, y - box.maxY)
+		val dz = maxOf(box.minZ - z, 0.0, z - box.maxZ)
 		return dx * dx + dy * dy + dz * dz < radius * radius
 	}
 }

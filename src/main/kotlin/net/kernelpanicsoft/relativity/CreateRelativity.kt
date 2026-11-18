@@ -45,6 +45,8 @@ object CreateRelativity {
 		SpacetimeAttachments.init()
 		SpacetimeSync.init()
 		net.kernelpanicsoft.relativity.content.KrasnikovSync.init()
+		net.kernelpanicsoft.relativity.world.DynamicDimensions.init()
+		net.kernelpanicsoft.relativity.portal.SpherePortalShape.register()
 		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.content.KrasnikovSync::onLevelTick)
 		net.kernelpanicsoft.relativity.content.WarpTrainSync.init()
 		net.kernelpanicsoft.relativity.content.KrasnikovWarpControl.init()

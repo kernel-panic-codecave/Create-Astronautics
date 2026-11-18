@@ -5,6 +5,7 @@ import net.kernelpanicsoft.relativity.physics.spacetime.field.PointMass
 import net.kernelpanicsoft.relativity.physics.spacetime.field.KrasnikovTube
 import net.kernelpanicsoft.relativity.physics.spacetime.field.WarpEllipsoid
 import net.kernelpanicsoft.relativity.physics.spacetime.field.WarpTube
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
 import org.joml.Vector3d
 import org.joml.Vector3dc
@@ -65,6 +66,33 @@ sealed interface FieldSource {
 		override val gridReach: Double get() = maxOf(8.0 * softening, 16.0)
 		override val gridCentre: Vector3dc get() = center
 		override fun gridSpacing(distance: Double): Double = if (distance < 3.0 * softening) minOf(1.0, softening / 4.0) else 1.0
+	}
+
+	/**
+	 * One mouth of a Morris–Thorne wormhole ([MorrisThorneMouth]) at [center]: its throat a sphere of [throat] blocks, its
+	 * redshift [redshift] (blocks: it pulls like a mass of that much and slows clocks near it). Whatever reaches the throat
+	 * heading in comes out of its [twin] mouth (Wormholes), at the same place round it, heading out.
+	 */
+	/** A wormhole's mouth (Wormholes): its [twin]'s centre, in [twinLevel] (null: this level). */
+	data class WormholeMouth(
+		val center: Vector3dc, val throat: Double, val redshift: Double, val twin: Vector3dc,
+		val twinLevel: ResourceKey<Level>? = null,
+	) : FieldSource {
+		override fun toPhysics(origin: Vector3dc): MetricSource {
+			val p = DoubleArray(3)
+			GameFrame.toPhysics(Vector3d(center).sub(origin), p)
+			return net.kernelpanicsoft.relativity.physics.spacetime.field.MorrisThorneMouth(p[0], p[1], p[2], throat, redshift)
+		}
+
+		// (Its pull, as a mass's: the redshift's; and its shape's bend of light and paths, about the throat's area / r².)
+		override fun strengthAt(position: Vector3dc): Double {
+			val r2 = maxOf(center.distanceSquared(position), throat * throat)
+			return (kotlin.math.abs(redshift) + throat) / r2
+		}
+
+		// (Its field never evaluated at or inside the throat: what reaches it has gone through.)
+		override fun excludes(position: Vector3dc): Boolean = center.distance(position) <= throat
+		// (Analytic everywhere, not sampled on the section grid: its radial part goes to zero at the throat.)
 	}
 
 	/**

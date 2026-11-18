@@ -4,8 +4,9 @@
 // mass) adds to A and D; an axial one (a tube, a bubble: tipped cones along an axis t) to A, B and C, the strongest one
 // there (the most inside) taking the axis, so overlapping ones merge (an SDF's union) rather than add up. Each part
 // comes with its gradient, in closed form (the march takes no differences), and a safe step: how far light may go before
-// the field changes much (an SDF's distance). Holes and masses add no metric: they bend light by their exact
-// acceleration (each type's fieldAcceleration), added to the force.
+// the field changes much (an SDF's distance). A hole adds its own term outside that form (Kerr-Schild:
+// -h (1 + l.p)^2 / 2, its type's fieldH, fieldVelocity and fieldForce, summed by lensFieldExtra*); a mass bends light
+// by its exact acceleration (fieldAcceleration) added to the force.
 
 struct LensFieldSample {
     float a;      // A's isotropic part (flat -1)
@@ -90,11 +91,6 @@ void lensFieldAbsorb(inout LensFieldSample s) {
     s.absorbed = true;
 }
 
-// The momentum of light seen going along unit m by the observers at a point of field s.
-vec3 lensFieldStart(LensFieldSample s, vec3 m) {
-    float mt = dot(m, s.axis);
-    return (m + s.axis * (s.obsAlpha + (s.obsBeta - 1.0) * mt)) / (1.0 + s.obsGamma * mt);
-}
 
 // A source's safe step here (blocks): the field's, the least of its sources'.
 void lensFieldStep(inout LensFieldSample s, float safe) {
@@ -105,26 +101,48 @@ void lensFieldStep(inout LensFieldSample s, float safe) {
 // (LensFields puts what follows after the generated lensFieldAt, the field at a point with every type's added in: they
 // march light through it. Not a forward declaration of it before: Veil's shader processing can't print one.)
 
-// H for momentum p here.
+// H for momentum p here (holes' terms added: lensFieldExtraH).
 float lensFieldH(LensFieldSample s, vec3 p) {
     float ps = dot(p, s.axis);
-    return 0.5 * (s.a + s.axialA + 2.0 * s.b * ps + s.c * ps * ps + s.d * dot(p, p));
+    return 0.5 * (s.a + s.axialA + 2.0 * s.b * ps + s.c * ps * ps + s.d * dot(p, p)) + lensFieldExtraH(s.at, p);
 }
 
 // dx/dl = dH/dp: light's velocity here (any scale).
 vec3 lensFieldVelocity(LensFieldSample s, vec3 p) {
-    return s.d * p + s.axis * (s.b + s.c * dot(p, s.axis));
+    return s.d * p + s.axis * (s.b + s.c * dot(p, s.axis)) + lensFieldExtraVelocity(s.at, p);
 }
 
-// dp/dl = -dH/dx, and the sources that bend light by their own exact acceleration (holes, masses: their
-// fieldAcceleration, lensFieldAcceleration) at its velocity: where nothing else is there (D 1) p is the velocity, and
-// that's their light's own path; in a wall's band, theirs and the wall's added.
+// The momentum of light seen going along unit m from a point of field s: the observers' there (a tube's, a bubble's),
+// then, where holes' terms bend the velocity off the momentum, adjusted so the light leaves along m (its velocity) with
+// H 0: a few fixed-point steps, p = (mu m + D p - v(p)) / D with mu setting H to 0.
+vec3 lensFieldStart(LensFieldSample s, vec3 m) {
+    float mt = dot(m, s.axis);
+    vec3 p = (m + s.axis * (s.obsAlpha + (s.obsBeta - 1.0) * mt)) / (1.0 + s.obsGamma * mt);
+    if (length(lensFieldExtraVelocity(s.at, p)) < 1e-6) return p;
+    vec3 walls = p;
+    for (int i = 0; i < 6; i += 1) {
+        vec3 off = lensFieldVelocity(s, p) - s.d * p;
+        vec3 q = (walls - off / max(s.d, 1e-6));
+        // (Its scale: H is 0 for one length of q along it, by bisection on the factor.)
+        float lo = 0.1;
+        float hi = 10.0;
+        for (int k = 0; k < 24; k += 1) {
+            float mid = 0.5 * (lo + hi);
+            if (lensFieldH(s, q * mid) < 0.0) lo = mid; else hi = mid;
+        }
+        p = q * (0.5 * (lo + hi));
+    }
+    return p;
+}
+
+// dp/dl = -dH/dx (holes' terms too: lensFieldExtraForce), and the sources that bend light by their own exact
+// acceleration (masses: their fieldAcceleration, lensFieldAcceleration) at its velocity.
 vec3 lensFieldForce(LensFieldSample s, vec3 p) {
     float ps = dot(p, s.axis);
     vec3 grad = 0.5 * (s.ga + s.gAxialA + 2.0 * ps * s.gb + ps * ps * s.gc + dot(p, p) * s.gd);
     // (The axis turning: dH/d(p.t) = B + C p.t, d(p.t)/dx = (p.turn) gTurn.)
     grad += (s.b + s.c * ps) * dot(p, s.turn) * s.gTurn;
-    return -grad + lensFieldAcceleration(s.at, lensFieldVelocity(s, p));
+    return -grad + lensFieldExtraForce(s.at, p) + lensFieldAcceleration(s.at, lensFieldVelocity(s, p));
 }
 
 

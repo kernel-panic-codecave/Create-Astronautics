@@ -23,4 +23,5 @@ object RelativityLensFields : RegistryHelper<LensFieldType>(DeferredRegister.cre
 	val TUBE by register("tube") { TubeField }
 	val WARP_TUBE by register("warp_tube") { WarpTubeField }
 	val BUBBLE by register("bubble") { BubbleField }
+	val WORMHOLE by register("wormhole") { WormholeField }
 }

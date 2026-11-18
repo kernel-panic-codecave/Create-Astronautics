@@ -30,12 +30,22 @@ class CpuLensReference(private val metrics: List<net.kernelpanicsoft.relativity.
 	// (One spacetime and tracer a thread: ComposedSpacetime keeps scratch state.)
 	private val rays = ThreadLocal.withInitial { HamiltonianRay(ComposedSpacetime(metrics), rtol = 1e-8, atol = 1e-10) }
 
+	/** The wormhole mouths' throats (centre, radius): light that reaches one goes through (the far side), no image here. */
+	private val throats = metrics.filterIsInstance<net.kernelpanicsoft.relativity.physics.spacetime.field.MorrisThorneMouth>()
+
 	/** Where light seen along physics direction [d] (unit) first gets [r] from the camera; null if it doesn't. */
 	private fun reach(d: DoubleArray, r: Double): DoubleArray? {
 		val path = rays.get().trace(doubleArrayOf(0.0, 0.0, 0.0), d, 4.0 * r + 20.0, maxSegment = 0.05, arriving = true)
 		val points = path.points
 		for (i in 1 until points.size) {
 			val b = points[i]
+			// (Into a throat: through to the far side.)
+			for (m in throats) {
+				val dx = b[0] - m.cx
+				val dy = b[1] - m.cy
+				val dz = b[2] - m.cz
+				if (dx * dx + dy * dy + dz * dz < m.throat * m.throat * 1.0001) return null
+			}
 			if (b[0] * b[0] + b[1] * b[1] + b[2] * b[2] < r * r) continue
 			val a = points[i - 1]
 			val u = DoubleArray(3) { b[it] - a[it] }

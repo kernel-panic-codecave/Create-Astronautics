@@ -105,6 +105,14 @@ internal object RelativityLang {
 		add("commands.create_relativity.tube.cleared", "Removed %s tube(s)")
 		add("commands.create_relativity.bubble.added", "Warp bubble round %s to %s: warp %s (%s c), moving along %s")
 		add("commands.create_relativity.bubble.cleared", "Removed %s bubble(s)")
+		add("commands.create_relativity.wormhole.added", "Added a wormhole (throat %s blocks)")
+		add("commands.create_relativity.wormhole.entry", "Wormhole: %s <-> %s, throat %s, redshift %s")
+		add("commands.create_relativity.wormhole.count", "%s wormhole(s)")
+		add("commands.create_relativity.wormhole.cleared", "Removed %s wormhole(s)")
+		add("commands.create_relativity.dimension.created", "Created dimension %s")
+		add("commands.create_relativity.dimension.removed", "Removing dimension %s")
+		add("commands.create_relativity.dimension.unknown", "%s isn't a dynamic dimension")
+		add("commands.create_relativity.dimension.count", "%s dynamic dimension(s)")
 	}
 
 	private fun ALanguageProvider.deaths() {

@@ -36,13 +36,17 @@
     "client.ShaderInstanceMixin",
     "client.SectionCompilerMixin",
     "client.KeyboardHandlerMixin",
-    "client.KeyboardHandlerInvoker"
+    "client.KeyboardHandlerInvoker",
+    "client.VeilShaderNamespaceMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "mixins": [
     "BlockEntityMixin",
+    "CommonStorageLibInitMixin",
+    "portal.ServerTeleportCrossingMixin",
+    "portal.TeleportCrossingMixin",
     "BoundTickingBlockEntityMixin",
     "LevelMixin",
     "LevelTicksMixin",

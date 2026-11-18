@@ -22,6 +22,12 @@ bool relativityVTailNear(vec3 p) {
     for (int k = 0; k < relativityFieldCount(); k += 1) {
         if (length(p - relativityFieldCentre(k)) < RelativityLensData[28].w * relativityFieldScale(k)) return true;
     }
+    // (And the wormhole mouths, their throats as shadows (lens_stage_vertex.glsl's relativityStageNear), read from the
+    // block: [28].z their count, [12 + 2i] each centre and throat.)
+    for (int i = 0; i < min(int(RelativityLensData[28].z + 0.5), 2); i += 1) {
+        vec4 m = RelativityLensData[12 + 2 * i];
+        if (length(p - m.xyz) < RelativityLensData[28].w * m.w / 2.59807621) return true;
+    }
     return false;
 }
 

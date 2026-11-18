@@ -174,6 +174,9 @@ int relativityFieldCount() { return int(RelativityLensData[28].x + 0.5); }
 // Whether the post pass fills the lens's asymptotes (the Einstein ring, the photon ring) from the scene capture
 // (SceneCapture), following each pixel's light: then nothing need be let through loosely there for want of anything
 // else to show.
+// How many sources only the fields know (wormhole mouths: lens_fields/wormhole.glsl), [28].z: the table lenses them.
+int relativityPortalCount() { return int(RelativityLensData[28].z + 0.5); }
+
 bool relativityCaptureFills() { return RelativityLensData[28].y > 0.5; }
 vec3 relativityFieldCentre(int k) { return RelativityLensData[29 + 2 * k].xyz; }
 bool relativityFieldHole(int k) { return RelativityLensData[29 + 2 * k].w < 1.5; }
@@ -799,6 +802,14 @@ uint relativityTableSignature(vec3 d, vec3 p) {
         vec3 c = relativityFieldCentre(k);
         if (dot(cross(c, d), cross(c, p)) < 0.0) bits |= 1u << uint(k);
     }
+    // (And which side of each wormhole mouth: light either side of a throat reaches a point by different paths.)
+    // (The mouths read from the block: relativityMouthCount and relativityMouth come later in this file.)
+    for (int i = 0; i < min(int(RelativityLensData[28].z + 0.5), 2); i += 1) {
+        int bit = relativityFieldCount() + i;
+        if (bit > 7) break;
+        vec3 c = RelativityLensData[12 + 2 * i].xyz;
+        if (dot(cross(c, d), cross(c, p)) < 0.0) bits |= 1u << uint(bit);
+    }
     return bits;
 }
 
@@ -931,12 +942,12 @@ int relativityBubbleCount() { return int(RelativityLensData[122].x + 0.5); }
 // mean (TubeModule.Interior.Krasnikov).
 
 // Whether the field lens places the geometry: any source at all (a lone hole as any other, a tube, a bubble).
-bool relativityFieldComposed() { return relativityFieldCount() > 0 || relativityTubeCount() > 0 || relativityBubbleCount() > 0; }
+bool relativityFieldComposed() { return relativityFieldCount() > 0 || relativityTubeCount() > 0 || relativityBubbleCount() > 0 || relativityPortalCount() > 0; }
 
 // Whether the light's exact closed form places the geometry rather than the light table: one source in all, a hole that
 // doesn't spin or a mass (relativityFieldImage). Anything else, the table (marched through every source's field).
 bool relativityClosedForm() {
-    return relativityFieldCount() == 1 && relativityTubeCount() == 0 && relativityBubbleCount() == 0 && !relativityFieldSpinning();
+    return relativityFieldCount() == 1 && relativityTubeCount() == 0 && relativityBubbleCount() == 0 && relativityPortalCount() == 0 && !relativityFieldSpinning();
 }
 
 // Where the light leaving the camera along d ends (FieldLens.sky): false if it's captured. Tubes first: they're round the
@@ -954,6 +965,102 @@ bool relativityFieldLeg(vec3 d, out vec3 o, out vec3 escape) {
     return true;
 }
 
+// ---- Wormhole mouths (VertexLens's [12..15]: [12 + 2i] centre (view space) and throat b, [13 + 2i] its twin's centre
+// and its redshift mu). The same metric and portal as lens_fields/wormhole.glsl, for the post pass's pixels. ----
+int relativityMouthCount() { return min(relativityPortalCount(), 2); }
+vec4 relativityMouth(int i) { return RelativityLensData[12 + 2 * i]; }
+vec4 relativityMouthTwin(int i) { return RelativityLensData[13 + 2 * i]; }
+
+// How far out of a throat (of it) light goes through, and comes out of the twin's (lens_fields/wormhole.glsl's).
+const float RELATIVITY_PORTAL_IN = 1.05;
+const float RELATIVITY_PORTAL_OUT = 1.08;
+
+// The mouths' share of light's velocity (dH/dp) and force (-dH/dx) for momentum p at x (wormhole.glsl's fieldVelocity,
+// fieldForce).
+vec3 relativityMouthVelocity(vec3 x, vec3 p) {
+    vec3 v = p;
+    for (int i = 0; i < relativityMouthCount(); i += 1) {
+        vec4 m = relativityMouth(i);
+        vec3 d = x - m.xyz;
+        float r2 = max(dot(d, d), 1e-12);
+        v -= m.w * m.w * dot(d, p) * d / (r2 * r2);
+    }
+    return v;
+}
+
+vec3 relativityMouthForce(vec3 x, vec3 p) {
+    vec3 f = vec3(0.0);
+    for (int i = 0; i < relativityMouthCount(); i += 1) {
+        vec4 m = relativityMouth(i);
+        float mu = relativityMouthTwin(i).w;
+        vec3 d = x - m.xyz;
+        float r2 = max(dot(d, d), 1e-12);
+        float r = sqrt(r2);
+        float b2 = m.w * m.w;
+        float dp = dot(d, p);
+        f += -mu * exp(2.0 * mu / r) * d / (r2 * r) + b2 * dp * p / (r2 * r2) - 2.0 * b2 * dp * dp * d / (r2 * r2 * r2);
+    }
+    return f;
+}
+
+// Whether the light seen along view direction d goes through a wormhole's throat: then where it comes out of the twin
+// (at) and which way (exit), the mouth's own metric (and the holes' pull) followed from the camera, as far as the mouths'
+// near spheres; false if it misses every throat (or a hole takes it). Only light passing near a mouth is followed.
+bool relativityThroughMouth(vec3 d, out vec3 at, out vec3 exit) {
+    at = vec3(0.0);
+    exit = d;
+    if (relativityMouthCount() == 0) return false;
+    bool near = false;
+    float reach = 0.0;
+    for (int i = 0; i < relativityMouthCount(); i += 1) {
+        vec4 m = relativityMouth(i);
+        float along = max(dot(m.xyz, d), 0.0);
+        if (length(m.xyz - d * along) < 4.0 * m.w) near = true;
+        reach = max(reach, length(m.xyz) + 8.0 * m.w);
+    }
+    if (!near) return false;
+    vec3 x = vec3(0.0);
+    vec3 p = d;
+    int holes = 0;
+    for (int k = 0; k < relativityFieldCount(); k += 1) {
+        if (relativityFieldHole(k)) holes |= 1 << k;
+    }
+    for (int i = 0; i < 400; i += 1) {
+        float nearest = 1e30;
+        for (int k = 0; k < relativityMouthCount(); k += 1) {
+            vec4 m = relativityMouth(k);
+            vec3 rel = x - m.xyz;
+            float r = length(rel);
+            // (All light within the margin: what's there is the mouth's portal's view. Not followed round the throat however
+            // often it would circle it, as the light table follows light just outside it once, for the second images.)
+            if (r <= RELATIVITY_PORTAL_IN * m.w && dot(rel, p) < 0.0) {
+                // (Out of the twin's opposite side, going on the same way: Wormholes.pass.)
+                vec3 n = rel / max(r, 1e-9);
+                at = relativityMouthTwin(k).xyz - n * (RELATIVITY_PORTAL_OUT * m.w);
+                exit = normalize(relativityMouthVelocity(at, p));
+                return true;
+            }
+            nearest = min(nearest, r - RELATIVITY_PORTAL_IN * m.w);
+        }
+        if (length(x) > reach) return false;
+        float h = max(0.2 * nearest, 0.01);
+        // (Midpoint step on x and p: the mouths' metric, and the holes' acceleration at the velocity.)
+        vec3 v = relativityMouthVelocity(x, p);
+        vec3 f = relativityMouthForce(x, p);
+        if (holes != 0) f += relativityOrbitField(holes, x, v);
+        float dl = h / max(length(v), 1e-6);
+        vec3 xm = x + v * (0.5 * dl);
+        vec3 pm = p + f * (0.5 * dl);
+        vec3 vm = relativityMouthVelocity(xm, pm);
+        vec3 fm = relativityMouthForce(xm, pm);
+        if (holes != 0) fm += relativityOrbitField(holes, xm, vm);
+        x += vm * dl;
+        p += fm * dl;
+    }
+    return false;
+}
+
+
 // How close (in r_s) a pixel's straight line of sight passes a hole for its light to be marched (relativityEscapes):
 // none farther out is captured (a Kerr shadow's widest edge, retrograde at the most spin, is 3.4 r_s).
 const float RELATIVITY_CAPTURE_MARCH = 4.0;
@@ -964,6 +1071,53 @@ const float RELATIVITY_CAPTURE_MARCH = 4.0;
 // (RELATIVITY_CAPTURE_MARCH) marched through the holes' field (relativityFieldMarch: exact, Kerr with spin), the rest
 // by the sources' closed forms; and where tubes or bubbles bend it too (their fields aren't marched here), the sky it
 // escapes to as the light table has it (only where it escapes: never whether).
+// Where the light seen along view direction d escapes to past the wormhole mouths it passes (their metric, and the holes'
+// pull, followed from the camera): only for light passing within a few throats of one (else d itself); false if it goes
+// into a throat (the mouth's portal shows what's there).
+bool relativityMouthEscape(vec3 d, out vec3 escape) {
+    escape = d;
+    bool near = false;
+    float reach = 0.0;
+    for (int i = 0; i < relativityMouthCount(); i += 1) {
+        vec4 m = relativityMouth(i);
+        float along = max(dot(m.xyz, d), 0.0);
+        if (length(m.xyz - d * along) < 8.0 * m.w) near = true;
+        reach = max(reach, length(m.xyz) + 16.0 * m.w);
+    }
+    if (!near) return true;
+    vec3 x = vec3(0.0);
+    vec3 p = d;
+    int holes = 0;
+    for (int k = 0; k < relativityFieldCount(); k += 1) {
+        if (relativityFieldHole(k)) holes |= 1 << k;
+    }
+    for (int i = 0; i < 600; i += 1) {
+        float nearest = 1e30;
+        for (int k = 0; k < relativityMouthCount(); k += 1) {
+            vec4 m = relativityMouth(k);
+            vec3 rel = x - m.xyz;
+            float r = length(rel);
+            if (r <= RELATIVITY_PORTAL_IN * m.w && dot(rel, p) < 0.0) return false;
+            nearest = min(nearest, r - RELATIVITY_PORTAL_IN * m.w);
+        }
+        if (length(x) > reach) break;
+        float h = max(0.2 * nearest, 0.01);
+        vec3 v = relativityMouthVelocity(x, p);
+        vec3 f = relativityMouthForce(x, p);
+        if (holes != 0) f += relativityOrbitField(holes, x, v);
+        float dl = h / max(length(v), 1e-6);
+        vec3 xm = x + v * (0.5 * dl);
+        vec3 pm = p + f * (0.5 * dl);
+        vec3 vm = relativityMouthVelocity(xm, pm);
+        vec3 fm = relativityMouthForce(xm, pm);
+        if (holes != 0) fm += relativityOrbitField(holes, xm, vm);
+        x += vm * dl;
+        p += fm * dl;
+    }
+    escape = normalize(relativityMouthVelocity(x, p));
+    return true;
+}
+
 bool relativityEscapes(vec3 d, out vec3 escape) {
     escape = d;
     if (relativityClosedForm()) {
@@ -989,6 +1143,13 @@ bool relativityEscapes(vec3 d, out vec3 escape) {
     } else {
         vec3 from = vec3(0.0);
         if (!relativityFieldLeg(d, from, escape)) return false;
+    }
+    // (Past wormhole mouths, each pixel's own light, as near holes: the table's texels, laid round the lens's centre, would
+    // band the sky in rings.)
+    if (relativityMouthCount() > 0) {
+        vec3 past;
+        // (Into a throat: not a shadow, the portal's view; the post pass leaves those pixels to it, relativityThroughMouth.)
+        if (relativityMouthEscape(d, past) && !close) escape = past;
     }
     if (relativityTubeCount() > 0 || relativityBubbleCount() > 0) {
         vec3 tabled;

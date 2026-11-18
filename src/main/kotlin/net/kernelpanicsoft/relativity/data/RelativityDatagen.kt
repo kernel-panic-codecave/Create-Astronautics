@@ -7,12 +7,22 @@ import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.data.RelativityLang.english
 
 /**
- * Datagen (`./gradlew runDatagen`, Archie's): the language file, src/main/generated/assets/create_relativity/lang/en_us.json,
- * every entry from code: the mod's own text (RelativityLang) and the Ponder scenes' (their titles and lines, as the
- * scenes register them: RelativityPonderPlugin).
+ * Datagen (`./gradlew runDatagen`, Archie's), into src/main/generated: the language file, every entry from code (the
+ * mod's own text, RelativityLang, and the Ponder scenes', as the scenes register them: RelativityPonderPlugin); the item
+ * models; the datapack registries' entries (dimension types: RelativityDimensions).
  */
 internal object RelativityDatagen : ADatagenEventObject(CreateRelativity.MOD) {
 	override fun ADataGenerator.handler() {
+		common {
+			addProvider(isServer) { output, registries ->
+				net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(
+					output, registries,
+					net.minecraft.core.RegistrySetBuilder()
+						.add(net.minecraft.core.registries.Registries.DIMENSION_TYPE, net.kernelpanicsoft.relativity.world.RelativityDimensions::bootstrap),
+					setOf(CreateRelativity.MOD_ID),
+				)
+			}
+		}
 		client {
 			itemModels {
 				// (The Ponder index's black hole: a flat item.)

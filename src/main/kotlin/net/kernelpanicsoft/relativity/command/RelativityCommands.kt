@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.relativity.command
 
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.DoubleArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -19,11 +20,51 @@ object RelativityCommands {
 				.then(blackHole())
 				.then(tube())
 				.then(bubble())
+				.then(wormhole())
+				.then(dimension())
 			.then(testScene())
 				.then(Commands.literal("clock")
 					.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
 						.executes(::clock)))
 		)
+	}
+
+	/**
+	 * Dynamic dimensions (DynamicDimensions): `create` an empty throat dimension with id [id] (in this mod's namespace if
+	 * none is given), `remove` one (`delete` its files too), `list` them.
+	 */
+	private fun dimension(): LiteralArgumentBuilder<CommandSourceStack> {
+		fun id(ctx: CommandContext<CommandSourceStack>) =
+			net.minecraft.resources.ResourceLocation.tryParse(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "id").let { if (':' in it) it else "create_relativity:$it" })
+		fun remove(ctx: CommandContext<CommandSourceStack>, delete: Boolean): Int {
+			val id = id(ctx) ?: return 0
+			val key = net.kernelpanicsoft.relativity.world.DynamicDimensions.key(id)
+			if (!net.kernelpanicsoft.relativity.world.DynamicDimensions.remove(ctx.source.server, key, delete)) {
+				ctx.source.sendFailure(Component.translatable("commands.create_relativity.dimension.unknown", id.toString()))
+				return 0
+			}
+			ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.dimension.removed", id.toString()) }, true)
+			return 1
+		}
+		return Commands.literal("dimension")
+			.then(Commands.literal("create").then(Commands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.string()).executes { ctx ->
+				val id = id(ctx) ?: return@executes 0
+				val server = ctx.source.server
+				net.kernelpanicsoft.relativity.world.DynamicDimensions.getOrCreate(server, net.kernelpanicsoft.relativity.world.DynamicDimensions.key(id)) {
+					net.kernelpanicsoft.relativity.world.DynamicDimensions.voidStem(server, net.kernelpanicsoft.relativity.world.RelativityDimensions.THROAT)
+				}
+				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.dimension.created", id.toString()) }, true)
+				1
+			}))
+			.then(Commands.literal("remove").then(Commands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.string())
+				.executes { ctx -> remove(ctx, false) }
+				.then(Commands.literal("delete").executes { ctx -> remove(ctx, true) })))
+			.then(Commands.literal("list").executes { ctx ->
+				val all = net.kernelpanicsoft.relativity.world.DynamicDimensions.list(ctx.source.server)
+				for (key in all) ctx.source.sendSuccess({ Component.literal(key.location().toString()) }, false)
+				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.dimension.count", all.size) }, false)
+				all.size
+			})
 	}
 
 	/** Debug: the local clock rate at a block, the nearest hole's distance, and how many ticks have been skipped. */
@@ -110,6 +151,46 @@ object RelativityCommands {
 				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.bubble.cleared", removed) }, true)
 				removed
 			})
+
+	/**
+	 * Wormholes (Wormholes): `add` one with mouths at [a] and [b] (block positions' centres, in this level), its throat
+	 * (blocks) and redshift (blocks, each mouth's pull; 0 by default); `list`; `clear`.
+	 */
+	private fun wormhole(): LiteralArgumentBuilder<CommandSourceStack> =
+		Commands.literal("wormhole")
+			.then(Commands.literal("add")
+				.then(Commands.argument("a", net.minecraft.commands.arguments.coordinates.Vec3Argument.vec3())
+					.then(Commands.argument("b", net.minecraft.commands.arguments.coordinates.Vec3Argument.vec3())
+						.then(Commands.argument("throat", DoubleArgumentType.doubleArg(0.25, 64.0))
+							.executes { ctx -> addWormhole(ctx, 0.0, null) }
+							.then(Commands.argument("redshift", DoubleArgumentType.doubleArg(0.0, 64.0))
+								.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), null) }
+								.then(Commands.argument("levelB", net.minecraft.commands.arguments.DimensionArgument.dimension())
+									.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), net.minecraft.commands.arguments.DimensionArgument.getDimension(ctx, "levelB")) }))))))
+			.then(Commands.literal("list").executes { ctx ->
+				val all = net.kernelpanicsoft.relativity.spacetime.Wormholes.list(ctx.source.level)
+				for (w in all) ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.entry",
+					"%.1f %.1f %.1f".format(w.a.x(), w.a.y(), w.a.z()), "%.1f %.1f %.1f".format(w.b.x(), w.b.y(), w.b.z()), "%.2f".format(w.throat), "%.2f".format(w.redshift)) }, false)
+				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.count", all.size) }, false)
+				all.size
+			})
+			.then(Commands.literal("clear").executes { ctx ->
+				val removed = net.kernelpanicsoft.relativity.spacetime.Wormholes.clear(ctx.source.level)
+				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.cleared", removed) }, true)
+				removed
+			})
+
+	/** A wormhole from [a] (here) to [b] (here, or in [levelB]). */
+	private fun addWormhole(ctx: CommandContext<CommandSourceStack>, redshift: Double, levelB: net.minecraft.server.level.ServerLevel?): Int {
+		val a = net.minecraft.commands.arguments.coordinates.Vec3Argument.getVec3(ctx, "a")
+		val b = net.minecraft.commands.arguments.coordinates.Vec3Argument.getVec3(ctx, "b")
+		val throat = DoubleArgumentType.getDouble(ctx, "throat")
+		net.kernelpanicsoft.relativity.spacetime.Wormholes.add(ctx.source.level, net.kernelpanicsoft.relativity.spacetime.Wormholes.Wormhole(
+			org.joml.Vector3d(a.x, a.y, a.z), org.joml.Vector3d(b.x, b.y, b.z), throat, redshift, levelB = levelB?.dimension(),
+		))
+		ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.added", "%.2f".format(throat)) }, true)
+		return 1
+	}
 
 	/** The `ahead` tube's ends: from the eye, [length] blocks along the way it looks, level. */
 	private fun ahead(ctx: CommandContext<CommandSourceStack>): List<net.minecraft.world.phys.Vec3> {

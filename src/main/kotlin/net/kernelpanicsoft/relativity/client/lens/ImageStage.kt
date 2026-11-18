@@ -82,6 +82,11 @@ object ImageStage {
 		val shaders = ArrayList<Int>()
 		fun fail(): Unit = shaders.forEach { GL20.glDeleteShader(it) }
 		val varyings = outputs.map { Triple(it.type, renamed(it.name), it.qualifiers.contains("flat")) }
+		// (Clipping planes the vertex shader writes, passed on by the stages after: the first (a portal view's) always; the
+		// second (Immersive Portals: Aeronautics' ship straddling a portal) where it writes one: its lines in the stages,
+		// "// @clip1 ", taken in then.)
+		val twoClips = vertexSource.contains("gl_ClipDistance[1]")
+		fun clips(text: String): String = if (twoClips) text.replace("// @clip1 ", "") else text
 		// (Its own main, then the lens's tail: vertex_tail.glsl, or vertex_tess_tail.glsl tessellated.)
 		val tail = StageFiles.text(if (tessellate) "vertex_tess_tail.glsl" else "vertex_tail.glsl") ?: return
 		val main = "$text\n$tail\nvoid main() {\n    relativityStageMain();\n    relativityStageTail();\n}\n"
@@ -90,9 +95,9 @@ object ImageStage {
 			// new vertices and adds the per-vertex part.
 			val source = StageFiles.process(TessellationStage.vertexSource(main, varyings.map { it.second }), "vertex_tess.vsh", GL20.GL_VERTEX_SHADER, name, format) ?: return
 			shaders += compile(GL20.GL_VERTEX_SHADER, source, "vertex (tessellated)") ?: return
-			val control = StageFiles.process(TessellationStage.controlSource(varyings) ?: return fail(), "lens.tcsh", GL40.GL_TESS_CONTROL_SHADER, name, format) ?: return fail()
+			val control = StageFiles.process(clips(TessellationStage.controlSource(varyings) ?: return fail()), "lens.tcsh", GL40.GL_TESS_CONTROL_SHADER, name, format) ?: return fail()
 			shaders += compile(GL40.GL_TESS_CONTROL_SHADER, control, "control") ?: return fail()
-			val evaluation = StageFiles.process(TessellationStage.evaluationSource(varyings) ?: return fail(), "lens.tesh", GL40.GL_TESS_EVALUATION_SHADER, name, format) ?: return fail()
+			val evaluation = StageFiles.process(clips(TessellationStage.evaluationSource(varyings) ?: return fail()), "lens.tesh", GL40.GL_TESS_EVALUATION_SHADER, name, format) ?: return fail()
 			shaders += compile(GL40.GL_TESS_EVALUATION_SHADER, evaluation, "evaluation") ?: return fail()
 		} else {
 			// The vertex shader bends its position (the lens's tail) and adds the per-vertex part.
@@ -103,7 +108,7 @@ object ImageStage {
 		val fragmentSource = present.firstOrNull { GL20.glGetShaderi(it, GL20.GL_SHADER_TYPE) == GL20.GL_FRAGMENT_SHADER }
 			?.let { GL20.glGetShaderSource(it, GL20.glGetShaderi(it, GL20.GL_SHADER_SOURCE_LENGTH)) }
 		val checked = !trimVaryings || fragmentSource == null || fragmentSource.contains("relativityChecked")
-		val geometry = StageFiles.process(geometrySource(outputs, checked) ?: return fail(), "image.gsh", GL32.GL_GEOMETRY_SHADER, name, format) ?: return fail()
+		val geometry = StageFiles.process(clips(geometrySource(outputs, checked) ?: return fail()), "image.gsh", GL32.GL_GEOMETRY_SHADER, name, format) ?: return fail()
 		shaders += compile(GL32.GL_GEOMETRY_SHADER, geometry, "geometry") ?: return fail()
 		// (Its own fragment shader, as it is: the triangles are judged whole above, no check per pixel.)
 		GL20.glDetachShader(program, vertex)

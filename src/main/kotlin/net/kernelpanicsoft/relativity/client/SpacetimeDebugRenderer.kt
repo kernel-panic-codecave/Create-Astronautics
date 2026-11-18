@@ -52,6 +52,7 @@ object SpacetimeDebugRenderer {
 	private const val BUBBLE = 0xffffff
 	private const val TUBE = 0x40c0ff
 	private const val KRASNIKOV = 0xff60c0
+	private const val WORMHOLE = 0x40ffb0
 
 	/** Rings along a tube at most this far apart (blocks), and no more than [TUBE_RINGS] of them. */
 	private const val RING_SPACING = 2.0
@@ -142,6 +143,15 @@ object SpacetimeDebugRenderer {
 			is FieldSource.Ellipsoid -> bubble(lines, pose, at(source.center), source.axes.map { Vector3d(it) }, source.direction, source.speed)
 			is FieldSource.Tube -> tube(lines, pose, source.spine.map(at), source.radius, if (source.speed < 0.0) -1 else 1, TUBE)
 			is FieldSource.Krasnikov -> tube(lines, pose, source.spine.map(at), source.radius, 1, KRASNIKOV)
+			is FieldSource.WormholeMouth -> {
+				// (Its throat: three great circles.)
+				val c = at(source.center)
+				val r = source.throat
+				val axes = listOf(Vector3d(r, 0.0, 0.0), Vector3d(0.0, r, 0.0), Vector3d(0.0, 0.0, r))
+				ellipse(lines, pose, c, axes[0], axes[2], WORMHOLE)
+				ellipse(lines, pose, c, axes[0], axes[1], WORMHOLE)
+				ellipse(lines, pose, c, axes[2], axes[1], WORMHOLE)
+			}
 		}
 	}
 

@@ -1,3 +1,6 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 plugins {
     id("dev.architectury.loom") version "1.17.493"
     kotlin("jvm") version "2.4.20"
@@ -121,6 +124,10 @@ repositories {
         }
     }
     exclusiveContent {
+        forRepository { maven("https://cursemaven.com") { name = "CurseMaven" } }
+        filter { includeGroup("curse.maven") }
+    }
+    exclusiveContent {
         forRepository { maven("https://maven.caffeinemc.net/releases") { name = "CaffeineMC (Sodium)" } }
         filter { includeGroup("net.caffeinemc") }
     }
@@ -129,6 +136,9 @@ repositories {
         filter { includeGroup("maven.modrinth") }
     }
 }
+
+// (Immersive Portals' jar as published, before the copy Loom reads: below.)
+val immersivePortalsRaw: Configuration by configurations.creating { isTransitive = false }
 
 dependencies {
     "minecraft"("com.mojang:minecraft:$mcVersion")
@@ -176,6 +186,25 @@ dependencies {
     modImplementation("dev.ryanhcode.sable-companion:sable-companion-common-$mcVersion:${property("sable_companion_version")}") { isTransitive = false }
     modRuntimeOnly("dev.ryanhcode.sable:sable-sable_rapier-$mcVersion:${property("sable_version")}") { isTransitive = false }
     modImplementation("foundry.veil:veil-neoforge-$mcVersion:${property("veil_version")}") { isTransitive = false }
+    // Immersive Portals: Aeronautics (replaces Immersive Portals: its API, with Create's and Sable's things working
+    // through portals; ships straddle them on Sable 2.0.6): several client levels, seamless crossing, planar portals. Its
+    // jar carries an empty fabric.mod.json, which Loom can't read: a copy without it.
+    immersivePortalsRaw("curse.maven:immersive-portals-aeronautics-1735987:9535741")
+    val immersivePortals = layout.buildDirectory.file("immersive-portals/ip_aeronautics-2.8.27.jar").get().asFile
+    if (!immersivePortals.exists()) {
+        immersivePortals.parentFile.mkdirs()
+        ZipFile(immersivePortalsRaw.singleFile).use { jar ->
+            ZipOutputStream(immersivePortals.outputStream()).use { out ->
+                for (entry in jar.entries()) {
+                    if (entry.name == "fabric.mod.json") continue
+                    out.putNextEntry(ZipEntry(entry.name))
+                    jar.getInputStream(entry).use { it.copyTo(out) }
+                    out.closeEntry()
+                }
+            }
+        }
+    }
+    modImplementation(files(immersivePortals))
     // Sodium and Iris, to compile our hooks into them against (QuadSubdivision on Sodium's chunk meshing; Iris's shader
     // packs); the hooks apply only when they're loaded (CompatMixinPlugin).
     modCompileOnly("net.caffeinemc:sodium-neoforge-mod:0.8.13+mc$mcVersion") { isTransitive = false }

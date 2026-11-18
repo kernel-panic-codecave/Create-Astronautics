@@ -87,6 +87,10 @@ vec3 relativityTessView(vec4 clip) {
 void main() {
 //@copy
     gl_out[gl_InvocationID].gl_Position = gl_in[gl_InvocationID].gl_Position;
+    // (A portal view's clipping, as the vertex shader set it (Immersive Portals: its unbent place's side of the plane),
+    // passed on to the stages after.)
+    gl_out[gl_InvocationID].gl_ClipDistance[0] = gl_in[gl_InvocationID].gl_ClipDistance[0];
+    // @clip1 gl_out[gl_InvocationID].gl_ClipDistance[1] = gl_in[gl_InvocationID].gl_ClipDistance[1];
     relativityCBent[gl_InvocationID] = relativityVBent[gl_InvocationID];
     relativityCSlotsA[gl_InvocationID] = relativityVSlotsA[gl_InvocationID];
     relativityCSlotsB[gl_InvocationID] = relativityVSlotsB[gl_InvocationID];

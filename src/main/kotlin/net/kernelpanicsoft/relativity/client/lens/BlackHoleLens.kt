@@ -244,6 +244,8 @@ object BlackHoleLens {
 				is FieldSource.Tube -> source.distance(at) < Minecraft.getInstance().gameRenderer.renderDistance + source.radius
 				is FieldSource.Krasnikov -> source.distance(at) < Minecraft.getInstance().gameRenderer.renderDistance + source.radius
 				is FieldSource.Ellipsoid -> source.center.distance(at) < Minecraft.getInstance().gameRenderer.renderDistance + source.axes.maxOf { it.length() }
+				// (A wormhole's mouth: its light through its throat, in view out to the render distance.)
+				is FieldSource.WormholeMouth -> source.center.distance(at) < Minecraft.getInstance().gameRenderer.renderDistance + 8.0 * source.throat
 			}
 		}
 	}
@@ -304,6 +306,11 @@ object BlackHoleLens {
 			it.setTexture("RelativityLightSeeds", org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY, LightTable.seeds.takeIf { id -> id != 0 } ?: placeholderSeeds)
 			it.setTexture("RelativityLightDetail", org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY, LightTable.detail.takeIf { id -> id != 0 } ?: placeholderArray)
 			it.setTexture("RelativityLightTiles", GL11.GL_TEXTURE_2D, LightTable.tiles.takeIf { id -> id != 0 } ?: placeholderTiles)
+			// (A wormhole's far side: WormholeCapture's, this frame's if it's drawn.)
+			it.setTexture("WormholeCapture", GL11.GL_TEXTURE_2D, WormholeCapture.texture.takeIf { id -> id != 0 } ?: placeholder2d)
+			it.setTexture("WormholeCaptureDepth", GL11.GL_TEXTURE_2D, WormholeCapture.depth.takeIf { id -> id != 0 } ?: placeholder2d)
+			it.getUniformSafe("WormholeCaptureMatrix").setMatrix(WormholeCapture.matrix)
+			it.getUniformSafe("WormholeCaptureOn").setInt(if (WormholeCapture.ready) 1 else 0)
 		}
 	}
 }
