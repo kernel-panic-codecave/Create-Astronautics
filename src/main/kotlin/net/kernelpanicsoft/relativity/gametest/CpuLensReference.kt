@@ -33,6 +33,24 @@ class CpuLensReference(private val metrics: List<net.kernelpanicsoft.relativity.
 	/** The wormhole mouths' throats (centre, radius): light that reaches one goes through (the far side), no image here. */
 	private val throats = metrics.filterIsInstance<net.kernelpanicsoft.relativity.physics.spacetime.field.MorrisThorneMouth>()
 
+	/**
+	 * The holes: light that crosses a horizon is lost (Kerr–Schild coordinates go through it, and a traced ray would
+	 * come out past the singularity as a false image).
+	 */
+	private val holes = metrics.filterIsInstance<net.kernelpanicsoft.relativity.physics.spacetime.field.KerrSource>()
+
+	/** Whether physics point [b] is inside [hole]'s outer horizon (its Kerr–Schild radius r < r_+, spin along z). */
+	private fun insideHorizon(hole: net.kernelpanicsoft.relativity.physics.spacetime.field.KerrSource, b: DoubleArray): Boolean {
+		val x = b[0] - hole.cx
+		val y = b[1] - hole.cy
+		val z = b[2] - hole.cz
+		val a2 = hole.a * hole.a
+		val q = 0.5 * (x * x + y * y + z * z - a2)
+		val r2 = q + sqrt(q * q + a2 * z * z)
+		val horizon = hole.m + sqrt((hole.m * hole.m - a2).coerceAtLeast(0.0))
+		return r2 < horizon * horizon
+	}
+
 	/** Where light seen along physics direction [d] (unit) first gets [r] from the camera; null if it doesn't. */
 	private fun reach(d: DoubleArray, r: Double): DoubleArray? {
 		val path = rays.get().trace(doubleArrayOf(0.0, 0.0, 0.0), d, 4.0 * r + 20.0, maxSegment = 0.05, arriving = true)
@@ -46,6 +64,8 @@ class CpuLensReference(private val metrics: List<net.kernelpanicsoft.relativity.
 				val dz = b[2] - m.cz
 				if (dx * dx + dy * dy + dz * dz < m.throat * m.throat * 1.0001) return null
 			}
+			// (Into a horizon: lost.)
+			for (hole in holes) if (insideHorizon(hole, b)) return null
 			if (b[0] * b[0] + b[1] * b[1] + b[2] * b[2] < r * r) continue
 			val a = points[i - 1]
 			val u = DoubleArray(3) { b[it] - a[it] }
@@ -111,14 +131,17 @@ class CpuLensReference(private val metrics: List<net.kernelpanicsoft.relativity.
 	/**
 	 * Every image of view-space point [point] (camera-relative) reached from [seeds] (view directions; the straight
 	 * one is always tried): unit view directions, those closer than [distinct] radians to one already found dropped.
-	 * [pixelAngle] sets the tolerance (a tenth of a pixel at the point's distance).
+	 * [pixelAngle] sets the tolerance (a tenth of a pixel at the point's distance). A seed within [skipNear] radians of an
+	 * image already found isn't solved again (it would only find that one).
 	 */
-	fun images(point: FloatArray, seeds: List<FloatArray>, pixelAngle: Double, distinct: Double = 1e-3): List<FloatArray> {
+	fun images(point: FloatArray, seeds: List<FloatArray>, pixelAngle: Double, distinct: Double = 1e-3, skipNear: Double = 0.0): List<FloatArray> {
 		val p = viewToPhysics(point)
 		val r = sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
 		val found = ArrayList<DoubleArray>()
 		for (seed in listOf(point) + seeds) {
-			val d = solve(p, viewToPhysics(seed), 0.1 * pixelAngle * r) ?: continue
+			val s = normalize(viewToPhysics(seed))
+			if (skipNear > 0.0 && found.any { f -> kotlin.math.acos((f[0] * s[0] + f[1] * s[1] + f[2] * s[2]).coerceIn(-1.0, 1.0)) < skipNear }) continue
+			val d = solve(p, s, 0.1 * pixelAngle * r) ?: continue
 			if (found.none { f -> kotlin.math.acos((f[0] * d[0] + f[1] * d[1] + f[2] * d[2]).coerceIn(-1.0, 1.0)) < distinct }) found += d
 		}
 		return found.map { physicsToView(it) }

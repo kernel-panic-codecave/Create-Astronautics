@@ -20,6 +20,16 @@ object StageFiles {
 	/** The id a stage's source is processed under (shader injections target it): create_relativity:shaders/stages/<file>. */
 	fun id(file: String): ResourceLocation = CreateRelativity.id("shaders/stages/$file")
 
+	/**
+	 * [source] with `#include <id>` lines for [includes] (create_relativity:<name>, in order) after its `#version` line
+	 * (LensStageProcessor resolves them): for the stage sources made from a program's own (its vertex shader's copy).
+	 */
+	fun withIncludes(source: String, vararg includes: String): String {
+		val lines = includes.joinToString("") { "#include create_relativity:$it\n" }
+		val version = Regex("""(?m)^\s*#version[^\n]*\n""").find(source) ?: return lines + source
+		return source.substring(0, version.range.last + 1) + lines + source.substring(version.range.last + 1)
+	}
+
 	/** [text] with each line `//@<name>` replaced by [parts]' entry for it (a missing one by nothing). */
 	fun fill(text: String, parts: Map<String, String>): String =
 		text.lines().joinToString("\n") { line ->

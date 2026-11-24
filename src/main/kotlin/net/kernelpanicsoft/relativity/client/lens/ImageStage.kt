@@ -50,6 +50,19 @@ object ImageStage {
 	@JvmField
 	var reach = System.getProperty("relativity.imageReach", "1000").toFloat()
 
+	/**
+	 * Per-pixel placement (prototype, -Drelativity.pixelPlace=true): no tessellation; each triangle drawn once as a proxy
+	 * covering its image (pixel.gsh), its fragment shader finding per pixel where on the triangle the pixel's light
+	 * comes from (pixel_place.glsl) and interpolating the corners' outputs there. Primary images only, for now.
+	 */
+	@JvmField
+	val pixelPlace = System.getProperty("relativity.pixelPlace", "false").toBoolean()
+
+	private val inRegex = Regex("""^((?:layout\s*\([^)]*\)\s*)?(?:(?:flat|smooth|noperspective|centroid)\s+)*)in\s+(\w+)\s+(\w+)\s*;""", RegexOption.MULTILINE)
+
+	/** Whether values of GLSL type [type] can't be interpolated (or are declared flat by [qualifiers]): taken from corner 0. */
+	private fun whole(qualifiers: String, type: String) = qualifiers.contains("flat") || Regex("""^(int|uint|ivec|uvec|bool|bvec)""").containsMatchIn(type)
+
 	/** Each program's shaders made here (to detach and delete when it's linked again). */
 	private val made = HashMap<Int, IntArray>()
 
@@ -72,6 +85,8 @@ object ImageStage {
 		}
 		TessellationStage.forget(program)
 		val building = LensTwins.building() ?: return
+		// (Per-pixel placement keeps the tessellation: it splits each edge by the curvature map until its image's bulge is
+		// under half a pixel, lens.tcsh, and the per-pixel stage fixes what's left.)
 		val tessellate = building.tessellated
 		val format = building.format
 		val present = attached(program)
@@ -93,7 +108,8 @@ object ImageStage {
 		if (tessellate) {
 			// The vertex shader passes its position on unbent, and its bent one beside it; the evaluation stage bends the
 			// new vertices and adds the per-vertex part.
-			val source = StageFiles.process(TessellationStage.vertexSource(main, varyings.map { it.second }), "vertex_tess.vsh", GL20.GL_VERTEX_SHADER, name, format) ?: return
+			val source = StageFiles.process(StageFiles.withIncludes(TessellationStage.vertexSource(main, varyings.map { it.second }), "vertex_lens_core"),
+				"vertex_tess.vsh", GL20.GL_VERTEX_SHADER, name, format) ?: return
 			shaders += compile(GL20.GL_VERTEX_SHADER, source, "vertex (tessellated)") ?: return
 			val control = StageFiles.process(clips(TessellationStage.controlSource(varyings) ?: return fail()), "lens.tcsh", GL40.GL_TESS_CONTROL_SHADER, name, format) ?: return fail()
 			shaders += compile(GL40.GL_TESS_CONTROL_SHADER, control, "control") ?: return fail()
@@ -101,15 +117,26 @@ object ImageStage {
 			shaders += compile(GL40.GL_TESS_EVALUATION_SHADER, evaluation, "evaluation") ?: return fail()
 		} else {
 			// The vertex shader bends its position (the lens's tail) and adds the per-vertex part.
-			val source = StageFiles.process(main, "vertex.vsh", GL20.GL_VERTEX_SHADER, name, format) ?: return
+			val source = StageFiles.process(StageFiles.withIncludes(main, "vertex_lens_core", "lens_stage_vertex"), "vertex.vsh", GL20.GL_VERTEX_SHADER, name, format) ?: return
 			shaders += compile(GL20.GL_VERTEX_SHADER, source, "vertex") ?: return
 		}
 		// (The pixel check's inputs only where its fragment shader reads them: the pixel check, particles' and clouds'.)
 		val fragmentSource = present.firstOrNull { GL20.glGetShaderi(it, GL20.GL_SHADER_TYPE) == GL20.GL_FRAGMENT_SHADER }
 			?.let { GL20.glGetShaderSource(it, GL20.glGetShaderi(it, GL20.GL_SHADER_SOURCE_LENGTH)) }
 		val checked = !trimVaryings || fragmentSource == null || fragmentSource.contains("relativityChecked")
-		val geometry = StageFiles.process(clips(geometrySource(outputs, checked) ?: return fail()), "image.gsh", GL32.GL_GEOMETRY_SHADER, name, format) ?: return fail()
-		shaders += compile(GL32.GL_GEOMETRY_SHADER, geometry, "geometry") ?: return fail()
+		if (pixelPlace) {
+			// The proxy's geometry stage, and the program's own fragment shader placing its surface per pixel.
+			val fragment = present.firstOrNull { GL20.glGetShaderi(it, GL20.GL_SHADER_TYPE) == GL20.GL_FRAGMENT_SHADER } ?: return fail()
+			val geometry = StageFiles.process(clips(pixelGeometrySource(outputs) ?: return fail()), "pixel.gsh", GL32.GL_GEOMETRY_SHADER, name, format) ?: return fail()
+			shaders += compile(GL32.GL_GEOMETRY_SHADER, geometry, "pixel geometry") ?: return fail()
+			val placed = pixelFragmentSource(fragmentSource ?: return fail(), outputs) ?: return fail()
+			val processed = StageFiles.process(StageFiles.withIncludes(placed, "vertex_lens_core", "pixel_place"), "pixel.fsh", GL20.GL_FRAGMENT_SHADER, name, format) ?: return fail()
+			shaders += compile(GL20.GL_FRAGMENT_SHADER, processed, "pixel fragment") ?: return fail()
+			GL20.glDetachShader(program, fragment)
+		} else {
+			val geometry = StageFiles.process(clips(geometrySource(outputs, checked) ?: return fail()), "image.gsh", GL32.GL_GEOMETRY_SHADER, name, format) ?: return fail()
+			shaders += compile(GL32.GL_GEOMETRY_SHADER, geometry, "geometry") ?: return fail()
+		}
 		// (Its own fragment shader, as it is: the triangles are judged whole above, no check per pixel.)
 		GL20.glDetachShader(program, vertex)
 		for (shader in shaders) GL20.glAttachShader(program, shader)
@@ -171,6 +198,56 @@ void relativityStageLensOut(vec3 unbent, vec3 bent, float checked) {
 			// (gl_InvocationID needs GLSL 4.00.)
 			"version" to if (instanced) "#version 400" else "#version 150",
 		))
+	}
+
+	/** Per-pixel placement's geometry shader (pixel.gsh): each corner's outputs passed on flat, relativityPix<corner>_<name>. */
+	private fun pixelGeometrySource(outputs: List<Output>): String? {
+		val file = StageFiles.text("pixel.gsh") ?: return null
+		return StageFiles.fill(file, mapOf(
+			"version" to "#version 400",
+			"varyings" to outputs.joinToString("\n") { o ->
+				"${o.qualifiers} in ${o.type} ${renamed(o.name)}[];\n" + (0..2).joinToString("\n") { "flat out ${o.type} relativityPix${it}_${o.name};" }
+			},
+			"copy" to outputs.joinToString("\n") { o -> (0..2).joinToString("\n") { "    relativityPix${it}_${o.name} = ${renamed(o.name)}[$it];" } },
+		))
+	}
+
+	/**
+	 * The program's fragment shader placing its surface per pixel: its inputs that the vertex shader writes made plain
+	 * globals, filled before its own main runs (renamed relativityPixelMain) from the corners' flat copies by the weights
+	 * pixel_place.glsl's relativityPixelPlace finds; the pixel discarded where its light misses the triangle; the true
+	 * depth written. Null if its main can't be found.
+	 */
+	private fun pixelFragmentSource(source: String, outputs: List<Output>): String? {
+		val written = outputs.associateBy { it.name }
+		val inputs = inRegex.findAll(source).filter { it.groupValues[3] in written }.toList()
+		var text = source
+		for (input in inputs.asReversed()) {
+			val type = input.groupValues[2]
+			val name = input.groupValues[3]
+			val flats = (0..2).joinToString("") { "flat in $type relativityPix${it}_$name;\n" }
+			// (Zero to start: filled before its own main runs, but the compiler, checking that main alone, would warn.)
+			text = text.substring(0, input.range.first) + "$type $name = $type(0);\n" + flats + text.substring(input.range.last + 1)
+		}
+		val main = Regex("""\bvoid\s+main\s*\(\s*(void\s*)?\)""")
+		if (main.findAll(text).count() != 1) return null
+		text = text.replace(main, "void relativityPixelMain()")
+		val fill = inputs.joinToString("\n") { input ->
+			val q = input.groupValues[1]
+			val type = input.groupValues[2]
+			val name = input.groupValues[3]
+			if (whole(q + written.getValue(name).qualifiers, type)) "    $name = relativityPix0_$name;"
+			else "    $name = relativityW.x * relativityPix0_$name + relativityW.y * relativityPix1_$name + relativityW.z * relativityPix2_$name;"
+		}
+		// (The depth it writes never nearer than the proxy's (pixel.gsh puts it in front): early depth testing kept.)
+		text = text.replaceFirst(Regex("""(?m)^(\s*#version[^\n]*\n)"""), "$1#extension GL_ARB_conservative_depth : enable\n") +
+			"\nlayout(depth_greater) out float gl_FragDepth;\n"
+		// (Its own main runs for every pixel, the ones off the triangle too (their weights extrapolated), and only then
+		// are those discarded: discarded first, the pixels left in a 2 x 2 quad lose their neighbours, and the textures'
+		// derivatives (their mip level) come out wrong along every edge.)
+		return "$text\nvoid main() {\n    vec3 relativityW;\n    float relativityDepth;\n" +
+			"    bool relativityOn = relativityPixelPlace(relativityW, relativityDepth);\n$fill\n    gl_FragDepth = relativityDepth;\n" +
+			"    relativityPixelMain();\n    if (!relativityOn) discard;\n}\n"
 	}
 
 	private fun compile(type: Int, source: String, what: String): Int? {

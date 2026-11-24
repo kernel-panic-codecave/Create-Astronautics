@@ -53,6 +53,28 @@ class FieldSourceGameTest {
 		}
 	}
 
+	/**
+	 * The field types' registry holds this mod's Kerr hole, and in the running game (KMath loaded from the mod's own
+	 * jar) it compiles: δH and its gradients finite near the hole, and its GLSL generated.
+	 */
+	@GameTest(template = MEDIUM, batch = "relativity_field_types", timeoutTicks = 20)
+	fun GameTestHelper.fieldTypesCompile() {
+		val types = net.kernelpanicsoft.relativity.lens.CompiledFieldTypes.all()
+		assertTrue(types.any { it.first == net.kernelpanicsoft.relativity.CreateRelativity.id("kerr_hole") }) { "No kerr_hole among the field types: ${types.map { it.first }}" }
+		val hole = types.first { it.first.path == "kerr_hole" }.second
+		val out = DoubleArray(7)
+		hole.evaluate(doubleArrayOf(5.0, 1.0, -2.0), doubleArrayOf(0.0, 0.6, 0.8), doubleArrayOf(1.0, 0.0, 0.0, 0.5), out)
+		assertTrue(out.all { it.isFinite() } && out[0] != 0.0) { "The compiled Kerr hole gave ${out.toList()}" }
+		assertTrue(hole.glsl("kerrHole").contains("out vec3 dhdp")) { "The Kerr hole's GLSL wasn't generated" }
+		// (Compiled to JVM bytecode in the game too: ASM from the game's own layer.)
+		assertTrue(hole.program.compiled != null) { "The Kerr hole's program isn't compiled to bytecode in the game" }
+		// (Every built-in kind registered and compiled.)
+		val expected = listOf("kerr_hole", "weak_mass", "wormhole_mouth", "warp_tube", "krasnikov_tube", "warp_bubble", "compact_warp_bubble")
+		val missing = expected.filter { name -> types.none { it.first.path == name } }
+		assertTrue(missing.isEmpty()) { "Field types not registered: $missing" }
+		succeed()
+	}
+
 	@GameTest(template = MEDIUM, batch = "relativity_mass_positive", timeoutTicks = 40)
 	fun GameTestHelper.positiveMassAttractsAndSlowsClocks() = fallNear(mass = 0.01, distance = 4.0, ticks = 6) { d, rate ->
 		assertTrue(d != null && d < 3.9) { "Debris let go 4 blocks from a positive mass ended $d blocks away; expected pulled in" }
@@ -76,7 +98,8 @@ class FieldSourceGameTest {
 		val c = net.kernelpanicsoft.relativity.config.RelativityConfig.speedOfLight(level.dimension())
 		probes.forEach { SpacetimeField.acceleration(level, it, Vector3d(), Vector3d()) } // starts the builds
 		onEachTick {
-			if (net.kernelpanicsoft.relativity.spacetime.FieldGrid.builtSections(level) < 8) return@onEachTick
+			// (The compiled field is evaluated directly, no sampled sections: nothing to wait for.)
+			if (!SpacetimeField.compiledPhysics && net.kernelpanicsoft.relativity.spacetime.FieldGrid.builtSections(level) < 8) return@onEachTick
 			try {
 				for (probe in probes) {
 					val sampled = SpacetimeField.acceleration(level, probe, Vector3d(), Vector3d())

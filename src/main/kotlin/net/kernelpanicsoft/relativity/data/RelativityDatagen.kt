@@ -5,6 +5,9 @@ import net.kernelpanicsoft.archie.data.ADataGenerator
 import net.kernelpanicsoft.archie.data.ADatagenEventObject
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.data.RelativityLang.english
+import net.kernelpanicsoft.relativity.world.RelativityDimensions
+import net.minecraft.core.registries.Registries
+import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider
 
 /**
  * Datagen (`./gradlew runDatagen`, Archie's), into src/main/generated: the language file, every entry from code (the
@@ -15,10 +18,10 @@ internal object RelativityDatagen : ADatagenEventObject(CreateRelativity.MOD) {
 	override fun ADataGenerator.handler() {
 		common {
 			addProvider(isServer) { output, registries ->
-				net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(
+				DatapackBuiltinEntriesProvider(
 					output, registries,
 					net.minecraft.core.RegistrySetBuilder()
-						.add(net.minecraft.core.registries.Registries.DIMENSION_TYPE, net.kernelpanicsoft.relativity.world.RelativityDimensions::bootstrap),
+						.add(Registries.DIMENSION_TYPE, RelativityDimensions::bootstrap),
 					setOf(CreateRelativity.MOD_ID),
 				)
 			}

@@ -185,6 +185,7 @@ object LensFields {
 			var h = 1
 			for (i in 0 until 4 * size) h = 31 * h + floats.get(i).toRawBits()
 			hash = h
+			net.kernelpanicsoft.relativity.client.lens.TableInputs.put("fields", floats, 4 * size)
 			GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, buffer)
 			GL15.glBufferSubData(GL31.GL_UNIFORM_BUFFER, 0, floats)
 			GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, 0)

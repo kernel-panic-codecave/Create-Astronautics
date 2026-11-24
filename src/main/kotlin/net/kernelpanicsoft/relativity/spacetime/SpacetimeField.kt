@@ -37,6 +37,33 @@ object SpacetimeField {
 	/** Pulls weaker than this (blocks/s², ~1/3000 of vanilla gravity) are ignored, so distant holes cost nothing. */
 	private const val MIN_ACCELERATION = 0.01
 
+	/**
+	 * Matter moves through the registered field types' compiled field (FieldPhysics: the same H light and the lens
+	 * follow, every type alike), not the hand-written metrics; -Drelativity.compiledPhysics=false goes back to those.
+	 */
+	@JvmField
+	var compiledPhysics = System.getProperty("relativity.compiledPhysics", "true").toBoolean()
+
+	/**
+	 * The compiled field round [position] (physics axes, [position] the origin): every source whose pull there reaches
+	 * [minPull] and that isn't excluded there (a hole's singularity); null if none.
+	 */
+	private fun fieldAt(level: Level, position: Vector3dc, minPull: Double): net.kernelpanicsoft.relativity.physics.integrate.FieldPhysics? {
+		val all = sources(level)
+		if (all.isEmpty()) return null
+		val c = RelativityConfig.speedOfLight(level.dimension())
+		val near = all.filter { source ->
+			if (source.excludes(position)) return@filter false
+			val strength = source.strengthAt(position)
+			strength != 0.0 && c * c * strength >= minPull
+		}
+		if (near.isEmpty()) return null
+		val types = net.kernelpanicsoft.relativity.lens.CompiledFieldTypes.all().map { it.second.type }
+		val instances = net.kernelpanicsoft.relativity.physics.compile.FieldSet.ordered(FieldSourceInstances.inPhysics(near, position), types)
+		return net.kernelpanicsoft.relativity.physics.integrate.FieldPhysics(
+			net.kernelpanicsoft.relativity.physics.compile.FieldSet(instances, net.kernelpanicsoft.relativity.lens.CompiledFieldTypes::of))
+	}
+
 	/** Things this deep inside the horizon (fraction of r_s, spheroidal radius) have reached the singularity. */
 	const val SINGULARITY_RADIUS = 0.15
 
@@ -147,8 +174,38 @@ object SpacetimeField {
 	 * geodesic acceleration in the spacetime of every hole together ([ComposedSpacetime]: exact near one hole, the
 	 * weak-field sum between several). Far from all of them, the cheap 1PN sum. Writes into [dest] and returns it.
 	 */
+	/** Debug: compute both paths and log where they disagree (-Drelativity.physicsCompare=true). */
+	private val compare = System.getProperty("relativity.physicsCompare", "false").toBoolean()
+	private var compared = 0
+
 	fun acceleration(level: Level, position: Vector3dc, velocity: Vector3dc, dest: Vector3d): Vector3d {
+		if (compare && compiledPhysics) {
+			compiledPhysics = false
+			val old = accelerationOf(level, position, velocity, Vector3d())
+			compiledPhysics = true
+			val new = accelerationOf(level, position, velocity, dest)
+			val scale = maxOf(old.length(), new.length())
+			if (scale > 1e-3 && Vector3d(old).sub(new).length() > 0.02 * scale && compared < 40) {
+				compared++
+				net.kernelpanicsoft.relativity.CreateRelativity.LOGGER.warn("Physics compare: at {} moving {}: old {} new {}; sources near: {}", position, velocity, old, new,
+					sources(level).filter { !it.excludes(position) && it.strengthAt(position) != 0.0 }.map { "${it::class.simpleName}(strength ${"%.3g".format(it.strengthAt(position))})" })
+			}
+			return new
+		}
+		return accelerationOf(level, position, velocity, dest)
+	}
+
+	private fun accelerationOf(level: Level, position: Vector3dc, velocity: Vector3dc, dest: Vector3d): Vector3d {
 		dest.zero()
+		if (compiledPhysics) {
+			val field = fieldAt(level, position, MIN_ACCELERATION) ?: return dest
+			val c = RelativityConfig.speedOfLight(level.dimension())
+			val v = DoubleArray(3)
+			val a = DoubleArray(3)
+			GameFrame.toPhysics(Vector3d(velocity).div(c), v)
+			field.acceleration(DoubleArray(3), v, a)
+			return GameFrame.toGame(a, 0, dest).mul(c * c)
+		}
 		val sources = sourcesAt(level, position, MIN_ACCELERATION)
 		if (sources.isEmpty()) return dest
 		val c = RelativityConfig.speedOfLight(level.dimension())
@@ -177,12 +234,37 @@ object SpacetimeField {
 	}
 
 	/**
+	 * The tidal tensor at [position] for a body moving at [velocity] (blocks/s): E_ij = ∂a_i/∂x_j (1/s², game axes),
+	 * by central differences of [acceleration] over [step] blocks. What stretches and turns an extended body, every
+	 * field type alike (Newtonian round a hole: GM/r³ (3 r̂r̂ − 1)).
+	 */
+	fun tidalTensor(level: Level, position: Vector3dc, velocity: Vector3dc, dest: org.joml.Matrix3d, step: Double = 0.25): org.joml.Matrix3d {
+		val plus = Vector3d()
+		val minus = Vector3d()
+		val at = Vector3d()
+		for (j in 0..2) {
+			at.set(position).setComponent(j, position.get(j) + step)
+			acceleration(level, at, velocity, plus)
+			at.set(position).setComponent(j, position.get(j) - step)
+			acceleration(level, at, velocity, minus)
+			plus.sub(minus).div(2.0 * step)
+			dest.setColumn(j, plus)
+		}
+		return dest
+	}
+
+	/**
 	 * The flow of space at [position] (the river picture): how fast the field's own observers (Eulerian: those it
 	 * carries, as a warp bubble its riders) move there, in units of c, game axes. Inward round a hole (twisted round a
 	 * spinning one: frame dragging), along the push in a warp bubble or tube, along a Krasnikov tube; none round a mass.
 	 */
 	fun flow(level: Level, position: Vector3dc, dest: Vector3d): Vector3d {
 		dest.zero()
+		if (compiledPhysics) {
+			val field = fieldAt(level, position, 0.0) ?: return dest
+			if (!(field.inverseTimeTime(DoubleArray(3)) < 0.0)) return dest
+			return GameFrame.toGame(field.flow(DoubleArray(3), DoubleArray(3)), 0, dest)
+		}
 		val sources = sourcesAt(level, position, 0.0)
 		if (sources.isEmpty()) return dest
 		val sample = FieldSample()
@@ -205,6 +287,21 @@ object SpacetimeField {
 		GameFrame.toPhysics(Vector3d(velocity).div(c), v)
 		// At a singularity (left out of the sources) no clock runs, as anywhere inside a horizon.
 		if (sources(level).any { it.excludes(position) }) return 0.0
+		if (compiledPhysics) {
+			val field = fieldAt(level, position, 0.0)
+			if (field == null) {
+				val beta2 = minOf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2], 1.0)
+				return sqrt(1.0 - beta2)
+			}
+			val origin = DoubleArray(3)
+			val rate = field.properTimeRate(origin, v)
+			if (rate > 0.0 || sources(level).none { it is FieldSource.Ellipsoid || it is FieldSource.Tube }) return rate
+			// (Not timelike against a warp push faster than light: it rides the push, on its own observer's clock, the
+			// lapse 1 / sqrt(-g^tt); none behind a horizon.)
+			if (field.field.captured(origin)) return 0.0
+			val gtt = field.inverseTimeTime(origin)
+			return if (gtt < 0.0) 1.0 / sqrt(-gtt) else 0.0
+		}
 		val sources = sourcesAt(level, position, 0.0)
 		if (sources.isEmpty()) {
 			val beta2 = minOf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2], 1.0)

@@ -76,6 +76,18 @@ object VertexLens {
 	@JvmField
 	var tubeTable = false
 
+	/**
+	 * Debug (GameTests): parts of the table lookup and the per-pixel stage left out, to time them ([8].z;
+	 * vertex_lens_core's relativityLookupSkip, which lists the bits). -Drelativity.lookupSkip sets it at start.
+	 */
+	@JvmField
+	var lookupSkip = System.getProperty("relativity.lookupSkip", "0").toInt()
+
+	/** Debug (GameTests): logs why the light table is rebuilt, each time: which hash changed, which block floats. */
+	@JvmField
+	var explainRebuilds = false
+
+
 	/** Debug (GameTests): times the level's own drawing on the GPU (after the sky to the end), [levelTimer]. */
 	@JvmField
 	var timeLevel = false
@@ -484,7 +496,7 @@ object VertexLens {
 		activeThisFrame = was.active
 		hole = was.hole
 		lensCentre = was.centre
-		builtHash = uploadHash + 1
+		TableInputs.invalidate()
 	}
 
 	/** The lens set up for one frame or draw: [sources] round [camera]; the level's own when [ownLevel]. */
@@ -532,10 +544,23 @@ object VertexLens {
 				level, org.joml.Vector3d(camera.x, camera.y, camera.z), view, sources, pixelAngle(projection).toDouble(),
 			))
 		}
-		// (The table stands while nothing it's made from has changed: the block, as uploaded, and the fields.)
-		val tableHash = 31 * uploadHash + net.kernelpanicsoft.relativity.client.lens.field.LensFields.hash
-		if (!LightTable.on || tableHash != builtHash || rebuildTable) LightTable.build { linkProgram(it) }
-		if (LightTable.on) builtHash = tableHash
+		// The registered field types' sources (GeneratedFields: the generated field's), in view space, for the generated march.
+		if (level != null && !perspective && LightTable.generatedMarch) {
+			net.kernelpanicsoft.relativity.client.lens.field.GeneratedFields.upload(
+				net.kernelpanicsoft.relativity.spacetime.FieldSourceInstances.inView(sources, org.joml.Vector3d(camera.x, camera.y, camera.z), view),
+			)
+		}
+		// (The table stands while nothing it's made from has changed beyond float noise: the block, as uploaded, and the
+		// fields. TableInputs.)
+		val changed = TableInputs.changed()
+		if (explainRebuilds && (changed.isNotEmpty() || rebuildTable)) {
+			net.kernelpanicsoft.relativity.CreateRelativity.LOGGER.info("Lens table rebuild: {}{}", changed.joinToString { "$it (${TableInputs.differences(it)})" },
+				if (rebuildTable) ", asked (rebuildTable)" else "")
+		}
+		if (!LightTable.on || changed.isNotEmpty() || rebuildTable) {
+			LightTable.build { linkProgram(it) }
+			if (LightTable.on) TableInputs.commit()
+		}
 		bindTables()
 	}
 
@@ -558,8 +583,36 @@ object VertexLens {
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.detail)
 		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 7)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, LightTable.tiles)
+		// (The detail atlas's owners, each texel's block: LightTable.owner, for the inverse map's fine cells.)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 8)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, LightTable.owner)
+		// (The table's flags and return crossings, the detail's flags: the compact storage's other parts.)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 9)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.flags)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 10)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.returns)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 11)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.detailFlags)
+		// (Its derivatives, the table's and the detail's: LightTable.derivs, .detailDerivs.)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 12)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.derivs)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 13)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.detailDerivs)
+		// (The solved inverse: LightTable.solved.)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 14)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.solved)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 15)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.solvedTiles)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 16)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, LightTable.solvedAtlas)
+		// (The curvature map: LightTable.curvature.)
+		GlStateManager._activeTexture(GL13.GL_TEXTURE0 + TEXTURE_UNIT - 4)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, LightTable.curvatureView)
 		GlStateManager._activeTexture(previous)
 	}
+
+	/** The lens's tables bound now (LightTable's passes that read them through the lens's samplers). */
+	fun bindTablesNow() = bindTables()
 
 	/**
 	 * Draws the secondary images (the light the long way round the hole, by the Einstein ring): the image stage's copies
@@ -682,7 +735,6 @@ object VertexLens {
 
 	/** The block's contents' hash as last uploaded, and as when the light table was last built. */
 	private var uploadHash = 0
-	private var builtHash = 1
 
 	private fun upload(centre: Centre?, camX: Double, camY: Double, camZ: Double, view: Quaternionf, projection: Matrix4f, enabled: Boolean, target: Int = buffer) {
 		MemoryStack.stackPush().use { stack ->
@@ -701,7 +753,14 @@ object VertexLens {
 			LightTable.put(data)
 			// ([8].x: the tessellation stage's debug switches, TessellationStage.skip.)
 			data.put((TessellationStage.skip + if (TessellationStage.tally) 256 else 0).toFloat())
-			repeat(11) { data.put(0f) }
+			// ([8].y: the table and the post pass's light by the generated field, LightTable.generatedMarch.)
+			data.put(if (LightTable.generatedMarch) 1f else 0f)
+			// ([8].z: parts of the table lookup left out, to time them: lookupSkip.)
+			data.put(lookupSkip.toFloat())
+			// ([8].w: the tessellation splits by the curvature map alone (lens.tcsh): with the generated march (its
+			// derivatives make the map), always; the field types' rules and measured midpoints otherwise.)
+			data.put(if (ImageStage.pixelPlace || LightTable.generatedMarch) 1f else 0f)
+			repeat(8) { data.put(0f) }
 			// (.w: the tessellation stage's most pieces an edge, 0 its own: TessellationStage.most.)
 			data.put(pixelAngle(projection)).put(modeFlags(false, CHECKED_AXIS_CUT)).put(0f).put(TessellationStage.most)
 			// [12..27] unused.
@@ -720,6 +779,7 @@ object VertexLens {
 			data.position(0).limit(BLOCK_BYTES / 4)
 			var hash = 1
 			for (i in 0 until BLOCK_BYTES / 4) hash = 31 * hash + data.get(i).toRawBits()
+			if (target == buffer) TableInputs.put("block", data, BLOCK_BYTES / 4)
 			uploadHash = hash
 			GL15.glBindBuffer(GL31.GL_UNIFORM_BUFFER, target)
 			GL15.glBufferSubData(GL31.GL_UNIFORM_BUFFER, 0L, data)
@@ -930,7 +990,10 @@ object VertexLens {
 		val block = GL31.glGetUniformBlockIndex(program, BLOCK)
 		if (block != GL31.GL_INVALID_INDEX) GL31.glUniformBlockBinding(program, block, binding)
 		net.kernelpanicsoft.relativity.client.lens.field.LensFields.link(program)
-		for ((name, unit) in listOf(SAMPLER to TEXTURE_UNIT, "RelativityLightTable" to TEXTURE_UNIT - 1, "RelativityLightSeeds" to TEXTURE_UNIT - 2, SECOND_SAMPLER to TEXTURE_UNIT - 3, ESCAPE_SAMPLER to TEXTURE_UNIT - 5, "RelativityLightDetail" to TEXTURE_UNIT - 6, "RelativityLightTiles" to TEXTURE_UNIT - 7)) {
+		for ((name, unit) in listOf(SAMPLER to TEXTURE_UNIT, "RelativityLightTable" to TEXTURE_UNIT - 1, "RelativityLightSeeds" to TEXTURE_UNIT - 2, SECOND_SAMPLER to TEXTURE_UNIT - 3, ESCAPE_SAMPLER to TEXTURE_UNIT - 5, "RelativityLightDetail" to TEXTURE_UNIT - 6, "RelativityLightTiles" to TEXTURE_UNIT - 7, "RelativityLightCurvature" to TEXTURE_UNIT - 4, "RelativityLightOwner" to TEXTURE_UNIT - 8,
+				"RelativityLightFlags" to TEXTURE_UNIT - 9, "RelativityLightReturns" to TEXTURE_UNIT - 10, "RelativityLightDetailFlags" to TEXTURE_UNIT - 11,
+				"RelativityLightDerivs" to TEXTURE_UNIT - 12, "RelativityLightDetailDerivs" to TEXTURE_UNIT - 13,
+				"RelativityLightSolved" to TEXTURE_UNIT - 14, "RelativityLightSolvedTiles" to TEXTURE_UNIT - 15, "RelativityLightSolvedAtlas" to TEXTURE_UNIT - 16)) {
 			val sampler = GL20.glGetUniformLocation(program, name)
 			if (sampler < 0) continue
 			if (GL.getCapabilities().OpenGL41) {

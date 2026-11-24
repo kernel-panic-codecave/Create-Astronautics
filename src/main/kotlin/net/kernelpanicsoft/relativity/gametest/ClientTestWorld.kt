@@ -1,0 +1,126 @@
+package net.kernelpanicsoft.relativity.gametest
+
+import com.mojang.blaze3d.platform.NativeImage
+import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
+import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.client.lens.BlackHoleLens
+import net.minecraft.world.level.block.Blocks
+import java.nio.file.Files
+import java.nio.file.Path
+
+// Shared by the client GameTests: test worlds, waiting for the client, commands, screenshots.
+
+/** [action] on the client thread, waited for at length (a program compiling cold, a long trace). */
+internal fun <T> atLength(action: (net.minecraft.client.Minecraft) -> T): T {
+	val minecraft = net.minecraft.client.Minecraft.getInstance()
+	val result = java.util.concurrent.CompletableFuture<T>()
+	minecraft.execute { try { result.complete(action(minecraft)) } catch (e: Throwable) { result.completeExceptionally(e) } }
+	return result.get(600, java.util.concurrent.TimeUnit.SECONDS)
+}
+
+/**
+ * Waits for the client thread directly, at length, and logs (and returns) how long it took: the first frames after a change of
+ * lens compile programs (the terrain's, the tracer's) that can take longer than a harness call allows.
+ */
+internal fun settleClient(label: String): Long {
+	val start = System.nanoTime()
+	val ready = java.util.concurrent.CompletableFuture<Unit>()
+	repeat(3) {
+		val frame = java.util.concurrent.CompletableFuture<Unit>()
+		net.minecraft.client.Minecraft.getInstance().execute { frame.complete(Unit) }
+		// (15 minutes: every lens program linked cold after a change to the lens core can take that on Mesa; past it, stuck.)
+		frame.get(900, java.util.concurrent.TimeUnit.SECONDS)
+		Thread.sleep(200)
+	}
+	ready.complete(Unit)
+	val millis = (System.nanoTime() - start) / 1_000_000
+	CreateRelativity.LOGGER.info("{}: client settled after {} ms", label, millis)
+	return millis
+}
+
+/**
+ * A singleplayer world for [block], deleted afterwards: Archie's withSingleplayer leaves every test world in
+ * run/saves.
+ */
+internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderflat: Boolean = true, block: TestSingleplayerContext.() -> Unit) {
+	runOnClient { ClientTestInput.lock(it) }
+	waitTicks(20) // the window resizes
+	// Ponderflat in its Contrast colours (seed 1: the floor at y -61, as superflat's), or superflat, or the default
+	// world type with a given seed.
+	val builder = worldBuilder()
+	if (seed != null) builder.setUseConsistentSettings(false).adjustSettings { it.seed = seed }
+	else if (ponderflat) builder.adjustSettings { state ->
+		val ponderflat = net.minecraft.resources.ResourceKey.create(
+			net.minecraft.core.registries.Registries.WORLD_PRESET,
+			net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateRelativity.MOD_ID, "ponderflat"),
+		)
+		state.worldType = net.minecraft.client.gui.screens.worldselection.WorldCreationUiState.WorldTypeEntry(
+			state.settings.worldgenLoadContext().lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getOrThrow(ponderflat),
+		)
+		// (Its Contrast preset: white and blue concrete in 2-block squares, the scenes' floor, everywhere.)
+		state.updateDimensions { registries, dimensions ->
+			val overworld = dimensions.overworld()
+			dimensions.replaceOverworldGenerator(registries, net.kernelpanicsoft.relativity.world.PonderflatGenerator(
+				overworld.biomeSource, Blocks.WHITE_CONCRETE.defaultBlockState(), Blocks.BLUE_CONCRETE.defaultBlockState(), 2,
+			))
+		}
+	}
+	val world = builder.create()
+	val save = world.saveDirectory
+	try {
+		// (After a lens change the world's programs compile cold: the first frames take long, past the harness's waits.)
+		while (atLength { it.level == null || it.player == null }) Thread.sleep(500)
+		// (Till frames come quickly: the programs compile lazily, a few each frame.)
+		for (round in 0 until 40) if (settleClient("Test world") < 3000) break
+		world.block()
+	} finally {
+		// Debug switches back to normal, so a failed test doesn't leave the lens half off for the next.
+		runOnClient {
+			BlackHoleLens.rawFrame = false
+			BlackHoleLens.profileFlags = 0
+			BlackHoleLens.timeGpu = false
+		}
+		world.close()
+		runOnClient { ClientTestInput.unlock(it) }
+		if (save.parent?.fileName?.toString() == "saves") save.toFile().deleteRecursively()
+	}
+}
+
+/** Waits (up to 30 s) until every chunk section in view is drawn and the lens's grids are in, then a second more. */
+internal fun ClientGameTestContext.settle() {
+	for (i in 0 until 600) {
+		if (computeOnClient { it.levelRenderer.hasRenderedAllSections() }) break
+		waitTick()
+	}
+	waitTicks(20)
+}
+
+/**
+ * Runs a command as the server (Archie's runCommand fails on its reflective call here), waited for at length: a
+ * command that makes a hole can stall a while as the client compiles the lens's programs cold.
+ */
+internal fun TestSingleplayerContext.command(command: String) {
+	val server = net.minecraft.client.Minecraft.getInstance().singleplayerServer ?: error("no integrated server")
+	val done = java.util.concurrent.CompletableFuture<Unit>()
+	server.execute {
+		try {
+			server.commands.performPrefixedCommand(server.createCommandSourceStack(), command)
+			done.complete(Unit)
+		} catch (e: Throwable) {
+			done.completeExceptionally(e)
+		}
+	}
+	done.get(600, java.util.concurrent.TimeUnit.SECONDS)
+}
+
+/** Fraction of a screenshot's pixels whose (red, green, blue) pass [test]. */
+internal fun fraction(shot: Path, test: (Int, Int, Int) -> Boolean): Double =
+	Files.newInputStream(shot).use { NativeImage.read(it) }.use { image ->
+		var count = 0L
+		for (y in 0 until image.height) for (x in 0 until image.width) {
+			val abgr = image.getPixelRGBA(x, y)
+			if (test(abgr and 0xFF, abgr shr 8 and 0xFF, abgr shr 16 and 0xFF)) count += 1
+		}
+		count.toDouble() / (image.width.toLong() * image.height)
+	}

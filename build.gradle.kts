@@ -1,3 +1,4 @@
+import net.kernelpanicsoft.archie.plugin.bundleRuntimeLibrary
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -43,21 +44,17 @@ loom {
             property("archie.gametest.modid", modId)
             // Only ours: other mods on the dev runtime ship gametests whose structures aren't here.
             property("neoforge.enabledGameTestNamespaces", modId)
+            // (Switches passed on from Gradle's own, every relativity.* one: `./gradlew runGametest -Drelativity.compiledPhysics=false`.)
+            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") }.forEach { property(it, System.getProperty(it)) }
         }
         create("gametestClient") {
             client()
             name("Minecraft GameTest Client")
             property("neoforge.enableGameTest", "true")
             property("archie.gametest.side", "client")
-            // (Lens switches passed on from Gradle's own: `./gradlew runGametestClient -Drelativity.imageStage=true`.)
-            System.getProperty("relativity.imageStage")?.let { property("relativity.imageStage", it) }
-            System.getProperty("relativity.tessellation")?.let { property("relativity.tessellation", it) }
-            System.getProperty("relativity.tessellationTable")?.let { property("relativity.tessellationTable", it) }
-            System.getProperty("relativity.tessellationSkip")?.let { property("relativity.tessellationSkip", it) }
-            System.getProperty("relativity.imageReach")?.let { property("relativity.imageReach", it) }
-            System.getProperty("relativity.imageSplit")?.let { property("relativity.imageSplit", it) }
-            System.getProperty("relativity.imageInstanced")?.let { property("relativity.imageInstanced", it) }
-            System.getProperty("relativity.trimVaryings")?.let { property("relativity.trimVaryings", it) }
+            // (Lens switches passed on from Gradle's own, every relativity.* one:
+            // `./gradlew runGametestClient -Drelativity.imageStage=true`.)
+            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") }.forEach { property(it, System.getProperty(it)) }
             // (RenderDoc preloaded, for frame captures from the tests: `-Drelativity.renderdoc`, after
             // `./gradlew downloadRenderDoc extractRenderDoc`. RenderDocCapture.)
             if (System.getProperty("relativity.renderdoc") != null) {
@@ -171,6 +168,12 @@ dependencies {
     // Pure-Kotlin relativity math, shipped inside our jar
     implementation(project(":physics-core"))
     include(project(":physics-core"))
+    // KMath, which physics-core's field types are written in (their metrics as its expressions, compiled at runtime):
+    // bundled as game libraries (Archie's bundleRuntimeLibrary: jar-in-jar, and in the game layer in dev, where
+    // KotlinLangForge's Kotlin stdlib is).
+    bundleRuntimeLibrary("space.kscience:kmath-core-jvm:0.6.0") { isTransitive = false }
+    bundleRuntimeLibrary("space.kscience:attributes-kt-jvm:0.4.0") { isTransitive = false }
+    bundleRuntimeLibrary("space.kscience:kmath-memory-jvm:0.6.0") { isTransitive = false }
 
     // Create
     modImplementation("com.simibubi.create:create-$mcVersion:${property("create_version")}:slim") { isTransitive = false }
@@ -226,15 +229,26 @@ dependencies {
 // -PwithIris adds Sodium and Iris (shader packs, from run/shaderpacks). Copied into run/mods, where Sodium's own
 // locator loads the real mod nested in its jar: through Loom's runtime classpath (Modrinth's jar, or the maven dev
 // artifacts with Forgified Fabric API) its API and mod end up in different layers and the game won't start.
+// -PwithDH adds Distant Horizons (its LOD terrain past the render distance, drawn by its own renderer); -PwithVoxy adds
+// Voxy through Roxy (Roxy loads the Fabric-only Voxy jar on NeoForge; it needs Sodium and Forgified Fabric API, and
+// Voxy 0.2.16-beta, the version Roxy is verified with).
 val compatMods: Configuration = configurations.create("compatMods") { isTransitive = false }
 val withIris = providers.gradleProperty("withIris").isPresent
-val withSodium = withIris || providers.gradleProperty("withSodium").isPresent
+val withVoxy = providers.gradleProperty("withVoxy").isPresent
+val withDH = providers.gradleProperty("withDH").isPresent
+val withSodium = withIris || withVoxy || providers.gradleProperty("withSodium").isPresent
 dependencies {
     if (withSodium) compatMods("maven.modrinth:sodium:mc$mcVersion-0.8.13-neoforge")
     if (withIris) compatMods("maven.modrinth:iris:1.8.14-beta.1+$mcVersion-neoforge")
+    if (withDH) compatMods("maven.modrinth:distanthorizons:3.3.3-$mcVersion")
+    if (withVoxy) {
+        compatMods("maven.modrinth:roxy:0.4.1-neoforge+mc$mcVersion")
+        compatMods("maven.modrinth:voxy:0.2.16-beta")
+        compatMods("maven.modrinth:forgified-fabric-api:0.116.14+2.3.0+$mcVersion")
+    }
 }
 val syncCompatMods by tasks.registering {
-    description = "Puts the -PwithSodium / -PwithIris mods in run/mods (as compat-*.jar), or takes them out."
+    description = "Puts the -PwithSodium / -PwithIris / -PwithDH / -PwithVoxy mods in run/mods (as compat-*.jar), or takes them out."
     val files = compatMods
     val mods = layout.projectDirectory.dir("run/mods").asFile
     inputs.files(files)

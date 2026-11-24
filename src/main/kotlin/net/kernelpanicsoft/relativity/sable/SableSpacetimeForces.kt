@@ -74,9 +74,39 @@ object SableSpacetimeForces {
 			val impulse = pose.transformNormalInverse(accel.mul(mass.mass * dt))
 			val forces = subLevel.getOrCreateQueuedForceGroup(RelativityForceGroups.SPACETIME_CURVATURE.get())
 			forces.applyAndRecordPointForce(com, impulse)
-			gravityGradientTorque(holes, c, worldCom, pose, mass.inertiaTensor, torque)
+			tidalTorque(level, worldCom, velocity, pose, mass.inertiaTensor, torque)
 			forces.forceTotal.applyTorqueImpulse(torque.mul(dt))
 		}
+	}
+
+	/**
+	 * Tidal torque on a body (plot-local, N·m) from the field's tidal tensor E (SpacetimeField.tidalTensor: every field
+	 * type), turned into the body's frame: τ_i = −ε_ijk E_kl I_jl, I the inertia tensor about the centre of mass (the
+	 * torque of the tidal force density ρ E x over the body). Round a lone hole it is 3GM/r³ r̂ × (I r̂): the long axis
+	 * turns toward the hole, ships tidally lock.
+	 */
+	private fun tidalTorque(
+		level: net.minecraft.world.level.Level, worldCom: Vector3d, velocity: Vector3d, pose: dev.ryanhcode.sable.companion.math.Pose3dc,
+		inertia: org.joml.Matrix3dc, out: Vector3d,
+	): Vector3d {
+		out.zero()
+		val world = SpacetimeField.tidalTensor(level, worldCom, velocity, org.joml.Matrix3d())
+		// (E in the body's frame: column j is E applied to the body's axis j, brought back into the body.)
+		val body = org.joml.Matrix3d()
+		val axis = Vector3d()
+		for (j in 0..2) {
+			axis.set(0.0).setComponent(j, 1.0)
+			pose.transformNormal(axis)
+			world.transform(axis)
+			pose.transformNormalInverse(axis)
+			body.setColumn(j, axis)
+		}
+		// τ_i = −ε_ijk E_kl I_jl = −ε_ijk (E Iᵀ)_kj.
+		val ei = Vector3d()
+		val m = org.joml.Matrix3d(body).mul(org.joml.Matrix3d(inertia).transpose())
+		// (−ε_ijk M_kj: for x, M_yz − M_zy; joml's get is (column, row), so M_yz = get(2, 1).)
+		ei.set(m.get(2, 1) - m.get(1, 2), m.get(0, 2) - m.get(2, 0), m.get(1, 0) - m.get(0, 1))
+		return out.set(ei)
 	}
 
 	/**

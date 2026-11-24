@@ -1,8 +1,0 @@
-{
-  "target": [
-    "minecraft:shaders/core/particle.vsh",
-    "minecraft:shaders/core/rendertype_clouds.vsh"
-  ],
-  "redirect": "create_relativity:vertex_lens.glsl",
-  "debug": true
-}

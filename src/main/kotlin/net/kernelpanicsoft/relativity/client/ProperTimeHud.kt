@@ -16,6 +16,7 @@ object ProperTimeHud {
 		if (!minecraft.debugOverlay.showDebugScreen()) return
 		val player = minecraft.player ?: return
 		val level = minecraft.level ?: return
+		if (SpacetimeGrid.shown) event.right += "Spacetime grid frame: ${GridFrame.describe()} (click a source)"
 		if (SpacetimeField.isFlat(level)) return
 
 		val center = Vector3d(player.x, player.y + player.bbHeight / 2.0, player.z)

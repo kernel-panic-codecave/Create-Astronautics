@@ -16,14 +16,22 @@ import org.lwjgl.system.MemoryStack
  * can be checked point by point. Uses the block and tables the vertex lens set up this frame.
  */
 object LensCheck {
-	private var program = 0
+	/** One program a mode (LENS_CHECK_DIRECT): each compiled with its own mode's code alone, the rest left out. */
+	private val programs = HashMap<Int, Int>()
 
 	/**
 	 * Per point: 1 placed or -1 hidden, and its bent NDC x, y. With [why]: why it's hidden (lens_check.fsh); [tubes]:
 	 * the tubes' aim; [sky]: where the field lens's light from the camera along it ends heading.
 	 */
-	fun run(points: List<FloatArray>, projection: Matrix4f, why: Boolean = false, tubes: Boolean = false, sky: Boolean = false, image: Boolean = false, table: Boolean = false, tableImage: Boolean = false, fieldForce: Boolean = false, field: Boolean = false, fieldImage: Boolean = false, fieldLens: Boolean = false, chainSecond: Boolean = false, chainPrimary: Boolean = false, tableSlots: Boolean = false, tableReturn: Boolean = false): List<FloatArray> {
-		if (program == 0) program = link() ?: return emptyList()
+	/**
+	 * Per point, its image in image order [order] (0 the primary) as that order's pass places it: xyz the view direction
+	 * it's seen along, w 1; w -1 none. The gate's question (LensGateTest).
+	 */
+	fun images(points: List<FloatArray>, projection: Matrix4f, order: Int): List<FloatArray> = run(points, projection, direct = 20, slot = order)
+
+	fun run(points: List<FloatArray>, projection: Matrix4f, why: Boolean = false, tubes: Boolean = false, sky: Boolean = false, image: Boolean = false, table: Boolean = false, tableImage: Boolean = false, fieldForce: Boolean = false, field: Boolean = false, fieldImage: Boolean = false, fieldLens: Boolean = false, chainSecond: Boolean = false, chainPrimary: Boolean = false, tableSlots: Boolean = false, tableReturn: Boolean = false, direct: Int = -1, slot: Int = 0): List<FloatArray> {
+		val mode = if (direct >= 0) direct else if (tableReturn) 19 else if (tableSlots) 18 else if (chainPrimary) 17 else if (chainSecond) 16 else if (fieldLens) 15 else if (fieldImage) 14 else if (field) 13 else if (fieldForce) 12 else if (tableImage) 11 else if (table) 10 else if (image) 9 else if (sky) 8 else if (tubes) 7 else if (why) 4 else 0
+		val program = programs[mode] ?: (link(mode) ?: return emptyList()).also { programs[mode] = it }
 		VertexLens.linkProgram(program)
 		val width = points.size
 		val input = GL11.glGenTextures()
@@ -57,7 +65,7 @@ object LensCheck {
 			val matrix = stack.mallocFloat(16)
 			projection.get(matrix)
 			GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(program, "Projection"), false, matrix)
-			GL20.glUniform1i(GL20.glGetUniformLocation(program, "Direct"), if (tableReturn) 19 else if (tableSlots) 18 else if (chainPrimary) 17 else if (chainSecond) 16 else if (fieldLens) 15 else if (fieldImage) 14 else if (field) 13 else if (fieldForce) 12 else if (tableImage) 11 else if (table) 10 else if (image) 9 else if (sky) 8 else if (tubes) 7 else if (why) 4 else 0)
+			GL20.glUniform1i(GL20.glGetUniformLocation(program, "Slot"), slot)
 			GL30.glBindVertexArray(vao)
 			GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3)
 			val out = stack.mallocFloat(width * 4)
@@ -75,7 +83,7 @@ object LensCheck {
 		return List(width) { result.copyOfRange(it * 4, it * 4 + 4) }
 	}
 
-	private fun link(): Int? {
+	private fun link(mode: Int): Int? {
 		val resources = Minecraft.getInstance().resourceManager
 		fun text(path: String) = resources.getResource(ResourceLocation.fromNamespaceAndPath(CreateRelativity.MOD_ID, path)).orElse(null)
 			?.open()?.use { String(it.readAllBytes(), Charsets.UTF_8) }
@@ -90,7 +98,7 @@ object LensCheck {
 		}
 		val vertex = compile(GL20.GL_VERTEX_SHADER, "#version 330 core\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }")
 		val fields = net.kernelpanicsoft.relativity.client.lens.field.LensFields.include
-		val fragment = compile(GL20.GL_FRAGMENT_SHADER, "#version 330 core\n$core\n$fields\n$body")
+		val fragment = compile(GL20.GL_FRAGMENT_SHADER, "#version 330 core\n#define LENS_CHECK_DIRECT $mode\n$core\n$fields\n$body")
 		val id = GL20.glCreateProgram()
 		GL20.glAttachShader(id, vertex)
 		GL20.glAttachShader(id, fragment)

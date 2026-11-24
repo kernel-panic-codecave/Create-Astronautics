@@ -1,8 +1,0 @@
-{
-  "target": [
-    "minecraft:shaders/core/particle.fsh",
-    "minecraft:shaders/core/rendertype_clouds.fsh"
-  ],
-  "redirect": "create_relativity:pixel_lens.glsl",
-  "debug": true
-}

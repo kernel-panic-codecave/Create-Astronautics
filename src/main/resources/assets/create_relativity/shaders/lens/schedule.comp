@@ -1,0 +1,39 @@
+// The lazy cube's schedule (lens_table.glsl): one invocation a block. Pass 0 lists the blocks in view not yet marched;
+// pass 1, while the list has room, those in view whose crossings have moved more than LensStalePixels since they were
+// marched (their strength times how far the camera has gone from where they were marched, against a pixel's angle).
+// In view: its middle direction within acos(LensViewCos) of LensView (the view's diagonal half-angle and a margin).
+// Prepended by LensTable: the version, lens_table.glsl.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+layout(r32ui, binding = 0) uniform readonly uimage2D BlockState;
+layout(rgba32f, binding = 1) uniform readonly image2D BlockOrigin;
+layout(r32ui, binding = 2) uniform uimage2D BlockStrength;
+layout(r32ui, binding = 3) uniform writeonly uimage2D BlockList;
+layout(r32ui, binding = 4) uniform uimage2D BlockCount;
+uniform vec3 LensCamera;     // the camera's place against the table's anchor
+uniform vec3 LensView;       // where it looks (unit, the world's axes)
+uniform float LensViewCos;   // the cosine of the cone a block must be in to be wanted (-1: every block)
+uniform float LensPixel;     // a pixel's angle (radians)
+uniform float LensStalePixels;
+uniform int LensBudget;      // the most blocks a frame marches
+uniform int LensSchedulePass;
+
+void main() {
+    ivec2 block = ivec2(gl_GlobalInvocationID.xy);
+    if (block.x >= LENS_BLOCKS_WIDE || block.y >= LENS_BLOCKS_HIGH) return;
+    if (dot(lensBlockDirection(block), LensView) < LensViewCos) return;
+    uint state = imageLoad(BlockState, block).r;
+    bool wanted = false;
+    if (LensSchedulePass == 0) {
+        wanted = state == 0u;
+    } else if (state != 0u) {
+        float drift = length(LensCamera - imageLoad(BlockOrigin, block).xyz);
+        float strength = uintBitsToFloat(imageLoad(BlockStrength, block).r);
+        wanted = strength * drift > LensStalePixels * LensPixel;
+    }
+    if (!wanted) return;
+    uint i = imageAtomicAdd(BlockCount, ivec2(0), 1u);
+    if (i >= uint(LensBudget)) return;
+    imageStore(BlockList, ivec2(int(i), 0), uvec4(uint(block.x) | (uint(block.y) << 16u)));
+    // (Its strength taken afresh as it's marched: the table pass's atomic max.)
+    imageStore(BlockStrength, block, uvec4(0u));
+}

@@ -70,8 +70,8 @@ object SpacetimeDebugRenderer {
 		val minecraft = Minecraft.getInstance()
 		val level = minecraft.level ?: return
 		if (!SpacetimeGrid.shown) return
+		// (The grid fills the world round the camera, sources or not.)
 		val sources = SpacetimeField.sources(level)
-		if (sources.isEmpty()) return
 
 		val buffers = minecraft.renderBuffers().bufferSource()
 		val lines = buffers.getBuffer(RenderType.lines())
@@ -152,6 +152,16 @@ object SpacetimeDebugRenderer {
 				ellipse(lines, pose, c, axes[0], axes[1], WORMHOLE)
 				ellipse(lines, pose, c, axes[2], axes[1], WORMHOLE)
 			}
+		}
+		// The source whose frame F3 + Z's grid is drawn in (GridFrame): a white marker at its centre.
+		GridFrame.origin()?.let { o ->
+			val c = at(o)
+			val r = 0.6
+			val axes = listOf(Vector3d(r, 0.0, 0.0), Vector3d(0.0, r, 0.0), Vector3d(0.0, 0.0, r))
+			ellipse(lines, pose, c, axes[0], axes[2], 0xFFFFFF)
+			ellipse(lines, pose, c, axes[0], axes[1], 0xFFFFFF)
+			ellipse(lines, pose, c, axes[2], axes[1], 0xFFFFFF)
+			for (a in axes) segment(lines, pose, Vector3d(c).sub(Vector3d(a).mul(1.6)), Vector3d(c).add(Vector3d(a).mul(1.6)), 0xFFFFFF, 255)
 		}
 	}
 

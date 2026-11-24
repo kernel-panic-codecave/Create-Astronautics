@@ -16,12 +16,15 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * F3 + Z: a 3D grid round every source showing the flow of space there (the river picture, [SpacetimeField.flow]),
- * in the player's own frame: each node is moved along the flow as the player measures it (its velocity relative to
- * them, relativistically: [relative]), round holes inward and twisted by frame dragging, in a warp bubble or tube along
- * its push, along a Krasnikov tube; and a little toward what pulls (round a mass, which has no flow). Coloured by how
- * fast a clock moving with the player would run there, and drawn contracted along their motion by 1/γ (about the
- * camera). Rebuilt each tick near the camera; drawn with the other gizmos (true positions, over the lensed frame).
+ * F3 + Z: a block-aligned 3D grid showing the flow of space (the river picture, [SpacetimeField.flow]): faint through
+ * the world round the camera (every block corner in its chunk section, every fourth out to [WORLD_REACH]), brighter where
+ * space flows, pulls or slows clocks, and a finer lattice round every source (its spacing a power of two of a block).
+ * Drawn in [GridFrame]'s frame (the player's, or a clicked source's rest frame, the lattices then riding along with
+ * it): each node is moved along the flow as that observer measures it (its velocity relative to them, relativistically:
+ * [relative]), round holes inward and twisted by frame dragging, in a warp bubble or tube along its push, along a
+ * Krasnikov tube; and a little toward what pulls (round a mass, which has no flow). Coloured by how fast a clock moving
+ * with the observer would run there, and drawn contracted along their motion by 1/γ (about the camera). Rebuilt
+ * continually near the camera; drawn with the other gizmos (true positions, over the lensed frame).
  */
 object SpacetimeGrid {
 	@Volatile
@@ -34,6 +37,7 @@ object SpacetimeGrid {
 		if (!shown) {
 			lattices = emptyList()
 			job = null
+			GridFrame.reset()
 		}
 		return shown
 	}
@@ -49,7 +53,13 @@ object SpacetimeGrid {
 	private const val PULL_SHIFT = 0.35
 
 	/** Nodes worked out each tick: a rebuild is spread over several, to keep the tick short. */
-	private const val NODES_PER_TICK = 1500
+	private const val NODES_PER_TICK = 4000
+
+	/** How far round the camera the world's coarse grid reaches (blocks). */
+	private const val WORLD_REACH = 32
+
+	/** The world's coarse grid's spacing (blocks). */
+	private const val WORLD_SPACING = 4
 
 	/** The player's velocity (units of c, game axes) the grid is drawn for: its length contraction. */
 	@Volatile
@@ -77,9 +87,17 @@ object SpacetimeGrid {
 	 * One source's lattice: [n] nodes a side from [origin] at [spacing], each drawn at [points] (xyz) with clock rate
 	 * [rates]; [centre] for the fade toward its edge.
 	 */
-	private class Lattice(val origin: Vector3d, val spacing: Double, val n: IntArray, val centre: Vector3d, val half: Double) {
+	private class Lattice(
+		val origin: Vector3d, val spacing: Double, val n: IntArray, val centre: Vector3d, val half: Double,
+		/** The world's grid: faint, brighter only where something happens; its edges inside [skip] left out. */
+		val faint: Boolean = false, val skip: List<AABB> = emptyList(),
+		/** Where the frame's origin was when it was built (a source's frame: the lattice rides along with it). */
+		val frameAt: Vector3d? = null,
+	) {
 		val points = DoubleArray(3 * n[0] * n[1] * n[2])
 		val rates = DoubleArray(n[0] * n[1] * n[2])
+		/** How much is happening at each node (0 flat, 1 strongly): the world grid's brightness. */
+		val strength = FloatArray(n[0] * n[1] * n[2])
 		fun index(i: Int, j: Int, k: Int) = (i * n[1] + j) * n[2] + k
 	}
 
@@ -113,8 +131,9 @@ object SpacetimeGrid {
 		}
 		val (building, done) = current
 		val c = RelativityConfig.speedOfLight(level.dimension())
-		// The observer: the player (their motion, in units of c, is taken off the flow).
-		val observer = Vector3d(player.deltaMovement.x, player.deltaMovement.y, player.deltaMovement.z).mul(20.0 / c)
+		// The observer: the player, or the source whose frame it is (their motion, in units of c, is taken off the flow).
+		GridFrame.tick(level)
+		val observer = GridFrame.observerVelocity(player).div(c)
 		observing = Vector3d(observer)
 		val moving = Vector3d(observer).mul(c)
 		val p = Vector3d()
@@ -143,6 +162,7 @@ object SpacetimeGrid {
 				lattice.points[3 * node + 1] = p.y + shift.y
 				lattice.points[3 * node + 2] = p.z + shift.z
 				lattice.rates[node] = SpacetimeField.properTimeRate(level, p, moving)
+				lattice.strength[node] = (shift.length() / (s * FLOW_SHIFT) + 4.0 * (1.0 - lattice.rates[node]).coerceAtLeast(0.0)).coerceIn(0.0, 1.0).toFloat()
 				done[1]++
 				budget--
 			}
@@ -157,22 +177,50 @@ object SpacetimeGrid {
 		}
 	}
 
-	/** A rebuild's lattices: one round each source near the camera (cut to [REACH] of it). */
+	/**
+	 * A rebuild's lattices: the world's round the camera (every block corner in its chunk section, every
+	 * [WORLD_SPACING]th out to [WORLD_REACH]), and one round each source near it (cut to [REACH] of it), all on block
+	 * corners.
+	 */
 	private fun start(level: net.minecraft.world.level.Level, camera: Vec3): Pair<List<Lattice>, IntArray>? {
 		val near = AABB(camera, camera).inflate(REACH)
+		val frameAt = GridFrame.origin()?.let { Vector3d(it) }
 		val built = ArrayList<Lattice>()
+		val boxes = ArrayList<AABB>()
 		for (source in SpacetimeField.sources(level)) {
 			val box = regionOf(source).intersect(near).takeIf { it.xsize > 0 && it.ysize > 0 && it.zsize > 0 } ?: continue
-			val s = max(box.xsize, max(box.ysize, box.zsize)) / CELLS
-			val n = intArrayOf((box.xsize / s).toInt() + 1, (box.ysize / s).toInt() + 1, (box.zsize / s).toInt() + 1)
-			val centre = Vector3d(box.center.x, box.center.y, box.center.z)
-			built += Lattice(Vector3d(box.minX, box.minY, box.minZ), s, n, centre, 0.5 * max(box.xsize, max(box.ysize, box.zsize)))
+			// (Its spacing a power of two of a block, its corners on multiples of it: block-aligned.)
+			val size = max(box.xsize, max(box.ysize, box.zsize))
+			val s = Math.pow(2.0, kotlin.math.round(kotlin.math.log2(size / CELLS))).coerceIn(0.25, 8.0)
+			val lo = Vector3d(kotlin.math.floor(box.minX / s) * s, kotlin.math.floor(box.minY / s) * s, kotlin.math.floor(box.minZ / s) * s)
+			val n = intArrayOf(((box.maxX - lo.x) / s).toInt() + 2, ((box.maxY - lo.y) / s).toInt() + 2, ((box.maxZ - lo.z) / s).toInt() + 2)
+			val aligned = AABB(lo.x, lo.y, lo.z, lo.x + (n[0] - 1) * s, lo.y + (n[1] - 1) * s, lo.z + (n[2] - 1) * s)
+			boxes += aligned
+			built += Lattice(lo, s, n, Vector3d(aligned.center.x, aligned.center.y, aligned.center.z), 0.5 * size, frameAt = frameAt)
 		}
-		return if (built.isEmpty()) null else built to IntArray(2)
+		// The world's: the camera's chunk section at every block corner, then every fourth corner out to WORLD_REACH.
+		val sx = Math.floorDiv(kotlin.math.floor(camera.x).toInt(), 16) * 16
+		val sy = Math.floorDiv(kotlin.math.floor(camera.y).toInt(), 16) * 16
+		val sz = Math.floorDiv(kotlin.math.floor(camera.z).toInt(), 16) * 16
+		val section = AABB(sx.toDouble(), sy.toDouble(), sz.toDouble(), sx + 16.0, sy + 16.0, sz + 16.0)
+		val fine = intArrayOf(17, 17, 17)
+		built += Lattice(Vector3d(sx.toDouble(), sy.toDouble(), sz.toDouble()), 1.0, fine, Vector3d(section.center.x, section.center.y, section.center.z), 8.0, faint = true, skip = boxes, frameAt = frameAt)
+		val w = WORLD_SPACING
+		fun snap(v: Double) = Math.floorDiv(kotlin.math.floor(v).toInt(), w) * w
+		val cx = snap(camera.x - WORLD_REACH)
+		val cy = snap(camera.y - WORLD_REACH)
+		val cz = snap(camera.z - WORLD_REACH)
+		val count = 2 * WORLD_REACH / w + 2
+		built += Lattice(Vector3d(cx.toDouble(), cy.toDouble(), cz.toDouble()), w.toDouble(), intArrayOf(count, count, count),
+			Vector3d(camera.x, camera.y, camera.z), WORLD_REACH.toDouble(), faint = true, skip = boxes + section, frameAt = frameAt)
+		return built to IntArray(2)
 	}
 
 	/** Whether there's anything to draw. */
 	val visible: Boolean get() = shown && lattices.isNotEmpty()
+
+	/** This draw's lattice: how far it's carried along with the frame's source since it was built. */
+	private val carried = Vector3d()
 
 	/** The grid's lines into [lines], camera-relative at [camera] through [pose]. */
 	fun draw(lines: VertexConsumer, pose: PoseStack.Pose, camera: Vec3) {
@@ -180,9 +228,20 @@ object SpacetimeGrid {
 		val speed2 = minOf(v.lengthSquared(), 0.999999)
 		contraction = if (speed2 > 1e-12) 1.0 - sqrt(1.0 - speed2) else 0.0
 		if (contraction > 0.0) direction.set(v).normalize()
+		val origin = GridFrame.origin()
 		for (lattice in lattices) {
 			val n = lattice.n
+			val from = lattice.frameAt
+			if (from != null && origin != null) carried.set(origin).sub(from) else carried.set(0.0)
+			val s = lattice.spacing
 			for (i in 0 until n[0]) for (j in 0 until n[1]) for (k in 0 until n[2]) {
+				// (The world's grid leaves the finer lattices' boxes to them.)
+				if (lattice.skip.isNotEmpty()) {
+					val x = lattice.origin.x + (i + 0.5) * s
+					val y = lattice.origin.y + (j + 0.5) * s
+					val z = lattice.origin.z + (k + 0.5) * s
+					if (lattice.skip.any { it.contains(x, y, z) }) continue
+				}
 				val a = lattice.index(i, j, k)
 				if (i + 1 < n[0]) line(lines, pose, lattice, a, lattice.index(i + 1, j, k), camera)
 				if (j + 1 < n[1]) line(lines, pose, lattice, a, lattice.index(i, j + 1, k), camera)
@@ -199,7 +258,7 @@ object SpacetimeGrid {
 	/** Node [node] relative to [camera], contracted along the player's motion. */
 	private fun place(lattice: Lattice, node: Int, camera: Vec3): Vector3d {
 		val pts = lattice.points
-		placed.set(pts[3 * node] - camera.x, pts[3 * node + 1] - camera.y, pts[3 * node + 2] - camera.z)
+		placed.set(pts[3 * node] + carried.x - camera.x, pts[3 * node + 1] + carried.y - camera.y, pts[3 * node + 2] + carried.z - camera.z)
 		if (contraction > 0.0) {
 			val along = contraction * placed.dot(direction)
 			placed.sub(direction.x * along, direction.y * along, direction.z * along)
@@ -235,7 +294,9 @@ object SpacetimeGrid {
 		val dy = pts[3 * node + 1] - lattice.centre.y
 		val dz = pts[3 * node + 2] - lattice.centre.z
 		val edge = (sqrt(dx * dx + dy * dy + dz * dz) / (lattice.half * sqrt(3.0))).coerceIn(0.0, 1.0)
-		val alpha = (255 * (1.0 - 0.6 * edge)).toInt()
+		// (The world's grid faint, brighter only where something happens; a source's fading toward its edge.)
+		val alpha = if (lattice.faint) (28 + 150 * lattice.strength[node] * (1.0 - 0.5 * edge)).toInt()
+			else (255 * (1.0 - 0.6 * edge)).toInt()
 		return (alpha shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b
 	}
 }

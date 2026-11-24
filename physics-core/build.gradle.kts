@@ -10,6 +10,19 @@ kotlin {
 }
 
 dependencies {
+    // KMath: field types' metrics are its expressions (MST), compiled at runtime (bundled with the mod).
+    api("space.kscience:kmath-core:0.6.0")
+    // (Its contiguous memory blocks: the field's sources laid out as the GPU reads them, written in place.)
+    api("space.kscience:kmath-memory:0.6.0")
+    // ASM (compiled field programs as JVM classes): the game ships it.
+    compileOnly("org.ow2.asm:asm:9.7.1")
+    testImplementation("org.ow2.asm:asm:9.7.1")
+    // Coroutines (batch traces in parallel): KotlinLangForge ships them in the game.
+    compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    // (Its own expression compiler and symbolic derivatives: the references the field compiler is tested against.)
+    testImplementation("space.kscience:kmath-ast:0.6.0")
+    testImplementation("space.kscience:kmath-kotlingrad:0.6.0")
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

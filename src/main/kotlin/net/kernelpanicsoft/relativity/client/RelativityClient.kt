@@ -16,23 +16,36 @@ import net.neoforged.neoforge.common.NeoForge
 
 /** Client-only setup; never touched on a dedicated server. */
 object RelativityClient {
+	/** The v1 lens (VertexLens, BlackHoleLens): off; its shaders were deleted for the v2 rewrite. */
+	private const val LENS_V1 = false
+
 	fun init() {
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.client.lens.SceneCapture::onRenderFrame)
 		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.client.lens.WormholeCapture::onRenderFrame)
-		BlackHoleLens.init()
+		// (The v1 lens is off while v2 is built: its shaders are gone, archive/lens-v1.)
+		if (LENS_V1) BlackHoleLens.init()
 		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)
 		net.createmod.ponder.foundation.PonderIndex.addPlugin(net.kernelpanicsoft.relativity.client.ponder.RelativityPonderPlugin)
-		net.kernelpanicsoft.relativity.client.lens.VertexLens.init()
-		net.kernelpanicsoft.relativity.client.lens.LensTwins.register()
-		net.kernelpanicsoft.relativity.client.lens.LensStageProcessor.register()
+		if (LENS_V1) {
+			net.kernelpanicsoft.relativity.client.lens.VertexLens.init()
+			net.kernelpanicsoft.relativity.client.lens.LensTwins.register()
+			net.kernelpanicsoft.relativity.client.lens.LensStageProcessor.register()
+		}
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java) { net.kernelpanicsoft.relativity.client.lens.LensTwins.clear() }
 		NeoForge.EVENT_BUS.addListener(RenderLivingEvent.Pre::class.java, NoodleRenderer::onRenderLiving)
 		NeoForge.EVENT_BUS.addListener(ClientClocks::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)
 		NeoForge.EVENT_BUS.addListener(ProperTimeHud::onDebugText)
+		// (F3 + Z's grid: a left click on a source puts the grid in its frame, GridFrame.)
+		NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered::class.java) { event ->
+			if (event.isAttack && SpacetimeGrid.shown && GridFrame.click()) {
+				event.isCanceled = true
+				event.setSwingHand(false)
+			}
+		}
 		ReferenceShot.init()
 		DebugCommands.init()
 		// (Wormhole crossings are judged by the player's centre: Immersive Portals' client check gives its eye.)

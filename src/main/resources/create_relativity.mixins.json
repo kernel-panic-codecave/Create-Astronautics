@@ -37,7 +37,8 @@
     "client.SectionCompilerMixin",
     "client.KeyboardHandlerMixin",
     "client.KeyboardHandlerInvoker",
-    "client.VeilShaderNamespaceMixin"
+    "client.VeilShaderNamespaceMixin",
+    "client.VeilGeneratedIncludeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

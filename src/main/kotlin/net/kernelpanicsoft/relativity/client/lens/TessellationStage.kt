@@ -111,6 +111,7 @@ object TessellationStage {
 	@JvmField
 	var tableVertices = System.getProperty("relativity.tessellationTable", "false").toBoolean()
 
+
 	private fun qualifier(flat: Boolean) = if (flat) "flat " else ""
 
 	/** The control stage (lens.tcsh) for varyings [outputs] (type, name as the geometry stage reads it, whether flat). */
