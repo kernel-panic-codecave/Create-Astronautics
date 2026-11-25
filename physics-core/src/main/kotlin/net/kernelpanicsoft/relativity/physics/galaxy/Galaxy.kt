@@ -16,7 +16,7 @@ import kotlin.math.sqrt
  * [radius] in light years (by default the Milky Way's scaled to keep its stars' spacing), how long a turn round it
  * takes at half its radius ([rotationPeriod], years), and how far its stars wander off circular orbits ([epicycle], a
  * fraction of the radius: 0 by default, since every lookup searches that far round a place: the Milky Way's real 0.4%
- * would be 600 light years of sectors).
+ * would be 600 light years of cells).
  */
 class GalaxyParameters(
 	val seed: Long,
@@ -31,14 +31,14 @@ class GalaxyParameters(
 }
 
 /**
- * A galaxy, generated on demand: its stars from its density, sector by sector, each sector's from a hash of the seed and
+ * A galaxy, generated on demand: its stars from its density, cell by cell, each cell's from a hash of the seed and
  * its place (so the same everywhere, in any order, on any thread), and their motion on rails from one galactic clock.
  *
  * Coordinates: light years from the centre, the disk in the x-z plane, y its axis. Time: years. Stars turn round the
  * centre at their guiding radius' angular rate (a rotation curve flat outside its core) with a small epicycle; their
  * heights stay as generated (no vertical oscillation yet).
  *
- * Thread-safe: generation is pure, the sector cache concurrent.
+ * Thread-safe: generation is pure, the cell cache concurrent.
  */
 class Galaxy(val parameters: GalaxyParameters) {
 	val seed = parameters.seed
@@ -49,10 +49,10 @@ class Galaxy(val parameters: GalaxyParameters) {
 	private val peakDensity = parameters.stars * shape.peak / (radius * radius * radius)
 
 	/**
-	 * The sectors' side, light years: about [PER_SECTOR] stars at the densest place, at least the radius over 30000 (so
-	 * sector coordinates fit their 16 bits) and at most a twentieth of the radius (so the density is sampled finely).
+	 * The cells' side, light years: about [PER_CELL] stars at the densest place, at least the radius over 30000 (so
+	 * cell coordinates fit their 16 bits) and at most a twentieth of the radius (so the density is sampled finely).
 	 */
-	val sectorSize: Double = ((PER_SECTOR / peakDensity).pow(1.0 / 3.0)).coerceIn(radius / 30_000.0, radius / 20.0)
+	val cellSize: Double = ((PER_CELL / peakDensity).pow(1.0 / 3.0)).coerceIn(radius / 30_000.0, radius / 20.0)
 
 	/** Rotation: speed at half the radius from the period; flat outside the core ([CORE] of the radius). */
 	private val speed: Double = run {
@@ -69,34 +69,47 @@ class Galaxy(val parameters: GalaxyParameters) {
 	/** Stars per cubic light year at (x, y, z). */
 	fun density(x: Double, y: Double, z: Double): Double = parameters.stars * shape.density(x / radius, y / radius, z / radius) / (radius * radius * radius)
 
-	private val sectors = ConcurrentHashMap<Long, List<Star>>()
+	private val cells = ConcurrentHashMap<Long, List<Star>>()
 
-	/** The stars of sector ([sx], [sy], [sz]) (cached). */
-	fun sector(sx: Int, sy: Int, sz: Int): List<Star> {
+	/** The stars of cell ([sx], [sy], [sz]) (cached). */
+	fun cell(sx: Int, sy: Int, sz: Int): List<Star> {
 		val key = StarId.of(sx, sy, sz, 0)
-		sectors[key]?.let { return it }
-		if (sectors.size > SECTOR_CACHE) sectors.clear()
+		cells[key]?.let { return it }
+		if (cells.size > CELL_CACHE) cells.clear()
 		val made = generate(sx, sy, sz)
-		sectors[key] = made
+		cells[key] = made
 		return made
 	}
 
-	private fun generate(sx: Int, sy: Int, sz: Int): List<Star> {
-		val random = SeededRandom(Hash.of(seed, sx.toLong(), sy.toLong(), sz.toLong()))
-		val s = sectorSize
-		val x0 = sx * s
-		val y0 = sy * s
-		val z0 = sz * s
-		// (Its expected count: the density sampled on a 4 x 4 x 4 grid through it; the most for rejection.)
+	/**
+	 * Cell ([sx], [sy], [sz])'s expected star count and the most density in it: the density sampled at its eight
+	 * octants' middles (a cell is small against the density's scales).
+	 */
+	private fun cellDensity(sx: Int, sy: Int, sz: Int): DoubleArray {
+		val s = cellSize
 		var sum = 0.0
 		var most = 0.0
-		for (i in 0 until 4) for (j in 0 until 4) for (k in 0 until 4) {
-			val d = density(x0 + (i + 0.5) * s / 4, y0 + (j + 0.5) * s / 4, z0 + (k + 0.5) * s / 4)
+		for (i in 0 until 2) for (j in 0 until 2) for (k in 0 until 2) {
+			val d = density((sx + (i + 0.5) / 2) * s, (sy + (j + 0.5) / 2) * s, (sz + (k + 0.5) / 2) * s)
 			sum += d
 			most = maxOf(most, d)
 		}
-		val expected = sum / 64.0 * s * s * s
-		// (At most 255: a designation holds a sector's index in 8 bits. About 32 is the most expected anywhere.)
+		return doubleArrayOf(sum / 8.0 * s * s * s, most)
+	}
+
+	/** Cell ([sx], [sy], [sz])'s star count, without making its stars: the generator's own first draw. */
+	fun cellCount(sx: Int, sy: Int, sz: Int): Int =
+		minOf(SeededRandom(Hash.of(seed, sx.toLong(), sy.toLong(), sz.toLong())).poisson(cellDensity(sx, sy, sz)[0]), Designation.MOST_INDEX)
+
+	private fun generate(sx: Int, sy: Int, sz: Int): List<Star> {
+		val random = SeededRandom(Hash.of(seed, sx.toLong(), sy.toLong(), sz.toLong()))
+		val s = cellSize
+		val x0 = sx * s
+		val y0 = sy * s
+		val z0 = sz * s
+		val (expected, most) = cellDensity(sx, sy, sz).let { it[0] to it[1] }
+		// (At most 255: a designation holds a cell's index in 8 bits. About 32 is the most expected anywhere. The first
+		// draw: cellCount repeats it.)
 		val count = minOf(random.poisson(expected), Designation.MOST_INDEX)
 		if (count == 0) return emptyList()
 		val envelope = 1.5 * most
@@ -122,14 +135,43 @@ class Galaxy(val parameters: GalaxyParameters) {
 		val age = random.range(0.0, Stellar.GALAXY_AGE)
 		val now = Stellar.evolve(initial, age)
 		val wander = parameters.epicycle * radius * minOf(abs(random.gaussian()), 3.0)
-		return Star(id, sqrt(x * x + z * z), atan2(z, x), y, wander, 2.0 * PI * random.nextDouble(),
-			initial, age, now.kind, now.mass, now.luminosity, now.radius, now.temperature)
+		val phase = 2.0 * PI * random.nextDouble()
+		return Star(id, sqrt(x * x + z * z), atan2(z, x), y, wander, phase,
+			initial, age, now.kind, now.mass, now.luminosity, now.radius, now.temperature, companions(initial, age, now.mass, random))
+	}
+
+	/**
+	 * A star's companions, if any: more often the heavier it is (a quarter of red dwarfs, half of Sun-like stars, most
+	 * massive ones), mostly pairs, some triples and quadruples. Each lighter than the primary (a mass ratio uniform from
+	 * a tenth), as old, on an orbit round those before it: separations log-normal about 30 AU, each outer one well wide
+	 * of the inner (so the hierarchy holds).
+	 */
+	private fun companions(initial: Double, age: Double, mass: Double, random: SeededRandom): List<CompanionStar> {
+		val chance = if (initial < 0.5) 0.25 else if (initial < 0.8) 0.4 else if (initial < 1.2) 0.46 else if (initial < 3.0) 0.6 else 0.8
+		if (!random.chance(chance)) return emptyList()
+		val roll = random.nextDouble()
+		val count = if (roll < 0.75) 1 else if (roll < 0.95) 2 else 3
+		val out = ArrayList<CompanionStar>()
+		var inside = mass
+		var a = 10.0.pow(1.5 + 1.2 * random.gaussian()).coerceIn(0.02, 5000.0)
+		for (k in 1..count) {
+			val m0 = (initial * random.range(0.1, 1.0)).coerceAtLeast(Stellar.LEAST_MASS)
+			val now = Stellar.evolve(m0, age)
+			val e = if (a < 0.1) 0.0 else random.range(0.0, 0.7)
+			val orbit = KeplerOrbit(a, e, random.gaussian() * 0.3, random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), random.range(0.0, 2 * PI),
+				inside, now.mass)
+			out += CompanionStar(k, m0, now.kind, now.mass, now.luminosity, now.radius, now.temperature, orbit)
+			inside += now.mass
+			a *= random.range(5.0, 30.0)
+			if (a > 20_000.0) break
+		}
+		return out
 	}
 
 	/** Star [id], or null if there's none by that id. */
 	fun star(id: Long): Star? {
 		if (id == StarId.HOME) return home
-		return sector(StarId.sectorX(id), StarId.sectorY(id), StarId.sectorZ(id)).getOrNull(StarId.index(id))
+		return cell(StarId.cellX(id), StarId.cellY(id), StarId.cellZ(id)).getOrNull(StarId.index(id))
 	}
 
 	/** The home system's star: a Sun at about the Sun's place, on the densest part of the ring there. */
@@ -161,32 +203,32 @@ class Galaxy(val parameters: GalaxyParameters) {
 	fun position(star: Star, t: Double): DoubleArray = DoubleArray(3).also { position(star, t, it) }
 
 	/**
-	 * The stars within [range] light years of ([x], [y], [z]) at time [t]: each sector their guiding centres may lie
+	 * The stars within [range] light years of ([x], [y], [z]) at time [t]: each cell their guiding centres may lie
 	 * in (the place turned back by the rotation at each guiding radius it could have, with the epicycles' reach), its
 	 * stars kept if their place now is in range. The home star too.
 	 */
 	fun near(x: Double, y: Double, z: Double, range: Double, t: Double = 0.0): List<Star> {
-		val reach = range + 3.0 * parameters.epicycle * radius + sectorSize
+		val reach = range + 3.0 * parameters.epicycle * radius + cellSize
 		val rho = sqrt(x * x + z * z)
 		val phi = atan2(z, x)
 		val keys = HashSet<Long>()
 		// (Guiding radii it could have, each one's angle then turned back by its own rate: close enough together that,
-		// between two, differential rotation over t has moved a guiding centre less than a sector.)
+		// between two, differential rotation over t has moved a guiding centre less than a cell.)
 		val shear = run {
-			val d = 0.5 * sectorSize
+			val d = 0.5 * cellSize
 			val g = maxOf(rho, d)
 			abs(angularRate(g + d) - angularRate(maxOf(g - d, 1e-6))) / (2.0 * d) * (g + reach) * abs(t)
 		}
-		val step = minOf(sectorSize, sectorSize / maxOf(shear, 1e-12))
+		val step = minOf(cellSize, cellSize / maxOf(shear, 1e-12))
 		val steps = minOf(MOST_STEPS, maxOf(1, ceil(2.0 * reach / step).toInt()))
 		for (n in 0..steps) {
 			val g = maxOf(0.0, rho - reach + 2.0 * reach * n / steps)
 			val back = phi - angularRate(g) * t
-			addSectors(keys, g * cos(back), y, g * sin(back), reach)
+			addCells(keys, g * cos(back), y, g * sin(back), reach)
 		}
 		val out = ArrayList<Star>()
 		val at = DoubleArray(3)
-		for (key in keys) for (star in sector(StarId.sectorX(key), StarId.sectorY(key), StarId.sectorZ(key))) {
+		for (key in keys) for (star in cell(StarId.cellX(key), StarId.cellY(key), StarId.cellZ(key))) {
 			position(star, t, at)
 			val dx = at[0] - x
 			val dy = at[1] - y
@@ -198,8 +240,8 @@ class Galaxy(val parameters: GalaxyParameters) {
 		return out
 	}
 
-	private fun addSectors(keys: MutableSet<Long>, x: Double, y: Double, z: Double, reach: Double) {
-		val s = sectorSize
+	private fun addCells(keys: MutableSet<Long>, x: Double, y: Double, z: Double, reach: Double) {
+		val s = cellSize
 		val r = (reach / s).let { ceil(it).toInt() }
 		val cx = floor(x / s).toInt()
 		val cy = floor(y / s).toInt()
@@ -219,8 +261,8 @@ class Galaxy(val parameters: GalaxyParameters) {
 	}
 
 	/** The star nearest ([x], [y], [z]) at time [t], searching out to [most] light years; null if none that near. */
-	fun nearest(x: Double, y: Double, z: Double, t: Double = 0.0, most: Double = 50.0 * sectorSize): Star? {
-		var range = sectorSize
+	fun nearest(x: Double, y: Double, z: Double, t: Double = 0.0, most: Double = 50.0 * cellSize): Star? {
+		var range = cellSize
 		val at = DoubleArray(3)
 		while (range <= most * 2.0) {
 			val found = near(x, y, z, minOf(range, most), t)
@@ -248,13 +290,32 @@ class Galaxy(val parameters: GalaxyParameters) {
 	/** Its stars' catalogue designations ([Designation]). */
 	val designation = Designation(this)
 
-	/** Star [star]'s full name: its system's generated name and its designation (unique: the designation is its id). */
-	fun fullName(star: Star): String = if (star.id == StarId.HOME) "Sol" else "${StarSystem.nameOf(this, star)} ${designation.of(star.id)}"
+	/** Its sectors: named regions, and names for its stars ([Sectors]). */
+	val sectors = Sectors(this)
 
-	/** The star named by [text]: a designation, a full name ending in one, a raw id ([StarId.format]) or "home"; or null. */
+	/** Star [star]'s sector's name. */
+	fun sectorName(star: Star): String = sectors.of(star.id).let { sectors.name(it[0], it[1], it[2]) }
+
+	/**
+	 * Star [star]'s full name: its own (unique in its sector) and its sector's (unique in the galaxy), "Kalomir, Velar
+	 * Tonis": so unique in the galaxy. (Its designation, [designation], is a shorter code for the same.)
+	 */
+	fun fullName(star: Star): String = if (star.id == StarId.HOME) "Sol" else "${sectors.starName(star.id)}, ${sectorName(star)}"
+
+	/**
+	 * The star named by [text], or null: a full name ("Kalomir, Velar Tonis"), a designation, a raw id
+	 * ([StarId.format]) or "home"/"Sol". Read from the name itself: nothing is searched.
+	 */
 	fun lookup(text: String): Star? {
 		val trimmed = text.trim()
-		val id = StarId.parse(trimmed) ?: designation.parse(trimmed) ?: designation.parse(trimmed.substringAfterLast(' ')) ?: return null
+		if (trimmed.equals("home", true) || trimmed.equals("sol", true)) return home
+		if (',' in trimmed) {
+			val sector = sectors.parse(trimmed.substringAfter(',')) ?: return null
+			// (A system's star's name may end in its Greek letter: the system is the same.)
+			val own = trimmed.substringBefore(',').trim().split(' ').first()
+			return sectors.star(sector[0], sector[1], sector[2], own)?.let(::star)
+		}
+		val id = StarId.parse(trimmed) ?: designation.parse(trimmed) ?: return null
 		return star(id)
 	}
 
@@ -262,8 +323,8 @@ class Galaxy(val parameters: GalaxyParameters) {
 	val wormholes = Wormholes(this)
 
 	companion object {
-		/** Stars per sector aimed at, at the densest place. */
-		const val PER_SECTOR = 32.0
+		/** Stars per cell aimed at, at the densest place. */
+		const val PER_CELL = 32.0
 
 		/** The rotation curve's core, a fraction of the radius. */
 		const val CORE = 0.05
@@ -274,7 +335,7 @@ class Galaxy(val parameters: GalaxyParameters) {
 		/** The most guiding radii a lookup tries (a guard for lookups very far in time). */
 		private const val MOST_STEPS = 4096
 
-		private const val SECTOR_CACHE = 50_000
+		private const val CELL_CACHE = 50_000
 		private const val SYSTEM_CACHE = 10_000
 	}
 }

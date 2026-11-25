@@ -37,7 +37,7 @@ class SpectralClass(val letter: Char, val coolest: Double) {
 }
 
 /**
- * A star of a galaxy. [id] names it for good (its sector and place in it: [StarId]). Its motion round the galaxy is
+ * A star of a galaxy. [id] names it for good (its cell and place in it: [StarId]). Its motion round the galaxy is
  * on rails ([Galaxy.position]): [guidingRadius], [guidingAngle] and [height] where its guiding centre is at time 0 (light
  * years and radians, the disk in the x-z plane), an epicycle of [epicycle] light years at phase [epicyclePhase].
  *
@@ -58,7 +58,18 @@ class Star(
 	val luminosity: Double,
 	val radius: Double,
 	val temperature: Double,
+	/** Its companions, if it's a binary, triple or more: each round all those before it (its primary first). */
+	val companions: List<CompanionStar> = emptyList(),
 ) {
+	/** How many stars the system has (1 single, 2 binary, 3 triple...). */
+	val multiplicity: Int get() = 1 + companions.size
+
+	/** Its stars' light together, suns. */
+	val totalLuminosity: Double get() = luminosity + companions.sumOf { it.luminosity }
+
+	/** Its stars' mass together, suns. */
+	val totalMass: Double get() = mass + companions.sumOf { it.mass }
+
 	/** Its spectral class (from its surface temperature). */
 	val spectralClass: SpectralClass get() = SpectralClass.of(temperature)
 
@@ -69,6 +80,24 @@ class Star(
 	fun seed(galaxySeed: Long): Long = Hash.of(galaxySeed, 0x5757L, id)
 
 	override fun toString(): String = "Star(${StarId.format(id)}, ${kind.id}, %.2f Msun, %.0f K)".format(mass, temperature)
+}
+
+/**
+ * A companion star: born with [initialMass] (the primary's age), now [kind], [mass], [luminosity], [radius],
+ * [temperature]; its [orbit] round the barycentre of the stars before it (AU, years). [letter] is its place: 1 Beta,
+ * 2 Gamma...
+ */
+class CompanionStar(val letter: Int, val initialMass: Double, val kind: StellarKind, val mass: Double, val luminosity: Double,
+	val radius: Double, val temperature: Double, val orbit: KeplerOrbit) {
+	val spectralClass: SpectralClass get() = SpectralClass.of(temperature)
+	val colour: Int get() = Stellar.blackBodyColour(temperature)
+}
+
+/** Greek letters for a system's stars: the primary Alpha, then Beta, Gamma... */
+object Greek {
+	private val letters = listOf("Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta")
+
+	fun of(index: Int): String = letters.getOrElse(index) { "${index + 1}" }
 }
 
 /** Stellar physics, rough but monotone: the initial mass function, lifetimes, luminosity, radius and colour. */
@@ -154,7 +183,7 @@ object Stellar {
 }
 
 /**
- * A star's lasting name: its sector's coordinates (16 bits each, offset by 32768) and its index there (16 bits). The
+ * A star's lasting name: its cell's coordinates (16 bits each, offset by 32768) and its index there (16 bits). The
  * home star has its own ([HOME]).
  */
 object StarId {
@@ -163,16 +192,16 @@ object StarId {
 	fun of(sx: Int, sy: Int, sz: Int, index: Int): Long =
 		((sx + 32768).toLong() shl 48) or ((sy + 32768).toLong() shl 32) or ((sz + 32768).toLong() shl 16) or index.toLong()
 
-	fun sectorX(id: Long) = ((id ushr 48) and 0xFFFF).toInt() - 32768
-	fun sectorY(id: Long) = ((id ushr 32) and 0xFFFF).toInt() - 32768
-	fun sectorZ(id: Long) = ((id ushr 16) and 0xFFFF).toInt() - 32768
+	fun cellX(id: Long) = ((id ushr 48) and 0xFFFF).toInt() - 32768
+	fun cellY(id: Long) = ((id ushr 32) and 0xFFFF).toInt() - 32768
+	fun cellZ(id: Long) = ((id ushr 16) and 0xFFFF).toInt() - 32768
 	fun index(id: Long) = (id and 0xFFFF).toInt()
 
-	/** Its sector's key (the id with the index cleared). */
-	fun sector(id: Long) = id and 0xFFFF.toLong().inv()
+	/** Its cell's key (the id with the index cleared). */
+	fun cell(id: Long) = id and 0xFFFF.toLong().inv()
 
 	/** Readable: "home", or "x.y.z-index". */
-	fun format(id: Long): String = if (id == HOME) "home" else "${sectorX(id)}.${sectorY(id)}.${sectorZ(id)}-${index(id)}"
+	fun format(id: Long): String = if (id == HOME) "home" else "${cellX(id)}.${cellY(id)}.${cellZ(id)}-${index(id)}"
 
 	/** The id [text] names ([format]'s), or null. */
 	fun parse(text: String): Long? {

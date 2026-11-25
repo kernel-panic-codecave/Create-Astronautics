@@ -20,7 +20,7 @@ import kotlin.math.tan
 interface ShapeComponent {
 	fun density(x: Double, y: Double, z: Double): Double
 	val mass: Double
-	/** The largest [density] anywhere (for sizing the sectors stars are generated in). */
+	/** The largest [density] anywhere (for sizing the cells stars are generated in). */
 	val peak: Double
 
 	/**
@@ -28,6 +28,9 @@ interface ShapeComponent {
 	 * there, in [0, 1] (arm crests, rings and clumps young and blue; bulges and bars old and yellow).
 	 */
 	fun sample(random: SeededRandom, out: DoubleArray)
+
+	/** How young its stars are at (x, y, z), in [0, 1] (as [sample] gives them). */
+	fun youth(x: Double, y: Double, z: Double): Double
 }
 
 /** Sampling helpers: an exponential's radius in d dimensions (a gamma of shape d), and a sech² height. */
@@ -100,6 +103,12 @@ class ExponentialDisk(val scaleLength: Double, val scaleHeight: Double, val arms
 		out[3] = if (arms == null) 0.2 else (0.25 + 0.6 * (m - 1.0) / (arms.peak - 1.0)).coerceIn(0.0, 1.0)
 	}
 
+	override fun youth(x: Double, y: Double, z: Double): Double {
+		if (arms == null) return 0.2
+		val m = arms.modulation(sqrt(x * x + z * z), atan2(z, x))
+		return (0.25 + 0.6 * (m - 1.0) / (arms.peak - 1.0)).coerceIn(0.0, 1.0)
+	}
+
 	override val mass: Double = 4.0 * PI * scaleLength * scaleLength * scaleHeight
 	override val peak: Double = arms?.peak ?: 1.0
 }
@@ -117,6 +126,8 @@ class Spheroid(val scale: Double, val flattening: Double) : ShapeComponent {
 		out[0] *= r; out[1] *= r * flattening; out[2] *= r
 		out[3] = 0.0
 	}
+
+	override fun youth(x: Double, y: Double, z: Double): Double = 0.0
 
 	override val mass: Double = 8.0 * PI * scale * scale * scale * flattening
 	override val peak: Double = 1.0
@@ -144,6 +155,8 @@ class Bar(val length: Double, val breadth: Double, val height: Double, val angle
 		out[3] = 0.05
 	}
 
+	override fun youth(x: Double, y: Double, z: Double): Double = 0.05
+
 	override val mass: Double = 8.0 * PI * length * breadth * height
 	override val peak: Double = 1.0
 }
@@ -165,6 +178,8 @@ class Ring(val radius: Double, val width: Double, val height: Double) : ShapeCom
 		out[3] = 0.85
 	}
 
+	override fun youth(x: Double, y: Double, z: Double): Double = 0.85
+
 	override val mass: Double = 2.0 * PI * radius * width * sqrt(2.0 * PI) * 2.0 * height
 	override val peak: Double = 1.0
 }
@@ -182,6 +197,8 @@ class Clump(val x0: Double, val y0: Double, val z0: Double, val size: Double, va
 		out[0] = x0 + size * random.gaussian(); out[1] = y0 + size * flattening * random.gaussian(); out[2] = z0 + size * random.gaussian()
 		out[3] = 0.75
 	}
+
+	override fun youth(x: Double, y: Double, z: Double): Double = 0.75
 
 	override val mass: Double = (2.0 * PI).pow(1.5) * size * size * size * flattening
 	override val peak: Double = 1.0
@@ -217,6 +234,18 @@ class GalaxyShape(parts: List<Pair<Double, ShapeComponent>>) {
 		val u = random.nextDouble()
 		val i = fractions.indexOfFirst { u < it }.let { if (it < 0) fractions.size - 1 else it }
 		components[i].sample(random, out)
+	}
+
+	/** How young the stars at (x, y, z) are, in [0, 1]: each component's youth weighted by its density there. */
+	fun youth(x: Double, y: Double, z: Double): Double {
+		var sum = 0.0
+		var weight = 0.0
+		for (i in components.indices) {
+			val d = weights[i] * components[i].density(x, y, z)
+			sum += d * components[i].youth(x, y, z)
+			weight += d
+		}
+		return if (weight > 0.0) sum / weight else 0.0
 	}
 
 	/** An upper bound on [density] (every component at its peak together). */

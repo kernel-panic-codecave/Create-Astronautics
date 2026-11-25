@@ -5,15 +5,15 @@ import kotlin.math.ln
 
 /**
  * A star's catalogue designation in a galaxy: its id ([StarId]) written exactly and reversibly, so it's unique, and so
- * a star's full name (its generated name plus this) is too. Packed to the galaxy's size: each sector coordinate in
- * [axisBits] bits (enough for twice the radius each way), the index in 8 (a sector holds at most 255 stars), in
+ * a star's full name (its generated name plus this) is too. Packed to the galaxy's size: each cell coordinate in
+ * [axisBits] bits (enough for twice the radius each way), the index in 8 (a cell holds at most 255 stars), in
  * Crockford base 32 (no I, L, O, U), grouped in fours: 7 characters for ten thousand stars, 12 for a Milky Way. The
  * packed number is first put through a permutation keyed by the galaxy's seed, so neighbours' designations differ.
- * Sectors outside that range (none hold stars in practice) are written in full, after a U (a letter base 32 leaves out).
+ * Cells outside that range (none hold stars in practice) are written in full, after a U (a letter base 32 leaves out).
  */
 class Designation(galaxy: Galaxy) {
 	private val key = Hash.of(galaxy.seed, 0xDE5L)
-	private val range: Int = ceil(2.0 * galaxy.radius / galaxy.sectorSize).toInt().coerceIn(1, 32767)
+	private val range: Int = ceil(2.0 * galaxy.radius / galaxy.cellSize).toInt().coerceIn(1, 32767)
 	val axisBits: Int = ceil(ln(2.0 * range + 1.0) / ln(2.0)).toInt()
 	private val bits = 3 * axisBits + INDEX_BITS
 	private val characters = (bits + 4) / 5
@@ -21,7 +21,7 @@ class Designation(galaxy: Galaxy) {
 	/** Star [id]'s designation ("HOME" for home). */
 	fun of(id: Long): String {
 		if (id == StarId.HOME) return "HOME"
-		val coordinates = intArrayOf(StarId.sectorX(id), StarId.sectorY(id), StarId.sectorZ(id))
+		val coordinates = intArrayOf(StarId.cellX(id), StarId.cellY(id), StarId.cellZ(id))
 		val index = StarId.index(id)
 		if (coordinates.any { it < -range || it > range } || index > MOST_INDEX) return "U" + group(encode(id.toULong(), 13))
 		var packed = 0UL
@@ -101,7 +101,7 @@ class Designation(galaxy: Galaxy) {
 
 	companion object {
 		const val INDEX_BITS = 8
-		/** The most stars a sector holds (indices 0 until this). */
+		/** The most stars a cell holds (indices 0 until this). */
 		const val MOST_INDEX = (1 shl INDEX_BITS) - 1
 		private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	}

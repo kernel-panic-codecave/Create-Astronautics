@@ -12,6 +12,8 @@ import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
 import net.kernelpanicsoft.relativity.physics.galaxy.Galaxy
+import net.kernelpanicsoft.relativity.physics.galaxy.Greek
+import net.kernelpanicsoft.relativity.physics.galaxy.Hash
 import net.kernelpanicsoft.relativity.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.relativity.physics.galaxy.Star
 import net.kernelpanicsoft.relativity.physics.galaxy.StarId
@@ -63,7 +65,6 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 
 	private var stars: CompletableFuture<List<Placed>>? = null
 	private var shown: List<Placed> = emptyList()
-	private var shownAt = doubleArrayOf(Double.NaN, Double.NaN, Double.NaN, Double.NaN)
 	private var tooMany = false
 
 	/** A star and where it is now (light years). */
@@ -176,10 +177,16 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 		cloud?.takeIf { it.isDone }?.let { layers = it.getNow(emptyList()); cloud = null }
 		searching?.takeIf { it.isDone }?.let { found = it.getNow(emptyList()); searching = null }
 		val t = years()
-		val nearStars = distance < STARS_WITHIN
+		val nearStars = starsShown() > 0.0
 		if (nearStars) refreshStars(t) else shown = emptyList()
+		if (tilesShown() > 0.0 || nearStars) refreshTiles() else tiles = emptyList()
 		draw3d()
 		val hovered = if (nearStars) hover(mouseX, mouseY) else null
+		val hoveredTile = if (hovered == null && tilesShown() > 0.3) hoverTile(mouseX, mouseY) else null
+		this.hoveredTile = hoveredTile
+		hoveredTile?.let { tile ->
+			project(tile.x, tile.y, tile.z)?.let { (sx, sy) -> graphics.drawCenteredString(font, tile.name, sx.toInt(), sy.toInt() - 4, 0xFFE8D8A0.toInt()) }
+		}
 		// Home.
 		val home = galaxy.position(galaxy.home, t)
 		project(home[0], home[1], home[2])?.let { (sx, sy) ->
@@ -190,10 +197,11 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 		}
 		val lines = listOf(
 			"${galaxy.parameters.preset.id}, %.3g stars, radius %.0f ly".format(galaxy.parameters.stars, galaxy.radius),
-			"focus (%.1f, %.1f, %.1f) ly, %.3g ly away".format(focus[0], focus[1], focus[2], distance),
+			"focus (%.1f, %.1f, %.1f) ly, %.3g ly away; in sector %s".format(focus[0], focus[1], focus[2], distance, focusSectorName()),
 			"galactic time %.4g years".format(t),
-			if (!nearStars) "zoom in to see stars" else if (tooMany) "too many stars here: zoom in" else "${shown.size} stars shown",
-			"left drag: orbit, right drag: pan, scroll: zoom, click a star: focus, H: home, T: above, E: edge on",
+			if (!nearStars) (if (tiles.isNotEmpty()) "${tiles.size} sectors round the focus: zoom into one for its stars" else "zoom in to see sectors")
+			else if (tooMany) "too many stars here: zoom in" else "${shown.size} stars shown",
+			"left drag: orbit, right drag: pan, scroll: zoom, click a star or sector: focus, H: home, T: above, E: edge on",
 		)
 		for ((n, line) in lines.withIndex()) graphics.drawString(font, line, 6, 6 + 10 * n, 0xFFC0C8D8.toInt())
 		super.render(graphics, mouseX, mouseY, partialTick)
@@ -250,6 +258,11 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 			if (lower == "home" || "sol".startsWith(lower)) star(galaxy.home, 20.0)
 			// (A designation, a full name ending in one, or a raw id: anywhere in the galaxy.)
 			galaxy.lookup(query)?.takeIf { it.id != StarId.HOME }?.let { star(it, 20.0) }
+			// (A sector by its name: anywhere.)
+			galaxy.sectors.parse(query)?.let { c ->
+				val centre = galaxy.sectors.centre(c[0], c[1], c[2])
+				results += Found("sector ${galaxy.sectors.name(c[0], c[1], c[2])}", centre[0], centre[1], centre[2], 1.2 * galaxy.sectors.size)
+			}
 			val numbers = query.split(Regex("[,\\s]+")).mapNotNull { it.toDoubleOrNull() }
 			if (numbers.size == 3) results += Found("(%.1f, %.1f, %.1f) ly".format(numbers[0], numbers[1], numbers[2]), numbers[0], numbers[1], numbers[2], 40.0)
 			if (results.isEmpty() && lower.length >= 2) {
@@ -301,18 +314,47 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
 		RenderSystem.setShader(GameRenderer::getPositionTexColorShader)
-		// (The far galaxy fades as its stars come in: each of its points is a great many stars.)
-		val far = ((distance - 0.5 * STARS_WITHIN) / (2.0 * STARS_WITHIN)).coerceIn(0.0, 1.0)
+		// (Levels of detail, each fading into the next: the galaxy's cloud, its sectors as tiles, their stars.)
+		val far = cloudShown()
 		if (far > 0.0) for (layer in layers) {
 			if (layer.additive) RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
 			else RenderSystem.defaultBlendFunc()
 			RenderSystem.setShaderTexture(0, glowId)
 			sprites(layer.x.size, { layer.x[it] }, { layer.y[it] }, { layer.z[it] }, { layer.colour[it] }, { layer.size[it].toDouble() }, layer.screenSized, far)
 		}
-		if (shown.isNotEmpty()) {
+		val tileFade = tilesShown()
+		val starFade = starsShown()
+		val owner = tileOwner
+		val list = tiles
+		// (A sector whose stars are in: its points fade out as they come in.)
+		val replaced = BooleanArray(list.size) { list[it].sector.toList() in loaded }
+		val tilePoint = max(tileFade, if (loaded.isEmpty()) 0.0 else 1.0)
+		tilePoints?.takeIf { tilePoint > 0.0 && owner.size == it.x.size }?.let { layer ->
+			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
+			RenderSystem.setShaderTexture(0, glowId)
+			sprites(layer.x.size, { layer.x[it] }, { layer.y[it] }, { layer.z[it] }, { i ->
+				val c = layer.colour[i]
+				val fade = if (owner[i] < replaced.size && replaced[owner[i]]) 1.0 - starFade else tileFade.coerceAtLeast(if (loaded.isEmpty()) 0.0 else starFade)
+				((((c ushr 24) and 0xFF) * fade).toInt() shl 24) or (c and 0xFFFFFF)
+			}, { layer.size[it].toDouble() }, true, 1.0)
+		}
+		if (starFade > 0.0 && shown.isNotEmpty()) {
 			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
 			RenderSystem.setShaderTexture(0, starId)
-			sprites(shown.size, { shown[it].x }, { shown[it].y }, { shown[it].z }, { starColour(shown[it].star) }, { starSize(shown[it].star) }, true, 1.0)
+			sprites(shown.size, { shown[it].x }, { shown[it].y }, { shown[it].z }, { starColour(shown[it].star) }, { starSize(shown[it].star) }, true, starFade)
+		}
+		// (The hovered sector's outline, and the focus's.)
+		RenderSystem.defaultBlendFunc()
+		hoveredTile?.let { outline(it.sector, 0xC0E8D8A0.toInt()) }
+		// (The focus's sector, and faintly the ones round it: the tiling.)
+		val lattice = max(tileFade, starFade)
+		if (lattice > 0.0) {
+			val at = galaxy.sectors.at(focus[0], focus[1], focus[2])
+			for (i in -1..1) for (j in -1..1) for (k in -1..1) {
+				val own = i == 0 && j == 0 && k == 0
+				val alpha = ((if (own) 0x70 else 0x1C) * lattice).toInt()
+				if (alpha > 0) outline(intArrayOf(at[0] + i, at[1] + j, at[2] + k), (alpha shl 24) or 0x80A0FF)
+			}
 		}
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.enableDepthTest()
@@ -350,25 +392,169 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 		builder.build()?.let(BufferUploader::drawWithShader)
 	}
 
-	private fun starColour(star: Star): Int = if (star.temperature <= 0.0) 0xFF7030A0.toInt() else (0xE0 shl 24) or star.colour
+	private fun starColour(star: Star): Int = if (star.temperature <= 0.0) 0xFF9040E0.toInt() else (0xFF shl 24) or star.colour
 
 	/** A star's render size in GUI pixels, by its brightness (log). */
-	private fun starSize(star: Star): Double = (4.0 + 1.6 * ln(max(star.luminosity, 1e-4)) / ln(10.0)).coerceIn(2.0, 14.0)
+	private fun starSize(star: Star): Double = (8.0 + 2.5 * ln(max(star.totalLuminosity, 1e-4)) / ln(10.0)).coerceIn(4.0, 18.0)
+
+	// Levels of detail by distance, in sectors: stars within a few, tiles out to tens, the cloud beyond.
+	private fun smooth(from: Double, to: Double, v: Double): Double {
+		val t = ((v - from) / (to - from)).coerceIn(0.0, 1.0)
+		return t * t * (3.0 - 2.0 * t)
+	}
+
+	private fun starsShown(): Double = 1.0 - smooth(1.5, 4.0, distance / galaxy.sectors.size)
+	private fun tilesShown(): Double = smooth(1.5, 4.0, distance / galaxy.sectors.size) * (1.0 - smooth(40.0, 120.0, distance / galaxy.sectors.size))
+	private fun cloudShown(): Double = smooth(40.0, 120.0, distance / galaxy.sectors.size).coerceAtLeast(if (galaxy.radius < 40.0 * galaxy.sectors.size) 0.35 else 0.0)
+
+	/**
+	 * A sector drawn as a tile: where (its middle now, light years), its name, and points standing for its stars (drawn
+	 * from its density: more where it holds more), each with a colour (their youth).
+	 */
+	private class Tile(val sector: IntArray, val name: String, val x: Double, val y: Double, val z: Double,
+		val px: DoubleArray, val py: DoubleArray, val pz: DoubleArray, val colour: IntArray)
+
+	/** Every tile's points together, for drawing, and which tile each is. */
+	private var tilePoints: Layer? = null
+	private var tileOwner = IntArray(0)
+
+	private var tiles: List<Tile> = emptyList()
+	private var tileWork: CompletableFuture<List<Tile>>? = null
+	private var tilesAt: IntArray? = null
+	private var hoveredTile: Tile? = null
+
+	private fun focusSectorName(): String = galaxy.sectors.at(focus[0], focus[1], focus[2]).let { galaxy.sectors.name(it[0], it[1], it[2]) }
+
+	// The sectors round the focus's: summarised off thread (their stars' count and youth from the density) when the focus
+	// moves to another sector; empty ones left out.
+	private fun refreshTiles() {
+		tileWork?.takeIf { it.isDone }?.let { done ->
+			tiles = done.getNow(emptyList())
+			tileWork = null
+			val n = tiles.sumOf { it.px.size }
+			val x = DoubleArray(n); val y = DoubleArray(n); val z = DoubleArray(n); val c = IntArray(n)
+			val owner = IntArray(n)
+			var k = 0
+			for ((t, tile) in tiles.withIndex()) for (i in tile.px.indices) { x[k] = tile.px[i]; y[k] = tile.py[i]; z[k] = tile.pz[i]; c[k] = tile.colour[i]; owner[k] = t; k++ }
+			tilePoints = Layer(x, y, z, c, FloatArray(n) { 2.0f }, screenSized = true, additive = true)
+			tileOwner = owner
+		}
+		val at = galaxy.sectors.at(focus[0], focus[1], focus[2])
+		if (tileWork != null || tilesAt?.contentEquals(at) == true) return
+		tilesAt = at
+		val t = years()
+		tileWork = GalaxyWorld.async {
+			val out = ArrayList<Tile>()
+			val reach = TILE_REACH
+			for (i in -reach..reach) for (j in -reach / 2..reach / 2) for (k in -reach..reach) {
+				val sx = at[0] + i; val sy = at[1] + j; val sz = at[2] + k
+				val (stars, young) = galaxy.sectors.summary(sx, sy, sz).let { it[0] to it[1] }
+				if (stars < 0.5) continue
+				val c = galaxy.sectors.centre(sx, sy, sz)
+				// (Turned with the galaxy since time 0, at its own radius's rate.)
+				val rho = sqrt(c[0] * c[0] + c[2] * c[2])
+				val turn = galaxy.angularRate(rho) * t
+				val ct = cos(turn); val st = sin(turn)
+				// (Its points: about the square root of its stars a third, placed by its density (rejection).)
+				val random = SeededRandom(Hash.of(galaxy.seed, 0x711EL, sx.toLong(), sy.toLong(), sz.toLong()))
+				val count = (sqrt(stars) / 4.0).toInt().coerceIn(1, 32)
+				val size = galaxy.sectors.size
+				var most = 0.0
+				for (i2 in 0 until 3) for (j2 in 0 until 3) for (k2 in 0 until 3) most = max(most, galaxy.density((sx + (i2 + 0.5) / 3) * size, (sy + (j2 + 0.5) / 3) * size, (sz + (k2 + 0.5) / 3) * size))
+				val px = DoubleArray(count); val py = DoubleArray(count); val pz = DoubleArray(count); val colour = IntArray(count)
+				val red = 1.0 - 0.4 * young; val green = 0.82 - 0.05 * young; val blue = 0.55 + 0.45 * young
+				val rgb = ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()
+				for (n in 0 until count) {
+					var x0 = 0.0; var y0 = 0.0; var z0 = 0.0
+					for (tries in 0 until 32) {
+						x0 = (sx + random.nextDouble()) * size; y0 = (sy + random.nextDouble()) * size; z0 = (sz + random.nextDouble()) * size
+						if (random.nextDouble() * 1.5 * most <= galaxy.density(x0, y0, z0)) break
+					}
+					px[n] = x0 * ct - z0 * st; py[n] = y0; pz[n] = x0 * st + z0 * ct
+					val a = random.range(0.15, 0.5)
+					colour[n] = ((a * 255).toInt() shl 24) or rgb
+				}
+				out += Tile(intArrayOf(sx, sy, sz), galaxy.sectors.name(sx, sy, sz), c[0] * ct - c[2] * st, c[1], c[0] * st + c[2] * ct, px, py, pz, colour)
+			}
+			out
+		}
+	}
+
+	private fun hoverTile(mouseX: Int, mouseY: Int): Tile? {
+		var best = Double.MAX_VALUE
+		var hovered: Tile? = null
+		for (tile in tiles) {
+			val (sx, sy) = project(tile.x, tile.y, tile.z) ?: continue
+			// (Within its glow's size on screen.)
+			val v = DoubleArray(3)
+			if (!view(tile.x, tile.y, tile.z, v)) continue
+			val radius = 0.5 * galaxy.sectors.size / (v[2] * 2.0 * tanHalf / height)
+			val d = (sx - mouseX).pow(2) + (sy - mouseY).pow(2)
+			if (d < radius * radius && d < best) { best = d; hovered = tile }
+		}
+		return hovered
+	}
+
+	/** Sector [sector]'s cube's edges, in [colour] (ARGB). */
+	private fun outline(sector: IntArray, colour: Int) {
+		val size = galaxy.sectors.size
+		val corners = Array(8) { n ->
+			doubleArrayOf((sector[0] + (n and 1)) * size, (sector[1] + ((n shr 1) and 1)) * size, (sector[2] + ((n shr 2) and 1)) * size)
+		}
+		val unit = (distance + 3.0 * galaxy.radius) / 9.0
+		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR)
+		val v = DoubleArray(3)
+		val w = DoubleArray(3)
+		var any = false
+		for (a in 0 until 8) for (bit in intArrayOf(1, 2, 4)) {
+			val b = a or bit
+			if (b == a) continue
+			if (!view(corners[a][0], corners[a][1], corners[a][2], v) || !view(corners[b][0], corners[b][1], corners[b][2], w)) continue
+			builder.addVertex((v[0] / unit).toFloat(), (v[1] / unit).toFloat(), (-v[2] / unit).toFloat()).setColor(colour)
+			builder.addVertex((w[0] / unit).toFloat(), (w[1] / unit).toFloat(), (-w[2] / unit).toFloat()).setColor(colour)
+			any = true
+		}
+		RenderSystem.setShader(GameRenderer::getPositionColorShader)
+		builder.build()?.let { if (any) BufferUploader.drawWithShader(it) else it.close() }
+		RenderSystem.setShader(GameRenderer::getPositionTexColorShader)
+	}
 
 	// The stars round the focus: asked for off thread when the view has moved or zoomed enough.
+	/** The sectors whose real stars are loaded ([shown]), as keys. */
+	private var loaded: Set<List<Int>> = emptySet()
+	private var loading: Set<List<Int>> = emptySet()
+	private var loadedFor: List<Int>? = null
+
+	// The real stars of the focus's sector and its nearest neighbours, as many as the budget allows (their stars' count
+	// from their density), loaded off thread when the focus moves to another sector: whole sectors, so a tile fills
+	// with its stars as you zoom into it.
 	private fun refreshStars(t: Double) {
-		val density = galaxy.density(focus[0], focus[1], focus[2]).coerceAtLeast(1e-12)
-		val wanted = 1.5 * distance
-		val radius = min(wanted, cbrt(MOST_STARS / (density * 4.0 / 3.0 * PI)))
-		tooMany = radius < wanted * 0.5
-		val moved = shownAt[0].isNaN() || sqrt((focus[0] - shownAt[0]).pow(2) + (focus[1] - shownAt[1]).pow(2) + (focus[2] - shownAt[2]).pow(2)) > 0.25 * shownAt[3] ||
-			radius > shownAt[3] * 1.3 || radius < shownAt[3] / 1.6
-		if (moved && stars == null) {
-			val at = focus.copyOf()
-			shownAt = doubleArrayOf(at[0], at[1], at[2], radius)
-			stars = GalaxyWorld.async { galaxy.near(at[0], at[1], at[2], radius, t).map { val p = galaxy.position(it, t); Placed(it, p[0], p[1], p[2]) } }
+		stars?.takeIf { it.isDone }?.let { shown = it.getNow(emptyList()); loaded = loading; stars = null }
+		val at = galaxy.sectors.at(focus[0], focus[1], focus[2]).toList()
+		if (stars != null || at == loadedFor) return
+		loadedFor = at
+		val f = focus.copyOf()
+		stars = GalaxyWorld.async {
+			val size = galaxy.sectors.size
+			val near = ArrayList<Pair<List<Int>, Double>>()
+			for (i in -1..1) for (j in -1..1) for (k in -1..1) {
+				val s = listOf(at[0] + i, at[1] + j, at[2] + k)
+				val c = galaxy.sectors.centre(s[0], s[1], s[2])
+				near += s to ((c[0] - f[0]) * (c[0] - f[0]) + (c[1] - f[1]) * (c[1] - f[1]) + (c[2] - f[2]) * (c[2] - f[2])) / (size * size)
+			}
+			near.sortBy { it.second }
+			val chosen = ArrayList<List<Int>>()
+			var budget = MOST_STARS
+			for ((s, _) in near) {
+				val expected = galaxy.sectors.summary(s[0], s[1], s[2])[0]
+				if (expected > budget) { if (chosen.isEmpty()) tooMany = true; break }
+				budget -= expected
+				chosen += s
+			}
+			if (chosen.isNotEmpty()) tooMany = false
+			loading = chosen.toSet()
+			chosen.flatMap { s -> galaxy.sectors.stars(s[0], s[1], s[2]) }.map { val p = galaxy.position(it, t); Placed(it, p[0], p[1], p[2]) }
 		}
-		stars?.takeIf { it.isDone }?.let { shown = it.getNow(emptyList()); stars = null }
 	}
 
 	private fun hover(mouseX: Int, mouseY: Int): Placed? {
@@ -390,11 +576,17 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 			val system = galaxy.system(star)
 			val worlds = system.planets.groupingBy { it.planetClass.letter }.eachCount().toSortedMap().entries
 				.joinToString(" ") { "${it.key}${if (it.value > 1) "x${it.value}" else ""}" }
-			listOf(
-				Component.literal(galaxy.fullName(star)),
-				Component.literal("${star.kind.description}, class ${star.spectralClass.letter}, %.2f solar masses, %.0f K".format(star.mass, star.temperature)),
-				Component.literal("${system.planets.size} planets${if (worlds.isNotEmpty()) " ($worlds)" else ""}, ${system.wormholes.size} wormholes"),
-			)
+			val lines = ArrayList<Component>()
+			lines += Component.literal(galaxy.fullName(star))
+			lines += Component.literal("designation ${galaxy.designation.of(star.id)}")
+			val kinds = listOf(Triple(star.kind, star.spectralClass, star.mass to star.temperature)) +
+				star.companions.map { Triple(it.kind, it.spectralClass, it.mass to it.temperature) }
+			for ((n, k) in kinds.withIndex()) {
+				val label = if (kinds.size > 1) "${Greek.of(n)}: " else ""
+				lines += Component.literal("$label${k.first.description}, class ${k.second.letter}, %.2f solar masses, %.0f K".format(k.third.first, k.third.second))
+			}
+			lines += Component.literal("${system.planets.size} planets${if (worlds.isNotEmpty()) " ($worlds)" else ""}, ${system.wormholes.size} wormholes")
+			lines
 		}
 		graphics.renderComponentTooltip(font, lines, mouseX, mouseY)
 	}
@@ -414,7 +606,13 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 	override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
 		// (A click, not a drag, on a star: it becomes the focus.)
 		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && abs(mouseX - pressX) < 3 && abs(mouseY - pressY) < 3) {
-			hover(mouseX.toInt(), mouseY.toInt())?.let { focus[0] = it.x; focus[1] = it.y; focus[2] = it.z }
+			val star = if (starsShown() > 0.0) hover(mouseX.toInt(), mouseY.toInt()) else null
+			if (star != null) { focus[0] = star.x; focus[1] = star.y; focus[2] = star.z }
+			else hoveredTile?.let { tile ->
+				// (Into the sector: its middle, close enough for its stars.)
+				focus[0] = tile.x; focus[1] = tile.y; focus[2] = tile.z
+				distance = min(distance, 1.2 * galaxy.sectors.size)
+			}
 		}
 		return super.mouseReleased(mouseX, mouseY, button)
 	}
@@ -483,8 +681,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 		private const val POINTS = 120_000
 		private const val NEBULAE = 1_500
 		private const val DUST = 2_500
-		/** Light years from the focus within which its real stars are drawn. */
-		private const val STARS_WITHIN = 400.0
+		/** Sectors each way round the focus's drawn as tiles (half that across the plane's normal). */
+		private const val TILE_REACH = 12
 		/** The most stars asked for at once. */
 		private const val MOST_STARS = 40_000.0
 		private const val SEARCH_WIDTH = 180

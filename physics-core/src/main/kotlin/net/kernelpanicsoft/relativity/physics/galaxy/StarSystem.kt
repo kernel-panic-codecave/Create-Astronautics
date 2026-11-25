@@ -106,6 +106,30 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 	/** The body at [path], or null. */
 	fun body(path: String): Body? = bodies.firstOrNull { it.path == path }
 
+	/** The system's stars' names: one alone is just the system's; several are Alpha, Beta... */
+	val starNames: List<String> get() = if (star.companions.isEmpty()) listOf(name) else (0..star.companions.size).map { "$name ${Greek.of(it)}" }
+
+	/**
+	 * Its star [index]'s place (0 the primary, then its companions) at time [t], AU from the primary, into [out]: each
+	 * companion on its orbit round the barycentre of those before it.
+	 */
+	fun starPosition(index: Int, t: Double, out: DoubleArray) {
+		out[0] = 0.0; out[1] = 0.0; out[2] = 0.0
+		if (index == 0) return
+		// (The barycentre of the stars before it, then its orbit round that.)
+		val places = Array(index + 1) { DoubleArray(3) }
+		var mass = star.mass
+		val centre = DoubleArray(3)
+		for (k in 1..index) {
+			val companion = star.companions[k - 1]
+			companion.orbit.position(t, places[k])
+			for (c in 0..2) places[k][c] += centre[c]
+			for (c in 0..2) centre[c] = (centre[c] * mass + places[k][c] * companion.mass) / (mass + companion.mass)
+			mass += companion.mass
+		}
+		for (c in 0..2) out[c] = places[index][c]
+	}
+
 	/** Body [body]'s place round the star at time [t] (years), AU, into [out]. */
 	fun position(body: Body, t: Double, out: DoubleArray) {
 		body.orbit.position(t, out)
@@ -134,23 +158,31 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 		/** An Earth radius in AU. */
 		const val EARTH_RADIUS = 4.2635e-5
 
-		/** Star [star]'s system's name alone (the first thing [generate] draws from its seed: cheap, for searching). */
-		fun nameOf(galaxy: Galaxy, star: Star): String =
-			if (star.id == StarId.HOME) "Sol" else StarNames.name(SeededRandom(star.seed(galaxy.seed)))
+		/** Star [star]'s system's name: its star's, unique in its sector ([Sectors.starName]). */
+		fun nameOf(galaxy: Galaxy, star: Star): String = galaxy.sectors.starName(star.id)
 
-		/** Star [star]'s system, generated from its seed. */
+		/**
+		 * Star [star]'s system, generated from its seed. With companions, its planets go where they'd stay: round the
+		 * close pair (all its stars' mass and light) from three times its separation out; or, with the nearest companion
+		 * wide, round the primary alone, inside a quarter of that separation.
+		 */
 		fun generate(galaxy: Galaxy, star: Star): StarSystem {
 			val random = SeededRandom(star.seed(galaxy.seed))
-			val name = StarNames.name(random)
-			val light = maxOf(star.luminosity, 1e-3 * star.mass)
-			val primary = maxOf(star.mass, 0.05)
+			val name = nameOf(galaxy, star)
+			val nearest = star.companions.firstOrNull()?.orbit
+			val circumbinary = nearest != null && nearest.a < 2.0
+			val light = maxOf(if (circumbinary) star.totalLuminosity else star.luminosity, 1e-3 * star.mass)
+			val primary = maxOf(if (circumbinary) star.totalMass else star.mass, 0.05)
+			// (Where planets can orbit: out from the close pair, or in from the wide companion.)
+			val innermost = if (circumbinary) 3.0 * nearest!!.a * (1.0 + nearest.e) else 0.0
+			val outermost = if (nearest != null && !circumbinary) 0.25 * nearest.a * (1.0 - nearest.e) else Double.MAX_VALUE
 			val count = random.poisson(star.kind.meanPlanets(star.initialMass))
 			val snow = 2.7 * sqrt(light)
-			val inner = 0.03 + 0.05 * sqrt(light)
+			val inner = maxOf(0.03 + 0.05 * sqrt(light), innermost)
 			val planets = ArrayList<Body>()
 			var a = inner * random.range(1.0, 2.0)
 			for (n in 0 until count) {
-				if (a > 80.0 * sqrt(light) + 50.0) break
+				if (a > 80.0 * sqrt(light) + 50.0 || a > outermost) break
 				val build: BodyBuild
 				val mass: Double
 				if (a < snow) {
@@ -218,18 +250,5 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 		private fun logUniform(random: SeededRandom, from: Double, to: Double): Double = exp(random.range(ln(from), ln(to)))
 
 		private fun roman(n: Int): String = listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII").getOrElse(n - 1) { "$n" }
-	}
-}
-
-/** Procedural star names: two or three syllables. */
-object StarNames {
-	private val starts = listOf("Al", "Bel", "Cor", "Dra", "El", "Fen", "Gal", "Hel", "Ir", "Jor", "Kal", "Lyr", "Mor", "Nor", "Or",
-		"Pol", "Qua", "Ras", "Sol", "Tor", "Ul", "Vel", "Wex", "Xan", "Yor", "Zel", "Ar", "Ca", "De", "Sa")
-	private val middles = listOf("a", "e", "i", "o", "u", "ae", "ia", "or", "en", "ar", "is", "un")
-	private val ends = listOf("ris", "nax", "tor", "vus", "lia", "dra", "mos", "ne", "rion", "thys", "gol", "ra", "x", "n", "ka")
-
-	fun name(random: SeededRandom): String {
-		val middle = if (random.chance(0.6)) middles[random.nextInt(middles.size)] else ""
-		return starts[random.nextInt(starts.size)] + middle + ends[random.nextInt(ends.size)]
 	}
 }

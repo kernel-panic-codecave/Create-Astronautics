@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import net.kernelpanicsoft.relativity.physics.galaxy.Galaxy
+import net.kernelpanicsoft.relativity.physics.galaxy.Greek
 import net.kernelpanicsoft.relativity.physics.galaxy.Star
 import net.kernelpanicsoft.relativity.physics.galaxy.StarId
 import net.minecraft.commands.CommandSourceStack
@@ -50,7 +51,7 @@ object GalaxyCommands {
 	private fun info(ctx: CommandContext<CommandSourceStack>) = reply(ctx) { galaxy, years ->
 		val home = galaxy.position(galaxy.home, years)
 		listOf(Component.translatable("commands.create_relativity.galaxy.info", galaxy.parameters.preset.id, big(galaxy.parameters.stars),
-			ly(galaxy.radius), "%.2f".format(galaxy.sectorSize), big(years)),
+			ly(galaxy.radius), "%.2f".format(galaxy.cellSize), big(years)),
 			Component.translatable("commands.create_relativity.galaxy.info_home", place(home), ly(sqrt(home[0] * home[0] + home[2] * home[2]))))
 	}
 
@@ -71,6 +72,10 @@ object GalaxyCommands {
 		val system = galaxy.system(star)
 		val lines = ArrayList<Component>()
 		lines += describe(galaxy, star, years)
+		// (A multiple system's stars: Alpha, then each companion with its orbit's size.)
+		for (companion in star.companions) lines += Component.translatable("commands.create_relativity.galaxy.companion",
+			"${system.name} ${Greek.of(companion.letter)}", companion.kind.description, companion.spectralClass.letter.toString(),
+			"%.3g".format(companion.mass), "%.0f".format(companion.temperature), "%.3g".format(companion.orbit.a))
 		for (planet in system.planets) {
 			lines += Component.translatable("commands.create_relativity.galaxy.planet", planet.path, planet.name, planet.planetClass.letter.toString(),
 				planet.planetClass.name, planet.build.description, "%.3g".format(planet.orbit.a), "%.3g".format(planet.mass), "%.3g".format(planet.orbit.period),

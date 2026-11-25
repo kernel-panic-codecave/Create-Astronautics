@@ -22,27 +22,27 @@ class GalaxyTest {
 	private fun small(preset: String = "milky_way", seed: Long = 42L) =
 		Galaxy(GalaxyParameters(seed, GalaxyPresets.byId(preset)!!, stars = 1e4))
 
-	/** Every star of a galaxy, sector by sector over its whole box (small galaxies only). */
+	/** Every star of a galaxy, cell by cell over its whole box (small galaxies only). */
 	private fun everyStar(galaxy: Galaxy, height: Double = 0.4): Int {
-		val s = galaxy.sectorSize
+		val s = galaxy.cellSize
 		val n = ceil(1.6 * galaxy.radius / s).toInt()
 		val ny = ceil(height * galaxy.radius / s).toInt()
 		var count = 0
-		for (x in -n until n) for (y in -ny until ny) for (z in -n until n) count += galaxy.sector(x, y, z).size
+		for (x in -n until n) for (y in -ny until ny) for (z in -n until n) count += galaxy.cell(x, y, z).size
 		return count
 	}
 
 	@Test
 	fun theSameSeedMakesTheSameStars() {
-		val a = small().sector(3, 0, -2)
-		val b = small().sector(3, 0, -2)
+		val a = small().cell(3, 0, -2)
+		val b = small().cell(3, 0, -2)
 		assertEquals(a.size, b.size)
 		for (i in a.indices) {
 			assertEquals(a[i].id, b[i].id)
 			assertEquals(a[i].mass, b[i].mass)
 			assertEquals(a[i].guidingRadius, b[i].guidingRadius)
 		}
-		assertTrue(small(seed = 7L).sector(3, 0, -2).map { it.mass } != a.map { it.mass } || a.isEmpty())
+		assertTrue(small(seed = 7L).cell(3, 0, -2).map { it.mass } != a.map { it.mass } || a.isEmpty())
 	}
 
 	@Test
@@ -50,18 +50,18 @@ class GalaxyTest {
 		for (preset in listOf("milky_way", "elliptical", "ring", "irregular")) {
 			val galaxy = small(preset)
 			val count = everyStar(galaxy, if (preset == "elliptical") 1.2 else 0.4)
-			println("$preset: ${count} stars of 10000, sector ${"%.2f".format(galaxy.sectorSize)} ly, radius ${"%.1f".format(galaxy.radius)} ly")
+			println("$preset: ${count} stars of 10000, cell ${"%.2f".format(galaxy.cellSize)} ly, radius ${"%.1f".format(galaxy.radius)} ly")
 			assertTrue(abs(count - 1e4) < 1e3, "$preset: $count stars, wanted about 10000")
 		}
 	}
 
 	@Test
 	fun theMilkyWayScaleIsLazy() {
-		// (A Milky Way: only the sectors near a place are made.)
+		// (A Milky Way: only the cells near a place are made.)
 		val galaxy = Galaxy(GalaxyParameters(1L, GalaxyPresets.MILKY_WAY, stars = GalaxyPresets.MILKY_WAY_STARS))
 		val home = galaxy.position(galaxy.home, 0.0)
 		val near = galaxy.near(home[0], home[1], home[2], 20.0)
-		println("Milky Way: radius ${galaxy.radius} ly, sector ${"%.2f".format(galaxy.sectorSize)} ly; ${near.size} stars within 20 ly of home")
+		println("Milky Way: radius ${galaxy.radius} ly, cell ${"%.2f".format(galaxy.cellSize)} ly; ${near.size} stars within 20 ly of home")
 		assertTrue(near.size in 20..2000, "${near.size} stars within 20 ly")
 	}
 
@@ -80,9 +80,9 @@ class GalaxyTest {
 	@Test
 	fun starIdsRoundTrip() {
 		val id = StarId.of(-123, 45, 32767, 789)
-		assertEquals(-123, StarId.sectorX(id))
-		assertEquals(45, StarId.sectorY(id))
-		assertEquals(32767, StarId.sectorZ(id))
+		assertEquals(-123, StarId.cellX(id))
+		assertEquals(45, StarId.cellY(id))
+		assertEquals(32767, StarId.cellZ(id))
 		assertEquals(789, StarId.index(id))
 		assertEquals(id, StarId.parse(StarId.format(id)))
 		assertEquals(StarId.HOME, StarId.parse("home"))
@@ -159,11 +159,11 @@ class GalaxyTest {
 	@Test
 	fun wormholesAreFoundFromBothEnds() {
 		val galaxy = small()
-		// (Every link cell of the galaxy.)
-		val cell = galaxy.sectorSize * Wormholes.CELL_SECTORS
-		val n = ceil(1.6 * galaxy.radius / cell).toInt()
+		// (Every link sector of the galaxy.)
+		val sector = galaxy.cellSize * Wormholes.SECTOR_CELLS
+		val n = ceil(1.6 * galaxy.radius / sector).toInt()
 		val links = (-n until n).flatMap { x -> (-1..0).flatMap { y -> (-n until n).mapNotNull { z -> galaxy.wormholes.link(x, y, z) } } }
-		println("${links.size} wormholes, cells of ${"%.1f".format(cell)} ly")
+		println("${links.size} wormholes, sectors of ${"%.1f".format(sector)} ly")
 		assertTrue(links.isNotEmpty())
 		for (link in links) {
 			for (end in listOf(link.a, link.b)) {
@@ -178,12 +178,12 @@ class GalaxyTest {
 		// (A shape's samples against the generated stars: the share within half the radius, and within a thin slab.)
 		for (preset in listOf("milky_way", "elliptical", "ring", "irregular")) {
 			val galaxy = small(preset)
-			val s = galaxy.sectorSize
+			val s = galaxy.cellSize
 			val n = ceil(1.6 * galaxy.radius / s).toInt()
 			val ny = ceil((if (preset == "elliptical") 1.2 else 0.4) * galaxy.radius / s).toInt()
 			var all = 0
 			var inner = 0
-			for (x in -n until n) for (y in -ny until ny) for (z in -n until n) for (star in galaxy.sector(x, y, z)) {
+			for (x in -n until n) for (y in -ny until ny) for (z in -n until n) for (star in galaxy.cell(x, y, z)) {
 				all++
 				if (star.guidingRadius < 0.5 * galaxy.radius) inner++
 			}
@@ -208,7 +208,7 @@ class GalaxyTest {
 			val galaxy = Galaxy(GalaxyParameters(3L, GalaxyPresets.MILKY_WAY, stars = stars))
 			val d = galaxy.designation
 			val random = SeededRandom(8)
-			val range = (2.0 * galaxy.radius / galaxy.sectorSize).toInt()
+			val range = (2.0 * galaxy.radius / galaxy.cellSize).toInt()
 			repeat(10_000) {
 				val id = StarId.of(random.nextInt(2 * range + 1) - range, random.nextInt(2 * range + 1) - range, random.nextInt(2 * range + 1) - range, random.nextInt(256))
 				val text = d.of(id)
@@ -227,6 +227,56 @@ class GalaxyTest {
 			assertEquals(names.size, names.toSet().size, "full names repeat")
 			for (star in near.take(200)) assertEquals(star.id, galaxy.lookup(galaxy.fullName(star))?.id)
 			println("%.0e stars: designations like ${d.of(near.first { it.id != StarId.HOME }.id)} (${d.axisBits} bits an axis); ${near.size} stars near home, e.g. ${names.take(3)}".format(stars))
+		}
+	}
+
+	@Test
+	fun sectorsAndStarsHaveUniqueNamesThatReadBack() {
+		for (stars in listOf(1e4, GalaxyPresets.MILKY_WAY_STARS)) {
+			val galaxy = Galaxy(GalaxyParameters(4L, GalaxyPresets.MILKY_WAY, stars = stars))
+			val sectors = galaxy.sectors
+			// (Sector names: distinct over a block of sectors, each read back to its place.)
+			val names = HashMap<String, List<Int>>()
+			for (x in -6..6) for (y in -2..2) for (z in -6..6) {
+				val name = sectors.name(x, y, z)
+				assertTrue(names.put(name.lowercase(), listOf(x, y, z)) == null, "sector name $name repeats")
+				assertEquals(listOf(x, y, z), sectors.parse(name)?.toList(), "sector $name")
+			}
+			// (Star names: distinct in a sector, each found again from its full name.)
+			val home = galaxy.position(galaxy.home, 0.0)
+			val near = galaxy.near(home[0], home[1], home[2], if (stars > 1e6) 20.0 else 80.0).filter { it.id != StarId.HOME }
+			for ((sector, members) in near.groupBy { sectors.of(it.id).toList() }) {
+				val own = members.map { sectors.starName(it.id) }
+				assertEquals(own.size, own.toSet().size, "star names repeat in sector $sector")
+			}
+			for (star in near) {
+				val name = galaxy.fullName(star)
+				assertEquals(star.id, galaxy.lookup(name)?.id, "full name $name")
+				assertEquals(star.id, galaxy.lookup(name.lowercase())?.id, "full name $name, lower case")
+			}
+			println("%.0e stars: sectors of %.0f ly, e.g. ${names.keys.take(3)}; stars e.g. ${near.take(3).map { galaxy.fullName(it) }}".format(stars, sectors.size))
+		}
+	}
+
+	@Test
+	fun manyStarsAreMultiple() {
+		val galaxy = small()
+		val stars = galaxy.near(galaxy.radius * 0.35, 0.0, 0.0, 60.0)
+		val byCount = stars.groupingBy { it.multiplicity }.eachCount().toSortedMap()
+		val multiple = stars.count { it.multiplicity > 1 }.toDouble() / stars.size
+		println("multiplicity $byCount (${"%.2f".format(multiple)} multiple)")
+		assertTrue(multiple in 0.2..0.5, "multiple fraction $multiple")
+		assertTrue((byCount[3] ?: 0) > 0, "no triples")
+		for (star in stars) for (c in star.companions) assertTrue(c.initialMass <= star.initialMass + 1e-9, "a companion heavier than its primary")
+		// (Planets stay where they'd be stable: out from close pairs, in from wide companions.)
+		for (star in stars.filter { it.multiplicity > 1 }) {
+			val system = galaxy.system(star)
+			val nearest = star.companions.first().orbit
+			for (planet in system.planets) {
+				if (nearest.a < 2.0) assertTrue(planet.orbit.a >= 3.0 * nearest.a, "a planet inside a close pair's orbit")
+				else assertTrue(planet.orbit.a <= 0.25 * nearest.a * (1.0 - nearest.e) * 2.1, "a planet out past a wide companion's reach")
+			}
+			assertEquals(star.multiplicity, system.starNames.size)
 		}
 	}
 

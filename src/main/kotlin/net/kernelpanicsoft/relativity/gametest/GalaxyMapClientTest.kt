@@ -33,6 +33,14 @@ class GalaxyMapClientTest {
 			runOnClient { (it.screen as GalaxyMapScreen).look(0.0, 0.0, 0.0, 2.0 * galaxy.radius, 0.02) }
 			waitTicks(10)
 			val edge = lit("galaxy_map_edge")
+			// (Sectors as tiles round home, then a sector's stars coming in.)
+			val home0 = galaxy.position(galaxy.home, 0.0)
+			runOnClient { (it.screen as GalaxyMapScreen).look(home0[0], home0[1], home0[2], 15.0 * galaxy.sectors.size, 0.5) }
+			waitTicks(100)
+			val tiles = lit("galaxy_map_tiles")
+			runOnClient { (it.screen as GalaxyMapScreen).look(home0[0], home0[1], home0[2], 2.5 * galaxy.sectors.size, 0.5) }
+			waitTicks(100)
+			lit("galaxy_map_sector")
 			runOnClient { (it.screen as GalaxyMapScreen).keyPressed(GLFW.GLFW_KEY_H, 0, 0) }
 			waitTicks(100)
 			val home = lit("galaxy_map_home")
@@ -42,8 +50,8 @@ class GalaxyMapClientTest {
 			val results = computeOnClient { (it.screen as GalaxyMapScreen).results }
 			takeScreenshot("galaxy_map_search")
 			runOnClient { it.setScreen(null) }
-			CreateRelativity.LOGGER.info("Galaxy map: lit fraction tilted {}, above {}, edge on {}, home {}; search 'sol': {}",
-				"%.3f".format(tilted), "%.3f".format(above), "%.3f".format(edge), "%.4f".format(home), results)
+			CreateRelativity.LOGGER.info("Galaxy map: lit fraction tilted {}, above {}, edge on {}, tiles {}, home {}; search 'sol': {}",
+				"%.3f".format(tilted), "%.3f".format(above), "%.3f".format(edge), "%.3f".format(tiles), "%.4f".format(home), results)
 			check(tilted > 0.02) { "the map is dark ($tilted)" }
 			check(home > 0.0005) { "no stars round home ($home)" }
 			check(results.any { it.startsWith("Sol") }) { "searching for sol didn't find home: $results" }
