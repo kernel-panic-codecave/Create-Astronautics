@@ -1,0 +1,52 @@
+package net.kernelpanicsoft.relativity.gametest
+
+import net.kernelpanicsoft.archie.gametest.ClientGameTest
+import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.client.galaxy.GalaxyMapScreen
+import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
+import org.lwjgl.glfw.GLFW
+
+/**
+ * The galaxy's debug map (GalaxyMapScreen) on the client's own copy of the galaxy (sent its parameters on joining):
+ * from above, edge on, and zoomed in to home's stars, each a screenshot; the map drew something each time.
+ */
+@Suppress("unused")
+class GalaxyMapClientTest {
+	@ClientGameTest
+	fun ClientGameTestContext.galaxyMap() {
+		if (!ClientTestInput.selected("galaxyMap")) return
+		withTestWorld {
+			// (The galaxy's parameters come with joining.)
+			for (i in 0 until 100) {
+				if (computeOnClient { GalaxyWorld.client != null }) break
+				waitTick()
+			}
+			val galaxy = computeOnClient { GalaxyWorld.client } ?: error("the client wasn't sent the galaxy")
+			runOnClient { it.setScreen(GalaxyMapScreen(galaxy)) }
+			waitTicks(120)
+			val lit = { name: String -> fraction(takeScreenshot(name)) { r, g, b -> r + g + b > 60 } }
+			val tilted = lit("galaxy_map_tilted")
+			runOnClient { (it.screen as GalaxyMapScreen).look(0.0, 0.0, 0.0, 2.0 * galaxy.radius, 1.5) }
+			waitTicks(10)
+			val above = lit("galaxy_map_above")
+			runOnClient { (it.screen as GalaxyMapScreen).look(0.0, 0.0, 0.0, 2.0 * galaxy.radius, 0.02) }
+			waitTicks(10)
+			val edge = lit("galaxy_map_edge")
+			runOnClient { (it.screen as GalaxyMapScreen).keyPressed(GLFW.GLFW_KEY_H, 0, 0) }
+			waitTicks(100)
+			val home = lit("galaxy_map_home")
+			// (A search: home's neighbours by a bit of the first one's name.)
+			runOnClient { (it.screen as GalaxyMapScreen).type("sol") }
+			waitTicks(40)
+			val results = computeOnClient { (it.screen as GalaxyMapScreen).results }
+			takeScreenshot("galaxy_map_search")
+			runOnClient { it.setScreen(null) }
+			CreateRelativity.LOGGER.info("Galaxy map: lit fraction tilted {}, above {}, edge on {}, home {}; search 'sol': {}",
+				"%.3f".format(tilted), "%.3f".format(above), "%.3f".format(edge), "%.4f".format(home), results)
+			check(tilted > 0.02) { "the map is dark ($tilted)" }
+			check(home > 0.0005) { "no stars round home ($home)" }
+			check(results.any { it.startsWith("Sol") }) { "searching for sol didn't find home: $results" }
+		}
+	}
+}

@@ -136,6 +136,25 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 				default = 2.0,
 			)
 		}
+
+		/** The galaxy a new world gets (saved with it once made: changing these later leaves existing worlds' alone). */
+		object Galaxy : CategorySpec(Component.translatable("config.create_relativity.galaxy"), "galaxy") {
+			val preset by string(
+				title = Component.translatable("config.create_relativity.galaxy.preset"),
+				comment = Component.translatable("config.create_relativity.galaxy.preset.comment"),
+				default = "milky_way",
+			)
+			val stars by double(
+				title = Component.translatable("config.create_relativity.galaxy.stars"),
+				comment = Component.translatable("config.create_relativity.galaxy.stars.comment"),
+				default = 2.0e11,
+			)
+			val yearsPerTick by double(
+				title = Component.translatable("config.create_relativity.galaxy.years_per_tick"),
+				comment = Component.translatable("config.create_relativity.galaxy.years_per_tick.comment"),
+				default = 1.0 / 24000.0,
+			)
+		}
 	}
 
 	/** Per-player client settings. */

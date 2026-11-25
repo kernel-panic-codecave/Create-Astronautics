@@ -1,12 +1,15 @@
 package net.kernelpanicsoft.relativity.command
 
-import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.DoubleArgumentType
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import kotlin.math.cos
+import kotlin.math.sin
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.content.KrasnikovTubes
+import net.kernelpanicsoft.relativity.galaxy.GalaxyCommands
 import net.kernelpanicsoft.relativity.physics.WarpScale
 import net.kernelpanicsoft.relativity.sable.ShipWarp
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
@@ -23,13 +26,12 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument
 import net.minecraft.commands.arguments.coordinates.Vec3Argument
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.event.RegisterCommandsEvent
 import org.joml.Vector3d
-import kotlin.math.cos
-import kotlin.math.sin
 
 object RelativityCommands {
 	fun register(event: RegisterCommandsEvent) {
@@ -40,6 +42,7 @@ object RelativityCommands {
 				.then(bubble())
 				.then(wormhole())
 				.then(dimension())
+				.then(GalaxyCommands.node())
 			.then(testScene())
 				.then(Commands.literal("clock")
 					.then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -53,7 +56,7 @@ object RelativityCommands {
 	 */
 	private fun dimension(): LiteralArgumentBuilder<CommandSourceStack> {
 		fun id(ctx: CommandContext<CommandSourceStack>) =
-			net.minecraft.resources.ResourceLocation.tryParse(StringArgumentType.getString(ctx, "id").let { if (':' in it) it else "create_relativity:$it" })
+			ResourceLocation.tryParse(StringArgumentType.getString(ctx, "id").let { if (':' in it) it else "create_relativity:$it" })
 		fun remove(ctx: CommandContext<CommandSourceStack>, delete: Boolean): Int {
 			val id = id(ctx) ?: return 0
 			val key = DynamicDimensions.key(id)

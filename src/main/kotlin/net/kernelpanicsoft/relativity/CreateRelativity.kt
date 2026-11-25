@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.relativity
 
+import dev.architectury.platform.Mod as ArchitecturyMod
 import dev.architectury.platform.Platform
 import net.kernelpanicsoft.archie.data.platform.ADataGeneratorPlatform
 import net.kernelpanicsoft.archie.events.datagen.ADatagenEvents
@@ -18,10 +19,11 @@ import net.kernelpanicsoft.relativity.create.ShaftTorsion
 import net.kernelpanicsoft.relativity.data.RelativityDatagen
 import net.kernelpanicsoft.relativity.entity.EntitySpacetime
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
+import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
 import net.kernelpanicsoft.relativity.gametest.RelativityGameTest
 import net.kernelpanicsoft.relativity.lens.RelativityFieldTypes
-import net.kernelpanicsoft.relativity.lens.RelativitySourceKinds
 import net.kernelpanicsoft.relativity.lens.RelativityRegistries
+import net.kernelpanicsoft.relativity.lens.RelativitySourceKinds
 import net.kernelpanicsoft.relativity.portal.SpherePortalShape
 import net.kernelpanicsoft.relativity.sable.RelativityForceGroups
 import net.kernelpanicsoft.relativity.sable.SableSpacetimeForces
@@ -39,7 +41,6 @@ import net.neoforged.fml.common.Mod
 import net.neoforged.neoforge.common.NeoForge
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import dev.architectury.platform.Mod as ArchitecturyMod
 
 @Mod(CreateRelativity.MOD_ID)
 object CreateRelativity {
@@ -87,6 +88,7 @@ object CreateRelativity {
 		Accretion.init()
 		NeoForge.EVENT_BUS.addListener(Accretion::onLevelTick)
 		NeoForge.EVENT_BUS.addListener(RelativityCommands::register)
+		GalaxyWorld.init()
 		onClient { RelativityClient.init() }
 		// Only under runGametest(Client): the gametest library isn't on the production classpath.
 		if (AGameTestPlatform.isGameTest) {

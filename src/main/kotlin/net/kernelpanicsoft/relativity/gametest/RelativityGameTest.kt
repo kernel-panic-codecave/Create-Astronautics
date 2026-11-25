@@ -30,6 +30,7 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<ShipGameTest>()
 			register<KerrGameTest>()
 			register<WormholeGameTest>()
+			register<GalaxyGameTest>()
 			register<DynamicDimensionGameTest>()
 			register<PickGameTest>()
 			register<FieldSourceGameTest>()
@@ -40,6 +41,7 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<LensTableTest>()
 			register<LensWavefrontTest>()
 			register<FieldShaderClientTest>()
+			register<GalaxyMapClientTest>()
 		}
 	}
 }
