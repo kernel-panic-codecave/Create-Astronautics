@@ -1,31 +1,32 @@
 package net.kernelpanicsoft.relativity.client.pick
 
-import net.kernelpanicsoft.relativity.physics.lens.field.BubbleModule
-import net.kernelpanicsoft.relativity.physics.lens.field.HoleModule
-import net.kernelpanicsoft.relativity.physics.lens.field.LensModule
-import net.kernelpanicsoft.relativity.physics.lens.field.MassModule
-import net.kernelpanicsoft.relativity.physics.lens.field.OrbitField
-import net.kernelpanicsoft.relativity.physics.lens.field.TubeModule
-import net.kernelpanicsoft.relativity.physics.lens.field.V3
+import net.kernelpanicsoft.relativity.lens.CompiledFieldTypes
+import net.kernelpanicsoft.relativity.physics.compile.FieldSet
+import net.kernelpanicsoft.relativity.physics.integrate.LightPath
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
+import net.kernelpanicsoft.relativity.spacetime.BlackHoleKind
+import net.kernelpanicsoft.relativity.spacetime.ofKind
 import net.kernelpanicsoft.relativity.spacetime.FieldSource
+import net.kernelpanicsoft.relativity.spacetime.FieldSourceInstances
+import net.kernelpanicsoft.relativity.spacetime.GameFrame
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.projectile.ProjectileUtil
 import net.minecraft.world.level.ClipContext
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
+import org.joml.Vector3d
 
 /**
  * Crosshair picking along the bent light path: you click what you see, however the lens bends it. Mirrors vanilla's pick
  * (nearest block within block reach, unless an entity within entity reach is closer), but distances are measured along
- * the light leaving the eye instead of a straight line, followed as the renderer bends it (VertexLens): through every
- * hole and mass together (OrbitField, exact for a lone hole), or through a tube's or bubble's walls (their lens
- * modules). Only used when something bends the sight line noticeably within reach.
+ * the light leaving the eye instead of a straight line, followed as the renderer bends it: through the compiled field
+ * of every source together ([path]). Only used when something bends the sight line noticeably within reach.
  */
 object BentPick {
 	/** A hole whose closest approach to the straight sight line is within this many r_s bends the ray within reach. */
@@ -69,53 +70,40 @@ object BentPick {
 
 	/**
 	 * The light seen along [view] from [eye], as the renderer bends it, out to about [reach] blocks of path (game
-	 * coordinates); null if nothing bends it noticeably (vanilla's pick then).
+	 * coordinates): physics-core's LightPath through the registered field types' compiled field (every source alike,
+	 * overlaps included), followed back from the eye; null if nothing bends it noticeably (vanilla's pick then).
+	 * Captured light stops where the hole took it, and nothing past it is picked.
 	 */
-	fun path(level: net.minecraft.world.level.Level, eye: Vec3, view: Vec3, reach: Double): List<Vec3>? {
-		val holes = SpacetimeField.blackHoles(level)
+	fun path(level: Level, eye: Vec3, view: Vec3, reach: Double): List<Vec3>? {
 		val sources = SpacetimeField.sources(level)
-		val masses = sources.filterIsInstance<FieldSource.Mass>()
-		val at = { x: Double, y: Double, z: Double -> V3(x - eye.x, y - eye.y, z - eye.z) }
-		val d = V3(view.x, view.y, view.z)
-		if (holes.any { bends(it, eye, view, reach) }) {
-			val field = OrbitField(
-				holes.map { HoleModule(at(it.x, it.y, it.z), it.schwarzschildRadius) },
-				masses.map { MassModule(at(it.center.x(), it.center.y(), it.center.z()), it.mass, it.softening) },
-			)
-			// (Captured: the path stops where the hole took it, and nothing past it is picked.)
-			val traced = field.trace(V3.ZERO, d, reach = reach, record = true, recordEvery = SPACING)
-			return game(traced.points, eye)
+		if (sources.isEmpty()) return null
+		val holes = sources.ofKind(BlackHoleKind)
+		// (Holes bend far beyond their size; the rest only near their walls: worth tracing when either is in reach.)
+		val eyeAt = Vector3d(eye.x, eye.y, eye.z)
+		if (holes.none { bends(it, eye, view, reach) } && sources.none { it.kind !== BlackHoleKind && it.strengthAt(eyeAt) > 0.0 || it.excludes(eyeAt) }
+			&& sources.none { it.kind !== BlackHoleKind && it.strengthAt(Vector3d(eye.x + view.x * reach, eye.y + view.y * reach, eye.z + view.z * reach)) > 0.0 }) return null
+		val types = CompiledFieldTypes.all().map { it.second.type }
+		val field = FieldSet(
+			FieldSet.ordered(FieldSourceInstances.inPhysics(sources, eyeAt), types),
+			CompiledFieldTypes::of)
+		val d = DoubleArray(3)
+		GameFrame.toPhysics(Vector3d(view.x, view.y, view.z).normalize(), d)
+		val traced = LightPath(field)
+			.trace(LightPath.Trace(doubleArrayOf(0.0, 0.0, 0.0), d, arriving = true), reach, maxSegment = SPACING)
+		val point = DoubleArray(3)
+		val game = Vector3d()
+		val points = (0 until traced.size).map { i ->
+			traced.point(i, point)
+			GameFrame.toGame(point, 0, game)
+			Vec3(game.x + eye.x, game.y + eye.y, game.z + eye.z)
 		}
-		// Through a tube's or bubble's walls, as drawn: the first whose light isn't straight.
-		for (source in sources) {
-			val module: LensModule = when (source) {
-				is BlackHole -> continue // (Holes above: the orbit field.)
-				is FieldSource.WormholeMouth -> continue // (Not lensed yet.)
-				is FieldSource.Krasnikov -> TubeModule(
-					source.spine.asReversed().map { at(it.x(), it.y(), it.z()) }, TubeModule.Interior.Krasnikov(source.k), source.radius,
-					// (Each segment at its ends' tilts' mean: a tube easing back to flat toward its end.)
-					source.spineTilts.asReversed().zipWithNext { a, b -> TubeModule.Interior.Krasnikov(0.5 * (a + b)) },
-				)
-				is FieldSource.Tube -> TubeModule(source.spine.asReversed().map { at(it.x(), it.y(), it.z()) }, TubeModule.Interior.Warp(source.speed), source.radius)
-				is FieldSource.Ellipsoid -> BubbleModule(
-					at(source.center.x(), source.center.y(), source.center.z()),
-					source.axes.map { V3(it.x(), it.y(), it.z()) },
-					V3(-source.direction.x(), -source.direction.y(), -source.direction.z()).normalized(),
-					TubeModule.Interior.Warp(source.speed),
-				)
-				else -> continue
-			}
-			val bent = when (module) {
-				is TubeModule -> module.path(V3.ZERO, d, reach)
-				is BubbleModule -> module.path(V3.ZERO, d, reach)
-				else -> null
-			} ?: continue
-			if (bent.size > 2 && bent.any { p -> (p - d * (p dot d)).length > 1e-3 }) return game(bent, eye)
+		// (Straight to within a thousandth of a block all the way: vanilla's pick does as well.)
+		val bent = points.any { p ->
+			val rel = p.subtract(eye)
+			rel.subtract(view.scale(rel.dot(view))).length() > 1e-3
 		}
-		return null
+		return if (points.size > 2 && bent) points else null
 	}
-
-	private fun game(points: List<V3>, eye: Vec3): List<Vec3> = points.map { Vec3(it.x + eye.x, it.y + eye.y, it.z + eye.z) }
 
 	/** Whether [hole] bends the straight sight line noticeably within [reach]. */
 	private fun bends(hole: BlackHole, eye: Vec3, view: Vec3, reach: Double): Boolean {

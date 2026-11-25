@@ -65,7 +65,7 @@ class LensTableTest {
 	private fun check(scene: Scene) {
 		val label = "Lens table, ${scene.name}"
 		val far = 192f
-		class Snapshot(val eye: Vector3d, val sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, val table: FloatArray,
+		class Snapshot(val eye: Vector3d, val sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource<*>>, val table: FloatArray,
 			val derivs: FloatArray, val millis: Double, val pixel: Double, val built: Boolean, val inverse: IntArray, val folds: IntArray)
 		val snap = atLength { minecraft ->
 			val camera = minecraft.gameRenderer.mainCamera.position
@@ -317,7 +317,7 @@ class LensTableTest {
 	 * the light at its solved grid position truly crosses its sphere against the texel's own direction (on screen, by the
 	 * table's derivatives there), and whether the light's true image order is its slot; its folds.
 	 */
-	private fun checkInverse(label: String, sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, eye: Vector3d, table: FloatArray,
+	private fun checkInverse(label: String, sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource<*>>, eye: Vector3d, table: FloatArray,
 		derivs: FloatArray, inverse: IntArray, folds: IntArray, truth: LightTruth, pixel: Double, far: Float) {
 		val n = LensTable.INVERSE
 		val perLayer = 6 * n * n
@@ -464,7 +464,7 @@ class LensTableTest {
 	 * hole, every slot: each image it gives against the true one nearest it (LightTruth, on screen), images it gives
 	 * where there's none, and true images it misses.
 	 */
-	private fun checkLookup(label: String, sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, eye: Vector3d, truth: LightTruth, pixel: Double, inverse: IntArray,
+	private fun checkLookup(label: String, sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource<*>>, eye: Vector3d, truth: LightTruth, pixel: Double, inverse: IntArray,
 		cone: Pair<FloatArray, Float>? = null) {
 		val flags = atLength { LensTable.readFlags() }
 		val table = atLength { LensTable.readBack() }
@@ -614,7 +614,7 @@ class LensTableTest {
  * The table's derivatives by the camera's place (what a partial rebuild reprojects by): the table built again with the
  * camera [move]d, against the first table corrected by them (on screen, by its grid derivatives), and uncorrected.
  */
-private fun checkCamera(label: String, sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource>, eye: Vector3d, table: FloatArray,
+private fun checkCamera(label: String, sources: List<net.kernelpanicsoft.relativity.spacetime.FieldSource<*>>, eye: Vector3d, table: FloatArray,
 	derivs: FloatArray, pixel: Double, far: Float) {
 	val move = doubleArrayOf(0.3, 0.2, -0.25)
 	val (camera, moved) = atLength {

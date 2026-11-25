@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.relativity
 
 import dev.architectury.platform.Platform
+import net.kernelpanicsoft.archie.data.platform.ADataGeneratorPlatform
+import net.kernelpanicsoft.archie.events.datagen.ADatagenEvents
 import net.kernelpanicsoft.archie.events.gametest.AGametestEvents
 import net.kernelpanicsoft.archie.gametest.platform.AGameTestPlatform
 import net.kernelpanicsoft.archie.util.onClient
@@ -8,20 +10,32 @@ import net.kernelpanicsoft.relativity.accretion.Accretion
 import net.kernelpanicsoft.relativity.client.RelativityClient
 import net.kernelpanicsoft.relativity.command.RelativityCommands
 import net.kernelpanicsoft.relativity.config.RelativityConfig
+import net.kernelpanicsoft.relativity.content.KrasnikovSync
+import net.kernelpanicsoft.relativity.content.KrasnikovWarpControl
+import net.kernelpanicsoft.relativity.content.RelativityBlocks
+import net.kernelpanicsoft.relativity.content.WarpTrainSync
 import net.kernelpanicsoft.relativity.create.ShaftTorsion
+import net.kernelpanicsoft.relativity.data.RelativityDatagen
 import net.kernelpanicsoft.relativity.entity.EntitySpacetime
-import net.kernelpanicsoft.relativity.gametest.RelativityGameTest
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
+import net.kernelpanicsoft.relativity.gametest.RelativityGameTest
+import net.kernelpanicsoft.relativity.lens.RelativityFieldTypes
+import net.kernelpanicsoft.relativity.lens.RelativitySourceKinds
+import net.kernelpanicsoft.relativity.lens.RelativityRegistries
+import net.kernelpanicsoft.relativity.portal.SpherePortalShape
 import net.kernelpanicsoft.relativity.sable.RelativityForceGroups
 import net.kernelpanicsoft.relativity.sable.SableSpacetimeForces
+import net.kernelpanicsoft.relativity.sable.ShipWarp
+import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeSync
 import net.kernelpanicsoft.relativity.time.LocalClocks
 import net.kernelpanicsoft.relativity.time.ReferenceFrame
+import net.kernelpanicsoft.relativity.world.DynamicDimensions
+import net.kernelpanicsoft.relativity.world.PonderflatGenerator
 import net.minecraft.resources.ResourceLocation
 import net.neoforged.fml.common.Mod
-import net.neoforged.fml.loading.FMLEnvironment
 import net.neoforged.neoforge.common.NeoForge
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -40,31 +54,31 @@ object CreateRelativity {
 
 	init {
 		RelativityConfig.init()
-		net.kernelpanicsoft.relativity.lens.RelativityRegistries.init()
-		net.kernelpanicsoft.relativity.lens.RelativityLensFields.init()
-		net.kernelpanicsoft.relativity.lens.RelativityFieldTypes.init()
+		RelativityRegistries.init()
+		RelativityFieldTypes.init()
+		RelativitySourceKinds.init()
 		SpacetimeAttachments.init()
 		SpacetimeSync.init()
-		net.kernelpanicsoft.relativity.content.KrasnikovSync.init()
-		net.kernelpanicsoft.relativity.world.DynamicDimensions.init()
-		net.kernelpanicsoft.relativity.portal.SpherePortalShape.register()
-		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.content.KrasnikovSync::onLevelTick)
-		net.kernelpanicsoft.relativity.content.WarpTrainSync.init()
-		net.kernelpanicsoft.relativity.content.KrasnikovWarpControl.init()
-		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.content.KrasnikovWarpControl::onRightClick)
-		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.content.WarpTrainSync::onServerTick)
+		KrasnikovSync.init()
+		DynamicDimensions.init()
+		SpherePortalShape.register()
+		NeoForge.EVENT_BUS.addListener(KrasnikovSync::onLevelTick)
+		WarpTrainSync.init()
+		KrasnikovWarpControl.init()
+		NeoForge.EVENT_BUS.addListener(KrasnikovWarpControl::onRightClick)
+		NeoForge.EVENT_BUS.addListener(WarpTrainSync::onServerTick)
 		NeoForge.EVENT_BUS.addListener(SpacetimeSync::onStartTracking)
 		// (Spinning holes are off for players for now; the GameTests keep their paths tested.)
-		if (System.getProperty("archie.gametest.side") != null) net.kernelpanicsoft.relativity.spacetime.BlackHole.spinning = true
+		if (System.getProperty("archie.gametest.side") != null) BlackHole.spinning = true
 		RelativityEntities.register()
-		net.kernelpanicsoft.relativity.content.RelativityBlocks.register()
-		net.kernelpanicsoft.relativity.world.PonderflatGenerator.register()
+		RelativityBlocks.register()
+		PonderflatGenerator.register()
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		RelativityForceGroups.register()
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onPrePhysicsTick)
-		net.kernelpanicsoft.relativity.sable.ShipWarp.init()
-		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.relativity.sable.ShipWarp::onPrePhysicsTick)
+		ShipWarp.init()
+		NeoForge.EVENT_BUS.addListener(ShipWarp::onPrePhysicsTick)
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onLevelTick)
 		NeoForge.EVENT_BUS.addListener(EntitySpacetime::onEntityTick)
 		NeoForge.EVENT_BUS.addListener(LocalClocks::onLevelLoad)
@@ -80,9 +94,9 @@ object CreateRelativity {
 			RelativityGameTest.init()
 		}
 		// Only under runDatagen: Archie's datagen library isn't on the production classpath either.
-		if (net.kernelpanicsoft.archie.data.platform.ADataGeneratorPlatform.isDataGen) {
-			net.kernelpanicsoft.archie.events.datagen.ADatagenEvents += MOD
-			net.kernelpanicsoft.relativity.data.RelativityDatagen.init()
+		if (ADataGeneratorPlatform.isDataGen) {
+			ADatagenEvents += MOD
+			RelativityDatagen.init()
 		}
 		LOGGER.info("Create: Relativity initialized")
 	}

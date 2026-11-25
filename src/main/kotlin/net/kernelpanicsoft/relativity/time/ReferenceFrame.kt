@@ -4,6 +4,7 @@ import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.minecraft.client.Minecraft
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.LivingEntity
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import org.joml.Vector3d
 import java.util.WeakHashMap
@@ -68,7 +69,7 @@ object ReferenceFrame {
 	 * Client side, the local player's tick (old position already stepped by vanilla): on their own ticks remember where
 	 * they started; on skipped ticks put that back, so the render interpolates across the whole of their (longer) tick.
 	 */
-	fun localPlayerTick(player: net.minecraft.world.entity.LivingEntity): Boolean {
+	fun localPlayerTick(player: LivingEntity): Boolean {
 		val due = localPlayerTicks(player)
 		if (due) {
 			lastOwnPose = Pose(player.xo, player.yo, player.zo, player.xRotO, player.yRotO, player.yBodyRotO, player.yHeadRotO)

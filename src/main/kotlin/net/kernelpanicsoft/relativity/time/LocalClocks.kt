@@ -15,8 +15,11 @@ import net.minecraft.world.ticks.LevelTicks
 import net.minecraft.world.ticks.ScheduledTick
 import net.neoforged.neoforge.event.level.LevelEvent
 import org.joml.Vector3d
+import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.ceil
 
 /**
@@ -51,10 +54,10 @@ object LocalClocks {
 	}
 
 	/** Client block entities waiting for the main thread to check whether they need a clock (seen off-thread). */
-	val pendingChecks = java.util.concurrent.ConcurrentLinkedQueue<BlockEntity>()
+	val pendingChecks = ConcurrentLinkedQueue<BlockEntity>()
 
 	/** Client block entities with clocks, kept in step with world time each client tick (main thread only). */
-	val clientClocked: MutableSet<BlockEntity> = java.util.Collections.newSetFromMap(WeakHashMap())
+	val clientClocked: MutableSet<BlockEntity> = Collections.newSetFromMap(WeakHashMap())
 
 	private const val RECHECK_TICKS = 20L
 	private val sectionClocks = WeakHashMap<LevelChunkSection, Clock>()
@@ -63,7 +66,7 @@ object LocalClocks {
 	private class ShipRate(val gameTime: Long, val rate: Double)
 
 	/** Shared by the client and server threads in singleplayer. */
-	private val shipRates = java.util.concurrent.ConcurrentHashMap<UUID, ShipRate>()
+	private val shipRates = ConcurrentHashMap<UUID, ShipRate>()
 
 	/** Block-entity ticks skipped so far (both sides), for `/relativity clock`. */
 	var skippedBlockEntityTicks = 0L

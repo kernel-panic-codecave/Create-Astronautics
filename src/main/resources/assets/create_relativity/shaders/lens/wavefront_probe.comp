@@ -1,0 +1,123 @@
+// The wavefront's lookup on a list of points (camera-relative, the world's axes): each point's images, up to
+// WAVE_IMAGES (wavefront_lookup.glsl): the pieces of light listed under its interval of spheres in its direction's
+// buckets, each solved (3D Newton on the light between the spheres, from the patch's 2D inversion where it has one,
+// else the cell's middle; hopping to neighbouring leaves), alike ones (within WaveSame radians) kept once. Out per point:
+// its image count (and, debug, entries walked, pieces solved), then each image's launch direction and order + 4 way
+// (1 out). Prepended
+// like wavefront_index.comp.
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 19) buffer WaveProbePoints { vec4 waveProbePoints[]; };
+layout(std430, binding = 20) buffer WaveProbeImages { vec4 waveProbeImages[]; };
+
+uniform int WaveProbeCount;
+uniform int WaveProbeOffset; // this submission's first point
+uniform float WaveSame;      // radians: images nearer than this are one
+uniform int WaveDebugLeaf;   // (debug: this leaf's furthest stage, into the last image)
+
+const int WAVE_IMAGES = 8;
+const int WAVE_WALK = 8192;   // the most entries a point's lists are walked for (a guard)
+
+void main() {
+    int i = WaveProbeOffset + int(gl_GlobalInvocationID.x);
+    if (i >= WaveProbeCount) return;
+    vec3 x = waveProbePoints[i].xyz;
+    float r = length(x);
+    vec3 n = x / max(r, 1e-9);
+    int interval = clamp(int(floor(waveSphereAt(r))), 0, WAVE_SPHERES - 2);
+    int sub = interval;
+    int found = 0;
+    vec4 images[WAVE_IMAGES];
+    for (int q = 0; q < WAVE_IMAGES; q += 1) images[q] = vec4(0.0);
+    vec4 tracks[WAVE_IMAGES];
+    for (int q = 0; q < WAVE_IMAGES; q += 1) tracks[q] = vec4(0.0);
+    int walked = 0;
+    int solved = 0;
+    vec4 debug = vec4(0.0);
+    vec2 ab;
+    float along;
+    int face = waveFaceOf(n, ab, along);
+    if (r >= WAVE_NEAR && r <= WaveReach) {
+        for (int level = WAVE_GRID_DEEPEST; level >= 0; level -= 1) {
+            int cells = 1 << level;
+            ivec2 uv = clamp(ivec2(floor(ab * float(cells))), ivec2(0), ivec2(cells - 1));
+            uint e = waveBucketFind(waveBucketKey(level, face, uv.x, uv.y, sub));
+            for (; walked < WAVE_WALK && e != 0u; walked += 1) {
+                uvec4 entry = waveEntries[e - 1u];
+                e = entry.y;
+                uvec4 row = wavePieces[2 * entry.x + 1];
+                bool watched = int(row.x) == WaveDebugLeaf;
+                if (watched) debug.w = max(debug.w, 1.0);
+                // (Its cap first: one read.)
+                if (length(n - waveOctDecode(unpackSnorm2x16(entry.z))) > uintBitsToFloat(entry.w)) continue;
+                if (watched) debug.w = max(debug.w, 2.0);
+                uvec4 s = wavePieces[2 * entry.x];
+                ivec4 ka = ivec4(int(row.y & 255u), int((row.y >> 8u) & 255u), int((row.y >> 16u) & 255u), int(row.y >> 24u));
+                uint meta = row.z;
+                float grow = uintBitsToFloat(row.w);
+                // (Then the quad its corners' light makes at x's distance (their directions on the two spheres, blended),
+                // grown by the bulge and the blend's own error (a quarter of the light's sweep between): x inside it?)
+                int sphere = waveMetaSphere(meta);
+                int nextSphere = sphere - 1;
+                if (((meta >> 6u) & 1u) == 1u) nextSphere = sphere + 1;
+                float ra = waveSphereRadius(float(sphere));
+                float rb = waveSphereRadius(float(nextSphere));
+                float t = clamp((r - ra) / (rb - ra), 0.0, 1.0);
+                vec3 a0 = waveCrossingDirection(s.x, ka.x);
+                vec3 a1 = waveCrossingDirection(s.y, ka.y);
+                vec3 a2 = waveCrossingDirection(s.z, ka.z);
+                vec3 a3 = waveCrossingDirection(s.w, ka.w);
+                vec3 b0 = waveCrossingDirection(s.x, ka.x + 1);
+                vec3 b1 = waveCrossingDirection(s.y, ka.y + 1);
+                vec3 b2 = waveCrossingDirection(s.z, ka.z + 1);
+                vec3 b3 = waveCrossingDirection(s.w, ka.w + 1);
+                vec3 ring[4];
+                ring[0] = normalize(mix(a0, b0, t));
+                ring[1] = normalize(mix(a1, b1, t));
+                ring[2] = normalize(mix(a3, b3, t));
+                ring[3] = normalize(mix(a2, b2, t));
+                vec3 middle = normalize(ring[0] + ring[1] + ring[2] + ring[3]);
+                float sweep = max(max(length(a0 - b0), length(a1 - b1)), max(length(a2 - b2), length(a3 - b3)));
+                float slackAngle = grow + 0.25 * sweep + 1e-5;
+                bool inside = true;
+                for (int k = 0; k < 4 && inside; k += 1) {
+                    vec3 normal = cross(ring[k], ring[(k + 1) % 4]);
+                    float len = length(normal);
+                    if (len < 1e-12) continue;
+                    normal /= len;
+                    if (dot(normal, middle) < 0.0) normal = -normal;
+                    if (dot(normal, n) < -slackAngle) inside = false;
+                }
+                if (!inside) continue;
+                if (watched) debug.w = max(debug.w, 2.5);
+                uvec4 c = waveLeaves[row.x];
+                int m = ka.x;
+                // (A start: the point's direction inverted on the first sphere's patch, if it's on it.)
+                vec2 start = vec2(0.5);
+                WavePatch p = wavePatchAtCrossings(s, float(c.w) / float(WAVE_UNIT), ka);
+                vec2 guess;
+                if (waveInvert(p, n, guess)) start = guess;
+                solved += 1;
+                vec3 launch;
+                uint leafNow = row.x;
+                vec4 track;
+                if (!waveSolveBetween(c, s, meta, m, x, start, -1.0, leafNow, launch, track)) continue;
+                if (watched) debug.w = 3.0;
+                bool same = false;
+                for (int q = 0; q < found; q += 1) if (dot(images[q].xyz, launch) > cos(WaveSame)) same = true;
+                if (!same && found < WAVE_IMAGES) {
+                    tracks[found] = track;
+                    images[found] = vec4(launch, float((meta >> 8u) & 3u) + 4.0 * float((meta >> 6u) & 1u));
+                    found += 1;
+                }
+            }
+        }
+    }
+    if (WaveDebugLeaf >= 0) images[WAVE_IMAGES - 1] = debug;
+    waveProbeImages[i * (WAVE_IMAGES + 1)] = vec4(float(found), float(walked), float(solved), 0.0);
+    for (int q = 0; q < WAVE_IMAGES; q += 1) waveProbeImages[i * (WAVE_IMAGES + 1) + 1 + q] = images[q];
+    // (Then, after every point's images, each point's tracks.)
+    for (int q = 0; q < WAVE_IMAGES; q += 1) waveProbeImages[WaveProbeCount * (WAVE_IMAGES + 1) + i * WAVE_IMAGES + q] = tracks[q];
+    // (Then their turns: none, found afresh.)
+    for (int q = 0; q < WAVE_IMAGES; q += 1) waveProbeImages[WaveProbeCount * (2 * WAVE_IMAGES + 1) + i * WAVE_IMAGES + q] = vec4(0.0);
+}

@@ -19,8 +19,7 @@ class BlackHoleElement(val centre: Vec3, var rs: Double, var spin: Double = 0.0)
 	fun hole(): BlackHole = BlackHole(x = 0.0, y = 0.0, z = 0.0, schwarzschildRadius = rs, spin = spin)
 
 	override fun renderLast(world: PonderLevel, buffer: MultiBufferSource, graphics: GuiGraphics, fade: Float, pt: Float) {
-		// (Lensed, the lens shows it: PonderLens. The gizmos only where it isn't.)
-		if (fade <= 0f || PonderLens.lensing) return
+		if (fade <= 0f) return
 		val pose = graphics.pose()
 		pose.pushPose()
 		pose.translate(centre.x, centre.y, centre.z)

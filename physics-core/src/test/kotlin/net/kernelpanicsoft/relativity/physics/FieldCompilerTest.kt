@@ -386,6 +386,32 @@ class FieldCompilerTest {
 	}
 
 	@Test
+	fun directionalMatchesTheHessian() {
+		// Every kind: the Hessian along two directions (forward mode) against the full Hessian applied to them, and its
+		// cost against the Hessian's.
+		val random = java.util.Random(11)
+		for (type in allKinds) {
+			val field = FieldCompiler.compile(type)
+			val parameters = DoubleArray(field.parameterCount) { 0.3 + random.nextDouble() }
+			val x = doubleArrayOf(3.1, -1.7, 2.3)
+			val p = doubleArrayOf(0.6, 0.48, -0.64)
+			val hessian = DoubleArray(field.hessianProgram!!.outputs.size)
+			field.hessian(x, p, parameters, hessian)
+			val directions = DoubleArray(12) { random.nextDouble() * 2.0 - 1.0 }
+			val out = DoubleArray(field.directionalProgram!!.outputs.size)
+			field.directional(x, p, parameters, directions, out)
+			for (d in 0..1) for (i in 0..5) {
+				var expected = 0.0
+				for (j in 0..5) expected += hessian[6 * i + j] * directions[6 * d + j]
+				val got = out[6 * d + i]
+				assertTrue(kotlin.math.abs(expected - got) <= 1e-9 * (1.0 + kotlin.math.abs(expected)),
+					"${type.id}: direction $d, row $i: directional $got, Hessian's $expected")
+			}
+			println("${type.id}: Hessian ${field.hessianProgram.operations} operations, directional (two directions) ${field.directionalProgram.operations}, H and gradient ${field.program.operations}")
+		}
+	}
+
+	@Test
 	fun hessianGlslIsGenerated() {
 		val glsl = net.kernelpanicsoft.relativity.physics.compile.FieldGlsl(allKinds.map { FieldCompiler.compile(it) }).include
 		assertTrue(glsl.contains("void relativityFieldHessian(vec3 x, vec3 p, out mat3 hxx, out mat3 px, out mat3 hpp)"))

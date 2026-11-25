@@ -2,11 +2,13 @@ package net.kernelpanicsoft.relativity.entity
 
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.portal.WormholePortal
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.MobCategory
 import net.neoforged.neoforge.registries.DeferredHolder
 import net.neoforged.neoforge.registries.DeferredRegister
+import qouteall.imm_ptl.core.portal.Portal
 
 object RelativityEntities {
 	private val REGISTER: DeferredRegister<EntityType<*>> = DeferredRegister.create(Registries.ENTITY_TYPE, CreateRelativity.MOD_ID)
@@ -22,8 +24,8 @@ object RelativityEntities {
 	}
 
 	/** A wormhole mouth's portal (Immersive Portals: what's round its twin shows on it; WormholePortal). */
-	val WORMHOLE_PORTAL: DeferredHolder<EntityType<*>, EntityType<net.kernelpanicsoft.relativity.portal.WormholePortal>> = REGISTER.register("wormhole_portal") { ->
-		qouteall.imm_ptl.core.portal.Portal.createPortalEntityType { type, level -> net.kernelpanicsoft.relativity.portal.WormholePortal(type, level) }
+	val WORMHOLE_PORTAL: DeferredHolder<EntityType<*>, EntityType<WormholePortal>> = REGISTER.register("wormhole_portal") { ->
+		Portal.createPortalEntityType { type, level -> WormholePortal(type, level) }
 	}
 
 	fun register() {

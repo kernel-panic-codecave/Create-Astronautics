@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.relativity.CreateRelativity
-import net.kernelpanicsoft.relativity.client.lens.BlackHoleLens
 import net.minecraft.world.level.block.Blocks
 import java.nio.file.Files
 import java.nio.file.Path
@@ -75,12 +74,6 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 		for (round in 0 until 40) if (settleClient("Test world") < 3000) break
 		world.block()
 	} finally {
-		// Debug switches back to normal, so a failed test doesn't leave the lens half off for the next.
-		runOnClient {
-			BlackHoleLens.rawFrame = false
-			BlackHoleLens.profileFlags = 0
-			BlackHoleLens.timeGpu = false
-		}
 		world.close()
 		runOnClient { ClientTestInput.unlock(it) }
 		if (save.parent?.fileName?.toString() == "saves") save.toFile().deleteRecursively()

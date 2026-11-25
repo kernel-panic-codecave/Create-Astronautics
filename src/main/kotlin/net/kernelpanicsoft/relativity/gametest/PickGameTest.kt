@@ -2,7 +2,6 @@ package net.kernelpanicsoft.relativity.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.relativity.client.pick.BentPick
-import net.kernelpanicsoft.relativity.physics.geodesic.NullRay
 import net.kernelpanicsoft.relativity.spacetime.GameFrame
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
@@ -39,14 +38,18 @@ class PickGameTest {
 			zombie.xRotO = 0f
 			val view = zombie.getViewVector(1f)
 
-			// Where the bent ray is after 4 blocks of path.
-			val origin = DoubleArray(3)
+			// Where the bent ray is after 4 blocks of path (the compiled field's light, from the eye).
 			val direction = DoubleArray(3)
-			GameFrame.toPhysics(Vector3d(eye.x - hole.x, eye.y - hole.y, eye.z - hole.z), origin)
 			GameFrame.toPhysics(Vector3d(view.x, view.y, view.z), direction)
-			val path = NullRay.trace(hole.spacetime(), origin, direction, 4.0, 1.02 * hole.equatorialExtent(hole.horizonRadius), arriving = true)
-			val end = GameFrame.toGame(path.points.last(), 0, Vector3d())
-			val target = BlockPos.containing(end.x + hole.x, end.y + hole.y, end.z + hole.z)
+			val types = net.kernelpanicsoft.relativity.lens.CompiledFieldTypes.all().map { it.second.type }
+			val field = net.kernelpanicsoft.relativity.physics.compile.FieldSet(net.kernelpanicsoft.relativity.physics.compile.FieldSet.ordered(
+				net.kernelpanicsoft.relativity.spacetime.FieldSourceInstances.inPhysics(listOf(hole.source()), Vector3d(eye.x, eye.y, eye.z)), types),
+				net.kernelpanicsoft.relativity.lens.CompiledFieldTypes::of)
+			val path = net.kernelpanicsoft.relativity.physics.integrate.LightPath(field)
+				.trace(net.kernelpanicsoft.relativity.physics.integrate.LightPath.Trace(doubleArrayOf(0.0, 0.0, 0.0), direction, arriving = true), 4.0, maxSegment = 0.05)
+			val last = path.point(path.size - 1, DoubleArray(3))
+			val end = GameFrame.toGame(last, 0, Vector3d())
+			val target = BlockPos.containing(end.x + eye.x, end.y + eye.y, end.z + eye.z)
 			val straight = BlockPos.containing(eye.add(view.scale(4.0)))
 			assertTrue(target != straight) { "Bent and straight rays end in the same block ($target); bend too weak for the test" }
 			level.setBlock(target, Blocks.STONE.defaultBlockState(), 3)

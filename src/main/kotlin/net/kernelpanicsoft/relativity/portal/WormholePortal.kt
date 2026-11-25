@@ -2,6 +2,7 @@ package net.kernelpanicsoft.relativity.portal
 
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import qouteall.imm_ptl.core.portal.Portal
@@ -40,7 +41,7 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	 * straight back while it's leaving the far mouth).
 	 */
 	override fun canTeleportEntity(entity: Entity): Boolean {
-		if (entity !is net.minecraft.world.entity.player.Player || !super.canTeleportEntity(entity)) return false
+		if (entity !is Player || !super.canTeleportEntity(entity)) return false
 		val arrived = synchronized(arrivals) { arrivals[entity] } ?: return true
 		return entity.level().gameTime - arrived > ARRIVAL_TICKS
 	}

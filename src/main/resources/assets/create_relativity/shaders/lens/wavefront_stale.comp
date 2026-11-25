@@ -1,0 +1,22 @@
+// The wavefront's rays gone stale as the camera moved (one invocation a ray): those whose crossings, corrected by their
+// derivatives by the camera's place from where they were marched to where the camera is (WaveCameraShift), could be off
+// by more than WaveStalePx pixels (their strength times that drift; the correction is first order), listed to be marched
+// again from there (wavefront_trace.comp, WaveOrigin the camera), at most WaveBudget. Prepended like wavefront_trace.comp.
+layout(local_size_x = 64) in;
+
+uniform float WaveStalePx;
+uniform float WavePixel;
+uniform int WaveBudget;
+
+void main() {
+    uint slot = gl_GlobalInvocationID.x;
+    if (slot >= min(waveRayCount, uint(WAVE_RAYS))) return;
+    uvec4 head = waveHeads[slot];
+    float strength = unpackHalf2x16(head.z & 0xFFFF0000u).y;
+    float drift = length(WaveCameraShift - waveRayOrigin(slot));
+    // (The first-order correction's error grows as the drift squared; its first-order part, strength times drift, is
+    // what's judged: light that turns fast with the camera turns nonlinearly too.)
+    if (strength * drift <= WaveStalePx * WavePixel) return;
+    uint n = atomicAdd(waveTraceCount, 1u);
+    if (n < uint(WaveBudget)) waveTrace[n] = slot;
+}

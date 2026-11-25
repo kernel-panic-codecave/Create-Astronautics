@@ -1,8 +1,10 @@
 package net.kernelpanicsoft.relativity.client.maglev
 
 import com.simibubi.create.content.trains.track.TrackBlock
+import com.simibubi.create.content.trains.track.TrackMaterial
 import com.simibubi.create.content.trains.track.TrackShape
 import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.content.Maglev
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.block.BlockModelShaper
@@ -127,20 +129,20 @@ class MaglevTrackModel(private val delegate: BakedModel, private val shape: Trac
 		fun isGuideway(state: BlockState): Boolean = state.`is`(RelativityBlocks.MAGLEV_TRACK.get()) || state.`is`(RelativityBlocks.KRASNIKOV_TRACK.get())
 
 		/** Each guideway material's texture (once models are baked). */
-		private val sprites = HashMap<com.simibubi.create.content.trains.track.TrackMaterial, TextureAtlasSprite>()
+		private val sprites = HashMap<TrackMaterial, TextureAtlasSprite>()
 
 		/** [material]'s texture (maglev's for any other). */
-		fun spriteFor(material: com.simibubi.create.content.trains.track.TrackMaterial?): TextureAtlasSprite =
-			sprites[material] ?: sprites.getValue(net.kernelpanicsoft.relativity.content.Maglev.MATERIAL)
+		fun spriteFor(material: TrackMaterial?): TextureAtlasSprite =
+			sprites[material] ?: sprites.getValue(Maglev.MATERIAL)
 
 		/** Maglev track's texture. */
-		val sprite: TextureAtlasSprite get() = spriteFor(net.kernelpanicsoft.relativity.content.Maglev.MATERIAL)
+		val sprite: TextureAtlasSprite get() = spriteFor(Maglev.MATERIAL)
 
 		/** Swaps the guideway tracks' block models for this one (keeping theirs for the item, particles, and the atlas). */
 		fun onModifyBakingResult(event: ModelEvent.ModifyBakingResult) {
 			for ((block, material, texture) in listOf(
-				Triple(RelativityBlocks.MAGLEV_TRACK.get(), net.kernelpanicsoft.relativity.content.Maglev.MATERIAL, "block/maglev_track"),
-				Triple(RelativityBlocks.KRASNIKOV_TRACK.get(), net.kernelpanicsoft.relativity.content.Maglev.KRASNIKOV, "block/krasnikov_track"),
+				Triple(RelativityBlocks.MAGLEV_TRACK.get(), Maglev.MATERIAL, "block/maglev_track"),
+				Triple(RelativityBlocks.KRASNIKOV_TRACK.get(), Maglev.KRASNIKOV, "block/krasnikov_track"),
 			)) {
 				val sprite = event.textureGetter.apply(Material(InventoryMenu.BLOCK_ATLAS, CreateRelativity.id(texture)))
 				sprites[material] = sprite

@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.relativity.gametest
 
+import net.kernelpanicsoft.relativity.spacetime.ofKind
+
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
 import net.kernelpanicsoft.relativity.content.WarpCoilBlockEntity
@@ -99,7 +101,7 @@ class WarpDriveGameTest {
 				val target = WarpScale.speed(1.0) * c
 				val along = v.dot(drives[0].direction)
 				assertTrue(along > 0.1 * target && along < 0.2 * target) { "Ship at $along blocks/s along its drive, expected about 15% of $target" }
-				val bubbles = net.kernelpanicsoft.relativity.spacetime.SpacetimeField.fieldSources(level).filterIsInstance<net.kernelpanicsoft.relativity.spacetime.FieldSource.Ellipsoid>()
+				val bubbles = net.kernelpanicsoft.relativity.spacetime.SpacetimeField.fieldSources(level).ofKind(net.kernelpanicsoft.relativity.spacetime.WarpBubbleKind)
 				assertTrue(bubbles.size == 1 && bubbles[0].radius(ship.logicalPose().transformPosition(org.joml.Vector3d(ship.plot.boundingBox.minX() + 1.5, ship.plot.boundingBox.minY() + 1.5, ship.plot.boundingBox.minZ() + 1.5))) < 0.9) {
 					"Bubbles ${bubbles.size}, the ship's middle not inside"
 				}

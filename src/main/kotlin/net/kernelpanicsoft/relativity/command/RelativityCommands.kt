@@ -2,16 +2,34 @@ package net.kernelpanicsoft.relativity.command
 
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.DoubleArgumentType
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import net.kernelpanicsoft.relativity.config.RelativityConfig
+import net.kernelpanicsoft.relativity.content.KrasnikovTubes
+import net.kernelpanicsoft.relativity.physics.WarpScale
+import net.kernelpanicsoft.relativity.sable.ShipWarp
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
+import net.kernelpanicsoft.relativity.spacetime.KrasnikovTube
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
+import net.kernelpanicsoft.relativity.spacetime.Wormholes
+import net.kernelpanicsoft.relativity.time.LocalClocks
+import net.kernelpanicsoft.relativity.world.DynamicDimensions
+import net.kernelpanicsoft.relativity.world.RelativityDimensions
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.commands.arguments.DimensionArgument
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument
 import net.minecraft.commands.arguments.coordinates.Vec3Argument
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.event.RegisterCommandsEvent
+import org.joml.Vector3d
+import kotlin.math.cos
+import kotlin.math.sin
 
 object RelativityCommands {
 	fun register(event: RegisterCommandsEvent) {
@@ -24,7 +42,7 @@ object RelativityCommands {
 				.then(dimension())
 			.then(testScene())
 				.then(Commands.literal("clock")
-					.then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
+					.then(Commands.argument("pos", BlockPosArgument.blockPos())
 						.executes(::clock)))
 		)
 	}
@@ -35,11 +53,11 @@ object RelativityCommands {
 	 */
 	private fun dimension(): LiteralArgumentBuilder<CommandSourceStack> {
 		fun id(ctx: CommandContext<CommandSourceStack>) =
-			net.minecraft.resources.ResourceLocation.tryParse(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "id").let { if (':' in it) it else "create_relativity:$it" })
+			net.minecraft.resources.ResourceLocation.tryParse(StringArgumentType.getString(ctx, "id").let { if (':' in it) it else "create_relativity:$it" })
 		fun remove(ctx: CommandContext<CommandSourceStack>, delete: Boolean): Int {
 			val id = id(ctx) ?: return 0
-			val key = net.kernelpanicsoft.relativity.world.DynamicDimensions.key(id)
-			if (!net.kernelpanicsoft.relativity.world.DynamicDimensions.remove(ctx.source.server, key, delete)) {
+			val key = DynamicDimensions.key(id)
+			if (!DynamicDimensions.remove(ctx.source.server, key, delete)) {
 				ctx.source.sendFailure(Component.translatable("commands.create_relativity.dimension.unknown", id.toString()))
 				return 0
 			}
@@ -47,20 +65,20 @@ object RelativityCommands {
 			return 1
 		}
 		return Commands.literal("dimension")
-			.then(Commands.literal("create").then(Commands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.string()).executes { ctx ->
+			.then(Commands.literal("create").then(Commands.argument("id", StringArgumentType.string()).executes { ctx ->
 				val id = id(ctx) ?: return@executes 0
 				val server = ctx.source.server
-				net.kernelpanicsoft.relativity.world.DynamicDimensions.getOrCreate(server, net.kernelpanicsoft.relativity.world.DynamicDimensions.key(id)) {
-					net.kernelpanicsoft.relativity.world.DynamicDimensions.voidStem(server, net.kernelpanicsoft.relativity.world.RelativityDimensions.THROAT)
+				DynamicDimensions.getOrCreate(server, DynamicDimensions.key(id)) {
+					DynamicDimensions.voidStem(server, RelativityDimensions.THROAT)
 				}
 				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.dimension.created", id.toString()) }, true)
 				1
 			}))
-			.then(Commands.literal("remove").then(Commands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.string())
+			.then(Commands.literal("remove").then(Commands.argument("id", StringArgumentType.string())
 				.executes { ctx -> remove(ctx, false) }
 				.then(Commands.literal("delete").executes { ctx -> remove(ctx, true) })))
 			.then(Commands.literal("list").executes { ctx ->
-				val all = net.kernelpanicsoft.relativity.world.DynamicDimensions.list(ctx.source.server)
+				val all = DynamicDimensions.list(ctx.source.server)
 				for (key in all) ctx.source.sendSuccess({ Component.literal(key.location().toString()) }, false)
 				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.dimension.count", all.size) }, false)
 				all.size
@@ -70,15 +88,15 @@ object RelativityCommands {
 	/** Debug: the local clock rate at a block, the nearest hole's distance, and how many ticks have been skipped. */
 	private fun clock(ctx: CommandContext<CommandSourceStack>): Int {
 		val level = ctx.source.level
-		val pos = net.minecraft.commands.arguments.coordinates.BlockPosArgument.getLoadedBlockPos(ctx, "pos")
-		val rate = net.kernelpanicsoft.relativity.time.LocalClocks.rateAt(level, pos)
+		val pos = BlockPosArgument.getLoadedBlockPos(ctx, "pos")
+		val rate = LocalClocks.rateAt(level, pos)
 		val hole = SpacetimeField.blackHoles(level).minByOrNull { pos.center.distanceToSqr(it.x, it.y, it.z) }
 		val where = hole?.let {
-			val r = pos.center.distanceTo(net.minecraft.world.phys.Vec3(it.x, it.y, it.z))
+			val r = pos.center.distanceTo(Vec3(it.x, it.y, it.z))
 			"%.1f blocks from a hole of r_s %.2f (%.2f r_s)".format(r, it.schwarzschildRadius, r / it.schwarzschildRadius)
 		} ?: "no holes"
-		val enabled = net.kernelpanicsoft.relativity.time.LocalClocks.enabled
-		val skipped = net.kernelpanicsoft.relativity.time.LocalClocks.skippedBlockEntityTicks
+		val enabled = LocalClocks.enabled
+		val skipped = LocalClocks.skippedBlockEntityTicks
 		ctx.source.sendSuccess({
 			Component.literal("dτ/dt = %.4f at %s; %s. Dilation %s, block-entity ticks skipped so far: %d"
 				.format(rate, pos.toShortString(), where, if (enabled) "on" else "off", skipped))
@@ -117,14 +135,14 @@ object RelativityCommands {
 				.then(Commands.argument("from", Vec3Argument.vec3(false))
 					.then(Commands.argument("to", Vec3Argument.vec3(false))
 						.executes { addTube(it, listOf(Vec3Argument.getVec3(it, "from"), Vec3Argument.getVec3(it, "to"))) }
-						.then(Commands.argument("warp", DoubleArgumentType.doubleArg(1.0, net.kernelpanicsoft.relativity.content.KrasnikovTubes.MAX_WARP))
+						.then(Commands.argument("warp", DoubleArgumentType.doubleArg(1.0, KrasnikovTubes.MAX_WARP))
 							.executes { addTube(it, listOf(Vec3Argument.getVec3(it, "from"), Vec3Argument.getVec3(it, "to"))) }
 							.then(Commands.argument("radius", DoubleArgumentType.doubleArg(0.5, 64.0))
 								.executes { addTube(it, listOf(Vec3Argument.getVec3(it, "from"), Vec3Argument.getVec3(it, "to"))) })))))
 			.then(Commands.literal("ahead")
 				.then(Commands.argument("length", DoubleArgumentType.doubleArg(1.0, 4096.0))
 					.executes { addTube(it, ahead(it)) }
-					.then(Commands.argument("warp", DoubleArgumentType.doubleArg(1.0, net.kernelpanicsoft.relativity.content.KrasnikovTubes.MAX_WARP))
+					.then(Commands.argument("warp", DoubleArgumentType.doubleArg(1.0, KrasnikovTubes.MAX_WARP))
 						.executes { addTube(it, ahead(it)) })))
 			.then(Commands.literal("extend")
 				.then(Commands.argument("to", Vec3Argument.vec3(false))
@@ -142,8 +160,8 @@ object RelativityCommands {
 	private fun bubble(): LiteralArgumentBuilder<CommandSourceStack> =
 		Commands.literal("bubble")
 			.then(Commands.literal("add")
-				.then(Commands.argument("from", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
-					.then(Commands.argument("to", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
+				.then(Commands.argument("from", BlockPosArgument.blockPos())
+					.then(Commands.argument("to", BlockPosArgument.blockPos())
 						.then(Commands.argument("warp", DoubleArgumentType.doubleArg(0.0, 9.99))
 							.executes(::addBubble)))))
 			.then(Commands.literal("clear").executes { ctx ->
@@ -159,57 +177,57 @@ object RelativityCommands {
 	private fun wormhole(): LiteralArgumentBuilder<CommandSourceStack> =
 		Commands.literal("wormhole")
 			.then(Commands.literal("add")
-				.then(Commands.argument("a", net.minecraft.commands.arguments.coordinates.Vec3Argument.vec3())
-					.then(Commands.argument("b", net.minecraft.commands.arguments.coordinates.Vec3Argument.vec3())
+				.then(Commands.argument("a", Vec3Argument.vec3())
+					.then(Commands.argument("b", Vec3Argument.vec3())
 						.then(Commands.argument("throat", DoubleArgumentType.doubleArg(0.25, 64.0))
 							.executes { ctx -> addWormhole(ctx, 0.0, null) }
 							.then(Commands.argument("redshift", DoubleArgumentType.doubleArg(0.0, 64.0))
 								.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), null) }
-								.then(Commands.argument("levelB", net.minecraft.commands.arguments.DimensionArgument.dimension())
-									.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), net.minecraft.commands.arguments.DimensionArgument.getDimension(ctx, "levelB")) }))))))
+								.then(Commands.argument("levelB", DimensionArgument.dimension())
+									.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), DimensionArgument.getDimension(ctx, "levelB")) }))))))
 			.then(Commands.literal("list").executes { ctx ->
-				val all = net.kernelpanicsoft.relativity.spacetime.Wormholes.list(ctx.source.level)
+				val all = Wormholes.list(ctx.source.level)
 				for (w in all) ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.entry",
 					"%.1f %.1f %.1f".format(w.a.x(), w.a.y(), w.a.z()), "%.1f %.1f %.1f".format(w.b.x(), w.b.y(), w.b.z()), "%.2f".format(w.throat), "%.2f".format(w.redshift)) }, false)
 				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.count", all.size) }, false)
 				all.size
 			})
 			.then(Commands.literal("clear").executes { ctx ->
-				val removed = net.kernelpanicsoft.relativity.spacetime.Wormholes.clear(ctx.source.level)
+				val removed = Wormholes.clear(ctx.source.level)
 				ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.cleared", removed) }, true)
 				removed
 			})
 
 	/** A wormhole from [a] (here) to [b] (here, or in [levelB]). */
-	private fun addWormhole(ctx: CommandContext<CommandSourceStack>, redshift: Double, levelB: net.minecraft.server.level.ServerLevel?): Int {
-		val a = net.minecraft.commands.arguments.coordinates.Vec3Argument.getVec3(ctx, "a")
-		val b = net.minecraft.commands.arguments.coordinates.Vec3Argument.getVec3(ctx, "b")
+	private fun addWormhole(ctx: CommandContext<CommandSourceStack>, redshift: Double, levelB: ServerLevel?): Int {
+		val a = Vec3Argument.getVec3(ctx, "a")
+		val b = Vec3Argument.getVec3(ctx, "b")
 		val throat = DoubleArgumentType.getDouble(ctx, "throat")
-		net.kernelpanicsoft.relativity.spacetime.Wormholes.add(ctx.source.level, net.kernelpanicsoft.relativity.spacetime.Wormholes.Wormhole(
-			org.joml.Vector3d(a.x, a.y, a.z), org.joml.Vector3d(b.x, b.y, b.z), throat, redshift, levelB = levelB?.dimension(),
+		Wormholes.add(ctx.source.level, Wormholes.Wormhole(
+			Vector3d(a.x, a.y, a.z), Vector3d(b.x, b.y, b.z), throat, redshift, levelB = levelB?.dimension(),
 		))
 		ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.added", "%.2f".format(throat)) }, true)
 		return 1
 	}
 
 	/** The `ahead` tube's ends: from the eye, [length] blocks along the way it looks, level. */
-	private fun ahead(ctx: CommandContext<CommandSourceStack>): List<net.minecraft.world.phys.Vec3> {
+	private fun ahead(ctx: CommandContext<CommandSourceStack>): List<Vec3> {
 		val eye = ctx.source.entity?.eyePosition ?: ctx.source.position
 		val yaw = Math.toRadians(ctx.source.rotation.y.toDouble())
-		val way = net.minecraft.world.phys.Vec3(-kotlin.math.sin(yaw), 0.0, kotlin.math.cos(yaw))
+		val way = Vec3(-sin(yaw), 0.0, cos(yaw))
 		return listOf(eye, eye.add(way.scale(DoubleArgumentType.getDouble(ctx, "length"))))
 	}
 
 	private fun optional(ctx: CommandContext<CommandSourceStack>, name: String, default: Double): Double =
 		try { DoubleArgumentType.getDouble(ctx, name) } catch (e: IllegalArgumentException) { default }
 
-	private fun addTube(ctx: CommandContext<CommandSourceStack>, ends: List<net.minecraft.world.phys.Vec3>): Int {
+	private fun addTube(ctx: CommandContext<CommandSourceStack>, ends: List<Vec3>): Int {
 		val warp = optional(ctx, "warp", RelativityConfig.Server.Trains.krasnikovWarp)
-		val speed = net.kernelpanicsoft.relativity.physics.WarpScale.speed(warp)
+		val speed = WarpScale.speed(warp)
 		val radius = optional(ctx, "radius", 3.0)
 		val (from, to) = ends
-		TestSources.add(ctx.source.level, net.kernelpanicsoft.relativity.spacetime.FieldSource.Krasnikov.through(
-			ends.map { org.joml.Vector3d(it.x, it.y, it.z) }, 1.0 / speed, radius))
+		TestSources.add(ctx.source.level, KrasnikovTube.through(
+			ends.map { Vector3d(it.x, it.y, it.z) }, 1.0 / speed, radius).source())
 		ctx.source.sendSuccess({
 			Component.translatable("commands.create_relativity.tube.added", fmt(from.x), fmt(from.y), fmt(from.z), fmt(to.x), fmt(to.y), fmt(to.z), fmt(warp), fmt(speed), fmt(radius))
 		}, true)
@@ -218,7 +236,7 @@ object RelativityCommands {
 
 	private fun extendTube(ctx: CommandContext<CommandSourceStack>): Int {
 		val to = Vec3Argument.getVec3(ctx, "to")
-		if (!TestSources.extend(ctx.source.level, org.joml.Vector3d(to.x, to.y, to.z))) {
+		if (!TestSources.extend(ctx.source.level, Vector3d(to.x, to.y, to.z))) {
 			ctx.source.sendFailure(Component.translatable("commands.create_relativity.tube.none"))
 			return 0
 		}
@@ -227,20 +245,21 @@ object RelativityCommands {
 	}
 
 	private fun addBubble(ctx: CommandContext<CommandSourceStack>): Int {
-		val a = net.minecraft.commands.arguments.coordinates.BlockPosArgument.getBlockPos(ctx, "from")
-		val b = net.minecraft.commands.arguments.coordinates.BlockPosArgument.getBlockPos(ctx, "to")
+		val a = BlockPosArgument.getBlockPos(ctx, "from")
+		val b = BlockPosArgument.getBlockPos(ctx, "to")
 		val warp = DoubleArgumentType.getDouble(ctx, "warp")
-		val min = net.minecraft.core.BlockPos.min(a, b)
-		val max = net.minecraft.core.BlockPos.max(a, b)
-		val centre = org.joml.Vector3d((min.x + max.x + 1) / 2.0, (min.y + max.y + 1) / 2.0, (min.z + max.z + 1) / 2.0)
+		val min = BlockPos.min(a, b)
+		val max = BlockPos.max(a, b)
+		val centre = Vector3d((min.x + max.x + 1) / 2.0, (min.y + max.y + 1) / 2.0, (min.z + max.z + 1) / 2.0)
 		val halves = listOf(
-			org.joml.Vector3d((max.x + 1 - min.x) / 2.0, 0.0, 0.0),
-			org.joml.Vector3d(0.0, (max.y + 1 - min.y) / 2.0, 0.0),
-			org.joml.Vector3d(0.0, 0.0, (max.z + 1 - min.z) / 2.0),
+			Vector3d((max.x + 1 - min.x) / 2.0, 0.0, 0.0),
+			Vector3d(0.0, (max.y + 1 - min.y) / 2.0, 0.0),
+			Vector3d(0.0, 0.0, (max.z + 1 - min.z) / 2.0),
 		)
-		val look = ctx.source.entity?.lookAngle ?: net.minecraft.world.phys.Vec3(0.0, 0.0, 1.0)
-		val speed = net.kernelpanicsoft.relativity.physics.WarpScale.speed(warp)
-		TestSources.add(ctx.source.level, net.kernelpanicsoft.relativity.sable.ShipWarp.around(centre, halves, org.joml.Vector3d(look.x, look.y, look.z), speed))
+		val look = ctx.source.entity?.lookAngle ?: Vec3(0.0, 0.0, 1.0)
+		val speed = WarpScale.speed(warp)
+		TestSources.add(ctx.source.level, ShipWarp.around(centre, halves,
+			Vector3d(look.x, look.y, look.z), speed).source())
 		ctx.source.sendSuccess({
 			Component.translatable("commands.create_relativity.bubble.added", min.toShortString(), max.toShortString(), fmt(warp), fmt(speed),
 				"%.2f %.2f %.2f".format(look.x, look.y, look.z))
@@ -262,14 +281,14 @@ object RelativityCommands {
 
 	private fun groundScene(ctx: CommandContext<CommandSourceStack>, spin: Double): Int {
 		val level = ctx.source.level
-		val white = net.minecraft.world.level.block.Blocks.WHITE_CONCRETE.defaultBlockState()
-		val blue = net.minecraft.world.level.block.Blocks.BLUE_CONCRETE.defaultBlockState()
-		val red = net.minecraft.world.level.block.Blocks.RED_CONCRETE.defaultBlockState()
+		val white = Blocks.WHITE_CONCRETE.defaultBlockState()
+		val blue = Blocks.BLUE_CONCRETE.defaultBlockState()
+		val red = Blocks.RED_CONCRETE.defaultBlockState()
 		for (x in -32..32) for (z in -32..32) {
 			val block = if (Math.floorMod(Math.floorDiv(x, 2) + Math.floorDiv(z, 2), 2) == 0) white else blue
-			level.setBlock(net.minecraft.core.BlockPos(x, -61, z), block, 2)
+			level.setBlock(BlockPos(x, -61, z), block, 2)
 		}
-		for (x in -24..24 step 8) for (z in -24..24 step 8) for (y in -60..-58) level.setBlock(net.minecraft.core.BlockPos(x, y, z), red, 2)
+		for (x in -24..24 step 8) for (z in -24..24 step 8) for (y in -60..-58) level.setBlock(BlockPos(x, y, z), red, 2)
 		SpacetimeField.removeBlackHoles(level) { true }
 		SpacetimeField.addBlackHole(level, BlackHole(x = 0.5, y = -54.0, z = 0.5, schwarzschildRadius = 2.0, spin = spin))
 		ctx.source.player?.teleportTo(level, -14.5, -54.0, 0.5, -90f, 10f)

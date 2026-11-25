@@ -14,6 +14,12 @@ import org.lwjgl.opengl.GL30
 import org.lwjgl.opengl.GL31
 import org.lwjgl.opengl.GL42
 import org.lwjgl.opengl.GL43
+import org.lwjgl.opengl.GL44
+import org.lwjgl.opengl.GL45
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.sqrt
 
 /**
  * The lens table (v2; layout in pinwheel/shaders/include/lens_table.glsl, built by shaders/lens/table.comp): the light
@@ -75,7 +81,7 @@ object LensTable {
 	const val RESET_DRIFT = 16.0
 
 	private var forceReset = false
-	private var lastSources: List<FieldSource> = emptyList()
+	private var lastSources: List<FieldSource<*>> = emptyList()
 	private var blockState = 0
 	private var blockStrength = 0
 	private var blockList = 0
@@ -158,7 +164,7 @@ object LensTable {
 	 * The table for [sources] round [camera] (world space; the table's frame is the world's axes, so no view), its
 	 * spheres reaching [reach] blocks: built if what it's made from changed since its last build. False if it can't be.
 	 */
-	fun prepare(sources: List<FieldSource>, camera: Vector3dc, reach: Float, view: org.joml.Vector3fc? = null, viewCos: Float = -1f, pixel: Float = 0.0013f): Boolean {
+	fun prepare(sources: List<FieldSource<*>>, camera: Vector3dc, reach: Float, view: org.joml.Vector3fc? = null, viewCos: Float = -1f, pixel: Float = 0.0013f): Boolean {
 		if (!available || !ensure()) return false
 		lastSources = sources
 		if (lazy) return prepareLazy(sources, camera, reach, view, viewCos, pixel)
@@ -173,7 +179,7 @@ object LensTable {
 		anchor.set(camera)
 		GeneratedFields.upload(FieldSourceInstances.inView(sources, camera, Quaternionf()))
 		far = reach
-		org.lwjgl.opengl.GL44.glClearTexImage(blocks, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
+		GL44.glClearTexImage(blocks, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
 		build()
 		TableInputs.commit()
 		return true
@@ -185,7 +191,7 @@ object LensTable {
 	 * those in view not yet marched, then those in view gone stale, at most [blockBudget] (every one wanted, on a reset
 	 * or with no [view]). All on the GPU (schedule.comp, table.comp and inverse.comp's mode 2), nothing read back.
 	 */
-	private fun prepareLazy(sources: List<FieldSource>, camera: Vector3dc, reach: Float, view: org.joml.Vector3fc?, viewCos: Float, pixel: Float): Boolean {
+	private fun prepareLazy(sources: List<FieldSource<*>>, camera: Vector3dc, reach: Float, view: org.joml.Vector3fc?, viewCos: Float, pixel: Float): Boolean {
 		if (builds == 0) anchor.set(camera)
 		GeneratedFields.upload(FieldSourceInstances.inView(sources, anchor, Quaternionf()))
 		TableInputs.put("reach", floatArrayOf(reach))
@@ -200,8 +206,8 @@ object LensTable {
 			TableInputs.commit()
 			far = reach
 			for (texture in intArrayOf(blockState, blockStrength, flags, inverse, folds, tiles))
-				org.lwjgl.opengl.GL44.glClearTexImage(texture, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
-			org.lwjgl.opengl.GL44.glClearTexImage(blocks, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
+				GL44.glClearTexImage(texture, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+			GL44.glClearTexImage(blocks, 0, GL11.GL_RGBA, GL11.GL_FLOAT, null as java.nio.FloatBuffer?)
 		}
 		// (Marched from here: the sources round the camera now.)
 		GeneratedFields.upload(FieldSourceInstances.inView(sources, camera, Quaternionf()))
@@ -218,7 +224,7 @@ object LensTable {
 		val cy = (camera.y - anchor.y).toFloat()
 		val cz = (camera.z - anchor.z).toFloat()
 		// The schedule: unmarched blocks in view, then stale ones, while there's budget.
-		org.lwjgl.opengl.GL44.glClearTexImage(blockCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+		GL44.glClearTexImage(blockCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
 		GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT)
 		GL42.glBindImageTexture(0, blockState, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_R32UI)
 		GL42.glBindImageTexture(1, blocks, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA32F)
@@ -288,7 +294,7 @@ object LensTable {
 			GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, GL30.GL_R32UI, 16, 1)
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		}
-		org.lwjgl.opengl.GL44.glClearTexImage(exits, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+		GL44.glClearTexImage(exits, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
 		GL42.glBindImageTexture(16, exits, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI)
 		GL20.glUseProgram(inverseProgram)
 		GL20.glUniform1i(u(inverseProgram, "LensDebug"), if (traceExits) 1 else 0)
@@ -322,9 +328,9 @@ object LensTable {
 		val origin = FloatArray(n * 4)
 		val strength = IntArray(n)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(blockState, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, state)
-		org.lwjgl.opengl.GL45.glGetTextureImage(blocks, 0, GL11.GL_RGBA, GL11.GL_FLOAT, origin)
-		org.lwjgl.opengl.GL45.glGetTextureImage(blockStrength, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, strength)
+		GL45.glGetTextureImage(blockState, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, state)
+		GL45.glGetTextureImage(blocks, 0, GL11.GL_RGBA, GL11.GL_FLOAT, origin)
+		GL45.glGetTextureImage(blockStrength, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, strength)
 		val s = strength.map { java.lang.Float.intBitsToFloat(it) }
 		// (What's bound as the field's sources: each kind's start and count, then the first source's place.)
 		val bound = GL30.glGetIntegeri(GL43.GL_SHADER_STORAGE_BUFFER_BINDING, GeneratedFields.BINDING)
@@ -349,7 +355,7 @@ object LensTable {
 		val out = IntArray(16)
 		if (exits == 0) return out
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(exits, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
+		GL45.glGetTextureImage(exits, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
 		return out
 	}
 
@@ -362,7 +368,7 @@ object LensTable {
 	fun blocksWanted(): Int {
 		val out = IntArray(1)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(blockCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
+		GL45.glGetTextureImage(blockCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
 		return out[0]
 	}
 
@@ -405,12 +411,12 @@ object LensTable {
 		GL42.glBindImageTexture(5, cameraDerivs, 0, true, 0, GL15.GL_WRITE_ONLY, GL30.GL_RGBA16F)
 		// (Debug: what's bound as the field's sources (binding 6): its first floats, each kind's start and count.)
 		if (traceStages) {
-			val bound = GL30.glGetIntegeri(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER_BINDING, GeneratedFields.BINDING)
+			val bound = GL30.glGetIntegeri(GL43.GL_SHADER_STORAGE_BUFFER_BINDING, GeneratedFields.BINDING)
 			val head = FloatArray(16)
 			var size = 0L
 			if (bound != 0) {
 				GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bound)
-				size = org.lwjgl.opengl.GL15.glGetBufferParameteri(GL43.GL_SHADER_STORAGE_BUFFER, GL15.GL_BUFFER_SIZE).toLong()
+				size = GL15.glGetBufferParameteri(GL43.GL_SHADER_STORAGE_BUFFER, GL15.GL_BUFFER_SIZE).toLong()
 				if (size >= 64) GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0, head)
 				GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0)
 			}
@@ -444,8 +450,8 @@ object LensTable {
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT or GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT)
 		stage(0)
 		// The detail: the cells too coarse for their light marked (each given a tile), then their tiles' rays.
-		org.lwjgl.opengl.GL44.glClearTexImage(tiles, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
-		org.lwjgl.opengl.GL44.glClearTexImage(tileCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+		GL44.glClearTexImage(tiles, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+		GL44.glClearTexImage(tileCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
 		GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT)
 		if (detail) {
 		GL42.glBindImageTexture(0, crossings, 0, true, 0, GL15.GL_READ_ONLY, GL31.GL_RGBA16_SNORM)
@@ -473,8 +479,8 @@ object LensTable {
 		}
 		stage(2)
 		// The inverse map: cleared (0: none), then every cell on every sphere rasterised into it.
-		org.lwjgl.opengl.GL44.glClearTexImage(inverse, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
-		org.lwjgl.opengl.GL44.glClearTexImage(folds, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+		GL44.glClearTexImage(inverse, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+		GL44.glClearTexImage(folds, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
 		GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT)
 		GL42.glBindImageTexture(0, crossings, 0, true, 0, GL15.GL_READ_ONLY, GL31.GL_RGBA16_SNORM)
 		GL42.glBindImageTexture(1, flags, 0, true, 0, GL15.GL_READ_ONLY, GL30.GL_R32UI)
@@ -615,8 +621,8 @@ object LensTable {
 		val raw = FloatArray(count * 4)
 		val bits = IntArray(count)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(crossings, 0, GL11.GL_RGBA, GL11.GL_FLOAT, raw)
-		org.lwjgl.opengl.GL45.glGetTextureImage(flags, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, bits)
+		GL45.glGetTextureImage(crossings, 0, GL11.GL_RGBA, GL11.GL_FLOAT, raw)
+		GL45.glGetTextureImage(flags, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, bits)
 		val out = FloatArray(count * 4)
 		val perLayer = 6 * GRID * GRID
 		for (k in 0..SHELLS) for (i in 0 until perLayer) {
@@ -646,7 +652,7 @@ object LensTable {
 	fun readFlags(): IntArray {
 		val out = IntArray(6 * GRID * GRID * (SHELLS + 1))
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(flags, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
+		GL45.glGetTextureImage(flags, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
 		return out
 	}
 
@@ -666,14 +672,14 @@ object LensTable {
 	fun readCameraDerivs(): FloatArray {
 		val out = FloatArray(6 * GRID * GRID * 2 * SHELLS * 4)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(cameraDerivs, 0, GL11.GL_RGBA, GL11.GL_FLOAT, out)
+		GL45.glGetTextureImage(cameraDerivs, 0, GL11.GL_RGBA, GL11.GL_FLOAT, out)
 		return out
 	}
 
 	fun readDerivs(): FloatArray {
 		val out = FloatArray(6 * GRID * GRID * SHELLS * 4)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(derivs, 0, GL11.GL_RGBA, GL11.GL_FLOAT, out)
+		GL45.glGetTextureImage(derivs, 0, GL11.GL_RGBA, GL11.GL_FLOAT, out)
 		return out
 	}
 
@@ -702,7 +708,7 @@ object LensTable {
 		GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, probeBuffers[1])
 		GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0, out)
 		GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0)
-		for (unit in 8 until 18) org.lwjgl.opengl.GL45.glBindTextureUnit(unit, 0)
+		for (unit in 8 until 18) GL45.glBindTextureUnit(unit, 0)
 		GL20.glUseProgram(previous)
 		return out
 	}
@@ -715,7 +721,7 @@ object LensTable {
 		val textures = intArrayOf(crossings, flags, derivs, inverse, tiles, detailCrossings, detailFlags, detailDerivs, cameraDerivs, blocks)
 		val names = arrayOf("LensCrossings", "LensFlags", "LensDerivs", "LensInverse", "LensTiles", "LensDetailCrossings", "LensDetailFlags", "LensDetailDerivs", "LensCameraDerivs", "LensBlocks")
 		for (i in textures.indices) {
-			org.lwjgl.opengl.GL45.glBindTextureUnit(first + i, textures[i])
+			GL45.glBindTextureUnit(first + i, textures[i])
 			GL20.glUniform1i(GL20.glGetUniformLocation(program, names[i]), first + i)
 		}
 		GL20.glUniform1f(GL20.glGetUniformLocation(program, "LensNear"), NEAR)
@@ -731,7 +737,7 @@ object LensTable {
 	fun tilesWanted(): IntArray {
 		val out = IntArray(2)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(tileCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
+		GL45.glGetTextureImage(tileCount, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
 		return out
 	}
 
@@ -739,14 +745,14 @@ object LensTable {
 	fun readInverse(): IntArray {
 		val out = IntArray(6 * INVERSE * INVERSE * SHELLS * SLOTS)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(inverse, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
+		GL45.glGetTextureImage(inverse, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
 		return out
 	}
 
 	fun readFolds(): IntArray {
 		val out = IntArray(6 * INVERSE * INVERSE * SHELLS)
 		GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT)
-		org.lwjgl.opengl.GL45.glGetTextureImage(folds, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
+		GL45.glGetTextureImage(folds, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, out)
 		return out
 	}
 
@@ -755,7 +761,7 @@ object LensTable {
 		val tx = (x + 0.5) / INVERSE * 2.0 - 1.0
 		val ty = (y + 0.5) / INVERSE * 2.0 - 1.0
 		val d = fromFace(floatArrayOf(tx.toFloat(), ty.toFloat(), 1f), f)
-		val n = Math.sqrt((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).toDouble())
+		val n = sqrt((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).toDouble())
 		return doubleArrayOf(d[0] / n, d[1] / n, d[2] / n)
 	}
 
@@ -772,25 +778,25 @@ object LensTable {
 	}
 
 	/** Sphere [k]'s radius (lens_table.glsl's lensShellRadius). */
-	fun shellRadius(k: Int): Double = NEAR * Math.exp(Math.log((far / NEAR).toDouble()) * k / (SHELLS - 1))
+	fun shellRadius(k: Int): Double = NEAR * exp(ln((far / NEAR).toDouble()) * k / (SHELLS - 1))
 
 	/** Face [f]'s grid point [gx], [gy]'s ray direction, world axes (lensGridDirection). */
 	fun gridDirection(f: Int, gx: Double, gy: Double): DoubleArray {
 		val tx = (gx - APRON) / FACE * 2.0 - 1.0
 		val ty = (gy - APRON) / FACE * 2.0 - 1.0
 		val d = fromFace(floatArrayOf(tx.toFloat(), ty.toFloat(), 1f), f)
-		val n = Math.sqrt((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).toDouble())
+		val n = sqrt((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).toDouble())
 		return doubleArrayOf(d[0] / n, d[1] / n, d[2] / n)
 	}
 
 	private fun octDecode(x: Float, y: Float): FloatArray {
-		var vx = Math.max(x, -1f)
-		var vy = Math.max(y, -1f)
-		val vz = 1f - Math.abs(vx) - Math.abs(vy)
-		val t = Math.max(-vz, 0f)
+		var vx = x.coerceAtLeast(-1f)
+		var vy = y.coerceAtLeast(-1f)
+		val vz = 1f - abs(vx) - abs(vy)
+		val t = (-vz).coerceAtLeast(0f)
 		vx -= if (vx >= 0f) t else -t
 		vy -= if (vy >= 0f) t else -t
-		val n = Math.sqrt((vx * vx + vy * vy + vz * vz).toDouble()).toFloat().coerceAtLeast(1e-20f)
+		val n = sqrt((vx * vx + vy * vy + vz * vz).toDouble()).toFloat().coerceAtLeast(1e-20f)
 		return floatArrayOf(vx / n, vy / n, vz / n)
 	}
 

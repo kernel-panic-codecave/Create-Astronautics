@@ -4,6 +4,7 @@ import com.simibubi.create.AllItems
 import com.simibubi.create.content.trains.track.ITrackBlock
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.client.KrasnikovWarpScreen
 import net.minecraft.core.BlockPos
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
@@ -69,7 +70,7 @@ object KrasnikovWarpControl {
 			}
 		}
 		registrar.playToClient(SHOW, SHOW_CODEC) { payload, context ->
-			context.enqueueWork { net.kernelpanicsoft.relativity.client.KrasnikovWarpScreen.open(payload.pos, payload.tenths) }
+			context.enqueueWork { KrasnikovWarpScreen.open(payload.pos, payload.tenths) }
 		}
 		registrar.playToServer(SET, SET_CODEC) { payload, context ->
 			context.enqueueWork {

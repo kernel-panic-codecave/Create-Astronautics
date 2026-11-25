@@ -11,6 +11,7 @@ import qouteall.imm_ptl.core.portal.shape.PortalShapeSerialization
 import qouteall.q_misc_util.my_util.Plane
 import qouteall.q_misc_util.my_util.RayTraceResult
 import qouteall.q_misc_util.my_util.TriangleConsumer
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -45,7 +46,7 @@ object SpherePortalShape : PortalShape {
 		return AABB(state.position(), state.position()).inflate(r)
 	}
 
-	override fun roughDistanceToPortalShape(state: UnilateralPortalState, pos: Vec3): Double = kotlin.math.abs(pos.distanceTo(state.position()) - radius(state))
+	override fun roughDistanceToPortalShape(state: UnilateralPortalState, pos: Vec3): Double = abs(pos.distanceTo(state.position()) - radius(state))
 
 	/**
 	 * Where [from] → [to] goes in through the [passing radius][passRadius] (in the portal's local frame: its centre at 0);

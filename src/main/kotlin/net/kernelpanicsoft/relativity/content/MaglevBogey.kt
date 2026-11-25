@@ -5,8 +5,10 @@ import com.simibubi.create.content.trains.bogey.AbstractBogeyBlock
 import com.simibubi.create.content.trains.bogey.AbstractBogeyBlockEntity
 import com.simibubi.create.content.trains.bogey.BogeySizes
 import com.simibubi.create.content.trains.bogey.BogeyStyle
+import com.simibubi.create.content.trains.entity.Train
 import com.simibubi.create.content.trains.track.TrackMaterial
 import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.client.maglev.MaglevBogeyRender
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
@@ -24,7 +26,7 @@ import java.util.function.Supplier
  * poles forward, under a chassis to Create's top plate. Runs only on maglev track (its track type); laid by using a
  * train casing on maglev track, as Create's bogeys are on theirs (TrackBlockMixin).
  */
-class MaglevBogeyBlock(properties: BlockBehaviour.Properties) : AbstractBogeyBlock<MaglevBogeyBlockEntity>(properties, BogeySizes.SMALL) {
+class MaglevBogeyBlock(properties: Properties) : AbstractBogeyBlock<MaglevBogeyBlockEntity>(properties, BogeySizes.SMALL) {
 	override fun getTrackType(style: BogeyStyle): TrackMaterial.TrackType = Maglev.TRACK_TYPE
 
 	// (As Create's small bogey: where its wheels would touch, how far apart, how it couples.)
@@ -51,13 +53,13 @@ object MaglevBogey {
 		BogeyStyle.Builder(CreateRelativity.id("maglev"), CreateRelativity.id("maglev"))
 			.displayName(Component.translatable("create_relativity.bogey.style.maglev"))
 			.contactParticle(ParticleTypes.ELECTRIC_SPARK)
-			.size(BogeySizes.SMALL, Supplier { RelativityBlocks.MAGLEV_BOGEY.get() }, Supplier { Supplier { net.kernelpanicsoft.relativity.client.maglev.MaglevBogeyRender.sizeRenderer() } })
+			.size(BogeySizes.SMALL, Supplier { RelativityBlocks.MAGLEV_BOGEY.get() }) { Supplier { MaglevBogeyRender.sizeRenderer() } }
 			.build()
 	}
 
 	/** Whether [train] runs wholly on maglev bogeys (faster, less friction: TrainMixin). */
 	@JvmStatic
-	fun isMaglev(train: com.simibubi.create.content.trains.entity.Train): Boolean =
+	fun isMaglev(train: Train): Boolean =
 		train.carriages.isNotEmpty() && train.carriages.all { carriage -> carriage.bogeys.all { it == null || it.style === STYLE } }
 
 	/** Builds the style (registering it with Create's) once the bogey block is registered. */

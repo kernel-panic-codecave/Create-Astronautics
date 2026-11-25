@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.relativity.client.lens
 
 import org.lwjgl.opengl.GL15
+import org.lwjgl.opengl.GL30
 import org.lwjgl.opengl.GL33
 
 /**
@@ -101,14 +102,14 @@ class PrimitiveCounter {
 		if (queries[0] == 0) GL15.glGenQueries(queries)
 		collect()
 		if (pending[next]) return
-		org.lwjgl.opengl.GL30.glBeginQuery(org.lwjgl.opengl.GL30.GL_PRIMITIVES_GENERATED, queries[next])
+		GL30.glBeginQuery(GL30.GL_PRIMITIVES_GENERATED, queries[next])
 		open = true
 	}
 
 	fun end() {
 		if (!open) return
 		open = false
-		org.lwjgl.opengl.GL30.glEndQuery(org.lwjgl.opengl.GL30.GL_PRIMITIVES_GENERATED)
+		GL30.glEndQuery(GL30.GL_PRIMITIVES_GENERATED)
 		pending[next] = true
 		next = (next + 1) % queries.size
 	}

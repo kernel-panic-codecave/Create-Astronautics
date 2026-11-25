@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.relativity.sable
 
+import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
+import dev.ryanhcode.sable.companion.math.Pose3dc
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
@@ -10,8 +12,13 @@ import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.GameFrame
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
+import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.Blocks
 import net.neoforged.neoforge.event.tick.LevelTickEvent
+import org.joml.Matrix3d
+import org.joml.Matrix3dc
 import org.joml.Vector3d
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -86,13 +93,13 @@ object SableSpacetimeForces {
 	 * turns toward the hole, ships tidally lock.
 	 */
 	private fun tidalTorque(
-		level: net.minecraft.world.level.Level, worldCom: Vector3d, velocity: Vector3d, pose: dev.ryanhcode.sable.companion.math.Pose3dc,
-		inertia: org.joml.Matrix3dc, out: Vector3d,
+		level: Level, worldCom: Vector3d, velocity: Vector3d, pose: Pose3dc,
+		inertia: Matrix3dc, out: Vector3d,
 	): Vector3d {
 		out.zero()
-		val world = SpacetimeField.tidalTensor(level, worldCom, velocity, org.joml.Matrix3d())
+		val world = SpacetimeField.tidalTensor(level, worldCom, velocity, Matrix3d())
 		// (E in the body's frame: column j is E applied to the body's axis j, brought back into the body.)
-		val body = org.joml.Matrix3d()
+		val body = Matrix3d()
 		val axis = Vector3d()
 		for (j in 0..2) {
 			axis.set(0.0).setComponent(j, 1.0)
@@ -103,7 +110,7 @@ object SableSpacetimeForces {
 		}
 		// τ_i = −ε_ijk E_kl I_jl = −ε_ijk (E Iᵀ)_kj.
 		val ei = Vector3d()
-		val m = org.joml.Matrix3d(body).mul(org.joml.Matrix3d(inertia).transpose())
+		val m = Matrix3d(body).mul(Matrix3d(inertia).transpose())
 		// (−ε_ijk M_kj: for x, M_yz − M_zy; joml's get is (column, row), so M_yz = get(2, 1).)
 		ei.set(m.get(2, 1) - m.get(1, 2), m.get(0, 2) - m.get(2, 0), m.get(1, 0) - m.get(0, 1))
 		return out.set(ei)
@@ -115,8 +122,8 @@ object SableSpacetimeForces {
 	 * (least inertia) toward the hole: ships tidally lock and rock about the radial line.
 	 */
 	private fun gravityGradientTorque(
-		holes: List<BlackHole>, c: Double, worldCom: Vector3d, pose: dev.ryanhcode.sable.companion.math.Pose3dc,
-		inertia: org.joml.Matrix3dc, out: Vector3d,
+		holes: List<BlackHole>, c: Double, worldCom: Vector3d, pose: Pose3dc,
+		inertia: Matrix3dc, out: Vector3d,
 	): Vector3d {
 		out.zero()
 		val radial = Vector3d()
@@ -165,7 +172,7 @@ object SableSpacetimeForces {
 	 * Sable's connectivity check splits it in two. Each half is checked again; shorter pieces feel weaker tides, so the
 	 * breakup cascades as they fall in.
 	 */
-	private fun tearShips(level: ServerLevel, container: dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer) {
+	private fun tearShips(level: ServerLevel, container: ServerSubLevelContainer) {
 		val holes = SpacetimeField.blackHoles(level)
 		if (holes.isEmpty()) return
 		val c = RelativityConfig.speedOfLight(level.dimension())
@@ -203,14 +210,14 @@ object SableSpacetimeForces {
 			if (tide < strength) continue
 
 			var torn = 0
-			val pos = net.minecraft.core.BlockPos.MutableBlockPos()
+			val pos = BlockPos.MutableBlockPos()
 			loop@ for (x in box.minX()..box.maxX()) for (y in box.minY()..box.maxY()) for (z in box.minZ()..box.maxZ()) {
 				pos.set(x, y, z)
 				val state = level.getBlockState(pos)
 				if (state.isAir || state.getDestroySpeed(level, pos) < 0f) continue
 				corner.set(x + 0.5, y + 0.5, z + 0.5)
 				if (kotlin.math.abs(pose.transformPosition(corner, world).sub(worldCom).dot(radial)) >= 0.5) continue
-				level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3)
+				level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3)
 				if (++torn >= MAX_TEAR_BLOCKS) break@loop
 			}
 			if (torn > 0) CreateRelativity.LOGGER.debug("Tides tore {} blocks from sub-level {}", torn, subLevel.uniqueId)
@@ -220,7 +227,6 @@ object SableSpacetimeForces {
 	private fun insideHorizon(hole: BlackHole, worldPos: Vector3d): Boolean {
 		val p = DoubleArray(3)
 		GameFrame.toPhysics(Vector3d(worldPos).sub(hole.x, hole.y, hole.z), p)
-		val kerr = hole.spacetime()
-		return kerr.radius(p[0], p[1], p[2]) < kerr.horizonRadius
+		return hole.spheroidalRadius(p[0], p[1], p[2]) < hole.horizonRadius
 	}
 }

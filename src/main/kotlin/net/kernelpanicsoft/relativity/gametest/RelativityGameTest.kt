@@ -37,9 +37,8 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<WarpDriveGameTest>()
 		}
 		client {
-			register<LensClientGameTest>()
-			register<LensGateTest>()
 			register<LensTableTest>()
+			register<LensWavefrontTest>()
 			register<FieldShaderClientTest>()
 		}
 	}

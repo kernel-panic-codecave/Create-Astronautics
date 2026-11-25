@@ -105,9 +105,10 @@ class LightPath(val field: FieldSet, val rtol: Double = 1e-9, val atol: Double =
 
 	/**
 	 * [trace] followed until its path is [maxLength] long, a source captures it, or it stalls ([maxSteps]); points at
-	 * most [maxSegment] apart.
+	 * most [maxSegment] apart. Light inside a hole's innermost photon orbit heading in is doomed: stopped there, or with
+	 * [pastDoom] followed that much further first (where a tube of light must reach what's seen just before it).
 	 */
-	fun trace(trace: Trace, maxLength: Double, maxSegment: Double = 0.25, maxSteps: Long = 200_000): Path {
+	fun trace(trace: Trace, maxLength: Double, maxSegment: Double = 0.25, maxSteps: Long = 200_000, pastDoom: Double = 0.0): Path {
 		val sign = if (trace.arriving) -1.0 else 1.0
 		val y = DoubleArray(6)
 		for (k in 0..2) y[k] = trace.origin[k]
@@ -126,6 +127,7 @@ class LightPath(val field: FieldSet, val rtol: Double = 1e-9, val atol: Double =
 		val previous = y.copyOf(3)
 		var length = 0.0
 		var end = End.STALLED
+		var doomedAt = Double.NaN
 		val dy = DoubleArray(6)
 		fun note(s: DoubleArray) {
 			for ((i, source) in sources.withIndex()) {
@@ -157,7 +159,9 @@ class LightPath(val field: FieldSet, val rtol: Double = 1e-9, val atol: Double =
 					field.captured(doubleArrayOf(s[0], s[1], s[2])) -> { end = End.CAPTURED; false }
 					// (Inside a hole's innermost photon orbit heading in, light can't come back out, either way in time:
 					// followed back it would only creep toward the horizon as coordinate time runs to −∞.)
-					field.doomed(doubleArrayOf(s[0], s[1], s[2]), velocity(s)) -> { end = End.CAPTURED; false }
+					doomedAt.isNaN() && field.doomed(doubleArrayOf(s[0], s[1], s[2]), velocity(s)) -> { doomedAt = length; if (pastDoom > 0.0) true else { end = End.CAPTURED; false } }
+					// (Followed on past it: light near a spinning horizon, followed back, creeps toward it without end.)
+					!doomedAt.isNaN() && length >= doomedAt + pastDoom -> { end = End.CAPTURED; false }
 					length >= maxLength -> { end = End.LENGTH; false }
 					else -> true
 				}

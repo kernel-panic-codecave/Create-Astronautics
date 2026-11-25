@@ -3,8 +3,13 @@ package net.kernelpanicsoft.relativity.entity
 import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyHelper
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.accretion.Accretion
+import net.kernelpanicsoft.relativity.config.RelativityConfig
+import net.kernelpanicsoft.relativity.spacetime.MassKind
+import net.kernelpanicsoft.relativity.spacetime.ofKind
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
+import net.kernelpanicsoft.relativity.spacetime.SpacetimeSync
+import net.kernelpanicsoft.relativity.spacetime.Wormholes
 import net.kernelpanicsoft.relativity.time.LocalClocks
 import net.kernelpanicsoft.relativity.time.ReferenceFrame
 import net.minecraft.core.registries.Registries
@@ -21,8 +26,10 @@ import net.minecraft.world.entity.player.Player
 import net.neoforged.neoforge.event.tick.EntityTickEvent
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
+import qouteall.imm_ptl.core.portal.Portal
 import java.util.WeakHashMap
 import kotlin.math.PI
+import kotlin.math.exp
 
 /**
  * Entities in curved spacetime: free fall toward black holes along their geodesics, a one-way horizon, death at the
@@ -55,7 +62,7 @@ object EntitySpacetime {
 		val level = entity.level()
 		// A hole sits inside its own horizon; it must not swallow itself (hole-hole interaction is M10's). A portal isn't a
 		// body (a wormhole's sits in its throat, where its clock would all but stop, and it carries things on its ticks).
-		if (entity is BlackHoleEntity || entity is qouteall.imm_ptl.core.portal.Portal || entity.isSpectator || entity.isPassenger) return
+		if (entity is BlackHoleEntity || entity is Portal || entity.isSpectator || entity.isPassenger) return
 		// Singleplayer frame: the player's own ticks follow their clock while the world runs faster around them.
 		if (entity is Player) {
 			val due = if (level.isClientSide) {
@@ -72,7 +79,7 @@ object EntitySpacetime {
 			// No holes left (removed or evaporated), nor anything else: let go of any stretch.
 			if (!level.isClientSide && entity is LivingEntity && SpacetimeAttachments.bodyStretch.get(entity) != 1.0) {
 				SpacetimeAttachments.bodyStretch.set(entity, 1.0)
-				net.kernelpanicsoft.relativity.spacetime.SpacetimeSync.update(entity)
+				SpacetimeSync.update(entity)
 			}
 			return
 		}
@@ -82,11 +89,11 @@ object EntitySpacetime {
 		if (!level.isClientSide) {
 			val previous = Vector3d(entity.xo, entity.yo + halfHeight, entity.zo)
 			// Through a wormhole's throat: out of its other mouth (players: the mouth's portal carries them).
-			if (net.kernelpanicsoft.relativity.spacetime.Wormholes.pass(level, entity, previous, center, halfHeight)) return
+			if (Wormholes.pass(level, entity, previous, center, halfHeight)) return
 			val hole = SpacetimeField.crossedHorizon(level, previous, center)
 			if (hole != null) {
 				val ticks = ticksInside.merge(entity, 1, Int::plus)!!
-				val c = net.kernelpanicsoft.relativity.config.RelativityConfig.speedOfLight(level.dimension())
+				val c = RelativityConfig.speedOfLight(level.dimension())
 				val longestFall = PI * hole.mass / c // seconds of proper time, horizon to singularity
 				if (SpacetimeField.atSingularity(level, center) != null || ticks / TICKS_PER_SECOND >= longestFall) {
 					ticksInside.remove(entity)
@@ -103,7 +110,7 @@ object EntitySpacetime {
 			}
 			if (entity is ServerPlayer) tickClock(entity, center)
 			if (entity is LivingEntity && entity.isAlive) Spaghettification.tick(entity, center)
-			if (entity is LivingEntity) net.kernelpanicsoft.relativity.spacetime.SpacetimeSync.update(entity)
+			if (entity is LivingEntity) SpacetimeSync.update(entity)
 		}
 
 		// Creative flight is a building tool, not a way to hover over a hole; survival flight (mods) still falls.
@@ -164,7 +171,7 @@ object EntitySpacetime {
 	private fun integrateTick(entity: Entity, start: Vector3d, velocity: Vector3d, diskDrag: Boolean): Vector3d {
 		val level = entity.level()
 		val holes = SpacetimeField.blackHoles(level)
-		val c = net.kernelpanicsoft.relativity.config.RelativityConfig.speedOfLight(level.dimension())
+		val c = RelativityConfig.speedOfLight(level.dimension())
 		var period = Double.POSITIVE_INFINITY
 		var inDisk = false
 		for (hole in holes) {
@@ -173,8 +180,7 @@ object EntitySpacetime {
 			period = minOf(period, 2.0 * PI * kotlin.math.sqrt(r * r * r / gm))
 			if (r < 20.0 * hole.schwarzschildRadius) inDisk = true
 		}
-		for (source in SpacetimeField.fieldSources(level)) {
-			if (source !is net.kernelpanicsoft.relativity.spacetime.FieldSource.Mass) continue
+		for (source in SpacetimeField.fieldSources(level).ofKind(MassKind)) {
 			val gm = c * c * kotlin.math.abs(source.mass)
 			val r = maxOf(start.distance(source.center), source.softening)
 			period = minOf(period, 2.0 * PI * kotlin.math.sqrt(r * r * r / gm))
@@ -203,7 +209,7 @@ object EntitySpacetime {
 			position.fma(h, velocity)
 			velocity.fma(h / 2.0, pull(position, velocity))
 			if (velocity.length() > limit) velocity.normalize(limit)
-			if (diskDrag && inDisk) velocity.mul(kotlin.math.exp(-DISK_DRAG * h))
+			if (diskDrag && inDisk) velocity.mul(exp(-DISK_DRAG * h))
 			// The horizon is one-way: nothing inside moves outward.
 			val inside = SpacetimeField.insideHorizon(level, position)
 			if (inside != null) {

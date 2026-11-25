@@ -39,6 +39,7 @@ class FieldGlsl(val kinds: List<CompiledField>, val block: String = "RelativityF
 			field.captureGlsl("${name(k)}_capture")?.let(out::append)
 			field.doomedGlsl("${name(k)}_doomed")?.let(out::append)
 			field.hessianGlsl("${name(k)}_hessian")?.let(out::append)
+			field.directionalGlsl("${name(k)}_directional")?.let(out::append)
 		}
 		out.append("float relativityFieldH(vec3 x, vec3 p, out vec3 dHdx, out vec3 dHdp) {\n")
 		out.append("    float total = 0.5 * (dot(p, p) - 1.0);\n    dHdx = vec3(0.0);\n    dHdp = p;\n")
@@ -97,6 +98,38 @@ class FieldGlsl(val kinds: List<CompiledField>, val block: String = "RelativityF
 				}
 				out.append("        }\n")
 				if (union) out.append("        hxx += bestXX_$k;\n        px += bestPX_$k;\n        hpp += bestPP_$k;\n")
+				out.append("    }\n")
+			}
+			out.append("}\n")
+		}
+		// H's Hessian along two directions (relativityFieldDirectional): for each (u, w), a change of x and of p, the
+		// change of dH/dx (ax) and of dH/dp (ap); flat space's (ap += w) and every source's, summed as relativityFieldH sums.
+		if (kinds.all { it.directionalProgram != null }) {
+			out.append("void relativityFieldDirectional(vec3 x, vec3 p, vec3 u0, vec3 w0, vec3 u1, vec3 w1, out vec3 ax0, out vec3 ap0, out vec3 ax1, out vec3 ap1) {\n")
+			out.append("    ax0 = vec3(0.0);\n    ap0 = w0;\n    ax1 = vec3(0.0);\n    ap1 = w1;\n")
+			out.append("    vec3 sx0;\n    vec3 sp0;\n    vec3 sx1;\n    vec3 sp1;\n    float w;\n")
+			for ((k, field) in kinds.withIndex()) {
+				val union = field.type.combine == Combine.UNION
+				out.append("    {\n")
+				out.append("        int start_$k = int(relativitySourceData[${2 * k}] + 0.5);\n")
+				out.append("        int count_$k = int(relativitySourceData[${2 * k + 1}] + 0.5);\n")
+				if (union) out.append("        float group_$k = -1e30;\n        float bestW_$k = -1e30;\n        vec3 bx0_$k = vec3(0.0);\n        vec3 bp0_$k = vec3(0.0);\n        vec3 bx1_$k = vec3(0.0);\n        vec3 bp1_$k = vec3(0.0);\n")
+				out.append("        for (int i = 0; i < count_$k; i += 1) {\n")
+				out.append("            int b = start_$k + i * ${stride(k)};\n")
+				if (union) {
+					out.append("            if (relativitySourceData[b + 3] != group_$k) {\n")
+					out.append("                ax0 += bx0_$k;\n                ap0 += bp0_$k;\n                ax1 += bx1_$k;\n                ap1 += bp1_$k;\n")
+					out.append("                bestW_$k = -1e30;\n                bx0_$k = vec3(0.0);\n                bp0_$k = vec3(0.0);\n                bx1_$k = vec3(0.0);\n                bp1_$k = vec3(0.0);\n")
+					out.append("                group_$k = relativitySourceData[b + 3];\n            }\n")
+				}
+				out.append("            ${name(k)}_directional(x - relativitySource3(b), p${arguments(field, "b + 4")}, u0, w0, u1, w1, sx0, sp0, sx1, sp1${if (union) ", w" else ""});\n")
+				if (union) {
+					out.append("            if (w > bestW_$k) {\n                bestW_$k = w;\n                bx0_$k = sx0;\n                bp0_$k = sp0;\n                bx1_$k = sx1;\n                bp1_$k = sp1;\n            }\n")
+				} else {
+					out.append("            ax0 += sx0;\n            ap0 += sp0;\n            ax1 += sx1;\n            ap1 += sp1;\n")
+				}
+				out.append("        }\n")
+				if (union) out.append("        ax0 += bx0_$k;\n        ap0 += bp0_$k;\n        ax1 += bx1_$k;\n        ap1 += bp1_$k;\n")
 				out.append("    }\n")
 			}
 			out.append("}\n")

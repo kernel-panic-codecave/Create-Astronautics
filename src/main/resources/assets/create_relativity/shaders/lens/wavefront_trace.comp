@@ -1,0 +1,353 @@
+// The wavefront's new rays (waveTrace[WaveOffset + i], i < WaveSpan, of the waveTraceCount listed): the light seen along
+// each's launch direction, marched back from the camera (march.glsl) with its Jacobi fields by the launch's a and b
+// (Heun: the Hessian at each step's ends, one new a step), and each crossing of the spheres round the camera kept (on the
+// step's cubic through its ends along their headings): its direction, its derivatives by the launch (the Jacobi fields
+// there slid along the light onto the sphere: a neighbour crosses it a little before or after), what it is
+// (wavefront.glsl). It stops once past the reach heading out, captured (a horizon; non-finite; a block past where it's
+// doomed: light followed back by a spinning horizon creeps toward it without end), or out of crossings. Prepended by
+// LensWavefront: the version and constants, the generated field, march.glsl, wavefront.glsl.
+layout(local_size_x = 64) in;
+
+uniform int WaveOffset;
+uniform int WaveSpan;
+uniform float WaveTolerance; // blocks a step may stray
+uniform float WavePastDoom;  // blocks followed past where it's doomed
+uniform vec3 WaveOrigin;     // blocks (world axes, from the build's anchor): where the camera is, the light marched from
+uniform float WaveWindingMost; // radians: a ray wound further round a source is ended (orders past it not kept)
+uniform int WaveHessian; // (debug, for timing: 0 skips the Hessian, the Jacobi fields wrong)
+uniform int WaveCameraFields; // 1: carry the Jacobi fields by the camera's place (for corrections between builds); 0: not
+
+const int WAVE_STEPS = 3000;
+const float WAVE_START_DIFFERENCE = 4e-4; // face units: the Jacobi fields' start, by a central difference
+const float WAVE_CAMERA_DIFFERENCE = 0.01; // blocks: the camera fields' start, the same way
+const float WAVE_MIN_STEP = 0.01;
+const float WAVE_STEP_MOST = 4.0;
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= WaveSpan || WaveOffset + i >= int(waveTraceCount)) return;
+    uint slot = waveTrace[WaveOffset + i];
+    uint key = waveHeads[slot].x;
+    uint face = key >> 26u;
+    vec2 ab = vec2(float((key >> 13u) & 8191u), float(key & 8191u)) / float(WAVE_UNIT);
+    vec3 d = waveDirection(face, ab);
+    LensRay ray;
+    // (From where the camera is: the build's anchor, or (re-marched) where it's moved to since. Its spheres round there.)
+    ray.x = WaveOrigin;
+    ray.q = lensMarchStart(ray.x, d);
+    // Its Jacobi fields: by the launch's a and b (no change of place at the camera), and by the camera's place along x, y,
+    // z (the start moved, the direction kept); the starts' changes of momentum by central differences (ten starts, one
+    // runtime-bounded loop: the field compiled once).
+    ray.gx = mat2x3(0.0);
+    ray.gq = mat2x3(0.0);
+    ray.cx = mat3(1.0);
+    ray.cq = mat3(0.0);
+#if !WAVE_CAMERA_FIELDS
+    // (Compiled without them: nothing of theirs is kept live.)
+    ray.cx = mat3(0.0);
+#endif
+    float e = WAVE_START_DIFFERENCE;
+    float ce = WAVE_CAMERA_DIFFERENCE;
+    int starts = 4;
+#if WAVE_CAMERA_FIELDS
+    if (WaveCameraFields == 1) starts = 10;
+#endif
+    for (int n = 0; n < starts + LensZero; n += 1) {
+        float sign = 1.0;
+        if (n % 2 == 1) sign = -1.0;
+        if (n < 4) {
+            vec2 shift = vec2(sign * e, 0.0);
+            if (n >= 2) shift = vec2(0.0, sign * e);
+            vec3 q = sign * lensMarchStart(WaveOrigin, waveDirection(face, ab + shift)) / (2.0 * e);
+            if (n < 2) ray.gq[0] += q;
+            else ray.gq[1] += q;
+        } else {
+            int j = (n - 4) / 2;
+            vec3 from = WaveOrigin;
+            from[j] += sign * ce;
+            ray.cq[j] += sign * lensMarchStart(from, d) / (2.0 * ce);
+        }
+    }
+    int windings = relativityWindingCount();
+    float swept[RELATIVITY_WINDING_MOST];
+    for (int w = 0; w < RELATIVITY_WINDING_MOST; w += 1) swept[w] = 0.0;
+    int count = 0;
+    float walked = 0.0;
+    float doomedAt = -1.0;
+    bool captured = false;
+    bool left = false;
+    float h = WAVE_MIN_STEP;
+    // (The Hessian at the step's start: the last step's end's. One call site, in the loop (step -1 only takes the
+    // camera's), so Mesa compiles the generated Hessian once.)
+#if !WAVE_DIRECTIONAL && WAVE_CAMERA_FIELDS
+    mat3 hxx0 = mat3(0.0);
+    mat3 px0 = mat3(0.0);
+    mat3 hpp0 = mat3(0.0);
+#endif
+    // (The next step's first Heun stage, the Hessian there applied to the fields as soon as it's had: what's kept from
+    // step to step, not the Hessian's three matrices.)
+    mat2x3 nextK1x = mat2x3(0.0);
+    mat2x3 nextK1q = mat2x3(0.0);
+    vec3 beforeX = ray.x;
+    vec3 beforeQ = ray.q;
+    mat2x3 beforeG = ray.gx;
+#if WAVE_CAMERA_FIELDS
+    mat3 beforeC = ray.cx;
+#endif
+    vec3 heading = vec3(0.0);
+    float taken = 0.0;
+    float last = float(WAVE_SPHERES - 1);
+    float strength = 0.0;
+    int marched = 0;
+    lensMarchEndRate = lensMarchHeading(ray);
+    for (int step = -1; step < WAVE_STEPS && count < WAVE_CROSSINGS - 1; step += 1) {
+        marched = step + 1;
+        bool stepping = step >= 0;
+        if (stepping) {
+            // (Where it heads: the last step's end's rate, no field evaluated again (before the first, the start's).)
+            heading = normalize(lensMarchEndRate);
+            float reachOut = waveSphereRadius(last) * 1.02;
+            vec3 fromCamera = ray.x - WaveOrigin;
+            if (dot(fromCamera, fromCamera) > reachOut * reachOut && dot(fromCamera, heading) > 0.0) {
+                left = true;
+                break;
+            }
+            beforeX = ray.x;
+            beforeQ = ray.q;
+            beforeG = ray.gx;
+#if WAVE_CAMERA_FIELDS
+            beforeC = ray.cx;
+#endif
+            float most = lensMarchReach(ray.x, WAVE_STEP_MOST);
+            bool moved = false;
+            // (The integrator, compiled in: 0 Dormand-Prince 5(4), 1 the same looped, 2 Bogacki-Shampine 3(2) looped.)
+            for (int tries = 0; tries < 8 && !moved; tries += 1) {
+#if WAVE_INTEGRATOR == 2
+                moved = lensMarchStep32(ray, h, taken, WAVE_MIN_STEP, most, WaveTolerance);
+#elif WAVE_INTEGRATOR == 1
+                moved = lensMarchStepLooped(ray, h, taken, WAVE_MIN_STEP, most, WaveTolerance);
+#else
+                moved = lensMarchStep(ray, h, taken, WAVE_MIN_STEP, most, WaveTolerance);
+#endif
+            }
+            if (!moved) {
+                captured = true;
+                break;
+            }
+            bool finite = !(any(isnan(ray.x)) || any(isinf(ray.x)) || any(isnan(ray.q)) || any(isinf(ray.q)));
+            if (!finite) {
+                captured = true;
+                break;
+            }
+        }
+#if WAVE_CUT == 2
+        // (Debug, for the compiler's register report only: the Jacobi fields not carried.)
+        if (!stepping) continue;
+#elif WAVE_DIRECTIONAL
+        if (!stepping) continue;
+        // The Jacobi fields carried over the step (Heun), by H's Hessian along them (FieldCompiler's directional
+        // Hessian: for a field (vx, vq), d(vx) = -ap, d(vq) = -ax with (ax, ap) its action on (vx, -vq) at (x, -q)): at
+        // the step's start on the fields, then at its end on the predicted ones. One call site (the loop), so Mesa
+        // compiles the generated code once.
+        mat2x3 k1x = mat2x3(0.0);
+        mat2x3 k1q = mat2x3(0.0);
+        mat2x3 ux = ray.gx;
+        mat2x3 uq = ray.gq;
+        for (int at = 0; at < 2 + LensZero; at += 1) {
+            vec3 px_ = beforeX;
+            vec3 pq_ = beforeQ;
+            if (at == 1) {
+                px_ = ray.x;
+                pq_ = ray.q;
+                ux = ray.gx + taken * k1x;
+                uq = ray.gq + taken * k1q;
+            }
+            vec3 ax0;
+            vec3 ap0;
+            vec3 ax1;
+            vec3 ap1;
+            relativityFieldDirectional(px_, -pq_, ux[0], -uq[0], ux[1], -uq[1], ax0, ap0, ax1, ap1);
+            if (at == 0) {
+                k1x = mat2x3(-ap0, -ap1);
+                k1q = mat2x3(-ax0, -ax1);
+            } else {
+                ray.gx += 0.5 * taken * (k1x + mat2x3(-ap0, -ap1));
+                ray.gq += 0.5 * taken * (k1q + mat2x3(-ax0, -ax1));
+            }
+        }
+#else
+        mat3 hxx1 = mat3(0.0);
+        mat3 px1 = mat3(0.0);
+        mat3 hpp1 = mat3(0.0);
+        if (WaveHessian == 1) relativityFieldHessian(ray.x, -ray.q, hxx1, px1, hpp1);
+        // The Jacobi fields carried over the step (Heun: d(vx) = -px vx + hpp vq, d(vq) = -hxx vx + px^T vq), k1 the
+        // last step's end's.
+        if (stepping) {
+            mat2x3 ux = ray.gx + taken * nextK1x;
+            mat2x3 uq = ray.gq + taken * nextK1q;
+            mat2x3 k2x = -(px1 * ux) + hpp1 * uq;
+            mat2x3 k2q = -(hxx1 * ux) + transpose(px1) * uq;
+            ray.gx += 0.5 * taken * (nextK1x + k2x);
+            ray.gq += 0.5 * taken * (nextK1q + k2q);
+        }
+        nextK1x = -(px1 * ray.gx) + hpp1 * ray.gq;
+        nextK1q = -(hxx1 * ray.gx) + transpose(px1) * ray.gq;
+#if WAVE_CAMERA_FIELDS
+        if (!stepping) {
+            hxx0 = hxx1;
+            px0 = px1;
+            hpp0 = hpp1;
+        }
+#endif
+        if (!stepping) continue;
+#if WAVE_CAMERA_FIELDS
+        if (WaveCameraFields == 1) {
+        mat3 c1x = -(px0 * ray.cx) + hpp0 * ray.cq;
+        mat3 c1q = -(hxx0 * ray.cx) + transpose(px0) * ray.cq;
+        mat3 vx = ray.cx + taken * c1x;
+        mat3 vq = ray.cq + taken * c1q;
+        mat3 c2x = -(px1 * vx) + hpp1 * vq;
+        mat3 c2q = -(hxx1 * vx) + transpose(px1) * vq;
+        ray.cx += 0.5 * taken * (c1x + c2x);
+        ray.cq += 0.5 * taken * (c1q + c2q);
+        }
+        hxx0 = hxx1;
+        px0 = px1;
+        hpp0 = hpp1;
+#endif
+#endif
+        for (int w = 0; w < windings; w += 1) {
+            vec3 c = relativityWindingCentre(w);
+            vec3 from = beforeX - c;
+            vec3 to = ray.x - c;
+            float lf = length(from);
+            float lt = length(to);
+            if (lf > 1e-6 && lt > 1e-6) swept[w] += acos(clamp(dot(from, to) / (lf * lt), -1.0, 1.0));
+        }
+#if WAVE_CUT == 3
+        // (Debug, for the compiler's register report only: no winding kept.)
+        windings = 0;
+#endif
+        float windingNow = 0.0;
+        for (int w = 0; w < windings; w += 1) windingNow = max(windingNow, swept[w]);
+        int order = min(int(floor(windingNow / 3.14159265)), 3);
+        // The spheres this step crosses, out or in, in order along it (round where it started: the camera).
+        vec3 relB = beforeX - WaveOrigin;
+        vec3 relA = ray.x - WaveOrigin;
+        vec3 seg = relA - relB;
+        float len = length(seg);
+        vec3 ta = heading * len;
+        vec3 tb = normalize(lensMarchEndRate) * len;
+        float kA = waveSphereAt(length(relB));
+        float kB = waveSphereAt(length(relA));
+        bool outward = kB > kA;
+        int first = int(ceil(kA));
+        int final = int(floor(kB));
+        int stride = 1;
+        if (!outward) {
+            first = int(floor(kA));
+            final = int(ceil(kB));
+            stride = -1;
+        }
+        // (A sphere touched exactly at an end counts once: the step that reaches it.)
+        if (outward && float(first) == kA) first += 1;
+        if (!outward && float(first) == kA) first -= 1;
+#if WAVE_CUT != 1
+        for (int k = first; (stride > 0 && k <= final) || (stride < 0 && k >= final); k += stride) {
+            if (k < 0 || k >= WAVE_SPHERES || count >= WAVE_CROSSINGS - 1) continue;
+            float r = waveSphereRadius(float(k));
+            // (Its place along the step: the chord's crossing, then Newton on |p(s)|^2 = r^2 along the cubic.)
+            vec3 u0 = seg / max(len, 1e-9);
+            float b0 = dot(relB, u0);
+            float root = sqrt(max(b0 * b0 - (dot(relB, relB) - r * r), 0.0));
+            float s = (-b0 + root) / max(len, 1e-9);
+            if (!outward) s = (-b0 - root) / max(len, 1e-9);
+            s = clamp(s, 0.0, 1.0);
+            for (int n = 0; n < 4; n += 1) {
+                float s2 = s * s;
+                float s3 = s2 * s;
+                vec3 p = (2.0 * s3 - 3.0 * s2 + 1.0) * relB + (s3 - 2.0 * s2 + s) * ta + (-2.0 * s3 + 3.0 * s2) * relA + (s3 - s2) * tb;
+                vec3 dp = (6.0 * s2 - 6.0 * s) * relB + (3.0 * s2 - 4.0 * s + 1.0) * ta + (-6.0 * s2 + 6.0 * s) * relA + (3.0 * s2 - 2.0 * s) * tb;
+                float f = dot(p, p) - r * r;
+                float df = 2.0 * dot(p, dp);
+                if (abs(df) > 1e-12) s = clamp(s - f / df, 0.0, 1.0);
+            }
+            float s2 = s * s;
+            float s3 = s2 * s;
+            vec3 at = (2.0 * s3 - 3.0 * s2 + 1.0) * relB + (s3 - 2.0 * s2 + s) * ta + (-2.0 * s3 + 3.0 * s2) * relA + (s3 - s2) * tb;
+            vec3 u = normalize((6.0 * s2 - 6.0 * s) * relB + (3.0 * s2 - 4.0 * s + 1.0) * ta + (-6.0 * s2 + 6.0 * s) * relA + (3.0 * s2 - 2.0 * s) * tb);
+            vec3 n = normalize(at);
+            // Its derivatives: the Jacobi fields there (across the step, linearly), slid along the light onto the
+            // sphere, as the direction's change (the tangent part over the radius), in its tangent basis.
+            mat2x3 g = beforeG + s * (ray.gx - beforeG);
+            vec3 da = g[0];
+            vec3 db = g[1];
+            float slide = dot(at, u);
+            if (abs(slide) > 1e-9) {
+                da -= u * (dot(at, da) / slide);
+                db -= u * (dot(at, db) / slide);
+            }
+            da = (da - n * dot(n, da)) / r;
+            db = (db - n * dot(n, db)) / r;
+            vec3 e1;
+            vec3 e2;
+            waveTangentBasis(n, e1, e2);
+            // (Its ordinal: earlier crossings of this sphere, this way, at this order.)
+            uint meta = waveCrossingMeta(k, outward, order, 0);
+            int ordinal = 0;
+            for (int m = 0; m < count; m += 1) if (waveCrossingMetaAt(slot, m) == waveCrossingMeta(k, outward, order, ordinal)) ordinal += 1;
+            // The light's place's derivatives by the camera's place there, less the camera's own (the sphere's round
+            // where the camera is): the lookup slides the moved place back onto the sphere itself, exactly.
+#if WAVE_CAMERA_FIELDS
+            mat3 byCamera = beforeC + s * (ray.cx - beforeC) - mat3(1.0);
+#else
+            mat3 byCamera = mat3(0.0);
+#endif
+            // (Its strength: how fast its image (the launch that reaches a point there) turns as the camera moves, radians
+            // per block, the most of any crossing: its direction's turn by the camera over its turn by the launch (the
+            // smaller of its launch derivatives' two rates, in radians a radian: a face unit's about half a radian).
+            float turn = max(max(length(byCamera[0] - n * dot(n, byCamera[0])), length(byCamera[1] - n * dot(n, byCamera[1]))),
+                length(byCamera[2] - n * dot(n, byCamera[2]))) / r;
+            float aa = dot(da, da);
+            float abm = dot(da, db);
+            float bb = dot(db, db);
+            float tr = aa + bb;
+            float lmin = 0.5 * (tr - sqrt(max(tr * tr - 4.0 * (aa * bb - abm * abm), 0.0)));
+            float spread = 0.5 * sqrt(max(lmin, 0.0));
+            strength = max(strength, turn / max(spread, 1e-6));
+            waveStoreCrossing(slot, count, n, vec2(dot(da, e1), dot(da, e2)), vec2(dot(db, e1), dot(db, e2)), waveCrossingMeta(k, outward, order, ordinal), u, byCamera);
+            count += 1;
+        }
+#endif
+        walked += len;
+        if (relativityFieldCaptured(ray.x)) {
+            captured = true;
+            break;
+        }
+        // (Wound past the orders kept: its images from here on too faint and thin to draw, ended as captured.)
+        if (windingNow > WaveWindingMost) {
+            captured = true;
+            break;
+        }
+        if (doomedAt < 0.0 && relativityFieldDoomed(ray.x, lensMarchEndRate)) doomedAt = walked;
+        if (doomedAt >= 0.0 && walked >= doomedAt + WavePastDoom) {
+            captured = true;
+            break;
+        }
+    }
+    // (Debug: the wave's longest march, in steps.)
+    atomicMax(wavePad, uint(marched));
+    // (Out of steps short of the reach and its crossings: stalled, as good as captured.)
+    if (!left && count < WAVE_CROSSINGS - 1) captured = true;
+    float most = 0.0;
+    for (int w = 0; w < windings; w += 1) most = max(most, swept[w]);
+    uint end = 0u;
+    if (captured) end = 1u;
+    // (Its end in bit 0, its strength (half) in the high bits; where it was marched from in its last crossing's place.)
+    end |= packHalf2x16(vec2(0.0, min(strength, 65000.0))) & 0xFFFF0000u;
+    waveHeads[slot] = uvec4(key, uint(count), end, floatBitsToUint(most));
+    int originAt = WAVE_CROSS_STRIDE * (int(slot) * WAVE_CROSSINGS + WAVE_CROSSINGS - 1);
+    waveCrossings[originAt] = floatBitsToUint(WaveOrigin.x);
+    waveCrossings[originAt + 1] = floatBitsToUint(WaveOrigin.y);
+    waveCrossings[originAt + 2] = floatBitsToUint(WaveOrigin.z);
+}

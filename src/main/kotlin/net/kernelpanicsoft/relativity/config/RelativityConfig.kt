@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.relativity.config
 
+import dev.ryanhcode.sable.SableServerConfig
 import net.kernelpanicsoft.archie.config.CategorySpec
 import net.kernelpanicsoft.archie.config.ConfigContainer
 import net.kernelpanicsoft.archie.config.ConfigSpec
@@ -184,7 +185,7 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 	fun defaultSpeedOfLight(): Double {
 		if (!Server.Physics.lightFollowsPhysics) return Server.Physics.speedOfLight
 		val substeps = try {
-			dev.ryanhcode.sable.SableServerConfig.SUB_LEVEL_SUBSTEPS_PER_TICK.getAsInt()
+			SableServerConfig.SUB_LEVEL_SUBSTEPS_PER_TICK.asInt
 		} catch (_: Exception) {
 			2 // (its config not loaded yet)
 		}

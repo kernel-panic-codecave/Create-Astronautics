@@ -27,6 +27,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
@@ -45,7 +46,7 @@ object LightDelay {
 	/** A held packet; [order] keeps arrival order among equal due ticks. */
 	private class Held(val due: Long, val order: Long, val packet: Packet<ClientGamePacketListener>, val listener: ClientPacketListener)
 
-	private val queue = PriorityQueue<Held>(compareBy<Held>({ it.due }, { it.order }))
+	private val queue = PriorityQueue(compareBy<Held>({ it.due }, { it.order }))
 	private var arrivals = 0L
 
 	/** Last due tick per source, so a source's later updates never overtake its earlier ones. */
@@ -152,7 +153,7 @@ object LightDelay {
 	}
 
 	/** The player and anything they ride or carry are here, not away. */
-	private fun isSelf(id: Int, player: net.minecraft.world.entity.player.Player): Boolean {
+	private fun isSelf(id: Int, player: Player): Boolean {
 		if (id == player.id) return true
 		val entity = player.level().getEntity(id) ?: return false
 		return entity === player.rootVehicle || entity.hasIndirectPassenger(player) || player.hasIndirectPassenger(entity)

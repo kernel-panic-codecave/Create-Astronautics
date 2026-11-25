@@ -3,15 +3,19 @@ package net.kernelpanicsoft.relativity.client
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import net.kernelpanicsoft.relativity.config.RelativityConfig
-import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.FieldSource
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import org.joml.Vector3d
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.log2
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
@@ -77,7 +81,7 @@ object SpacetimeGrid {
 		val n = Vector3d(v).normalize()
 		val along = u.dot(n)
 		val denominator = 1.0 - u.dot(v)
-		if (kotlin.math.abs(denominator) < 1e-9) return u
+		if (abs(denominator) < 1e-9) return u
 		val parallel = Vector3d(n).mul((along - sqrt(v2)) / denominator)
 		val perpendicular = Vector3d(u).sub(Vector3d(n).mul(along)).div(gamma * denominator)
 		return u.set(parallel).add(perpendicular)
@@ -106,19 +110,8 @@ object SpacetimeGrid {
 	private var lattices: List<Lattice> = emptyList()
 	private var job: Pair<List<Lattice>, IntArray>? = null
 
-	/** The box round [source] its lattice covers. */
-	private fun regionOf(source: FieldSource): AABB = when (source) {
-		is BlackHole -> AABB(source.center, source.center).inflate(max(8.0 * source.schwarzschildRadius, 6.0))
-		is FieldSource.Mass -> Vec3(source.center.x(), source.center.y(), source.center.z()).let { AABB(it, it).inflate(max(6.0 * source.softening, 6.0)) }
-		is FieldSource.Ellipsoid -> Vec3(source.center.x(), source.center.y(), source.center.z()).let { AABB(it, it).inflate(1.6 * source.axes.maxOf { a -> a.length() }) }
-		is FieldSource.Tube -> spineBox(source.spine, source.radius)
-		is FieldSource.Krasnikov -> spineBox(source.spine, source.radius)
-		is FieldSource.WormholeMouth -> Vec3(source.center.x(), source.center.y(), source.center.z()).let { AABB(it, it).inflate(max(6.0 * source.throat, 6.0)) }
-	}
-
-	private fun spineBox(spine: List<org.joml.Vector3dc>, radius: Double): AABB =
-		AABB(spine.minOf { it.x() }, spine.minOf { it.y() }, spine.minOf { it.z() }, spine.maxOf { it.x() }, spine.maxOf { it.y() }, spine.maxOf { it.z() })
-			.inflate(2.0 * radius)
+	/** The box round [source] its lattice covers (its kind's). */
+	private fun regionOf(source: FieldSource<*>): AABB = source.region()
 
 	fun onClientTick(event: ClientTickEvent.Post) {
 		if (!shown) return
@@ -182,7 +175,7 @@ object SpacetimeGrid {
 	 * [WORLD_SPACING]th out to [WORLD_REACH]), and one round each source near it (cut to [REACH] of it), all on block
 	 * corners.
 	 */
-	private fun start(level: net.minecraft.world.level.Level, camera: Vec3): Pair<List<Lattice>, IntArray>? {
+	private fun start(level: Level, camera: Vec3): Pair<List<Lattice>, IntArray>? {
 		val near = AABB(camera, camera).inflate(REACH)
 		val frameAt = GridFrame.origin()?.let { Vector3d(it) }
 		val built = ArrayList<Lattice>()
@@ -191,22 +184,22 @@ object SpacetimeGrid {
 			val box = regionOf(source).intersect(near).takeIf { it.xsize > 0 && it.ysize > 0 && it.zsize > 0 } ?: continue
 			// (Its spacing a power of two of a block, its corners on multiples of it: block-aligned.)
 			val size = max(box.xsize, max(box.ysize, box.zsize))
-			val s = Math.pow(2.0, kotlin.math.round(kotlin.math.log2(size / CELLS))).coerceIn(0.25, 8.0)
-			val lo = Vector3d(kotlin.math.floor(box.minX / s) * s, kotlin.math.floor(box.minY / s) * s, kotlin.math.floor(box.minZ / s) * s)
+			val s = 2.0.pow(kotlin.math.round(log2(size / CELLS))).coerceIn(0.25, 8.0)
+			val lo = Vector3d(floor(box.minX / s) * s, floor(box.minY / s) * s, floor(box.minZ / s) * s)
 			val n = intArrayOf(((box.maxX - lo.x) / s).toInt() + 2, ((box.maxY - lo.y) / s).toInt() + 2, ((box.maxZ - lo.z) / s).toInt() + 2)
 			val aligned = AABB(lo.x, lo.y, lo.z, lo.x + (n[0] - 1) * s, lo.y + (n[1] - 1) * s, lo.z + (n[2] - 1) * s)
 			boxes += aligned
 			built += Lattice(lo, s, n, Vector3d(aligned.center.x, aligned.center.y, aligned.center.z), 0.5 * size, frameAt = frameAt)
 		}
 		// The world's: the camera's chunk section at every block corner, then every fourth corner out to WORLD_REACH.
-		val sx = Math.floorDiv(kotlin.math.floor(camera.x).toInt(), 16) * 16
-		val sy = Math.floorDiv(kotlin.math.floor(camera.y).toInt(), 16) * 16
-		val sz = Math.floorDiv(kotlin.math.floor(camera.z).toInt(), 16) * 16
+		val sx = Math.floorDiv(floor(camera.x).toInt(), 16) * 16
+		val sy = Math.floorDiv(floor(camera.y).toInt(), 16) * 16
+		val sz = Math.floorDiv(floor(camera.z).toInt(), 16) * 16
 		val section = AABB(sx.toDouble(), sy.toDouble(), sz.toDouble(), sx + 16.0, sy + 16.0, sz + 16.0)
 		val fine = intArrayOf(17, 17, 17)
 		built += Lattice(Vector3d(sx.toDouble(), sy.toDouble(), sz.toDouble()), 1.0, fine, Vector3d(section.center.x, section.center.y, section.center.z), 8.0, faint = true, skip = boxes, frameAt = frameAt)
 		val w = WORLD_SPACING
-		fun snap(v: Double) = Math.floorDiv(kotlin.math.floor(v).toInt(), w) * w
+		fun snap(v: Double) = Math.floorDiv(floor(v).toInt(), w) * w
 		val cx = snap(camera.x - WORLD_REACH)
 		val cy = snap(camera.y - WORLD_REACH)
 		val cz = snap(camera.z - WORLD_REACH)

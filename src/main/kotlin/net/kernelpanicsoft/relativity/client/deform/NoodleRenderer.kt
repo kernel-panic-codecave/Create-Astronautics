@@ -3,6 +3,7 @@ package net.kernelpanicsoft.relativity.client.deform
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
+import net.minecraft.client.renderer.entity.LivingEntityRenderer
 import net.minecraft.util.Mth
 import net.minecraft.world.entity.LivingEntity
 import net.neoforged.neoforge.client.event.RenderLivingEvent
@@ -46,7 +47,7 @@ object NoodleRenderer {
 
 	@Suppress("UNCHECKED_CAST")
 	private fun <T : LivingEntity> redraw(event: RenderLivingEvent.Pre<*, *>, entity: T, partial: Float, buffers: NoodleBuffers) {
-		val renderer = event.renderer as net.minecraft.client.renderer.entity.LivingEntityRenderer<T, *>
+		val renderer = event.renderer as LivingEntityRenderer<T, *>
 		val yaw = Mth.lerp(partial, entity.yRotO, entity.yRot)
 		renderer.render(entity, yaw, partial, event.poseStack, buffers, event.packedLight)
 	}

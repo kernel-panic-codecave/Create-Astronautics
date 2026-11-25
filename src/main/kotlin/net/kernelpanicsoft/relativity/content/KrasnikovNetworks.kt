@@ -6,6 +6,7 @@ import com.simibubi.create.content.trains.graph.TrackNode
 import com.simibubi.create.content.trains.graph.TrackNodeLocation
 import com.simibubi.create.content.trains.track.ITrackBlock
 import net.kernelpanicsoft.relativity.config.RelativityConfig
+import net.kernelpanicsoft.relativity.physics.WarpScale
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
@@ -13,6 +14,7 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
+import net.neoforged.neoforge.server.ServerLifecycleHooks
 
 /**
  * Krasnikov networks: Krasnikov track joined end to end (its nodes and the Krasnikov edges between them) is one network,
@@ -124,8 +126,8 @@ object KrasnikovNetworks {
 
 	/** The warp factor of the network an edge from [node] on runs in (its first node's), as a multiple of c: for the tubes. */
 	fun speed(graph: TrackGraph, node: TrackNode): Double {
-		val server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer()
+		val server = ServerLifecycleHooks.getCurrentServer()
 		val tenths = if (server != null) tenths(server, graph, node) else defaultTenths()
-		return net.kernelpanicsoft.relativity.physics.WarpScale.speed((tenths / 10.0).coerceIn(1.0, KrasnikovTubes.MAX_WARP))
+		return WarpScale.speed((tenths / 10.0).coerceIn(1.0, KrasnikovTubes.MAX_WARP))
 	}
 }

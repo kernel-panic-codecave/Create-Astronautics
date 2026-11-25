@@ -2,10 +2,11 @@ package net.kernelpanicsoft.relativity.client
 
 import net.kernelpanicsoft.relativity.client.pick.BentPick
 import net.kernelpanicsoft.relativity.config.RelativityConfig
-import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.FieldSource
+import net.kernelpanicsoft.relativity.spacetime.SourceKind
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.HitResult
@@ -21,7 +22,7 @@ import org.joml.Vector3dc
  */
 object GridFrame {
 	/** The selected source's kind and where it is now; null: the player's frame. */
-	private var kind: Class<out FieldSource>? = null
+	private var kind: SourceKind<*>? = null
 	private var at: Vector3d? = null
 
 	/** Its velocity (blocks per second, smoothed over a few ticks). */
@@ -43,21 +44,14 @@ object GridFrame {
 		velocity.set(0.0)
 	}
 
-	/** Where [source] is, as a point: its centre (a tube's: the middle of its spine). */
-	fun centreOf(source: FieldSource): Vector3d = when (source) {
-		is BlackHole -> Vector3d(source.x, source.y, source.z)
-		is FieldSource.Mass -> Vector3d(source.center)
-		is FieldSource.WormholeMouth -> Vector3d(source.center)
-		is FieldSource.Ellipsoid -> Vector3d(source.center)
-		is FieldSource.Tube -> Vector3d(source.spine[source.spine.size / 2])
-		is FieldSource.Krasnikov -> Vector3d(source.spine[source.spine.size / 2])
-	}
+	/** Where [source] is, as a point (its kind's centre: a tube's, the middle of its spine). */
+	fun centreOf(source: FieldSource<*>): Vector3d = Vector3d(source.centre())
 
 	/** The selected source this tick: the nearest of its kind to where it was, within [FOLLOW]. */
-	private fun find(level: Level): FieldSource? {
+	private fun find(level: Level): FieldSource<*>? {
 		val kind = kind ?: return null
 		val at = at ?: return null
-		return SpacetimeField.sources(level).filter { kind.isInstance(it) }
+		return SpacetimeField.sources(level).filter { it.kind === kind }
 			.minByOrNull { centreOf(it).distance(at) }
 			?.takeIf { centreOf(it).distance(at) <= FOLLOW }
 	}
@@ -76,47 +70,20 @@ object GridFrame {
 	fun origin(): Vector3dc? = at
 
 	/** The observer's velocity (blocks per second, game axes): the player's, or the selected source's. */
-	fun observerVelocity(player: net.minecraft.world.entity.player.Player): Vector3d =
+	fun observerVelocity(player: Player): Vector3d =
 		if (kind != null) Vector3d(velocity) else Vector3d(player.deltaMovement.x, player.deltaMovement.y, player.deltaMovement.z).mul(20.0)
 
 	/** The frame's name for the debug screen. */
 	fun describe(): String {
 		val kind = kind ?: return "player"
 		val p = at ?: return "player"
-		val name = when (kind) {
-			BlackHole::class.java -> "black hole"
-			FieldSource.Mass::class.java -> "mass"
-			FieldSource.WormholeMouth::class.java -> "wormhole mouth"
-			FieldSource.Ellipsoid::class.java -> "warp bubble"
-			FieldSource.Tube::class.java -> "warp tube"
-			FieldSource.Krasnikov::class.java -> "Krasnikov tube"
-			else -> kind.simpleName
-		}
+		val name = kind.name
 		val c = RelativityConfig.speedOfLight(Minecraft.getInstance().level?.dimension() ?: Level.OVERWORLD)
 		return "%s at %.1f %.1f %.1f, moving %.3f c".format(name, p.x, p.y, p.z, velocity.length() / c)
 	}
 
-	/** Whether [p] is within what's clicked of [source]: a hole's shadow, a mass's core, a throat, inside a wall. */
-	private fun hits(source: FieldSource, p: Vector3d): Boolean = when (source) {
-		is BlackHole -> p.distance(source.x, source.y, source.z) < maxOf(1.5 * source.schwarzschildRadius, 0.75)
-		is FieldSource.Mass -> p.distance(source.center) < maxOf(source.softening, 0.75)
-		is FieldSource.WormholeMouth -> p.distance(source.center) < 1.05 * source.throat
-		is FieldSource.Ellipsoid -> source.radius(p) < 1.0
-		is FieldSource.Tube -> source.distance(p) < source.radius
-		is FieldSource.Krasnikov -> polylineDistance(source.spine, p) < source.radius
-	}
-
-	private fun polylineDistance(spine: List<Vector3dc>, p: Vector3dc): Double {
-		var best = Double.MAX_VALUE
-		for (k in 0 until spine.size - 1) {
-			val a = spine[k]
-			val d = Vector3d(spine[k + 1]).sub(a)
-			val l2 = d.lengthSquared()
-			val u = if (l2 > 0) (Vector3d(p).sub(a).dot(d) / l2).coerceIn(0.0, 1.0) else 0.0
-			best = minOf(best, Vector3d(a).fma(u, d).distance(p))
-		}
-		return best
-	}
+	/** Whether [p] is within what's clicked of [source] (its kind's: a hole's shadow, a mass's core, inside a wall). */
+	private fun hits(source: FieldSource<*>, p: Vector3d): Boolean = source.contains(p)
 
 	/**
 	 * A left click while the grid shows: the first source along the bent sight line, before any block, becomes the
@@ -143,7 +110,7 @@ object GridFrame {
 				val q = a.lerp(end, s.toDouble() / steps)
 				val p = Vector3d(q.x, q.y, q.z)
 				val hit = sources.firstOrNull { hits(it, p) } ?: continue
-				val same = kind?.isInstance(hit) == true && at?.let { centreOf(hit).distance(it) <= FOLLOW } == true
+				val same = kind === hit.kind && at?.let { centreOf(hit).distance(it) <= FOLLOW } == true
 				if (same) reset() else select(hit)
 				return true
 			}
@@ -152,8 +119,8 @@ object GridFrame {
 		return false
 	}
 
-	private fun select(source: FieldSource) {
-		kind = source.javaClass
+	private fun select(source: FieldSource<*>) {
+		kind = source.kind
 		at = centreOf(source)
 		velocity.set(0.0)
 	}

@@ -3,6 +3,7 @@ package net.kernelpanicsoft.relativity.client
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.world.PonderflatGenerator
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.AbstractSliderButton
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.components.ObjectSelectionList
@@ -77,7 +78,7 @@ class PonderflatScreen(
 
 	/** The two squares, light then dark (superflat's layer list). */
 	/** The squares' size, 1 to PonderflatGenerator.MAX_SIZE blocks across. */
-	private inner class SizeSlider(x: Int, y: Int, width: Int) : net.minecraft.client.gui.components.AbstractSliderButton(
+	private inner class SizeSlider(x: Int, y: Int, width: Int) : AbstractSliderButton(
 		x, y, width, 20, Component.empty(), (size - 1.0) / (PonderflatGenerator.MAX_SIZE - 1),
 	) {
 		init {

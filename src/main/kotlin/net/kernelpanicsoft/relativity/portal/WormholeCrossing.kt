@@ -2,6 +2,7 @@ package net.kernelpanicsoft.relativity.portal
 
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.phys.Vec3
+import java.util.function.DoubleSupplier
 
 /**
  * Where things come out of a wormhole (WormholePortal for players, Wormholes.pass for anything else): its map from one
@@ -46,5 +47,5 @@ object WormholeCrossing {
 
 	/** [eyeOffset] of the client's own player (set by the client; 0 elsewhere). */
 	@JvmField
-	var localPlayerEyeOffset: java.util.function.DoubleSupplier = java.util.function.DoubleSupplier { 0.0 }
+	var localPlayerEyeOffset: DoubleSupplier = DoubleSupplier { 0.0 }
 }

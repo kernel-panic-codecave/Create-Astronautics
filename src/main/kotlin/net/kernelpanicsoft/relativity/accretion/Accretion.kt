@@ -21,6 +21,8 @@ import org.joml.Vector3dc
 import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.log10
 import kotlin.math.min
 import kotlin.math.sqrt
 
@@ -145,7 +147,7 @@ object Accretion {
 			val dy = (cursor / side) % side - reach
 			val dz = cursor / (side * side) - reach
 			cursor = (cursor + 1) % volume
-			pos.set(kotlin.math.floor(hole.x).toInt() + dx, kotlin.math.floor(hole.y).toInt() + dy, kotlin.math.floor(hole.z).toInt() + dz)
+			pos.set(floor(hole.x).toInt() + dx, floor(hole.y).toInt() + dy, floor(hole.z).toInt() + dz)
 			if (!level.isLoaded(pos)) return@repeat
 			center.set(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5)
 			if (SpacetimeField.insideHorizon(level, center)?.id != hole.id) return@repeat
@@ -211,7 +213,7 @@ object Accretion {
 	/** The hole reached the Planck length: what's left goes out in a flash. */
 	private fun evaporated(level: ServerLevel, hole: BlackHole, units: SpacetimeUnits) {
 		val remaining = units.massForRadius(RelativityConfig.Server.Physics.planckLength)
-		val power = min(8.0, 1.0 + 2.0 * kotlin.math.log10(1.0 + remaining)).toFloat()
+		val power = min(8.0, 1.0 + 2.0 * log10(1.0 + remaining)).toFloat()
 		level.sendParticles(ParticleTypes.FLASH, hole.x, hole.y, hole.z, 4, 0.2, 0.2, 0.2, 0.0)
 		level.sendParticles(ParticleTypes.END_ROD, hole.x, hole.y, hole.z, 200, 0.5, 0.5, 0.5, 0.6)
 		level.explode(null, hole.x, hole.y, hole.z, power, Level.ExplosionInteraction.TNT)

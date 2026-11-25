@@ -7,13 +7,12 @@ import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import com.mojang.blaze3d.vertex.VertexSorting
-import net.kernelpanicsoft.relativity.client.lens.BlackHoleLens
 import com.mojang.blaze3d.vertex.VertexConsumer
 import foundry.veil.api.client.render.VeilLevelPerspectiveRenderer
 import net.kernelpanicsoft.archie.gui.util.extension.invoke
-import net.kernelpanicsoft.relativity.client.lens.VertexLens
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.FieldSource
+import net.kernelpanicsoft.relativity.spacetime.SourceOutline
 import org.joml.Vector3d
 import org.joml.Vector3dc
 import kotlin.math.abs
@@ -27,6 +26,7 @@ import org.joml.Quaternionf
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -48,11 +48,6 @@ object SpacetimeDebugRenderer {
 	private const val ISCO = 0x3fe0ff
 	private const val ERGOSPHERE = 0xff5a3f
 	private const val MERIDIANS = 3
-	private const val MASS = 0xffa040
-	private const val BUBBLE = 0xffffff
-	private const val TUBE = 0x40c0ff
-	private const val KRASNIKOV = 0xff60c0
-	private const val WORMHOLE = 0x40ffb0
 
 	/** Rings along a tube at most this far apart (blocks), and no more than [TUBE_RINGS] of them. */
 	private const val RING_SPACING = 2.0
@@ -66,7 +61,6 @@ object SpacetimeDebugRenderer {
 		if (event.stage != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return
 		if (hidden) return
 		if (VeilLevelPerspectiveRenderer.isRenderingPerspective()) return // keep gizmos out of other level views
-		if (BlackHoleLens.active) return // drawn undistorted after the lens instead
 		val minecraft = Minecraft.getInstance()
 		val level = minecraft.level ?: return
 		if (!SpacetimeGrid.shown) return
@@ -107,8 +101,6 @@ object SpacetimeDebugRenderer {
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.setShader(GameRenderer::getRendertypeLinesShader)
 		RenderSystem.lineWidth(2.5f)
-		// Gizmos mark true positions: keep the vertex lens out of them.
-		VertexLens.setEnabled(false)
 
 		val poseStack = PoseStack()
 		poseStack.mulPose(camera.rotation().conjugate(Quaternionf()))
@@ -125,33 +117,25 @@ object SpacetimeDebugRenderer {
 		RenderSystem.restoreProjectionMatrix()
 	}
 
-	private fun drawSources(lines: VertexConsumer, poseStack: PoseStack, camera: Vec3, sources: List<FieldSource>) {
-		drawHoles(lines, poseStack, camera, sources.filterIsInstance<BlackHole>())
+	private fun drawSources(lines: VertexConsumer, poseStack: PoseStack, camera: Vec3, sources: List<FieldSource<*>>) {
+		val outlines = sources.flatMap { it.outline() }
+		drawHoles(lines, poseStack, camera, outlines.filterIsInstance<SourceOutline.Hole>().map { it.hole })
 		val pose = poseStack.last()
 		val at = { v: Vector3dc -> Vector3d(v.x() - camera.x, v.y() - camera.y, v.z() - camera.z) }
-		for (source in sources) when (source) {
-			is BlackHole -> {}
-			is FieldSource.Mass -> {
-				val c = at(source.center)
-				val r = maxOf(source.softening, 0.25)
+		// (Each source's outline, its kind's: the shapes drawn alike whatever made them.)
+		for (shape in outlines) when (shape) {
+			is SourceOutline.Hole -> {}
+			is SourceOutline.Sphere -> {
+				val c = at(shape.centre)
+				val r = shape.radius
 				val axes = listOf(Vector3d(r, 0.0, 0.0), Vector3d(0.0, r, 0.0), Vector3d(0.0, 0.0, r))
-				ellipse(lines, pose, c, axes[0], axes[2], MASS)
-				ellipse(lines, pose, c, axes[0], axes[1], MASS)
-				ellipse(lines, pose, c, axes[2], axes[1], MASS)
-				for (a in axes) segment(lines, pose, Vector3d(c).sub(Vector3d(a).mul(0.3)), Vector3d(c).add(Vector3d(a).mul(0.3)), MASS, 255)
+				ellipse(lines, pose, c, axes[0], axes[2], shape.rgb)
+				ellipse(lines, pose, c, axes[0], axes[1], shape.rgb)
+				ellipse(lines, pose, c, axes[2], axes[1], shape.rgb)
+				if (shape.cross) for (a in axes) segment(lines, pose, Vector3d(c).sub(Vector3d(a).mul(0.3)), Vector3d(c).add(Vector3d(a).mul(0.3)), shape.rgb, 255)
 			}
-			is FieldSource.Ellipsoid -> bubble(lines, pose, at(source.center), source.axes.map { Vector3d(it) }, source.direction, source.speed)
-			is FieldSource.Tube -> tube(lines, pose, source.spine.map(at), source.radius, if (source.speed < 0.0) -1 else 1, TUBE)
-			is FieldSource.Krasnikov -> tube(lines, pose, source.spine.map(at), source.radius, 1, KRASNIKOV)
-			is FieldSource.WormholeMouth -> {
-				// (Its throat: three great circles.)
-				val c = at(source.center)
-				val r = source.throat
-				val axes = listOf(Vector3d(r, 0.0, 0.0), Vector3d(0.0, r, 0.0), Vector3d(0.0, 0.0, r))
-				ellipse(lines, pose, c, axes[0], axes[2], WORMHOLE)
-				ellipse(lines, pose, c, axes[0], axes[1], WORMHOLE)
-				ellipse(lines, pose, c, axes[2], axes[1], WORMHOLE)
-			}
+			is SourceOutline.Wall -> bubble(lines, pose, at(shape.centre), shape.axes.map { Vector3d(it) }, shape.direction, shape.speed, shape.rgb)
+			is SourceOutline.Tube -> tube(lines, pose, shape.spine.map(at), shape.radius, shape.sign, shape.rgb)
 		}
 		// The source whose frame F3 + Z's grid is drawn in (GridFrame): a white marker at its centre.
 		GridFrame.origin()?.let { o ->
@@ -177,17 +161,17 @@ object SpacetimeDebugRenderer {
 	}
 
 	/** A warp bubble's wall (semi-axes [axes]: a ring in each plane two of them span) and an arrow along its push. */
-	private fun bubble(lines: VertexConsumer, pose: PoseStack.Pose, c: Vector3dc, axes: List<Vector3dc>, direction: Vector3dc, speed: Double) {
-		ellipse(lines, pose, c, axes[0], axes[1], BUBBLE)
-		ellipse(lines, pose, c, axes[1], axes[2], BUBBLE)
-		ellipse(lines, pose, c, axes[0], axes[2], BUBBLE)
+	private fun bubble(lines: VertexConsumer, pose: PoseStack.Pose, c: Vector3dc, axes: List<Vector3dc>, direction: Vector3dc, speed: Double, rgb: Int) {
+		ellipse(lines, pose, c, axes[0], axes[1], rgb)
+		ellipse(lines, pose, c, axes[1], axes[2], rgb)
+		ellipse(lines, pose, c, axes[0], axes[2], rgb)
 		if (speed == 0.0 || direction.lengthSquared() == 0.0) return
 		val n = Vector3d(direction).normalize().mul(if (speed < 0.0) -1.0 else 1.0)
 		// (As long as the wall's reach that way: the semi-axes are square to each other.)
 		val reach = sqrt(axes.sumOf { it.dot(n) * it.dot(n) }).coerceAtLeast(0.5)
 		val tip = Vector3d(c).add(Vector3d(n).mul(1.3 * reach))
-		segment(lines, pose, c, tip, BUBBLE, 255)
-		arrowHead(lines, pose, tip, n, 0.2 * reach, BUBBLE)
+		segment(lines, pose, c, tip, rgb, 255)
+		arrowHead(lines, pose, tip, n, 0.2 * reach, rgb)
 	}
 
 	/**
@@ -299,7 +283,7 @@ object SpacetimeDebugRenderer {
 		val inner = hole.equatorialExtent(hole.horizonRadius) * 1.15
 		val outer = DRAG_REACH * hole.schwarzschildRadius
 		for (k in 0 until DRAG_RINGS) {
-			val radius = inner * Math.pow(outer / inner, k / (DRAG_RINGS - 1.0))
+			val radius = inner * (outer / inner).pow(k / (DRAG_RINGS - 1.0))
 			val count = DRAG_ARROWS
 			for (i in 0 until count) {
 				val angle = 2 * PI * (i + 0.5 * (k % 2)) / count

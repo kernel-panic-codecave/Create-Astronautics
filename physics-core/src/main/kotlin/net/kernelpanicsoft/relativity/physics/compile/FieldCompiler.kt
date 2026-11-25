@@ -19,6 +19,13 @@ class CompiledField(
 	 * starts) follow them exactly (lens_fields/march.glsl).
 	 */
 	val hessianProgram: Program? = null,
+	/**
+	 * δH's Hessian applied to two directions (symbolic: the gradient's tangents, ExpressionGraph.tangent): inputs as
+	 * [program]'s, then u0, w0, u1, w1 (a change of x and of p each, 3 components); outputs for each direction the
+	 * change of ∂δH/∂x (3) then of ∂δH/∂p (3), then a union type's weight. What carrying two Jacobi fields needs, at a
+	 * fraction of [hessianProgram]'s cost.
+	 */
+	val directionalProgram: Program? = null,
 ) {
 	/** How many numbers a source of this type carries (its parameters' components). */
 	val parameterCount: Int = type.parameters.sumOf { it.components }
@@ -120,9 +127,43 @@ class CompiledField(
 			"    mat3 unused;\n" + program.glsl(inputs, targets) + "}\n"
 	}
 
+	/**
+	 * δH's Hessian applied to directions (u0, w0) and (u1, w1) (changes of x and of p) at ([x], [p]) for a source with
+	 * [parameters], into [out]: 12 (each direction's change of ∂δH/∂x, then of ∂δH/∂p).
+	 */
+	fun directional(x: DoubleArray, p: DoubleArray, parameters: DoubleArray, directions: DoubleArray, out: DoubleArray) {
+		val program = directionalProgram ?: error("${type.id}: compiled without its directional Hessian")
+		val values = DoubleArray(6 + parameterCount + 12)
+		for (k in 0..2) { values[k] = x[k]; values[3 + k] = p[k] }
+		System.arraycopy(parameters, 0, values, 6, parameterCount)
+		System.arraycopy(directions, 0, values, 6 + parameterCount, 12)
+		program.evaluate(values, out)
+	}
+
+	/**
+	 * Its directional Hessian's GLSL: `void <name>(vec3 x, vec3 p, <its parameters>, vec3 u0, vec3 w0, vec3 u1, vec3 w1,
+	 * out vec3 ax0, out vec3 ap0, out vec3 ax1, out vec3 ap1[, out float weight])`: for each direction (u, w) (a change of
+	 * x, of p) the change of ∂δH/∂x (ax: hxx u + Hxp w) and of ∂δH/∂p (ap: Hpx u + hpp w). Null if compiled without it.
+	 */
+	fun directionalGlsl(name: String): String? {
+		val program = directionalProgram ?: return null
+		val parameters = type.parameters.joinToString("") { ", ${if (it.components == 1) "float" else "vec3"} ${glslName(it.name)}" }
+		val inputs = listOf("x.x", "x.y", "x.z", "p.x", "p.y", "p.z") + type.parameters.flatMap { param ->
+			if (param.components == 1) listOf(glslName(param.name)) else listOf("x", "y", "z").map { "${glslName(param.name)}.$it" }
+		} + DIRECTIONS.map { it.replace("d_", "") }
+		val union = type.combine == Combine.UNION
+		val targets = listOf("ax0", "ap0", "ax1", "ap1").flatMap { v -> listOf("x", "y", "z").map { "$v.$it" } } + if (union) listOf("weight") else emptyList()
+		return "// ${type.id}: its Hessian along two directions, generated (FieldCompiler).\n" +
+			"void $name(vec3 x, vec3 p$parameters, vec3 u0, vec3 w0, vec3 u1, vec3 w1, out vec3 ax0, out vec3 ap0, out vec3 ax1, out vec3 ap1${if (union) ", out float weight" else ""}) {\n" +
+			program.glsl(inputs, targets) + "}\n"
+	}
+
 	/** A parameter's GLSL name. */
 	fun glslName(name: String) = "f_" + name.replace(Regex("[^A-Za-z0-9]"), "_")
 }
+
+/** The directional Hessian's direction inputs' names (u0, w0, u1, w1, by component), after the parameters. */
+internal val DIRECTIONS = listOf("u0", "w0", "u1", "w1").flatMap { v -> listOf("x", "y", "z").map { "d_$v.$it" } }
 
 /** Compiles field types' metrics into light's Hamiltonian terms and their gradients ([CompiledField]). */
 object FieldCompiler {
@@ -154,7 +195,13 @@ object FieldCompiler {
 		}
 		// The Hessian: each first derivative differentiated again (reverse mode over the same graph), 6 x 6.
 		val hessian = gradient.flatMap { first -> g.gradient(first, x + p) }
+		// The Hessian along two directions: the gradient's tangents (forward mode), each direction (u, w) seeding x and p.
+		val directionInputs = DIRECTIONS.map(g::input)
+		val directional = (0..1).flatMap { d ->
+			val seeds = (0..5).associate { k -> (x + p)[k] to directionInputs[6 * d + k] }
+			g.tangent(gradient, seeds)
+		}
 		return CompiledField(type, Program(g, names, listOf(h) + gradient + weight), type.capture?.let(::positional), type.doomed?.let(::positional),
-			hessianProgram = Program(g, names, hessian + weight))
+			hessianProgram = Program(g, names, hessian + weight), directionalProgram = Program(g, names + DIRECTIONS, directional + weight))
 	}
 }

@@ -1,11 +1,10 @@
 package net.kernelpanicsoft.relativity.client
 
 import com.mojang.blaze3d.platform.NativeImage
-import net.kernelpanicsoft.relativity.physics.geodesic.HamiltonianRay
-import net.kernelpanicsoft.relativity.physics.geodesic.NullRay
-import net.kernelpanicsoft.relativity.physics.spacetime.field.ComposedSpacetime
-import net.kernelpanicsoft.relativity.physics.spacetime.field.KerrSource
-import net.kernelpanicsoft.relativity.physics.spacetime.field.MetricSource
+import net.kernelpanicsoft.relativity.lens.CompiledFieldTypes
+import net.kernelpanicsoft.relativity.physics.compile.FieldSet
+import net.kernelpanicsoft.relativity.physics.integrate.LightPath
+import net.kernelpanicsoft.relativity.spacetime.FieldSourceInstances
 import net.kernelpanicsoft.relativity.spacetime.GameFrame
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
@@ -21,12 +20,14 @@ import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.common.NeoForge
 import org.joml.Vector3d
 import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.math.tan
 
 /**
  * `/relativitydebug ref`: the current view traced exactly, to hold the lens against. A screenshot is taken, then light from
  * the camera's pose at that moment is followed back through every source in the level (physics-core's
- * [HamiltonianRay], all holes and field sources composed) a few rows a tick, and the picture it sees saved beside the
+ * LightPath through the registered field types' compiled field of every source) a few rows a tick, and the picture it sees saved beside the
  * screenshot (`<time>_reference.png`): blocks in their map colours shaded by face, light blue where light escapes,
  * black where it's captured, grey where it ran out of length.
  */
@@ -38,7 +39,7 @@ object ReferenceShot {
 
 	private class Job(
 		val eye: Vec3, val look: Vector3d, val up: Vector3d, val right: Vector3d, val tanHalf: Double, val aspect: Double,
-		val rows: Int, val ray: HamiltonianRay, val file: File,
+		val rows: Int, val ray: LightPath, val sourceCount: Int, val file: File,
 	) {
 		val pixels = IntArray(COLUMNS * rows)
 		var next = 0
@@ -57,15 +58,19 @@ object ReferenceShot {
 		val camera = minecraft.gameRenderer.mainCamera
 		val eye = camera.position
 		val at = Vector3d(eye.x, eye.y, eye.z)
-		val sources = SpacetimeField.sources(level).map { it.toPhysics(at) }
+		val sources = SpacetimeField.sources(level)
+		val types = CompiledFieldTypes.all().map { it.second.type }
+		val field = FieldSet(
+			FieldSet.ordered(FieldSourceInstances.inPhysics(sources, at), types),
+			CompiledFieldTypes::of)
 		val aspect = minecraft.window.width.toDouble() / minecraft.window.height
-		val stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss"))
+		val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss"))
 		Screenshot.grab(minecraft.gameDirectory, "${stamp}.png", minecraft.mainRenderTarget) { }
 		val file = File(File(minecraft.gameDirectory, "screenshots"), "${stamp}_reference.png")
 		job = Job(
 			eye, Vector3d(camera.lookVector), Vector3d(camera.upVector), Vector3d(camera.leftVector).negate(),
 			tan(Math.toRadians(minecraft.options.fov().get().toDouble()) / 2.0), aspect, (COLUMNS / aspect).toInt(),
-			HamiltonianRay(ComposedSpacetime(sources), rtol = 1e-8, atol = 1e-10), file,
+			LightPath(field, rtol = 1e-8, atol = 1e-10), sources.size, file,
 		)
 		minecraft.player?.displayClientMessage(Component.literal("Tracing the view exactly through ${sources.size} source(s)..."), false)
 	}
@@ -84,14 +89,16 @@ object ReferenceShot {
 				val view = Vector3d(job.look).add(Vector3d(job.right).mul(x)).add(Vector3d(job.up).mul(y)).normalize()
 				val direction = DoubleArray(3)
 				GameFrame.toPhysics(view, direction)
-				val path = job.ray.trace(origin, direction, MAX_LENGTH, maxSegment = 0.5, arriving = true)
+				val path = job.ray.trace(LightPath.Trace(origin, direction, arriving = true), MAX_LENGTH, maxSegment = 0.5)
 				var color = when (path.end) {
-					NullRay.End.CAPTURED -> 0xFF000000.toInt()
-					NullRay.End.LENGTH -> 0xFF808080.toInt()
+					LightPath.End.CAPTURED -> 0xFF000000.toInt()
+					LightPath.End.LENGTH -> 0xFF808080.toInt()
 					else -> 0xFF99BBFF.toInt()
 				}
 				var previous: Vec3? = null
-				for (point in path.points) {
+				val point = DoubleArray(3)
+				for (i in 0 until path.size) {
+					path.point(i, point)
 					val game = GameFrame.toGame(point, 0, Vector3d())
 					val at = Vec3(game.x + job.eye.x, game.y + job.eye.y, game.z + job.eye.z)
 					val from = previous

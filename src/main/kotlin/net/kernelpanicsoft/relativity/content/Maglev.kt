@@ -28,16 +28,16 @@ object Maglev {
 
 	val MATERIAL: TrackMaterial = TrackMaterialFactory.make(CreateRelativity.id("maglev"))
 		.lang("Maglev")
-		.block(NonNullSupplier { NonNullSupplier<TrackBlock> { RelativityBlocks.MAGLEV_TRACK.get() } })
+		.block { NonNullSupplier { RelativityBlocks.MAGLEV_TRACK.get() } }
 		.particle(CreateRelativity.id("block/maglev_track"))
 		.trackType(TRACK_TYPE)
 		.sleeper(Items.SMOOTH_STONE_SLAB)
 		.rails(Items.IRON_NUGGET)
 		.noRecipeGen()
 		.customModels(
-			Supplier { Supplier { MaglevModels.TIE } },
-			Supplier { Supplier { MaglevModels.LEFT } },
-			Supplier { Supplier { MaglevModels.RIGHT } },
+			{ Supplier { MaglevModels.TIE } },
+			{ Supplier { MaglevModels.LEFT } },
+			{ Supplier { MaglevModels.RIGHT } },
 		)
 		.build()
 
@@ -47,16 +47,16 @@ object Maglev {
 	 */
 	val KRASNIKOV: TrackMaterial = TrackMaterialFactory.make(CreateRelativity.id("krasnikov"))
 		.lang("Krasnikov")
-		.block(NonNullSupplier { NonNullSupplier<TrackBlock> { RelativityBlocks.KRASNIKOV_TRACK.get() } })
+		.block { NonNullSupplier { RelativityBlocks.KRASNIKOV_TRACK.get() } }
 		.particle(CreateRelativity.id("block/krasnikov_track"))
 		.trackType(TRACK_TYPE)
 		.sleeper(Items.SMOOTH_STONE_SLAB)
 		.rails(Items.IRON_NUGGET)
 		.noRecipeGen()
 		.customModels(
-			Supplier { Supplier { MaglevModels.TIE } },
-			Supplier { Supplier { MaglevModels.LEFT } },
-			Supplier { Supplier { MaglevModels.RIGHT } },
+			{ Supplier { MaglevModels.TIE } },
+			{ Supplier { MaglevModels.LEFT } },
+			{ Supplier { MaglevModels.RIGHT } },
 		)
 		.build()
 

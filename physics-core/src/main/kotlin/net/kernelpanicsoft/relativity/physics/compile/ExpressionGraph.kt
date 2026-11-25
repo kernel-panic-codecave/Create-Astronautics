@@ -171,6 +171,55 @@ class ExpressionGraph {
 		return wrt.map { adjoint[it] ?: constant(0.0) }
 	}
 
+	/**
+	 * The derivatives of [outputs] along one direction, as nodes of this graph: forward mode, each node's tangent from
+	 * its operands' ([seeds]: an input's tangent, a node of this graph; inputs not given have none). One pass costs a few
+	 * times [outputs] themselves, and a second direction shares their values (the graph's hash-consing).
+	 */
+	fun tangent(outputs: List<Int>, seeds: Map<Int, Int>): List<Int> {
+		val order = ArrayList<Int>()
+		val seen = HashSet<Int>()
+		fun visit(id: Int) {
+			if (!seen.add(id)) return
+			(nodes[id] as? Apply)?.let { visit(it.a); if (it.b >= 0) visit(it.b) }
+			order += id
+		}
+		outputs.forEach(::visit)
+		val zero = constant(0.0)
+		val tangent = HashMap<Int, Int>()
+		for (id in order) {
+			when (val node = nodes[id]) {
+				is Input -> seeds[id]?.let { tangent[id] = it }
+				is Const -> {}
+				is Apply -> {
+					val ta = tangent[node.a] ?: zero
+					val tb = if (node.b >= 0) tangent[node.b] ?: zero else zero
+					if (ta == zero && tb == zero) continue
+					val a = node.a
+					val b = node.b
+					tangent[id] = when (node.op) {
+						Op.ADD -> add(ta, tb)
+						Op.SUB -> sub(ta, tb)
+						Op.MUL -> add(mul(ta, b), mul(a, tb))
+						Op.DIV -> div(sub(ta, mul(id, tb)), b)
+						Op.NEG -> neg(ta)
+						Op.SQRT -> div(mul(ta, constant(0.5)), id)
+						Op.EXP -> mul(ta, id)
+						Op.LN -> div(ta, a)
+						Op.SIN -> mul(ta, apply(Op.COS, a))
+						Op.COS -> neg(mul(ta, apply(Op.SIN, a)))
+						Op.ACOS -> neg(div(ta, apply(Op.SQRT, sub(constant(1.0), mul(a, a)))))
+						Op.TANH -> mul(ta, sub(constant(1.0), mul(id, id)))
+						Op.CLAMP01 -> mul(ta, apply(Op.INSIDE01, a))
+						Op.INSIDE01 -> zero
+						Op.POW -> mul(ta, mul(constant(node.exponent), apply(Op.POW, a, exponent = node.exponent - 1.0)))
+					}
+				}
+			}
+		}
+		return outputs.map { tangent[it] ?: zero }
+	}
+
 	companion object {
 		fun evaluate(op: Op, x: Double, y: Double, exponent: Double): Double = when (op) {
 			Op.ADD -> x + y

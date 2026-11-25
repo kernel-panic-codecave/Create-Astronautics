@@ -2,7 +2,8 @@ package net.kernelpanicsoft.relativity.content
 
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.relativity.CreateRelativity
-import net.kernelpanicsoft.relativity.spacetime.FieldSource
+import net.kernelpanicsoft.relativity.spacetime.Cubic
+import net.kernelpanicsoft.relativity.spacetime.KrasnikovTube
 import net.minecraft.client.Minecraft
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.StreamCodec
@@ -25,7 +26,7 @@ import java.util.WeakHashMap
  */
 object KrasnikovSync {
 	/** The tubes, each with its train where it runs round it (KrasnikovTubes.owned). */
-	data class Payload(val tubes: List<Pair<KrasnikovTubes.Owner?, FieldSource.Krasnikov>>) : CustomPacketPayload {
+	data class Payload(val tubes: List<Pair<KrasnikovTubes.Owner?, KrasnikovTube>>) : CustomPacketPayload {
 		override fun type() = TYPE
 	}
 
@@ -44,7 +45,7 @@ object KrasnikovSync {
 				buf.writeFloat(tube.k.toFloat())
 				buf.writeFloat(tube.radius.toFloat())
 				buf.writeVarInt(tube.curve.size)
-				for (piece in tube.curve) for (p in listOf(piece.a, piece.b, piece.c, piece.d)) {
+				for ((a, b, c, d) in tube.curve) for (p in listOf(a, b, c, d)) {
 					buf.writeDouble(p.x())
 					buf.writeDouble(p.y())
 					buf.writeDouble(p.z())
@@ -58,9 +59,9 @@ object KrasnikovSync {
 				val k = buf.readFloat().toDouble()
 				val radius = buf.readFloat().toDouble()
 				fun point(): Vector3dc = Vector3d(buf.readDouble(), buf.readDouble(), buf.readDouble())
-				val curve = List(buf.readVarInt()) { net.kernelpanicsoft.relativity.spacetime.Cubic(point(), point(), point(), point()) }
+				val curve = List(buf.readVarInt()) { Cubic(point(), point(), point(), point()) }
 				val tilts = List(curve.size + 1) { buf.readFloat().toDouble() }
-				owner to FieldSource.Krasnikov(curve, k, radius, tilts)
+				owner to KrasnikovTube(curve, k, radius, tilts)
 			}
 			Payload(tubes)
 		},
@@ -70,11 +71,11 @@ object KrasnikovSync {
 	private const val RESEND = 40
 
 	/** What each level was last sent, and when. */
-	private val sent = WeakHashMap<Level, Pair<List<Pair<KrasnikovTubes.Owner?, FieldSource.Krasnikov>>, Long>>()
+	private val sent = WeakHashMap<Level, Pair<List<Pair<KrasnikovTubes.Owner?, KrasnikovTube>>, Long>>()
 
 	/** The tubes the client was last sent for each level (by dimension). */
 	@Volatile
-	private var received: Map<ResourceKey<Level>, List<Pair<KrasnikovTubes.Owner?, FieldSource.Krasnikov>>> = emptyMap()
+	private var received: Map<ResourceKey<Level>, List<Pair<KrasnikovTubes.Owner?, KrasnikovTube>>> = emptyMap()
 
 	fun init() {
 		MOD_BUS.addListener(::registerPayloads)
@@ -90,7 +91,7 @@ object KrasnikovSync {
 	}
 
 	/** On the client: [level]'s tubes as last sent, each with its train where it runs round it. */
-	fun received(level: Level): List<Pair<KrasnikovTubes.Owner?, FieldSource.Krasnikov>> = received[level.dimension()] ?: emptyList()
+	fun received(level: Level): List<Pair<KrasnikovTubes.Owner?, KrasnikovTube>> = received[level.dimension()] ?: emptyList()
 
 	/** Each server level's tick: its tubes out to its players if they changed (or are due again). */
 	fun onLevelTick(event: LevelTickEvent.Post) {

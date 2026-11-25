@@ -37,17 +37,17 @@ object WarpTrainSync {
 	private val CODEC: StreamCodec<RegistryFriendlyByteBuf, Payload> = StreamCodec.of(
 		{ buf, payload ->
 			buf.writeVarInt(payload.trains.size)
-			for (place in payload.trains) {
-				buf.writeUUID(place.train)
-				buf.writeDouble(place.speed)
-				buf.writeDouble(place.left)
-				buf.writeVarInt(place.carriages.size)
-				for (wheels in place.carriages) {
+			for ((train, speed, left, carriages) in payload.trains) {
+				buf.writeUUID(train)
+				buf.writeDouble(speed)
+				buf.writeDouble(left)
+				buf.writeVarInt(carriages.size)
+				for (wheels in carriages) {
 					buf.writeVarInt(wheels.size)
-					for (wheel in wheels) {
-						buf.writeVarInt(wheel.node1)
-						buf.writeVarInt(wheel.node2)
-						buf.writeDouble(wheel.position)
+					for ((node1, node2, position) in wheels) {
+						buf.writeVarInt(node1)
+						buf.writeVarInt(node2)
+						buf.writeDouble(position)
 					}
 				}
 			}
@@ -112,11 +112,11 @@ object WarpTrainSync {
 	/** On the client: each train's wheels set where the server has them. */
 	private fun receive(payload: Payload) {
 		val tick = Minecraft.getInstance().level?.gameTime ?: return
-		for (place in payload.trains) {
-			val train = CreateClient.RAILWAYS.trains[place.train] ?: continue
+		for ((train1, speed, left, carriages) in payload.trains) {
+			val train = CreateClient.RAILWAYS.trains[train1] ?: continue
 			val graph = train.graph ?: continue
-			if (train.carriages.size != place.carriages.size) continue
-			for ((carriage, wheels) in train.carriages.zip(place.carriages)) {
+			if (train.carriages.size != carriages.size) continue
+			for ((carriage, wheels) in train.carriages.zip(carriages)) {
 				val bogeys = if (carriage.isOnTwoBogeys) listOf(carriage.bogeys.first, carriage.bogeys.second) else listOf(carriage.bogeys.first)
 				val points = bogeys.flatMap { listOf(it.leading(), it.trailing()) }
 				if (points.size != wheels.size) continue
@@ -130,9 +130,9 @@ object WarpTrainSync {
 					point.position = wheel.position
 				}
 			}
-			train.speed = place.speed
-			train.navigation.distanceToDestination = place.left
-			heldUntil[place.train] = tick + HOLD
+			train.speed = speed
+			train.navigation.distanceToDestination = left
+			heldUntil[train1] = tick + HOLD
 		}
 	}
 

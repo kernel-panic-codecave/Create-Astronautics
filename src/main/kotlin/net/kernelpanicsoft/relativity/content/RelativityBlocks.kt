@@ -18,6 +18,7 @@ import net.neoforged.neoforge.registries.DeferredBlock
 import net.neoforged.neoforge.registries.DeferredHolder
 import net.neoforged.neoforge.registries.DeferredItem
 import net.neoforged.neoforge.registries.DeferredRegister
+import net.neoforged.neoforge.registries.RegisterEvent
 
 /** The mod's blocks, their items, and its creative tab. */
 object RelativityBlocks {
@@ -98,7 +99,7 @@ object RelativityBlocks {
 		ITEMS.register(MOD_BUS)
 		TABS.register(MOD_BUS)
 		BLOCK_ENTITY_TYPES.register(MOD_BUS)
-		MOD_BUS.addListener(net.neoforged.neoforge.registries.RegisterEvent::class.java) { event ->
+		MOD_BUS.addListener(RegisterEvent::class.java) { event ->
 			// (The style needs the bogey block: built once blocks are registered.)
 			if (event.registryKey == Registries.BLOCK_ENTITY_TYPE) MaglevBogey.init()
 		}

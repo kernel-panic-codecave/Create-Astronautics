@@ -128,6 +128,10 @@ void lensMarchCarry(inout LensRay r, vec3 xb, vec3 qb, float h) {
 #endif
 }
 
+// The rate of x at the last step lensMarchStep took, at its end (its last stage's, first same as last): where the light
+// heads there without another evaluation of the field.
+vec3 lensMarchEndRate = vec3(0.0);
+
 // One adaptive step of the light from r of up to h (affine parameter), the spatial step held to [hMin, hMax] blocks and
 // its error (on x, by the embedded 4th order: Dormand-Prince 5(4)) to tol; if taken, its Jacobi fields carried with it
 // (lensMarchCarry). True if taken; h becomes the next step to try either way, taken the step's own h.
@@ -168,8 +172,124 @@ bool lensMarchStep(inout LensRay r, inout float h, out float taken, float hMin, 
 #endif
         r.x = nx;
         r.q = nq;
+        lensMarchEndRate = k7x;
     }
     h *= clamp(0.9 * pow(max(err, 1e-10), -0.2), 0.2, 5.0);
+    return accept;
+}
+
+// lensMarchStep's Dormand-Prince 5(4) with its stages in one runtime-bounded loop: the field compiled once, not seven
+// times (fewer instructions; the stages' values kept as named locals, no arrays: Intel puts those in scratch). The same
+// steps and numbers. No Jacobi carry.
+bool lensMarchStepLooped(inout LensRay r, inout float h, out float taken, float hMin, float hMax, float tol) {
+    vec3 k1x = vec3(0.0); vec3 k1q = vec3(0.0);
+    vec3 k2x = vec3(0.0); vec3 k2q = vec3(0.0);
+    vec3 k3x = vec3(0.0); vec3 k3q = vec3(0.0);
+    vec3 k4x = vec3(0.0); vec3 k4q = vec3(0.0);
+    vec3 k5x = vec3(0.0); vec3 k5q = vec3(0.0);
+    vec3 k6x = vec3(0.0); vec3 k6q = vec3(0.0);
+    vec3 k7x = vec3(0.0); vec3 k7q = vec3(0.0);
+    vec3 nx = r.x;
+    vec3 nq = r.q;
+    float speed = 1.0;
+    taken = h;
+    bool usable = true;
+    for (int stage = 0; stage < 7 + LensZero && usable; stage += 1) {
+        vec3 ax = vec3(0.0);
+        vec3 aq = vec3(0.0);
+        if (stage == 1) { ax = 0.2 * k1x; aq = 0.2 * k1q; }
+        else if (stage == 2) { ax = 3.0 / 40.0 * k1x + 9.0 / 40.0 * k2x; aq = 3.0 / 40.0 * k1q + 9.0 / 40.0 * k2q; }
+        else if (stage == 3) { ax = 44.0 / 45.0 * k1x - 56.0 / 15.0 * k2x + 32.0 / 9.0 * k3x; aq = 44.0 / 45.0 * k1q - 56.0 / 15.0 * k2q + 32.0 / 9.0 * k3q; }
+        else if (stage == 4) {
+            ax = 19372.0 / 6561.0 * k1x - 25360.0 / 2187.0 * k2x + 64448.0 / 6561.0 * k3x - 212.0 / 729.0 * k4x;
+            aq = 19372.0 / 6561.0 * k1q - 25360.0 / 2187.0 * k2q + 64448.0 / 6561.0 * k3q - 212.0 / 729.0 * k4q;
+        } else if (stage == 5) {
+            ax = 9017.0 / 3168.0 * k1x - 355.0 / 33.0 * k2x + 46732.0 / 5247.0 * k3x + 49.0 / 176.0 * k4x - 5103.0 / 18656.0 * k5x;
+            aq = 9017.0 / 3168.0 * k1q - 355.0 / 33.0 * k2q + 46732.0 / 5247.0 * k3q + 49.0 / 176.0 * k4q - 5103.0 / 18656.0 * k5q;
+        } else if (stage == 6) {
+            ax = 35.0 / 384.0 * k1x + 500.0 / 1113.0 * k3x + 125.0 / 192.0 * k4x - 2187.0 / 6784.0 * k5x + 11.0 / 84.0 * k6x;
+            aq = 35.0 / 384.0 * k1q + 500.0 / 1113.0 * k3q + 125.0 / 192.0 * k4q - 2187.0 / 6784.0 * k5q + 11.0 / 84.0 * k6q;
+        }
+        vec3 at = r.x + h * ax;
+        vec3 aqAt = r.q + h * aq;
+        if (stage == 6) { nx = at; nq = aqAt; }
+        vec3 kx;
+        vec3 kq;
+        lensMarchRate(at, aqAt, kx, kq);
+        if (stage == 0) {
+            k1x = kx; k1q = kq;
+            speed = max(length(k1x), 1e-9);
+            if (isnan(h) || isinf(h) || h <= 0.0) h = hMin / speed;
+            if (isnan(speed) || isinf(speed)) usable = false;
+            h = clamp(h, hMin / speed, hMax / speed);
+            taken = h;
+        } else if (stage == 1) { k2x = kx; k2q = kq; }
+        else if (stage == 2) { k3x = kx; k3q = kq; }
+        else if (stage == 3) { k4x = kx; k4q = kq; }
+        else if (stage == 4) { k5x = kx; k5q = kq; }
+        else if (stage == 5) { k6x = kx; k6q = kq; }
+        else { k7x = kx; k7q = kq; }
+    }
+    if (!usable) return false;
+    vec3 e = h * (71.0 / 57600.0 * k1x - 71.0 / 16695.0 * k3x + 71.0 / 1920.0 * k4x - 17253.0 / 339200.0 * k5x + 22.0 / 525.0 * k6x - 1.0 / 40.0 * k7x);
+    float err = length(e) / tol;
+    if (isnan(err) || isinf(err)) err = 1e10;
+    bool accept = err <= 1.0 || h * speed <= hMin * 1.0001;
+    if (accept) {
+        r.x = nx;
+        r.q = nq;
+        lensMarchEndRate = k7x;
+    }
+    h *= clamp(0.9 * pow(max(err, 1e-10), -0.2), 0.2, 5.0);
+    return accept;
+}
+
+// One adaptive step by Bogacki-Shampine 3(2): four stages (one loop, the field compiled once), the error the 2nd-order
+// solution's difference on x. Fewer values live than Dormand-Prince's seven stages, at more steps. No Jacobi carry.
+bool lensMarchStep32(inout LensRay r, inout float h, out float taken, float hMin, float hMax, float tol) {
+    vec3 k1x = vec3(0.0); vec3 k1q = vec3(0.0);
+    vec3 k2x = vec3(0.0); vec3 k2q = vec3(0.0);
+    vec3 k3x = vec3(0.0); vec3 k3q = vec3(0.0);
+    vec3 k4x = vec3(0.0); vec3 k4q = vec3(0.0);
+    vec3 nx = r.x;
+    vec3 nq = r.q;
+    float speed = 1.0;
+    taken = h;
+    bool usable = true;
+    for (int stage = 0; stage < 4 + LensZero && usable; stage += 1) {
+        vec3 ax = vec3(0.0);
+        vec3 aq = vec3(0.0);
+        if (stage == 1) { ax = 0.5 * k1x; aq = 0.5 * k1q; }
+        else if (stage == 2) { ax = 0.75 * k2x; aq = 0.75 * k2q; }
+        else if (stage == 3) { ax = 2.0 / 9.0 * k1x + 1.0 / 3.0 * k2x + 4.0 / 9.0 * k3x; aq = 2.0 / 9.0 * k1q + 1.0 / 3.0 * k2q + 4.0 / 9.0 * k3q; }
+        vec3 at = r.x + h * ax;
+        vec3 aqAt = r.q + h * aq;
+        if (stage == 3) { nx = at; nq = aqAt; }
+        vec3 kx;
+        vec3 kq;
+        lensMarchRate(at, aqAt, kx, kq);
+        if (stage == 0) {
+            k1x = kx; k1q = kq;
+            speed = max(length(k1x), 1e-9);
+            if (isnan(h) || isinf(h) || h <= 0.0) h = hMin / speed;
+            if (isnan(speed) || isinf(speed)) usable = false;
+            h = clamp(h, hMin / speed, hMax / speed);
+            taken = h;
+        } else if (stage == 1) { k2x = kx; k2q = kq; }
+        else if (stage == 2) { k3x = kx; k3q = kq; }
+        else { k4x = kx; k4q = kq; }
+    }
+    if (!usable) return false;
+    vec3 e = h * (-5.0 / 72.0 * k1x + 1.0 / 12.0 * k2x + 1.0 / 9.0 * k3x - 0.125 * k4x);
+    float err = length(e) / tol;
+    if (isnan(err) || isinf(err)) err = 1e10;
+    bool accept = err <= 1.0 || h * speed <= hMin * 1.0001;
+    if (accept) {
+        r.x = nx;
+        r.q = nq;
+        lensMarchEndRate = k4x;
+    }
+    h *= clamp(0.9 * pow(max(err, 1e-10), -1.0 / 3.0), 0.2, 5.0);
     return accept;
 }
 

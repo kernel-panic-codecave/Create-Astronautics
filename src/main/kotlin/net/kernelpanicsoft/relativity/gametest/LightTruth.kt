@@ -16,7 +16,7 @@ import kotlin.math.sqrt
  * types, in view space (every type is written with vectors: no other frame needed). Gauss-Newton on where light seen
  * along a direction lands at the point's distance, from each seed; every distinct image it converges to.
  */
-class LightTruth(sources: List<FieldSource>, eye: Vector3dc, worldToView: Quaternionfc) {
+class LightTruth(sources: List<FieldSource<*>>, eye: Vector3dc, worldToView: Quaternionfc) {
 	private val light = LightPath(FieldSet(FieldSet.ordered(FieldSourceInstances.inView(sources, eye, worldToView),
 		CompiledFieldTypes.all().map { it.second.type }), CompiledFieldTypes::of), rtol = 1e-8, atol = 1e-10)
 

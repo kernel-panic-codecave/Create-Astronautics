@@ -2,11 +2,12 @@ package net.kernelpanicsoft.relativity.sable
 
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
+import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.SubLevel
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.content.WarpCoreBlockEntity
 import net.kernelpanicsoft.relativity.content.WarpDrive
-import net.kernelpanicsoft.relativity.spacetime.FieldSource
+import net.kernelpanicsoft.relativity.spacetime.WarpBubble
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
@@ -19,7 +20,7 @@ import kotlin.math.sqrt
 /**
  * Warp ships: a Sable ship carrying a formed, running [WarpDrive] is carried the way its core faces at the drive's
  * warp (its velocity along that way steered there, spooling up over [SPOOL_SECONDS]), inside a warp bubble
- * ([FieldSource.Ellipsoid]) round its bounds: an ellipsoid through its box's corners, a block clear.
+ * ([WarpBubble]) round its bounds: an ellipsoid through its box's corners, a block clear.
  */
 object ShipWarp {
 	/** How long a ship takes to reach its drive's warp from rest (seconds), at the least. */
@@ -32,12 +33,12 @@ object ShipWarp {
 	/** A running drive aboard a ship: the ship, and where the drive carries it (world unit direction, times c). */
 	class Drive(val ship: SubLevel, val core: WarpCoreBlockEntity, val direction: Vector3d, val speed: Double)
 
-	private class Cached(val tick: Long, val drives: List<Drive>, val bubbles: List<FieldSource.Ellipsoid>)
+	private class Cached(val tick: Long, val drives: List<Drive>, val bubbles: List<WarpBubble>)
 
 	private val cache = WeakHashMap<Level, Cached>()
 
 	fun init() {
-		SpacetimeField.addProvider { level -> cached(level).bubbles }
+		SpacetimeField.addProvider { level -> cached(level).bubbles.map { it.source() } }
 	}
 
 	/** The running drives aboard [level]'s ships (one a ship: its fastest). */
@@ -76,7 +77,7 @@ object ShipWarp {
 	}
 
 	/** The bubble round [drive]'s ship, moving at [speed] (times c): through its box's corners (√3 its half-extents), a block clear. */
-	private fun bubble(drive: Drive, speed: Double): FieldSource.Ellipsoid {
+	private fun bubble(drive: Drive, speed: Double): WarpBubble {
 		val pose = drive.ship.logicalPose()
 		val box = drive.ship.plot.boundingBox
 		val centre = Vector3d((box.minX() + box.maxX() + 1) / 2.0, (box.minY() + box.maxY() + 1) / 2.0, (box.minZ() + box.maxZ() + 1) / 2.0)
@@ -94,11 +95,11 @@ object ShipWarp {
 	 * ellipsoid through the box's corners (√3 its half-extents) grown by μ ([MARGIN] blocks clear of them across the
 	 * narrowest way) out to that grown by λ ([WALL] blocks more): μ = 1 + MARGIN / (√3 h_min), λ = μ + WALL / (√3 h_min).
 	 */
-	fun around(centre: Vector3dc, halves: List<Vector3dc>, direction: Vector3dc, speed: Double): FieldSource.Ellipsoid {
+	fun around(centre: Vector3dc, halves: List<Vector3dc>, direction: Vector3dc, speed: Double): WarpBubble {
 		val narrowest = sqrt(3.0) * halves.minOf { it.length() }.coerceAtLeast(0.5)
 		val flat = 1.0 + MARGIN / narrowest
 		val grow = flat + WALL / narrowest
-		return FieldSource.Ellipsoid(Vector3d(centre), halves.map { Vector3d(it).normalize(it.length() * sqrt(3.0) * grow) }, Vector3d(direction).normalize(), speed, inner = flat / grow)
+		return WarpBubble(Vector3d(centre), halves.map { Vector3d(it).normalize(it.length() * sqrt(3.0) * grow) }, Vector3d(direction).normalize(), speed, inner = flat / grow)
 	}
 
 	/** Each warp ship's speed along its drive's way (blocks/s), spooling up to the drive's warp; and the tick it's for. */
@@ -124,7 +125,7 @@ object ShipWarp {
 			spool.values.removeIf { tick - it.tick > FORGET_TICKS }
 			for (drive in running) {
 				if (drive.ship.isRemoved) continue
-				val handle = system.getPhysicsHandle(drive.ship as dev.ryanhcode.sable.sublevel.ServerSubLevel)
+				val handle = system.getPhysicsHandle(drive.ship as ServerSubLevel)
 				handle.getLinearVelocity(velocity)
 				val target = drive.speed * c
 				// (Spooled a tick at a time: this runs each physics substep.)

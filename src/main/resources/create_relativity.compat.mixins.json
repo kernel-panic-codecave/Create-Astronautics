@@ -4,13 +4,7 @@
   "package": "net.kernelpanicsoft.relativity.mixin.compat",
   "plugin": "net.kernelpanicsoft.relativity.mixin.compat.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
-  "client": [
-    "sodium.GlProgramBuilderMixin",
-    "sodium.ChunkMeshBufferBuilderMixin",
-    "sodium.ChunkBuilderMeshingTaskMixin",
-    "sodium.TranslucentGeometryCollectorMixin",
-    "iris.TransformPatcherMixin"
-  ],
+  "client": [],
   "injectors": {
     "defaultRequire": 1
   }

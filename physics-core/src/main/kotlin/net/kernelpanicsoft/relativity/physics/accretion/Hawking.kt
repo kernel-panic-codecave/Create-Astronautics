@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.relativity.physics.accretion
 
 import kotlin.math.PI
+import kotlin.math.cbrt
 
 /**
  * Hawking evaporation in geometric units (c = G = 1, lengths in blocks) for a world whose Planck length is
@@ -25,6 +26,6 @@ class Hawking(val planckLength: Double) {
 	/** Mass after evaporating for geometric time [dt]; exact, from M³ decreasing linearly. 0 once gone. */
 	fun evaporate(m: Double, dt: Double): Double {
 		val cube = m * m * m - 3.0 * hbar / (15360.0 * PI) * dt
-		return if (cube <= 0.0) 0.0 else Math.cbrt(cube)
+		return if (cube <= 0.0) 0.0 else cbrt(cube)
 	}
 }

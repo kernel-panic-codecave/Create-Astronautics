@@ -1,9 +1,11 @@
 package net.kernelpanicsoft.relativity.spacetime
 
 import net.kernelpanicsoft.relativity.physics.orbit.KerrOrbits
-import net.kernelpanicsoft.relativity.physics.spacetime.Kerr
 import net.minecraft.world.phys.Vec3
+import org.joml.Vector3dc
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * A black hole in a level: centre in block coordinates, Schwarzschild radius `r_s = 2M` in blocks, and
@@ -25,7 +27,7 @@ data class BlackHole(
 	val spin: Double = 0.0,
 	val accretionRate: Double = 0.0,
 	val feedRate: Double = 0.0,
-) : FieldSource {
+) {
 	init {
 		require(schwarzschildRadius > 0.0) { "Schwarzschild radius must be positive" }
 		require(spin in -MAX_SPIN..MAX_SPIN) { "spin must be within ±$MAX_SPIN (Thorne limit)" }
@@ -36,23 +38,33 @@ data class BlackHole(
 	/** Geometric mass `M = r_s / 2`, in blocks. */
 	val mass: Double get() = schwarzschildRadius / 2.0
 
-	fun spacetime(): Kerr = Kerr(mass, spin * mass)
+	/** Kerr's a = χ M (blocks). */
+	private val a: Double get() = spin * mass
 
-	/** Outer horizon, in Boyer–Lindquist radius (blocks). */
-	val horizonRadius: Double get() = spacetime().horizonRadius
+	/** Outer horizon, in Boyer–Lindquist radius (blocks): M + √(M² − a²). */
+	val horizonRadius: Double get() = mass + sqrt(mass * mass - a * a)
+
+	/**
+	 * The Kerr–Schild spheroidal radius r of a point ([x], [y], [z]) relative to the hole, physics axes (GameFrame: spin
+	 * along +z): r² = ½ w + √(¼ w² + a² z²), w = x² + y² + z² − a². Horizons and the singularity are spheroids of it.
+	 */
+	fun spheroidalRadius(x: Double, y: Double, z: Double): Double {
+		val w = x * x + y * y + z * z - a * a
+		return sqrt(0.5 * w + sqrt(0.25 * w * w + a * a * z * z))
+	}
 
 	/**
 	 * The inner horizon's spheroidal radius (0 without spin). A wall nothing passes: what falls in meets light piled up
 	 * against it from outside, blue-shifted without limit (mass inflation), and is destroyed there; so nothing reaches
 	 * the region past it, nor the ring singularity and the time loops beyond (SpacetimeField.atSingularity).
 	 */
-	val innerHorizonRadius: Double get() = spacetime().innerHorizonRadius
+	val innerHorizonRadius: Double get() = mass - sqrt(mass * mass - a * a)
 
 	/** [prograde] means co-rotating with the hole, whichever way it spins. */
-	fun photonOrbit(prograde: Boolean): Double = KerrOrbits.photonOrbit(mass, kotlin.math.abs(spin), prograde)
+	fun photonOrbit(prograde: Boolean): Double = KerrOrbits.photonOrbit(mass, abs(spin), prograde)
 
 	/** [prograde] means co-rotating with the hole, whichever way it spins. */
-	fun isco(prograde: Boolean): Double = KerrOrbits.isco(mass, kotlin.math.abs(spin), prograde)
+	fun isco(prograde: Boolean): Double = KerrOrbits.isco(mass, abs(spin), prograde)
 
 	/** Cylindrical radius in the equatorial plane of the Boyer–Lindquist circle [r] (Kerr–Schild: `√(r² + a²)`). */
 	/**
@@ -61,32 +73,13 @@ data class BlackHole(
 	 */
 	fun ergosphereRadius(cosTheta: Double): Double {
 		val a = spin * mass
-		return mass + kotlin.math.sqrt(mass * mass - a * a * cosTheta * cosTheta)
+		return mass + sqrt(mass * mass - a * a * cosTheta * cosTheta)
 	}
 
-	fun equatorialExtent(r: Double): Double = kotlin.math.sqrt(r * r + (spin * mass) * (spin * mass))
+	fun equatorialExtent(r: Double): Double = sqrt(r * r + (spin * mass) * (spin * mass))
 
-	override fun toPhysics(origin: org.joml.Vector3dc): net.kernelpanicsoft.relativity.physics.spacetime.field.MetricSource {
-		val p = DoubleArray(3)
-		GameFrame.toPhysics(org.joml.Vector3d(x, y, z).sub(origin), p)
-		return net.kernelpanicsoft.relativity.physics.spacetime.field.KerrSource(p[0], p[1], p[2], mass, spin * mass)
-	}
-
-	override fun strengthAt(position: org.joml.Vector3dc): Double =
-		mass / maxOf(position.distanceSquared(x, y, z), schwarzschildRadius * schwarzschildRadius)
-
-	/** Deep inside the horizon ([SINGULARITY_CUTOFF] r_s), where the connection diverges toward the singularity. */
-	override fun excludes(position: org.joml.Vector3dc): Boolean = position.distance(x, y, z) < SINGULARITY_CUTOFF * schwarzschildRadius
-
-	/** Beyond [WEAK_FIELD_RADII] r_s, its 1PN acceleration (error ~ (r_s / r)²). */
-	override fun weakAcceleration(position: org.joml.Vector3dc, velocity: DoubleArray, out: DoubleArray): Boolean {
-		val rel = org.joml.Vector3d(position).sub(x, y, z)
-		if (rel.length() <= WEAK_FIELD_RADII * schwarzschildRadius) return false
-		val p = DoubleArray(3)
-		GameFrame.toPhysics(rel, p)
-		net.kernelpanicsoft.relativity.physics.weakfield.PostNewtonian.acceleration(mass, p, velocity, out)
-		return true
-	}
+	/** It as a field source ([BlackHoleKind]). */
+	fun source() = BlackHoleKind.of(this)
 
 	companion object {
 		/**
@@ -94,9 +87,6 @@ data class BlackHole(
 		 * is already captured, and the connection diverges toward the singularity.
 		 */
 		const val SINGULARITY_CUTOFF = 0.1
-
-		/** Beyond this many r_s the cheap 1PN acceleration replaces the exact geodesic one (error ~ (r_s/r)²). */
-		const val WEAK_FIELD_RADII = 50.0
 
 		/**
 		 * Whether holes spin. Off for now (spinning holes don't render right yet): every hole reads as non-spinning,

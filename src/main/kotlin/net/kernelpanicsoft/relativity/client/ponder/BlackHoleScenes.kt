@@ -5,7 +5,9 @@ import net.createmod.ponder.api.element.ElementLink
 import net.createmod.ponder.api.element.EntityElement
 import net.createmod.ponder.api.scene.SceneBuilder
 import net.createmod.ponder.api.scene.SceneBuildingUtil
+import net.createmod.ponder.foundation.PonderScene
 import net.createmod.ponder.foundation.instruction.PonderInstruction
+import net.createmod.ponder.foundation.instruction.TickingInstruction
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -33,7 +35,7 @@ object BlackHoleScenes {
 			hole.rs = rs
 			hole.spin = spin
 			scene.addElement(hole)
-			hole.setVisible(true)
+			hole.isVisible = true
 			hole.forceApplyFade(1f)
 		})
 		idle(10)
@@ -53,8 +55,8 @@ object BlackHoleScenes {
 	}
 
 	/** Moves an entity along [points], one a tick, and removes it after the last (it crossed the horizon or stopped). */
-	private class Follow(val link: ElementLink<EntityElement>, val points: List<Vec3>) : net.createmod.ponder.foundation.instruction.TickingInstruction(false, points.size + 1) {
-		override fun tick(scene: net.createmod.ponder.foundation.PonderScene) {
+	private class Follow(val link: ElementLink<EntityElement>, val points: List<Vec3>) : TickingInstruction(false, points.size + 1) {
+		override fun tick(scene: PonderScene) {
 			super.tick(scene)
 			val step = points.size - remainingTicks
 			val element = scene.resolve(link) ?: return

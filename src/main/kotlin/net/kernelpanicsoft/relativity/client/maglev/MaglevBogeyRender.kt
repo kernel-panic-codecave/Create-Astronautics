@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.block.model.ItemTransforms
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.client.resources.model.Material
 import net.minecraft.core.Direction
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.util.RandomSource
 import net.minecraft.world.inventory.InventoryMenu
 import net.minecraft.world.level.block.state.BlockState
@@ -29,6 +30,7 @@ import net.neoforged.neoforge.client.event.ModelEvent
 import net.neoforged.neoforge.client.model.IDynamicBakedModel
 import net.neoforged.neoforge.client.model.data.ModelData
 import net.neoforged.neoforge.client.model.pipeline.QuadBakingVertexConsumer
+import java.util.function.Consumer
 
 /**
  * The maglev bogey below Create's top plate: a 2 x 2 of magnets hovering in the guideway (2 px over its floor), north
@@ -99,11 +101,11 @@ object MaglevBogeyRender {
 	/** The style's renderers: straight into a buffer, or as a Flywheel instance. */
 	@JvmStatic
 	fun sizeRenderer(): BogeyStyle.SizeRenderer = BogeyStyle.SizeRenderer(
-		BogeyRenderer { _, _, _, pose, buffers, light, overlay, _ ->
+		{ _, _, _, pose, buffers, light, overlay, _ ->
 			val buffer = buffers.getBuffer(RenderType.solid())
 			for (quad in quads) buffer.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, overlay)
 		},
-		BogeyVisualizer { context, _, _ ->
+		{ context, _, _ ->
 			// Lit flat by the light Create gives it (as its bogeys are): below a train, the contraption's own light
 			// volume doesn't reach, and smooth lighting read it black there.
 			val model = BakedModelBuilder(QuadsModel(quads)).materialFunc { renderType, shaded, ao ->
@@ -115,7 +117,7 @@ object MaglevBogeyRender {
 	)
 
 	private class Visual(private val instance: TransformedInstance) : BogeyVisual {
-		override fun update(data: net.minecraft.nbt.CompoundTag, wheelAngle: Float, pose: PoseStack) {
+		override fun update(data: CompoundTag, wheelAngle: Float, pose: PoseStack) {
 			instance.setTransform(pose).setChanged()
 		}
 
@@ -127,7 +129,7 @@ object MaglevBogeyRender {
 			instance.light(light).setChanged()
 		}
 
-		override fun collectCrumblingInstances(consumer: java.util.function.Consumer<Instance?>) = consumer.accept(instance)
+		override fun collectCrumblingInstances(consumer: Consumer<Instance?>) = consumer.accept(instance)
 
 		override fun delete() = instance.delete()
 	}

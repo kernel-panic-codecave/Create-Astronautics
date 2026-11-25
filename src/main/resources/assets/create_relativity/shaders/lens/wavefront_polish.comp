@@ -1,0 +1,360 @@
+// The wavefront's lookup by coherence: each point's images polished from the ones it had (last frame's, or the search's:
+// wavefront_probe.comp), no search. WavePolishCarry picks the start:
+// - 1: its launch carried over the camera's move (the point's direction now plus the deflection it had then, changed
+//   again as it changed last frame with WavePolishPredict);
+// - 0: its launch as given (a prediction made elsewhere);
+// - 2: its track (the leaf, crossing and (u, v, t) it was found at, on this same build): no lookup at all.
+// From a launch: the leaf holding it (the leaf hash), that leaf's crossing of the sphere its light comes from into the
+// point's interval (going out: the inner one; coming in: the outer), the image's own order first, each solved by 3D
+// Newton on the light between the spheres, hopping to neighbouring leaves.
+// Two stages (WavePolishStage), so the few images that fail don't hold up the many that don't (a group waits on its
+// slowest): 0, one invocation a point, each image tried in its own leaf only, those that fail listed (in the trace
+// list); 1, one invocation a listed image's leaf round it (WavePolishRing of them), the nearest kept by atomicMin; 2, one
+// a listed image, its best solved again and written. Images keep their slots
+// frame to frame (a renderer may follow an image by its slot): a slot that failed is left a hole (w -1) for the frame,
+// and the holes are closed up at the next frame's polish.
+// Out as the probe's: per point its slot count (and, debug, the leaves tried, solves, Newton steps), then each slot's
+// launch direction and order + 4 way (w -1: lost); after every point's, its tracks; then its turns. Prepended like
+// wavefront_index.comp.
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 19) buffer WavePolishPoints { vec4 wavePolishPoints[]; };
+layout(std430, binding = 20) buffer WavePolishImages { vec4 wavePolishImages[]; };
+// (Each point's images then, as the probe gives them (tracks, turns after), but the header's y, z, w where the point
+// was from the camera then: what carries them over the camera's move.)
+layout(std430, binding = 22) buffer WavePolishPrevious { vec4 wavePolishPrevious[]; };
+
+uniform int WavePolishCount;
+uniform int WavePolishOffset;  // this submission's first point (stage 0) or listed image (stage 1)
+uniform int WavePolishCarry;
+uniform int WavePolishStage;   // 0 every point, its own leaf; 1 each failed image's leaves round it; 2 the best kept
+uniform int WavePolishRing;    // stage 1: the most neighbouring leaves tried (8 a ring, 16 at most)
+uniform int WavePolishPredict; // 1: the deflection carried changes again as it did last frame
+uniform int WavePolishPropagate;      // stage 3's starts: 0 the neighbour's deflection carried, 1 its launch, 2 both
+uniform int WavePolishNeighbourCount; // stage 3: how many of each point's neighbours are tried (at most WAVE_NEIGHBOURS)
+uniform float WavePolishSame;
+uniform float WavePolishSameLabel; // stage 3: radians, images of the same order and way nearer than this one   // stage 3: radians, images nearer than this one
+uniform int WavePolishDebug;   // (debug, for timing: 1 no crossings scanned or solved, 2 scanned but not solved)
+
+const int WAVE_IMAGES = 8;
+const int WAVE_NEIGHBOURS = 8;
+
+
+// (Stage 3: each point's neighbours, whose images it may lack, after the points in their buffer: two vec4 a point of
+// int bits, WAVE_NEIGHBOURS, -1 none. In the points' buffer: there are 16 storage blocks at most.)
+int polishNeighbour(int i, int j) {
+    return floatBitsToInt(wavePolishPoints[WavePolishCount + 2 * i + j / 4][j % 4]);
+}
+
+int polishAttempts = 0;
+int polishFound = 0;
+
+// Where an image's polish starts: its launch carried over, its face and place there, the crossings it may come from.
+struct PolishStart {
+    vec3 launch0;
+    vec3 n;
+    vec3 deflectionThen;
+    vec2 ab;
+    int face;
+    uint want;
+    int order;
+    float label;
+    float moved; // how far the point's direction moved since then
+};
+
+PolishStart polishStartOf(int i, int m, vec3 x, float r, int interval) {
+    PolishStart p;
+    vec4 old = wavePolishPrevious[i * (WAVE_IMAGES + 1) + 1 + m];
+    p.label = old.w;
+    int label = int(old.w + 0.5);
+    bool outward = label >= 4;
+    p.order = label % 4;
+    // (The crossings it may come from: of the sphere it reaches the point's interval from, that way.)
+    int sphere = interval;
+    if (!outward) sphere = interval + 1;
+    p.want = uint(sphere);
+    if (outward) p.want |= 64u;
+    vec3 was = normalize(wavePolishPrevious[i * (WAVE_IMAGES + 1)].yzw);
+    p.n = x / max(r, 1e-9);
+    p.deflectionThen = normalize(old.xyz) - was;
+    vec4 turnThen = wavePolishPrevious[WavePolishCount * (2 * WAVE_IMAGES + 1) + i * WAVE_IMAGES + m];
+    // (The turn scaled by how far the point's direction moved now against then (its w): none if it's stopped.)
+    p.moved = length(p.n - was);
+    float scale = 0.0;
+    if (turnThen.w > 1e-9) scale = clamp(p.moved / turnThen.w, 0.0, 2.0);
+    p.launch0 = normalize(old.xyz);
+    if (WavePolishCarry == 1) p.launch0 = normalize(p.n + p.deflectionThen + float(WavePolishPredict) * scale * turnThen.xyz);
+    float along;
+    p.face = waveFaceOf(p.launch0, p.ab, along);
+    return p;
+}
+
+// Where attempt [attempt] looks: 0 the start itself, then rings of 8 at one and two of the start's leaf's widths.
+vec2 polishRingAt(PolishStart p, int attempt, float width) {
+    if (attempt == 0) return p.ab;
+    int ringIndex = (attempt - 1) % 8;
+    float reachOut = width * float(1 + (attempt - 1) / 8);
+    vec2 step = vec2(float(ringIndex == 0 || ringIndex == 1 || ringIndex == 7) - float(ringIndex == 3 || ringIndex == 4 || ringIndex == 5),
+        float(ringIndex == 1 || ringIndex == 2 || ringIndex == 3) - float(ringIndex == 5 || ringIndex == 6 || ringIndex == 7));
+    return p.ab + step * reachOut;
+}
+
+// The image solved in the leaf holding launch place [at]: its gap from the start (1e30 if none) and its launch, track.
+float polishLeaf(PolishStart p, vec2 at, vec3 x, out vec3 best, out vec4 bestTrack) {
+    best = vec3(0.0);
+    bestTrack = vec4(0.0);
+    float closest = 1e30;
+    if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return closest;
+    polishAttempts += 1;
+    uint leaf = waveLeafAt(p.face, at);
+    if (leaf == WAVE_EMPTY) return closest;
+    uvec4 c = waveLeaves[leaf];
+    uvec4 s;
+    if (!waveCorners(c, s)) return closest;
+    vec2 start = clamp((at * float(WAVE_UNIT) - vec2(c.yz)) / float(c.w), vec2(0.0), vec2(1.0));
+    int count = int(waveHeads[s.x].y);
+    if (WavePolishDebug == 1) { best = p.launch0; return 0.0; }
+    // (Near enough to take at once: its light's own crossing (the old image's order) tried first.)
+    const float NEAR_ENOUGH = 0.02;
+    for (int pass = 0; pass < 2 && closest > NEAR_ENOUGH; pass += 1)
+    for (int k = 0; k < count && closest > NEAR_ENOUGH; k += 1) {
+        uint meta = waveCrossingMetaAt(s.x, k);
+        if ((meta & WAVE_MATCH) != p.want) continue;
+        // (Pass 0 its own order only; pass 1 the others.)
+        bool own = int((meta >> 8u) & 3u) == p.order;
+        if (own != (pass == 0)) continue;
+        if (WavePolishDebug == 2) { best = p.launch0; return 0.0; }
+        vec3 launch;
+        vec4 landed;
+        uint now = leaf;
+        if (!waveSolveBetween(c, s, meta, k, x, start, -1.0, now, launch, landed)) continue;
+        float gap = length(launch - p.launch0);
+        if (gap < closest) {
+            closest = gap;
+            best = launch;
+            bestTrack = landed;
+        }
+    }
+    return closest;
+}
+
+// The start's leaf's width (face units), for the rings round it.
+float polishWidth(PolishStart p) {
+    uint leaf = waveLeafAt(p.face, p.ab);
+    if (leaf == WAVE_EMPTY) return 1.0 / float(WAVE_UNIT);
+    return float(waveLeaves[leaf].w) / float(WAVE_UNIT);
+}
+
+// From its track (WavePolishCarry 2): its leaf, crossing and (u, v, t) as they were.
+bool polishTracked(int i, int m, vec3 x, int interval, out vec3 best, out vec4 bestTrack) {
+    best = vec3(0.0);
+    bestTrack = vec4(0.0);
+    int label = int(wavePolishPrevious[i * (WAVE_IMAGES + 1) + 1 + m].w + 0.5);
+    bool outward = label >= 4;
+    int sphere = interval;
+    if (!outward) sphere = interval + 1;
+    uint want = uint(sphere);
+    if (outward) want |= 64u;
+    vec4 track = wavePolishPrevious[WavePolishCount * (WAVE_IMAGES + 1) + i * WAVE_IMAGES + m];
+    uint leaf = floatBitsToUint(track.x);
+    uint tAndCrossing = floatBitsToUint(track.w);
+    int k = int(tAndCrossing & 255u);
+    float t0 = float(tAndCrossing >> 8u) / 65535.0;
+    if (leaf >= waveLeafCount) return false;
+    uvec4 c = waveLeaves[leaf];
+    uvec4 s;
+    // (Its crossing: of the sphere it now reaches the point's interval from (the point's distance changes as the
+    // camera moves), that way, the nearest in sequence to the one it was at.)
+    int kNow = -1;
+    if (waveCorners(c, s)) kNow = waveFindCrossing(s.x, want, k);
+    if (kNow < 0) return false;
+    uint at = leaf;
+    if (kNow != k) t0 = -1.0;
+    return waveSolveBetween(c, s, waveCrossingMetaAt(s.x, kNow), kNow, x, track.yz, t0, at, best, bestTrack);
+}
+
+void writeSlot(int i, int slot, vec4 image, vec4 track, vec4 turn) {
+    wavePolishImages[i * (WAVE_IMAGES + 1) + 1 + slot] = image;
+    wavePolishImages[WavePolishCount * (WAVE_IMAGES + 1) + i * WAVE_IMAGES + slot] = track;
+    wavePolishImages[WavePolishCount * (2 * WAVE_IMAGES + 1) + i * WAVE_IMAGES + slot] = turn;
+}
+
+// The retries' bests (stage 1 to 2): in the trace list's second half, one a retry: its gap's float bits, the low five
+// bits the attempt that found it (all set: none).
+const int POLISH_RETRIES = WAVE_RAYS / 2;
+const int POLISH_RING = 16;
+
+void main() {
+    int item = WavePolishOffset + int(gl_GlobalInvocationID.x);
+    int listed = int(min(waveTraceCount, uint(POLISH_RETRIES)));
+    if (WavePolishStage == 1) {
+        // A listed image's attempt round its leaf (the own leaf was stage 0's).
+        int retry = item / POLISH_RING;
+        int attempt = 1 + item % POLISH_RING;
+        if (retry >= listed || attempt > WavePolishRing) return;
+        uint entry = waveTrace[retry];
+        int i = int(entry >> 6u);
+        int m = int(entry & 7u);
+        vec3 x = wavePolishPoints[i].xyz;
+        float r = length(x);
+        int interval = clamp(int(floor(waveSphereAt(r))), 0, WAVE_SPHERES - 2);
+        PolishStart p = polishStartOf(i, m, x, r, interval);
+        vec3 best;
+        vec4 track;
+        float gap = polishLeaf(p, polishRingAt(p, attempt, polishWidth(p)), x, best, track);
+        if (gap < 1e29) atomicMin(waveTrace[POLISH_RETRIES + retry], (floatBitsToUint(gap) & ~31u) | uint(attempt));
+        return;
+    }
+    if (WavePolishStage == 3) {
+        // Propagation: the images a point's neighbours have and it lacks (they have more of that order and way than it
+        // does), each solved in the leaf its start falls in (the neighbour's deflection carried over, then its launch);
+        // new ones (not within WavePolishSame of its own) into its holes and free slots.
+        int i = item;
+        if (i >= WavePolishCount) return;
+        vec3 x = wavePolishPoints[i].xyz;
+        float r = length(x);
+        if (r < WAVE_NEAR || r > WaveReach) return;
+        vec3 n = x / max(r, 1e-9);
+        int interval = clamp(int(floor(waveSphereAt(r))), 0, WAVE_SPHERES - 2);
+        int base = i * (WAVE_IMAGES + 1);
+        int slots = int(wavePolishImages[base].x);
+        int tried = 0;
+        for (int j = 0; j < WavePolishNeighbourCount; j += 1) {
+            int other = polishNeighbour(i, j);
+            if (other < 0 || other >= WavePolishCount) continue;
+            vec3 xo = wavePolishPoints[other].xyz;
+            vec3 no = normalize(xo);
+            int otherBase = other * (WAVE_IMAGES + 1);
+            int otherSlots = min(int(wavePolishImages[otherBase].x), WAVE_IMAGES);
+            for (int m = 0; m < otherSlots; m += 1) {
+                vec4 image = wavePolishImages[otherBase + 1 + m];
+                if (image.w < 0.0) continue;
+                vec3 deflection = normalize(image.xyz) - no;
+                // (Lacks it? Fewer images of its own of that order and way than the neighbour has: one of each is usual.)
+                int mine = 0;
+                for (int q = 0; q < slots; q += 1) {
+                    float w = wavePolishImages[base + 1 + q].w;
+                    if (w >= 0.0 && abs(w - image.w) < 0.5) mine += 1;
+                }
+                int theirs = 0;
+                for (int q = 0; q < otherSlots; q += 1) {
+                    float w = wavePolishImages[otherBase + 1 + q].w;
+                    if (w >= 0.0 && abs(w - image.w) < 0.5) theirs += 1;
+                }
+                if (mine >= theirs) continue;
+                tried += 1;
+                int label = int(image.w + 0.5);
+                bool outward = label >= 4;
+                PolishStart p;
+                p.label = image.w;
+                p.order = label % 4;
+                int sphere = interval;
+                if (!outward) sphere = interval + 1;
+                p.want = uint(sphere);
+                if (outward) p.want |= 64u;
+                p.n = n;
+                p.deflectionThen = deflection;
+                p.moved = 0.0;
+                // (Its start: the neighbour's deflection carried over to the point (light from afar); failing that, with
+                // WavePolishPropagate 2, its launch as it is (the same light further along); 1, the launch only.)
+                vec3 best;
+                vec4 track;
+                bool solved = false;
+                for (int pass = 0; pass < 2 && !solved; pass += 1) {
+                    if (pass == 0 && WavePolishPropagate == 1) continue;
+                    if (pass == 1 && WavePolishPropagate == 0) break;
+                    p.launch0 = normalize(n + deflection);
+                    if (pass == 1) p.launch0 = normalize(image.xyz);
+                    float along;
+                    p.face = waveFaceOf(p.launch0, p.ab, along);
+                    solved = polishLeaf(p, p.ab, x, best, track) < 1e29;
+                }
+                if (!solved) continue;
+                // (New? Not one of its own.)
+                bool same = false;
+                for (int q = 0; q < slots; q += 1) {
+                    vec4 own = wavePolishImages[base + 1 + q];
+                    if (own.w < 0.0) continue;
+                    // (One image: within WavePolishSame, or of the same order and way within WAVE_SAME_LABEL: a
+                    // demagnified image's launches a few pixels apart all pass the point.)
+                    float apart = length(normalize(own.xyz) - best);
+                    if (apart < WavePolishSame || (abs(own.w - image.w) < 0.5 && apart < WavePolishSameLabel)) same = true;
+                }
+                if (same) continue;
+                // (Into a hole, or a free slot.)
+                int at = -1;
+                for (int q = 0; q < slots; q += 1) if (at < 0 && wavePolishImages[base + 1 + q].w < 0.0) at = q;
+                if (at < 0 && slots < WAVE_IMAGES) {
+                    at = slots;
+                    slots += 1;
+                }
+                if (at < 0) continue;
+                writeSlot(i, at, vec4(best, image.w), track, vec4(0.0));
+                polishFound += 1;
+            }
+        }
+        wavePolishImages[base].x = float(slots);
+        // (For the cost: the candidates solved, those kept.)
+        wavePolishImages[base].z = float(tried);
+        wavePolishImages[base].w = float(polishFound);
+        return;
+    }
+    if (WavePolishStage == 2) {
+        // A listed image's best attempt, solved again and kept.
+        int retry = item;
+        if (retry >= listed) return;
+        uint bestOf = waveTrace[POLISH_RETRIES + retry];
+        if (bestOf == 0xFFFFFFFFu) return;
+        uint entry = waveTrace[retry];
+        int i = int(entry >> 6u);
+        int slot = int((entry >> 3u) & 7u);
+        int m = int(entry & 7u);
+        vec3 x = wavePolishPoints[i].xyz;
+        float r = length(x);
+        int interval = clamp(int(floor(waveSphereAt(r))), 0, WAVE_SPHERES - 2);
+        PolishStart p = polishStartOf(i, m, x, r, interval);
+        vec3 best;
+        vec4 track;
+        if (polishLeaf(p, polishRingAt(p, int(bestOf & 31u), polishWidth(p)), x, best, track) > 1e29) return;
+        writeSlot(i, slot, vec4(best, p.label), track, vec4((best - p.n) - p.deflectionThen, p.moved));
+        return;
+    }
+    int i = item;
+    if (i >= WavePolishCount) return;
+    vec3 x = wavePolishPoints[i].xyz;
+    float r = length(x);
+    int interval = clamp(int(floor(waveSphereAt(r))), 0, WAVE_SPHERES - 2);
+    int had = int(wavePolishPrevious[i * (WAVE_IMAGES + 1)].x);
+    int slots = 0;
+    for (int m = 0; m < min(had, WAVE_IMAGES); m += 1) {
+        float label = wavePolishPrevious[i * (WAVE_IMAGES + 1) + 1 + m].w;
+        // (Last frame's holes closed up.)
+        if (label < 0.0) continue;
+        vec3 best;
+        vec4 track;
+        bool found;
+        vec4 turn = vec4(0.0);
+        if (WavePolishCarry == 2) found = polishTracked(i, m, x, interval, best, track);
+        else {
+            PolishStart p = polishStartOf(i, m, x, r, interval);
+            found = polishLeaf(p, p.ab, x, best, track) < 1e29;
+            turn = vec4((best - p.n) - p.deflectionThen, p.moved);
+        }
+        if (found) {
+            writeSlot(i, slots, vec4(best, label), track, turn);
+        } else {
+            writeSlot(i, slots, vec4(0.0, 0.0, 0.0, -1.0), vec4(0.0), vec4(0.0));
+            if (WavePolishCarry != 2) {
+                uint n = atomicAdd(waveTraceCount, 1u);
+                if (n < uint(POLISH_RETRIES)) {
+                    waveTrace[n] = (uint(i) << 6u) | (uint(slots) << 3u) | uint(m);
+                    waveTrace[POLISH_RETRIES + int(n)] = 0xFFFFFFFFu;
+                }
+            }
+        }
+        slots += 1;
+    }
+    for (int q = slots; q < WAVE_IMAGES; q += 1) writeSlot(i, q, vec4(0.0), vec4(0.0), vec4(0.0));
+    // (Header: slots, then for the cost the leaves tried, solves begun, Newton steps.)
+    wavePolishImages[i * (WAVE_IMAGES + 1)] = vec4(float(slots), float(polishAttempts), float(waveSolves), float(waveNewtonSteps));
+}

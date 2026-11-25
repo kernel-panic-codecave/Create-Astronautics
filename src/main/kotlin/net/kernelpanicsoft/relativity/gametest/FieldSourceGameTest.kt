@@ -2,6 +2,8 @@ package net.kernelpanicsoft.relativity.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.relativity.spacetime.FieldSource
+import net.kernelpanicsoft.relativity.spacetime.Mass
+import net.kernelpanicsoft.relativity.spacetime.WarpBubble
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.kernelpanicsoft.relativity.time.LocalClocks
 import net.minecraft.core.BlockPos
@@ -25,7 +27,7 @@ class FieldSourceGameTest {
 		val level = level as ServerLevel
 		val center = absoluteVec(Vec3(10.5, 4.5, 10.5))
 		val provider = FieldSource.Provider { asked ->
-			if (asked === level) listOf(FieldSource.Mass(Vector3d(center.x, center.y, center.z), mass, softening = 0.5)) else emptyList()
+			if (asked === level) listOf(Mass(Vector3d(center.x, center.y, center.z), mass, softening = 0.5).source()) else emptyList()
 		}
 		val setupTick = 2L // chunks start entity-ticking a moment after the test does
 		var tick = 0L
@@ -86,38 +88,36 @@ class FieldSourceGameTest {
 		assertTrue(d != null && d > 4.1) { "Debris let go 4 blocks from a negative mass ended $d blocks away; expected pushed out" }
 	}
 
-	/** Once the sections round a mass are sampled ([net.kernelpanicsoft.relativity.spacetime.FieldGrid]), free fall through them matches the exact field. */
-	@GameTest(template = MEDIUM, batch = "relativity_mass_grid", timeoutTicks = 200)
-	fun GameTestHelper.sampledFieldMatchesTheMass() {
+	/**
+	 * Free fall by a mass (its compiled weak_mass: g^tt = −1 + 2Φ, g^ij = (1 + 2Φ)δ, Φ = −M / √(r² + ε²)) matches that
+	 * metric's own geodesic at rest, a = −(1 + 2Φ) ∇Φ / (1 − 2Φ)²: the source's parameters, axes and the acceleration's
+	 * path through FieldPhysics end to end.
+	 */
+	@GameTest(template = MEDIUM, batch = "relativity_mass_grid", timeoutTicks = 40)
+	fun GameTestHelper.freeFallMatchesTheMass() {
 		val level = level as ServerLevel
 		val center = absoluteVec(Vec3(10.5, 4.5, 10.5))
-		val mass = FieldSource.Mass(Vector3d(center.x, center.y, center.z), 0.05, softening = 1.5)
-		val provider = FieldSource.Provider { asked -> if (asked === level) listOf(mass) else emptyList() }
+		val mass = Mass(Vector3d(center.x, center.y, center.z), 0.05, softening = 1.5)
+		val provider = FieldSource.Provider { asked -> if (asked === level) listOf(mass.source()) else emptyList() }
 		SpacetimeField.addProvider(provider)
 		val probes = listOf(Vector3d(center.x + 3.3, center.y + 0.7, center.z - 1.2), Vector3d(center.x - 5.1, center.y - 2.2, center.z + 4.6))
 		val c = net.kernelpanicsoft.relativity.config.RelativityConfig.speedOfLight(level.dimension())
-		probes.forEach { SpacetimeField.acceleration(level, it, Vector3d(), Vector3d()) } // starts the builds
-		onEachTick {
-			// (The compiled field is evaluated directly, no sampled sections: nothing to wait for.)
-			if (!SpacetimeField.compiledPhysics && net.kernelpanicsoft.relativity.spacetime.FieldGrid.builtSections(level) < 8) return@onEachTick
-			try {
-				for (probe in probes) {
-					val sampled = SpacetimeField.acceleration(level, probe, Vector3d(), Vector3d())
-					val p = DoubleArray(3)
-					net.kernelpanicsoft.relativity.spacetime.GameFrame.toPhysics(Vector3d(mass.center).sub(probe), p)
-					val exact = DoubleArray(3)
-					net.kernelpanicsoft.relativity.physics.geodesic.CoordinateAcceleration(
-						net.kernelpanicsoft.relativity.physics.spacetime.field.ComposedSpacetime(listOf(net.kernelpanicsoft.relativity.physics.spacetime.field.PointMass(p[0], p[1], p[2], mass.mass, mass.softening))),
-					).compute(DoubleArray(4), DoubleArray(3), exact)
-					val expected = net.kernelpanicsoft.relativity.spacetime.GameFrame.toGame(exact, 0, Vector3d()).mul(c * c)
-					val error = Vector3d(sampled).sub(expected).length() / expected.length()
-					assertTrue(error < 0.02) { "Free fall at $probe through the sampled field is off by ${"%.1f".format(error * 100)}% (sampled $sampled, exact $expected)" }
-				}
-			} finally {
-				SpacetimeField.removeProvider(provider)
+		try {
+			for (probe in probes) {
+				val got = SpacetimeField.acceleration(level, probe, Vector3d(), Vector3d())
+				val rel = Vector3d(probe).sub(mass.center)
+				val s2 = rel.lengthSquared() + mass.softening * mass.softening
+				val phi = -mass.mass / kotlin.math.sqrt(s2)
+				// (∇Φ = M r / s³; game axes throughout, the metric's isotropic.)
+				val gradPhi = Vector3d(rel).mul(mass.mass / (s2 * kotlin.math.sqrt(s2)))
+				val expected = gradPhi.mul(-(1.0 + 2.0 * phi) / ((1.0 - 2.0 * phi) * (1.0 - 2.0 * phi)) * c * c)
+				val error = Vector3d(got).sub(expected).length() / expected.length()
+				assertTrue(error < 1e-4) { "Free fall at $probe by the mass is off by ${"%.3f".format(error * 100)}% (got $got, metric $expected)" }
 			}
-			succeed()
+		} finally {
+			SpacetimeField.removeProvider(provider)
 		}
+		succeed()
 	}
 
 	/**
@@ -134,7 +134,7 @@ class FieldSourceGameTest {
 		var where = ""
 		for (warp in listOf(0.5, 5.0)) {
 			val bubble = net.kernelpanicsoft.relativity.sable.ShipWarp.around(Vector3d(centre.x, centre.y, centre.z), halves, Vector3d(1.0, 0.0, 0.0), net.kernelpanicsoft.relativity.physics.WarpScale.speed(warp))
-			val provider = FieldSource.Provider { asked -> if (asked === level) listOf(bubble) else emptyList() }
+			val provider = FieldSource.Provider { asked -> if (asked === level) listOf(bubble.source()) else emptyList() }
 			SpacetimeField.addProvider(provider)
 			try {
 				for (i in -2..2) for (j in -2..2) for (k in -2..2) {
@@ -165,7 +165,7 @@ class FieldSourceGameTest {
 			listOf(Vector3d(2.5, 0.0, 0.0), Vector3d(0.0, 2.0, 0.0), Vector3d(0.0, 0.0, 2.5)),
 			Vector3d(-0.52, -0.67, -0.53), net.kernelpanicsoft.relativity.physics.WarpScale.speed(5.0),
 		)
-		val provider = FieldSource.Provider { asked -> if (asked === level) listOf(bubble) else emptyList() }
+		val provider = FieldSource.Provider { asked -> if (asked === level) listOf(bubble.source()) else emptyList() }
 		val c = net.kernelpanicsoft.relativity.config.RelativityConfig.speedOfLight(level.dimension()) / 20.0
 		var tick = 0L
 		var mob: net.minecraft.world.entity.LivingEntity? = null

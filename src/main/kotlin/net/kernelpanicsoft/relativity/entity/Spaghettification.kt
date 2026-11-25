@@ -9,8 +9,11 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.damagesource.DamageType
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.player.Player
 import org.joml.Vector3d
+import kotlin.math.exp
 
 /**
  * Tidal stretching of living things. Across a body of rest length L₀ at distance r the tides pull its ends apart at
@@ -48,7 +51,7 @@ object Spaghettification {
 		val lambda = stretch.get(entity)
 		val pull = tide * entity.bbHeight / RelativityConfig.Server.BlackHoles.bodyTolerance
 		val target = if (unhurt(entity)) 1.0 else 1.0 + maxOf(0.0, pull - 1.0)
-		val next = lambda + (target - lambda) * (1.0 - kotlin.math.exp(-1.0 / (TICKS_PER_SECOND * RESPONSE_SECONDS)))
+		val next = lambda + (target - lambda) * (1.0 - exp(-1.0 / (TICKS_PER_SECOND * RESPONSE_SECONDS)))
 		val settled = if (kotlin.math.abs(next - 1.0) < 1e-3 && target == 1.0) 1.0 else next
 		if (settled != lambda) stretch.set(entity, settled)
 
@@ -63,7 +66,7 @@ object Spaghettification {
 	 * Players who can't be hurt (creative, spectator). The black hole's damage types bypass invulnerability so nothing
 	 * else survives them (an Invulnerable-tagged mob, a totem), so players are spared here instead.
 	 */
-	fun unhurt(entity: net.minecraft.world.entity.Entity) = entity is net.minecraft.world.entity.player.Player && entity.abilities.invulnerable
+	fun unhurt(entity: Entity) = entity is Player && entity.abilities.invulnerable
 
 	private fun source(entity: LivingEntity) = DamageSource(
 		entity.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE.random())

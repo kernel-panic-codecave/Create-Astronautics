@@ -6,6 +6,7 @@ import net.kernelpanicsoft.archie.data.ADatagenEventObject
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.data.RelativityLang.english
 import net.kernelpanicsoft.relativity.world.RelativityDimensions
+import net.minecraft.core.RegistrySetBuilder
 import net.minecraft.core.registries.Registries
 import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider
 
@@ -20,7 +21,7 @@ internal object RelativityDatagen : ADatagenEventObject(CreateRelativity.MOD) {
 			addProvider(isServer) { output, registries ->
 				DatapackBuiltinEntriesProvider(
 					output, registries,
-					net.minecraft.core.RegistrySetBuilder()
+					RegistrySetBuilder()
 						.add(Registries.DIMENSION_TYPE, RelativityDimensions::bootstrap),
 					setOf(CreateRelativity.MOD_ID),
 				)

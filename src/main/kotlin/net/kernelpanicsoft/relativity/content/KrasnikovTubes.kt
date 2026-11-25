@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.relativity.content
 
 import com.simibubi.create.Create
+import com.simibubi.create.CreateClient
 import com.simibubi.create.content.trains.entity.Train
 import com.simibubi.create.content.trains.graph.TrackEdge
 import com.simibubi.create.content.trains.graph.TrackGraph
@@ -9,14 +10,18 @@ import net.createmod.catnip.data.Couple
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.mixin.create.NavigationAccessor
 import com.simibubi.create.content.trains.entity.TravellingPoint
+import com.simibubi.create.content.trains.signal.SignalBoundary
+import net.kernelpanicsoft.relativity.physics.WarpScale
 import net.kernelpanicsoft.relativity.spacetime.Cubic
-import net.kernelpanicsoft.relativity.spacetime.FieldSource
+import net.kernelpanicsoft.relativity.spacetime.KrasnikovTube
 import net.kernelpanicsoft.relativity.spacetime.along
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.world.level.Level
 import org.joml.Vector3d
 import org.joml.Vector3dc
+import java.util.UUID
 import java.util.WeakHashMap
+import kotlin.math.abs
 
 /**
  * Krasnikov tubes: Krasnikov track carries a tube for each maglev train scheduled over it, while it runs its route
@@ -72,31 +77,31 @@ object KrasnikovTubes {
 	}
 
 	/** Each level's trains' tubes (by level: in singleplayer, a train's client and server copies share an id). */
-	private val formingByLevel = WeakHashMap<Level, HashMap<java.util.UUID, Tube>>()
+	private val formingByLevel = WeakHashMap<Level, HashMap<UUID, Tube>>()
 
 	/** An edge travelled from [from] to [to]. */
 	data class Directed(val from: TrackNode, val to: TrackNode)
 
 	/** The train a tube runs round, and its pieces round the train's body ([from] until [to]: the client fits its own there). */
-	data class Owner(val train: java.util.UUID, val from: Int, val to: Int)
+	data class Owner(val train: UUID, val from: Int, val to: Int)
 
 	/**
 	 * Each train under way in its tube (its tube's k there), the tubes, and each tube's train where it runs round it
 	 * (null for the rest of its route, past a gap, and for fading tubes).
 	 */
-	private class Cached(val tick: Long, val inTube: Map<java.util.UUID, Double>, val tubes: List<FieldSource.Krasnikov>, val owners: List<Owner?>)
+	private class Cached(val tick: Long, val inTube: Map<UUID, Double>, val tubes: List<KrasnikovTube>, val owners: List<Owner?>)
 
 	private val cache = WeakHashMap<Level, Cached>()
 
 	fun init() {
-		SpacetimeField.addProvider { level -> cached(level).tubes }
+		SpacetimeField.addProvider { level -> cached(level).tubes.map { it.source() } }
 	}
 
 	/** The tubes in [level]. */
-	fun tubes(level: Level): List<FieldSource.Krasnikov> = cached(level).tubes
+	fun tubes(level: Level): List<KrasnikovTube> = cached(level).tubes
 
 	/** The tubes in [level], each with its train where it runs round it (KrasnikovSync sends both). */
-	fun owned(level: Level): List<Pair<Owner?, FieldSource.Krasnikov>> = cached(level).let { it.owners.zip(it.tubes) }
+	fun owned(level: Level): List<Pair<Owner?, KrasnikovTube>> = cached(level).let { it.owners.zip(it.tubes) }
 
 	/** [train]'s tube's k: its route's first Krasnikov network's warp factor's (KrasnikovNetworks), else [k]. */
 	private fun kOf(train: Train, route: List<Directed>): Double {
@@ -106,7 +111,7 @@ object KrasnikovTubes {
 	}
 
 	/** A new network's tube's k: light along it runs at 1 / k times c (the config's warp factor, on the warp scale; under 10). */
-	fun k(): Double = 1.0 / net.kernelpanicsoft.relativity.physics.WarpScale.speed(RelativityConfig.Server.Trains.krasnikovWarp.coerceIn(1.0, MAX_WARP))
+	fun k(): Double = 1.0 / WarpScale.speed(RelativityConfig.Server.Trains.krasnikovWarp.coerceIn(1.0, MAX_WARP))
 
 	/** The highest warp a tube may run at: warp 10 is instant, and an instant tube would let light reach its own past. */
 	const val MAX_WARP = 9.99
@@ -129,7 +134,7 @@ object KrasnikovTubes {
 	}
 
 	private fun trains(level: Level): Collection<Train> {
-		val railways = if (level.isClientSide) com.simibubi.create.CreateClient.RAILWAYS else Create.RAILWAYS
+		val railways = if (level.isClientSide) CreateClient.RAILWAYS else Create.RAILWAYS
 		return railways.trains.values.filter { train -> train.carriages.any { it.getDimensionalIfPresent(level.dimension()) != null } }
 	}
 
@@ -183,11 +188,11 @@ object KrasnikovTubes {
 		val tick = level.gameTime
 		val forming = formingByLevel.getOrPut(level) { HashMap() }
 		val c = RelativityConfig.speedOfLight(level.dimension())
-		val inTube = HashMap<java.util.UUID, Double>()
-		val tubes = ArrayList<FieldSource.Krasnikov>()
+		val inTube = HashMap<UUID, Double>()
+		val tubes = ArrayList<KrasnikovTube>()
 		val owners = ArrayList<Owner?>()
 		fun tilt(k: Double, strength: Double) = 1.0 - (1.0 - k) * strength.coerceIn(0.0, 1.0)
-		val active = HashSet<java.util.UUID>()
+		val active = HashSet<UUID>()
 		for (train in trains(level)) {
 			if (!MaglevBogey.isMaglev(train)) continue
 			val route = route(train)
@@ -284,12 +289,12 @@ object KrasnikovTubes {
 			tube.spines = spines
 			tube.spineKs = spineKs
 			for ((index, spine) in spines.withIndex()) {
-				tubes += FieldSource.Krasnikov(spine.first, tilt(spineKs[index], tube.strength), RADIUS, spine.second)
+				tubes += KrasnikovTube(spine.first, tilt(spineKs[index], tube.strength), RADIUS, spine.second)
 				owners += if (index == owned) Owner(train.id, bodyFrom, bodyTo) else null
 			}
 		}
 		// Routes ended: their tubes fade.
-		val gone = ArrayList<java.util.UUID>()
+		val gone = ArrayList<UUID>()
 		for ((id, tube) in forming) {
 			if (id in active) continue
 			if (tube.fadeFrom < 0) {
@@ -302,7 +307,7 @@ object KrasnikovTubes {
 			val share = if (tube.fadeStrength > 0) strength / tube.fadeStrength else 0.0
 			for ((index, spine) in tube.spines.withIndex()) {
 				val (curve, tilts) = spine
-				tubes += FieldSource.Krasnikov(curve, tilt(tube.spineKs.getOrElse(index) { tube.k }, strength), RADIUS, tilts.map { 1.0 - (1.0 - it) * share })
+				tubes += KrasnikovTube(curve, tilt(tube.spineKs.getOrElse(index) { tube.k }, strength), RADIUS, tilts.map { 1.0 - (1.0 - it) * share })
 				owners += null
 			}
 		}
@@ -407,7 +412,7 @@ object KrasnikovTubes {
 						val edge = graph.getConnection(Couple.create(d.from, d.to)) ?: return null
 						Span(edge, if (i == 0) paramFrom(d, an1, at) else 0.0, if (i == path.size - 1) paramFrom(d, bn1, bt) else 1.0)
 					}
-					val length = spans.sumOf { kotlin.math.abs(it.t1 - it.t0) * it.edge.length }
+					val length = spans.sumOf { abs(it.t1 - it.t0) * it.edge.length }
 					if (length < bestLength) {
 						bestLength = length
 						best = spans
@@ -446,7 +451,7 @@ object KrasnikovTubes {
 			if (overhang != null && point.edge?.trackMaterial === Maglev.KRASNIKOV) tube.trail += overhang to true
 			return
 		}
-		val spans = stretch(graph, last.first, last.second, last.third, n1, n2, t, 2.0 * kotlin.math.abs(train.speed) + 16.0)
+		val spans = stretch(graph, last.first, last.second, last.third, n1, n2, t, 2.0 * abs(train.speed) + 16.0)
 		if (spans == null) {
 			// (Lost its way back: begun again from here.)
 			tube.trail.clear()
@@ -454,13 +459,13 @@ object KrasnikovTubes {
 		}
 		for (span in spans) {
 			// A signal passed on it: everything behind it dropped.
-			val passed = span.edge.edgeData.points.filterIsInstance<com.simibubi.create.content.trains.signal.SignalBoundary>()
+			val passed = span.edge.edgeData.points.filterIsInstance<SignalBoundary>()
 				.map { it.getLocationOn(span.edge) / span.edge.length.coerceAtLeast(1e-9) }
 				.filter { s -> if (span.t1 >= span.t0) s > span.t0 && s <= span.t1 else s < span.t0 && s >= span.t1 }
-				.maxByOrNull { s -> kotlin.math.abs(s - span.t0) }
+				.maxByOrNull { s -> abs(s - span.t0) }
 			if (passed != null) tube.trail.clear()
 			val from = passed ?: span.t0
-			if (kotlin.math.abs(span.t1 - from) * span.edge.length > 1e-3) {
+			if (abs(span.t1 - from) * span.edge.length > 1e-3) {
 				tube.trail += curve(span.edge).part(from, span.t1) to (span.edge.trackMaterial === Maglev.KRASNIKOV)
 			}
 		}
@@ -539,15 +544,15 @@ object KrasnikovTubes {
 	 * on by the train's travel in a tick, as it's drawn between ticks), then the tube's curve on from the point nearest
 	 * its head.
 	 */
-	private fun aroundClientTrain(owner: Owner, tube: FieldSource.Krasnikov): FieldSource.Krasnikov {
-		val train = com.simibubi.create.CreateClient.RAILWAYS.trains[owner.train] ?: return tube
+	private fun aroundClientTrain(owner: Owner, tube: KrasnikovTube): KrasnikovTube {
+		val train = CreateClient.RAILWAYS.trains[owner.train] ?: return tube
 		val body = bodyRuns(train, 0.0)
 		val own = body.runs.lastOrNull()?.takeIf { body.headOnKrasnikov } ?: return tube
 		val pieces = tube.curve
 		if (owner.from >= owner.to || owner.to > pieces.size) return tube
 		// Where the client's train's tail and head are on the server's tube: near the server's (a tick apart at most),
 		// looked for only there (a route may cross itself).
-		val margin = 2.0 * kotlin.math.abs(train.speed) + 10.0
+		val margin = 2.0 * abs(train.speed) + 10.0
 		var lo = owner.from
 		var length = 0.0
 		while (lo > 0 && length < margin) length += pieces[--lo].length()
@@ -582,7 +587,7 @@ object KrasnikovTubes {
 		for (piece in own) put(piece, along(tube.tilts, tp + tt), joined)
 		if (ht < 1.0 - 1e-6) put(pieces[hp].part(ht, 1.0), joined, tube.tilts[hp + 1])
 		for (i in hp + 1 until pieces.size) put(pieces[i], tube.tilts[i], tube.tilts[i + 1])
-		return FieldSource.Krasnikov(curve, tube.k, tube.radius, tilts)
+		return KrasnikovTube(curve, tube.k, tube.radius, tilts)
 	}
 
 

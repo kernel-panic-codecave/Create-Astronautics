@@ -4,7 +4,6 @@
   "package": "net.kernelpanicsoft.relativity.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "client.GlStateManagerTessellationMixin",
     "client.ponder.PonderUIMixin",
     "client.BlockEntityRenderDispatcherMixin",
     "client.create.AnimationTickHolderMixin",
@@ -14,7 +13,6 @@
     "client.create.TrackBlockEntityMixin",
     "client.flywheel.AbstractBlockEntityVisualAccessor",
     "client.flywheel.StorageMixin",
-    "client.flywheel.EngineImplMixin",
     "client.LevelRendererTicksAccessor",
     "client.PlayerFrameRenderMixin",
     "client.LevelRendererPlayerMixin",
@@ -26,15 +24,9 @@
     "client.network.PacketEntityIdAccessors$EntityEvent",
     "client.network.PacketEntityIdAccessors$SectionBlocks",
     "client.GameRendererPickMixin",
-    "client.FrustumMixin",
-    "client.flywheel.VisualizationManagerImplMixin",
-    "client.flywheel.CompilationMixin",
-    "client.flywheel.ProgramLinkerMixin",
     "client.flywheel.LightDataCollectorMixin",
     "client.LightTextureAccessor",
     "client.MouseHandlerMixin",
-    "client.ShaderInstanceMixin",
-    "client.SectionCompilerMixin",
     "client.KeyboardHandlerMixin",
     "client.KeyboardHandlerInvoker",
     "client.VeilShaderNamespaceMixin",
@@ -60,6 +52,10 @@
     "create.PlacementInfoAccessor",
     "create.TrackBlockBogeyMixin",
     "create.TrainMixin",
-    "create.NavigationAccessor", "create.GlobalRailwayManagerMixin", "create.NavigationMixin", "create.SignalEdgeGroupMixin", "create.CarriageSyncDataMixin"
+    "create.NavigationAccessor",
+    "create.GlobalRailwayManagerMixin",
+    "create.NavigationMixin",
+    "create.SignalEdgeGroupMixin",
+    "create.CarriageSyncDataMixin"
   ]
 }

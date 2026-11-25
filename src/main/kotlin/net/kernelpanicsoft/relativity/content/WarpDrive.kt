@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.block.state.properties.BooleanProperty
 import net.minecraft.world.phys.Vec3
+import java.util.WeakHashMap
 
 /**
  * The warp drive: a 3 x 3 x 3 of a [WarpCoreBlock] wrapped in 26 [WarpCoilBlock]s, formed once it's complete. The coil
@@ -40,7 +41,7 @@ object WarpDrive {
 		BlockPos.betweenClosed(core.offset(-1, -1, -1), core.offset(1, 1, 1)).map { it.immutable() }.filter { it != core }
 
 	/** Every loaded core, by level (for ships: theirs are found among them). */
-	private val loaded = java.util.WeakHashMap<Level, MutableSet<BlockPos>>()
+	private val loaded = WeakHashMap<Level, MutableSet<BlockPos>>()
 
 	@Synchronized
 	fun loaded(level: Level): List<BlockPos> = loaded[level]?.toList() ?: emptyList()
@@ -59,7 +60,7 @@ object WarpDrive {
 	fun maxTenths(): Int = (RelativityConfig.Server.Trains.maxWarp.coerceIn(0.0, 9.99) * 10).toInt()
 }
 
-class WarpCoreBlock(properties: BlockBehaviour.Properties) : Block(properties), IBE<WarpCoreBlockEntity> {
+class WarpCoreBlock(properties: Properties) : Block(properties), IBE<WarpCoreBlockEntity> {
 	init {
 		registerDefaultState(stateDefinition.any().setValue(BlockStateProperties.FACING, Direction.NORTH).setValue(WarpDrive.FORMED, false))
 	}
@@ -76,7 +77,7 @@ class WarpCoreBlock(properties: BlockBehaviour.Properties) : Block(properties), 
 	override fun getBlockEntityType(): BlockEntityType<out WarpCoreBlockEntity> = RelativityBlocks.WARP_CORE_ENTITY.get()
 }
 
-class WarpCoilBlock(properties: BlockBehaviour.Properties) : Block(properties), IBE<WarpCoilBlockEntity> {
+class WarpCoilBlock(properties: Properties) : Block(properties), IBE<WarpCoilBlockEntity> {
 	init {
 		registerDefaultState(stateDefinition.any().setValue(WarpDrive.FORMED, false))
 	}
