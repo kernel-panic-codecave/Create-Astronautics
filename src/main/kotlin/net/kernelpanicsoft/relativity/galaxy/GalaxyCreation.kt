@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.relativity.galaxy
 
 import net.kernelpanicsoft.relativity.config.RelativityConfig
+import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPreset
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPresets
 import net.minecraft.core.HolderLookup
@@ -39,6 +40,6 @@ object GalaxyCreation {
 		val file = GalaxyWorld.dataFile(access)
 		Files.createDirectories(file.parent)
 		// (Saved data writes itself only when dirty.)
-		GalaxyWorld.Data(preset.id, stars, seed).apply { setDirty() }.save(file.toFile(), registries)
+		GalaxyWorld.Data.of(GalaxyParameters(seed, preset, stars)).apply { setDirty() }.save(file.toFile(), registries)
 	}
 }

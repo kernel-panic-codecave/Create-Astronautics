@@ -28,12 +28,14 @@ import kotlin.math.roundToLong
 class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Component.translatable("createWorld.create_relativity.galaxy.title")) {
 	private var preset: GalaxyPreset = GalaxyCreation.preset
 	private var stars: Double = GalaxyCreation.stars
+	/** The player's own design, once they've made one (Customize): one more choice of type. */
+	private var custom: GalaxyPreset? = GalaxyCreation.preset.takeIf { it.custom }
 
 	override fun init() {
 		val left = width / 2 - 155
 		var y = height / 4
 		addRenderableWidget(CycleButton.builder<GalaxyPreset> { name(it) }
-			.withValues(GalaxyPresets.ALL)
+			.withValues(GalaxyPresets.ALL + listOfNotNull(custom))
 			.withInitialValue(preset)
 			.withTooltip { Tooltip.create(description(it)) }
 			.create(left, y, 310, 20, Component.translatable("createWorld.create_relativity.galaxy.preset")) { _, value -> preset = value })
@@ -41,9 +43,17 @@ class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Compo
 		addRenderableWidget(StarsSlider(left, y, 310))
 		// (Under it the radius line, then the preview.)
 		y += 48
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_relativity.galaxy.customize")) {
+			// (The design to start from: the type chosen's, a preset's or the player's own.)
+			minecraft?.setScreen(GalaxyDesignScreen(this, preset.design, seed(), stars) { design ->
+				custom = GalaxyPresets.custom(design)
+				preset = custom!!
+				minecraft?.setScreen(this)
+			})
+		}.bounds(left, y, 150, 20).build())
 		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_relativity.galaxy.preview")) {
 			minecraft?.setScreen(GalaxyMapScreen(Galaxy(GalaxyParameters(seed(), preset, stars)), this))
-		}.bounds(left, y, 310, 20).build())
+		}.bounds(width / 2 + 5, y, 150, 20).build())
 		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE) {
 			GalaxyCreation.preset = preset
 			GalaxyCreation.stars = stars

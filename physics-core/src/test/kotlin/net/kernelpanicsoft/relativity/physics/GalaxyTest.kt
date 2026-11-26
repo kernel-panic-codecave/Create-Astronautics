@@ -7,7 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import net.kernelpanicsoft.relativity.physics.galaxy.ComponentKinds
+import net.kernelpanicsoft.relativity.physics.galaxy.DesignComponent
 import net.kernelpanicsoft.relativity.physics.galaxy.Galaxy
+import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyDesign
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPresets
 import net.kernelpanicsoft.relativity.physics.galaxy.KeplerOrbit
@@ -287,5 +290,27 @@ class GalaxyTest {
 			assertTrue(galaxy.density(0.0, 0.0, 0.0) > 0.0 || preset.id == "ring", preset.id)
 			galaxy.near(galaxy.radius * 0.5, 0.0, 0.0, 5.0)
 		}
+	}
+
+	@Test
+	fun designsRoundTripAsText() {
+		// (Every preset, and a design of every kind with some numbers changed: the text reads back to the same density.)
+		val own = GalaxyDesign(ComponentKinds.all.mapIndexed { i, kind ->
+			var c = DesignComponent(kind, 0.1 + 0.1 * i, kind.values())
+			for (p in kind.params.take(2)) c = c.with(p.id, p.min + 0.37 * (p.max - p.min))
+			c
+		})
+		for (design in GalaxyPresets.ALL.map { it.design } + own) {
+			val text = design.encode()
+			val back = assertNotNull(GalaxyDesign.decode(text), text)
+			assertEquals(text, back.encode())
+			val a = design.shape(5L)
+			val b = back.shape(5L)
+			for (x in listOf(0.0, 0.1, 0.3, 0.6)) assertEquals(a.density(x, 0.0, 0.2 * x), b.density(x, 0.0, 0.2 * x), 1e-12 * (1.0 + a.density(x, 0.0, 0.2 * x)))
+		}
+		val custom = GalaxyPresets.of(GalaxyPresets.CUSTOM, own.encode())
+		assertTrue(custom.custom)
+		Galaxy(GalaxyParameters(2L, custom, stars = 1e5)).near(0.0, 0.0, 0.0, 50.0)
+		assertEquals(GalaxyPresets.RING, GalaxyPresets.of("ring", null))
 	}
 }

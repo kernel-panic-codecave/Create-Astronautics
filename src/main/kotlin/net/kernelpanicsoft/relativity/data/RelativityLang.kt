@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.relativity.data
 
+import net.kernelpanicsoft.relativity.physics.galaxy.ComponentKinds
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPresets
 import net.kernelpanicsoft.archie.data.client.ALanguageProvider
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
@@ -250,6 +251,26 @@ internal object RelativityLang {
 			add("galaxy.create_relativity.preset.${preset.id}", names[preset.id] ?: preset.id)
 			add("galaxy.create_relativity.preset.${preset.id}.description", preset.description)
 		}
+		add("galaxy.create_relativity.preset.custom", "Custom")
+		add("galaxy.create_relativity.preset.custom.description", "A galaxy of your own design")
+		add("createWorld.create_relativity.galaxy.customize", "Customize...")
+		add("createWorld.create_relativity.galaxy.design.title", "Galaxy Design")
+		add("createWorld.create_relativity.galaxy.design.kind", "Add")
+		add("createWorld.create_relativity.galaxy.design.add", "Add")
+		add("createWorld.create_relativity.galaxy.design.remove", "Remove")
+		add("createWorld.create_relativity.galaxy.design.up", "Up")
+		add("createWorld.create_relativity.galaxy.design.down", "Down")
+		val kinds = mapOf("disk" to "Disk", "barred_disk" to "Barred Disk", "bulge" to "Bulge", "ring" to "Ring", "clumps" to "Clumps")
+		for (kind in ComponentKinds.all) add("galaxy.create_relativity.component.${kind.id}", kinds.getValue(kind.id))
+		val params = mapOf(
+			"share" to "Share of the stars", "scale_length" to "Scale length", "thickness" to "Thickness", "arms" to "Arms",
+			"phase" to "Arms' angle", "inner" to "Arms begin at", "pitch" to "Pitch (degrees)", "arm_width" to "Arm width",
+			"contrast" to "Arm contrast", "patchiness" to "Patchiness", "waviness" to "Waviness (degrees)", "knots" to "Star-forming knots",
+			"spurs" to "Spurs", "bar_share" to "Bar's share", "bar_length" to "Bar length", "bar_breadth" to "Bar breadth",
+			"bar_angle" to "Bar angle", "hollow" to "Swept clear", "scale" to "Scale", "flattening" to "Flattening", "radius" to "Radius",
+			"width" to "Width", "count" to "Count", "spread" to "Spread", "size" to "Size",
+		)
+		for (id in ComponentKinds.all.flatMap { k -> k.params.map { it.id } }.toSet() + "share") add("galaxy.create_relativity.param.$id", params.getValue(id))
 	}
 
 	private fun ALanguageProvider.blocks() {

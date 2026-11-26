@@ -33,21 +33,33 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
  * galactic clock. Galaxy work runs on worker threads ([query]), so generating stars and systems never holds up a tick.
  */
 object GalaxyWorld {
-	/** What a world's galaxy is made from. */
-	class Data(var preset: String = GalaxyPresets.MILKY_WAY.id, var stars: Double = 1e4, var seed: Long = 0L) : SavedData() {
+	/** What a world's galaxy is made from: its preset's id, or a custom one's [design] (GalaxyDesign's text). */
+	class Data(var preset: String = GalaxyPresets.MILKY_WAY.id, var stars: Double = 1e4, var seed: Long = 0L, var design: String = "") : SavedData() {
 		override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
 			tag.putString("preset", preset)
 			tag.putDouble("stars", stars)
 			tag.putLong("seed", seed)
+			if (design.isNotEmpty()) tag.putString("design", design)
 			return tag
 		}
 
+		/** Its galaxy's parameters. */
+		fun parameters() = GalaxyParameters(seed, GalaxyPresets.of(preset, design), stars = stars)
+
 		companion object {
-			fun load(tag: CompoundTag, registries: HolderLookup.Provider) = Data(tag.getString("preset"), tag.getDouble("stars"), tag.getLong("seed"))
+			fun load(tag: CompoundTag, registries: HolderLookup.Provider) =
+				Data(tag.getString("preset"), tag.getDouble("stars"), tag.getLong("seed"), tag.getString("design"))
+
+			/** [parameters]' data: a custom preset's design with it. */
+			fun of(parameters: GalaxyParameters) = Data(parameters.preset.id, parameters.stars, parameters.seed,
+				if (parameters.preset.custom) parameters.preset.design.encode() else "")
 		}
 	}
 
 	private const val NAME = "create_relativity_galaxy"
+
+	/** The longest a custom design's text may be (in a packet). */
+	private const val DESIGN_LENGTH = 32767
 
 	/** Where a world's galaxy data is ([access]'s overworld data, as its data storage keeps it). */
 	fun dataFile(access: LevelStorageSource.LevelStorageAccess): Path =
@@ -69,21 +81,21 @@ object GalaxyWorld {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
 			val player = event.entity as? ServerPlayer ?: return@addListener
 			val galaxy = of(player.server)
-			PacketDistributor.sendToPlayer(player,
-				Made(galaxy.parameters.preset.id, galaxy.parameters.stars, galaxy.seed))
+			val data = Data.of(galaxy.parameters)
+			PacketDistributor.sendToPlayer(player, Made(data.preset, data.stars, data.seed, data.design))
 		}
 	}
 
 	/** To a client: what the world's galaxy is made from (it's deterministic: the client makes its own copy). */
-	data class Made(val preset: String, val stars: Double, val seed: Long) : CustomPacketPayload {
+	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String) : CustomPacketPayload {
 		override fun type() = TYPE
 	}
 
 	val TYPE = CustomPacketPayload.Type<Made>(CreateRelativity.id("galaxy"))
 
 	private val CODEC: StreamCodec<FriendlyByteBuf, Made> = StreamCodec.of(
-		{ buf, made -> buf.writeUtf(made.preset); buf.writeDouble(made.stars); buf.writeLong(made.seed) },
-		{ buf -> Made(buf.readUtf(), buf.readDouble(), buf.readLong()) },
+		{ buf, made -> buf.writeUtf(made.preset); buf.writeDouble(made.stars); buf.writeLong(made.seed); buf.writeUtf(made.design, DESIGN_LENGTH) },
+		{ buf -> Made(buf.readUtf(), buf.readDouble(), buf.readLong(), buf.readUtf(DESIGN_LENGTH)) },
 	)
 
 	/** The client's copy, from the last [Made] it was sent (null before). */
@@ -92,7 +104,7 @@ object GalaxyWorld {
 
 	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
 		event.registrar("1").playToClient(TYPE, CODEC) { made, context ->
-			val galaxy = Galaxy(GalaxyParameters(made.seed, GalaxyPresets.byId(made.preset) ?: GalaxyPresets.MILKY_WAY, stars = made.stars))
+			val galaxy = Galaxy(Data(made.preset, made.stars, made.seed, made.design).parameters())
 			async { galaxy.sectors.prepareNames() }
 			context.enqueueWork { client = galaxy }
 		}
@@ -110,7 +122,7 @@ object GalaxyWorld {
 			val preset = RelativityConfig.Server.Galaxy.preset.takeIf { GalaxyPresets.byId(it) != null } ?: GalaxyPresets.MILKY_WAY.id
 			Data(preset, RelativityConfig.Server.Galaxy.stars.coerceIn(1.0, GalaxyPresets.MILKY_WAY_STARS), server.worldData.worldGenOptions().seed()).also { it.setDirty() }
 		}, Data::load, null), NAME)
-		val made = Galaxy(GalaxyParameters(data.seed, GalaxyPresets.byId(data.preset) ?: GalaxyPresets.MILKY_WAY, stars = data.stars))
+		val made = Galaxy(data.parameters())
 		async { made.sectors.prepareNames() }
 		CreateRelativity.LOGGER.info("Galaxy: {}, {} stars, radius {} ly", data.preset, "%.3g".format(data.stars), "%.0f".format(made.radius))
 		galaxy = made

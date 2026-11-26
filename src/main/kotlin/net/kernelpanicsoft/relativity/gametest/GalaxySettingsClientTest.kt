@@ -2,6 +2,12 @@ package net.kernelpanicsoft.relativity.gametest
 
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.minecraft.network.chat.CommonComponents
+import net.minecraft.client.gui.components.CycleButton
+import net.minecraft.client.Minecraft
+import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyDesign
+import net.kernelpanicsoft.relativity.physics.galaxy.ComponentKinds
+import net.kernelpanicsoft.relativity.client.galaxy.GalaxyDesignScreen
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.relativity.client.galaxy.GalaxySettingsScreen
@@ -19,6 +25,9 @@ import net.minecraft.network.chat.contents.TranslatableContents
  */
 @Suppress("unused")
 class GalaxySettingsClientTest {
+	private fun button(minecraft: Minecraft, key: String): Button = minecraft.screen!!.children().filterIsInstance<Button>()
+		.first { b -> (b.message.contents as? TranslatableContents)?.key == key }
+
 	@ClientGameTest
 	fun ClientGameTestContext.galaxySettings() {
 		if (!ClientTestInput.selected("galaxySettings")) return
@@ -56,13 +65,26 @@ class GalaxySettingsClientTest {
 			runOnClient { it.screen!!.onClose() }
 			waitTicks(5)
 			check(computeOnClient { it.screen is GalaxySettingsScreen }) { "closing the preview didn't go back to the settings" }
+			// (Customize: the design editor on the type's design; a component added; Done back, the type now Custom.)
+			runOnClient { button(it, "createWorld.create_relativity.galaxy.customize").onPress() }
+			waitTicks(10)
+			check(computeOnClient { it.screen is GalaxyDesignScreen }) { "Customize didn't open the design editor" }
+			takeScreenshot("galaxy_design")
+			runOnClient { button(it, "createWorld.create_relativity.galaxy.design.add").onPress() }
+			waitTicks(5)
+			takeScreenshot("galaxy_design_added")
+			runOnClient { it.screen!!.children().filterIsInstance<Button>().first { b -> b.message == CommonComponents.GUI_DONE }.onPress() }
+			waitTicks(5)
+			check(computeOnClient { it.screen is GalaxySettingsScreen }) { "Done didn't go back to the settings" }
+			val type = computeOnClient { it.screen!!.children().filterIsInstance<CycleButton<*>>().first().message.string }
+			check(type.contains("Custom")) { "the type isn't Custom after customizing: $type" }
 		} finally {
 			// (Back to the screen it was on, whatever failed.)
 			runOnClient { it.setScreen(before) }
 			runOnClient { ClientTestInput.unlock(it) }
 		}
 
-		// (A world made with a ring galaxy of 50,000 stars.)
+		// (A world made with a ring galaxy of 50,000 stars; then one of a design of its own: a ring of another radius.)
 		val world = worldBuilder().adjustSettings {
 			it.name = ClientTestCleanup.WORLD_NAME
 			GalaxyCreation.preset = GalaxyPresets.RING
@@ -83,5 +105,26 @@ class GalaxySettingsClientTest {
 			world.close()
 			if (save.parent?.fileName?.toString() == "saves") save.toFile().deleteRecursively()
 		}
+		val design = GalaxyDesign(GalaxyPresets.RING.design.components.map { c -> if (c.kind == ComponentKinds.RING) c.with("radius", 0.35) else c })
+		val second = worldBuilder().adjustSettings {
+			it.name = ClientTestCleanup.WORLD_NAME
+			GalaxyCreation.preset = GalaxyPresets.custom(design)
+			GalaxyCreation.stars = 5e4
+		}.create()
+		val secondSave = second.saveDirectory
+		try {
+			while (atLength { it.level == null || it.player == null }) Thread.sleep(500)
+			for (i in 0 until 200) {
+				if (computeOnClient { GalaxyWorld.client?.parameters?.preset?.custom == true }) break
+				waitTick()
+			}
+			val parameters = computeOnClient { GalaxyWorld.client?.parameters } ?: error("the client wasn't sent the galaxy")
+			CreateRelativity.LOGGER.info("Galaxy settings: the custom world's galaxy is {}: {}", parameters.preset.id, parameters.preset.design.encode())
+			check(parameters.preset.custom && parameters.preset.design.encode() == design.encode()) { "the custom world's galaxy isn't its design" }
+		} finally {
+			second.close()
+			if (secondSave.parent?.fileName?.toString() == "saves") secondSave.toFile().deleteRecursively()
+		}
+
 	}
 }

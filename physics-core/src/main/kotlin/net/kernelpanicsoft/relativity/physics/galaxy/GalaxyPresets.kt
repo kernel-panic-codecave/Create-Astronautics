@@ -1,16 +1,14 @@
 package net.kernelpanicsoft.relativity.physics.galaxy
 
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
-
 /**
- * A kind of galaxy: its [id], a description, and how to build its shape from a galaxy's seed (irregular ones place
- * their clumps by it). Every preset's shape spans about the unit radius.
+ * A kind of galaxy: its [id], a description, and its [design] (its components: GalaxyDesign), which builds its shape
+ * from a galaxy's seed. Every preset's shape spans about the unit radius. A custom one ([GalaxyPresets.custom]) is a
+ * design of the player's own, often a preset's changed.
  */
-class GalaxyPreset(val id: String, val description: String, private val build: (SeededRandom) -> GalaxyShape) {
-	fun shape(seed: Long): GalaxyShape = build(SeededRandom(Hash.of(seed, 0x5AA9EL)))
+class GalaxyPreset(val id: String, val description: String, val design: GalaxyDesign) {
+	fun shape(seed: Long): GalaxyShape = design.shape(Hash.of(seed, 0x5AA9EL))
+
+	val custom: Boolean get() = id == GalaxyPresets.CUSTOM
 }
 
 /** The built-in galaxy kinds, and the limits on a galaxy's size. */
@@ -21,81 +19,63 @@ object GalaxyPresets {
 	/** The Milky Way's radius in light years, at [MILKY_WAY_STARS] (a smaller galaxy keeps its stars' spacing). */
 	const val MILKY_WAY_RADIUS_LY = 50_000.0
 
+	/** A custom design's id. */
+	const val CUSTOM = "custom"
+
+	private fun c(kind: ComponentKind, weight: Double, vararg values: Pair<String, Double>) = DesignComponent(kind, weight, kind.values(*values))
+
 	/** A barred spiral like ours: two major arms off a bar, two minor ones, a bulge and a thin disk. */
-	val MILKY_WAY = GalaxyPreset("milky_way", "A barred spiral like ours: a bar, two major and two minor arms") { random ->
-		// (Two strong arms from the bar's ends, two weaker between them: each set a disk of its own.)
-		val bar = Bar(0.22, 0.07, 0.02, 25.0 * PI / 180.0)
-		GalaxyShape(listOf(
-			0.48 to ExponentialDisk(0.2, 0.012, armsFrom(bar, 16.0 * PI / 180.0, 0.24, 0.85, ArmRoughness(random.nextLong()), hollow = 0.35)),
-			0.30 to ExponentialDisk(0.2, 0.012, SpiralArms(2, 16.0 * PI / 180.0, 0.22, 0.5, phase = bar.angle + PI / 2.0, inner = 0.25,
-				roughness = ArmRoughness(random.nextLong(), patchiness = 0.8))),
-			0.12 to Spheroid(0.025, 0.7),
-			0.10 to bar,
-		))
-	}
+	val MILKY_WAY = GalaxyPreset("milky_way", "A barred spiral like ours: a bar, two major and two minor arms", GalaxyDesign(listOf(
+		c(ComponentKinds.BARRED_DISK, 0.58, "bar_share" to 0.17, "bar_length" to 0.22, "bar_breadth" to 0.07, "bar_angle" to 25.0,
+			"scale_length" to 0.2, "pitch" to 16.0, "arm_width" to 0.24, "contrast" to 0.85, "hollow" to 0.35),
+		c(ComponentKinds.DISK, 0.30, "scale_length" to 0.2, "pitch" to 16.0, "arm_width" to 0.22, "contrast" to 0.5, "phase" to 115.0,
+			"inner" to 0.25, "patchiness" to 0.8),
+		c(ComponentKinds.BULGE, 0.12, "scale" to 0.025, "flattening" to 0.7),
+	)))
 
 	/** A grand-design spiral: two strong, open arms, no bar. */
-	val GRAND_DESIGN = GalaxyPreset("grand_design", "A grand-design spiral: two strong open arms, no bar") { random ->
-		GalaxyShape(listOf(
-			0.85 to ExponentialDisk(0.22, 0.012, SpiralArms(2, 18.0 * PI / 180.0, 0.25, 0.8, inner = 0.08,
-				roughness = ArmRoughness(random.nextLong(), patchiness = 0.35))),
-			0.15 to Spheroid(0.03, 0.75),
-		))
-	}
+	val GRAND_DESIGN = GalaxyPreset("grand_design", "A grand-design spiral: two strong open arms, no bar", GalaxyDesign(listOf(
+		c(ComponentKinds.DISK, 0.85, "pitch" to 18.0, "arm_width" to 0.25, "contrast" to 0.8, "inner" to 0.08, "patchiness" to 0.35),
+		c(ComponentKinds.BULGE, 0.15, "scale" to 0.03, "flattening" to 0.75),
+	)))
 
 	/** A barred spiral: a long bar, two arms from its ends. */
-	val BARRED_SPIRAL = GalaxyPreset("barred_spiral", "A barred spiral: a long bar and two arms from its ends") { random ->
-		val bar = Bar(0.38, 0.08, 0.025, 0.0)
-		GalaxyShape(listOf(
-			0.72 to ExponentialDisk(0.22, 0.012, armsFrom(bar, 21.0 * PI / 180.0, 0.25, 0.8, ArmRoughness(random.nextLong(), patchiness = 0.45))),
-			0.10 to Spheroid(0.03, 0.7),
-			0.18 to bar,
-		))
-	}
+	val BARRED_SPIRAL = GalaxyPreset("barred_spiral", "A barred spiral: a long bar and two arms from its ends", GalaxyDesign(listOf(
+		c(ComponentKinds.BARRED_DISK, 0.9, "bar_share" to 0.2, "bar_length" to 0.38, "bar_breadth" to 0.08, "scale_length" to 0.22,
+			"pitch" to 21.0, "arm_width" to 0.25, "contrast" to 0.8, "patchiness" to 0.45, "hollow" to 0.6),
+		c(ComponentKinds.BULGE, 0.10, "scale" to 0.03, "flattening" to 0.7),
+	)))
 
 	/** A flocculent spiral: many short, patchy arms. */
-	val FLOCCULENT = GalaxyPreset("flocculent", "A flocculent spiral: many short, patchy arms") { random ->
-		GalaxyShape(listOf(
-			0.9 to ExponentialDisk(0.22, 0.014, SpiralArms(7, 25.0 * PI / 180.0, 0.18, 0.5, inner = 0.06,
-				roughness = ArmRoughness(random.nextLong(), patchiness = 1.0, waviness = 0.25, spurChance = 0.8))),
-			0.1 to Spheroid(0.03, 0.8),
-		))
-	}
+	val FLOCCULENT = GalaxyPreset("flocculent", "A flocculent spiral: many short, patchy arms", GalaxyDesign(listOf(
+		c(ComponentKinds.DISK, 0.9, "thickness" to 0.014, "arms" to 7.0, "pitch" to 25.0, "arm_width" to 0.18, "contrast" to 0.5,
+			"inner" to 0.06, "patchiness" to 1.0, "waviness" to 14.0, "spurs" to 0.8),
+		c(ComponentKinds.BULGE, 0.1, "scale" to 0.03, "flattening" to 0.8),
+	)))
 
 	/** An elliptical: a smooth, flattened spheroid, no disk. */
-	val ELLIPTICAL = GalaxyPreset("elliptical", "An elliptical: a smooth, flattened ball of old stars") {
-		GalaxyShape(listOf(1.0 to Spheroid(0.18, 0.65)))
-	}
+	val ELLIPTICAL = GalaxyPreset("elliptical", "An elliptical: a smooth, flattened ball of old stars", GalaxyDesign(listOf(
+		c(ComponentKinds.BULGE, 1.0, "scale" to 0.18, "flattening" to 0.65),
+	)))
 
 	/** A lenticular: a bulge and a disk with no arms. */
-	val LENTICULAR = GalaxyPreset("lenticular", "A lenticular: a large bulge and a disk without arms") {
-		GalaxyShape(listOf(
-			0.6 to ExponentialDisk(0.2, 0.02),
-			0.4 to Spheroid(0.06, 0.6),
-		))
-	}
+	val LENTICULAR = GalaxyPreset("lenticular", "A lenticular: a large bulge and a disk without arms", GalaxyDesign(listOf(
+		c(ComponentKinds.DISK, 0.6, "scale_length" to 0.2, "thickness" to 0.02, "arms" to 0.0),
+		c(ComponentKinds.BULGE, 0.4, "scale" to 0.06, "flattening" to 0.6),
+	)))
 
 	/** A ring galaxy: a core and a ring of stars round it. */
-	val RING = GalaxyPreset("ring", "A ring galaxy: a core and a bright ring round it") {
-		GalaxyShape(listOf(
-			0.65 to Ring(0.6, 0.06, 0.02),
-			0.2 to Spheroid(0.04, 0.8),
-			0.15 to ExponentialDisk(0.3, 0.02),
-		))
-	}
+	val RING = GalaxyPreset("ring", "A ring galaxy: a core and a bright ring round it", GalaxyDesign(listOf(
+		c(ComponentKinds.RING, 0.65, "radius" to 0.6, "width" to 0.06, "thickness" to 0.02),
+		c(ComponentKinds.BULGE, 0.2, "scale" to 0.04, "flattening" to 0.8),
+		c(ComponentKinds.DISK, 0.15, "scale_length" to 0.3, "thickness" to 0.02, "arms" to 0.0),
+	)))
 
 	/** An irregular: clumps of stars scattered through a thick, lopsided disk (placed by the seed). */
-	val IRREGULAR = GalaxyPreset("irregular", "An irregular: clumps of stars in a thick, lopsided disk") { random ->
-		val parts = ArrayList<Pair<Double, ShapeComponent>>()
-		parts += 0.4 to ExponentialDisk(0.3, 0.06)
-		repeat(14) {
-			val r = 0.7 * sqrt(random.nextDouble())
-			val a = 2.0 * PI * random.nextDouble()
-			parts += (0.6 / 14) * random.range(0.4, 1.6) to
-				Clump(r * cos(a), random.gaussian() * 0.03, r * sin(a), random.range(0.04, 0.12), random.range(0.3, 0.7))
-		}
-		GalaxyShape(parts)
-	}
+	val IRREGULAR = GalaxyPreset("irregular", "An irregular: clumps of stars in a thick, lopsided disk", GalaxyDesign(listOf(
+		c(ComponentKinds.DISK, 0.4, "scale_length" to 0.3, "thickness" to 0.06, "arms" to 0.0),
+		c(ComponentKinds.CLUMPS, 0.6, "count" to 14.0, "spread" to 0.7, "size" to 0.08, "flattening" to 0.5),
+	)))
 
 	/**
 	 * Two arms leaving [bar]'s ends (one from each, at its angle, beginning at its length), of [pitch], [width],
@@ -110,4 +90,11 @@ object GalaxyPresets {
 
 	/** The preset named [id], if any. */
 	fun byId(id: String): GalaxyPreset? = byId[id]
+
+	/** A galaxy of the player's own [design]. */
+	fun custom(design: GalaxyDesign): GalaxyPreset = GalaxyPreset(CUSTOM, "A galaxy of your own design", design)
+
+	/** The preset a world saved: [id]'s, or its custom [design] (text); the Milky Way if neither reads. */
+	fun of(id: String, design: String?): GalaxyPreset =
+		byId(id) ?: design?.let(GalaxyDesign::decode)?.let(::custom) ?: MILKY_WAY
 }
