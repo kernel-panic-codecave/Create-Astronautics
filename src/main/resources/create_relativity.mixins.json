@@ -31,7 +31,9 @@
     "client.KeyboardHandlerMixin",
     "client.KeyboardHandlerInvoker",
     "client.VeilShaderNamespaceMixin",
-    "client.VeilGeneratedIncludeMixin"
+    "client.VeilGeneratedIncludeMixin",
+    "client.CreateWorldScreenMixin",
+    "client.CreateWorldMoreTabMixin"
   ],
   "injectors": {
     "defaultRequire": 1

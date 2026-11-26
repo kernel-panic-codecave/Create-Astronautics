@@ -3,7 +3,6 @@ package net.kernelpanicsoft.relativity.gametest
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
-import net.kernelpanicsoft.relativity.client.SpacetimeDebugRenderer
 import net.kernelpanicsoft.relativity.client.lens.LensTable
 import net.kernelpanicsoft.relativity.physics.integrate.LightPath
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
@@ -33,13 +32,7 @@ class LensTableTest {
 	@ClientGameTest
 	fun ClientGameTestContext.lensTable() {
 		if (!ClientTestInput.selected("lensTable")) return
-		runOnClient { minecraft ->
-			minecraft.options.renderDistance().set(8)
-			minecraft.options.hideGui = true
-			SpacetimeDebugRenderer.hidden = true
-			minecraft.options.bobView().set(false)
-		}
-		withTestWorld {
+		withTestWorld(sceneView = true) {
 			try {
 				waitTicks(60)
 				for (command in listOf("gamemode spectator @a", "difficulty peaceful", "gamerule doMobSpawning false",

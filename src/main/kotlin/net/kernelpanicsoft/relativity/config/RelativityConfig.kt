@@ -181,7 +181,7 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 			val stars by double(
 				title = Component.translatable("config.create_relativity.galaxy.stars"),
 				comment = Component.translatable("config.create_relativity.galaxy.stars.comment"),
-				default = 2.0e11,
+				default = 1.0e6,
 			)
 			val yearsPerTick by double(
 				title = Component.translatable("config.create_relativity.galaxy.years_per_tick"),

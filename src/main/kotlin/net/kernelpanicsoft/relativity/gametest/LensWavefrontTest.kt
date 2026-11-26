@@ -5,7 +5,6 @@ import net.kernelpanicsoft.relativity.spacetime.ofKind
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
-import net.kernelpanicsoft.relativity.client.SpacetimeDebugRenderer
 import net.kernelpanicsoft.relativity.client.lens.LensWavefront
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
@@ -37,12 +36,7 @@ class LensWavefrontTest {
 	@ClientGameTest
 	fun ClientGameTestContext.lensWavefront() {
 		if (!ClientTestInput.selected("lensWavefront")) return
-		runOnClient { minecraft ->
-			minecraft.options.renderDistance().set(8)
-			minecraft.options.hideGui = true
-			SpacetimeDebugRenderer.hidden = true
-		}
-		withTestWorld {
+		withTestWorld(sceneView = true) {
 			try {
 				waitTicks(60)
 				for (command in listOf("gamemode spectator @a", "difficulty peaceful", "gamerule doMobSpawning false",

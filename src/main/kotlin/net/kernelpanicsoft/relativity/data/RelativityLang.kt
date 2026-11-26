@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.relativity.data
 
+import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPresets
 import net.kernelpanicsoft.archie.data.client.ALanguageProvider
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
@@ -235,6 +236,20 @@ internal object RelativityLang {
 		add("createWorld.customize.create_relativity.ponderflat.swap", "Swap Squares")
 		add("createWorld.customize.create_relativity.ponderflat.squares", "Squares")
 		add("createWorld.customize.create_relativity.ponderflat.size", "Square Size: %s")
+		add("createWorld.create_relativity.galaxy", "Galaxy Settings...")
+		add("createWorld.create_relativity.galaxy.title", "Galaxy Settings")
+		add("createWorld.create_relativity.galaxy.preset", "Galaxy Type")
+		add("createWorld.create_relativity.galaxy.stars", "Stars: %s")
+		add("createWorld.create_relativity.galaxy.million", "%s million")
+		add("createWorld.create_relativity.galaxy.billion", "%s billion")
+		add("createWorld.create_relativity.galaxy.size", "Radius: about %s light years")
+		add("createWorld.create_relativity.galaxy.preview", "Preview on the Galaxy Map")
+		val names = mapOf("milky_way" to "Milky Way", "grand_design" to "Grand Design Spiral", "barred_spiral" to "Barred Spiral",
+			"flocculent" to "Flocculent Spiral", "elliptical" to "Elliptical", "lenticular" to "Lenticular", "ring" to "Ring", "irregular" to "Irregular")
+		for (preset in GalaxyPresets.ALL) {
+			add("galaxy.create_relativity.preset.${preset.id}", names[preset.id] ?: preset.id)
+			add("galaxy.create_relativity.preset.${preset.id}.description", preset.description)
+		}
 	}
 
 	private fun ALanguageProvider.blocks() {

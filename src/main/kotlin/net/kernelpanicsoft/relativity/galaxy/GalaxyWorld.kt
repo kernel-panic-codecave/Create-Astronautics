@@ -7,6 +7,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.config.RelativityConfig
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.storage.LevelStorageSource
+import java.nio.file.Path
 import net.kernelpanicsoft.relativity.physics.galaxy.Galaxy
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPresets
@@ -25,8 +28,8 @@ import net.neoforged.neoforge.network.PacketDistributor
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 
 /**
- * A world's galaxy: what it was made from (saved in the overworld's data the first time it's asked for, from the
- * config then and the world's seed, so later config changes leave it alone), the [Galaxy] built from that, and the
+ * A world's galaxy: what it was made from (saved in the overworld's data: chosen in Create World (GalaxyCreation), else
+ * the first time it's asked for, from the config then and the world's seed; so later config changes leave it alone), the [Galaxy] built from that, and the
  * galactic clock. Galaxy work runs on worker threads ([query]), so generating stars and systems never holds up a tick.
  */
 object GalaxyWorld {
@@ -45,6 +48,10 @@ object GalaxyWorld {
 	}
 
 	private const val NAME = "create_relativity_galaxy"
+
+	/** Where a world's galaxy data is ([access]'s overworld data, as its data storage keeps it). */
+	fun dataFile(access: LevelStorageSource.LevelStorageAccess): Path =
+		access.getDimensionPath(Level.OVERWORLD).resolve("data").resolve("$NAME.dat")
 
 	@Volatile private var galaxy: Galaxy? = null
 	@Volatile private var server: MinecraftServer? = null
@@ -98,7 +105,7 @@ object GalaxyWorld {
 		galaxy?.takeIf { this.server === server }?.let { return it }
 		val storage = server.overworld().dataStorage
 		val data = storage.computeIfAbsent(SavedData.Factory({
-			// (New: from the config now and the world's seed.)
+			// (New, and not made in Create World (GalaxyCreation writes those): from the config now and the world's seed.)
 			val preset = RelativityConfig.Server.Galaxy.preset.takeIf { GalaxyPresets.byId(it) != null } ?: GalaxyPresets.MILKY_WAY.id
 			Data(preset, RelativityConfig.Server.Galaxy.stars.coerceIn(1.0, GalaxyPresets.MILKY_WAY_STARS), server.worldData.worldGenOptions().seed()).also { it.setDirty() }
 		}, Data::load, null), NAME)

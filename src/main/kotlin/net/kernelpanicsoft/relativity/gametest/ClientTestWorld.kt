@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.client.SpacetimeDebugRenderer
 import net.minecraft.world.level.block.Blocks
 import java.nio.file.Files
 import java.nio.file.Path
@@ -43,17 +44,22 @@ internal fun settleClient(label: String): Long {
 }
 
 /**
- * A singleplayer world for [block], deleted afterwards: Archie's withSingleplayer leaves every test world in
- * run/saves.
+ * A singleplayer world for [block], deleted afterwards (Archie's withSingleplayer leaves every test world in
+ * run/saves), named as test worlds are (ClientTestCleanup). With [sceneView], drawn as the scenes are shot: render
+ * distance 8, no GUI, no view bobbing, no spacetime debug; the player's own settings back afterwards.
  */
-internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderflat: Boolean = true, block: TestSingleplayerContext.() -> Unit) {
+internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderflat: Boolean = true, sceneView: Boolean = false,
+                                                 block: TestSingleplayerContext.() -> Unit) {
 	runOnClient { ClientTestInput.lock(it) }
+	val view = if (sceneView) computeOnClient { SceneView.enter(it) } else null
 	waitTicks(20) // the window resizes
 	// Ponderflat in its Contrast colours (seed 1: the floor at y -61, as superflat's), or superflat, or the default
 	// world type with a given seed.
 	val builder = worldBuilder()
-	if (seed != null) builder.setUseConsistentSettings(false).adjustSettings { it.seed = seed }
+	builder.adjustSettings { it.name = ClientTestCleanup.WORLD_NAME }
+	if (seed != null) builder.setUseConsistentSettings(false).adjustSettings { it.name = ClientTestCleanup.WORLD_NAME; it.seed = seed }
 	else if (ponderflat) builder.adjustSettings { state ->
+		state.name = ClientTestCleanup.WORLD_NAME
 		val ponderflat = net.minecraft.resources.ResourceKey.create(
 			net.minecraft.core.registries.Registries.WORLD_PRESET,
 			net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateRelativity.MOD_ID, "ponderflat"),
@@ -69,7 +75,13 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 			))
 		}
 	}
-	val world = builder.create()
+	val world = try {
+		builder.create()
+	} catch (e: Throwable) {
+		runOnClient { ClientTestInput.unlock(it) }
+		view?.let { runOnClient(it::leave) }
+		throw e
+	}
 	val save = world.saveDirectory
 	try {
 		// (After a lens change the world's programs compile cold: the first frames take long, past the harness's waits.)
@@ -80,6 +92,7 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 	} finally {
 		world.close()
 		runOnClient { ClientTestInput.unlock(it) }
+		view?.let { runOnClient(it::leave) }
 		if (save.parent?.fileName?.toString() == "saves") save.toFile().deleteRecursively()
 	}
 }
@@ -136,3 +149,28 @@ internal fun fraction(shot: Path, test: (Int, Int, Int) -> Boolean): Double =
 		}
 		count.toDouble() / (image.width.toLong() * image.height)
 	}
+
+/** The view settings scenes are shot with, the player's own kept to put back ([leave]). */
+internal class SceneView private constructor(minecraft: Minecraft) {
+	private val renderDistance = minecraft.options.renderDistance().get()
+	private val hideGui = minecraft.options.hideGui
+	private val bobView = minecraft.options.bobView().get()
+	private val debugHidden = SpacetimeDebugRenderer.hidden
+
+	fun leave(minecraft: Minecraft) {
+		minecraft.options.renderDistance().set(renderDistance)
+		minecraft.options.hideGui = hideGui
+		minecraft.options.bobView().set(bobView)
+		SpacetimeDebugRenderer.hidden = debugHidden
+	}
+
+	companion object {
+		/** On the client thread. */
+		fun enter(minecraft: Minecraft): SceneView = SceneView(minecraft).also {
+			minecraft.options.renderDistance().set(8)
+			minecraft.options.hideGui = true
+			minecraft.options.bobView().set(false)
+			SpacetimeDebugRenderer.hidden = true
+		}
+	}
+}

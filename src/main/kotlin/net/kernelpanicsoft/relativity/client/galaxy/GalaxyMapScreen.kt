@@ -51,7 +51,12 @@ import kotlin.math.tan
  * Left drag orbits, right drag pans, scroll zooms toward the focus; H flies to home, T looks from above, E edge on. The
  * search box takes a star id, home, coordinates (light years) or part of a name (among the stars round the focus).
  */
-class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatable("screen.create_relativity.galaxy_map")) {
+class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = null) : Screen(Component.translatable("screen.create_relativity.galaxy_map")) {
+	// (Back to where it was opened from: a new world's galaxy settings, when it's their preview.)
+	override fun onClose() {
+		minecraft?.setScreen(parent)
+	}
+
 	private val focus = DoubleArray(3)
 	private var yaw = 0.3
 	private var pitch = 0.6
@@ -147,7 +152,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy) : Screen(Component.translatabl
 		return listOf(glow, nebulae, dust)
 	}
 
-	private fun years(): Double = (minecraft?.level?.gameTime ?: 0L) * RelativityConfig.Server.Galaxy.yearsPerTick
+	// (Outside a world (a new world's preview) its start: there's no clock, nor the server config that runs it.)
+	private fun years(): Double = minecraft?.level?.gameTime?.let { it * RelativityConfig.Server.Galaxy.yearsPerTick } ?: 0.0
 
 	// The camera: at the focus plus distance along (yaw, pitch), looking at the focus.
 	private val camera = DoubleArray(3)
