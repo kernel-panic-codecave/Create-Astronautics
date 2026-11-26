@@ -9,6 +9,7 @@ import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.phys.Vec3
 
 /** A 10×6×10 all-air template, for tests that place blocks. */
@@ -31,6 +32,7 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<KerrGameTest>()
 			register<WormholeGameTest>()
 			register<GalaxyGameTest>()
+			register<FlightGameTest>()
 			register<DynamicDimensionGameTest>()
 			register<PickGameTest>()
 			register<FieldSourceGameTest>()
@@ -42,6 +44,8 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<LensWavefrontTest>()
 			register<FieldShaderClientTest>()
 			register<GalaxyMapClientTest>()
+			register<ThrusterEffectClientTest>()
+			register<FlightPartsClientTest>()
 		}
 	}
 }
@@ -58,6 +62,17 @@ internal fun GameTestHelper.placeHole(relative: Vec3, schwarzschildRadius: Doubl
 	val hole = BlackHole(x = center.x, y = center.y, z = center.z, schwarzschildRadius = schwarzschildRadius)
 	SpacetimeField.addBlackHole(level, hole)
 	return hole
+}
+
+/**
+ * Keeps the chunks within [radius] chunks of the test loaded (forced), so a ship it flies or warps out of its own
+ * structure isn't dropped by Sable at the edge of what the test loads ("Body has been removed"): how near that edge
+ * is depends on where the run's tests land against chunk borders.
+ */
+internal fun GameTestHelper.keepChunksLoaded(radius: Int = 6) {
+	val level = level as ServerLevel
+	val centre = ChunkPos(absolutePos(BlockPos(10, 0, 10)))
+	for (x in -radius..radius) for (z in -radius..radius) level.setChunkForced(centre.x + x, centre.z + z, true)
 }
 
 internal fun GameTestHelper.clearHoles() {

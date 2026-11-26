@@ -4,9 +4,21 @@ import com.simibubi.create.content.trains.track.TrackBlock
 import com.simibubi.create.content.trains.track.TrackBlockItem
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.content.flight.BoundingBlock
+import net.kernelpanicsoft.relativity.content.flight.BoundingBlockEntity
+import net.kernelpanicsoft.relativity.content.flight.CockpitBlock
+import net.kernelpanicsoft.relativity.content.flight.Footprint
+import net.kernelpanicsoft.relativity.content.flight.MultiblockItem
+import net.kernelpanicsoft.relativity.content.flight.CockpitBlockEntity
+import net.kernelpanicsoft.relativity.content.flight.GyroscopeBlockEntity
+import net.kernelpanicsoft.relativity.content.flight.GyroscopeBlock
+import net.kernelpanicsoft.relativity.content.flight.ThrusterBlock
+import net.kernelpanicsoft.relativity.content.flight.ThrusterBlockEntity
+import net.kernelpanicsoft.relativity.content.flight.ThrusterKind
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.CreativeModeTab
+import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.SoundType
@@ -31,7 +43,7 @@ object RelativityBlocks {
 	val MAGLEV_TRACK: DeferredBlock<TrackBlock> = BLOCKS.register("maglev_track") { ->
 		Maglev.MATERIAL.createBlock(
 			BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(0.8f).sound(SoundType.METAL)
-				.noOcclusion().forceSolidOn().pushReaction(PushReaction.BLOCK),
+				.noOcclusion().forceSolidOn(),
 		)
 	}
 
@@ -39,7 +51,7 @@ object RelativityBlocks {
 	val KRASNIKOV_TRACK: DeferredBlock<TrackBlock> = BLOCKS.register("krasnikov_track") { ->
 		Maglev.KRASNIKOV.createBlock(
 			BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_PURPLE).strength(0.8f).sound(SoundType.METAL)
-				.noOcclusion().forceSolidOn().pushReaction(PushReaction.BLOCK).lightLevel { 4 },
+				.noOcclusion().forceSolidOn().lightLevel { 4 },
 		)
 	}
 	val KRASNIKOV_TRACK_ITEM: DeferredItem<TrackBlockItem> = ITEMS.register("krasnikov_track") { -> TrackBlockItem(KRASNIKOV_TRACK.get(), Item.Properties()) }
@@ -68,8 +80,70 @@ object RelativityBlocks {
 	val WARP_COIL_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<WarpCoilBlockEntity>> = BLOCK_ENTITY_TYPES.register("warp_coil") { ->
 		BlockEntityType.Builder.of({ pos, state -> WarpCoilBlockEntity(WARP_COIL_ENTITY.get(), pos, state) }, WARP_COIL.get()).build(null)
 	}
-	val WARP_CORE_ITEM = ITEMS.register("warp_core") { -> net.minecraft.world.item.BlockItem(WARP_CORE.get(), Item.Properties()) }
-	val WARP_COIL_ITEM = ITEMS.register("warp_coil") { -> net.minecraft.world.item.BlockItem(WARP_COIL.get(), Item.Properties()) }
+	val WARP_CORE_ITEM = ITEMS.register("warp_core") { -> BlockItem(WARP_CORE.get(), Item.Properties()) }
+	val WARP_COIL_ITEM = ITEMS.register("warp_coil") { -> BlockItem(WARP_COIL.get(), Item.Properties()) }
+
+	/** Ships' flight parts (Flight): thrusters, RCS jets, gyroscopes, the cockpit. */
+	val ION_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("ion_thruster") { ->
+		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.ION)
+	}
+	val HYDROGEN_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("hydrogen_thruster") { ->
+		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.HYDROGEN)
+	}
+	val ATMOSPHERIC_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("atmospheric_thruster") { ->
+		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.ATMOSPHERIC)
+	}
+	val LARGE_ION_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("large_ion_thruster") { ->
+		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(5.0f, 8.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.LARGE_ION)
+	}
+	val LARGE_HYDROGEN_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("large_hydrogen_thruster") { ->
+		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5.0f, 8.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.LARGE_HYDROGEN)
+	}
+	val LARGE_ATMOSPHERIC_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("large_atmospheric_thruster") { ->
+		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(5.0f, 8.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.LARGE_ATMOSPHERIC)
+	}
+	/** The spaces a multiblock (large thruster...) fills besides its main block. */
+	val BOUNDING: DeferredBlock<BoundingBlock> = BLOCKS.register("bounding") { ->
+		BoundingBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().noLootTable().pushReaction(PushReaction.BLOCK))
+	}
+	val BOUNDING_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<BoundingBlockEntity>> = BLOCK_ENTITY_TYPES.register("bounding") { ->
+		BlockEntityType.Builder.of(::BoundingBlockEntity, BOUNDING.get()).build(null)
+	}
+	val RCS_JET: DeferredBlock<ThrusterBlock> = BLOCKS.register("rcs_jet") { ->
+		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.0f, 6.0f).sound(SoundType.COPPER).noOcclusion(), ThrusterKind.RCS)
+	}
+	val GYROSCOPE: DeferredBlock<GyroscopeBlock> = BLOCKS.register("gyroscope") { ->
+		GyroscopeBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion())
+	}
+	/** Seats to fly from (Space Engineers' sizes): a control seat (its chair and console ahead), a cockpit round it. */
+	val CONTROL_SEAT: DeferredBlock<CockpitBlock> = BLOCKS.register("control_seat") { ->
+		CockpitBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(2.0f, 6.0f).sound(SoundType.METAL).noOcclusion()
+			.pushReaction(PushReaction.BLOCK), "control_seat", Footprint.CONTROL_SEAT)
+	}
+	val COCKPIT: DeferredBlock<CockpitBlock> = BLOCKS.register("cockpit") { ->
+		CockpitBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion()
+			.pushReaction(PushReaction.BLOCK), "cockpit", Footprint.COCKPIT)
+	}
+	val THRUSTER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<ThrusterBlockEntity>> = BLOCK_ENTITY_TYPES.register("thruster") { ->
+		BlockEntityType.Builder.of(::ThrusterBlockEntity, ION_THRUSTER.get(), HYDROGEN_THRUSTER.get(), ATMOSPHERIC_THRUSTER.get(), LARGE_ION_THRUSTER.get(), LARGE_HYDROGEN_THRUSTER.get(),
+			LARGE_ATMOSPHERIC_THRUSTER.get(), RCS_JET.get()).build(null)
+	}
+	val GYROSCOPE_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<GyroscopeBlockEntity>> = BLOCK_ENTITY_TYPES.register("gyroscope") { ->
+		BlockEntityType.Builder.of(::GyroscopeBlockEntity, GYROSCOPE.get()).build(null)
+	}
+	val COCKPIT_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<CockpitBlockEntity>> = BLOCK_ENTITY_TYPES.register("cockpit") { ->
+		BlockEntityType.Builder.of(::CockpitBlockEntity, CONTROL_SEAT.get(), COCKPIT.get()).build(null)
+	}
+	val ION_THRUSTER_ITEM = ITEMS.register("ion_thruster") { -> MultiblockItem(ION_THRUSTER.get(), Item.Properties()) }
+	val HYDROGEN_THRUSTER_ITEM = ITEMS.register("hydrogen_thruster") { -> MultiblockItem(HYDROGEN_THRUSTER.get(), Item.Properties()) }
+	val ATMOSPHERIC_THRUSTER_ITEM = ITEMS.register("atmospheric_thruster") { -> MultiblockItem(ATMOSPHERIC_THRUSTER.get(), Item.Properties()) }
+	val LARGE_ION_THRUSTER_ITEM = ITEMS.register("large_ion_thruster") { -> MultiblockItem(LARGE_ION_THRUSTER.get(), Item.Properties()) }
+	val LARGE_HYDROGEN_THRUSTER_ITEM = ITEMS.register("large_hydrogen_thruster") { -> MultiblockItem(LARGE_HYDROGEN_THRUSTER.get(), Item.Properties()) }
+	val LARGE_ATMOSPHERIC_THRUSTER_ITEM = ITEMS.register("large_atmospheric_thruster") { -> MultiblockItem(LARGE_ATMOSPHERIC_THRUSTER.get(), Item.Properties()) }
+	val RCS_JET_ITEM = ITEMS.register("rcs_jet") { -> BlockItem(RCS_JET.get(), Item.Properties()) }
+	val GYROSCOPE_ITEM = ITEMS.register("gyroscope") { -> BlockItem(GYROSCOPE.get(), Item.Properties()) }
+	val CONTROL_SEAT_ITEM = ITEMS.register("control_seat") { -> MultiblockItem(CONTROL_SEAT.get(), Item.Properties()) }
+	val COCKPIT_ITEM = ITEMS.register("cockpit") { -> MultiblockItem(COCKPIT.get(), Item.Properties()) }
 
 	val MAGLEV_TRACK_ITEM: DeferredItem<TrackBlockItem> = ITEMS.register("maglev_track") { -> TrackBlockItem(MAGLEV_TRACK.get(), Item.Properties()) }
 
@@ -88,6 +162,16 @@ object RelativityBlocks {
 				output.accept(KRASNIKOV_TRACK_ITEM.get())
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())
+				output.accept(ION_THRUSTER_ITEM.get())
+				output.accept(HYDROGEN_THRUSTER_ITEM.get())
+				output.accept(ATMOSPHERIC_THRUSTER_ITEM.get())
+				output.accept(LARGE_ION_THRUSTER_ITEM.get())
+				output.accept(LARGE_HYDROGEN_THRUSTER_ITEM.get())
+				output.accept(LARGE_ATMOSPHERIC_THRUSTER_ITEM.get())
+				output.accept(RCS_JET_ITEM.get())
+				output.accept(GYROSCOPE_ITEM.get())
+				output.accept(CONTROL_SEAT_ITEM.get())
+				output.accept(COCKPIT_ITEM.get())
 			}
 			.build()
 	}

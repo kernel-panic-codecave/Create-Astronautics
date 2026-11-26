@@ -64,6 +64,7 @@ class ShipGameTest {
 	/** The twin paradox: a ship moving at v keeps time at √(1 − v²/c²). */
 	@GameTest(template = SMALL, batch = "relativity_ship_clock", timeoutTicks = 60)
 	fun GameTestHelper.fastShipClockRunsSlow() {
+		keepChunksLoaded()
 		clearHoles()
 		val ship = assembleRod(5, z = 2)
 		val c = RelativityConfig.speedOfLight(level.dimension())

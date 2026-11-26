@@ -1,0 +1,1066 @@
+{
+  "layers": [
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "holo",
+            "properties": {
+              "Dampeners": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Display": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Heading": {
+                "type": "float",
+                "value": 0.0
+              },
+              "HoloColor": {
+                "type": "vec3",
+                "value": [
+                  0.35,
+                  0.85,
+                  1.0
+                ]
+              },
+              "MoveX": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveY": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveZ": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Pitch": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Power": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Roll": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Speed": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "create_relativity:flare/holo"
+          }
+        ],
+        "path": "create_relativity:cockpit/holo_horizon",
+        "positionOffset": [
+          0.5,
+          0.0,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:float",
+          "controller": "pitch",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "pitch",
+          "property": "Pitch"
+        },
+        {
+          "type": "veil:float",
+          "controller": "roll",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "roll",
+          "property": "Roll"
+        },
+        {
+          "type": "veil:float",
+          "controller": "heading",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "heading",
+          "property": "Heading"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_x",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_x",
+          "property": "MoveX"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_y",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_y",
+          "property": "MoveY"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_z",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_z",
+          "property": "MoveZ"
+        },
+        {
+          "type": "veil:float",
+          "controller": "speed",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "speed",
+          "property": "Speed"
+        },
+        {
+          "type": "veil:float",
+          "controller": "dampeners",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "dampeners",
+          "property": "Dampeners"
+        },
+        {
+          "type": "veil:float",
+          "controller": "power",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "power",
+          "property": "Power"
+        }
+      ],
+      "name": "holo_horizon"
+    },
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "holo",
+            "properties": {
+              "Dampeners": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Display": {
+                "type": "float",
+                "value": 1.0
+              },
+              "Heading": {
+                "type": "float",
+                "value": 0.0
+              },
+              "HoloColor": {
+                "type": "vec3",
+                "value": [
+                  0.35,
+                  0.85,
+                  1.0
+                ]
+              },
+              "MoveX": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveY": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveZ": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Pitch": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Power": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Roll": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Speed": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "create_relativity:flare/holo"
+          }
+        ],
+        "path": "create_relativity:cockpit/holo_bars",
+        "positionOffset": [
+          0.5,
+          0.0,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:float",
+          "controller": "pitch",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "pitch",
+          "property": "Pitch"
+        },
+        {
+          "type": "veil:float",
+          "controller": "roll",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "roll",
+          "property": "Roll"
+        },
+        {
+          "type": "veil:float",
+          "controller": "heading",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "heading",
+          "property": "Heading"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_x",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_x",
+          "property": "MoveX"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_y",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_y",
+          "property": "MoveY"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_z",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_z",
+          "property": "MoveZ"
+        },
+        {
+          "type": "veil:float",
+          "controller": "speed",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "speed",
+          "property": "Speed"
+        },
+        {
+          "type": "veil:float",
+          "controller": "dampeners",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "dampeners",
+          "property": "Dampeners"
+        },
+        {
+          "type": "veil:float",
+          "controller": "power",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "power",
+          "property": "Power"
+        }
+      ],
+      "name": "holo_bars"
+    },
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "holo",
+            "properties": {
+              "Dampeners": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Display": {
+                "type": "float",
+                "value": 2.0
+              },
+              "Heading": {
+                "type": "float",
+                "value": 0.0
+              },
+              "HoloColor": {
+                "type": "vec3",
+                "value": [
+                  0.35,
+                  0.85,
+                  1.0
+                ]
+              },
+              "MoveX": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveY": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveZ": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Pitch": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Power": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Roll": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Speed": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "create_relativity:flare/holo"
+          }
+        ],
+        "path": "create_relativity:cockpit/holo_status",
+        "positionOffset": [
+          0.5,
+          0.0,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:float",
+          "controller": "pitch",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "pitch",
+          "property": "Pitch"
+        },
+        {
+          "type": "veil:float",
+          "controller": "roll",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "roll",
+          "property": "Roll"
+        },
+        {
+          "type": "veil:float",
+          "controller": "heading",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "heading",
+          "property": "Heading"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_x",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_x",
+          "property": "MoveX"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_y",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_y",
+          "property": "MoveY"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_z",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_z",
+          "property": "MoveZ"
+        },
+        {
+          "type": "veil:float",
+          "controller": "speed",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "speed",
+          "property": "Speed"
+        },
+        {
+          "type": "veil:float",
+          "controller": "dampeners",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "dampeners",
+          "property": "Dampeners"
+        },
+        {
+          "type": "veil:float",
+          "controller": "power",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "power",
+          "property": "Power"
+        }
+      ],
+      "name": "holo_status"
+    },
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "glass",
+            "properties": {
+              "GlassColor": {
+                "type": "vec3",
+                "value": [
+                  0.6,
+                  0.8,
+                  0.9
+                ]
+              },
+              "Light": {
+                "type": "float",
+                "value": 1.0
+              }
+            },
+            "renderType": "create_relativity:flare/cockpit_glass"
+          }
+        ],
+        "path": "create_relativity:cockpit/canopy",
+        "positionOffset": [
+          0.5,
+          0.0,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:float",
+          "controller": "light",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "easing": "linear",
+              "time": 1.0,
+              "value": 1.0
+            }
+          ],
+          "mode": "replace",
+          "name": "light",
+          "property": "Light"
+        }
+      ],
+      "name": "canopy"
+    },
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "holo",
+            "properties": {
+              "Dampeners": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Display": {
+                "type": "float",
+                "value": 3.0
+              },
+              "Heading": {
+                "type": "float",
+                "value": 0.0
+              },
+              "HoloColor": {
+                "type": "vec3",
+                "value": [
+                  0.35,
+                  0.85,
+                  1.0
+                ]
+              },
+              "MoveX": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveY": {
+                "type": "float",
+                "value": 0.0
+              },
+              "MoveZ": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Pitch": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Power": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Roll": {
+                "type": "float",
+                "value": 0.0
+              },
+              "Speed": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "create_relativity:flare/holo"
+          }
+        ],
+        "path": "create_relativity:cockpit/lights",
+        "positionOffset": [
+          0.5,
+          0.0,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:float",
+          "controller": "pitch",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "pitch",
+          "property": "Pitch"
+        },
+        {
+          "type": "veil:float",
+          "controller": "roll",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "roll",
+          "property": "Roll"
+        },
+        {
+          "type": "veil:float",
+          "controller": "heading",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "heading",
+          "property": "Heading"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_x",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_x",
+          "property": "MoveX"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_y",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_y",
+          "property": "MoveY"
+        },
+        {
+          "type": "veil:float",
+          "controller": "move_z",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "move_z",
+          "property": "MoveZ"
+        },
+        {
+          "type": "veil:float",
+          "controller": "speed",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "speed",
+          "property": "Speed"
+        },
+        {
+          "type": "veil:float",
+          "controller": "dampeners",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "dampeners",
+          "property": "Dampeners"
+        },
+        {
+          "type": "veil:float",
+          "controller": "power",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": -360.0,
+              "value": -360.0
+            },
+            {
+              "easing": "linear",
+              "time": 360.0,
+              "value": 360.0
+            }
+          ],
+          "mode": "replace",
+          "name": "power",
+          "property": "Power"
+        }
+      ],
+      "name": "lights"
+    }
+  ]
+}

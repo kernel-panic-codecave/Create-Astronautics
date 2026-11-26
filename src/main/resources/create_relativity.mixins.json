@@ -27,6 +27,7 @@
     "client.flywheel.LightDataCollectorMixin",
     "client.LightTextureAccessor",
     "client.MouseHandlerMixin",
+    "client.EntityTurnMixin",
     "client.KeyboardHandlerMixin",
     "client.KeyboardHandlerInvoker",
     "client.VeilShaderNamespaceMixin",
@@ -37,6 +38,7 @@
   },
   "mixins": [
     "BlockEntityMixin",
+    "GameTestServerMixin",
     "CommonStorageLibInitMixin",
     "portal.ServerTeleportCrossingMixin",
     "portal.TeleportCrossingMixin",

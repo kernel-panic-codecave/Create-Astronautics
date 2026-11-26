@@ -66,6 +66,7 @@ class WarpDriveGameTest {
 	 */
 	@GameTest(template = MEDIUM, batch = "relativity_warp_ship", timeoutTicks = 100)
 	fun GameTestHelper.carriesAShip() {
+		keepChunksLoaded()
 		clearHoles()
 		val core = BlockPos(5, 4, 5)
 		// Facing east, along the test's longest clear run (it's walled in: blocks stop a warp ship as any other).

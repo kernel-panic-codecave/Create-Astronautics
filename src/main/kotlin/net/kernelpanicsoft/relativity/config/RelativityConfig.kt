@@ -137,6 +137,40 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 			)
 		}
 
+		/** Ships' flight parts: thrust, torque and the controls' feel. */
+		object Flight : CategorySpec(Component.translatable("config.create_relativity.flight"), "flight") {
+			val smallThrust by double(
+				title = Component.translatable("config.create_relativity.flight.small_thrust"),
+				comment = Component.translatable("config.create_relativity.flight.small_thrust.comment"),
+				default = 150.0,
+			)
+			val largeThrust by double(
+				title = Component.translatable("config.create_relativity.flight.large_thrust"),
+				comment = Component.translatable("config.create_relativity.flight.large_thrust.comment"),
+				default = 1500.0,
+			)
+			val rcsThrust by double(
+				title = Component.translatable("config.create_relativity.flight.rcs_thrust"),
+				comment = Component.translatable("config.create_relativity.flight.rcs_thrust.comment"),
+				default = 25.0,
+			)
+			val gyroTorque by double(
+				title = Component.translatable("config.create_relativity.flight.gyro_torque"),
+				comment = Component.translatable("config.create_relativity.flight.gyro_torque.comment"),
+				default = 3000.0,
+			)
+			val turnRate by double(
+				title = Component.translatable("config.create_relativity.flight.turn_rate"),
+				comment = Component.translatable("config.create_relativity.flight.turn_rate.comment"),
+				default = 2.5,
+			)
+			val dampenerTime by double(
+				title = Component.translatable("config.create_relativity.flight.dampener_time"),
+				comment = Component.translatable("config.create_relativity.flight.dampener_time.comment"),
+				default = 0.6,
+			)
+		}
+
 		/** The galaxy a new world gets (saved with it once made: changing these later leaves existing worlds' alone). */
 		object Galaxy : CategorySpec(Component.translatable("config.create_relativity.galaxy"), "galaxy") {
 			val preset by string(

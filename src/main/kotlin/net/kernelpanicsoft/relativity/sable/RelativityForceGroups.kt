@@ -26,6 +26,16 @@ object RelativityForceGroups {
 		)
 	}
 
+	/** Ships' thrusters and gyroscopes (FlightPhysics). */
+	val THRUST: DeferredHolder<ForceGroup, ForceGroup> = REGISTER.register("thrust") { ->
+		ForceGroup(
+			Component.translatable("force_group.create_relativity.thrust"),
+			Component.translatable("force_group.create_relativity.thrust.description"),
+			0xff8a2a,
+			true,
+		)
+	}
+
 	fun register() {
 		REGISTER.register(MOD_BUS)
 	}

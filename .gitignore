@@ -24,3 +24,10 @@ runs/
 # Generated sources (architectury / multisource)
 src/*/generatedSources/
 archive/
+
+# Python
+__pycache__/
+*.pyc
+
+# IDE session data
+.awb/

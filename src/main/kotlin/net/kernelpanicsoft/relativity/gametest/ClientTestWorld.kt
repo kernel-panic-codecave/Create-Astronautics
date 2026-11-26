@@ -1,5 +1,9 @@
 package net.kernelpanicsoft.relativity.gametest
 
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CompletableFuture
+import net.minecraft.server.MinecraftServer
+import net.minecraft.client.Minecraft
 import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
@@ -105,6 +109,21 @@ internal fun TestSingleplayerContext.command(command: String) {
 		}
 	}
 	done.get(600, java.util.concurrent.TimeUnit.SECONDS)
+}
+
+/** Runs [action] on the integrated server's thread, waited for. */
+internal fun TestSingleplayerContext.onServer(action: (MinecraftServer) -> Unit) {
+	val server = Minecraft.getInstance().singleplayerServer ?: error("no integrated server")
+	val done = CompletableFuture<Unit>()
+	server.execute {
+		try {
+			action(server)
+			done.complete(Unit)
+		} catch (e: Throwable) {
+			done.completeExceptionally(e)
+		}
+	}
+	done.get(600, TimeUnit.SECONDS)
 }
 
 /** Fraction of a screenshot's pixels whose (red, green, blue) pass [test]. */

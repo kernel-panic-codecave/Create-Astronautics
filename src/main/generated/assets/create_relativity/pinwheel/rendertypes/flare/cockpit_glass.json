@@ -1,0 +1,31 @@
+{
+  "affectsCrumbling": false,
+  "bufferSize": "TRANSIENT",
+  "format": "BLOCK",
+  "layers": [
+    {
+      "type": "veil:shader",
+      "name": "create_relativity:flare/cockpit_glass"
+    },
+    {
+      "type": "minecraft:depth_test",
+      "mode": "lequal"
+    },
+    {
+      "type": "minecraft:transparency",
+      "mode": "translucent"
+    },
+    {
+      "type": "minecraft:cull",
+      "face": "none"
+    },
+    {
+      "type": "minecraft:write_mask",
+      "color": true,
+      "depth": false
+    }
+  ],
+  "mode": "QUADS",
+  "outline": false,
+  "sort": false
+}

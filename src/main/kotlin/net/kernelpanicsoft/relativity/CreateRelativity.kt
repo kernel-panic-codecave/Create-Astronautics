@@ -26,6 +26,8 @@ import net.kernelpanicsoft.relativity.lens.RelativityRegistries
 import net.kernelpanicsoft.relativity.lens.RelativitySourceKinds
 import net.kernelpanicsoft.relativity.portal.SpherePortalShape
 import net.kernelpanicsoft.relativity.sable.RelativityForceGroups
+import net.kernelpanicsoft.relativity.content.flight.PilotInput
+import net.kernelpanicsoft.relativity.sable.FlightPhysics
 import net.kernelpanicsoft.relativity.sable.SableSpacetimeForces
 import net.kernelpanicsoft.relativity.sable.ShipWarp
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
@@ -78,6 +80,8 @@ object CreateRelativity {
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		RelativityForceGroups.register()
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onPrePhysicsTick)
+		NeoForge.EVENT_BUS.addListener(FlightPhysics::onPrePhysicsTick)
+		PilotInput.init()
 		ShipWarp.init()
 		NeoForge.EVENT_BUS.addListener(ShipWarp::onPrePhysicsTick)
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onLevelTick)

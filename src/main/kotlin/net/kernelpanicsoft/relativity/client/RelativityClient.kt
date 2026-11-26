@@ -5,6 +5,14 @@ import com.simibubi.create.content.trains.bogey.BogeyBlockEntityVisual
 import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer
 import dev.nyon.klf.MOD_BUS
 import net.createmod.ponder.foundation.PonderIndex
+import net.kernelpanicsoft.relativity.client.flight.FlightClient
+import net.kernelpanicsoft.relativity.client.flight.CockpitRenderer
+import net.kernelpanicsoft.relativity.client.flight.ThrusterLook
+import net.kernelpanicsoft.relativity.client.flight.GyroscopeLook
+import net.kernelpanicsoft.relativity.client.flight.FlightPartVisual
+import net.kernelpanicsoft.relativity.client.flight.CockpitLook
+import net.kernelpanicsoft.relativity.client.flight.GyroscopeRenderer
+import net.kernelpanicsoft.relativity.client.flight.ThrusterRenderer
 import net.kernelpanicsoft.relativity.client.deform.NoodleRenderer
 import net.kernelpanicsoft.relativity.client.light.LightDelay
 import net.kernelpanicsoft.relativity.client.maglev.MaglevBogeyRender
@@ -48,6 +56,7 @@ object RelativityClient {
 		}
 		ReferenceShot.init()
 		DebugCommands.init()
+		FlightClient.init()
 		// (Wormhole crossings are judged by the player's centre: Immersive Portals' client check gives its eye.)
 		WormholeCrossing.localPlayerEyeOffset = java.util.function.DoubleSupplier {
 			Minecraft.getInstance().player?.let { WormholeCrossing.eyeOffset(it) } ?: 0.0
@@ -62,6 +71,17 @@ object RelativityClient {
 			// Maglev bogeys as Create's: its renderer, or its Flywheel visual where that's on.
 			val bogey = RelativityBlocks.MAGLEV_BOGEY_ENTITY.get()
 			it.registerBlockEntityRenderer(bogey) { context -> BogeyBlockEntityRenderer(context) }
+			// Thrusters as their Flare effects.
+			it.registerBlockEntityRenderer(RelativityBlocks.THRUSTER_ENTITY.get(), ::ThrusterRenderer)
+			it.registerBlockEntityRenderer(RelativityBlocks.COCKPIT_ENTITY.get(), ::CockpitRenderer)
+			it.registerBlockEntityRenderer(RelativityBlocks.GYROSCOPE_ENTITY.get(), ::GyroscopeRenderer)
+			// (Their solid parts on Flywheel where it's on; their renderers draw their effects, and the parts where it's not.)
+			SimpleBlockEntityVisualizer.builder(RelativityBlocks.THRUSTER_ENTITY.get()).factory { context, entity, partialTick ->
+				FlightPartVisual(context, entity, partialTick, ThrusterLook) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(RelativityBlocks.COCKPIT_ENTITY.get()).factory { context, entity, partialTick ->
+				FlightPartVisual(context, entity, partialTick, CockpitLook) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(RelativityBlocks.GYROSCOPE_ENTITY.get()).factory { context, entity, partialTick ->
+				FlightPartVisual(context, entity, partialTick, GyroscopeLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { false }.apply()
 		}
 	}
