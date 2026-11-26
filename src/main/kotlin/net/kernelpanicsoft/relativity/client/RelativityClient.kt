@@ -7,6 +7,8 @@ import dev.nyon.klf.MOD_BUS
 import net.createmod.ponder.foundation.PonderIndex
 import net.kernelpanicsoft.relativity.client.flight.FlightClient
 import net.kernelpanicsoft.relativity.client.flight.CockpitRenderer
+import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.client.space.SpaceSky
 import net.kernelpanicsoft.relativity.client.flight.ThrusterLook
 import net.kernelpanicsoft.relativity.client.flight.GyroscopeLook
 import net.kernelpanicsoft.relativity.client.flight.FlightPartVisual
@@ -29,7 +31,9 @@ import net.minecraft.client.renderer.entity.NoopRenderer
 import net.neoforged.neoforge.client.event.EntityRenderersEvent
 import net.neoforged.neoforge.client.event.InputEvent
 import net.neoforged.neoforge.client.event.ModelEvent
+import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent
 import net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent
+import net.neoforged.neoforge.client.event.ViewportEvent
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
 import net.neoforged.neoforge.client.event.RenderLivingEvent
 import net.neoforged.neoforge.common.NeoForge
@@ -62,12 +66,16 @@ object RelativityClient {
 			Minecraft.getInstance().player?.let { WormholeCrossing.eyeOffset(it) } ?: 0.0
 		}
 		MOD_BUS.addListener(RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
+		// (Space's sky: SpaceSky, the space dimension type's effects.)
+		MOD_BUS.addListener(RegisterDimensionSpecialEffectsEvent::class.java) { it.register(CreateRelativity.id("space"), SpaceSky) }
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SpaceSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)
 		MOD_BUS.addListener(EntityRenderersEvent.RegisterRenderers::class.java) {
 			// Holes draw nothing themselves: the lens and disk passes show them.
 			it.registerEntityRenderer(RelativityEntities.BLACK_HOLE.get(), ::NoopRenderer)
 			it.registerEntityRenderer(RelativityEntities.WORMHOLE_PORTAL.get(), ::PortalEntityRendererFor)
+			it.registerEntityRenderer(RelativityEntities.CELL_FACE_PORTAL.get(), ::PortalEntityRenderer)
 			// Maglev bogeys as Create's: its renderer, or its Flywheel visual where that's on.
 			val bogey = RelativityBlocks.MAGLEV_BOGEY_ENTITY.get()
 			it.registerBlockEntityRenderer(bogey) { context -> BogeyBlockEntityRenderer(context) }

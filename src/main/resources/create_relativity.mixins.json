@@ -41,6 +41,8 @@
   "mixins": [
     "BlockEntityMixin",
     "GameTestServerMixin",
+    "SpaceChunkSaveMixin",
+    "SpaceBelowWorldMixin",
     "CommonStorageLibInitMixin",
     "portal.ServerTeleportCrossingMixin",
     "portal.TeleportCrossingMixin",

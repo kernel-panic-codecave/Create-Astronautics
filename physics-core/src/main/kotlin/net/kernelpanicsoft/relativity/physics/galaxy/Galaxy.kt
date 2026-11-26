@@ -45,6 +45,12 @@ class Galaxy(val parameters: GalaxyParameters) {
 	val radius = parameters.radius
 	val shape: GalaxyShape = parameters.preset.shape(seed)
 
+	/** Its central black hole (at its centre, id [StarId.CORE]). */
+	val core: CentralBlackHole = CentralBlackHole.of(parameters.stars, parameters.preset.design.bulgeShare)
+
+	/** Its space cut into cells (round stars, and interstellar ones between sparse stars): each a dimension. */
+	val spaceCells: SpaceCells by lazy { SpaceCells(this) }
+
 	/** Stars per cubic light year at the densest place (an upper bound). */
 	private val peakDensity = parameters.stars * shape.peak / (radius * radius * radius)
 

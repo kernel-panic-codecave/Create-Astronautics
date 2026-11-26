@@ -8,6 +8,7 @@ import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.MobCategory
 import net.neoforged.neoforge.registries.DeferredHolder
 import net.neoforged.neoforge.registries.DeferredRegister
+import net.kernelpanicsoft.relativity.space.CellFacePortal
 import qouteall.imm_ptl.core.portal.Portal
 
 object RelativityEntities {
@@ -26,6 +27,11 @@ object RelativityEntities {
 	/** A wormhole mouth's portal (Immersive Portals: what's round its twin shows on it; WormholePortal). */
 	val WORMHOLE_PORTAL: DeferredHolder<EntityType<*>, EntityType<WormholePortal>> = REGISTER.register("wormhole_portal") { ->
 		Portal.createPortalEntityType { type, level -> WormholePortal(type, level) }
+	}
+
+	/** A space cell's face (SpaceDimensions): a portal to the neighbouring cell's dimension. */
+	val CELL_FACE_PORTAL: DeferredHolder<EntityType<*>, EntityType<CellFacePortal>> = REGISTER.register("cell_face_portal") { ->
+		Portal.createPortalEntityType { type, level -> CellFacePortal(type, level) }
 	}
 
 	fun register() {

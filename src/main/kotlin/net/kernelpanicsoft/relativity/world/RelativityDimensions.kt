@@ -22,10 +22,23 @@ object RelativityDimensions {
 	 */
 	val THROAT: ResourceKey<DimensionType> = ResourceKey.create(Registries.DIMENSION_TYPE, CreateRelativity.id("throat"))
 
+	/**
+	 * Space: a galaxy cell's dimension (made at runtime, SpaceDimensions). No sky light, its own sky (the stars round it and
+	 * the galaxy's glow: SpaceSky, its effects' id), the overworld's
+	 * clock (no time difference builds between cells); blocks only within the usual height, but players, ships and the
+	 * cell's faces reach millions of blocks above and below it (entities aren't held to the build height).
+	 */
+	val SPACE: ResourceKey<DimensionType> = ResourceKey.create(Registries.DIMENSION_TYPE, CreateRelativity.id("space"))
+
 	fun bootstrap(context: BootstrapContext<DimensionType>) {
 		context.register(THROAT, DimensionType(
 			OptionalLong.empty(), true, false, false, false, 1.0, false, false,
 			-64, 384, 384, BlockTags.INFINIBURN_OVERWORLD, BuiltinDimensionTypes.OVERWORLD_EFFECTS, 0.0f,
+			DimensionType.MonsterSettings(false, false, ConstantInt.of(0), 0),
+		))
+		context.register(SPACE, DimensionType(
+			OptionalLong.empty(), false, false, false, false, 1.0, false, false,
+			-2032, 4064, 4064, BlockTags.INFINIBURN_OVERWORLD, CreateRelativity.id("space"), 0.0f,
 			DimensionType.MonsterSettings(false, false, ConstantInt.of(0), 0),
 		))
 	}

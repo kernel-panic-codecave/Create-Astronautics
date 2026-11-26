@@ -20,6 +20,7 @@ import net.kernelpanicsoft.relativity.data.RelativityDatagen
 import net.kernelpanicsoft.relativity.entity.EntitySpacetime
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
 import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
+import net.kernelpanicsoft.relativity.space.SpaceDimensions
 import net.kernelpanicsoft.relativity.gametest.RelativityGameTest
 import net.kernelpanicsoft.relativity.lens.RelativityFieldTypes
 import net.kernelpanicsoft.relativity.lens.RelativityRegistries
@@ -93,6 +94,7 @@ object CreateRelativity {
 		NeoForge.EVENT_BUS.addListener(Accretion::onLevelTick)
 		NeoForge.EVENT_BUS.addListener(RelativityCommands::register)
 		GalaxyWorld.init()
+		SpaceDimensions.init()
 		onClient { RelativityClient.init() }
 		// Only under runGametest(Client): the gametest library isn't on the production classpath.
 		if (AGameTestPlatform.isGameTest) {

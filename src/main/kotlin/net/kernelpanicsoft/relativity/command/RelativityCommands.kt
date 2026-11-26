@@ -27,6 +27,7 @@ import net.minecraft.commands.arguments.coordinates.Vec3Argument
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
+import net.kernelpanicsoft.relativity.space.SpaceCommands
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
@@ -43,6 +44,7 @@ object RelativityCommands {
 				.then(wormhole())
 				.then(dimension())
 				.then(GalaxyCommands.node())
+				.then(SpaceCommands.node())
 			.then(testScene())
 				.then(Commands.literal("clock")
 					.then(Commands.argument("pos", BlockPosArgument.blockPos())

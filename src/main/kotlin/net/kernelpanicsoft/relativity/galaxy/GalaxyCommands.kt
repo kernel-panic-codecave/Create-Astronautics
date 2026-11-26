@@ -52,7 +52,8 @@ object GalaxyCommands {
 		val home = galaxy.position(galaxy.home, years)
 		listOf(Component.translatable("commands.create_relativity.galaxy.info", galaxy.parameters.preset.id, big(galaxy.parameters.stars),
 			ly(galaxy.radius), "%.2f".format(galaxy.cellSize), big(years)),
-			Component.translatable("commands.create_relativity.galaxy.info_home", place(home), ly(sqrt(home[0] * home[0] + home[2] * home[2]))))
+			Component.translatable("commands.create_relativity.galaxy.info_home", place(home), ly(sqrt(home[0] * home[0] + home[2] * home[2]))),
+			Component.translatable("commands.create_relativity.galaxy.info_core", big(galaxy.core.mass), "%.3g".format(galaxy.core.schwarzschildRadius)))
 	}
 
 	private fun star(ctx: CommandContext<CommandSourceStack>, text: String) = reply(ctx) { galaxy, years ->

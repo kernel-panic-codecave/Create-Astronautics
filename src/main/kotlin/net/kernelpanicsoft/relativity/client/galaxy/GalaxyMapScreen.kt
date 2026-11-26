@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.VertexSorting
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
+import net.kernelpanicsoft.relativity.space.SpaceDimensions
 import net.kernelpanicsoft.relativity.physics.galaxy.Galaxy
 import net.kernelpanicsoft.relativity.physics.galaxy.Greek
 import net.kernelpanicsoft.relativity.physics.galaxy.Hash
@@ -59,6 +60,21 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	}
 
 	private val focus = DoubleArray(3)
+
+	/** The star last clicked (ringed). */
+	private var selected: Placed? = null
+
+	/** The selected star (tests), or null. */
+	val selectedStar: Star? get() = selected?.star
+
+	/** Selects the shown star [id] (as a click on it does, but for its focus); false if it isn't shown. */
+	fun select(id: Long): Boolean {
+		selected = shown.firstOrNull { it.star.id == id } ?: return false
+		return true
+	}
+
+	/** The ids of the stars shown now (tests). */
+	val shownIds: List<Long> get() = shown.map { it.star.id }
 	private var yaw = 0.3
 	private var pitch = 0.6
 	private var distance = 2.4 * galaxy.radius
@@ -204,6 +220,24 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			graphics.fill(hx, hy - 4, hx + 1, hy + 5, 0xFFFFD040.toInt())
 			graphics.drawString(font, "Sol", hx + 6, hy - 4, 0xFFFFD040.toInt())
 		}
+		// The central black hole.
+		project(0.0, 0.0, 0.0)?.let { (sx, sy) ->
+			ring(graphics, sx, sy, 4.0, 0xFFB070FF.toInt())
+			graphics.drawString(font, "Central black hole", sx.toInt() + 7, sy.toInt() - 4, 0xFFB070FF.toInt())
+		}
+		// The selected star, ringed.
+		selected?.let { star ->
+			project(star.x, star.y, star.z)?.let { (sx, sy) -> ring(graphics, sx, sy, 9.0, 0xFFFFFFFF.toInt()) }
+		}
+		// Where you are: in space your place in light years (your cell's dimension); elsewhere home (the overworld's Earth).
+		you()?.let { at ->
+			project(at[0], at[1], at[2])?.let { (sx, sy) ->
+				val x = sx.toInt(); val y = sy.toInt()
+				ring(graphics, sx, sy, 5.0, 0xFF60E0FF.toInt())
+				graphics.fill(x, y, x + 1, y + 1, 0xFF60E0FF.toInt())
+				graphics.drawString(font, "You", x + 7, y + 3, 0xFF60E0FF.toInt())
+			}
+		}
 		val lines = listOf(
 			"${galaxy.parameters.preset.id}, %.3g stars, radius %.0f ly".format(galaxy.parameters.stars, galaxy.radius),
 			"focus (%.1f, %.1f, %.1f) ly, %.3g ly away; in sector %s".format(focus[0], focus[1], focus[2], distance, focusSectorName()),
@@ -265,6 +299,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			}
 			val lower = query.lowercase()
 			if (lower == "home" || "sol".startsWith(lower)) star(galaxy.home, 20.0)
+			if (lower.length >= 3 && ("core".startsWith(lower) || "black hole".startsWith(lower) || "centre".startsWith(lower)))
+				results += Found("central black hole", 0.0, 0.0, 0.0, 20.0)
 			// (A designation, a full name ending in one, or a raw id: anywhere in the galaxy.)
 			galaxy.lookup(query)?.takeIf { it.id != StarId.HOME }?.let { star(it, 20.0) }
 			// (A sector by its name: anywhere.)
@@ -640,6 +676,27 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		graphics.renderComponentTooltip(font, lines, mouseX, mouseY)
 	}
 
+	/** Where you are in the galaxy (light years), or null if not in it (another galaxy's preview). */
+	fun you(): DoubleArray? {
+		val minecraft = minecraft ?: return null
+		if (galaxy !== GalaxyWorld.client) return null
+		val level = minecraft.level ?: return null
+		val player = minecraft.player ?: return null
+		val cell = SpaceDimensions.cellOf(level.dimension())?.let(galaxy.spaceCells::cell)
+		return if (cell != null) SpaceDimensions.toLy(galaxy, cell, player.position()) else galaxy.position(galaxy.home, years())
+	}
+
+	/** A ring of [radius] GUI pixels round ([x], [y]). */
+	private fun ring(graphics: GuiGraphics, x: Double, y: Double, radius: Double, colour: Int) {
+		val steps = 40
+		for (k in 0 until steps) {
+			val a = 2.0 * PI * k / steps
+			val px = (x + radius * cos(a)).toInt()
+			val py = (y + radius * sin(a)).toInt()
+			graphics.fill(px, py, px + 1, py + 1, colour)
+		}
+	}
+
 	private var pressX = 0.0
 	private var pressY = 0.0
 
@@ -656,7 +713,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		// (A click, not a drag, on a star: it becomes the focus.)
 		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && abs(mouseX - pressX) < 3 && abs(mouseY - pressY) < 3) {
 			val star = if (starsShown() > 0.0) hover(mouseX.toInt(), mouseY.toInt()) else null
-			if (star != null) { focus[0] = star.x; focus[1] = star.y; focus[2] = star.z }
+			if (star != null) { focus[0] = star.x; focus[1] = star.y; focus[2] = star.z; selected = star }
 			else hoveredTile?.let { tile ->
 				// (Into the sector: its middle, close enough for its stars.)
 				focus[0] = tile.x; focus[1] = tile.y; focus[2] = tile.z

@@ -22,6 +22,9 @@ class Param(val id: String, val default: Double, val min: Double, val max: Doubl
 abstract class ComponentKind(val id: String) {
 	abstract val params: List<Param>
 
+	/** How much of the component's stars are bulge (a bulge's all, a bar's its share): the central black hole grows with it. */
+	open fun bulgeShare(values: ComponentValues): Double = 0.0
+
 	/** Its parts: each share of the component's weight (summing to 1) and the shape part; [seed] its own. */
 	abstract fun build(values: ComponentValues, seed: Long): List<Pair<Double, ShapeComponent>>
 
@@ -57,6 +60,13 @@ class DesignComponent(val kind: ComponentKind, val weight: Double, val values: M
  * `kind w=weight a=1 b=2;kind ...`.
  */
 class GalaxyDesign(val components: List<DesignComponent>) {
+	/** The share of all its stars that are bulge (ComponentKind.bulgeShare, weighted by the components' weights). */
+	val bulgeShare: Double get() {
+		val total = components.sumOf { it.weight }
+		if (total <= 0.0) return 0.0
+		return components.sumOf { c -> c.weight * c.kind.bulgeShare(ComponentValues(c.kind, c.values)) } / total
+	}
+
 	fun shape(seed: Long): GalaxyShape {
 		val parts = components.withIndex().flatMap { (i, c) ->
 			c.kind.build(ComponentValues(c.kind, c.values), Hash.of(seed, i.toLong())).map { (share, part) -> c.weight * share to part }
@@ -162,6 +172,8 @@ object BarredDiskKind : ComponentKind("barred_disk") {
 		val share = values["bar_share"]
 		return listOf(1.0 - share to ExponentialDisk(values["scale_length"], values["thickness"], arms), share to bar)
 	}
+
+	override fun bulgeShare(values: ComponentValues): Double = values["bar_share"]
 }
 
 /** A flattened spheroid of old stars: a bulge, or (big) a whole elliptical. */
@@ -172,6 +184,8 @@ object BulgeKind : ComponentKind("bulge") {
 	)
 
 	override fun build(values: ComponentValues, seed: Long) = listOf(1.0 to Spheroid(values["scale"], values["flattening"]) as ShapeComponent)
+
+	override fun bulgeShare(values: ComponentValues): Double = 1.0
 }
 
 /** A ring of young stars round the middle. */

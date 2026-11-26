@@ -1,0 +1,23 @@
+package net.kernelpanicsoft.relativity.space
+
+import net.minecraft.core.BlockPos
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.entity.EntityType
+import net.minecraft.world.level.Level
+import qouteall.imm_ptl.core.portal.Portal
+
+/**
+ * A space cell's face as a portal (SpaceDimensions.facePortal): Immersive Portals' plain portal, but valid wherever it
+ * lies. A cell's faces reach millions of blocks above and below the build height, where Immersive Portals would call a
+ * portal invalid ("below the world"); every other check of its kept.
+ */
+class CellFacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
+	override fun isPortalValid(): Boolean {
+		val there = dimensionTo ?: return false
+		if (width == 0.0 || height == 0.0 || axisW == null || axisH == null || destPos == null) return false
+		if (axisW.lengthSqr() <= 0.9 || axisH.lengthSqr() <= 0.9) return false
+		val server = (level() as? ServerLevel)?.server ?: return true
+		val dest = server.getLevel(there) ?: return false
+		return dest.worldBorder.isWithinBounds(BlockPos.containing(destPos))
+	}
+}

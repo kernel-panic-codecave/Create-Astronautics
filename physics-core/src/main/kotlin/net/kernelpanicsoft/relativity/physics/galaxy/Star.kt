@@ -189,6 +189,9 @@ object Stellar {
 object StarId {
 	const val HOME = -1L
 
+	/** The galaxy's central black hole's id (Galaxy.core): not a star, but a cell's seed like one. */
+	const val CORE = -2L
+
 	fun of(sx: Int, sy: Int, sz: Int, index: Int): Long =
 		((sx + 32768).toLong() shl 48) or ((sy + 32768).toLong() shl 32) or ((sz + 32768).toLong() shl 16) or index.toLong()
 

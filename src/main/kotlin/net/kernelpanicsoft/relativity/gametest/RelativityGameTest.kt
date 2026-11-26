@@ -38,6 +38,7 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<FieldSourceGameTest>()
 			register<MaglevGameTest>()
 			register<WarpDriveGameTest>()
+			register<SpaceCellGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()
@@ -48,6 +49,7 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<GalaxySettingsClientTest>()
 			register<ThrusterEffectClientTest>()
 			register<FlightPartsClientTest>()
+			register<SpaceCrossingClientTest>()
 		}
 	}
 }
