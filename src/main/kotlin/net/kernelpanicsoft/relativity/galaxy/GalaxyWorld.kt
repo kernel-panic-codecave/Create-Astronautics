@@ -93,6 +93,7 @@ object GalaxyWorld {
 	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
 		event.registrar("1").playToClient(TYPE, CODEC) { made, context ->
 			val galaxy = Galaxy(GalaxyParameters(made.seed, GalaxyPresets.byId(made.preset) ?: GalaxyPresets.MILKY_WAY, stars = made.stars))
+			async { galaxy.sectors.prepareNames() }
 			context.enqueueWork { client = galaxy }
 		}
 	}
@@ -110,6 +111,7 @@ object GalaxyWorld {
 			Data(preset, RelativityConfig.Server.Galaxy.stars.coerceIn(1.0, GalaxyPresets.MILKY_WAY_STARS), server.worldData.worldGenOptions().seed()).also { it.setDirty() }
 		}, Data::load, null), NAME)
 		val made = Galaxy(GalaxyParameters(data.seed, GalaxyPresets.byId(data.preset) ?: GalaxyPresets.MILKY_WAY, stars = data.stars))
+		async { made.sectors.prepareNames() }
 		CreateRelativity.LOGGER.info("Galaxy: {}, {} stars, radius {} ly", data.preset, "%.3g".format(data.stars), "%.0f".format(made.radius))
 		galaxy = made
 		this.server = server

@@ -33,6 +33,7 @@ import kotlin.math.abs
 import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -87,6 +88,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	private val starId = CreateRelativity.id("galaxy_map/star")
 
 	override fun init() {
+		// (Its sectors' names, measured off thread: the render thread shows them once they're in.)
+		if (!galaxy.sectors.namesReady) GalaxyWorld.async { galaxy.sectors.prepareNames() }
 		if (layers.isEmpty() && cloud == null) cloud = GalaxyWorld.async { buildCloud() }
 		val textures = Minecraft.getInstance().textureManager
 		textures.register(glowId, DynamicTexture(sprite { r, _, _ -> exp(-r * r * 9.0) }))
@@ -403,15 +406,17 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	/** A star's render size in GUI pixels, by its brightness (log). */
 	private fun starSize(star: Star): Double = (8.0 + 2.5 * ln(max(star.totalLuminosity, 1e-4)) / ln(10.0)).coerceIn(4.0, 18.0)
 
-	// Levels of detail by distance, in sectors: stars within a few, tiles out to tens, the cloud beyond.
+	// Levels of detail by distance, in sectors: stars within a few, tiles out to tens, the cloud beyond; and the cloud
+	// whenever the whole galaxy's in view (from about its radius out), however few sectors it spans: a small galaxy
+	// looks as a big one does from as far, not as a scatter of sector tiles.
 	private fun smooth(from: Double, to: Double, v: Double): Double {
 		val t = ((v - from) / (to - from)).coerceIn(0.0, 1.0)
 		return t * t * (3.0 - 2.0 * t)
 	}
 
 	private fun starsShown(): Double = 1.0 - smooth(1.5, 4.0, distance / galaxy.sectors.size)
-	private fun tilesShown(): Double = smooth(1.5, 4.0, distance / galaxy.sectors.size) * (1.0 - smooth(40.0, 120.0, distance / galaxy.sectors.size))
-	private fun cloudShown(): Double = smooth(40.0, 120.0, distance / galaxy.sectors.size).coerceAtLeast(if (galaxy.radius < 40.0 * galaxy.sectors.size) 0.35 else 0.0)
+	private fun tilesShown(): Double = smooth(1.5, 4.0, distance / galaxy.sectors.size) * (1.0 - cloudShown())
+	private fun cloudShown(): Double = max(smooth(40.0, 120.0, distance / galaxy.sectors.size), smooth(0.5, 1.5, distance / galaxy.radius))
 
 	/**
 	 * A sector drawn as a tile: where (its middle now, light years), its name, and points standing for its stars (drawn
@@ -429,7 +434,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	private var tilesAt: IntArray? = null
 	private var hoveredTile: Tile? = null
 
-	private fun focusSectorName(): String = galaxy.sectors.at(focus[0], focus[1], focus[2]).let { galaxy.sectors.name(it[0], it[1], it[2]) }
+	private fun focusSectorName(): String =
+		if (!galaxy.sectors.namesReady) "..." else galaxy.sectors.at(focus[0], focus[1], focus[2]).let { galaxy.sectors.name(it[0], it[1], it[2]) }
 
 	// The sectors round the focus's: summarised off thread (their stars' count and youth from the density) when the focus
 	// moves to another sector; empty ones left out.
@@ -530,37 +536,74 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	private var loaded: Set<List<Int>> = emptySet()
 	private var loading: Set<List<Int>> = emptySet()
 	private var loadedFor: List<Int>? = null
+	/** Whether the focus's sector ([crowdedFor]) holds more stars than the map shows at once. */
+	private var crowded = false
+	private var crowdedFor: List<Int>? = null
 
 	// The real stars of the focus's sector and its nearest neighbours, as many as the budget allows (their stars' count
 	// from their density), loaded off thread when the focus moves to another sector: whole sectors, so a tile fills
-	// with its stars as you zoom into it.
+	// with its stars as you zoom into it. Where the focus's own sector holds more than the budget (a big galaxy's core),
+	// the cells nearest the focus instead, as many as it allows, again whenever the focus moves a few cells.
 	private fun refreshStars(t: Double) {
 		stars?.takeIf { it.isDone }?.let { shown = it.getNow(emptyList()); loaded = loading; stars = null }
-		val at = galaxy.sectors.at(focus[0], focus[1], focus[2]).toList()
+		val sector = galaxy.sectors.at(focus[0], focus[1], focus[2]).toList()
+		if (sector != crowdedFor) {
+			crowdedFor = sector
+			crowded = galaxy.sectors.summary(sector[0], sector[1], sector[2])[0] > MOST_STARS
+		}
+		val cell = IntArray(3) { floor(focus[it] / galaxy.cellSize).toInt() }
+		val at = if (crowded) sector + cell.map { Math.floorDiv(it, CELL_STEP) } else sector
 		if (stars != null || at == loadedFor) return
 		loadedFor = at
 		val f = focus.copyOf()
+		val dense = crowded
 		stars = GalaxyWorld.async {
-			val size = galaxy.sectors.size
-			val near = ArrayList<Pair<List<Int>, Double>>()
-			for (i in -1..1) for (j in -1..1) for (k in -1..1) {
-				val s = listOf(at[0] + i, at[1] + j, at[2] + k)
-				val c = galaxy.sectors.centre(s[0], s[1], s[2])
-				near += s to ((c[0] - f[0]) * (c[0] - f[0]) + (c[1] - f[1]) * (c[1] - f[1]) + (c[2] - f[2]) * (c[2] - f[2])) / (size * size)
-			}
-			near.sortBy { it.second }
-			val chosen = ArrayList<List<Int>>()
-			var budget = MOST_STARS
-			for ((s, _) in near) {
-				val expected = galaxy.sectors.summary(s[0], s[1], s[2])[0]
-				if (expected > budget) { if (chosen.isEmpty()) tooMany = true; break }
-				budget -= expected
-				chosen += s
-			}
-			if (chosen.isNotEmpty()) tooMany = false
-			loading = chosen.toSet()
-			chosen.flatMap { s -> galaxy.sectors.stars(s[0], s[1], s[2]) }.map { val p = galaxy.position(it, t); Placed(it, p[0], p[1], p[2]) }
+			val chosen = if (dense) nearestCells(cell) else nearestSectors(sector, f)
+			tooMany = chosen.isEmpty()
+			loading = if (dense) setOf(sector) else chosen.map { it.toList() }.toSet()
+			val found = if (dense) chosen.flatMap { c -> galaxy.cell(c[0], c[1], c[2]) } else chosen.flatMap { s -> galaxy.sectors.stars(s[0], s[1], s[2]) }
+			found.map { val p = galaxy.position(it, t); Placed(it, p[0], p[1], p[2]) }
 		}
+	}
+
+	/** The focus's [sector] and its neighbours, nearest [f] first, while their stars fit the budget. */
+	private fun nearestSectors(sector: List<Int>, f: DoubleArray): List<IntArray> {
+		val size = galaxy.sectors.size
+		val near = ArrayList<Pair<IntArray, Double>>()
+		for (i in -1..1) for (j in -1..1) for (k in -1..1) {
+			val s = intArrayOf(sector[0] + i, sector[1] + j, sector[2] + k)
+			val c = galaxy.sectors.centre(s[0], s[1], s[2])
+			near += s to ((c[0] - f[0]) * (c[0] - f[0]) + (c[1] - f[1]) * (c[1] - f[1]) + (c[2] - f[2]) * (c[2] - f[2])) / (size * size)
+		}
+		near.sortBy { it.second }
+		val chosen = ArrayList<IntArray>()
+		var budget = MOST_STARS
+		for ((s, _) in near) {
+			val expected = galaxy.sectors.summary(s[0], s[1], s[2])[0]
+			if (expected > budget) break
+			budget -= expected
+			chosen += s
+		}
+		return chosen
+	}
+
+	/** The cells round [centre], shell by shell outwards, while their stars fit the budget. */
+	private fun nearestCells(centre: IntArray): List<IntArray> {
+		val chosen = ArrayList<IntArray>()
+		var budget = MOST_STARS
+		for (shell in 0..MOST_SHELLS) {
+			val ring = ArrayList<IntArray>()
+			for (i in -shell..shell) for (j in -shell..shell) for (k in -shell..shell) {
+				if (maxOf(abs(i), abs(j), abs(k)) != shell) continue
+				ring += intArrayOf(centre[0] + i, centre[1] + j, centre[2] + k)
+			}
+			// (A whole shell or none: the stars shown stay a cube round the focus.)
+			val count = ring.sumOf { galaxy.cellCount(it[0], it[1], it[2]) }
+			if (count > budget) break
+			budget -= count
+			chosen += ring
+		}
+		return chosen
 	}
 
 	private fun hover(mouseX: Int, mouseY: Int): Placed? {
@@ -583,7 +626,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			val worlds = system.planets.groupingBy { it.planetClass.letter }.eachCount().toSortedMap().entries
 				.joinToString(" ") { "${it.key}${if (it.value > 1) "x${it.value}" else ""}" }
 			val lines = ArrayList<Component>()
-			lines += Component.literal(galaxy.fullName(star))
+			lines += Component.literal(if (galaxy.sectors.namesReady) galaxy.fullName(star) else "...")
 			lines += Component.literal("designation ${galaxy.designation.of(star.id)}")
 			val kinds = listOf(Triple(star.kind, star.spectralClass, star.mass to star.temperature)) +
 				star.companions.map { Triple(it.kind, it.spectralClass, it.mass to it.temperature) }
@@ -682,6 +725,10 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	/** (For tests: the search's results so far.) */
 	val results: List<String> get() = found.map { it.label }
 
+	/** How many real stars are shown now (tests), and whether the focus's sector had too many to show. */
+	val starsShownCount: Int get() = shown.size
+	val crowdedOut: Boolean get() = tooMany
+
 	companion object {
 		private const val FOV = 60.0 * PI / 180.0
 		private const val POINTS = 120_000
@@ -689,6 +736,12 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		private const val DUST = 2_500
 		/** Sectors each way round the focus's drawn as tiles (half that across the plane's normal). */
 		private const val TILE_REACH = 12
+		/** In a crowded sector, the stars round the focus are asked for again when it's moved this many cells. */
+		private const val CELL_STEP = 4
+
+		/** The most shells of cells round the focus (well past what the budget allows anywhere). */
+		private const val MOST_SHELLS = 64
+
 		/** The most stars asked for at once. */
 		private const val MOST_STARS = 40_000.0
 		private const val SEARCH_WIDTH = 180

@@ -22,11 +22,16 @@ class Sectors(private val galaxy: Galaxy) {
 	val size: Double = galaxy.cellSize * CELLS
 
 	// (The named sectors: a box round the centre holding all but a ten-thousandth of the stars (the shape's own samples:
-	// a thin disk's box is flat, so its names stay short), a sector of margin; beyond it, numbered.)
-	private val across: Int
-	private val upward: Int
+	// a thin disk's box is flat, so its names stay short), a sector of margin; beyond it, numbered. Measured the first
+	// time a name's wanted (a galaxy's worker thread, not whoever made the galaxy: it's a few hundred milliseconds).)
+	private class Naming(val across: Int, val upward: Int, seed: Long) {
+		val sideAcross = 2L * across + 1
+		val sideUp = 2L * upward + 1
+		val wordSyllables: Int = Names.syllablesFor(sideAcross * sideUp * sideAcross)
+		val names = Permutation(Hash.of(seed, 0x5EC7L), Names.capacity(wordSyllables))
+	}
 
-	init {
+	private val namingLazy = lazy {
 		val random = SeededRandom(Hash.of(galaxy.seed, 0xB0BL))
 		val out = DoubleArray(4)
 		val plane = DoubleArray(SAMPLES)
@@ -39,21 +44,24 @@ class Sectors(private val galaxy: Galaxy) {
 		plane.sort()
 		height.sort()
 		val q = (SAMPLES * 0.9999).toInt()
-		across = ceil(plane[q] * galaxy.radius / size).toInt() + 1
-		upward = ceil(height[q] * galaxy.radius / size).toInt() + 1
+		Naming(ceil(plane[q] * galaxy.radius / size).toInt() + 1, ceil(height[q] * galaxy.radius / size).toInt() + 1, galaxy.seed)
 	}
+	private val naming: Naming by namingLazy
 
-	private val sideAcross = 2L * across + 1
-	private val sideUp = 2L * upward + 1
-	private val sectorCount: Long = sideAcross * sideUp * sideAcross
-	private val wordSyllables: Int = Names.syllablesFor(sectorCount)
-	private val sectorNames = Permutation(Hash.of(galaxy.seed, 0x5EC7L), Names.capacity(wordSyllables))
+	/** Whether the names are measured yet (asking for one before then measures them, which takes a while). */
+	val namesReady: Boolean get() = namingLazy.isInitialized()
+
+	/** Measures the names now (call it on a worker thread as the galaxy's made, so nothing waits for them later). */
+	fun prepareNames() {
+		naming
+	}
 
 	/** Sector ([sx], [sy], [sz])'s name: its word or two, then its tag. */
 	fun name(sx: Int, sy: Int, sz: Int): String {
-		if (abs(sx) > across || abs(sz) > across || abs(sy) > upward) return "Outer Dark $sx.$sy.$sz"
-		val index = ((sx + across).toLong() * sideUp + (sy + upward)) * sideAcross + (sz + across)
-		return "${Names.encode(sectorNames.forward(index), wordSyllables)} ${tag(sx, sy, sz)}"
+		val n = naming
+		if (abs(sx) > n.across || abs(sz) > n.across || abs(sy) > n.upward) return "Outer Dark $sx.$sy.$sz"
+		val index = ((sx + n.across).toLong() * n.sideUp + (sy + n.upward)) * n.sideAcross + (sz + n.across)
+		return "${Names.encode(n.names.forward(index), n.wordSyllables)} ${tag(sx, sy, sz)}"
 	}
 
 	/** The sector named [text] ([name]'s, its tag optional, case ignored), or null. */
@@ -63,9 +71,11 @@ class Sectors(private val galaxy: Galaxy) {
 		val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
 		if (words.isNotEmpty() && TAGS.any { it.equals(words.last(), true) }) words.removeAt(words.size - 1)
 		if (words.size != 1) return null
-		val index = sectorNames.backward(Names.decode(words[0], wordSyllables) ?: return null) ?: return null
-		if (index >= sectorCount) return null
-		return intArrayOf((index / (sideUp * sideAcross)).toInt() - across, ((index / sideAcross) % sideUp).toInt() - upward, (index % sideAcross).toInt() - across)
+		val n = naming
+		val index = n.names.backward(Names.decode(words[0], n.wordSyllables) ?: return null) ?: return null
+		if (index >= n.sideAcross * n.sideUp * n.sideAcross) return null
+		return intArrayOf((index / (n.sideUp * n.sideAcross)).toInt() - n.across, ((index / n.sideAcross) % n.sideUp).toInt() - n.upward,
+			(index % n.sideAcross).toInt() - n.across)
 	}
 
 	/**

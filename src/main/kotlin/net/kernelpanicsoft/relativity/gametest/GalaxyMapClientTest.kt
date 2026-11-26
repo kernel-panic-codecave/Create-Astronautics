@@ -5,6 +5,9 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
+import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPresets
+import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyParameters
+import net.kernelpanicsoft.relativity.physics.galaxy.Galaxy
 import org.lwjgl.glfw.GLFW
 
 /**
@@ -55,6 +58,24 @@ class GalaxyMapClientTest {
 			check(tilted > 0.02) { "the map is dark ($tilted)" }
 			check(home > 0.0005) { "no stars round home ($home)" }
 			check(results.any { it.startsWith("Sol") }) { "searching for sol didn't find home: $results" }
+
+			// (A Milky Way's centre: its sector holds far more stars than the map shows at once, so the cells round the
+			// focus are shown instead.)
+			val milkyWay = Galaxy(GalaxyParameters(galaxy.seed, GalaxyPresets.MILKY_WAY, GalaxyPresets.MILKY_WAY_STARS))
+			runOnClient { it.setScreen(GalaxyMapScreen(milkyWay)) }
+			waitTicks(5)
+			runOnClient { (it.screen as GalaxyMapScreen).look(1.0, 0.0, 1.0, 1.2 * milkyWay.sectors.size, 0.5) }
+			for (i in 0 until 600) {
+				if (computeOnClient { (it.screen as GalaxyMapScreen).starsShownCount > 0 }) break
+				waitTick()
+			}
+			waitTicks(20)
+			takeScreenshot("galaxy_map_core")
+			val core = computeOnClient { (it.screen as GalaxyMapScreen).starsShownCount }
+			val crowded = computeOnClient { (it.screen as GalaxyMapScreen).crowdedOut }
+			runOnClient { it.setScreen(null) }
+			CreateRelativity.LOGGER.info("Galaxy map: the Milky Way's core sector shows {} stars (too many: {})", core, crowded)
+			check(core > 1000 && !crowded) { "the Milky Way's core showed $core stars (too many: $crowded)" }
 		}
 	}
 }

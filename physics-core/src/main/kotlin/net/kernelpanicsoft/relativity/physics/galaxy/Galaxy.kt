@@ -174,16 +174,15 @@ class Galaxy(val parameters: GalaxyParameters) {
 		return cell(StarId.cellX(id), StarId.cellY(id), StarId.cellZ(id)).getOrNull(StarId.index(id))
 	}
 
-	/** The home system's star: a Sun at about the Sun's place, on the densest part of the ring there. */
+	/**
+	 * The home system's star: a Sun at about the Sun's place, where the stars are about [HOME_CROWDING] times as dense
+	 * as round its ring on average: an arm's edge, as the Sun's on the Orion spur's, not in a star-forming knot.
+	 */
 	val home: Star by lazy {
 		val rho = HOME_RADIUS * radius
-		var bestAngle = 0.0
-		var best = -1.0
-		for (k in 0 until 720) {
-			val a = 2.0 * PI * k / 720
-			val d = density(rho * cos(a), 0.0, rho * sin(a))
-			if (d > best) { best = d; bestAngle = a }
-		}
+		val densities = DoubleArray(720) { k -> val a = 2.0 * PI * k / 720; density(rho * cos(a), 0.0, rho * sin(a)) }
+		val wanted = HOME_CROWDING * densities.average()
+		val bestAngle = 2.0 * PI * densities.indices.minBy { abs(densities[it] - wanted) } / 720
 		Star(StarId.HOME, rho, bestAngle, 0.0, 0.0, 0.0, 1.0, 4.6e9, StellarKind.MAIN_SEQUENCE, 1.0, 1.0, 1.0, 5778.0)
 	}
 
@@ -331,6 +330,9 @@ class Galaxy(val parameters: GalaxyParameters) {
 
 		/** Where the home star is, a fraction of the radius (the Sun's 26,000 light years of 50,000). */
 		const val HOME_RADIUS = 0.52
+
+		/** How much denser than its ring's average the home star's place is. */
+		const val HOME_CROWDING = 1.5
 
 		/** The most guiding radii a lookup tries (a guard for lookups very far in time). */
 		private const val MOST_STEPS = 4096
