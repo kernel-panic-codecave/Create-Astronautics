@@ -1,3 +1,4 @@
+import net.kernelpanicsoft.archie.plugin.bundleMod
 import net.kernelpanicsoft.archie.plugin.bundleRuntimeLibrary
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -87,6 +88,9 @@ loom {
 }
 
 repositories {
+    // (Immersive Portals: Aeronautics' jar without its empty fabric.mod.json, made below: a module there, so it can be
+    // bundled as one.)
+    flatDir { dirs(layout.buildDirectory.dir("immersive-portals")) }
     mavenCentral()
     google() // AndroidX libraries under Archie's Compose runtime
     exclusiveContent { // Archie snapshots are published to mavenLocal from ~/IdeaProjects/Archie
@@ -207,7 +211,10 @@ dependencies {
             }
         }
     }
-    modImplementation(files(immersivePortals))
+    // Bundled (jar-in-jar, Archie's bundleMod: include + modApi): the version our patches are written against
+    // (RelativityClient's GL buffer pool switch). PolyForm Shield 1.0.0, parts Apache-2.0: its
+    // LICENSE and NOTICE travel inside its jar.
+    bundleMod(":ip_aeronautics:2.8.27")
     // Sodium and Iris, to compile our hooks into them against (QuadSubdivision on Sodium's chunk meshing; Iris's shader
     // packs); the hooks apply only when they're loaded (CompatMixinPlugin).
     modCompileOnly("net.caffeinemc:sodium-neoforge-mod:0.8.13+mc$mcVersion") { isTransitive = false }

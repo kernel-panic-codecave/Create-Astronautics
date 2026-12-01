@@ -2,16 +2,22 @@ package net.kernelpanicsoft.relativity.space
 
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.level.Level
 import qouteall.imm_ptl.core.portal.Portal
 
 /**
- * A space cell's face as a portal (SpaceDimensions.facePortal): Immersive Portals' plain portal, but valid wherever it
- * lies. A cell's faces reach millions of blocks above and below the build height, where Immersive Portals would call a
+ * A portal in space, a cell's face (SpaceDimensions.facePortal) or a star system's boundary (SystemDimensions):
+ * Immersive Portals' plain portal, but valid wherever it lies. A cell's faces reach millions of blocks above and below the build height, where Immersive Portals would call a
  * portal invalid ("below the world"); every other check of its kept.
  */
 class CellFacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
+	// (A system's boundary carries nothing over a patch (BoundaryPatches): there the patch does, so Aeronautics hands a
+	// ship's riders over with it.)
+	override fun canTeleportEntity(entity: Entity): Boolean =
+		super.canTeleportEntity(entity) && (portalShape?.isPlanar != false || !BoundaryPatches.covers(level(), entity.position()))
+
 	override fun isPortalValid(): Boolean {
 		val there = dimensionTo ?: return false
 		if (width == 0.0 || height == 0.0 || axisW == null || axisH == null || destPos == null) return false

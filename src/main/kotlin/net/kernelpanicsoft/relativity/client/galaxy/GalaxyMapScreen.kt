@@ -682,8 +682,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		if (galaxy !== GalaxyWorld.client) return null
 		val level = minecraft.level ?: return null
 		val player = minecraft.player ?: return null
-		val cell = SpaceDimensions.cellOf(level.dimension())?.let(galaxy.spaceCells::cell)
-		return if (cell != null) SpaceDimensions.toLy(galaxy, cell, player.position()) else galaxy.position(galaxy.home, years())
+		return SpaceDimensions.lyAt(galaxy, level, player.position()) ?: galaxy.position(galaxy.home, years())
 	}
 
 	/** A ring of [radius] GUI pixels round ([x], [y]). */

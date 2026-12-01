@@ -39,6 +39,7 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<MaglevGameTest>()
 			register<WarpDriveGameTest>()
 			register<SpaceCellGameTest>()
+			register<SystemShipGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()

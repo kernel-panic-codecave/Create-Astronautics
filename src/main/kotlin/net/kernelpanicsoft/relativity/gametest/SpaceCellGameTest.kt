@@ -3,12 +3,14 @@ package net.kernelpanicsoft.relativity.gametest
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
 import net.kernelpanicsoft.relativity.space.SpaceDimensions
+import net.kernelpanicsoft.relativity.space.SystemDimensions
 import net.kernelpanicsoft.relativity.world.DynamicDimensions
 import net.kernelpanicsoft.relativity.world.RelativityDimensions
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.Vec3
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 
 /** The galaxy's space cells as dimensions (SpaceDimensions): faces made into portals to their neighbours on approach. */
@@ -63,4 +65,63 @@ class SpaceCellGameTest {
 			}
 		}
 	}
+
+	/**
+	 * Home's system: nearing its star in its cell makes its system's dimension and both boundary spheres, unscaled: the
+	 * cell's takes a point on it to the same place in the system, and the system's takes it back. (Home's cell and
+	 * system as an earlier run may have left them are removed first; what's made is removed before anything's judged.)
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_systems", timeoutTicks = 80)
+	fun GameTestHelper.systemBoundary() {
+		val server = level.server
+		var tick = 0
+		val made = ArrayList<ResourceKey<Level>>()
+		val problems = ArrayList<String>()
+		onEachTick {
+			tick++
+			if (tick == 1) clearHomeSystem(server)
+			if (tick == 3) {
+				val galaxy = GalaxyWorld.of(server)
+				val id = galaxy.home.id
+				val cell = SpaceDimensions.level(server, galaxy, id)
+				made += cell.dimension()
+				val r = SystemDimensions.boundary(galaxy.system(galaxy.home))
+				SystemDimensions.approach(cell, Vec3(2.0 * r, 0.0, 0.0))
+				val system = server.getLevel(SystemDimensions.key(id))
+				if (system == null) problems += "the system's dimension wasn't made"
+				else {
+					made += system.dimension()
+					val inward = GlobalPortalStorage.get(cell).data.filter { it.destDim == system.dimension() }
+					val outward = GlobalPortalStorage.get(system).data.filter { it.destDim == cell.dimension() }
+					if (inward.size != 1 || outward.size != 1) problems += "boundary spheres: ${inward.size} in the cell, ${outward.size} in the system (not one each)"
+					else {
+						val onSphere = Vec3(0.6, 0.0, 0.8).scale(r)
+						val inside = inward[0].transformPoint(onSphere)
+						if (inside.distanceTo(onSphere) >= 1e-3) problems += "into the system at $inside, not $onSphere"
+						if (inward[0].scale != 1.0 || outward[0].scale != 1.0) problems += "a boundary is scaled"
+						if (outward[0].transformPoint(inside).distanceTo(onSphere) >= 1e-3) problems += "back out at the wrong place"
+					}
+					if (!SpaceDimensions.isSpace(system)) problems += "the system isn't space"
+				}
+				removeAll(server, made)
+			}
+			if (tick == 5) {
+				for (key in made) if (server.getLevel(key) != null) problems += "${key.location()} wasn't removed"
+				assertTrue(problems.isEmpty(), problems.joinToString("; "))
+				succeed()
+			}
+		}
+	}
+}
+
+/** Home's cell and system, as an earlier run may have left them (portals and all), removed. */
+internal fun clearHomeSystem(server: net.minecraft.server.MinecraftServer) {
+	val galaxy = GalaxyWorld.of(server)
+	removeAll(server, listOf(SystemDimensions.key(galaxy.home.id), SpaceDimensions.key(galaxy, galaxy.home.id)).filter { server.getLevel(it) != null })
+}
+
+/** [keys]' dimensions removed: their portals, then them (files and all). */
+internal fun removeAll(server: net.minecraft.server.MinecraftServer, keys: List<ResourceKey<Level>>) {
+	for (key in keys) server.getLevel(key)?.let { l -> GlobalPortalStorage.get(l).removePortals { true } }
+	for (key in keys) DynamicDimensions.remove(server, key, delete = true)
 }

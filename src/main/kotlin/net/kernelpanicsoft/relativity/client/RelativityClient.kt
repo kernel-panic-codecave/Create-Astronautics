@@ -32,6 +32,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent
 import net.neoforged.neoforge.client.event.InputEvent
 import net.neoforged.neoforge.client.event.ModelEvent
 import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent
+import qouteall.imm_ptl.core.IPGlobal
 import net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent
 import net.neoforged.neoforge.client.event.ViewportEvent
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
@@ -65,6 +66,11 @@ object RelativityClient {
 		WormholeCrossing.localPlayerEyeOffset = java.util.function.DoubleSupplier {
 			Minecraft.getInstance().player?.let { WormholeCrossing.eyeOffset(it) } ?: 0.0
 		}
+		// (Immersive Portals: Aeronautics (the version bundled) hands out pooled GL buffer names from glGenBuffers: only
+		// names, not buffers, so Veil's direct-state-access calls on them fail ("non-existent buffer object"). Its pool's
+		// switch is hard-wired on (IPGlobal's initialiser; only a debug command flips it): off before anything's loaded,
+		// buffers are made as vanilla makes them, which Veil turns into real ones.)
+		IPGlobal.cacheGlBuffer = false
 		MOD_BUS.addListener(RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
 		// (Space's sky: SpaceSky, the space dimension type's effects.)
 		MOD_BUS.addListener(RegisterDimensionSpecialEffectsEvent::class.java) { it.register(CreateRelativity.id("space"), SpaceSky) }

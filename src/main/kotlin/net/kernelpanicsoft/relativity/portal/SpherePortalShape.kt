@@ -15,29 +15,24 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * A sphere as an Immersive Portals portal shape: a wormhole mouth (WormholePortal). Centred on the portal's position, its
- * radius half the portal's width. Seen from outside, what's across shows on it: the far mouth's surroundings from the
- * camera moved by the portal's transform (a shift, B − A), clipped at the far mouth's centre square to the view (what lies
- * between the moved camera and the far mouth isn't seen through it). What crosses its [passing radius][passRadius] heading
- * in is carried across (WormholePortal.crossing); it stops nothing.
+ * A sphere as an Immersive Portals portal shape, centred on the portal's position, its radius half the portal's width;
+ * crossed going in ([outward] false: seen and crossed from outside) or going out ([outward]: from inside), at
+ * [passMargin] of its radius beyond it. Three of them ([WORMHOLE], [INWARD], [OUTWARD]):
+ * - a wormhole mouth (WormholePortal): seen from outside, the far mouth's surroundings from the camera moved by the
+ *   portal's transform (a shift, B − A), clipped at the far mouth's centre square to the view ([clipsFar]: what lies
+ *   between the moved camera and the far mouth isn't seen through it); what crosses its [passing radius][passRadius]
+ *   heading in is carried across (WormholePortal.crossing);
+ * - a star system's boundary (SystemDimensions): in its star's cell a sphere round the star going in, into the system's
+ *   dimension; there, the same sphere going out.
+ * It stops nothing.
  */
-object SpherePortalShape : PortalShape {
-	/** Where the camera is this frame (the level's own, before any portal view moves it), on the client; null elsewhere. */
-	@JvmField
-	@Volatile
-	var viewer: Vec3? = null
-
+class SpherePortalShape private constructor(
+	private val id: String,
+	private val passMargin: Double,
+	private val outward: Boolean,
+	private val clipsFar: Boolean,
+) : PortalShape {
 	private fun radius(state: UnilateralPortalState) = state.width() / 2.0
-
-	/**
-	 * How far out of the throat something goes through, of it: the radial part of the metric goes to 0 at the throat, and
-	 * anything crawls there (as the lens's light: lens_fields/wormhole.glsl's fieldPortalMargin).
-	 */
-	private const val PASS_MARGIN = 0.05
-
-	/** Where something goes through a mouth [width] across (the throat's diameter): just outside the throat. */
-	@JvmStatic
-	fun passRadius(width: Double) = width / 2.0 * (1.0 + PASS_MARGIN)
 
 	override fun isPlanar() = false
 
@@ -49,11 +44,11 @@ object SpherePortalShape : PortalShape {
 	override fun roughDistanceToPortalShape(state: UnilateralPortalState, pos: Vec3): Double = abs(pos.distanceTo(state.position()) - radius(state))
 
 	/**
-	 * Where [from] → [to] goes in through the [passing radius][passRadius] (in the portal's local frame: its centre at 0);
-	 * only heading in (a path from inside finds nothing: what's leaving isn't carried).
+	 * Where [from] → [to] crosses the sphere at [passMargin] beyond it (in the portal's local frame: its centre at 0), the
+	 * way it's crossed: going in (from outside), or, [outward], going out (from inside).
 	 */
 	override fun raytracePortalShapeByLocalPos(state: UnilateralPortalState, from: Vec3, to: Vec3, leeway: Double): RayTraceResult? {
-		val r = passRadius(state.width()) + leeway
+		val r = radius(state) * (1.0 + passMargin) + leeway
 		val d = to.subtract(from)
 		val a = d.lengthSqr()
 		if (a < 1e-12) return null
@@ -61,7 +56,8 @@ object SpherePortalShape : PortalShape {
 		val c = from.lengthSqr() - r * r
 		val disc = b * b - a * c
 		if (disc < 0.0) return null
-		val t = (-b - sqrt(disc)) / a
+		if (outward != (from.lengthSqr() < r * r)) return null
+		val t = if (outward) (-b + sqrt(disc)) / a else (-b - sqrt(disc)) / a
 		if (t !in 0.0..1.0) return null
 		val hit = from.add(d.scale(t))
 		return RayTraceResult(t, hit, hit.normalize())
@@ -70,6 +66,7 @@ object SpherePortalShape : PortalShape {
 	override fun getOuterClipping(state: UnilateralPortalState): Plane? = null
 
 	override fun getInnerClipping(thisSide: UnilateralPortalState, otherSide: UnilateralPortalState, portal: Portal): Plane? {
+		if (!clipsFar) return null
 		val camera = viewer ?: return null
 		val ahead = thisSide.position().subtract(camera)
 		if (ahead.lengthSqr() < 1e-9) return null
@@ -78,21 +75,25 @@ object SpherePortalShape : PortalShape {
 
 	override fun getFlipped(): PortalShape = this
 
-	override fun getReverse(): PortalShape = this
+	// (A wormhole's twin is a wormhole mouth; a boundary's, the other side's boundary, crossed the other way.)
+	override fun getReverse(): PortalShape = if (this === WORMHOLE) this else if (outward) INWARD else OUTWARD
 
 	override fun roughTestVisibility(state: UnilateralPortalState, camera: Vec3, isGlobal: Boolean): Boolean =
-		camera.distanceTo(state.position()) > radius(state)
+		(camera.distanceTo(state.position()) > radius(state)) != outward
 
-	/** An icosphere round the centre, its faces outward (only the near half draws), round [centre]: the portal's place relative
-	 * to the camera (as Immersive Portals passes it). */
+	/**
+	 * An icosphere round the centre, its faces toward the side it's seen from (outward from outside, inward from inside),
+	 * round [centre]: the portal's place relative to the camera (as Immersive Portals passes it).
+	 */
 	override fun renderViewAreaMesh(centre: Vec3, state: UnilateralPortalState, consumer: TriangleConsumer, isGlobal: Boolean) {
 		val c = centre
 		val r = radius(state)
 		for (t in MESH) {
+			val (p, q) = if (outward) t[2] to t[1] else t[1] to t[2]
 			consumer.accept(
 				c.x + t[0].x * r, c.y + t[0].y * r, c.z + t[0].z * r,
-				c.x + t[1].x * r, c.y + t[1].y * r, c.z + t[1].z * r,
-				c.x + t[2].x * r, c.y + t[2].y * r, c.z + t[2].z * r,
+				c.x + p.x * r, c.y + p.y * r, c.z + p.z * r,
+				c.x + q.x * r, c.y + q.y * r, c.z + q.z * r,
 			)
 		}
 	}
@@ -106,6 +107,31 @@ object SpherePortalShape : PortalShape {
 	override fun cloneIfNecessary(): PortalShape = this
 
 	override fun shouldRenderInside(portal: Portal, box: AABB) = true
+
+	companion object {
+	/** Where the camera is this frame (the level's own, before any portal view moves it), on the client; null elsewhere. */
+	@JvmField
+	@Volatile
+	var viewer: Vec3? = null
+
+	/**
+	 * A wormhole mouth: crossed going in, at a margin out of the throat (the radial part of the metric goes to 0 at the
+	 * throat, and anything crawls there, as the lens's light: lens_fields/wormhole.glsl's fieldPortalMargin).
+	 */
+	@JvmField
+	val WORMHOLE = SpherePortalShape("create_relativity:sphere", 0.05, outward = false, clipsFar = true)
+
+	/** A star system's boundary in its cell: crossed going in. */
+	@JvmField
+	val INWARD = SpherePortalShape("create_relativity:sphere_in", 0.0, outward = false, clipsFar = false)
+
+	/** A star system's boundary in its own dimension: crossed going out. */
+	@JvmField
+	val OUTWARD = SpherePortalShape("create_relativity:sphere_out", 0.0, outward = true, clipsFar = false)
+
+	/** Where something goes through a wormhole mouth [width] across (the throat's diameter): just outside the throat. */
+	@JvmStatic
+	fun passRadius(width: Double) = width / 2.0 * (1.0 + WORMHOLE.passMargin)
 
 	/** The unit icosphere's triangles (an icosahedron split three times), each wound outward. */
 	private val MESH: List<Array<Vec3>> = run {
@@ -133,8 +159,16 @@ object SpherePortalShape : PortalShape {
 		tris
 	}
 
-	/** Registered with Immersive Portals (portals saved with it read back as it). */
+	private val ALL = listOf(WORMHOLE, INWARD, OUTWARD)
+
+	/**
+	 * Registered with Immersive Portals (portals saved with one read back as it): one serializer for the class (it keys them
+	 * by class), the sphere it is in its tag; a tag without one (saved before there were others) a wormhole's.
+	 */
 	fun register() {
-		PortalShapeSerialization.addSerializer(PortalShapeSerialization.Serializer("create_relativity:sphere", SpherePortalShape::class.java, { CompoundTag() }, { SpherePortalShape }))
+		PortalShapeSerialization.addSerializer(PortalShapeSerialization.Serializer("create_relativity:sphere", SpherePortalShape::class.java,
+			{ shape -> CompoundTag().apply { putString("sphere", shape.id) } },
+			{ tag -> ALL.firstOrNull { it.id == tag.getString("sphere") } ?: WORMHOLE }))
+	}
 	}
 }

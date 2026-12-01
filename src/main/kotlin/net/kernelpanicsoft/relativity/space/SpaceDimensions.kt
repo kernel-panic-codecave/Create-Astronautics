@@ -23,7 +23,10 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
 import qouteall.imm_ptl.core.portal.Portal
+import net.neoforged.neoforge.event.level.LevelEvent
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
+import qouteall.imm_ptl.core.portal.global_portals.VerticalConnectingPortal
+import qouteall.imm_ptl.core.portal.global_portals.WorldWrappingPortal
 import qouteall.imm_ptl.core.portal.shape.SpecialFlatPortalShape
 import qouteall.q_misc_util.my_util.Mesh2D
 import java.lang.Long.parseUnsignedLong
@@ -55,15 +58,26 @@ object SpaceDimensions {
 
 	private const val TAG = "create_relativity:cell_face"
 
-	/** Whether [level] is a space cell's. */
+	/** Whether [level] is space: a cell's or a star system's (SystemDimensions). */
 	@JvmStatic
-	fun isSpace(level: Level): Boolean = cellOf(level.dimension()) != null
+	fun isSpace(level: Level): Boolean = cellOf(level.dimension()) != null || SystemDimensions.starOf(level.dimension()) != null
 
 	/** Whether [level]'s chunk at [pos] is saved: always, but in space only a Sable plot's. */
 	@JvmStatic
 	fun keepsChunk(level: ServerLevel, pos: ChunkPos): Boolean = !isSpace(level) || Sable.HELPER.getContaining(level, pos) != null
 
 	fun init() {
+		// (Space has no floor, ceiling or edge: Immersive Portals' dimension stacking and world wrapping portals don't
+		// belong in it, and would clash with its faces and boundaries.)
+		NeoForge.EVENT_BUS.addListener<LevelEvent.Load> { event ->
+			val level = event.level as? ServerLevel ?: return@addListener
+			if (!isSpace(level)) return@addListener
+			val storage = GlobalPortalStorage.get(level)
+			val stray = storage.data.filter { it is VerticalConnectingPortal || it is WorldWrappingPortal }
+			if (stray.isEmpty()) return@addListener
+			CreateRelativity.LOGGER.warn("Space {}: removed {} dimension stacking or world wrapping portals", level.dimension().location(), stray.size)
+			storage.removePortals { it is VerticalConnectingPortal || it is WorldWrappingPortal }
+		}
 		// (No block placed in space but in a ship's or station's plot.)
 		NeoForge.EVENT_BUS.addListener<BlockEvent.EntityPlaceEvent> { event ->
 			val level = event.level as? Level ?: return@addListener
@@ -76,7 +90,10 @@ object SpaceDimensions {
 			if (server.tickCount % 20 != 0) return@addListener
 			for (level in server.allLevels) {
 				if (cellOf(level.dimension()) == null || level.players().isEmpty()) continue
-				for (player in level.players()) approach(level, player.position())
+				for (player in level.players()) {
+					approach(level, player.position())
+					SystemDimensions.approach(level, player.position())
+				}
 			}
 		}
 	}
@@ -106,6 +123,18 @@ object SpaceDimensions {
 	fun toBlocks(galaxy: Galaxy, cell: SpaceCell, ly: DoubleArray): Vec3 {
 		val k = blocksPerLy(galaxy)
 		return Vec3((ly[0] - cell.centre[0]) * k, (ly[1] - cell.centre[1]) * k, (ly[2] - cell.centre[2]) * k)
+	}
+
+	/**
+	 * Where [pos] in [level] is in light years (the galaxy's frame): in a cell's dimension by its scale, in a star system's
+	 * by the system's round the star; null elsewhere.
+	 */
+	fun lyAt(galaxy: Galaxy, level: Level, pos: Vec3): DoubleArray? {
+		cellOf(level.dimension())?.let { id -> return galaxy.spaceCells.cell(id)?.let { toLy(galaxy, it, pos) } }
+		val star = SystemDimensions.starOf(level.dimension())?.let { galaxy.star(it) } ?: return null
+		val centre = galaxy.position(star, 0.0)
+		val k = SystemDimensions.BLOCKS_PER_AU * SystemDimensions.AU_PER_LY
+		return doubleArrayOf(centre[0] + pos.x / k, centre[1] + pos.y / k, centre[2] + pos.z / k)
 	}
 
 	/** A place in cell [cell]'s dimension in light years. */

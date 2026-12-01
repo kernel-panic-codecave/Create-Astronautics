@@ -14,11 +14,14 @@ import kotlin.math.asin
 import kotlin.math.atan2
 
 /**
- * `/relativity space`: into space and round it (until the system boundary leads there): `enter` (home star's cell, at
- * the star), `where` (the cell you're in, your place in light years, the nearest face), `face` (just inside the nearest
+ * `/relativity space`: into space and round it (until planets lead there): `enter` (home star's cell, just outside its
+ * system boundary, facing the star), `where` (the cell you're in, your place in light years, the nearest face), `face` (just inside the nearest
  * face, looking at it: for trying a crossing).
  */
 object SpaceCommands {
+	/** How far outside home's system boundary `enter` puts you (blocks). */
+	private const val OUTSIDE = 32.0
+
 	fun node(): LiteralArgumentBuilder<CommandSourceStack> =
 		Commands.literal("space")
 			.then(Commands.literal("enter").executes(::enter))
@@ -30,7 +33,9 @@ object SpaceCommands {
 		val server = ctx.source.server
 		val galaxy = GalaxyWorld.of(server)
 		val level = SpaceDimensions.level(server, galaxy, galaxy.home.id)
-		player.changeDimension(DimensionTransition(level, Vec3(0.0, 0.0, 0.0), Vec3.ZERO, player.yRot, player.xRot, DimensionTransition.DO_NOTHING))
+		// (Just outside home's system boundary, facing the star: fly on and you're in the system.)
+		val r = SystemDimensions.boundary(galaxy.system(galaxy.home))
+		player.changeDimension(DimensionTransition(level, Vec3(r + OUTSIDE, 0.0, 0.0), Vec3.ZERO, 90f, 0f, DimensionTransition.DO_NOTHING))
 		ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.space.entered") }, false)
 		return 1
 	}

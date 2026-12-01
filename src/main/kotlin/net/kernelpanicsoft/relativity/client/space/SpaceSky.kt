@@ -20,7 +20,9 @@ import net.minecraft.client.renderer.DimensionSpecialEffects
 import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ViewportEvent
 import org.joml.Matrix4f
@@ -34,7 +36,7 @@ import kotlin.math.sqrt
  * Space's sky (a space cell's dimension: SpaceDimensions): no sun, moon, clouds or fog, black, with the real stars
  * round you (the galaxy's, within [NEAR] light years of your place in light years, each where it lies, as bright and as
  * big as its light at your distance, in its colour) and beyond them the galaxy's own glow (samples of its shape: its
- * band). Made off thread ([build]) when you've moved [MOVE] light years or into another cell; drawn round the camera,
+ * band). Made off thread ([build]) when you've moved [MOVE] light years or into another dimension; drawn round the camera,
  * added.
  */
 object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false, false) {
@@ -50,7 +52,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	/** The sky dome's radius (the vertex buffer's units). */
 	private const val DOME = 100.0
 
-	private class Made(val galaxy: Galaxy, val cell: Long, val at: DoubleArray, val vertices: FloatArray)
+	private class Made(val galaxy: Galaxy, val dimension: ResourceKey<Level>, val at: DoubleArray, val vertices: FloatArray)
 
 	private var buffer: VertexBuffer? = null
 	private var shown: Made? = null
@@ -78,16 +80,15 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 
 	override fun renderSky(level: ClientLevel, ticks: Int, partialTick: Float, modelViewMatrix: Matrix4f, camera: Camera, projectionMatrix: Matrix4f, isFoggy: Boolean, setupFog: Runnable): Boolean {
 		val galaxy = GalaxyWorld.client ?: return true
-		val cellId = SpaceDimensions.cellOf(level.dimension()) ?: return true
-		val cell = galaxy.spaceCells.cell(cellId) ?: return true
-		val at = SpaceDimensions.toLy(galaxy, cell, camera.position)
+		val at = SpaceDimensions.lyAt(galaxy, level, camera.position) ?: return true
+		val dimension = level.dimension()
 		making?.takeIf { it.isDone }?.let { future ->
 			making = null
 			future.getNow(null)?.let(::upload)
 		}
 		val current = shown
-		val stale = current == null || current.galaxy !== galaxy || current.cell != cellId || distance(current.at, at) > MOVE
-		if (stale && making == null) making = GalaxyWorld.async { build(galaxy, cellId, at) }
+		val stale = current == null || current.galaxy !== galaxy || current.dimension != dimension || distance(current.at, at) > MOVE
+		if (stale && making == null) making = GalaxyWorld.async { build(galaxy, dimension, at) }
 		val vb = buffer ?: return true
 		RenderSystem.depthMask(false)
 		RenderSystem.disableCull()
@@ -105,7 +106,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	}
 
 	/** The sky seen from [at] (light years) in [cell]: a quad per star and per glow sample, round the dome. */
-	private fun build(galaxy: Galaxy, cell: Long, at: DoubleArray): Made {
+	private fun build(galaxy: Galaxy, dimension: ResourceKey<Level>, at: DoubleArray): Made {
 		val start = System.nanoTime()
 		val out = ArrayList<Float>(GLOW * 36)
 		fun quad(dx: Double, dy: Double, dz: Double, size: Double, rgb: Int, alpha: Double) {
@@ -149,7 +150,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			quad(dx, dy, dz, size, if (star.temperature <= 0.0) 0x9040E0 else star.colour, alpha)
 		}
 		CreateRelativity.LOGGER.debug("Space sky: {} quads in {} ms", out.size / 36, (System.nanoTime() - start) / 1_000_000)
-		return Made(galaxy, cell, at, out.toFloatArray())
+		return Made(galaxy, dimension, at, out.toFloatArray())
 	}
 
 	/** [made]'s quads into the vertex buffer (render thread). */

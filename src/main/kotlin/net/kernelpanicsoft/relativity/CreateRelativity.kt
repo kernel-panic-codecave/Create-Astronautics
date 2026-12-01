@@ -20,6 +20,7 @@ import net.kernelpanicsoft.relativity.data.RelativityDatagen
 import net.kernelpanicsoft.relativity.entity.EntitySpacetime
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
 import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
+import net.kernelpanicsoft.relativity.space.BoundaryPatches
 import net.kernelpanicsoft.relativity.space.SpaceDimensions
 import net.kernelpanicsoft.relativity.gametest.RelativityGameTest
 import net.kernelpanicsoft.relativity.lens.RelativityFieldTypes
@@ -31,6 +32,7 @@ import net.kernelpanicsoft.relativity.content.flight.PilotInput
 import net.kernelpanicsoft.relativity.sable.FlightPhysics
 import net.kernelpanicsoft.relativity.sable.SableSpacetimeForces
 import net.kernelpanicsoft.relativity.sable.ShipWarp
+import net.kernelpanicsoft.relativity.sable.SpaceWeightlessness
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
@@ -85,6 +87,7 @@ object CreateRelativity {
 		PilotInput.init()
 		ShipWarp.init()
 		NeoForge.EVENT_BUS.addListener(ShipWarp::onPrePhysicsTick)
+		NeoForge.EVENT_BUS.addListener(SpaceWeightlessness::onPrePhysicsTick)
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onLevelTick)
 		NeoForge.EVENT_BUS.addListener(EntitySpacetime::onEntityTick)
 		NeoForge.EVENT_BUS.addListener(LocalClocks::onLevelLoad)
@@ -95,6 +98,7 @@ object CreateRelativity {
 		NeoForge.EVENT_BUS.addListener(RelativityCommands::register)
 		GalaxyWorld.init()
 		SpaceDimensions.init()
+		BoundaryPatches.init()
 		onClient { RelativityClient.init() }
 		// Only under runGametest(Client): the gametest library isn't on the production classpath.
 		if (AGameTestPlatform.isGameTest) {

@@ -21,7 +21,7 @@ import java.util.WeakHashMap
  */
 class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	init {
-		portalShape = SpherePortalShape
+		portalShape = SpherePortalShape.WORMHOLE
 		isTeleportable = true
 		isCrossPortalCollisionEnabled = false
 		isInteractable = false

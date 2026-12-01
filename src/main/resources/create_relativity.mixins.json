@@ -33,7 +33,9 @@
     "client.VeilShaderNamespaceMixin",
     "client.VeilGeneratedIncludeMixin",
     "client.CreateWorldScreenMixin",
-    "client.CreateWorldMoreTabMixin"
+    "client.CreateWorldMoreTabMixin",
+    "client.DeleteBuffersGuardMixin",
+    "client.ViewAreaChurnMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -43,7 +45,9 @@
     "GameTestServerMixin",
     "SpaceChunkSaveMixin",
     "SpaceBelowWorldMixin",
+    "SpaceGravityMixin",
     "CommonStorageLibInitMixin",
+    "portal.PlanarShipPortalsMixin",
     "portal.ServerTeleportCrossingMixin",
     "portal.TeleportCrossingMixin",
     "BoundTickingBlockEntityMixin",

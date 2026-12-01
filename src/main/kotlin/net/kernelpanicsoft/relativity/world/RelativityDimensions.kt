@@ -25,8 +25,10 @@ object RelativityDimensions {
 	/**
 	 * Space: a galaxy cell's dimension (made at runtime, SpaceDimensions). No sky light, its own sky (the stars round it and
 	 * the galaxy's glow: SpaceSky, its effects' id), the overworld's
-	 * clock (no time difference builds between cells); blocks only within the usual height, but players, ships and the
-	 * cell's faces reach millions of blocks above and below it (entities aren't held to the build height).
+	 * clock (no time difference builds between cells); blocks only within the overworld's height (−64 to 320: a ship built
+	 * there keeps its blocks' heights in its plot), but players, ships and the cell's faces reach millions of blocks above
+	 * and below it (entities aren't held to the build height). (No taller: every chunk in view is a column of sections
+	 * with their GL buffers, though space's own blocks are none; at a level's greatest height one view is over a million.)
 	 */
 	val SPACE: ResourceKey<DimensionType> = ResourceKey.create(Registries.DIMENSION_TYPE, CreateRelativity.id("space"))
 
@@ -38,7 +40,7 @@ object RelativityDimensions {
 		))
 		context.register(SPACE, DimensionType(
 			OptionalLong.empty(), false, false, false, false, 1.0, false, false,
-			-2032, 4064, 4064, BlockTags.INFINIBURN_OVERWORLD, CreateRelativity.id("space"), 0.0f,
+			-64, 384, 384, BlockTags.INFINIBURN_OVERWORLD, CreateRelativity.id("space"), 0.0f,
 			DimensionType.MonsterSettings(false, false, ConstantInt.of(0), 0),
 		))
 	}
