@@ -1,0 +1,92 @@
+package net.kernelpanicsoft.relativity.client.lens.look
+
+import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.spacetime.KrasnikovKind
+import net.kernelpanicsoft.relativity.spacetime.KrasnikovTube
+import net.kernelpanicsoft.relativity.spacetime.WarpBubble
+import net.kernelpanicsoft.relativity.spacetime.WarpBubbleKind
+import net.kernelpanicsoft.relativity.spacetime.WarpTube
+import net.kernelpanicsoft.relativity.spacetime.WarpTubeKind
+import net.minecraft.world.phys.Vec3
+import org.joml.Vector3d
+import org.joml.Vector3dc
+
+/**
+ * A warp bubble (lens_modules/bubble.glsl): its wall glowing edge-on, blue ahead and red behind, what's through it a
+ * little bent. Its record: centre, speed (times c), its three semi-axes each over its length squared (a point's
+ * coordinates along them are its place in the unit sphere), the way it moves (unit).
+ */
+object BubbleModule : LensModule<WarpBubble>(WarpBubbleKind) {
+	override val solver = CreateRelativity.id("bubble")
+	override val most = 8
+
+	override fun pack(data: WarpBubble, context: LensContext, out: LensPacker): Shown? {
+		val at = context.relative(data.center)
+		if (at.length() > context.reach + data.reach) return null
+		out.put(at).put(data.speed)
+		for (axis in data.axes) {
+			val l2 = axis.lengthSquared().coerceAtLeast(1e-9)
+			out.put(axis.x() / l2).put(axis.y() / l2).put(axis.z() / l2)
+		}
+		out.put(Vector3d(data.direction).normalize())
+		return Shown(at.length())
+	}
+}
+
+/**
+ * A tube (lens_modules/tube.glsl): its walls glowing edge-on along its stretches, in its [tint], what's through it a
+ * little bent. Its record: its tint, its radius, its strength (speed or warp factor), how many points its spine has
+ * in reach, then them (from the camera).
+ */
+abstract class TubeModule<D : Any>(kind: net.kernelpanicsoft.relativity.spacetime.SourceKind<D>, private val tint: Vec3) : LensModule<D>(kind) {
+	override val solver = CreateRelativity.id("tube")
+
+	/** Most stretches of a tube drawn: those round its nearest. */
+	private val STRETCHES = 64
+
+	abstract fun spine(data: D): List<Vector3dc>
+
+	abstract fun radius(data: D): Double
+
+	abstract fun strength(data: D): Double
+
+	override fun pack(data: D, context: LensContext, out: LensPacker): Shown? {
+		val whole = spine(data).map { context.relative(it) }
+		if (whole.size < 2) return null
+		val reach = context.reach + radius(data)
+		var nearest = Double.MAX_VALUE
+		var nearestAt = 0
+		for (k in 0 until whole.size - 1) {
+			val d = segmentDistance(whole[k], whole[k + 1])
+			if (d < nearest) { nearest = d; nearestAt = k }
+		}
+		if (nearest > reach) return null
+		// (The [STRETCHES] stretches round the nearest: a long tube's far reaches are out of sight anyway.)
+		val from = (nearestAt - STRETCHES / 2).coerceIn(0, maxOf(0, whole.size - 1 - STRETCHES))
+		val spine = whole.subList(from, minOf(whole.size, from + STRETCHES + 1))
+		out.put(tint).put(radius(data)).put(kotlin.math.abs(strength(data))).put(spine.size)
+		for (point in spine) out.put(point)
+		return Shown(nearest)
+	}
+}
+
+/** A warp tube: cyan. */
+object WarpTubeModule : TubeModule<WarpTube>(WarpTubeKind, Vec3(0.35, 0.85, 1.0)) {
+	override fun spine(data: WarpTube) = data.spine
+	override fun radius(data: WarpTube) = data.radius
+	override fun strength(data: WarpTube) = data.speed
+}
+
+/** A Krasnikov tube: violet. */
+object KrasnikovModule : TubeModule<KrasnikovTube>(KrasnikovKind, Vec3(0.7, 0.45, 1.0)) {
+	override fun spine(data: KrasnikovTube) = data.spine
+	override fun radius(data: KrasnikovTube) = data.radius
+	override fun strength(data: KrasnikovTube) = data.k
+}
+
+/** The segment [a]–[b]'s distance from the origin (the camera). */
+internal fun segmentDistance(a: Vec3, b: Vec3): Double {
+	val ab = b.subtract(a)
+	val t = if (ab.lengthSqr() < 1e-12) 0.0 else (-a.dot(ab) / ab.lengthSqr()).coerceIn(0.0, 1.0)
+	return a.add(ab.scale(t)).length()
+}

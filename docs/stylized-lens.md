@@ -7,15 +7,53 @@ Setting: `RelativityConfig.Client.Render.lensMode`: `OFF`, `STYLIZED` (default),
 
 ## Idea
 
-Every source kind has a look: closed-form shapes and bends, nothing marched. One Veil post pass over the finished frame
-(`pinwheel/post/stylized_lens.json`, `stylized_lens.fsh`) draws them all, a few formulas a pixel, so it runs on any GPU.
+Each kind of source has a module (`LensModule`): GLSL that answers, for one of its sources alone, what that source
+makes of a pixel's line of sight, and the data it packs for each source. One Veil post pass over the finished frame
+(`pinwheel/post/stylized_lens.json`, `stylized_lens.fsh`) runs every module's answer for every source in view, a few
+formulas a pixel, so it runs on any GPU.
 
-Each pixel's light is a straight line from the eye (the camera, moved by view bobbing), bent once where it passes
-nearest each source (thin-lens style), sources taken in the order the line meets them. Light that meets what the frame
-shows before a source's nearest picks up only the share of its bend it has built up by then (a mass's 1/r build-up, a
-wormhole flare's 1/h²), pivoted where half that share is built up: so there's no edge where the frame crosses a source's
-nearest. Bent light is followed to what it meets: walked along the frame's own depth (marched, then halved in on the
-crossing, as screen-space reflections are), and where it leaves the screen, along a capture of what's round the source.
+A module answers through a few calls (`lens_core.glsl`):
+
+| call | meaning |
+|---|---|
+| `lensBend(ray, toward, angle, at)` | the line of sight turned by `angle` toward `toward`, as at `at` |
+| `lensCapture(ray, at)` | light falls in `at` along it: black |
+| `lensView(ray, colour, at)` | the source shows something else there (a mouth seen into) |
+| `lensKeep(ray, at)` | left as the frame drew it (Immersive Portals' far side) |
+| `lensEmit(ray, colour, cover, at)` | light in front (a disk), covering what's behind |
+| `lensGlow(ray, colour)` | light added (a wall seen edge-on) |
+
+The pass adds the turns as rotation vectors: exact for a source alone, and to first order where several overlap, as
+weak fields add. It stops at the nearest capture, view or kept place; otherwise it follows the turned light, from where
+the turns were taken (weighted by size), to what it meets: walked along the frame's own depth (marched, then halved in
+on the crossing, as screen-space reflections are), and where it leaves the screen, along a capture of what's round a
+source. Then the light in front, farthest first.
+
+Light that meets what the frame shows before a source's nearest picks up only the share of its bend it has built up by
+then (a mass's 1/r build-up, a wormhole flare's 1/h²), pivoted where half that share is built up: so there's no edge
+where the frame crosses a source's nearest.
+
+Each module's answers are to be its source's exact solution, alone (tabulated from physics-core per kind); the built-in
+ones start from the closed forms below and move to exact tables kind by kind.
+
+## Modules
+
+A module is a `LensModule` registered with `LensModules` (a mod adds a kind's look this way; nothing in the pass is per
+kind):
+
+- `solver`: its GLSL file, `assets/<namespace>/lens_modules/<path>.glsl`, defining `void <path>_solve(int at, int
+  globals, inout LensRay ray)`: `at` its source's record, `globals` its frame-wide data, both read with `lensData` and
+  `lensVec3`. Kinds alike may share one (warp and Krasnikov tubes share `tube`).
+- `pack(data, context, out)`: its source's record, or null if it isn't drawn (out of reach, too faint); with how far it
+  is (the nearest `most` are drawn) and, optionally, where what's round it is worth capturing (light turned off the
+  screen near it is read from there: a hole asks).
+- `globals` and `packGlobals`: frame-wide floats (the hole's disk scheme and colours, the gas's clock).
+- `prelude`: GLSL ahead of its solver (constant tables: the hole's bend, the throat's sweep).
+
+The data is one float texture (`LensData`, 1024 a row): two floats a module (where its records' index is, how many),
+each module's globals, then each module's index and records. The GLSL (Veil's `create_relativity:lens_modules`,
+served by `VeilGeneratedIncludeMixin`) is `lens_core` (included by it), every prelude and solver once, and
+`lensSolveAll`, which runs them.
 
 ## Captures
 
@@ -44,7 +82,7 @@ down it what's round A, and across it light wound round the throat many times, t
 for ever. The server keeps both mouths' surroundings loaded for a player in a throat (`Throats.watch`), and the
 throat has no edge portals: the lens is its view.
 
-## Kinds and their looks
+## The built-in modules
 
 | Kind | Look |
 |---|---|
@@ -59,18 +97,23 @@ throat has no edge portals: the lens is its view.
 
 | file | role |
 |---|---|
-| `client/lens/look/SourceLooks.kt` | `SourceLook` (a kind's look) and its registry; a mod adds a kind's look here |
-| `client/lens/look/LensScene.kt` | the primitives a frame's sources become: holes, masses, mouths, bubbles, tube segments |
-| `client/lens/look/HoleLooks.kt`, `WarpLooks.kt` | the built-in looks |
-| `client/lens/look/StylizedLens.kt` | the pipeline on and off, the scene and captures uploaded (nearest of each, `MAX_*`) |
+| `client/lens/look/LensModule.kt` | `LensModule` (a kind's module), `LensModules` (the registry, the data, the GLSL), `LensContext`, `LensPacker` |
+| `client/lens/look/HoleModules.kt`, `MouthModule.kt`, `WarpModules.kt` | the built-in modules |
+| `lens_modules/*.glsl` | their solvers: `hole`, `mass`, `mouth`, `bubble`, `tube` |
+| `client/lens/look/StylizedLens.kt` | the pipeline on and off; the data, captures and throat view uploaded each frame |
 | `client/lens/capture/LensCaptures.kt` | the captures round mouths and the nearest hole; the throat's light table |
 | `mixin/client/CaptureProjectionMixin`, `CaptureCameraMixin` | a capture's square 90° projection; the camera put back after each |
-| `pinwheel/shaders/program/stylized_lens.fsh` | the pass |
+| `pinwheel/shaders/include/lens_core.glsl` | what modules use: the frame, captures, shares, frame and capture traces, `LensRay` and its calls |
+| `pinwheel/shaders/program/stylized_lens.fsh` | the pass: the modules' answers added up; the view from in a throat |
 | `gametest/StylizedLensClientTest.kt` | `stylizedLens` (shadow, Kerr asymmetry, disk), `stylizedSources` (mouths seen through, close mouths, bubble, tube), `lensFollowsMovement` (the lens stays put while the camera moves) |
-| `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player through), `inThroatView` (up the throat the Nether round B, down it what's round A), `captureFaces` (each face where the lens reads it) |
+| `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player through), `seamlessCrossing`, `inThroatView` (up the throat the Nether round B, down it what's round A), `captureFaces` (each face where the lens reads it) |
 
 ## Notes
 
+- Veil re-prints shaders, and its printer drops the semicolon after a lone `i--;` or `i++;` (in a `for` header they're
+  fine): write `i -= 1;`. It also puts every include ahead of the shader's body, whatever the order they're written in,
+  and an include's own includes ahead of it: so `lens_modules` includes `lens_core`, not the pass. And it flattens bare
+  `{ }` blocks: names declared in two of them in one function collide.
 - Veil's shader preprocessor mangles ternaries with parentheses in them (`(a > b ? x : y)`): the driver then reports a
   relational on a non-scalar. Write such choices as `if`s; the shader has none. Check offline with glslangValidator (a
   stand-in `VeilCamera` block in front of the file); it checks the file as written, not as Veil hands it on.
