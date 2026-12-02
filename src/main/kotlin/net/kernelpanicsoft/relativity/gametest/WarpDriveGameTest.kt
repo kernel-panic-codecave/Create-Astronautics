@@ -1,12 +1,11 @@
 package net.kernelpanicsoft.relativity.gametest
 
-import net.kernelpanicsoft.relativity.spacetime.ofKind
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
-import net.kernelpanicsoft.relativity.content.WarpCoilBlockEntity
-import net.kernelpanicsoft.relativity.content.WarpCoreBlockEntity
-import net.kernelpanicsoft.relativity.content.WarpDrive
+import net.kernelpanicsoft.relativity.content.warp.WarpCoilBlockEntity
+import net.kernelpanicsoft.relativity.content.warp.WarpCoreBlockEntity
+import net.kernelpanicsoft.relativity.content.warp.WarpDrive
 import net.kernelpanicsoft.relativity.physics.WarpScale
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -14,6 +13,7 @@ import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.kernelpanicsoft.relativity.spacetime.ofKind
 
 /** The warp drive: formed when its core is wrapped in coils, set on its control coil, throttled by redstone. */
 @Suppress("unused")

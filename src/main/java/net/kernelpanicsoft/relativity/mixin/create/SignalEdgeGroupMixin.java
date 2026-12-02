@@ -2,7 +2,7 @@ package net.kernelpanicsoft.relativity.mixin.create;
 
 import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.signal.SignalEdgeGroup;
-import net.kernelpanicsoft.relativity.content.WarpReservations;
+import net.kernelpanicsoft.relativity.content.krasnikov.WarpReservations;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;

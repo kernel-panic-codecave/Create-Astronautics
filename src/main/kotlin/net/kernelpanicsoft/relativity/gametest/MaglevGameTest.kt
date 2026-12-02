@@ -4,7 +4,7 @@ import com.simibubi.create.content.trains.track.TrackBlock
 import com.simibubi.create.content.trains.track.TrackPlacement
 import com.simibubi.create.content.trains.track.TrackShape
 import net.kernelpanicsoft.archie.gametest.assertTrue
-import net.kernelpanicsoft.relativity.content.Maglev
+import net.kernelpanicsoft.relativity.content.maglev.Maglev
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -82,7 +82,7 @@ class MaglevGameTest {
 		assertTrue(bogey.getTrackType(bogey.defaultStyle) === Maglev.TRACK_TYPE) { "The maglev bogey runs on ${bogey.getTrackType(bogey.defaultStyle)}" }
 		setBlock(BlockPos(2, 2, 2), onMaglev)
 		val entity = getBlockEntity<com.simibubi.create.content.trains.bogey.AbstractBogeyBlockEntity>(BlockPos(2, 2, 2))
-		assertTrue(entity.style === net.kernelpanicsoft.relativity.content.MaglevBogey.STYLE) { "The maglev bogey's style is ${entity.style.id}" }
+		assertTrue(entity.style === net.kernelpanicsoft.relativity.content.maglev.MaglevBogey.STYLE) { "The maglev bogey's style is ${entity.style.id}" }
 		succeed()
 	}
 

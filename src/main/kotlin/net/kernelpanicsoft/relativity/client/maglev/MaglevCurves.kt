@@ -8,7 +8,7 @@ import dev.engine_room.flywheel.api.instance.Instance
 import dev.engine_room.flywheel.api.instance.InstancerProvider
 import dev.engine_room.flywheel.lib.instance.InstanceTypes
 import dev.engine_room.flywheel.lib.model.baked.BakedModelBuilder
-import net.kernelpanicsoft.relativity.content.Maglev
+import net.kernelpanicsoft.relativity.content.maglev.Maglev
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.RenderType

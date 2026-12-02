@@ -11,78 +11,94 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
 import org.joml.Vector3dc
 import qouteall.imm_ptl.core.api.PortalAPI
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent
+import java.util.UUID
+import java.util.WeakHashMap
+import net.kernelpanicsoft.relativity.entity.RelativityEntities
+import net.kernelpanicsoft.relativity.portal.WormholePortal
 
 /**
  * Morris–Thorne wormholes (WormholeMouth): two mouths, in one level or two, each a field source (its pull and
  * redshift, its throat's shape: the physics' own), and what reaches one's throat heading in comes out of the other's
  * opposite side going on the same way (players carried by the mouths' portals, anything else by [pass]; both to
- * WormholePortal.exit).
+ * WormholeCrossing.exit).
  * Natural and artificial wormholes alike (they differ in how they're made). Clocks either side stay together (world time:
- * no time difference builds between the mouths). Placed by command (`relativity wormhole`); not saved yet.
+ * no time difference builds between the mouths). Placed by command (`relativity wormhole`).
+ *
+ * A wormhole is its two mouths' portals (WormholePortal: they carry its throat, and save and sync with the world); here,
+ * on either side, those loaded in each level ([index], kept by their joining and leaving).
  */
 object Wormholes {
 	/**
-	 * A wormhole: its mouths [a] (in [levelA]) and [b] (in [levelB]), its throat (blocks) and redshift (blocks: each
-	 * mouth's pull). A level left null is the one it's added in ([add]).
+	 * A wormhole: its mouths [a] (in [levelA]) and [b] (in [levelB]), its throat (blocks), redshift (blocks: each
+	 * mouth's pull) and tunnel's [length] (blocks). A level left null is the one it's added in ([add]).
 	 */
 	data class Wormhole(
 		val a: Vector3dc, val b: Vector3dc, val throat: Double, val redshift: Double,
 		val levelA: ResourceKey<Level>? = null, val levelB: ResourceKey<Level>? = null,
-	) {
-		/** Its mouths in [level]. */
-		fun mouthsIn(level: ResourceKey<Level>): List<WormholeMouth> {
-			val other = if (levelA != levelB) levelB else null
-			val back = if (levelA != levelB) levelA else null
-			return listOfNotNull(
-				if (levelA == level) WormholeMouth(a, throat, redshift, b, other) else null,
-				if (levelB == level) WormholeMouth(b, throat, redshift, a, back) else null,
-			)
+		val length: Double = DEFAULT_LENGTH * throat,
+	)
+
+	/** A tunnel's length unless given, in throats. */
+	const val DEFAULT_LENGTH = 8.0
+
+	/** Each level's loaded mouths, on either side. */
+	private val index = WeakHashMap<Level, MutableSet<WormholePortal>>()
+
+	fun init() {
+		NeoForge.EVENT_BUS.addListener<EntityJoinLevelEvent> { event ->
+			val portal = event.entity as? WormholePortal ?: return@addListener
+			synchronized(index) { index.getOrPut(event.level) { HashSet() } += portal }
 		}
-
-		fun touches(level: ResourceKey<Level>) = levelA == level || levelB == level
+		NeoForge.EVENT_BUS.addListener<EntityLeaveLevelEvent> { event ->
+			val portal = event.entity as? WormholePortal ?: return@addListener
+			synchronized(index) { index[event.level]?.remove(portal) }
+		}
+		SpacetimeField.addProvider { level -> mouths(level).map { it.mouth().source() } }
 	}
 
-	private val all = java.util.concurrent.CopyOnWriteArrayList<Wormhole>()
+	/** [level]'s loaded wormhole mouths. */
+	fun mouths(level: Level): List<WormholePortal> = synchronized(index) { index[level]?.filter { !it.isRemoved }.orEmpty() }
 
-	init {
-		SpacetimeField.addProvider { level -> all.flatMap { it.mouthsIn(level.dimension()) }.map { it.source() } }
-	}
-
-	/** Each wormhole's portals (one at each mouth, showing the other's side: WormholePortal), on the server. */
-	private val portals = java.util.concurrent.ConcurrentHashMap<Wormhole, List<Entity>>()
-
-	/** Adds [wormhole] (its unset levels [level]'s), and on the server its mouths' portals. */
+	/** Adds [wormhole] (its unset levels [level]'s): its mouths' portals, on the server. */
 	fun add(level: Level, wormhole: Wormhole) {
-		val placed = wormhole.copy(levelA = wormhole.levelA ?: level.dimension(), levelB = wormhole.levelB ?: level.dimension())
-		all += placed
 		val server = (level as? ServerLevel)?.server ?: return
-		val made = ArrayList<Entity>()
+		val levelA = wormhole.levelA ?: level.dimension()
+		val levelB = wormhole.levelB ?: level.dimension()
+		val id = UUID.randomUUID()
 		fun portal(at: Vector3dc, here: ResourceKey<Level>, to: Vector3dc, there: ResourceKey<Level>) {
 			val world = server.getLevel(here) ?: return
-			val portal = net.kernelpanicsoft.relativity.entity.RelativityEntities.WORMHOLE_PORTAL.get().create(world) ?: return
+			val portal = RelativityEntities.WORMHOLE_PORTAL.get().create(world) ?: return
+			portal.wormhole = id
+			portal.throat = wormhole.throat
+			portal.tunnel = wormhole.length
+			portal.redshift = wormhole.redshift
 			portal.originPos = Vec3(at.x(), at.y(), at.z())
-			portal.setOrientationAndSize(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), 2.0 * placed.throat, 2.0 * placed.throat)
+			portal.setOrientationAndSize(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), 2.0 * wormhole.throat, 2.0 * wormhole.throat)
 			portal.setDestinationDimension(there)
 			portal.setDestination(Vec3(to.x(), to.y(), to.z()))
 			PortalAPI.spawnServerEntity(portal)
-			made += portal
 		}
-		portal(placed.a, placed.levelA!!, placed.b, placed.levelB!!)
-		portal(placed.b, placed.levelB!!, placed.a, placed.levelA!!)
-		portals[placed] = made
+		portal(wormhole.a, levelA, wormhole.b, levelB)
+		portal(wormhole.b, levelB, wormhole.a, levelA)
 	}
 
-	/** The wormholes with a mouth in [level]. */
-	fun list(level: Level): List<Wormhole> = all.filter { it.touches(level.dimension()) }
+	/** The wormholes with a loaded mouth in [level] (each once, from here). */
+	fun list(level: Level): List<Wormhole> = mouths(level).distinctBy { it.wormhole }.map { mouth ->
+		Wormhole(
+			Vector3d(mouth.originPos.x, mouth.originPos.y, mouth.originPos.z), Vector3d(mouth.destPos.x, mouth.destPos.y, mouth.destPos.z),
+			mouth.throat, mouth.redshift, level.dimension(), mouth.dimensionTo, mouth.tunnel,
+		)
+	}
 
-	/** Every wormhole. */
-	fun all(): List<Wormhole> = all.toList()
-
-	/** Removes the wormholes with a mouth in [level]; how many. */
+	/** Removes the wormholes with a loaded mouth in [level] (their twins too, wherever they are); how many. */
 	fun clear(level: Level): Int {
-		val gone = list(level)
-		all.removeAll(gone.toSet())
-		for (w in gone) portals.remove(w)?.forEach { it.discard() }
+		val gone = mouths(level).map { it.wormhole }.toSet()
+		if (gone.isEmpty()) return 0
+		val levels = (level as? ServerLevel)?.server?.allLevels?.toList() ?: listOf(level)
+		for (each in levels) for (mouth in mouths(each)) if (mouth.wormhole in gone) mouth.discard()
 		return gone.size
 	}
 
@@ -94,7 +110,7 @@ object Wormholes {
 	 */
 	fun pass(level: Level, entity: Entity, from: Vector3dc, to: Vector3dc, halfHeight: Double): Boolean {
 		if (entity is Player) return false
-		for (mouth in all.flatMap { it.mouthsIn(level.dimension()) }) {
+		for (mouth in mouths(level).map { it.mouth() }) {
 			val radius = SpherePortalShape.passRadius(2.0 * mouth.throat)
 			val seg = Vector3d(to).sub(from)
 			val rel = Vector3d(mouth.center).sub(from)

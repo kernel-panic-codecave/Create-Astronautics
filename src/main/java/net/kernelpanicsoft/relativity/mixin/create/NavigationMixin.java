@@ -2,7 +2,7 @@ package net.kernelpanicsoft.relativity.mixin.create;
 
 import com.simibubi.create.content.trains.entity.Navigation;
 import com.simibubi.create.content.trains.entity.Train;
-import net.kernelpanicsoft.relativity.content.WarpReservations;
+import net.kernelpanicsoft.relativity.content.krasnikov.WarpReservations;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

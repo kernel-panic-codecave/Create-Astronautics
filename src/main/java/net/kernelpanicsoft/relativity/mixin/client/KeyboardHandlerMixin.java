@@ -1,6 +1,6 @@
 package net.kernelpanicsoft.relativity.mixin.client;
 
-import net.kernelpanicsoft.relativity.client.SpacetimeGrid;
+import net.kernelpanicsoft.relativity.client.grid.SpacetimeGrid;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;

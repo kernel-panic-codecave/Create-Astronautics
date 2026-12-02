@@ -194,10 +194,11 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 	/** Per-player client settings. */
 	object Client : ConfigSpec.Client(CreateRelativity.MOD) {
 		object Render : CategorySpec(Component.translatable("config.create_relativity.render"), "render") {
-			val lensing by boolean(
-				title = Component.translatable("config.create_relativity.render.lensing"),
-				comment = Component.translatable("config.create_relativity.render.lensing.comment"),
-				default = true,
+			var lensMode by enumSelector(
+				title = Component.translatable("config.create_relativity.render.lens_mode"),
+				comment = Component.translatable("config.create_relativity.render.lens_mode.comment"),
+				kclass = LensMode::class,
+				default = LensMode.STYLIZED,
 			)
 			val lightDelay by boolean(
 				title = Component.translatable("config.create_relativity.render.light_delay"),
@@ -225,6 +226,13 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 	 * cool outer, with the realistic shifts.
 	 */
 	enum class DiskScheme { REALISTIC, MOVIE, CUSTOM }
+
+	/**
+	 * How spacetime's sources are drawn: [OFF] not at all; [STYLIZED] by their looks (client/lens/look: each kind's, in
+	 * closed form, one cheap pass over the frame); [REAL] by light followed through the field (the lens wavefront: for
+	 * strong GPUs; until it draws, as [STYLIZED]).
+	 */
+	enum class LensMode { OFF, STYLIZED, REAL }
 
 	/** Speed of light in [dimension]: its override if one is set, otherwise the default. */
 	fun speedOfLight(dimension: ResourceKey<Level>): Double =

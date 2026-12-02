@@ -5,8 +5,8 @@ import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.SubLevel
 import net.kernelpanicsoft.relativity.config.RelativityConfig
-import net.kernelpanicsoft.relativity.content.WarpCoreBlockEntity
-import net.kernelpanicsoft.relativity.content.WarpDrive
+import net.kernelpanicsoft.relativity.content.warp.WarpCoreBlockEntity
+import net.kernelpanicsoft.relativity.content.warp.WarpDrive
 import net.kernelpanicsoft.relativity.spacetime.WarpBubble
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.world.level.ChunkPos

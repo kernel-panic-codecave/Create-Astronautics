@@ -2,8 +2,8 @@ package net.kernelpanicsoft.relativity.mixin.create;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.simibubi.create.content.trains.entity.Train;
-import net.kernelpanicsoft.relativity.content.MaglevBogey;
-import net.kernelpanicsoft.relativity.content.KrasnikovTubes;
+import net.kernelpanicsoft.relativity.content.maglev.MaglevBogey;
+import net.kernelpanicsoft.relativity.content.krasnikov.KrasnikovTubes;
 import net.kernelpanicsoft.relativity.config.RelativityConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

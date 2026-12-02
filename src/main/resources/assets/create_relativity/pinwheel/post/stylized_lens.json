@@ -1,0 +1,24 @@
+{
+  "renderStage": "after_level",
+  "framebuffers": {
+    "lens_out": {
+      "width": "q.screen_width",
+      "height": "q.screen_height",
+      "format": "RGBA8",
+      "depth": false
+    }
+  },
+  "stages": [
+    {
+      "type": "veil:blit",
+      "shader": "create_relativity:stylized_lens",
+      "in": "minecraft:main",
+      "out": "lens_out"
+    },
+    {
+      "type": "veil:blit",
+      "shader": "create_relativity:lens_copy",
+      "in": "lens_out"
+    }
+  ]
+}

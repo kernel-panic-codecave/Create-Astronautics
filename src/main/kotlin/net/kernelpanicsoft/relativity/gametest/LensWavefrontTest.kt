@@ -1,6 +1,5 @@
 package net.kernelpanicsoft.relativity.gametest
 
-import net.kernelpanicsoft.relativity.spacetime.ofKind
 
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
@@ -16,6 +15,7 @@ import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import net.kernelpanicsoft.relativity.spacetime.ofKind
 
 /**
  * The GPU wavefront (LensWavefront) against the CPU's light (LightTruth), in each scene: built (timed), read back, and

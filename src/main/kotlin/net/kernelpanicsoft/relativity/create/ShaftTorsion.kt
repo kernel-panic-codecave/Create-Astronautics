@@ -5,10 +5,10 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntity
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.mixin.create.TorquePropagatorAccessor
 import net.kernelpanicsoft.relativity.time.LocalClocks
-import net.kernelpanicsoft.relativity.time.ProperTimeHolder
 import net.minecraft.server.level.ServerLevel
 import net.neoforged.neoforge.event.tick.LevelTickEvent
 import kotlin.math.abs
+import net.kernelpanicsoft.relativity.time.ProperTimeHolder
 
 /**
  * A rotating network whose blocks sit at different clock rates can't all turn together: the parts deeper in a gravity

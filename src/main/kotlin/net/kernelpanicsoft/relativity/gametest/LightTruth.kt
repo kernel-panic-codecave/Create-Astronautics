@@ -1,6 +1,6 @@
 package net.kernelpanicsoft.relativity.gametest
 
-import net.kernelpanicsoft.relativity.lens.CompiledFieldTypes
+import net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes
 import net.kernelpanicsoft.relativity.physics.compile.FieldSet
 import net.kernelpanicsoft.relativity.physics.integrate.LightPath
 import net.kernelpanicsoft.relativity.spacetime.FieldSource

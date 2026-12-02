@@ -8,7 +8,7 @@ import com.mojang.brigadier.context.CommandContext
 import kotlin.math.cos
 import kotlin.math.sin
 import net.kernelpanicsoft.relativity.config.RelativityConfig
-import net.kernelpanicsoft.relativity.content.KrasnikovTubes
+import net.kernelpanicsoft.relativity.content.krasnikov.KrasnikovTubes
 import net.kernelpanicsoft.relativity.galaxy.GalaxyCommands
 import net.kernelpanicsoft.relativity.physics.WarpScale
 import net.kernelpanicsoft.relativity.sable.ShipWarp
@@ -185,11 +185,24 @@ object RelativityCommands {
 				.then(Commands.argument("a", Vec3Argument.vec3())
 					.then(Commands.argument("b", Vec3Argument.vec3())
 						.then(Commands.argument("throat", DoubleArgumentType.doubleArg(0.25, 64.0))
-							.executes { ctx -> addWormhole(ctx, 0.0, null) }
+							.executes { ctx -> addWormhole(ctx, 0.0, null, null, null) }
 							.then(Commands.argument("redshift", DoubleArgumentType.doubleArg(0.0, 64.0))
-								.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), null) }
-								.then(Commands.argument("levelB", DimensionArgument.dimension())
-									.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), DimensionArgument.getDimension(ctx, "levelB")) }))))))
+								.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), null, null, null) }
+								.then(Commands.argument("length", DoubleArgumentType.doubleArg(0.0, 4096.0))
+									.executes { ctx -> addWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), DoubleArgumentType.getDouble(ctx, "length"), null, null) }))))))
+			// (Each mouth in its own dimension.)
+			.then(Commands.literal("connect")
+				.then(Commands.argument("levelA", DimensionArgument.dimension())
+					.then(Commands.argument("a", Vec3Argument.vec3())
+						.then(Commands.argument("levelB", DimensionArgument.dimension())
+							.then(Commands.argument("b", Vec3Argument.vec3())
+								.then(Commands.argument("throat", DoubleArgumentType.doubleArg(0.25, 64.0))
+									.executes { ctx -> connectWormhole(ctx, 0.0, null) }
+									.then(Commands.argument("redshift", DoubleArgumentType.doubleArg(0.0, 64.0))
+										.executes { ctx -> connectWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"), null) }
+										.then(Commands.argument("length", DoubleArgumentType.doubleArg(0.0, 4096.0))
+											.executes { ctx -> connectWormhole(ctx, DoubleArgumentType.getDouble(ctx, "redshift"),
+												DoubleArgumentType.getDouble(ctx, "length")) }))))))))
 			.then(Commands.literal("list").executes { ctx ->
 				val all = Wormholes.list(ctx.source.level)
 				for (w in all) ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.entry",
@@ -203,13 +216,21 @@ object RelativityCommands {
 				removed
 			})
 
-	/** A wormhole from [a] (here) to [b] (here, or in [levelB]). */
-	private fun addWormhole(ctx: CommandContext<CommandSourceStack>, redshift: Double, levelB: ServerLevel?): Int {
+	/** `connect`: a wormhole from [a] in levelA to [b] in levelB. */
+	private fun connectWormhole(ctx: CommandContext<CommandSourceStack>, redshift: Double, length: Double?): Int =
+		addWormhole(ctx, redshift, length, DimensionArgument.getDimension(ctx, "levelA"), DimensionArgument.getDimension(ctx, "levelB"))
+
+	/**
+	 * A wormhole from [a] (in [levelA], or here) to [b] (in [levelB], or here), its tunnel [length] long (or its throat's
+	 * default).
+	 */
+	private fun addWormhole(ctx: CommandContext<CommandSourceStack>, redshift: Double, length: Double?, levelA: ServerLevel?, levelB: ServerLevel?): Int {
 		val a = Vec3Argument.getVec3(ctx, "a")
 		val b = Vec3Argument.getVec3(ctx, "b")
 		val throat = DoubleArgumentType.getDouble(ctx, "throat")
 		Wormholes.add(ctx.source.level, Wormholes.Wormhole(
-			Vector3d(a.x, a.y, a.z), Vector3d(b.x, b.y, b.z), throat, redshift, levelB = levelB?.dimension(),
+			Vector3d(a.x, a.y, a.z), Vector3d(b.x, b.y, b.z), throat, redshift, levelA = levelA?.dimension(), levelB = levelB?.dimension(),
+			length = length ?: Wormholes.DEFAULT_LENGTH * throat,
 		))
 		ctx.source.sendSuccess({ Component.translatable("commands.create_relativity.wormhole.added", "%.2f".format(throat)) }, true)
 		return 1

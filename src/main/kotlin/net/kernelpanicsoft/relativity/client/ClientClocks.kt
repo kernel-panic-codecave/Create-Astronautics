@@ -2,10 +2,10 @@ package net.kernelpanicsoft.relativity.client
 
 import dev.engine_room.flywheel.lib.visualization.VisualizationHelper
 import net.kernelpanicsoft.relativity.time.LocalClocks
-import net.kernelpanicsoft.relativity.time.ProperTimeHolder
 import net.minecraft.client.Minecraft
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import kotlin.math.abs
+import net.kernelpanicsoft.relativity.time.ProperTimeHolder
 
 /** Main-thread upkeep of client block-entity clocks: creates the ones render workers asked for, and advances all. */
 object ClientClocks {

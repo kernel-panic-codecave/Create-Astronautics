@@ -9,6 +9,7 @@ import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sqrt
+import net.kernelpanicsoft.relativity.content.maglev.Maglev
 
 /**
  * Maglev track's guideway trough |\_______/| (tools/maglev_track_models.py draws the same profile for the fallback

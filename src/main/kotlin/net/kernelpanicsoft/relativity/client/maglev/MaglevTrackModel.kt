@@ -4,7 +4,7 @@ import com.simibubi.create.content.trains.track.TrackBlock
 import com.simibubi.create.content.trains.track.TrackMaterial
 import com.simibubi.create.content.trains.track.TrackShape
 import net.kernelpanicsoft.relativity.CreateRelativity
-import net.kernelpanicsoft.relativity.content.Maglev
+import net.kernelpanicsoft.relativity.content.maglev.Maglev
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.block.BlockModelShaper

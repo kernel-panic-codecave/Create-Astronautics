@@ -180,4 +180,46 @@ class WormholeGameTest {
 			succeed()
 		}
 	}
+
+	/**
+	 * A wormhole is its mouths' portals: added, both are in the level with its throat, tunnel and pull, one wormhole
+	 * between them; a mouth's saved data (what's sent to clients too) reads back the same.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_wormhole_entities", timeoutTicks = 40)
+	fun GameTestHelper.wormholeIsItsPortals() {
+		val level = level as ServerLevel
+		var tick = 0
+		onEachTick {
+			tick++
+			if (tick == 1) {
+				Wormholes.clear(level)
+				val a = absoluteVec(Vec3(2.5, 3.5, 2.5))
+				val b = absoluteVec(Vec3(2.5, 3.5, 40.5))
+				Wormholes.add(level, Wormholes.Wormhole(Vector3d(a.x, a.y, a.z), Vector3d(b.x, b.y, b.z), 1.25, 0.1, length = 17.0))
+			}
+			if (tick == 3) {
+				val mouths = Wormholes.mouths(level)
+				val problems = ArrayList<String>()
+				if (mouths.size != 2) problems += "${mouths.size} mouths, not 2"
+				if (mouths.map { it.wormhole }.toSet().size != 1) problems += "the mouths aren't one wormhole's"
+				for (m in mouths) if (m.throat != 1.25 || m.tunnel != 17.0 || m.redshift != 0.1) problems += "a mouth's throat ${m.throat}, tunnel ${m.tunnel}, pull ${m.redshift}"
+				if (Wormholes.list(level).size != 1) problems += "listed ${Wormholes.list(level).size} wormholes, not 1"
+				mouths.firstOrNull()?.let { mouth ->
+					val tag = net.minecraft.nbt.CompoundTag()
+					mouth.saveWithoutId(tag)
+					val copy = net.kernelpanicsoft.relativity.entity.RelativityEntities.WORMHOLE_PORTAL.get().create(level)!!
+					copy.load(tag)
+					if (copy.wormhole != mouth.wormhole || copy.throat != mouth.throat || copy.tunnel != mouth.tunnel || copy.redshift != mouth.redshift)
+						problems += "saved and read back: ${copy.wormhole}/${copy.throat}/${copy.tunnel}/${copy.redshift}"
+					if (copy.throatModel().halfLength != mouth.throatModel().halfLength) problems += "its throat read back differs"
+				}
+				Wormholes.clear(level)
+				assertTrue(problems.isEmpty(), problems.joinToString("; "))
+			}
+			if (tick == 5) {
+				assertTrue(Wormholes.mouths(level).isEmpty(), "cleared, ${Wormholes.mouths(level).size} mouths left")
+				succeed()
+			}
+		}
+	}
 }

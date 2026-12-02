@@ -1,7 +1,7 @@
 package net.kernelpanicsoft.relativity.mixin.create;
 
 import com.simibubi.create.content.trains.GlobalRailwayManager;
-import net.kernelpanicsoft.relativity.content.WarpReservations;
+import net.kernelpanicsoft.relativity.content.krasnikov.WarpReservations;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

@@ -2,7 +2,7 @@ package net.kernelpanicsoft.relativity.mixin.create;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.simibubi.create.content.trains.track.TrackBlock;
-import net.kernelpanicsoft.relativity.content.Maglev;
+import net.kernelpanicsoft.relativity.content.maglev.Maglev;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;

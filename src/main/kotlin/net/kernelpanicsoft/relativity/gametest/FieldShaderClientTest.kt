@@ -4,7 +4,7 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.client.lens.field.GeneratedFields
-import net.kernelpanicsoft.relativity.lens.CompiledFieldTypes
+import net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes
 import net.kernelpanicsoft.relativity.physics.compile.FieldSet
 import net.kernelpanicsoft.relativity.physics.field.CompactWarpBubble
 import net.kernelpanicsoft.relativity.physics.field.KerrHole

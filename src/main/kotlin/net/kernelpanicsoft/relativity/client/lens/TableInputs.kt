@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.relativity.client.lens
 
+
+
 /**
  * What the light table was last built from, to tell whether it needs building again: each input (the lens block, the
  * fields' buffers) as floats, against the snapshot taken at the last build. Changed only where a value moves by more

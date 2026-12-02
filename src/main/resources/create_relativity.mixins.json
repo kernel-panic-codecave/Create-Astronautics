@@ -35,7 +35,9 @@
     "client.CreateWorldScreenMixin",
     "client.CreateWorldMoreTabMixin",
     "client.DeleteBuffersGuardMixin",
-    "client.ViewAreaChurnMixin"
+    "client.ViewAreaChurnMixin",
+    "client.CaptureProjectionMixin",
+    "client.CaptureCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1

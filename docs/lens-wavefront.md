@@ -57,7 +57,8 @@ turn its data into field-type instances (`instances(data, SourceFrame)`), its st
 and outline (for debug drawing), and whether it pushes matter. Kinds are registered in `relativity:source_kind`
 (`RelativityRegistries.SOURCE_KINDS`, `RelativitySourceKinds`) beside `relativity:field_type`.
 
-The kinds are in `spacetime/SourceKinds.kt`: `BlackHoleKind`, `MassKind`, `WormholeMouthKind`, `WarpTubeKind`,
+The kinds are in `spacetime/`, each in its source's file (`BlackHole.kt`, `Mass.kt`, `WormholeMouth.kt`, `WarpTube.kt`,
+`WarpBubble.kt`, `KrasnikovTube.kt`): `BlackHoleKind`, `MassKind`, `WormholeMouthKind`, `WarpTubeKind`,
 `WarpBubbleKind` and `KrasnikovKind`. Each data class has `.source()`, and `List<FieldSource<*>>.ofKind(kind)` filters
 by kind. **A new kind of source is a FieldType plus a registered SourceKind. Never add a `when` over kinds**; that
 isn't extensible.
@@ -351,5 +352,5 @@ When lensing resumes, roughly in this order:
 | `src/main/kotlin/.../gametest/LensWavefrontTest.kt` | the client gametest |
 | `physics-core/.../compile/` | field compiler (ExpressionGraph, FieldCompiler, FieldGlsl, Program) |
 | `physics-core/src/test/.../WavefrontPrototypeTest.kt`, `Eikonal*Test.kt` | CPU prototypes |
-| `src/main/kotlin/.../spacetime/FieldSource.kt`, `SourceKinds.kt` | sources and kinds |
+| `src/main/kotlin/.../spacetime/FieldSource.kt`, the source files beside it | sources and kinds |
 | `client/lens/LensTable.kt`, `shaders/lens/table.comp` | the older cube table (to be replaced) |

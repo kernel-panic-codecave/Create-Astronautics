@@ -41,10 +41,10 @@ class PickGameTest {
 			// Where the bent ray is after 4 blocks of path (the compiled field's light, from the eye).
 			val direction = DoubleArray(3)
 			GameFrame.toPhysics(Vector3d(view.x, view.y, view.z), direction)
-			val types = net.kernelpanicsoft.relativity.lens.CompiledFieldTypes.all().map { it.second.type }
+			val types = net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes.all().map { it.second.type }
 			val field = net.kernelpanicsoft.relativity.physics.compile.FieldSet(net.kernelpanicsoft.relativity.physics.compile.FieldSet.ordered(
 				net.kernelpanicsoft.relativity.spacetime.FieldSourceInstances.inPhysics(listOf(hole.source()), Vector3d(eye.x, eye.y, eye.z)), types),
-				net.kernelpanicsoft.relativity.lens.CompiledFieldTypes::of)
+				net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes::of)
 			val path = net.kernelpanicsoft.relativity.physics.integrate.LightPath(field)
 				.trace(net.kernelpanicsoft.relativity.physics.integrate.LightPath.Trace(doubleArrayOf(0.0, 0.0, 0.0), direction, arriving = true), 4.0, maxSegment = 0.05)
 			val last = path.point(path.size - 1, DoubleArray(3))

@@ -8,7 +8,7 @@ import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.relativity.CreateRelativity
-import net.kernelpanicsoft.relativity.client.SpacetimeDebugRenderer
+import net.kernelpanicsoft.relativity.client.grid.SpacetimeDebugRenderer
 import net.minecraft.world.level.block.Blocks
 import java.nio.file.Files
 import java.nio.file.Path

@@ -4,6 +4,7 @@ import net.kernelpanicsoft.relativity.physics.field.SourceInstance
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import org.joml.Vector3dc
+import net.kernelpanicsoft.relativity.client.grid.SpacetimeDebugRenderer
 
 /**
  * Something that curves spacetime in a level, in game terms (block coordinates, game axes): its [kind] (a registered

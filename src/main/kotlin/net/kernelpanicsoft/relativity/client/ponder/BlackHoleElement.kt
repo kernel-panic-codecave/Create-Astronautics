@@ -2,7 +2,7 @@ package net.kernelpanicsoft.relativity.client.ponder
 
 import net.createmod.ponder.api.level.PonderLevel
 import net.createmod.ponder.foundation.element.AnimatedSceneElementBase
-import net.kernelpanicsoft.relativity.client.SpacetimeDebugRenderer
+import net.kernelpanicsoft.relativity.client.grid.SpacetimeDebugRenderer
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.MultiBufferSource

@@ -1,11 +1,10 @@
 package net.kernelpanicsoft.relativity.client.pick
 
-import net.kernelpanicsoft.relativity.lens.CompiledFieldTypes
+import net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes
 import net.kernelpanicsoft.relativity.physics.compile.FieldSet
 import net.kernelpanicsoft.relativity.physics.integrate.LightPath
 import net.kernelpanicsoft.relativity.spacetime.BlackHole
 import net.kernelpanicsoft.relativity.spacetime.BlackHoleKind
-import net.kernelpanicsoft.relativity.spacetime.ofKind
 import net.kernelpanicsoft.relativity.spacetime.FieldSource
 import net.kernelpanicsoft.relativity.spacetime.FieldSourceInstances
 import net.kernelpanicsoft.relativity.spacetime.GameFrame
@@ -21,6 +20,7 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
+import net.kernelpanicsoft.relativity.spacetime.ofKind
 
 /**
  * Crosshair picking along the bent light path: you click what you see, however the lens bends it. Mirrors vanilla's pick

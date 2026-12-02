@@ -31,6 +31,16 @@ import net.neoforged.neoforge.registries.DeferredHolder
 import net.neoforged.neoforge.registries.DeferredItem
 import net.neoforged.neoforge.registries.DeferredRegister
 import net.neoforged.neoforge.registries.RegisterEvent
+import net.kernelpanicsoft.relativity.content.krasnikov.KrasnikovTubes
+import net.kernelpanicsoft.relativity.content.maglev.Maglev
+import net.kernelpanicsoft.relativity.content.maglev.MaglevBogey
+import net.kernelpanicsoft.relativity.content.maglev.MaglevBogeyBlock
+import net.kernelpanicsoft.relativity.content.maglev.MaglevBogeyBlockEntity
+import net.kernelpanicsoft.relativity.content.warp.WarpCoilBlock
+import net.kernelpanicsoft.relativity.content.warp.WarpCoilBlockEntity
+import net.kernelpanicsoft.relativity.content.warp.WarpCoreBlock
+import net.kernelpanicsoft.relativity.content.warp.WarpCoreBlockEntity
+import net.kernelpanicsoft.relativity.content.warp.WarpDrive
 
 /** The mod's blocks, their items, and its creative tab. */
 object RelativityBlocks {

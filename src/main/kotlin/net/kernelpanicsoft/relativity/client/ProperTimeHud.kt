@@ -5,6 +5,8 @@ import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
 import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent
 import org.joml.Vector3d
+import net.kernelpanicsoft.relativity.client.grid.SpacetimeGrid
+import net.kernelpanicsoft.relativity.client.grid.GridFrame
 
 /**
  * The chronometer, on the F3 screen's right side: how fast your clock runs, how far behind world time it is, how far

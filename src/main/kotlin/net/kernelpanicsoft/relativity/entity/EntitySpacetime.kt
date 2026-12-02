@@ -5,7 +5,6 @@ import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.accretion.Accretion
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.spacetime.MassKind
-import net.kernelpanicsoft.relativity.spacetime.ofKind
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeSync
@@ -30,6 +29,7 @@ import qouteall.imm_ptl.core.portal.Portal
 import java.util.WeakHashMap
 import kotlin.math.PI
 import kotlin.math.exp
+import net.kernelpanicsoft.relativity.spacetime.ofKind
 
 /**
  * Entities in curved spacetime: free fall toward black holes along their geodesics, a one-way horizon, death at the
@@ -135,7 +135,7 @@ object EntitySpacetime {
 
 	/**
 	 * Whether [entity]'s own tick runs this server tick, on its proper-time clock. Only the gravitational part of
-	 * dτ/dt counts for now: vanilla speeds can exceed c until M11 enforces the limit, which would freeze things.
+	 * dτ/dt counts: nothing holds vanilla speeds below c, and a speed past it would freeze the clock.
 	 */
 	private fun properTimeTick(entity: Entity, center: Vector3d): Boolean {
 		if (!LocalClocks.enabled) return true

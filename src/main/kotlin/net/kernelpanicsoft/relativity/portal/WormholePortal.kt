@@ -1,12 +1,17 @@
 package net.kernelpanicsoft.relativity.portal
 
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
+import org.joml.Vector3d
 import qouteall.imm_ptl.core.portal.Portal
+import java.util.UUID
 import java.util.WeakHashMap
+import net.kernelpanicsoft.relativity.physics.wormhole.Throat
+import net.kernelpanicsoft.relativity.spacetime.WormholeMouth
 
 /**
  * A wormhole mouth as an Immersive Portals portal (spacetime/Wormholes): a sphere ([SpherePortalShape]) round the mouth,
@@ -17,7 +22,13 @@ import java.util.WeakHashMap
  * at different places round the mouth come out at different places and their paths never meet. Anything else is
  * carried to the same exit by the wormhole itself (Wormholes.pass, in its own tick: Immersive Portals' server would take
  * it a tick late, stalled at the throat). Its view keeps Immersive Portals' plain shift (TeleportCrossingMixin and
- * ServerTeleportCrossingMixin swap these in only where a player's carried). It's no wall.
+ * ServerTeleportCrossingMixin swap these in only where a player's carried). It's no wall. Seen from outside while the
+ * stylized lens is on, the lens draws its mouth instead (LensCaptures; [isVisible]).
+ *
+ * It's the wormhole itself, with its twin: the pair share a [wormhole] id, and each carries the throat ([throat] b₀,
+ * [tunnel] its length T, [redshift]: physics-core Throat, [throatModel]), saved with it and sent to clients with it
+ * (Immersive Portals syncs a portal's saved data). Everything else about wormholes (Wormholes: their field sources,
+ * carrying things through, the command) works from these.
  */
 class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	init {
@@ -25,6 +36,56 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 		isTeleportable = true
 		isCrossPortalCollisionEnabled = false
 		isInteractable = false
+	}
+
+	/** The wormhole it's a mouth of (its twin has the same). */
+	var wormhole: UUID = UUID.randomUUID()
+
+	/** Its throat's radius b₀ (blocks). */
+	var throat: Double = 1.0
+
+	/** Its throat's tunnel's length T (blocks: proper distance, between the flares). */
+	var tunnel: Double = 0.0
+
+	/** Its pull (blocks: as a mass's, and its clocks' slowing). */
+	var redshift: Double = 0.0
+
+	/** Its mouth's radius R (blocks): where its throat's flare meets ordinary space, [MOUTH] throats. */
+	val mouthRadius: Double get() = MOUTH * throat
+
+	/** Its throat, mouth to mouth. */
+	fun throatModel(): Throat = Throat(throat, tunnel, mouthRadius)
+
+	/** It as a field source's mouth: here, its throat and pull, its twin's place (and level, if it's another). */
+	fun mouth(): WormholeMouth {
+		val there = dimensionTo.takeIf { it != level().dimension() }
+		return WormholeMouth(Vector3d(originPos.x, originPos.y, originPos.z), throat, redshift, Vector3d(destPos.x, destPos.y, destPos.z), there)
+	}
+
+	/**
+	 * Whether Immersive Portals draws it: not while the stylized lens shows it from outside ([drawnByLens], client:
+	 * LensCaptures). Then the frame holds what's behind it, which the lens reads for light turned back by the throat.
+	 */
+	override fun isVisible(): Boolean = super.isVisible() && !(level().isClientSide && drawnByLens(this))
+
+	override fun addAdditionalSaveData(tag: CompoundTag) {
+		super.addAdditionalSaveData(tag)
+		tag.put(TAG, CompoundTag().apply {
+			putUUID("wormhole", wormhole)
+			putDouble("throat", throat)
+			putDouble("tunnel", tunnel)
+			putDouble("redshift", redshift)
+		})
+	}
+
+	override fun readAdditionalSaveData(tag: CompoundTag) {
+		super.readAdditionalSaveData(tag)
+		val own = tag.getCompound(TAG)
+		if (own.hasUUID("wormhole")) wormhole = own.getUUID("wormhole")
+		// (Saved before it carried its throat: its sphere's, its size.)
+		throat = if (own.contains("throat")) own.getDouble("throat") else width / 2.0
+		tunnel = own.getDouble("tunnel")
+		redshift = own.getDouble("redshift")
 	}
 
 	/** Where an entity's centre at [centre], just inside this mouth, comes out ([WormholeCrossing.exit]). */
@@ -61,6 +122,16 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	}
 
 	companion object {
+		/** Whether the client's lens is drawing [portal]'s view this frame (set by the client: LensCaptures). */
+		@JvmStatic
+		var drawnByLens: (WormholePortal) -> Boolean = { false }
+
+		/** A mouth's radius, in its throat's. */
+		const val MOUTH = 2.5
+
+		/** Its own part of its saved data. */
+		private const val TAG = "create_relativity:wormhole"
+
 		/** How long something that's come out of a mouth can't go back in (ticks). */
 		private const val ARRIVAL_TICKS = 10L
 

@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * How a thruster pushes: how hard for its size against an ion thruster ([thrustFactor]: Space Engineers' balance,
  * hydrogen 3, atmospheric 2), and how well where it is: its share of its full thrust in air of [pressure] (Sable's: 1 at
- * sea level in the Overworld, 0 in vacuum). What each burns comes later with the fuels; for now thrust is free.
+ * sea level in the Overworld, 0 in vacuum). Thrust burns nothing.
  */
 class Propulsion(val id: String, val thrustFactor: Double, val look: ThrusterLook, private val efficiencyAt: (Double) -> Double) {
 	fun efficiency(pressure: Double): Double = efficiencyAt(pressure.coerceAtLeast(0.0)).coerceIn(0.0, 1.0)

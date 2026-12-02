@@ -61,7 +61,7 @@ class FieldSourceGameTest {
 	 */
 	@GameTest(template = MEDIUM, batch = "relativity_field_types", timeoutTicks = 20)
 	fun GameTestHelper.fieldTypesCompile() {
-		val types = net.kernelpanicsoft.relativity.lens.CompiledFieldTypes.all()
+		val types = net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes.all()
 		assertTrue(types.any { it.first == net.kernelpanicsoft.relativity.CreateRelativity.id("kerr_hole") }) { "No kerr_hole among the field types: ${types.map { it.first }}" }
 		val hole = types.first { it.first.path == "kerr_hole" }.second
 		val out = DoubleArray(7)

@@ -1,11 +1,15 @@
 package net.kernelpanicsoft.relativity.spacetime
 
-import net.kernelpanicsoft.relativity.physics.orbit.KerrOrbits
-import net.minecraft.world.phys.Vec3
-import org.joml.Vector3dc
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.sqrt
+import net.kernelpanicsoft.relativity.physics.field.KerrHole
+import net.kernelpanicsoft.relativity.physics.field.SourceInstance
+import net.kernelpanicsoft.relativity.physics.orbit.KerrOrbits
+import net.minecraft.world.phys.Vec3
+import org.joml.Vector3d
+import org.joml.Vector3dc
 
 /**
  * A black hole in a level: centre in block coordinates, Schwarzschild radius `r_s = 2M` in blocks, and
@@ -88,16 +92,26 @@ data class BlackHole(
 		 */
 		const val SINGULARITY_CUTOFF = 0.1
 
-		/**
-		 * Whether holes spin. Off for now (spinning holes don't render right yet): every hole reads as non-spinning,
-		 * everywhere (lens, free fall, frame dragging, disk), its stored spin kept for when this is back on
-		 * (BlackHoleEntity.snapshot / apply). On while GameTests run (CreateRelativity), so the spinning paths stay tested.
-		 */
-		@JvmField
-		@Volatile
-		var spinning = false
-
 		/** Thorne's limit: photons from the disk swallowed with the wrong angular momentum stop spin-up here. */
 		const val MAX_SPIN = 0.998
 	}
+}
+
+/** Black holes ([BlackHole]): each a Kerr hole. */
+object BlackHoleKind : SourceKind<BlackHole> {
+	override val name = "black hole"
+
+	override fun instances(data: BlackHole, frame: SourceFrame) = listOf(SourceInstance(KerrHole, frame.place(Vector3d(data.x, data.y, data.z)),
+		doubleArrayOf(data.mass) + frame.turn(Vector3d(0.0, data.spin * data.mass, 0.0))))
+
+	override fun strengthAt(data: BlackHole, position: Vector3dc) =
+		data.mass / maxOf(position.distanceSquared(data.x, data.y, data.z), data.schwarzschildRadius * data.schwarzschildRadius)
+
+	/** Deep inside the horizon ([BlackHole.SINGULARITY_CUTOFF] r_s), where the connection diverges toward the singularity. */
+	override fun excludes(data: BlackHole, position: Vector3dc) = position.distance(data.x, data.y, data.z) < BlackHole.SINGULARITY_CUTOFF * data.schwarzschildRadius
+
+	override fun centre(data: BlackHole): Vector3dc = Vector3d(data.x, data.y, data.z)
+	override fun contains(data: BlackHole, position: Vector3dc) = position.distance(data.x, data.y, data.z) < maxOf(1.5 * data.schwarzschildRadius, 0.75)
+	override fun region(data: BlackHole) = box(centre(data), max(8.0 * data.schwarzschildRadius, 6.0))
+	override fun outline(data: BlackHole) = listOf(SourceOutline.Hole(data))
 }

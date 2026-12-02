@@ -1,0 +1,55 @@
+package net.kernelpanicsoft.relativity.content.flight
+
+import net.minecraft.world.item.BlockItem
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.ItemInteractionResult
+import net.minecraft.world.InteractionHand
+import net.minecraft.sounds.SoundSource
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.Level
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.RenderShape
+import net.minecraft.world.level.block.state.BlockState
+
+/**
+ * Styling flight parts as other blocks, as Create's copycats: a full solid block used on one (any of its spaces) is
+ * taken in and its casing drawn in that block's texture; used again sneaking with an empty hand, the block's given
+ * back. A part keeps its own look otherwise (thruster bells, flames, glass...).
+ */
+object Copycat {
+	/** [stack] used on the part at [pos] by [player]: styled or unstyled, or null if it's not for this. */
+	fun use(stack: ItemStack, level: Level, pos: BlockPos, player: Player, hand: InteractionHand): ItemInteractionResult? {
+		val part = level.getBlockEntity(pos) as? FlightPartBlockEntity ?: return null
+		if (stack.isEmpty && player.isShiftKeyDown) {
+			val old = part.material ?: return null
+			if (!level.isClientSide) {
+				if (!player.isCreative) player.inventory.placeItemBackInInventory(ItemStack(old.block))
+				part.style(null)
+				level.playSound(null, pos, old.soundType.breakSound, SoundSource.BLOCKS, 1f, 1f)
+			}
+			return ItemInteractionResult.sidedSuccess(level.isClientSide)
+		}
+		val state = ((stack.item as? BlockItem)?.block ?: return null).defaultBlockState()
+		if (!fits(state, level, pos) || state == part.material) return null
+		if (!level.isClientSide) {
+			if (!player.isCreative) {
+				stack.shrink(1)
+				part.material?.let { player.inventory.placeItemBackInInventory(ItemStack(it.block)) }
+			}
+			part.style(state)
+			level.playSound(null, pos, state.soundType.placeSound, SoundSource.BLOCKS, 1f, 1f)
+		}
+		return ItemInteractionResult.sidedSuccess(level.isClientSide)
+	}
+
+	/** Whether [state] can style a part: a plain full solid block (no block entity, drawn as a model). */
+	private fun fits(state: BlockState, level: Level, pos: BlockPos): Boolean =
+		state.isCollisionShapeFullBlock(level, pos) && !state.hasBlockEntity() && state.renderShape == RenderShape.MODEL
+
+	/** Drops the block the part at [pos] is styled as (it's being broken). */
+	fun dropStyle(level: Level, pos: BlockPos) {
+		val old = (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.material ?: return
+		Block.popResource(level, pos, ItemStack(old.block))
+	}
+}

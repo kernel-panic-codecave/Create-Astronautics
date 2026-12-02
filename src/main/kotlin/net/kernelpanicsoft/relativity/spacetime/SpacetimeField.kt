@@ -3,7 +3,7 @@ package net.kernelpanicsoft.relativity.spacetime
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.kernelpanicsoft.relativity.entity.BlackHoleEntity
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
-import net.kernelpanicsoft.relativity.lens.CompiledFieldTypes
+import net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes
 import net.kernelpanicsoft.relativity.physics.compile.FieldSet
 import net.kernelpanicsoft.relativity.physics.integrate.FieldPhysics
 import net.minecraft.server.level.ServerLevel
@@ -83,7 +83,7 @@ object SpacetimeField {
 	fun addBlackHole(level: ServerLevel, hole: BlackHole) {
 		val entity = RelativityEntities.BLACK_HOLE.get().create(level) ?: return
 		entity.setPos(hole.x, hole.y, hole.z)
-		entity.apply(hole, setSpin = true)
+		entity.apply(hole)
 		level.addFreshEntity(entity)
 	}
 

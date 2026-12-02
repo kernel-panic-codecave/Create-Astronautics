@@ -57,7 +57,7 @@ loom {
             // `./gradlew runGametestClient -Drelativity.imageStage=true`.)
             System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") }.forEach { property(it, System.getProperty(it)) }
             // (RenderDoc preloaded, for frame captures from the tests: `-Drelativity.renderdoc`, after
-            // `./gradlew downloadRenderDoc extractRenderDoc`. RenderDocCapture.)
+            // `./gradlew downloadRenderDoc extractRenderDoc`; captured with RenderDoc's own key, F12.)
             if (System.getProperty("relativity.renderdoc") != null) {
                 val renderDoc = file("build/renderdoc").listFiles()?.firstOrNull { it.name.startsWith("renderdoc_") }
                     ?: throw GradleException("RenderDoc not found under build/renderdoc: run downloadRenderDoc extractRenderDoc first")

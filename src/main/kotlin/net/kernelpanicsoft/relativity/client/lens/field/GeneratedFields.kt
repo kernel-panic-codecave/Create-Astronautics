@@ -2,7 +2,7 @@ package net.kernelpanicsoft.relativity.client.lens.field
 
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.client.lens.TableInputs
-import net.kernelpanicsoft.relativity.lens.CompiledFieldTypes
+import net.kernelpanicsoft.relativity.spacetime.CompiledFieldTypes
 import net.kernelpanicsoft.relativity.physics.compile.FieldGlsl
 import net.kernelpanicsoft.relativity.physics.field.SourceInstance
 import net.minecraft.client.Minecraft
@@ -11,6 +11,7 @@ import org.lwjgl.opengl.GL30
 import org.lwjgl.opengl.GL43
 import org.lwjgl.system.MemoryUtil
 import space.kscience.kmath.memory.asMemory
+import net.kernelpanicsoft.relativity.spacetime.RelativityRegistries
 
 /**
  * The field on the GPU, generated from the registered field types (RelativityRegistries.FIELD_TYPES, from any mod):

@@ -1,0 +1,341 @@
+package net.kernelpanicsoft.relativity.client.lens.capture
+
+import com.mojang.blaze3d.pipeline.RenderTarget
+import com.mojang.blaze3d.pipeline.TextureTarget
+import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.physics.wormhole.Throat
+import net.kernelpanicsoft.relativity.portal.WormholePortal
+import net.kernelpanicsoft.relativity.spacetime.Wormholes
+import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.world.phys.Vec3
+import org.joml.Matrix4f
+import org.joml.Vector3f
+import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL12
+import org.lwjgl.opengl.GL14
+import org.lwjgl.opengl.GL30
+import org.lwjgl.opengl.GL42
+import qouteall.imm_ptl.core.ClientWorldLoader
+import qouteall.imm_ptl.core.render.GuiPortalRendering
+import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.UUID
+import kotlin.math.asin
+import kotlin.math.max
+
+/**
+ * What's round the sources the stylized lens (stylized_lens.fsh) bends light past, for light that leaves the screen:
+ * round each of the nearest [MAX_VIEWS] wormholes' mouths in view and round its twin ([views]), and round the nearest
+ * black hole ([holeView]). Each is a capture: what's there all round, colour and depth (an atlas of six faces, [faceSize]
+ * square, 3 by 2: [FACES]), rendered by Immersive Portals from the source's centre (GuiPortalRendering: any loaded level,
+ * a twin's in another too), [PER_FRAME] faces a frame for each, copied into its atlas once drawn (they're drawn at the
+ * frame's end). Light through a throat shows its twin's; light that turns back in it, this mouth's own (physics-core
+ * Throat: [table]). A mouth the lens draws, Immersive Portals leaves out of the frame (WormholePortal.isVisible).
+ */
+object LensCaptures {
+	/** Most wormholes seen through at once (stylized_lens.fsh's MAX_VIEWS). */
+	const val MAX_VIEWS = 2
+
+	/**
+	 * A face's side (texels, stylized_lens.fsh's CaptureFace): as many as Immersive Portals draws it with across (it draws
+	 * each the window's size, so the window's lesser side; more would add nothing), so what's captured is as sharp as
+	 * the frame. At least 256, and within what the GPU allows (the atlas is three faces wide).
+	 */
+	@JvmStatic
+	fun faceSize(): Int {
+		val target = Minecraft.getInstance().mainRenderTarget
+		val most = GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE) / 3
+		return minOf(target.width, target.height).coerceIn(256, most)
+	}
+
+	/** Faces rendered a frame, for each capture refreshed. */
+	private const val PER_FRAME = 2
+
+	/** A face's near and far planes (blocks; CaptureProjectionMixin): its depth read back as distance by these. */
+	const val CAPTURE_NEAR = 0.05f
+
+	/** (The far plane's the game's own: captures see as far as the player does, so what they show matches the frame.) */
+	@JvmStatic
+	val captureFar: Float get() = Minecraft.getInstance().gameRenderer.depthFar
+
+	/**
+	 * The atlas's faces, each where the camera looks and its up (stylized_lens.fsh's atlasCoord): tile k at column
+	 * k % 3, row k / 3.
+	 */
+	val FACES: List<Pair<Vector3f, Vector3f>> = listOf(
+		Vector3f(1f, 0f, 0f) to Vector3f(0f, 1f, 0f), Vector3f(-1f, 0f, 0f) to Vector3f(0f, 1f, 0f),
+		Vector3f(0f, 1f, 0f) to Vector3f(0f, 0f, -1f), Vector3f(0f, -1f, 0f) to Vector3f(0f, 0f, 1f),
+		Vector3f(0f, 0f, 1f) to Vector3f(0f, 1f, 0f), Vector3f(0f, 0f, -1f) to Vector3f(0f, 1f, 0f),
+	)
+
+	/** What's round one mouth or hole: its atlases, its faces' targets, which faces are drawn and waiting to be copied. */
+	class Capture(val face: Int) {
+		val atlas: Int = GL11.glGenTextures().also { id ->
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 3 * face, 2 * face, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, null as java.nio.ByteBuffer?)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		}
+		val faces: List<RenderTarget> = List(6) { k -> TextureTarget(face, face, true, Minecraft.ON_OSX).also { targets += it; faceOf[it] = this to k } }
+
+		/**
+		 * The faces' depth, laid out as [atlas]: how far each pixel's surface is, so a ray from anywhere in the mouth
+		 * finds what it meets (not only one from the centre). In the faces' own depth format (whatever Immersive
+		 * Portals makes it: depth, or depth and stencil), so they blit straight in.
+		 */
+		val depth: Int = GL11.glGenTextures().also { id ->
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, faces[0].depthTextureId)
+			val format = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL30.GL_TEXTURE_INTERNAL_FORMAT)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
+			// (Unsized as vanilla makes it, made the same way: the driver picks the same.)
+			when (format) {
+				GL11.GL_DEPTH_COMPONENT -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, format, 3 * face, 2 * face, 0, GL11.GL_DEPTH_COMPONENT,
+					GL11.GL_FLOAT, null as java.nio.ByteBuffer?)
+				GL30.GL_DEPTH_STENCIL -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, format, 3 * face, 2 * face, 0, GL30.GL_DEPTH_STENCIL,
+					GL30.GL_UNSIGNED_INT_24_8, null as java.nio.ByteBuffer?)
+				else -> GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, format, 3 * face, 2 * face)
+			}
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		}
+		/** The atlases as a framebuffer, the faces blitted into it. */
+		val framebuffer: Int = GL30.glGenFramebuffers().also { id ->
+			val previous = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
+			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, id)
+			GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, atlas, 0)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, depth)
+			val stencil = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL30.GL_TEXTURE_STENCIL_SIZE) > 0
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+			GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, if (stencil) GL30.GL_DEPTH_STENCIL_ATTACHMENT else GL30.GL_DEPTH_ATTACHMENT,
+				GL11.GL_TEXTURE_2D, depth, 0)
+			val status = GL30.glCheckFramebufferStatus(GL30.GL_DRAW_FRAMEBUFFER)
+			if (status != GL30.GL_FRAMEBUFFER_COMPLETE) CreateRelativity.LOGGER.error("A wormhole view's atlas can't be drawn into (framebuffer status 0x{})", Integer.toHexString(status))
+			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previous)
+		}
+		val drawn = BooleanArray(6)
+		var lastUsed = 0L
+
+		fun destroy() {
+			for (face in faces) { targets -= face; faceOf -= face; face.destroyBuffers() }
+			GL30.glDeleteFramebuffers(framebuffer)
+			GL11.glDeleteTextures(atlas)
+			GL11.glDeleteTextures(depth)
+		}
+	}
+
+	/** A wormhole seen through: its [near] mouth (in this level) and its [far] one, and their captures. */
+	class View(val near: WormholePortal, val nearCapture: Capture, val farCapture: Capture)
+
+	/** Which of a view's twelve faces (near's then far's) it draws next, by its near capture. */
+	private val nextFaces = HashMap<Capture, Int>()
+
+	/** Our face targets (a capture into one of them is ours: CaptureProjectionMixin). */
+	private val targets: MutableSet<RenderTarget> = Collections.newSetFromMap(IdentityHashMap())
+
+	/** Each mouth's capture, by its wormhole and side (its portal's id). */
+	private val captures = HashMap<UUID, Capture>()
+
+	private var frame = 0L
+
+	/** Whether [target] is one of our faces. */
+	@JvmStatic
+	fun isOurs(target: RenderTarget): Boolean = target in targets
+
+	/** Each face target's capture and which face it is. */
+	private val faceOf = IdentityHashMap<RenderTarget, Pair<Capture, Int>>()
+
+	/**
+	 * Immersive Portals has drawn [target] (CaptureCameraMixin): it's copied in next. (Only then: it draws after it's
+	 * asked, and a face it's resized since, to the window, is blank till it does.)
+	 */
+	@JvmStatic
+	fun rendered(target: RenderTarget) {
+		val (capture, k) = faceOf[target] ?: return
+		capture.drawn[k] = true
+	}
+
+	/** Whether Immersive Portals is drawing one of our faces now (projection: square, 90°). */
+	@JvmStatic
+	val capturing: Boolean get() = GuiPortalRendering.isRendering() && GuiPortalRendering.getRenderingFrameBuffer() in targets
+
+	/**
+	 * This frame's views: the nearest [MAX_VIEWS] wormholes' mouths in [level] within the render distance, each with its
+	 * captures (made when first seen); faces drawn last frame copied in, this frame's submitted. Captures unused for a
+	 * while are dropped.
+	 */
+	fun views(level: ClientLevel, camera: Vec3): List<View> {
+		frame++
+		val reach = Minecraft.getInstance().options.renderDistance().get() * 16.0
+		val near = Wormholes.mouths(level).filter { it.originPos.distanceTo(camera) < reach + it.mouthRadius }
+			.sortedBy { it.originPos.distanceToSqr(camera) }.take(MAX_VIEWS)
+		val views = near.mapNotNull { mouth ->
+			val there = ClientWorldLoader.getOptionalWorld(mouth.dimensionTo) ?: return@mapNotNull null
+			val nearCapture = capture(mouth.uuid)
+			// (The twin's capture keyed by this mouth's id and its far side: it's drawn from here.)
+			val farCapture = capture(UUID(mouth.uuid.mostSignificantBits, mouth.uuid.leastSignificantBits xor 1L))
+			View(mouth, nearCapture, farCapture).also { it.refresh(level, mouth.originPos, there, mouth.destPos) }
+		}
+		// (Seen from outside, it's the lens's to draw; from inside, Immersive Portals' own.)
+		drawing.clear()
+		drawingAt = System.currentTimeMillis()
+		for (view in views) if (view.near.originPos.distanceTo(camera) > view.near.mouthRadius) drawing += view.near
+		// (A capture not seen for ten seconds' worth of frames goes.)
+		captures.entries.removeIf { (_, capture) -> (frame - capture.lastUsed > 600).also { if (it) { nextFaces -= capture; capture.destroy() } } }
+		return views
+	}
+
+	/**
+	 * What's round a black hole at [at] (in [level]), for light it bends where the frame doesn't show (behind the
+	 * player, beside the screen): a capture from its centre, like a mouth's (call after [views], each frame it's seen).
+	 * Keyed by where it is, to the block.
+	 */
+	fun holeView(level: ClientLevel, at: Vec3): Pair<Capture, Vec3> {
+		val key = UUID.nameUUIDFromBytes("hole ${level.dimension().location()} ${at.x.toLong()} ${at.y.toLong()} ${at.z.toLong()}".toByteArray())
+		val capture = capture(key)
+		val from = clearOf(level, at)
+		copyDrawn(capture)
+		repeat(PER_FRAME) {
+			val k = nextFaces.merge(capture, 1, Int::plus)!! % 6
+			submit(capture, k, level, from)
+		}
+		return capture to from
+	}
+
+	/**
+	 * Where to see round [at] from: [at], or if that's in a block (a capture's camera in one sees only its inside),
+	 * the middle of the first open block above it, up to [CLEAR_UP] blocks; else [at] still.
+	 */
+	private fun clearOf(level: ClientLevel, at: Vec3): Vec3 {
+		val pos = net.minecraft.core.BlockPos.containing(at).mutable()
+		if (!level.getBlockState(pos).isSolidRender(level, pos)) return at
+		repeat(CLEAR_UP) {
+			pos.move(net.minecraft.core.Direction.UP)
+			if (!level.getBlockState(pos).isSolidRender(level, pos)) return Vec3(at.x, pos.y + 0.5, at.z)
+		}
+		return at
+	}
+
+	private const val CLEAR_UP = 8
+
+	/** Writes each capture's atlas to [dir] as a PNG (tests: what was drawn), named by its key; the files. */
+	fun dump(dir: java.nio.file.Path): List<java.nio.file.Path> {
+		java.nio.file.Files.createDirectories(dir)
+		return captures.map { (key, capture) ->
+			val image = com.mojang.blaze3d.platform.NativeImage(3 * capture.face, 2 * capture.face, false)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, capture.atlas)
+			image.downloadTexture(0, false)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+			image.flipY()
+			dir.resolve("atlas_$key.png").also { image.writeToFile(it); image.close() }
+		}
+	}
+
+	/** The mouths drawn this frame: Immersive Portals leaves them to the lens (WormholePortal.isVisible). */
+	private val drawing: MutableSet<WormholePortal> = Collections.newSetFromMap(IdentityHashMap())
+
+	/** When [drawing] was last set (ms): left longer than [DRAWING_LAPSE] (the lens off, say), it's not so any more. */
+	private var drawingAt = 0L
+	private const val DRAWING_LAPSE = 250L
+
+	init {
+		WormholePortal.drawnByLens = { System.currentTimeMillis() - drawingAt < DRAWING_LAPSE && it in drawing }
+	}
+
+	/** No mouth is the lens's to draw (it's showing nothing): Immersive Portals draws them all. */
+	fun release() = drawing.clear()
+
+	/** [key]'s capture: made when first wanted, and made again when the window's changed size (its faces' must too). */
+	private fun capture(key: UUID): Capture {
+		val face = faceSize()
+		val capture = captures[key]?.takeIf { it.face == face } ?: Capture(face).also { fresh ->
+			captures.put(key, fresh)?.let { old -> nextFaces -= old; old.destroy() }
+		}
+		capture.lastUsed = frame
+		return capture
+	}
+
+	/** Copies in what's drawn, and asks for this frame's faces: [PER_FRAME] of the twelve (near's then far's) in turn. */
+	private fun View.refresh(here: ClientLevel, nearCentre: Vec3, there: ClientLevel, farCentre: Vec3) {
+		copyDrawn(nearCapture)
+		copyDrawn(farCapture)
+		repeat(PER_FRAME) {
+			val k = nextFaces.merge(nearCapture, 1, Int::plus)!! % 12
+			if (k < 6) submit(nearCapture, k, here, nearCentre) else submit(farCapture, k - 6, there, farCentre)
+		}
+	}
+
+	/**
+	 * Each face drawn since, into its tile: Immersive Portals draws it the window's size (it sizes what it draws into
+	 * so), through a square projection; squeezed square, it's the face as seen. Colour smoothed, depth as it is.
+	 */
+	private fun copyDrawn(capture: Capture) {
+		if (capture.drawn.none { it }) return
+		val read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING)
+		val draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
+		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, capture.framebuffer)
+		for (k in 0 until 6) if (capture.drawn[k]) {
+			val face = capture.faces[k]
+			val side = capture.face
+			val x = (k % 3) * side
+			val y = (k / 3) * side
+			GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, face.frameBufferId)
+			GL30.glBlitFramebuffer(0, 0, face.width, face.height, x, y, x + side, y + side, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR)
+			GL30.glBlitFramebuffer(0, 0, face.width, face.height, x, y, x + side, y + side, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST)
+			capture.drawn[k] = false
+		}
+		GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read)
+		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw)
+	}
+
+	private fun submit(capture: Capture, k: Int, level: ClientLevel, centre: Vec3) {
+		val (look, up) = FACES[k]
+		val info = WorldRenderInfo.Builder()
+			.setWorld(level)
+			.setCameraPos(centre)
+			.setCameraTransformation(Matrix4f().setLookAlong(look, up))
+			.setOverwriteCameraTransformation(true)
+			.setRenderDistance(Minecraft.getInstance().options.effectiveRenderDistance)
+			.setDoRenderHand(false)
+			.setEnableViewBobbing(false)
+			.setDoRenderSky(true)
+			// (Fog as the frame has it, so a capture's sky matches it; but fog's colour is worked out from where the
+			// player is, so not in another dimension: it'd be this one's.)
+			.setHasFog(level === Minecraft.getInstance().level)
+			.build()
+		GuiPortalRendering.submitNextFrameRendering(info, capture.faces[k])
+	}
+
+	/**
+	 * Light's whole sweep round a throat, from far off to far off, at x = h / b₀ (stylized_lens.fsh's throatSweep): an
+	 * Ellis throat, its flare running on out and flattening as it goes (no edge where it meets the world: a mouth's
+	 * sphere, R, only where the lens changes from bending light passing to following it in). [TABLE] samples through
+	 * (x < 1, x = 1 − (1 − t)³: close by x = 1, where light winds round the throat without limit) then [TABLE] turning
+	 * back (x = 1 + ([REACH] − 1) t³), without the tunnel's own (added in closed form). A throat of radius 1, no tunnel;
+	 * worked out to a mouth [FAR] off, and the straight tail past it, 2 asin(x / FAR), added.
+	 */
+	const val TABLE = 128
+
+	/** How far out (in throats) the table runs: past it, light's bent by Ellis's weak field, π / (4x²). */
+	const val REACH = 32.0
+
+	private const val FAR = 1e4
+
+	val table: FloatArray by lazy {
+		val throat = Throat(1.0, 0.0, FAR)
+		FloatArray(2 * TABLE) { i ->
+			val t = (i % TABLE) / (TABLE - 1.0)
+			val x = if (i < TABLE) (1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)).coerceAtMost(1.0 - 1e-5)
+				else max(1.0 + (REACH - 1.0) * t * t * t, 1.0 + 1e-5)
+			(throat.pass(x).sweep + 2.0 * asin(x / FAR)).toFloat()
+		}
+	}
+}

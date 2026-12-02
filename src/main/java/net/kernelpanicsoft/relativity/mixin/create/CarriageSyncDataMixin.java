@@ -3,7 +3,7 @@ package net.kernelpanicsoft.relativity.mixin.create;
 import com.simibubi.create.content.trains.entity.Carriage;
 import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
 import com.simibubi.create.content.trains.entity.CarriageSyncData;
-import net.kernelpanicsoft.relativity.content.WarpTrainSync;
+import net.kernelpanicsoft.relativity.content.krasnikov.WarpTrainSync;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;

@@ -57,7 +57,8 @@ object LensTable {
 
 	/**
 	 * How far (blocks) the camera may move from [anchor] before the table's built again; in between, crossings are
-	 * corrected by their derivatives by the camera's place. 0 (for now): built again on any move.
+	 * corrected by their derivatives by the camera's place. 0 by default (`-Drelativity.lensDrift`): built again on any
+	 * move.
 	 */
 	@JvmField
 	var driftMost = System.getProperty("relativity.lensDrift", "0").toDouble()
