@@ -77,8 +77,13 @@ object RelativityClient {
 		IPGlobal.cacheGlBuffer = false
 		MOD_BUS.addListener(RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
 		// (Space's sky: SpaceSky, the space dimension type's effects.)
-		MOD_BUS.addListener(RegisterDimensionSpecialEffectsEvent::class.java) { it.register(CreateRelativity.id("space"), SpaceSky) }
+		// (A throat's: ThroatSky, none, the lens draws what's past it.)
+		MOD_BUS.addListener(RegisterDimensionSpecialEffectsEvent::class.java) {
+			it.register(CreateRelativity.id("space"), SpaceSky)
+			it.register(CreateRelativity.id("throat"), ThroatSky)
+		}
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SpaceSky::fogColour)
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)
 		MOD_BUS.addListener(EntityRenderersEvent.RegisterRenderers::class.java) {
