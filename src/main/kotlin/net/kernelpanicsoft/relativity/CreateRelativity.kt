@@ -46,6 +46,7 @@ import net.neoforged.neoforge.common.NeoForge
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import net.kernelpanicsoft.relativity.spacetime.Wormholes
+import net.kernelpanicsoft.relativity.throat.Throats
 
 @Mod(CreateRelativity.MOD_ID)
 object CreateRelativity {
@@ -98,6 +99,7 @@ object CreateRelativity {
 		SpaceDimensions.init()
 		BoundaryPatches.init()
 		Wormholes.init()
+		Throats.init()
 		onClient { RelativityClient.init() }
 		// Only under runGametest(Client): the gametest library isn't on the production classpath.
 		if (AGameTestPlatform.isGameTest) {

@@ -22,9 +22,7 @@ import net.kernelpanicsoft.relativity.client.maglev.MaglevTrackModel
 import net.kernelpanicsoft.relativity.client.ponder.RelativityPonderPlugin
 import net.kernelpanicsoft.relativity.content.RelativityBlocks
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
-import net.kernelpanicsoft.relativity.portal.WormholeCrossing
 import net.kernelpanicsoft.relativity.portal.WormholePortal
-import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
 import net.minecraft.client.renderer.entity.NoopRenderer
@@ -71,10 +69,6 @@ object RelativityClient {
 		DebugCommands.init()
 		FlightClient.init()
 		StylizedLens.init()
-		// (Wormhole crossings are judged by the player's centre: Immersive Portals' client check gives its eye.)
-		WormholeCrossing.localPlayerEyeOffset = java.util.function.DoubleSupplier {
-			Minecraft.getInstance().player?.let { WormholeCrossing.eyeOffset(it) } ?: 0.0
-		}
 		// (Immersive Portals: Aeronautics (the version bundled) hands out pooled GL buffer names from glGenBuffers: only
 		// names, not buffers, so Veil's direct-state-access calls on them fail ("non-existent buffer object"). Its pool's
 		// switch is hard-wired on (IPGlobal's initialiser; only a debug command flips it): off before anything's loaded,

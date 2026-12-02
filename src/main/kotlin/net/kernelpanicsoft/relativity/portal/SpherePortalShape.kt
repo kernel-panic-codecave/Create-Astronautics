@@ -129,10 +129,6 @@ class SpherePortalShape private constructor(
 	@JvmField
 	val OUTWARD = SpherePortalShape("create_relativity:sphere_out", 0.0, outward = true, clipsFar = false)
 
-	/** Where something goes through a wormhole mouth [width] across (the throat's diameter): just outside the throat. */
-	@JvmStatic
-	fun passRadius(width: Double) = width / 2.0 * (1.0 + WORMHOLE.passMargin)
-
 	/** The unit icosphere's triangles (an icosahedron split three times), each wound outward. */
 	private val MESH: List<Array<Vec3>> = run {
 		val p = (1.0 + sqrt(5.0)) / 2.0

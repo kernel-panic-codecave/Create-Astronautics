@@ -1,16 +1,13 @@
 package net.kernelpanicsoft.relativity.spacetime
 
-import net.kernelpanicsoft.relativity.portal.SpherePortalShape
-import net.kernelpanicsoft.relativity.portal.WormholeCrossing
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.world.entity.Entity
-import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
 import org.joml.Vector3dc
 import qouteall.imm_ptl.core.api.PortalAPI
+import net.kernelpanicsoft.relativity.throat.Throats
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent
@@ -21,9 +18,9 @@ import net.kernelpanicsoft.relativity.portal.WormholePortal
 
 /**
  * Morris–Thorne wormholes (WormholeMouth): two mouths, in one level or two, each a field source (its pull and
- * redshift, its throat's shape: the physics' own), and what reaches one's throat heading in comes out of the other's
- * opposite side going on the same way (players carried by the mouths' portals, anything else by [pass]; both to
- * WormholeCrossing.exit).
+ * redshift, its throat's shape: the physics' own), and between them a throat of its own length, a dimension things go
+ * through (Throats: made with the wormhole, removed with it; going in at one mouth and straight on, out of the other's
+ * opposite side).
  * Natural and artificial wormholes alike (they differ in how they're made). Clocks either side stay together (world time:
  * no time difference builds between the mouths). Placed by command (`relativity wormhole`).
  *
@@ -83,6 +80,10 @@ object Wormholes {
 		}
 		portal(wormhole.a, levelA, wormhole.b, levelB)
 		portal(wormhole.b, levelB, wormhole.a, levelA)
+		Throats.create(server, Throats.Record(
+			id, levelA, Vec3(wormhole.a.x(), wormhole.a.y(), wormhole.a.z()), levelB, Vec3(wormhole.b.x(), wormhole.b.y(), wormhole.b.z()),
+			wormhole.throat, wormhole.length,
+		))
 	}
 
 	/** The wormholes with a loaded mouth in [level] (each once, from here). */
@@ -99,55 +100,8 @@ object Wormholes {
 		if (gone.isEmpty()) return 0
 		val levels = (level as? ServerLevel)?.server?.allLevels?.toList() ?: listOf(level)
 		for (each in levels) for (mouth in mouths(each)) if (mouth.wormhole in gone) mouth.discard()
+		(level as? ServerLevel)?.server?.let { server -> for (id in gone) Throats.remove(server, id) }
 		return gone.size
 	}
 
-	/**
-	 * Whether the straight path [from] → [to] (the entity's centre this tick) went in through a mouth (its passing radius,
-	 * heading in); if so, [entity] is moved through to its exit (WormholePortal.exit: out of the twin's opposite side),
-	 * going on the same way. True if it went through. Not players: the mouths' portals carry them (seamlessly, the
-	 * client moving them).
-	 */
-	fun pass(level: Level, entity: Entity, from: Vector3dc, to: Vector3dc, halfHeight: Double): Boolean {
-		if (entity is Player) return false
-		for (mouth in mouths(level).map { it.mouth() }) {
-			val radius = SpherePortalShape.passRadius(2.0 * mouth.throat)
-			val seg = Vector3d(to).sub(from)
-			val rel = Vector3d(mouth.center).sub(from)
-			val len2 = seg.lengthSquared()
-			val t = if (len2 > 0.0) (rel.dot(seg) / len2).coerceIn(0.0, 1.0) else 1.0
-			val closest = Vector3d(from).fma(t, seg)
-			if (closest.distance(mouth.center) >= radius) continue
-			// (Heading in only: on its way out it's been through already.)
-			val n = Vector3d(closest).sub(mouth.center)
-			val velocity = entity.deltaMovement
-			if (n.lengthSquared() > 1e-12 && Vector3d(velocity.x, velocity.y, velocity.z).dot(n) >= 0.0 && seg.dot(n) >= 0.0) continue
-			// (Where it is, if it's inside; else, through in one tick, where its path came closest.)
-			val inside = if (to.distance(mouth.center) < radius) Vector3d(to) else closest
-			val here = Vec3(mouth.center.x(), mouth.center.y(), mouth.center.z())
-			val centre = Vec3(inside.x, inside.y, inside.z)
-			val out = WormholeCrossing.exit(here, Vec3(mouth.twin.x(), mouth.twin.y(), mouth.twin.z()), mouth.throat, centre)
-			val v = WormholeCrossing.exitVelocity(here, mouth.throat, centre, velocity)
-			val x = out.x
-			val y = out.y - halfHeight
-			val z = out.z
-			// (Into another level: there, by Immersive Portals' crossing: the client already holds the level it goes into.)
-			if (mouth.twinLevel != null) {
-				val twinLevel = (level as? ServerLevel)?.server?.getLevel(mouth.twinLevel) ?: return false
-				val moved = PortalAPI.teleportEntity(entity, twinLevel, Vec3(x, y, z))
-				moved.deltaMovement = v
-				moved.hurtMarked = true
-				return true
-			}
-			entity.teleportTo(x, y, z)
-			entity.deltaMovement = v
-			entity.hurtMarked = true
-			// (No interpolation across the gap: it came out there, it didn't travel between.)
-			entity.xo = x
-			entity.yo = y
-			entity.zo = z
-			return true
-		}
-		return false
-	}
 }

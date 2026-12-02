@@ -8,7 +8,6 @@ import net.kernelpanicsoft.relativity.spacetime.MassKind
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeSync
-import net.kernelpanicsoft.relativity.spacetime.Wormholes
 import net.kernelpanicsoft.relativity.time.LocalClocks
 import net.kernelpanicsoft.relativity.time.ReferenceFrame
 import net.minecraft.core.registries.Registries
@@ -88,8 +87,6 @@ object EntitySpacetime {
 
 		if (!level.isClientSide) {
 			val previous = Vector3d(entity.xo, entity.yo + halfHeight, entity.zo)
-			// Through a wormhole's throat: out of its other mouth (players: the mouth's portal carries them).
-			if (Wormholes.pass(level, entity, previous, center, halfHeight)) return
 			val hole = SpacetimeField.crossedHorizon(level, previous, center)
 			if (hole != null) {
 				val ticks = ticksInside.merge(entity, 1, Int::plus)!!

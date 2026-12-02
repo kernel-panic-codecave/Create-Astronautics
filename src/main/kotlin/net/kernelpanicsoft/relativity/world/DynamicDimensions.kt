@@ -4,6 +4,7 @@ import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.minecraft.client.Minecraft
 import net.minecraft.core.HolderLookup
+import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.NbtOps
@@ -189,6 +190,9 @@ object DynamicDimensions {
 		}
 		// (Saved, flushed to disk, unless it's about to be deleted: a flush stalls the server.)
 		if (!delete) level.save(null, true, level.noSave) else level.noSave = true
+		// (Immersive Portals forgets it first: it tracks each player's chunks in every level they've been near, and would
+		// look this one up again when they leave the game, after it's gone.)
+		ImmPtlChunkTracking.onDimensionRemove(level)
 		server.forgeGetWorldMap().remove(key)
 		server.markWorldsDirty()
 		NeoForge.EVENT_BUS.post(LevelEvent.Unload(level))

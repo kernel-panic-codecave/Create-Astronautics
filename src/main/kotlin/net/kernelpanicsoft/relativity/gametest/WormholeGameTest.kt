@@ -2,7 +2,13 @@ package net.kernelpanicsoft.relativity.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.relativity.spacetime.SpacetimeField
+import net.kernelpanicsoft.relativity.physics.wormhole.Throat
+import net.kernelpanicsoft.relativity.portal.WormholePortal
 import net.kernelpanicsoft.relativity.spacetime.Wormholes
+import net.kernelpanicsoft.relativity.throat.ThroatSpace
+import net.kernelpanicsoft.relativity.throat.Throats
+import net.kernelpanicsoft.relativity.world.StitchedSquare
+import net.minecraft.world.phys.AABB
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
@@ -27,56 +33,72 @@ class WormholeGameTest {
 	}
 
 	/**
-	 * Debris thrown at one mouth (throat 1.5, no redshift) comes out of the other's far side, outside its throat, and moves
-	 * away from it (going the same way), as fast as it went in once clear of it (by the throat its coordinate speed is low: the radial stretch).
+	 * Debris thrown at one mouth (throat 1.5, a 4-block tunnel, no redshift) goes into the throat's dimension, onto A's
+	 * plane at the place of +x (ThroatSpace's octahedral map: an edge's middle) heading up the throat, crosses it, and comes out
+	 * of the other mouth's far side just outside its sphere, moving away from it (the same way) as fast as it last went in
+	 * the throat (falling sand slows by its drag, 2% a tick, wherever it is).
+	 * Found near each place by looking (it's a new entity each time it changes level).
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_wormhole_pass", timeoutTicks = 90)
+	@GameTest(template = MEDIUM, batch = "relativity_wormhole_pass", timeoutTicks = 120)
 	fun GameTestHelper.throughTheThroat() {
 		val a = Vec3(5.5, 4.5, 5.5)
 		// (It comes out of B's far side going the same way, +x: room for that.)
 		val b = Vec3(8.5, 4.5, 15.5)
+		val throat = 1.5
+		val mouth = WormholePortal.MOUTH * throat
 		var tick = 0
-		var debris: FallingBlockEntity? = null
-		var out = false
+		var inThroat: Vec3? = null
+		var throatVelocity = Vec3.ZERO
+		var lastThroatSpeed = 0.0
 		val trace = StringBuilder()
 		onEachTick {
 			tick++
 			val level = level as ServerLevel
+			val at = absoluteVec(a)
+			val bt = absoluteVec(b)
 			if (tick == 2) {
 				Wormholes.clear(level)
-				Wormholes.add(level, Wormholes.Wormhole(Vector3d(absoluteVec(a).x, absoluteVec(a).y, absoluteVec(a).z), Vector3d(absoluteVec(b).x, absoluteVec(b).y, absoluteVec(b).z), 1.5, 0.0))
-				debris = debris(Vec3(a.x - 5.0, a.y, a.z), Vec3(0.4, 0.0, 0.0))
+				Wormholes.add(level, Wormholes.Wormhole(Vector3d(at.x, at.y, at.z), Vector3d(bt.x, bt.y, bt.z), throat, 0.0, length = 4.0))
+				debris(Vec3(a.x - 5.0, a.y, a.z), Vec3(0.8, 0.0, 0.0))
 			}
-			val d = debris ?: return@onEachTick
-			val centre = Vec3(d.x, d.y + d.bbHeight / 2.0, d.z)
-			trace.append("[%.1f %.1f %.1f] ".format(centre.x - absoluteVec(a).x, centre.y - absoluteVec(a).y, centre.z - absoluteVec(a).z))
-			val fromB = centre.subtract(absoluteVec(b))
-			if (tick > 2 && !out && fromB.length() < 4.0) {
-				out = true
-				if (fromB.length() <= 1.5) {
-					d.discard()
-					Wormholes.clear(level)
-					fail("came out inside the other throat: ${fromB.length()} from it; path from A: $trace")
-				}
+			if (tick < 3) return@onEachTick
+			val wormhole = Wormholes.mouths(level).firstOrNull()?.wormhole ?: return@onEachTick
+			val throatLevel = level.server.getLevel(Throats.key(wormhole))
+			// (All its entities, not those of loaded sections only: what's just arrived may be in one still loading.)
+			throatLevel?.allEntities?.filterIsInstance<FallingBlockEntity>()?.firstOrNull()?.let { d ->
+				val centre = Vec3(d.x, d.y + d.bbHeight / 2.0, d.z)
+				if (inThroat == null) { inThroat = centre; throatVelocity = d.deltaMovement }
+				lastThroatSpeed = d.deltaMovement.length()
+				trace.append("[throat %.1f %.1f %.1f] ".format(centre.x, centre.y, centre.z))
 			}
-			if (out && fromB.length() > 5.0) {
-				d.discard()
+			val out = level.getEntitiesOfClass(FallingBlockEntity::class.java, AABB.ofSize(bt, 24.0, 8.0, 8.0)).firstOrNull()
+			if (out != null && inThroat != null) {
+				val fromB = Vec3(out.x, out.y + out.bbHeight / 2.0, out.z).subtract(bt)
+				val v = out.deltaMovement
+				val entered = inThroat!!
+				out.discard()
 				Wormholes.clear(level)
-				assertTrue(d.deltaMovement.dot(fromB) > 0.0) { "came out heading into the other mouth: ${d.deltaMovement}; path from A: $trace" }
-				assertTrue(kotlin.math.abs(d.deltaMovement.length() - 0.4) < 0.1) { "clear of the other mouth at ${d.deltaMovement.length()} blocks a tick, went in at 0.4; path from A: $trace" }
+				val problems = ArrayList<String>()
+				val half = ThroatSpace(Throat(throat, 4.0, mouth)).side / 2.0
+				if (kotlin.math.abs(entered.x) > 0.5 || entered.y > 2.0 || kotlin.math.abs(entered.z - half) > 0.5)
+					problems += "went into the throat at $entered, not on A's plane at +x's place (0, 0, $half)"
+				if (throatVelocity.y < 0.3) problems += "in the throat heading $throatVelocity, not up it (+y)"
+				if (fromB.x < mouth - 0.5 || fromB.length() > mouth + 1.5) problems += "came out at $fromB from B, not just outside its far side (+x, R $mouth)"
+				if (v.dot(fromB) <= 0.0) problems += "came out heading into the other mouth: $v"
+				if (v.length() < 0.9 * lastThroatSpeed || v.length() > lastThroatSpeed) problems += "came out at ${v.length()} blocks a tick, last in the throat at $lastThroatSpeed"
+				assertTrue(problems.isEmpty()) { problems.joinToString("; ") + "; path: $trace" }
 				succeed()
 			}
-			if (tick == 75) {
-				d.discard()
+			if (tick == 110) {
 				Wormholes.clear(level)
-				fail("never came out of the other mouth; path from A: $trace")
+				fail("never came out of the other mouth; path: $trace")
 			}
 		}
 	}
 
 	/**
-	 * A wormhole into the nether: debris thrown at its mouth here comes out of the nether mouth's far side, going on the same
-	 * way (in by Immersive Portals' crossing).
+	 * A wormhole into the nether: debris thrown at its mouth here goes through its throat and comes out of the nether mouth's
+	 * far side, going on the same way.
 	 */
 	@GameTest(template = MEDIUM, batch = "relativity_wormhole_levels", timeoutTicks = 200)
 	fun GameTestHelper.throughToTheNether() {
@@ -84,8 +106,6 @@ class WormholeGameTest {
 		val b = Vec3(200.5, 80.5, 200.5)
 		val nether = net.minecraft.world.level.Level.NETHER
 		var tick = 0
-		var thrown: FallingBlockEntity? = null
-		val trace = StringBuilder()
 		var start = 0
 		onEachTick {
 			tick++
@@ -103,12 +123,11 @@ class WormholeGameTest {
 				Wormholes.clear(level)
 				for (x in 196..212) for (y in 76..85) for (z in 196..205) far.setBlock(net.minecraft.core.BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2)
 				val at = absoluteVec(a)
-				Wormholes.add(level, Wormholes.Wormhole(Vector3d(at.x, at.y, at.z), Vector3d(b.x, b.y, b.z), 1.5, 0.0, levelB = nether))
-				thrown = debris(Vec3(a.x - 5.0, a.y, a.z), Vec3(0.4, 0.0, 0.0))
+				Wormholes.add(level, Wormholes.Wormhole(Vector3d(at.x, at.y, at.z), Vector3d(b.x, b.y, b.z), 1.5, 0.0, levelB = nether, length = 4.0))
+				debris(Vec3(a.x - 5.0, a.y, a.z), Vec3(0.8, 0.0, 0.0))
 			}
 			if (tick > start) {
-				thrown?.let { trace.append("[%.1f %.1f %.1f %s] ".format(it.x - absoluteVec(a).x, it.y - absoluteVec(a).y, it.z - absoluteVec(a).z, if (it.isRemoved) "gone:${it.removalReason}" else "")) }
-				val out = far.getEntitiesOfClass(FallingBlockEntity::class.java, net.minecraft.world.phys.AABB.ofSize(b, 14.0, 6.0, 6.0))
+				val out = far.getEntitiesOfClass(FallingBlockEntity::class.java, AABB.ofSize(b, 14.0, 6.0, 6.0))
 				val found = out.firstOrNull { it.x > b.x + 1.5 }
 				if (found != null) {
 					val v = found.deltaMovement
@@ -118,11 +137,84 @@ class WormholeGameTest {
 					assertTrue(v.x > 0.1) { "came out of the nether mouth at $v, not going on east" }
 					succeed()
 				}
-				if (tick == start + 68) {
+				if (tick == start + 150) {
 					Wormholes.clear(level)
 					far.setChunkForced(chunk.x, chunk.z, false)
-					fail("nothing came out of the nether mouth; near it: ${out.map { it.position() }}; in the nether: ${far.allEntities.filterIsInstance<FallingBlockEntity>().map { it.position() }}; here: $trace")
+					fail("nothing came out of the nether mouth; near it: ${out.map { it.position() }}")
 				}
+			}
+		}
+	}
+
+	/**
+	 * A throat's layout (ThroatSpace): going in at either mouth and straight on comes out of the other's opposite side
+	 * (in at A at ω, out at B − R ω; in at B at u, out at A − R u), at the speed it went in; handedness kept going in at
+	 * either mouth (nothing comes out mirrored); a step across the planes stretched by R / r(l) (the tunnel's R / b₀), a
+	 * step along the throat left as it is. The planes' edges fold (StitchedSquare FOLD: back through the same edge,
+	 * mirrored about its middle, turned half round); a WRAP square's go through the opposite edge. Its dimension's made
+	 * with the wormhole and removed with it.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_wormhole_layout", timeoutTicks = 40)
+	fun GameTestHelper.throatLayout() {
+		val level = level as ServerLevel
+		var tick = 0
+		var key: net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>? = null
+		onEachTick {
+			tick++
+			if (tick == 1) {
+				val space = ThroatSpace(Throat(1.0, 10.0, WormholePortal.MOUTH))
+				val problems = ArrayList<String>()
+				fun walk(side: ThroatSpace.Side, at: Vec3, v: Vec3): ThroatSpace.Exit {
+					var state = space.enter(side, at, v)
+					repeat(10000) {
+						space.leave(state.position, state.velocity)?.let { return it }
+						state = ThroatSpace.State(state.position.add(state.velocity), state.velocity)
+					}
+					error("never left")
+				}
+				for (omega in listOf(Vec3(-1.0, 0.0, 0.0), Vec3(0.0, 0.6, 0.8), Vec3(0.3, -0.9, 0.3).normalize())) {
+					val r = space.mouth - 0.01
+					val fromA = walk(ThroatSpace.Side.A, omega.scale(r), omega.scale(-0.3))
+					if (fromA.side != ThroatSpace.Side.B || fromA.state.position.normalize().distanceTo(omega.scale(-1.0)) > 1e-6)
+						problems += "in at A $omega, out at ${fromA.side} ${fromA.state.position}"
+					if (kotlin.math.abs(fromA.state.velocity.length() - 0.3) > 1e-9) problems += "through A→B at ${fromA.state.velocity.length()}, not 0.3"
+					val fromB = walk(ThroatSpace.Side.B, omega.scale(r), omega.scale(-0.3))
+					if (fromB.side != ThroatSpace.Side.A || fromB.state.position.normalize().distanceTo(omega.scale(-1.0)) > 1e-6)
+						problems += "in at B $omega, out at ${fromB.side} ${fromB.state.position}"
+				}
+				// (Handedness: a right-handed triad near the mouth, carried in, stays right-handed.)
+				for (side in ThroatSpace.Side.entries) {
+					val at = Vec3(0.3, 0.5, -0.4).normalize().scale(space.mouth - 0.5)
+					val d = 1e-4
+					val p0 = space.enter(side, at, Vec3.ZERO).position
+					val e = listOf(Vec3(d, 0.0, 0.0), Vec3(0.0, d, 0.0), Vec3(0.0, 0.0, d)).map { space.enter(side, at.add(it), Vec3.ZERO).position.subtract(p0) }
+					val det = e[0].dot(e[1].cross(e[2]))
+					if (det <= 0.0) problems += "going in at $side mirrors (determinant $det)"
+				}
+				val mid = Vec3(0.3, space.throat.halfLength, -0.2)
+				val across = space.warp(mid, Vec3(0.1, 0.0, 0.0))
+				val stretch = space.mouth / space.throat.radius
+				if (kotlin.math.abs(across.x - 0.1 * stretch) > 1e-9) problems += "a step across the middle warped to $across, not ${0.1 * stretch}"
+				if (space.warp(mid, Vec3(0.0, 0.1, 0.0)) != Vec3(0.0, 0.1, 0.0)) problems += "a step along the throat warped"
+				val folded = StitchedSquare(0.0, 0.0, 5.0, StitchedSquare.Stitch.FOLD).bringBack(Vec3(5.1, 2.0, 0.3), Vec3(0.2, 0.0, 0.1))
+				if (folded == null || folded.position.distanceTo(Vec3(4.9, 2.0, -0.3)) > 1e-9 || folded.velocity != Vec3(-0.2, 0.0, -0.1) || folded.turn != 180f)
+					problems += "over a folded edge, brought back to $folded"
+				val wrapped = StitchedSquare(0.0, 0.0, 5.0, StitchedSquare.Stitch.WRAP).bringBack(Vec3(5.1, 2.0, 0.3), Vec3(0.2, 0.0, 0.1))
+				if (wrapped == null || wrapped.position.distanceTo(Vec3(-4.9, 2.0, 0.3)) > 1e-9 || wrapped.velocity != Vec3(0.2, 0.0, 0.1) || wrapped.turn != 0f)
+					problems += "over a wrapped edge, brought back to $wrapped"
+				assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+				Wormholes.clear(level)
+				val at = absoluteVec(Vec3(2.5, 3.5, 2.5))
+				Wormholes.add(level, Wormholes.Wormhole(Vector3d(at.x, at.y, at.z), Vector3d(at.x, at.y, at.z + 30.0), 1.0, 0.0))
+				key = Throats.key(Wormholes.mouths(level).first().wormhole)
+			}
+			if (tick == 3) {
+				assertTrue(level.server.getLevel(key!!) != null) { "no throat dimension made" }
+				Wormholes.clear(level)
+			}
+			if (tick == 6) {
+				assertTrue(level.server.getLevel(key!!) == null) { "the throat dimension outlived its wormhole" }
+				succeed()
 			}
 		}
 	}

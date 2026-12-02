@@ -50,6 +50,7 @@ internal object RelativityGameTest : AGameTestEventObject(CreateRelativity.MOD) 
 			register<GalaxySettingsClientTest>()
 			register<ThrusterEffectClientTest>()
 			register<StylizedLensClientTest>()
+			register<ThroatClientTest>()
 			register<FlightPartsClientTest>()
 			register<SpaceCrossingClientTest>()
 		}
