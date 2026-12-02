@@ -96,6 +96,9 @@ object StylizedLens {
 			pipeline.getUniformSafe("HoleViewCount").setInt(0)
 			pipeline.getUniformSafe("InThroat").setInt(0)
 			bindViews(event, emptyList(), null)
+			pipeline.getUniformSafe("CameraViewAt").setVector(0f, 0f, 0f, 0f)
+			event.context.setTexture("CameraView", GL11.GL_TEXTURE_2D, blank, 0)
+			event.context.setTexture("CameraViewDepth", GL11.GL_TEXTURE_2D, blank, 0)
 			bindThroat(event, null)
 			// (Showing nothing in the frame itself: the mouths are Immersive Portals' to draw. In a view it draws,
 			// they're left as they are: it's the frame's say.)
@@ -113,6 +116,12 @@ object StylizedLens {
 		// (Where it's seen from: its centre, or above it, out of the ground.)
 		holeView?.second?.subtract(camera)?.let { pipeline.getUniformSafe("HoleViewAt").setVector(it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), 0f) }
 		bindViews(event, views, holeView?.first)
+		// (What's round the camera: light turned off the screen near it.)
+		val cameraView = LensCaptures.cameraView(level, camera)
+		pipeline.getUniformSafe("CameraViewAt").setVector(
+			(cameraView.second.x - camera.x).toFloat(), (cameraView.second.y - camera.y).toFloat(), (cameraView.second.z - camera.z).toFloat(), 1f)
+		event.context.setTexture("CameraView", GL11.GL_TEXTURE_2D, cameraView.first.atlas, 0)
+		event.context.setTexture("CameraViewDepth", GL11.GL_TEXTURE_2D, cameraView.first.depth, 0)
 		val throatView = LensCaptures.throatView(level)
 		uploadThroat(pipeline, throatView, camera)
 		bindThroat(event, throatView)

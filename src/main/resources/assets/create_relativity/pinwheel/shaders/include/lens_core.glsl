@@ -24,6 +24,9 @@ uniform int HoleViewCount;          // 1 if there's what's round the nearest sou
 uniform vec4 HoleViewAt;            // xyz: where it's seen from, from the camera
 uniform sampler2D HoleView;
 uniform sampler2D HoleViewDepth;
+uniform vec4 CameraViewAt;          // xyz: where what's round the camera's taken from, from the camera; w: 1 if it is
+uniform sampler2D CameraView;
+uniform sampler2D CameraViewDepth;
 uniform vec2 CaptureRange;          // the faces' near and far planes (LensCaptures.CAPTURE_NEAR, CAPTURE_FAR)
 uniform float CaptureFace;          // a face's side, texels (LensCaptures.faceSize)
 
@@ -296,8 +299,8 @@ vec3 nearLook(int k, vec3 centre, vec3 origin, vec3 dir) {
 }
 
 // What bent light from [from] (from the camera) along [ray] meets: the frame where it lands on what the frame shows,
-// else what's round the source that bent it most nearby (the capture nearest [from]: a hole's, or a mouth's own
-// side), else [instead] (the pixel as it was: nothing better known).
+// else the capture nearest [from] (round the camera, a hole, or a mouth's own side), else [instead] (the pixel as it
+// was: nothing better known).
 vec3 bentLook(vec3 from, vec3 ray, vec3 instead, float sceneAt, float turned) {
     // (Barely turned: the frame along the way it's going now, as from the eye; what it's passed is too little to shift.)
     if (turned < SLIGHT) {
@@ -316,13 +319,20 @@ vec3 bentLook(vec3 from, vec3 ray, vec3 instead, float sceneAt, float turned) {
         float d = length(from - Views[k].xyz);
         if (d < best) { best = d; which = k; centre = Views[k].xyz; }
     }
+    // (What's round the camera, for light turned near it: the frame has nothing past its edges.)
+    if (CameraViewAt.w > 0.5 && length(from - CameraViewAt.xyz) < best) {
+        which = MAX_VIEWS + 1;
+        best = length(from - CameraViewAt.xyz);
+        centre = CameraViewAt.xyz;
+    }
     vec3 captured = instead;
     float start = 8.0;
     if (which >= 0) {
         vec3 hit;
         bool sky;
         vec3 origin = from - centre;
-        if (which == MAX_VIEWS) captured = atlasTrace(HoleView, HoleViewDepth, origin, ray, hit, sky);
+        if (which == MAX_VIEWS + 1) captured = atlasTrace(CameraView, CameraViewDepth, origin, ray, hit, sky);
+        else if (which == MAX_VIEWS) captured = atlasTrace(HoleView, HoleViewDepth, origin, ray, hit, sky);
         else if (which == 0) captured = atlasTrace(ViewNear0, ViewNearDepth0, origin, ray, hit, sky);
         else captured = atlasTrace(ViewNear1, ViewNearDepth1, origin, ray, hit, sky);
         if (!sky) start = max(length(hit - origin), 0.5);

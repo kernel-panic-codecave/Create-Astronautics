@@ -216,6 +216,28 @@ object LensCaptures {
 	 * Where to see round [at] from: [at], or if that's in a block (a capture's camera in one sees only its inside),
 	 * the middle of the first open block above it, up to [CLEAR_UP] blocks; else [at] still.
 	 */
+	/** Where the camera's capture is being taken from (kept till the camera's [CAMERA_MOVE] from it). */
+	private var cameraCentre: Vec3? = null
+
+	/** How far (blocks) the camera moves before its capture's taken again from where it is. */
+	private const val CAMERA_MOVE = 1.0
+
+	/**
+	 * What's round the camera in [level] (from [camera], or where it was within [CAMERA_MOVE]), [PER_FRAME] faces a
+	 * frame: light turned off the screen near the camera is read from here (the frame has nothing there). Its capture
+	 * and where it's taken from.
+	 */
+	fun cameraView(level: ClientLevel, camera: Vec3): Pair<Capture, Vec3> {
+		val capture = capture(UUID.nameUUIDFromBytes("camera ${level.dimension().location()}".toByteArray()))
+		val centre = cameraCentre?.takeIf { it.distanceTo(camera) < CAMERA_MOVE } ?: camera.also { cameraCentre = it }
+		copyDrawn(capture)
+		repeat(PER_FRAME) {
+			val k = nextFaces.merge(capture, 1, Int::plus)!! % 6
+			submit(capture, k, level, centre)
+		}
+		return capture to centre
+	}
+
 	private fun clearOf(level: ClientLevel, at: Vec3): Vec3 {
 		val pos = net.minecraft.core.BlockPos.containing(at).mutable()
 		if (!level.getBlockState(pos).isSolidRender(level, pos)) return at

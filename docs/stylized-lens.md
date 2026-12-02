@@ -57,11 +57,12 @@ served by `VeilGeneratedIncludeMixin`) is `lens_core` (included by it), every pr
 
 ## Captures
 
-`LensCaptures` keeps what's round the nearest two wormhole mouths in view (and round each one's twin, in any loaded
+`LensCaptures` keeps what's round the camera (taken again once it's moved a block), what's round the nearest two wormhole mouths in view (and round each one's twin, in any loaded
 level) and round the nearest black hole: six 90° faces, colour and depth, drawn by Immersive Portals
 (`GuiPortalRendering`) from the source's centre, two faces a frame each, copied into an atlas (3 × 2 faces). A face's
-side is the window's lesser side, so captures are as sharp as the frame. Depth lets light from anywhere near the source
-find what it meets (parallax), not only light from the centre; sky is looked up by direction. A hole in the ground is
+side is the window's lesser side, so captures are as sharp as the frame. Light turned off the screen is read from the capture nearest where it was turned: near the camera, the camera's
+own. Depth lets light from anywhere near a capture's centre find what it meets (parallax), not only light from the
+centre; sky is looked up by direction. A hole in the ground is
 captured from the first open block above it.
 
 While the lens draws a mouth from outside, Immersive Portals leaves that portal out of the frame
@@ -86,7 +87,7 @@ throat has no edge portals: the lens is its view.
 
 | Kind | Look |
 |---|---|
-| Black hole | Shadow: Bardeen's Kerr edge (`physics-core` `KerrShadow`), 32 radii round its centre; light's impact parameter a static camera's, b = r sin ψ / √(1 − 2M/r) (so the shadow's as seen from where you are). Turn: Schwarzschild's, exactly, from the camera to far off (`SchwarzschildView`: the whole sweep, less the camera's part when heading in, less a straight line's), at the impact parameter shifted by how far that side's Kerr edge is from Schwarzschild's. From tables: the bend far off to far off and where light turns, constants; the camera's part, a 96 × 96 texture; within 5·10⁻⁴ rad of the exact everywhere, from 4M out (`SchwarzschildViewTest`, against the orbit stepped). Disk: the line before the bend meets the near side, the line after it the far side (the hat over the top, the image under the bottom, the photon ring). Thin-disk temperatures (`ThinDisk.flux`), Keplerian Doppler and gravitational shift, beaming g⁴; schemes realistic, movie, custom. Inner edge the ISCO, outer 4 ISCO and at least 15 M. |
+| Black hole | Shadow: Bardeen's Kerr edge (`physics-core` `KerrShadow`), 32 radii round its centre; light's impact parameter a static camera's, b = r sin ψ / √(1 − 2M/r) (so the shadow's as seen from where you are). Turn: Schwarzschild's, exactly, from the camera to far off (`SchwarzschildView`: the whole sweep, less the camera's part when heading in, less a straight line's), for a spinning hole at the impact parameter shifted by how far that side's Kerr edge is from Schwarzschild's (fully by the edge, fading as (b_c / b)² away from it, as spin's part of the bend does), its straight line taken at the shifted impact parameter too. From tables: the bend far off to far off and where light turns, constants; the camera's part, a 96 × 96 texture; within 5·10⁻⁴ rad of the exact everywhere, from 4M out (`SchwarzschildViewTest`, against the orbit stepped). Disk: the line before the bend meets the near side, the line after it the far side (the hat over the top, the image under the bottom, the photon ring). Thin-disk temperatures (`ThinDisk.flux`), Keplerian Doppler and gravitational shift, beaming g⁴; schemes realistic, movie, custom. Inner edge the ISCO, outer 4 ISCO and at least 15 M. |
 | Mass | Weak bending 4M/b, softened, either sign. |
 | Wormhole mouth, seen through | An Ellis throat all the way out (`physics-core` `Throat`): light's whole sweep Ψ(h) tabled (`LensCaptures.table`, out to 32 throats; π + π/(4x²) past that), plus the tunnel's own in closed form. Passing outside the mouth's sphere R, bent by Ψ − π at its nearest; meeting the sphere, carried straight in, round the centre by Ψ − 2 asin(h/R), straight out: so the bend matches at the sphere, no edge. Through (h < b₀): out of the twin's opposite side, read from the twin's capture. Turned back: out of this mouth, read from the frame where that shows, else this mouth's capture. |
 | Wormhole mouth, not seen through | (Beyond the nearest two.) Ellis bending (π/2)((1 − a²/b²)^-½ − 1), held under 3π/4; inside the pass radius, Immersive Portals' far side as drawn. |

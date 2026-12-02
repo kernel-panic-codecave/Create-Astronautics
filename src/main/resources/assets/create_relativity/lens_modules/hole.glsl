@@ -26,11 +26,13 @@ float hole_turnAt(float t) {
     return mix(HOLE_TURN[k], HOLE_TURN[k + 1], i - float(k));
 }
 
-// How far light seen from [r] (M) at [psi] from the way to the hole, impact parameter [b] (M, outside the edge
-// heading in) is turned toward it, out to far off: exactly (SchwarzschildView: its whole sweep, less the camera's
-// part when heading in, less a straight line's, pi - psi).
-float hole_turn(float r, float b, float psi, bool inward) {
+// How far light seen from [r] (M) with impact parameter [b] (M, outside the edge heading in), heading [inward] or
+// out, is turned toward the hole, out to far off: exactly (SchwarzschildView: its whole sweep, less the camera's part
+// when heading in, less a straight line's, pi - psi, psi the line of sight that has that b from there).
+float hole_turn(float r, float b, bool inward) {
     float u = 1.0 / r;
+    float psi = asin(clamp(b * sqrt(max(1.0 - 2.0 * u, 1e-6)) * u, 0.0, 1.0));
+    if (!inward) psi = PI - psi;
     if (b <= 5.19615242) {
         // (Heading out under the edge: it never turns; its sweep is near enough a straight line's.)
         return asin(clamp(b * u, 0.0, 1.0)) - (PI - psi);
@@ -160,12 +162,13 @@ void hole_solve(int at, int globals, inout LensRay ray) {
     if (inward && b <= bc) {
         if (reaches) lensCapture(ray, t0);
     } else {
-        // Its turn, exactly, from here to far off (Schwarzschild's, at the impact parameter shifted by how far this
-        // side's shadow edge is from Schwarzschild's: a spinning hole's edge, nearer on the side turning toward the
-        // light), by the share of it picked up before what the frame shows.
-        float psi = acos(clamp(t0 / length(toHole), -1.0, 1.0));
-        float shifted = (b - (bc - 5.19615242 * m)) / m;
-        float turnAll = hole_turn(r / m, shifted, psi, inward);
+        // Its turn, exactly, from here to far off (Schwarzschild's; a spinning hole's, Schwarzschild's at the impact
+        // parameter shifted by how far this side's shadow edge is from Schwarzschild's: its edge, nearer on the side
+        // turning toward the light), by the share of it picked up before what the frame shows.
+        // (The shift's full by the edge and fades as (b_c / b)^2 away from it, as spin's part of the bend does.)
+        float edgeRatio = bc / max(b, bc);
+        float shifted = (b - (bc - 5.19615242 * m) * edgeRatio * edgeRatio) / m;
+        float turnAll = hole_turn(r / m, shifted, inward);
         float share = clamp(massShare(-t0, tEnd - t0, bLine) / max(massShare(-t0, 1e6, bLine), 1e-6), 0.0, 1.0);
         float bend = turnAll * share;
         vec3 inwardDir = -off / max(bLine, 1e-6);
