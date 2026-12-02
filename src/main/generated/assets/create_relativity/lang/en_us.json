@@ -115,7 +115,7 @@
   "config.create_relativity.render.disk_scheme": "Accretion Disk Colours",
   "config.create_relativity.render.disk_scheme.comment": "Realistic: blackbody light, shifted and beamed by the gas's motion and gravity (bluer and brighter where it comes toward you). Movie: the film look, warm orange to white by heat alone. Custom: the gradient below.",
   "config.create_relativity.render.lens_mode": "Spacetime Rendering",
-  "config.create_relativity.render.lens_mode.comment": "How black holes, wormholes, warp bubbles and tubes are drawn. Stylized: their look in closed form, light on any GPU. Real: light followed through spacetime, for strong GPUs (not yet drawn: shown stylized for now). Off: not drawn; turn off if it clashes with a shader pack.",
+  "config.create_relativity.render.lens_mode.comment": "How black holes, wormholes, warp bubbles and tubes are drawn: light bent as it really is, seen from where you are. Real: only that. Stylized: with touches that aren't strictly real, such as warp walls' glow. Off: not drawn; turn off if it clashes with a shader pack.",
   "config.create_relativity.render.light_delay": "Light Delay",
   "config.create_relativity.render.light_delay.comment": "See distant things as they were when their light left them: block and entity updates are held for distance / c. At c = 64 b/s, something 64 blocks away is a second in the past.",
   "config.create_relativity.time": "Time",

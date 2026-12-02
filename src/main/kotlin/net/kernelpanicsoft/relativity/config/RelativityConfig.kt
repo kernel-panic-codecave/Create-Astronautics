@@ -232,7 +232,11 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 	 * closed form, one cheap pass over the frame); [REAL] by light followed through the field (the lens wavefront: for
 	 * strong GPUs; until it draws, as [STYLIZED]).
 	 */
-	enum class LensMode { OFF, STYLIZED, REAL }
+	/**
+	 * How spacetime's sources are drawn (the lens, StylizedLens): not at all, light as it really is ([REAL]), or that
+	 * with touches that aren't strictly real ([STYLIZED]: warp walls' glow).
+	 */
+	enum class LensMode { OFF, REAL, STYLIZED }
 
 	/** Speed of light in [dimension]: its override if one is set, otherwise the default. */
 	fun speedOfLight(dimension: ResourceKey<Level>): Double =

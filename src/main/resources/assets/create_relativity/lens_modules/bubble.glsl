@@ -38,7 +38,8 @@ void bubble_solve(int at, int globals, inout LensRay ray) {
     float ahead = dot(normalize(wall), way);
     vec3 tint = mix(vec3(1.0, 0.35, 0.15), vec3(0.3, 0.6, 1.0), 0.5 + 0.5 * ahead);
     float shimmer = 0.7 + 0.3 * valueNoise(vec2(atan(wall.y, wall.x) * 5.0, wall.z * 5.0 + LensTime * 1.5));
-    lensGlow(ray, tint * wallGlow(q) * shimmer * (0.12 + 0.4 * speed));
+    // (Its glow isn't strictly real: stylized only.)
+    if (LensStylized == 1) lensGlow(ray, tint * wallGlow(q) * shimmer * (0.12 + 0.4 * speed));
     float bend = 0.06 * speed * q * sqrt(max(1.0 - q * q, 0.0));
     if (q < 1.0 && bend > ray.least) {
         vec3 near = from + dir * dot(centre - from, dir);

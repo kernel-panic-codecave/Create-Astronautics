@@ -25,8 +25,8 @@ import net.kernelpanicsoft.relativity.throat.Throats
 import net.minecraft.world.phys.Vec3
 
 /**
- * The stylized lens (RelativityConfig.LensMode.STYLIZED; REAL draws it too): each source in view drawn by its kind's
- * module (LensModule: its GLSL and its data), all in one pass over the finished frame (a Veil post pipeline,
+ * The lens (RelativityConfig.LensMode: REAL, light as it really is; STYLIZED, that and touches that aren't strictly
+ * real, the walls' glow): each source in view drawn by its kind's module (LensModule: its GLSL and its data), all in one pass over the finished frame (a Veil post pipeline,
  * stylized_lens.json, shader stylized_lens.fsh, the modules put in as create_relativity:lens_modules). Each module
  * answers for its source alone; the pass adds them up. Its data's packed each frame, just before the pass, from the
  * camera ([LensModules.pack], into a float texture); the pipeline runs while anything's drawn, or the camera's in a
@@ -49,11 +49,15 @@ object StylizedLens {
 		LensModules.register(BubbleModule)
 		LensModules.register(WarpTubeModule)
 		LensModules.register(KrasnikovModule)
+		// (The hole's tables, about a second's work, made off the render thread before they're first needed.)
+		java.util.concurrent.CompletableFuture.runAsync {
+			net.kernelpanicsoft.relativity.physics.SchwarzschildView.let { it.pathTable; it.fallTable; it.bendTable; it.turnTable }
+		}
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { onClientTick() }
 		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Pre::class.java, ::onPre)
 	}
 
-	/** Whether sources are drawn stylized (the lens mode's stylized or real). */
+	/** Whether sources are drawn (the lens mode's real or stylized). */
 	val enabled: Boolean get() = RelativityConfig.Client.Render.lensMode != RelativityConfig.LensMode.OFF
 
 	/** The modules' GLSL (Veil's create_relativity:lens_modules: VeilGeneratedIncludeMixin). */
@@ -109,6 +113,7 @@ object StylizedLens {
 		LensModules.pack(SpacetimeField.sources(level), LensContext(camera, level, views), packer)
 		bindData(event)
 		uploadViews(pipeline, camera, views)
+		pipeline.getUniformSafe("LensStylized").setInt(if (RelativityConfig.Client.Render.lensMode == RelativityConfig.LensMode.STYLIZED) 1 else 0)
 		pipeline.getUniformSafe("LensTime").setFloat(((level.gameTime % 72000L + Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)) / 20.0).toFloat())
 		// (What's round the nearest source that asks: light it turns off the screen is read from there.)
 		val holeView = LensModules.capture?.let { LensCaptures.holeView(level, camera.add(it)) }

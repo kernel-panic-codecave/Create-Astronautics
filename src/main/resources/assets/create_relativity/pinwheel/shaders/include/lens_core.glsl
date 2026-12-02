@@ -8,6 +8,7 @@ uniform sampler2D DiffuseDepthSampler;
 
 uniform sampler2D LensData;         // the modules' data (LensModules.pack): one float a texel, 1024 a row
 uniform float LensTime;             // seconds, for walls' shimmer
+uniform int LensStylized;           // 1: touches that aren't strictly real too (RelativityConfig.LensMode.STYLIZED)
 
 #define MAX_VIEWS 2
 uniform int ViewCount;

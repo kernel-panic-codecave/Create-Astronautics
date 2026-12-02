@@ -67,7 +67,7 @@ internal object RelativityLang {
 		add("config.create_relativity.physics.speed_of_light_overrides.comment", "Dimension id -> c in blocks/s, for dimensions whose c differs from the default (e.g. a planet, whose gravity at Minecraft-scale c would make it nearly a black hole).")
 		add("config.create_relativity.render", "Rendering")
 		add("config.create_relativity.render.lens_mode", "Spacetime Rendering")
-		add("config.create_relativity.render.lens_mode.comment", "How black holes, wormholes, warp bubbles and tubes are drawn. Stylized: their look in closed form, light on any GPU. Real: light followed through spacetime, for strong GPUs (not yet drawn: shown stylized for now). Off: not drawn; turn off if it clashes with a shader pack.")
+		add("config.create_relativity.render.lens_mode.comment", "How black holes, wormholes, warp bubbles and tubes are drawn: light bent as it really is, seen from where you are. Real: only that. Stylized: with touches that aren't strictly real, such as warp walls' glow. Off: not drawn; turn off if it clashes with a shader pack.")
 		add("config.create_relativity.physics.planck_length", "Planck Length (blocks)")
 		add("config.create_relativity.physics.planck_length.comment", "Sets ħ, and with it Hawking evaporation: a hole evaporates in 5120π·M³/(l_P²·c) seconds (M = r_s/2) and vanishes in a burst when r_s reaches this.")
 		add("config.create_relativity.black_holes", "Black Holes")

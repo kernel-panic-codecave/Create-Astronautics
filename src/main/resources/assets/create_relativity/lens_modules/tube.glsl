@@ -44,7 +44,8 @@ void tube_solve(int at, int globals, inout LensRay ray) {
     }
     if (bestRim <= 0.0) return;
     float shimmer = 0.75 + 0.25 * valueNoise(vec2(bestT * 0.5, LensTime * 2.0));
-    lensGlow(ray, tint * (0.12 + 0.4 * strength) * bestRim * shimmer);
+    // (Its glow isn't strictly real: stylized only.)
+    if (LensStylized == 1) lensGlow(ray, tint * (0.12 + 0.4 * strength) * bestRim * shimmer);
     float bend = 0.015 * strength * bestQ * sqrt(max(1.0 - bestQ * bestQ, 0.0)) * step(bestQ, 1.0);
     if (bend > ray.least && length(bestOut) > 0.5) lensBend(ray, bestOut, bend, bestNear);
 }

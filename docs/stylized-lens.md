@@ -1,9 +1,11 @@
 # The stylized lens
 
-Status, 2026-12-01: **the default way spacetime's sources are drawn.** The real lens (the wavefront, `lens-wavefront.md`)
-is the optional mode for strong GPUs; choosing it shows the stylized lens.
+Status, 2026-12-02: **how spacetime's sources are drawn.** Each source's look is meant to be its exact solution
+(tabulated per kind from physics-core); the built-in modules get there kind by kind. The earlier wavefront solver
+(light marched through the whole field on the GPU) is gone; its history is in git.
 
-Setting: `RelativityConfig.Client.Render.lensMode`: `OFF`, `STYLIZED` (default), `REAL`.
+Setting: `RelativityConfig.Client.Render.lensMode`: `OFF`; `REAL`, light as it really is; `STYLIZED` (default), that
+and touches that aren't strictly real (warp walls' glow: `LensStylized` in the shader).
 
 ## Idea
 

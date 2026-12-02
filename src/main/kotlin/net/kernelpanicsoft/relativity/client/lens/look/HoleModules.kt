@@ -11,6 +11,9 @@ import net.kernelpanicsoft.relativity.spacetime.BlackHoleKind
 import net.kernelpanicsoft.relativity.spacetime.Mass
 import net.kernelpanicsoft.relativity.spacetime.MassKind
 import org.joml.Vector3d
+import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL12
+import org.lwjgl.opengl.GL30
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.acos
@@ -48,33 +51,35 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 
 	/**
 	 * Light's way round the hole from the camera, exactly (physics-core SchwarzschildView): its bend far off to far off
-	 * (HOLE_BEND) and where it turns (HOLE_TURN), by x = b_c / b on SchwarzschildView.columnOf's spacing; the camera's
-	 * part of its sweep, a texture (HoleCamera: by x and y = u / uₜ).
+	 * (HOLE_BEND), where it turns (HOLE_TURN) and, under the edge, its whole sweep to the horizon (HOLE_FALL), by x on
+	 * SchwarzschildView.columnOf's spacing; the camera's part of its sweep and where it is along its way, a texture
+	 * (HolePaths, SchwarzschildView.pathTable: RGBA, turning light's then falling light's).
 	 */
 	override val prelude: String by lazy {
 		fun list(values: FloatArray) = values.joinToString(", ") { "%.7e".format(it) }
-		"#define SHADOW_BINS $SHADOW_BINS\n#define DISK_SAMPLES $DISK_SAMPLES\n" +
-			"#define HOLE_TABLE ${SchwarzschildView.BEND_SAMPLES}\n" +
-			"const float HOLE_BEND[${SchwarzschildView.BEND_SAMPLES}] = float[${SchwarzschildView.BEND_SAMPLES}](${list(SchwarzschildView.bendTable)});\n" +
-			"const float HOLE_TURN[${SchwarzschildView.TURN_SAMPLES}] = float[${SchwarzschildView.TURN_SAMPLES}](${list(SchwarzschildView.turnTable)});\n" +
-			"uniform sampler2D HoleCamera;\n"
+		val n = SchwarzschildView.BEND_SAMPLES
+		"#define SHADOW_BINS $SHADOW_BINS\n#define DISK_SAMPLES $DISK_SAMPLES\n#define HOLE_TABLE $n\n" +
+			"const float HOLE_BEND[$n] = float[$n](${list(SchwarzschildView.bendTable)});\n" +
+			"const float HOLE_TURN[$n] = float[$n](${list(SchwarzschildView.turnTable)});\n" +
+			"const float HOLE_FALL[$n] = float[$n](${list(SchwarzschildView.fallTable)});\n" +
+			"uniform sampler2D HolePaths;\n"
 	}
 
-	override val textures: Map<String, () -> Int> = mapOf("HoleCamera" to { camera })
+	override val textures: Map<String, () -> Int> = mapOf("HolePaths" to { paths })
 
-	/** The camera's part of light's sweep (SchwarzschildView.cameraTable), R32F, made once. */
-	private val camera: Int by lazy {
-		val data = org.lwjgl.BufferUtils.createFloatBuffer(SchwarzschildView.cameraTable.size)
-		data.put(SchwarzschildView.cameraTable).flip()
-		org.lwjgl.opengl.GL11.glGenTextures().also { id ->
-			org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, id)
-			org.lwjgl.opengl.GL11.glTexImage2D(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0, org.lwjgl.opengl.GL30.GL_R32F,
-				SchwarzschildView.CAMERA_X, SchwarzschildView.CAMERA_Y, 0, org.lwjgl.opengl.GL11.GL_RED, org.lwjgl.opengl.GL11.GL_FLOAT, data)
+	/** SchwarzschildView.pathTable, RGBA32F, made once. */
+	private val paths: Int by lazy {
+		val size = SchwarzschildView.PATH
+		val data = org.lwjgl.BufferUtils.createFloatBuffer(SchwarzschildView.pathTable.size)
+		data.put(SchwarzschildView.pathTable).flip()
+		GL11.glGenTextures().also { id ->
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, size, size, 0, GL11.GL_RGBA, GL11.GL_FLOAT, data)
 			for ((parameter, value) in listOf(
-				org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER to org.lwjgl.opengl.GL11.GL_LINEAR, org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER to org.lwjgl.opengl.GL11.GL_LINEAR,
-				org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S to org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T to org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE,
-			)) org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, parameter, value)
-			org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0)
+				GL11.GL_TEXTURE_MIN_FILTER to GL11.GL_LINEAR, GL11.GL_TEXTURE_MAG_FILTER to GL11.GL_LINEAR,
+				GL11.GL_TEXTURE_WRAP_S to GL12.GL_CLAMP_TO_EDGE, GL11.GL_TEXTURE_WRAP_T to GL12.GL_CLAMP_TO_EDGE,
+			)) GL11.glTexParameteri(GL11.GL_TEXTURE_2D, parameter, value)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		}
 	}
 
