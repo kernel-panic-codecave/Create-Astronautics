@@ -67,7 +67,7 @@ throat has no edge portals: the lens is its view.
 | `mixin/client/CaptureProjectionMixin`, `CaptureCameraMixin` | a capture's square 90° projection; the camera put back after each |
 | `pinwheel/shaders/program/stylized_lens.fsh` | the pass |
 | `gametest/StylizedLensClientTest.kt` | `stylizedLens` (shadow, Kerr asymmetry, disk), `stylizedSources` (mouths seen through, close mouths, bubble, tube), `lensFollowsMovement` (the lens stays put while the camera moves) |
-| `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player through), `inThroatView` (up the throat the Nether round B, down it what's round A) |
+| `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player through), `inThroatView` (up the throat the Nether round B, down it what's round A), `captureFaces` (each face where the lens reads it) |
 
 ## Notes
 

@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.util.Mth
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.core.SectionPos
 import qouteall.imm_ptl.core.chunk_loading.ChunkLoader
@@ -123,6 +124,7 @@ object Throats {
 	fun remove(server: MinecraftServer, wormhole: UUID) {
 		val record = data(server).records.remove(wormhole) ?: return
 		data(server).setDirty()
+		unwatch(server, record.key)
 		DynamicDimensions.remove(server, record.key, delete = true)
 		PacketDistributor.sendToAllPlayers(shapes(server))
 	}
@@ -304,27 +306,52 @@ object Throats {
 	@JvmStatic
 	fun record(level: Level): Record? = received[level.dimension()]
 
-	/** The levels round a throat's mouths, kept loaded for each player in it (for the view in it: LensCaptures). */
-	private val watching = java.util.WeakHashMap<ServerPlayer, Pair<ResourceKey<Level>, List<ChunkLoader>>>()
+	/**
+	 * The chunk loaders each player has of ours (Immersive Portals': what it loads it sends that player, other levels
+	 * too), so a wormhole's crossing is seamless both ways: where a thing comes out is already there ([watch]).
+	 */
+	private val watching = java.util.WeakHashMap<ServerPlayer, Set<ChunkLoader>>()
 
-	/** How far round each mouth (chunks) a player in its throat has loaded. */
-	private const val WATCH_CHUNKS = 6
+	/** How near a mouth's sphere (blocks) a player has its throat loaded. */
+	private const val NEAR = 48.0
 
-	/** Each tick: each player in a throat has its mouths' surroundings loaded; one that's left it, no longer. */
+	/**
+	 * Each tick, each player's loaders as they should be now: near a mouth (within [NEAR] of its sphere), its throat
+	 * (the whole slab: it's small, 2√π R across); in a throat, what's round both its mouths (as far round as the
+	 * server's view distance: what's seen from in it, LensCaptures, ends where they do). Those no longer wanted go.
+	 */
 	private fun watch(server: MinecraftServer) {
+		val records = data(server).records.values
 		for (player in server.playerList.players) {
 			val here = player.level().dimension()
-			val was = watching[player]
-			if (was?.first == here) continue
-			was?.second?.forEach { PortalAPI.removeChunkLoaderForPlayer(player, it) }
-			watching.remove(player)
-			if (!isThroat(player.level())) continue
-			val record = data(server).records.values.firstOrNull { it.key == here } ?: continue
-			val loaders = listOf(record.levelA to record.a, record.levelB to record.b).map { (level, at) ->
-				ChunkLoader(level, SectionPos.blockToSectionCoord(at.x), SectionPos.blockToSectionCoord(at.z), WATCH_CHUNKS)
+			val wanted = HashSet<ChunkLoader>()
+			for (record in records) {
+				if (record.key == here) {
+					for ((level, at) in listOf(record.levelA to record.a, record.levelB to record.b))
+						wanted += ChunkLoader(level, SectionPos.blockToSectionCoord(at.x), SectionPos.blockToSectionCoord(at.z), server.playerList.viewDistance)
+					continue
+				}
+				val reach = WormholePortal.MOUTH * record.radius + NEAR
+				val near = (record.levelA == here && player.position().distanceTo(record.a) < reach) ||
+					(record.levelB == here && player.position().distanceTo(record.b) < reach)
+				if (near) wanted += ChunkLoader(record.key, 0, 0, Mth.ceil(record.space().side / 32.0) + 1)
 			}
-			loaders.forEach { PortalAPI.addChunkLoaderForPlayer(player, it) }
-			watching[player] = here to loaders
+			val had = watching[player].orEmpty()
+			if (had == wanted) continue
+			for (loader in had - wanted) PortalAPI.removeChunkLoaderForPlayer(player, loader)
+			for (loader in wanted - had) PortalAPI.addChunkLoaderForPlayer(player, loader)
+			if (wanted.isEmpty()) watching.remove(player) else watching[player] = wanted
+		}
+	}
+
+	/** Lets go of every player's loaders in [key] (a throat about to be removed: Immersive Portals mustn't look it up again). */
+	private fun unwatch(server: MinecraftServer, key: ResourceKey<Level>) {
+		for (player in server.playerList.players) {
+			val had = watching[player] ?: continue
+			val gone = had.filter { it.center.dimension == key }
+			if (gone.isEmpty()) continue
+			gone.forEach { PortalAPI.removeChunkLoaderForPlayer(player, it) }
+			watching[player] = had - gone.toSet()
 		}
 	}
 

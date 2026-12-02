@@ -23,6 +23,7 @@ import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.max
 
@@ -260,19 +261,23 @@ object LensCaptures {
 
 	/**
 	 * Where light in a throat of [throat]'s shape ends up (a GL texture, RG32F): at depth l (rows: −H to +H, b₀ 1)
-	 * heading toward B at sin α from the throat's axis (columns: 0 to 1), its sweep round the throat (R) and whether it
-	 * gets through to B (G, +1) or turns back to A (−1) (physics-core Throat.trace). Light heading toward A is this
-	 * turned end for end (−l, the mouths swapped).
+	 * heading toward B at sin α from the throat's axis (columns: 0 to 1), its whole sweep round the throat out to far
+	 * off (R; the flare followed on past the mouth's sphere, as from outside: [table]) and whether it gets through to B
+	 * (G, +1) or turns back to A (−1) (physics-core Throat.trace). Light heading toward A is this turned end for end
+	 * (−l, the mouths swapped).
 	 */
 	fun throatTable(throat: Throat): Int = throatTables.getOrPut(throat.length / throat.radius) {
 		val shape = Throat(1.0, throat.length / throat.radius, throat.mouth / throat.radius)
+		// (The same throat, its flare run on far out: r(l) is the flare's whatever its mouth.)
+		val far = Throat(1.0, throat.length / throat.radius, FAR)
 		val data = org.lwjgl.BufferUtils.createFloatBuffer(2 * THROAT_DEPTHS * THROAT_ANGLES)
 		for (i in 0 until THROAT_DEPTHS) {
 			val l = -shape.halfLength + 2.0 * shape.halfLength * i / (THROAT_DEPTHS - 1)
 			for (j in 0 until THROAT_ANGLES) {
 				val sin = (j.toDouble() / (THROAT_ANGLES - 1)).coerceAtMost(0.999)
-				val exit = shape.trace(l, shape.r(l) * sin, 1)
-				data.put(exit.sweep.toFloat()).put(if (exit.side == 1) 1f else -1f)
+				val h = shape.r(l) * sin
+				val exit = far.trace(l, h, 1)
+				data.put((exit.sweep + asin(h / FAR)).toFloat()).put(if (exit.side == 1) 1f else -1f)
 			}
 		}
 		data.flip()
@@ -285,6 +290,41 @@ object LensCaptures {
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		}
+	}
+
+	/** Tests: what's round [centre] in [level], a capture of its own, all six faces asked for each call (each frame). */
+	fun probe(level: ClientLevel, centre: Vec3): Capture {
+		val capture = capture(PROBE)
+		copyDrawn(capture)
+		for (k in 0 until 6) submit(capture, k, level, centre)
+		return capture
+	}
+
+	private val PROBE = UUID(0L, 0x70726f6265L)
+
+	/** Tests: [capture]'s atlas as it is in GL (row 0 at v = 0). */
+	fun read(capture: Capture): com.mojang.blaze3d.platform.NativeImage {
+		val image = com.mojang.blaze3d.platform.NativeImage(3 * capture.face, 2 * capture.face, false)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, capture.atlas)
+		image.downloadTexture(0, false)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		return image
+	}
+
+	/**
+	 * Where along [dir] (from a capture's centre) its atlas shows it: (u, v), 0-1 (stylized_lens.fsh's atlasCoord, the
+	 * same sums).
+	 */
+	fun atlasCoord(dir: Vector3f): Pair<Double, Double> {
+		val ax = abs(dir.x); val ay = abs(dir.y); val az = abs(dir.z)
+		val k = if (ax >= ay && ax >= az) (if (dir.x > 0) 0 else 1) else if (ay >= az) (if (dir.y > 0) 2 else 3) else (if (dir.z > 0) 4 else 5)
+		val (look, up) = FACES[k]
+		val right = Vector3f(look).cross(up).normalize()
+		val trueUp = Vector3f(right).cross(look)
+		val along = dir.dot(look)
+		val fx = dir.dot(right) / along * 0.5 + 0.5
+		val fy = dir.dot(trueUp) / along * 0.5 + 0.5
+		return ((k % 3) + fx) / 3.0 to ((k / 3) + fy) / 2.0
 	}
 
 	/** Writes each capture's atlas to [dir] as a PNG (tests: what was drawn), named by its key; the files. */

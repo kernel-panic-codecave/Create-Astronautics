@@ -87,13 +87,13 @@ uniform sampler2D HoleViewDepth;
 uniform int InThroat;               // 1 if the camera's in a wormhole's throat (LensCaptures.throatView)
 uniform vec4 ThroatN;               // xyz: the direction round the throat the camera's at (B's level's axes); w: l / H
 uniform vec4 ThroatEx;              // xyz: where a step +x across leads round it (unit); w: the mouths' radius R
-uniform vec4 ThroatEz;              // xyz: where a step +z across leads round it (unit)
+uniform vec4 ThroatEz;              // xyz: where a step +z across leads round it (unit); w: the throat's radius there
 uniform sampler2D ThroatA;          // what's round mouth A, and round B (six faces, 3 by 2, as the views')
 uniform sampler2D ThroatADepth;
 uniform sampler2D ThroatB;
 uniform sampler2D ThroatBDepth;
 uniform sampler2D ThroatPaths;      // light toward B from l (rows, -H to H) at sin a from the axis (columns, 0 to 1):
-                                    // R its sweep round the throat, G +1 through to B, -1 turned back to A
+                                    // R its whole sweep round the throat (out to far off), G +1 through to B, -1 back to A
 uniform vec2 CaptureRange;          // the faces' near and far planes (LensCaptures.CAPTURE_NEAR, CAPTURE_FAR)
 uniform float CaptureFace;          // a face's side, texels (LensCaptures.faceSize)
 
@@ -526,7 +526,8 @@ vec3 viewFar(int k, vec3 origin, vec3 dir) {
 // What's seen along [dir] from in a throat (the slab's axes: y along it toward B, x and z round it): the light's
 // way along the throat, toward B or A as [dir] heads, at sin a = its part across; where it ends (ThroatPaths, turned
 // end for end for light toward A), swept round from where the camera is toward where [dir] leads across; and out of
-// that mouth along the swept direction (out of A turned end for end, as ThroatSpace.leave has it).
+// that mouth along the swept direction (out of A turned end for end, as ThroatSpace.leave has it), its line passing
+// the mouth's centre at h = r(l) sin a, behind it as it goes.
 vec3 throatLook(vec3 dir) {
     vec2 across = vec2(dir.x, dir.z);
     float s = clamp(length(across), 0.0, 1.0);
@@ -542,11 +543,12 @@ vec3 throatLook(vec3 dir) {
     if (dot(t, t) < 1e-12) t = vec3(0.0);
     else t = normalize(t);
     vec3 out_ = normalize(n * cos(path.r) + t * sin(path.r));
+    vec3 passing = (n * sin(path.r) - t * cos(path.r)) * (ThroatEz.w * s);
     bool outB = towardB == (path.g > 0.0);
     vec3 hit;
     bool sky;
-    if (outB) return atlasTrace(ThroatB, ThroatBDepth, out_ * ThroatEx.w, out_, hit, sky);
-    return atlasTrace(ThroatA, ThroatADepth, -out_ * ThroatEx.w, -out_, hit, sky);
+    if (outB) return atlasTrace(ThroatB, ThroatBDepth, passing, out_, hit, sky);
+    return atlasTrace(ThroatA, ThroatADepth, -passing, -out_, hit, sky);
 }
 
 // The angle a pixel spans (radians).

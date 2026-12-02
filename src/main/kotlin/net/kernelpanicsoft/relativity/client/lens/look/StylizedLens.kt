@@ -151,7 +151,7 @@ object StylizedLens {
 		fun set(name: String, v: Vec3, w: Double) = pipeline.getUniformSafe(name).setVector(v.x.toFloat(), v.y.toFloat(), v.z.toFloat(), w.toFloat())
 		set("ThroatN", n, space.along(camera) / space.throat.halfLength)
 		set("ThroatEx", ex, space.mouth)
-		set("ThroatEz", ez, 0.0)
+		set("ThroatEz", ez, space.radiusAt(camera))
 	}
 
 	/** A throat's two captures (A's, B's) and its light paths on their samplers; blanks where there's none. */

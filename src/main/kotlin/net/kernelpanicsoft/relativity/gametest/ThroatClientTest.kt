@@ -3,6 +3,7 @@ package net.kernelpanicsoft.relativity.gametest
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
+import net.kernelpanicsoft.relativity.client.lens.capture.LensCaptures
 import net.kernelpanicsoft.relativity.throat.Throats
 import com.mojang.blaze3d.platform.NativeImage
 import net.minecraft.client.Minecraft
@@ -12,9 +13,9 @@ import net.minecraft.world.phys.Vec3
 @Suppress("unused")
 class ThroatClientTest {
 	/**
-	 * A player flies at a mouth (throat 2, R 5, a 4-block tunnel) heading +z: they come into the throat's dimension on
-	 * A's plane (going in at A from −z: the place of +z, the plane's middle, by the octahedral map), and
-	 * flown up it (+y), out of B's far side just outside its sphere (B + R z).
+	 * A player near a mouth (throat 2, R 5, a 4-block tunnel) has its throat loaded already; flying at it heading +z,
+	 * they come into the throat's dimension on A's plane (going in at A from −z: the place of +z, the plane's middle,
+	 * by the octahedral map), and flown up it (+y), out of B's far side just outside its sphere (B + R z).
 	 */
 	@ClientGameTest
 	fun ClientGameTestContext.throughTheThroat() {
@@ -28,6 +29,14 @@ class ThroatClientTest {
 				"relativity wormhole add ${a.x} ${a.y} ${a.z} ${b.x} ${b.y} ${b.z} 2 0 4")) command(setup)
 			waitTicks(20)
 			settle()
+			// (Near the mouth, the throat's already here, its middle loaded: going in is seamless.)
+			var preloaded = false
+			for (i in 0 until 100) {
+				runOnClient { preloaded = qouteall.imm_ptl.core.ClientWorldLoader.getClientWorlds().any { Throats.isThroat(it) && it.hasChunk(0, 0) } }
+				if (preloaded) break
+				waitTicks(1)
+			}
+			check(preloaded) { "the throat wasn't loaded near its mouth, before going in" }
 			var inThroat: Vec3? = null
 			var throatYaw = 0f
 			var out: Vec3? = null
@@ -114,6 +123,60 @@ class ThroatClientTest {
 			CreateRelativity.LOGGER.info("In the throat: up {}, down {}", upColour.toList(), downColour.toList())
 			check(upColour[0] > upColour[2] + 10.0) { "looking up the throat doesn't show the Nether: ${upColour.toList()}" }
 			check(downColour[0] < downColour[2] + 10.0) { "looking down the throat shows something red: ${downColour.toList()}" }
+		}
+	}
+
+	/**
+	 * A capture's six faces each the way the lens reads them (LensCaptures.atlasCoord, stylized_lens.fsh's): round a
+	 * point in the air, a block of a colour of its own off to the right of each face's middle (six blocks out, three
+	 * right); each seen, in the capture, where the lens looks for it. (Straight up and down most of all: a camera
+	 * there has no yaw to keep its up by.)
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.captureFaces() {
+		if (!ClientTestInput.selected("captureFaces")) return
+		withTestWorld(sceneView = true) {
+			val centre = Vec3(0.5, -25.5, 0.5)
+			val colours = listOf("red", "lime", "blue", "yellow", "magenta", "cyan")
+			val reference = listOf(intArrayOf(142, 33, 33), intArrayOf(94, 169, 24), intArrayOf(45, 47, 143),
+				intArrayOf(241, 175, 21), intArrayOf(169, 48, 159), intArrayOf(21, 119, 136))
+			command("gamemode spectator @p")
+			command("tp @p 0.5 -40 20.5 180 0")
+			command("fill -12 -38 -12 12 -13 12 minecraft:air")
+			val places = LensCaptures.FACES.map { (look, up) ->
+				val right = org.joml.Vector3f(look).cross(up).normalize()
+				Vec3(look.x * 6.0 + right.x * 3.0, look.y * 6.0 + right.y * 3.0, look.z * 6.0 + right.z * 3.0)
+			}
+			for ((k, at) in places.withIndex()) {
+				val p = centre.add(at)
+				command("fill ${Math.floor(p.x).toInt() - 1} ${Math.floor(p.y).toInt() - 1} ${Math.floor(p.z).toInt() - 1} " +
+					"${Math.floor(p.x).toInt() + 1} ${Math.floor(p.y).toInt() + 1} ${Math.floor(p.z).toInt() + 1} minecraft:${colours[k]}_concrete")
+			}
+			waitTicks(20)
+			settle()
+			var capture: LensCaptures.Capture? = null
+			repeat(10) {
+				runOnClient { capture = LensCaptures.probe(Minecraft.getInstance().level!!, centre) }
+				waitTicks(1)
+			}
+			val seen = ArrayList<String>()
+			var wrong = 0
+			runOnClient {
+				LensCaptures.read(capture!!).use { image ->
+					for ((k, at) in places.withIndex()) {
+						val (u, v) = LensCaptures.atlasCoord(org.joml.Vector3f(at.x.toFloat(), at.y.toFloat(), at.z.toFloat()))
+						val c = image.getPixelRGBA((u * image.width).toInt().coerceIn(0, image.width - 1), (v * image.height).toInt().coerceIn(0, image.height - 1))
+						val rgb = intArrayOf(c and 0xFF, c shr 8 and 0xFF, c shr 16 and 0xFF)
+						fun chroma(x: IntArray) = x.sum().coerceAtLeast(1).let { n -> DoubleArray(3) { x[it].toDouble() / n } }
+						val nearest = reference.indices.minBy { j -> chroma(rgb).zip(chroma(reference[j])).sumOf { (a, b) -> (a - b) * (a - b) } }
+						seen += "face $k: ${rgb.toList()} (${colours[nearest]})"
+						if (nearest != k) wrong++
+					}
+				}
+			}
+			command("fill -12 -38 -12 12 -13 12 minecraft:air")
+			CreateRelativity.LOGGER.info("Capture faces: {}", seen)
+			check(wrong == 0) { "$wrong of the faces aren't where the lens reads them: $seen" }
 		}
 	}
 
