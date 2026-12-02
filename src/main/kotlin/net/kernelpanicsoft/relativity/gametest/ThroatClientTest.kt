@@ -4,6 +4,7 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.throat.Throats
+import com.mojang.blaze3d.platform.NativeImage
 import net.minecraft.client.Minecraft
 import net.minecraft.world.phys.Vec3
 
@@ -66,5 +67,65 @@ class ThroatClientTest {
 			check(fromB.z > 4.0 && fromB.length() < 7.0 && kotlin.math.abs(fromB.x) < 1.0) {
 				"came out at $fromB from B, not just outside its far side (+z, R 5); path $trace" }
 		}
+	}
+	/**
+	 * The view from in a throat (the stylized lens's throatLook): a wormhole from here to the Nether (throat 2, R 5, a
+	 * 16-block tunnel); a player flown in, then put in its middle. Looking up the throat (toward B) shows the Nether
+	 * round B, red; looking down it (toward A), what's round A here, not red.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.inThroatView() {
+		if (!ClientTestInput.selected("inThroatView")) return
+		withTestWorld(sceneView = true) {
+			for (setup in listOf("gamerule doDaylightCycle false", "kill @e[type=!player]", "time set noon", "gamemode spectator @p",
+				"relativity wormhole clear",
+				// (Room round the Nether mouth: at y 64 it's in netherrack, where a capture's camera sees nothing.)
+				"execute in minecraft:the_nether run forceload add -16 -16 16 16",
+				"execute in minecraft:the_nether run fill -7 57 -7 8 72 8 minecraft:air",
+				"tp @p 0.5 -40 0.5 180 0",
+				"relativity wormhole connect minecraft:overworld 0.5 -39.1 -12 minecraft:the_nether 0.5 64 0.5 2 0 16")) command(setup)
+			waitTicks(20)
+			settle()
+			var inside = false
+			for (i in 0 until 120) {
+				runOnClient {
+					val minecraft = Minecraft.getInstance()
+					inside = Throats.isThroat(minecraft.level!!)
+					minecraft.player!!.setDeltaMovement(if (inside) Vec3.ZERO else Vec3(0.0, 0.0, -0.6))
+				}
+				if (inside) break
+				waitTicks(1)
+			}
+			check(inside) { "never came into the throat" }
+			// (Its middle: H = 8 + sqrt(25 - 4) from each plane; the player's centre there.)
+			val middle = 8.0 + Math.sqrt(21.0)
+			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0 0 -90")
+			waitTicks(60)
+			val up = takeScreenshot("throat_up")
+			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0 0 90")
+			waitTicks(30)
+			val down = takeScreenshot("throat_down")
+			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0 0 0")
+			waitTicks(30)
+			takeScreenshot("throat_across")
+			command("relativity wormhole clear")
+			val upColour = middleColour(up)
+			val downColour = middleColour(down)
+			CreateRelativity.LOGGER.info("In the throat: up {}, down {}", upColour.toList(), downColour.toList())
+			check(upColour[0] > upColour[2] + 10.0) { "looking up the throat doesn't show the Nether: ${upColour.toList()}" }
+			check(downColour[0] < downColour[2] + 10.0) { "looking down the throat shows something red: ${downColour.toList()}" }
+		}
+	}
+
+	/** The mean colour (RGB 0-255) of [shot]'s middle tenth. */
+	private fun middleColour(shot: java.nio.file.Path): DoubleArray = java.nio.file.Files.newInputStream(shot).use { NativeImage.read(it) }.use { image ->
+		val sum = DoubleArray(3)
+		var n = 0
+		for (y in image.height * 9 / 20 until image.height * 11 / 20) for (x in image.width * 9 / 20 until image.width * 11 / 20) {
+			val c = image.getPixelRGBA(x, y)
+			sum[0] += (c and 0xFF).toDouble(); sum[1] += (c shr 8 and 0xFF).toDouble(); sum[2] += (c shr 16 and 0xFF).toDouble()
+			n++
+		}
+		DoubleArray(3) { sum[it] / n }
 	}
 }

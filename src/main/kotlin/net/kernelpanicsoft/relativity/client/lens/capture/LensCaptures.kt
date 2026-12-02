@@ -6,6 +6,7 @@ import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.physics.wormhole.Throat
 import net.kernelpanicsoft.relativity.portal.WormholePortal
 import net.kernelpanicsoft.relativity.spacetime.Wormholes
+import net.kernelpanicsoft.relativity.throat.Throats
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.world.phys.Vec3
@@ -225,6 +226,66 @@ object LensCaptures {
 	}
 
 	private const val CLEAR_UP = 8
+
+	/** What's round a throat's mouths, seen from in it: its [record], A's capture and B's. */
+	class ThroatView(val record: Throats.Record, val a: Capture, val b: Capture)
+
+	/**
+	 * For a player in a throat ([level] its dimension): what's round its two mouths (in their own levels, kept loaded
+	 * for them by the server: Throats), [PER_FRAME] of their twelve faces a frame; null if [level] isn't a throat or a
+	 * mouth's level isn't here yet.
+	 */
+	fun throatView(level: ClientLevel): ThroatView? {
+		val record = Throats.record(level) ?: return null
+		val levelA = ClientWorldLoader.getOptionalWorld(record.levelA) ?: return null
+		val levelB = ClientWorldLoader.getOptionalWorld(record.levelB) ?: return null
+		val id = record.wormhole
+		val a = capture(UUID(id.mostSignificantBits, id.leastSignificantBits xor 2L))
+		val b = capture(UUID(id.mostSignificantBits, id.leastSignificantBits xor 3L))
+		copyDrawn(a)
+		copyDrawn(b)
+		repeat(PER_FRAME) {
+			val k = nextFaces.merge(a, 1, Int::plus)!! % 12
+			if (k < 6) submit(a, k, levelA, record.a) else submit(b, k - 6, levelB, record.b)
+		}
+		return ThroatView(record, a, b)
+	}
+
+	/** A throat's light-path table's size: [THROAT_DEPTHS] depths along it by [THROAT_ANGLES] angles. */
+	const val THROAT_DEPTHS = 64
+	const val THROAT_ANGLES = 128
+
+	/** Each throat shape's table (stylized_lens.fsh's ThroatTable), by its tunnel's length in throats. */
+	private val throatTables = HashMap<Double, Int>()
+
+	/**
+	 * Where light in a throat of [throat]'s shape ends up (a GL texture, RG32F): at depth l (rows: −H to +H, b₀ 1)
+	 * heading toward B at sin α from the throat's axis (columns: 0 to 1), its sweep round the throat (R) and whether it
+	 * gets through to B (G, +1) or turns back to A (−1) (physics-core Throat.trace). Light heading toward A is this
+	 * turned end for end (−l, the mouths swapped).
+	 */
+	fun throatTable(throat: Throat): Int = throatTables.getOrPut(throat.length / throat.radius) {
+		val shape = Throat(1.0, throat.length / throat.radius, throat.mouth / throat.radius)
+		val data = org.lwjgl.BufferUtils.createFloatBuffer(2 * THROAT_DEPTHS * THROAT_ANGLES)
+		for (i in 0 until THROAT_DEPTHS) {
+			val l = -shape.halfLength + 2.0 * shape.halfLength * i / (THROAT_DEPTHS - 1)
+			for (j in 0 until THROAT_ANGLES) {
+				val sin = (j.toDouble() / (THROAT_ANGLES - 1)).coerceAtMost(0.999)
+				val exit = shape.trace(l, shape.r(l) * sin, 1)
+				data.put(exit.sweep.toFloat()).put(if (exit.side == 1) 1f else -1f)
+			}
+		}
+		data.flip()
+		GL11.glGenTextures().also { id ->
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RG32F, THROAT_ANGLES, THROAT_DEPTHS, 0, GL30.GL_RG, GL11.GL_FLOAT, data)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		}
+	}
 
 	/** Writes each capture's atlas to [dir] as a PNG (tests: what was drawn), named by its key; the files. */
 	fun dump(dir: java.nio.file.Path): List<java.nio.file.Path> {

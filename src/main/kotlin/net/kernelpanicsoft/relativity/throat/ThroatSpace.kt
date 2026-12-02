@@ -97,6 +97,17 @@ class ThroatSpace(val throat: Throat) {
 	/** The throat's radius r(l) at [at]. */
 	fun radiusAt(at: Vec3): Double = throat.r(along(at))
 
+	/**
+	 * The directions round the throat at [at] (in the throat's level), as B's level has them (A's are these turned end
+	 * for end: −d): where [at] is, and where a step +x and a step +z across the plane lead from there (unit, along the
+	 * sphere). For light seen from in the throat (stylized_lens.fsh's throatLook).
+	 */
+	fun frame(at: Vec3): Triple<Vec3, Vec3, Vec3> {
+		val x = at.x.coerceIn(-half, half)
+		val z = at.z.coerceIn(-half, half)
+		return Triple(direction(x, z), unit(uncarry(x, z, Vec3(1.0, 0.0, 0.0))), unit(uncarry(x, z, Vec3(0.0, 0.0, 1.0))))
+	}
+
 	/** [step] (a displacement at [at]) warped: its part across the slab scaled by R / r(l); along it, as it is. */
 	fun warp(at: Vec3, step: Vec3): Vec3 {
 		val k = mouth / radiusAt(at)

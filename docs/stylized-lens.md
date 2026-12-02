@@ -29,6 +29,21 @@ captured from the first open block above it.
 While the lens draws a mouth from outside, Immersive Portals leaves that portal out of the frame
 (`WormholePortal.isVisible`), so the frame holds what's behind it; from inside the mouth, Immersive Portals' own view.
 
+## From in a throat
+
+A wormhole's throat is its own dimension (`throat/Throats`, laid out by `ThroatSpace`: two square planes, mouth A's
+and B's, the throat's length apart; a place across them a direction round the throat by the octahedral map). There,
+nothing past what's in the throat itself is drawn by the frame: every sky pixel is the light from round the mouths
+(`throatLook`). Its line of sight's part across the planes is sin α, its angle from the throat's axis; it heads toward
+B if it's going up, toward A if down. `LensCaptures.throatTable` (64 depths l by 128 values of sin α, `Throat.trace`
+from l toward B; light toward A is the same turned end for end) says where it ends, through or turned back, and how
+far it sweeps round the throat. It comes out along the camera's direction round the throat (`ThroatSpace.frame`) swept
+that far toward where the line of sight leads across, out of B as it is and out of A turned end for end (as
+`ThroatSpace.leave` carries things), read from that mouth's capture. Looking up the throat shows what's round B,
+down it what's round A, and across it light wound round the throat many times, toward a horizon where it circles
+for ever. The server keeps both mouths' surroundings loaded for a player in a throat (`Throats.watch`), and the
+throat has no edge portals: the lens is its view.
+
 ## Kinds and their looks
 
 | Kind | Look |
@@ -52,6 +67,7 @@ While the lens draws a mouth from outside, Immersive Portals leaves that portal 
 | `mixin/client/CaptureProjectionMixin`, `CaptureCameraMixin` | a capture's square 90° projection; the camera put back after each |
 | `pinwheel/shaders/program/stylized_lens.fsh` | the pass |
 | `gametest/StylizedLensClientTest.kt` | `stylizedLens` (shadow, Kerr asymmetry, disk), `stylizedSources` (mouths seen through, close mouths, bubble, tube), `lensFollowsMovement` (the lens stays put while the camera moves) |
+| `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player through), `inThroatView` (up the throat the Nether round B, down it what's round A) |
 
 ## Notes
 

@@ -29,14 +29,17 @@ import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.common.NeoForge
 import org.joml.Vector4f
 import net.kernelpanicsoft.relativity.client.lens.capture.LensCaptures
+import net.kernelpanicsoft.relativity.throat.Throats
+import net.minecraft.world.phys.Vec3
 
 /**
  * The stylized lens (RelativityConfig.LensMode.STYLIZED; REAL draws it too): each source in view drawn by its kind's
  * look (SourceLooks), all in one pass over the finished frame (a Veil post pipeline, stylized_lens.json, shader
  * stylized_lens.fsh) in closed form: no light is marched. Its scene ([LensScene]) is built each frame, just before the
  * pass, from the camera; the pipeline runs only while there's something in it. Light bent off the screen is read from
- * what's round the source ([LensCaptures]): wormhole mouths seen through, the nearest black hole. Other level views
- * (Veil's perspectives, Immersive Portals' portals and captures) aren't lensed.
+ * what's round the source ([LensCaptures]): wormhole mouths seen through, the nearest black hole. In a wormhole's
+ * throat it's the whole view: what's not drawn there is light from round its two mouths (LensCaptures.throatView).
+ * Other level views (Veil's perspectives, Immersive Portals' portals and captures) aren't lensed.
  */
 object StylizedLens {
 	val PIPELINE = CreateRelativity.id("stylized_lens")
@@ -94,7 +97,7 @@ object StylizedLens {
 
 	private fun onClientTick() {
 		val level = Minecraft.getInstance().level
-		val wanted = level != null && enabled && !scene(level).isEmpty
+		val wanted = level != null && enabled && (Throats.isThroat(level) || !scene(level).isEmpty)
 		val post = VeilRenderSystem.renderer().postProcessingManager
 		if (wanted && !post.isActive(PIPELINE)) post.add(PIPELINE)
 		else if (!wanted && post.isActive(PIPELINE)) post.remove(PIPELINE)
@@ -109,7 +112,9 @@ object StylizedLens {
 			PortalRendering.isRendering() || WorldRenderInfo.isRendering() || bypass) {
 			for (count in listOf("HoleCount", "MassCount", "MouthCount", "BubbleCount", "SegmentCount", "ViewCount")) pipeline.getUniformSafe(count).setInt(0)
 			pipeline.getUniformSafe("HoleViewCount").setInt(0)
+			pipeline.getUniformSafe("InThroat").setInt(0)
 			bindViews(event, emptyList(), null)
+			bindThroat(event, null)
 			// (Showing nothing in the frame itself: the mouths are Immersive Portals' to draw. In a view it draws,
 			// they're left as they are: it's the frame's say.)
 			if (level == null || bypass) LensCaptures.release()
@@ -129,6 +134,34 @@ object StylizedLens {
 		// (Where it's seen from: the hole's centre, or above it, out of the ground.)
 		holeView?.second?.subtract(scene.camera)?.let { pipeline.getUniformSafe("HoleViewAt").setVector(it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), 0f) }
 		bindViews(event, views, holeView?.first)
+		val throatView = (level as? ClientLevel)?.let { LensCaptures.throatView(it) }
+		uploadThroat(pipeline, throatView, scene.camera)
+		bindThroat(event, throatView)
+	}
+
+	/**
+	 * Seen from in a throat ([view]'s; none: not in one): where the camera is along it and round it (ThroatSpace.frame),
+	 * its mouths' radius and its half length.
+	 */
+	private fun uploadThroat(pipeline: PostPipeline, view: LensCaptures.ThroatView?, camera: Vec3) {
+		pipeline.getUniformSafe("InThroat").setInt(if (view != null) 1 else 0)
+		if (view == null) return
+		val space = view.record.space()
+		val (n, ex, ez) = space.frame(camera)
+		fun set(name: String, v: Vec3, w: Double) = pipeline.getUniformSafe(name).setVector(v.x.toFloat(), v.y.toFloat(), v.z.toFloat(), w.toFloat())
+		set("ThroatN", n, space.along(camera) / space.throat.halfLength)
+		set("ThroatEx", ex, space.mouth)
+		set("ThroatEz", ez, 0.0)
+	}
+
+	/** A throat's two captures (A's, B's) and its light paths on their samplers; blanks where there's none. */
+	private fun bindThroat(event: ForgeVeilPostProcessingEvent.Pre, view: LensCaptures.ThroatView?) {
+		val context = event.context
+		context.setTexture("ThroatA", GL11.GL_TEXTURE_2D, view?.a?.atlas ?: blank, 0)
+		context.setTexture("ThroatADepth", GL11.GL_TEXTURE_2D, view?.a?.depth ?: blank, 0)
+		context.setTexture("ThroatB", GL11.GL_TEXTURE_2D, view?.b?.atlas ?: blank, 0)
+		context.setTexture("ThroatBDepth", GL11.GL_TEXTURE_2D, view?.b?.depth ?: blank, 0)
+		context.setTexture("ThroatPaths", GL11.GL_TEXTURE_2D, view?.let { LensCaptures.throatTable(it.record.space().throat) } ?: blank, 0)
 	}
 
 	private val viewCentres = Array(LensCaptures.MAX_VIEWS) { Vector4f() }

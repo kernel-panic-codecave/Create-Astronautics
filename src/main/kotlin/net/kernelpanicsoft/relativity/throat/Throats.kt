@@ -19,6 +19,9 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.core.SectionPos
+import qouteall.imm_ptl.core.chunk_loading.ChunkLoader
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
@@ -45,7 +48,7 @@ import java.util.UUID
  *
  * The one way through a wormhole ([cross], every entity's tick on the server, players' too): a thing whose centre
  * reaches a mouth's sphere (radius R) goes into the throat ([ThroatSpace.enter]); in it, a thing over an edge of its
- * planes is brought back (ThroatSpace.edges: the edges' portals only show it); a thing past either plane comes out of
+ * planes is brought back (ThroatSpace.edges); a thing past either plane comes out of
  * that mouth ([ThroatSpace.leave]). Things in a throat keep their chunks loaded as they go
  * (nothing would carry them through otherwise), and fall no way (no gravity there: EntityThroatMixin).
  */
@@ -109,9 +112,9 @@ object Throats {
 	/** Makes [record]'s throat (its dimension, saved), and tells the clients. */
 	fun create(server: MinecraftServer, record: Record) {
 		val level = DynamicDimensions.getOrCreate(server, record.key) { DynamicDimensions.voidStem(server, RelativityDimensions.THROAT) }
-		val space = record.space()
+		// (No portals at its edges: what's seen from in it, past what's in it, is the lens's to draw, the light from round
+		// its mouths (stylized_lens.fsh's throatLook). Ones an older throat had are let go.)
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
-		space.edges.portals(level, 0.0, space.length, EDGE_TAG)
 		data(server).apply { records[record.wormhole] = record; setDirty() }
 		PacketDistributor.sendToAllPlayers(shapes(server))
 	}
@@ -127,9 +130,13 @@ object Throats {
 	/** [wormhole]'s throat, on the server. */
 	fun record(server: MinecraftServer, wormhole: UUID): Record? = data(server).records[wormhole]
 
-	/** Each throat's shape, by its dimension, as the client was last told. */
+	/** Each throat, by its dimension, as the client was last told. */
 	@Volatile
-	private var received: Map<ResourceKey<Level>, ThroatSpace> = emptyMap()
+	private var received: Map<ResourceKey<Level>, Record> = emptyMap()
+
+	/** Each throat's layout, by its dimension, on the client (made once, as they're told). */
+	@Volatile
+	private var receivedSpaces: Map<ResourceKey<Level>, ThroatSpace> = emptyMap()
 
 	/** Whether [level] is a throat (cheaply, by its id). */
 	@JvmStatic
@@ -139,12 +146,12 @@ object Throats {
 	@JvmStatic
 	fun space(level: Level): ThroatSpace? {
 		if (!isThroat(level)) return null
-		if (level.isClientSide) return received[level.dimension()]
+		if (level.isClientSide) return receivedSpaces[level.dimension()]
 		val server = level.server ?: return null
 		return data(server).records.values.firstOrNull { it.key == level.dimension() }?.space()
 	}
 
-	/** The throats' edge portals' tag (StitchedSquare.portals). */
+	/** The tag of the edge portals throats once had (StitchedSquare.portals), to let them go. */
 	private const val EDGE_TAG = "create_relativity:throat_edge"
 
 	/**
@@ -276,44 +283,67 @@ object Throats {
 		moved.zo = feet.z
 	}
 
-	/** Each throat's shape (by its dimension), for the clients. */
-	data class Shapes(val throats: List<Triple<ResourceLocation, Double, Double>>) : CustomPacketPayload {
+	/** The throats, for the clients (all of each: its shape for its own player's motion, its mouths for the view in it). */
+	data class Records(val throats: List<Record>) : CustomPacketPayload {
 		override fun type() = TYPE
 	}
 
-	val TYPE = CustomPacketPayload.Type<Shapes>(CreateRelativity.id("throat_shapes"))
+	val TYPE = CustomPacketPayload.Type<Records>(CreateRelativity.id("throats"))
 
-	private val CODEC: StreamCodec<RegistryFriendlyByteBuf, Shapes> = StreamCodec.of(
+	private val CODEC: StreamCodec<RegistryFriendlyByteBuf, Records> = StreamCodec.of(
 		{ buf, payload ->
 			buf.writeVarInt(payload.throats.size)
-			for ((id, radius, length) in payload.throats) {
-				buf.writeResourceLocation(id)
-				buf.writeDouble(radius)
-				buf.writeDouble(length)
-			}
+			for (record in payload.throats) buf.writeNbt(record.save())
 		},
-		{ buf -> Shapes(List(buf.readVarInt()) { Triple(buf.readResourceLocation(), buf.readDouble(), buf.readDouble()) }) },
+		{ buf -> Records(List(buf.readVarInt()) { Record.load(buf.readNbt()!!) }) },
 	)
 
-	private fun shapes(server: MinecraftServer) = Shapes(data(server).records.values.map { Triple(it.key.location(), it.radius, it.length) })
+	private fun shapes(server: MinecraftServer) = Records(data(server).records.values.toList())
+
+	/** On the client: the throat [level] is, if it's one, as last told. */
+	@JvmStatic
+	fun record(level: Level): Record? = received[level.dimension()]
+
+	/** The levels round a throat's mouths, kept loaded for each player in it (for the view in it: LensCaptures). */
+	private val watching = java.util.WeakHashMap<ServerPlayer, Pair<ResourceKey<Level>, List<ChunkLoader>>>()
+
+	/** How far round each mouth (chunks) a player in its throat has loaded. */
+	private const val WATCH_CHUNKS = 6
+
+	/** Each tick: each player in a throat has its mouths' surroundings loaded; one that's left it, no longer. */
+	private fun watch(server: MinecraftServer) {
+		for (player in server.playerList.players) {
+			val here = player.level().dimension()
+			val was = watching[player]
+			if (was?.first == here) continue
+			was?.second?.forEach { PortalAPI.removeChunkLoaderForPlayer(player, it) }
+			watching.remove(player)
+			if (!isThroat(player.level())) continue
+			val record = data(server).records.values.firstOrNull { it.key == here } ?: continue
+			val loaders = listOf(record.levelA to record.a, record.levelB to record.b).map { (level, at) ->
+				ChunkLoader(level, SectionPos.blockToSectionCoord(at.x), SectionPos.blockToSectionCoord(at.z), WATCH_CHUNKS)
+			}
+			loaders.forEach { PortalAPI.addChunkLoaderForPlayer(player, it) }
+			watching[player] = here to loaders
+		}
+	}
 
 	fun init() {
 		MOD_BUS.addListener(::registerPayloads)
 		NeoForge.EVENT_BUS.addListener(::cross)
-		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { cool(it.server) }
+		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { cool(it.server); watch(it.server) }
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { warmed.clear() }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
 			val server = event.entity.server ?: return@addListener
-			(event.entity as? net.minecraft.server.level.ServerPlayer)?.let { PacketDistributor.sendToPlayer(it, shapes(server)) }
+			(event.entity as? ServerPlayer)?.let { PacketDistributor.sendToPlayer(it, shapes(server)) }
 		}
 	}
 
 	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
 		event.registrar("1").playToClient(TYPE, CODEC) { payload, context ->
 			context.enqueueWork {
-				received = payload.throats.associate { (id, radius, length) ->
-					DynamicDimensions.key(id) to ThroatSpace(Throat(radius, length, WormholePortal.MOUTH * radius))
-				}
+				received = payload.throats.associateBy { it.key }
+				receivedSpaces = received.mapValues { it.value.space() }
 			}
 		}
 	}
