@@ -136,6 +136,7 @@ object StylizedLens {
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		event.context.setTexture("LensData", GL11.GL_TEXTURE_2D, data, 0)
+		for (module in LensModules.all) for ((name, texture) in module.textures) event.context.setTexture(name, GL11.GL_TEXTURE_2D, texture(), 0)
 	}
 
 	/**

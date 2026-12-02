@@ -2,7 +2,7 @@ package net.kernelpanicsoft.relativity.client.lens.look
 
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.config.RelativityConfig
-import net.kernelpanicsoft.relativity.physics.SchwarzschildDeflection
+import net.kernelpanicsoft.relativity.physics.SchwarzschildView
 import net.kernelpanicsoft.relativity.physics.accretion.ThinDisk
 import net.kernelpanicsoft.relativity.physics.orbit.KerrOrbits
 import net.kernelpanicsoft.relativity.physics.shadow.KerrShadow
@@ -47,16 +47,35 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	override val most = 8
 
 	/**
-	 * Schwarzschild's bend (physics-core SchwarzschildDeflection) at u = b_c / b, u = k / 128, less −ln(1 − u)
-	 * (hole.glsl's HOLE_BEND: what's left is smooth to the edge).
+	 * Light's way round the hole from the camera, exactly (physics-core SchwarzschildView): its bend far off to far off
+	 * (HOLE_BEND) and where it turns (HOLE_TURN), by x = b_c / b on SchwarzschildView.columnOf's spacing; the camera's
+	 * part of its sweep, a texture (HoleCamera: by x and y = u / uₜ).
 	 */
 	override val prelude: String by lazy {
-		val bend = (0 until 128).joinToString(", ") { k ->
-			val u = k / 128.0
-			val v = if (k == 0) 0.0 else SchwarzschildDeflection.alpha(SchwarzschildDeflection.EDGE / u) + ln(1.0 - u)
-			"%.7e".format(v)
+		fun list(values: FloatArray) = values.joinToString(", ") { "%.7e".format(it) }
+		"#define SHADOW_BINS $SHADOW_BINS\n#define DISK_SAMPLES $DISK_SAMPLES\n" +
+			"#define HOLE_TABLE ${SchwarzschildView.BEND_SAMPLES}\n" +
+			"const float HOLE_BEND[${SchwarzschildView.BEND_SAMPLES}] = float[${SchwarzschildView.BEND_SAMPLES}](${list(SchwarzschildView.bendTable)});\n" +
+			"const float HOLE_TURN[${SchwarzschildView.TURN_SAMPLES}] = float[${SchwarzschildView.TURN_SAMPLES}](${list(SchwarzschildView.turnTable)});\n" +
+			"uniform sampler2D HoleCamera;\n"
+	}
+
+	override val textures: Map<String, () -> Int> = mapOf("HoleCamera" to { camera })
+
+	/** The camera's part of light's sweep (SchwarzschildView.cameraTable), R32F, made once. */
+	private val camera: Int by lazy {
+		val data = org.lwjgl.BufferUtils.createFloatBuffer(SchwarzschildView.cameraTable.size)
+		data.put(SchwarzschildView.cameraTable).flip()
+		org.lwjgl.opengl.GL11.glGenTextures().also { id ->
+			org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, id)
+			org.lwjgl.opengl.GL11.glTexImage2D(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0, org.lwjgl.opengl.GL30.GL_R32F,
+				SchwarzschildView.CAMERA_X, SchwarzschildView.CAMERA_Y, 0, org.lwjgl.opengl.GL11.GL_RED, org.lwjgl.opengl.GL11.GL_FLOAT, data)
+			for ((parameter, value) in listOf(
+				org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER to org.lwjgl.opengl.GL11.GL_LINEAR, org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER to org.lwjgl.opengl.GL11.GL_LINEAR,
+				org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S to org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T to org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE,
+			)) org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, parameter, value)
+			org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0)
 		}
-		"#define SHADOW_BINS $SHADOW_BINS\n#define DISK_SAMPLES $DISK_SAMPLES\nconst float HOLE_BEND[128] = float[128]($bend);\n"
 	}
 
 	/** Shadows by (spin, inclination) to 0.001 and a quarter degree. */

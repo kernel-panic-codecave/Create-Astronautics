@@ -31,6 +31,12 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 	/** GLSL of its own, ahead of its solver (constants, tables); the same text from two modules is put in once. */
 	open val prelude: String = ""
 
+	/**
+	 * Textures of its own (tables too big for constants), by sampler name: each made when first asked for (a GL
+	 * texture id); its [prelude] declares their samplers.
+	 */
+	open val textures: Map<String, () -> Int> = emptyMap()
+
 	/** Its [globals] floats for this frame. */
 	open fun packGlobals(context: LensContext, out: LensPacker) {}
 

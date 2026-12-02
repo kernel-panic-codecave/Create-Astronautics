@@ -1,6 +1,6 @@
 // A black hole (HoleModule), alone: within its shadow's edge (Bardeen's Kerr edge) light is captured, black; outside
-// it, bent toward the hole by Schwarzschild's bend shifted to each side's Kerr edge (hole_bending), 4M/b far out and
-// without limit at the edge, so what's behind wraps round the shadow into an Einstein ring; its disk met on the line
+// it, turned toward the hole by Schwarzschild's exact turn from the camera to far off (hole_turn, SchwarzschildView),
+// at the impact parameter shifted to each side's Kerr edge: without limit at the edge, so what's behind wraps round the shadow into an Einstein ring; its disk met on the line
 // before the bend (the near side, seen straight) or after it (the far side, seen over the top and under the bottom;
 // light skimming the edge, wound round, shows it again in a thin photon ring). Light that meets the frame before its
 // nearest is bent by only the share it's built up by then.
@@ -8,17 +8,42 @@
 // Its record (HoleModule): 0 centre, 3 M, 4 alpha, 7 beta, 10 disk (brightness, inner, outer, sense), 14 shadow's
 // edge (SHADOW_BINS), then its disk's temperatures (DISK_SAMPLES). Globals: 0 scheme, 1 the gas's clock, 2 colours.
 
-// How much light passing at [b] (this side's shadow edge [bc]) a hole of mass [m] bends toward it: Schwarzschild's
-// bend, exactly (HOLE_BEND), at the impact parameter shifted by how far this side's edge is from Schwarzschild's,
-// b - (bc - 3 sqrt(3) M): so it runs up without limit at this side's own edge (Kerr's, nearer on the side turning
-// toward the light, further on the other), and far out it's 4M/b. Smooth all the way.
-float hole_bending(float b, float bc, float m) {
-    float edge = 5.19615242 * m;
-    float u = clamp(edge / max(b - (bc - edge), 1e-6), 0.0, 0.9999);
-    float i = u * 128.0;
-    int k = int(min(floor(i), 126.0));
-    float rest = mix(HOLE_BEND[k], HOLE_BEND[k + 1], i - float(k));
-    return rest - log(1.0 - u);
+// x's place in the tables (SchwarzschildView.columnOf: closer together by the shadow's edge), 0 to 1.
+float hole_column(float x) {
+    return 1.0 - sqrt(clamp(1.0 - x, 0.0, 1.0));
+}
+
+// [table]'s value at place [t] (0 to 1), between its HOLE_TABLE samples.
+float hole_bendAt(float t) {
+    float i = clamp(t, 0.0, 1.0) * float(HOLE_TABLE - 1);
+    int k = int(min(floor(i), float(HOLE_TABLE - 2)));
+    return mix(HOLE_BEND[k], HOLE_BEND[k + 1], i - float(k));
+}
+
+float hole_turnAt(float t) {
+    float i = clamp(t, 0.0, 1.0) * float(HOLE_TABLE - 1);
+    int k = int(min(floor(i), float(HOLE_TABLE - 2)));
+    return mix(HOLE_TURN[k], HOLE_TURN[k + 1], i - float(k));
+}
+
+// How far light seen from [r] (M) at [psi] from the way to the hole, impact parameter [b] (M, outside the edge
+// heading in) is turned toward it, out to far off: exactly (SchwarzschildView: its whole sweep, less the camera's
+// part when heading in, less a straight line's, pi - psi).
+float hole_turn(float r, float b, float psi, bool inward) {
+    float u = 1.0 / r;
+    if (b <= 5.19615242) {
+        // (Heading out under the edge: it never turns; its sweep is near enough a straight line's.)
+        return asin(clamp(b * u, 0.0, 1.0)) - (PI - psi);
+    }
+    float x = 5.19615242 / b;
+    float t = hole_column(x);
+    float ut = hole_turnAt(t) / b;
+    vec2 size = vec2(textureSize(HoleCamera, 0));
+    vec2 at = (vec2(t, 1.0 - sqrt(clamp(1.0 - u / ut, 0.0, 1.0))) * (size - 1.0) + 0.5) / size;
+    float camera = asin(clamp(b * u, 0.0, 1.0)) + texture(HoleCamera, at).r;
+    float total = camera;
+    if (inward) total = PI + (hole_bendAt(t) - log(max(1.0 - x, 1e-7))) - camera;
+    return total - (PI - psi);
 }
 
 // The shadow's edge (M) at angle [phi] (radians from +alpha toward +beta), between its bins.
@@ -103,18 +128,24 @@ void hole_solve(int at, int globals, inout LensRay ray) {
     float m = lensData(at + 3);
     vec3 from = ray.eye;
     vec3 dir = ray.dir;
-    float t0 = dot(centre - from, dir);
+    vec3 toHole = centre - from;
+    // (The camera kept outside the photon sphere: inside it, the tables don't reach.)
+    float r = max(length(toHole), 3.05 * m);
+    float t0 = dot(toHole, dir);
     // (How far it goes before what the frame shows: past it, it's bent no more.)
     float tEnd = min(ray.sceneAt, 1e6);
     if (tEnd <= 0.0) return;
     vec3 near = from + dir * t0;
     vec3 off = near - centre;
-    float b = length(off);
+    float bLine = length(off);
     float phi = atan(dot(off, lensVec3(at + 7)), dot(off, lensVec3(at + 4)));
     if (phi < 0.0) phi += 2.0 * PI;
     float bc = hole_shadowEdge(at, phi) * m;
+    // Its impact parameter, a static camera's: r sin psi / sqrt(1 - 2M/r).
+    float b = bLine / sqrt(max(1.0 - 2.0 * m / r, 1e-3));
+    bool inward = t0 > 0.0;
     // (Whether it gets as far as the hole, nothing drawn nearer: then it can fall in, and pass its disk.)
-    bool reaches = t0 > 0.0 && tEnd > t0 - 2.0 * m;
+    bool reaches = inward && tEnd > t0 - 2.0 * m;
     vec4 disk = vec4(0.0);
     float diskAt = 1e30;
     if (reaches) {
@@ -126,14 +157,21 @@ void hole_solve(int at, int globals, inout LensRay ray) {
             diskAt = tFront;
         }
     }
-    if (reaches && b <= bc) {
-        lensCapture(ray, t0);
-    } else if (b > bc) {
-        float bend = hole_bending(b, bc, m) * clamp(massShare(-t0, tEnd - t0, b), 0.0, 1.0);
-        vec3 inward = -off / b;
+    if (inward && b <= bc) {
+        if (reaches) lensCapture(ray, t0);
+    } else {
+        // Its turn, exactly, from here to far off (Schwarzschild's, at the impact parameter shifted by how far this
+        // side's shadow edge is from Schwarzschild's: a spinning hole's edge, nearer on the side turning toward the
+        // light), by the share of it picked up before what the frame shows.
+        float psi = acos(clamp(t0 / length(toHole), -1.0, 1.0));
+        float shifted = (b - (bc - 5.19615242 * m)) / m;
+        float turnAll = hole_turn(r / m, shifted, psi, inward);
+        float share = clamp(massShare(-t0, tEnd - t0, bLine) / max(massShare(-t0, 1e6, bLine), 1e-6), 0.0, 1.0);
+        float bend = turnAll * share;
+        vec3 inwardDir = -off / max(bLine, 1e-6);
         // The disk's far side, on the line after it's bent (seen over the top and under the bottom).
         if (reaches && disk.a < 0.999) {
-            vec3 after = normalize(cos(bend) * dir + sin(bend) * inward);
+            vec3 after = normalize(cos(bend) * dir + sin(bend) * inwardDir);
             float tBack;
             vec4 back = hole_diskHit(at, globals, near, after, 1e30, tBack);
             if (back.a > 0.0) {
@@ -141,7 +179,7 @@ void hole_solve(int at, int globals, inout LensRay ray) {
                 diskAt = min(diskAt, t0 + tBack);
             }
         }
-        lensBend(ray, inward, bend, from + dir * clamp(t0 + pivotAlong(-t0, tEnd - t0, b), 0.0, tEnd));
+        if (bLine > 1e-6) lensBend(ray, inwardDir, bend, from + dir * clamp(t0 + pivotAlong(-t0, tEnd - t0, bLine), 0.0, tEnd));
     }
     if (disk.a > 0.0) {
         // Glowing gas: its light tone-mapped (it can be far brighter than the frame), and as opaque as it is bright
