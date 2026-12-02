@@ -253,14 +253,15 @@ object EntitySpacetime {
 		val velocity = Vector3d(start)
 		val end = integrateTick(entity, center, velocity, diskDrag = false)
 		val chord = Vector3d(end).sub(center)
-		entity.deltaMovement = Vec3(chord.x, chord.y, chord.z)
+		PlayerOrientation.setVelocity(entity, Vec3(chord.x, chord.y, chord.z))
 		entity.hasImpulse = true
 		val leftover = Vector3d(velocity).sub(Vector3d(chord).mul(TICKS_PER_SECOND))
 		trajectories(entity)[entity] = Trajectory(entity.position().add(chord.x, chord.y, chord.z), leftover)
 	}
 
+	/** [entity]'s motion along its level's axes (a player's frame turned out of it: PlayerOrientation), per second. */
 	private fun motionPerSecond(entity: Entity) =
-		Vector3d(entity.deltaMovement.x, entity.deltaMovement.y, entity.deltaMovement.z).mul(TICKS_PER_SECOND)
+		PlayerOrientation.velocity(entity).let { Vector3d(it.x, it.y, it.z).mul(TICKS_PER_SECOND) }
 
 	/** Proper time falls behind world time at (1 − dτ/dt) seconds per second. */
 	private fun tickClock(player: ServerPlayer, center: Vector3d) {

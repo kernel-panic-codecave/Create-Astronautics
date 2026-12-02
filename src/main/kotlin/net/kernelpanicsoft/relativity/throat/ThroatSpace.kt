@@ -3,6 +3,8 @@ package net.kernelpanicsoft.relativity.throat
 import net.kernelpanicsoft.relativity.physics.wormhole.Throat
 import net.kernelpanicsoft.relativity.world.StitchedSquare
 import net.minecraft.world.phys.Vec3
+import org.joml.Quaterniond
+import org.joml.Vector3d
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -97,15 +99,33 @@ class ThroatSpace(val throat: Throat) {
 	/** The throat's radius r(l) at [at]. */
 	fun radiusAt(at: Vec3): Double = throat.r(along(at))
 
+	/** The direction round the throat at [at] (in the throat's level), as B's level has them (A's: −that). */
+	fun around(at: Vec3): Vec3 = direction(at.x.coerceIn(-half, half), at.z.coerceIn(-half, half))
+
+	/** Where direction [n] round the throat lies on a plane (x, z; y 0): [around] undone. */
+	fun placeOf(n: Vec3): Vec3 = place(n)
+
 	/**
-	 * The directions round the throat at [at] (in the throat's level), as B's level has them (A's are these turned end
-	 * for end: −d): where [at] is, and where a step +x and a step +z across the plane lead from there (unit, along the
-	 * sphere). For light seen from in the throat (stylized_lens.fsh's throatLook).
+	 * The turn from the throat as it is at direction [n] round it (B's level's axes: along it toward B is n, round it
+	 * n's tangents) to the slab's (along it +y, round it x and z): a smooth one, but for [n] at [SINGULAR], an oblique
+	 * direction (no field of tangents on a sphere is smooth everywhere). A player's own axes are held against the
+	 * throat itself (PlayerOrientation), not the slab, whose directions round it are stretched (most of all at its
+	 * corners and its edges' middles): this is only how the slab sees them.
+	 */
+	fun chart(n: Vec3): Quaterniond {
+		val m = PRE.transform(Vector3d(n.x, n.y, n.z))
+		return Quaterniond().rotationTo(m, Vector3d(0.0, 1.0, 0.0)).mul(PRE)
+	}
+
+	/**
+	 * Seen from in the throat at [at] (stylized_lens.fsh's throatLook): the direction round it, and where the slab's
+	 * +x and +z lead round it there ([chart] undone).
 	 */
 	fun frame(at: Vec3): Triple<Vec3, Vec3, Vec3> {
-		val x = at.x.coerceIn(-half, half)
-		val z = at.z.coerceIn(-half, half)
-		return Triple(direction(x, z), unit(uncarry(x, z, Vec3(1.0, 0.0, 0.0))), unit(uncarry(x, z, Vec3(0.0, 0.0, 1.0))))
+		val n = around(at)
+		val back = chart(n).conjugate()
+		fun of(x: Double, z: Double) = back.transform(Vector3d(x, 0.0, z)).let { Vec3(it.x, it.y, it.z) }
+		return Triple(n, of(1.0, 0.0), of(0.0, 1.0))
 	}
 
 	/** [step] (a displacement at [at]) warped: its part across the slab scaled by R / r(l); along it, as it is. */
@@ -165,6 +185,13 @@ class ThroatSpace(val throat: Throat) {
 		val chosen = if (step.length() <= stepBack.length()) step else stepBack
 		val along = chosen.subtract(from.scale(chosen.dot(from)))
 		return if (along.length() < 1e-15) Vec3.ZERO else along.scale(speed / along.length())
+	}
+
+	companion object {
+		/** Where [chart] isn't smooth: an oblique direction, seldom gone through straight. */
+		val SINGULAR: Vec3 = Vec3(0.37, -0.53, 0.76).normalize()
+
+		private val PRE: Quaterniond = Quaterniond().rotationTo(Vector3d(SINGULAR.x, SINGULAR.y, SINGULAR.z), Vector3d(0.0, -1.0, 0.0))
 	}
 
 	private fun unit(v: Vec3): Vec3 = v.length().let { if (it < 1e-12) Vec3(0.0, 1.0, 0.0) else v.scale(1.0 / it) }

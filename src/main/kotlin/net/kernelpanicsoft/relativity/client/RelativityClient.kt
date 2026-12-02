@@ -49,6 +49,7 @@ import net.kernelpanicsoft.relativity.client.lens.look.StylizedLens
 /** Client-only setup; never touched on a dedicated server. */
 object RelativityClient {
 	fun init() {
+		PlayerOrientationClient.init()
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)

@@ -31,7 +31,27 @@ Motion and look are carried alike. A player is sent what's on the other side bef
 Portals does through its portals (`Throats.watch`): near a mouth (within 48 blocks of its sphere), the whole throat;
 in a throat, what's round both mouths. Chunks ahead of a thing nearing a mouth or a plane are forced a while (`warm`), so
 what arrives lands in a loaded chunk; what arrives in one whose entities are still loading is lost. In a throat
-nothing falls, and moves are warped (`EntityThroatMixin`); a player's by its own client, from the layout it was sent.
+nothing falls, and things' moves are warped (`EntityThroatMixin`); players move round the throat itself (below).
+
+## Players: their own orientation
+
+Going through a wormhole turns you: a straight pass, a half turn about the way you go (one mouth's directions round
+the throat are the other's turned end for end). So a player has a frame of its own (`entity/PlayerOrientation`): its
+yaw, pitch and motion are its own, and the camera, its look and its moves are turned by the frame. A crossing turns
+the frame (in or out at A, a half turn about the direction round the throat; at B, nothing) and leaves look and
+motion alone, so nothing changes at a mouth.
+
+In a throat a player's frame is held against the throat itself (B's level's axes at the direction round it it's
+at), and it moves round the throat itself (`PlayerOrientation.ownStep`): along it by its part along, round it on a
+great circle by its part across over r(l), its frame carried with it. The slab only keeps its place; its directions
+round the throat are stretched (most at its corners and its edges' middles), so the camera and the lens both go
+through one smooth turn from the throat to the slab (`ThroatSpace.chart`), and agree.
+
+Heading for a mouth into a level with gravity, a player is rolled about its line of sight, a little at a time, toward
+what'll be upright out there (`PlayerOrientationClient.rightInThroat`): only the roll its up is off by, so a pass that
+doesn't tip it over (dropping in from above: only its heading turns) isn't rolled at all. Into a weightless level
+(space, another throat) it's kept as it is. In a level with gravity any roll left eases away, its yaw and pitch
+taking over the rest unseen.
 
 ## The view from in a throat
 
@@ -53,6 +73,8 @@ them loaded as far as the server's view distance). Throats have no edge portals:
 | `throat/Throats.kt` | records, dimensions, the crossing, chunk warming, the other side loaded for players, the clients told |
 | `throat/ThroatSpace.kt` | the layout: enter, leave, warp, frame |
 | `world/StitchedSquare.kt` | a square with stitched edges: FOLD (throats), WRAP (a torus, for planets) |
-| `mixin/EntityThroatMixin.java` | no gravity in a throat, moves warped |
+| `mixin/EntityThroatMixin.java` | no gravity in a throat, moves warped (players': their own, PlayerOrientation) |
+| `entity/PlayerOrientation.kt`, `client/PlayerOrientationClient.kt` | a player's frame: turned at crossings, round the throat, righted |
+| `mixin/client/CameraOrientationMixin.java`, `mixin/EntityOrientationMixin.java` | the camera and a player's look turned by its frame |
 | `gametest/WormholeGameTest.kt` | `throughTheThroat`, `throughToTheNether`, `throatLayout` |
-| `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player), `inThroatView`, `captureFaces` |
+| `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player), `seamlessCrossing`, `inThroatView`, `captureFaces` |

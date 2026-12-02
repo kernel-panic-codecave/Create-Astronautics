@@ -2,6 +2,7 @@ package net.kernelpanicsoft.relativity.throat
 
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.physics.wormhole.Throat
+import net.kernelpanicsoft.relativity.entity.PlayerOrientation
 import net.kernelpanicsoft.relativity.portal.WormholePortal
 import net.kernelpanicsoft.relativity.spacetime.Wormholes
 import net.kernelpanicsoft.relativity.world.DynamicDimensions
@@ -24,6 +25,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.core.SectionPos
 import qouteall.imm_ptl.core.chunk_loading.ChunkLoader
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.RelativeMovement
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
@@ -39,6 +41,7 @@ import qouteall.imm_ptl.core.api.PortalAPI
 import qouteall.imm_ptl.core.portal.Portal
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 import dev.nyon.klf.MOD_BUS
+import org.joml.Quaterniond
 import java.util.UUID
 
 /**
@@ -142,7 +145,11 @@ object Throats {
 
 	/** Whether [level] is a throat (cheaply, by its id). */
 	@JvmStatic
-	fun isThroat(level: Level): Boolean = level.dimension().location().let { it.namespace == CreateRelativity.MOD_ID && it.path.startsWith("throat/") }
+	fun isThroat(level: Level): Boolean = isThroat(level.dimension())
+
+	/** Whether [key] is a throat's dimension (by its id). */
+	@JvmStatic
+	fun isThroat(key: ResourceKey<Level>): Boolean = key.location().let { it.namespace == CreateRelativity.MOD_ID && it.path.startsWith("throat/") }
 
 	/** [level]'s layout, if it's a throat (on either side). */
 	@JvmStatic
@@ -177,10 +184,14 @@ object Throats {
 				val (to, mouth) = if (exit.side == ThroatSpace.Side.A) record.levelA to record.a else record.levelB to record.b
 				val target = level.server.getLevel(to) ?: return
 				val facing = space.leave(centre, look)?.state?.velocity ?: look
+				// (A player's frame's against the throat itself, B's axes: out of A half turned. PlayerOrientation.)
+				if (entity is ServerPlayer) PlayerOrientation.turn(entity,
+					if (exit.side == ThroatSpace.Side.A) PlayerOrientation.halfTurn(space.around(centre)) else Quaterniond(), to)
 				send(entity, target, mouth.add(exit.state.position), halfHeight, exit.state.velocity, facing)
 				return
 			}
-			space.edges.bringBack(centre, velocity)?.let { back ->
+			// (Not a player: it goes round the throat itself, never over an edge. PlayerOrientation.ownStep.)
+			if (entity !is ServerPlayer) space.edges.bringBack(centre, velocity)?.let { back ->
 				val turned = space.edges.bringBack(centre, look)?.velocity ?: look
 				send(entity, level, back.position, halfHeight, back.velocity, turned)
 				return
@@ -219,6 +230,9 @@ object Throats {
 			val state = space.enter(side, inside.subtract(centreOfMouth), velocity)
 			val facing = space.enter(side, inside.subtract(centreOfMouth), look).velocity
 			val throat = level.server.getLevel(record.key) ?: return
+			// (A player's frame's held against the throat itself, B's axes: in at A half turned about where it went in.)
+			if (entity is ServerPlayer) PlayerOrientation.turn(entity,
+				if (side == ThroatSpace.Side.A) PlayerOrientation.halfTurn(inside.subtract(centreOfMouth).normalize()) else Quaterniond(), record.key)
 			send(entity, throat, state.position, halfHeight, state.velocity, facing)
 			return
 		}
@@ -270,6 +284,14 @@ object Throats {
 		warm(level, feet)
 		val yaw = Math.toDegrees(kotlin.math.atan2(-facing.x, facing.z)).toFloat()
 		val pitch = Math.toDegrees(-kotlin.math.asin(facing.normalize().y.coerceIn(-1.0, 1.0))).toFloat()
+		// (A player keeps its look and its motion, along its own axes: its frame's been turned instead,
+		// PlayerOrientation. Moved by as much as it goes, so its client keeps its motion.)
+		if (entity is ServerPlayer) {
+			if (entity.level() === level) entity.teleportTo(level, feet.x - entity.x, feet.y - entity.y, feet.z - entity.z,
+				RelativeMovement.ALL, 0f, 0f)
+			else PortalAPI.teleportEntity(entity, level, feet)
+			return
+		}
 		val moved = if (entity.level() === level) {
 			entity.teleportTo(level, feet.x, feet.y, feet.z, emptySet(), yaw, pitch)
 			entity

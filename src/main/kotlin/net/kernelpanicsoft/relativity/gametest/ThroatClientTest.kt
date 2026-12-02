@@ -53,7 +53,8 @@ class ThroatClientTest {
 					when {
 						Throats.isThroat(level) -> {
 							if (inThroat == null) { inThroat = centre; throatYaw = player.yRot }
-							player.setDeltaMovement(0.0, 0.6, 0.0)
+							// (Along its own look: its frame's turned, up the throat.)
+							player.setDeltaMovement(0.0, 0.0, 0.6)
 						}
 						inThroat != null -> {
 							if (out == null) { out = centre; outYaw = player.yRot }
@@ -108,13 +109,24 @@ class ThroatClientTest {
 			check(inside) { "never came into the throat" }
 			// (Its middle: H = 8 + sqrt(25 - 4) from each plane; the player's centre there.)
 			val middle = 8.0 + Math.sqrt(21.0)
-			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0 0 -90")
+			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0")
+			// (Its look is its own, its frame turned: looking along the slab's way is looking its own way for that.)
+			fun lookAlong(x: Double, y: Double, z: Double) = runOnClient {
+				val player = Minecraft.getInstance().player!!
+				val own = net.kernelpanicsoft.relativity.entity.PlayerOrientation.toOwn(player, Vec3(x, y, z)).normalize()
+				player.yRot = Math.toDegrees(kotlin.math.atan2(-own.x, own.z)).toFloat()
+				player.xRot = Math.toDegrees(-kotlin.math.asin(own.y.coerceIn(-1.0, 1.0))).toFloat()
+				player.yRotO = player.yRot
+				player.xRotO = player.xRot
+			}
+			waitTicks(5)
+			lookAlong(0.0, 1.0, 0.0)
 			waitTicks(60)
 			val up = takeScreenshot("throat_up")
-			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0 0 90")
+			lookAlong(0.0, -1.0, 0.0)
 			waitTicks(30)
 			val down = takeScreenshot("throat_down")
-			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0 0 0")
+			lookAlong(0.0, 0.0, 1.0)
 			waitTicks(30)
 			takeScreenshot("throat_across")
 			command("relativity wormhole clear")
@@ -123,6 +135,91 @@ class ThroatClientTest {
 			CreateRelativity.LOGGER.info("In the throat: up {}, down {}", upColour.toList(), downColour.toList())
 			check(upColour[0] > upColour[2] + 10.0) { "looking up the throat doesn't show the Nether: ${upColour.toList()}" }
 			check(downColour[0] < downColour[2] + 10.0) { "looking down the throat shows something red: ${downColour.toList()}" }
+		}
+	}
+
+	/**
+	 * Going through a wormhole can't be noticed (PlayerOrientation): a player flies straight at a mouth (overworld to
+	 * the Nether, throat 2, R 5, a 16-block tunnel), stops just short of it, then just inside the throat: its yaw and
+	 * pitch are as they were, and what it sees about the same (from outside, the mouth's lensed view; inside, the
+	 * throat's). Then on along the throat: it's turned over a little at a time (no tick turns its view's up by more
+	 * than a few degrees), and comes out of the Nether mouth upright, its frame plain again.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.seamlessCrossing() {
+		if (!ClientTestInput.selected("seamlessCrossing")) return
+		withTestWorld(sceneView = true) {
+			val a = Vec3(0.5, -39.1, -12.0)
+			for (setup in listOf("gamerule doDaylightCycle false", "kill @e[type=!player]", "time set noon", "gamemode spectator @p",
+				"relativity wormhole clear",
+				"execute in minecraft:the_nether run forceload add -16 -16 16 16",
+				"execute in minecraft:the_nether run fill -7 57 -7 8 72 8 minecraft:air",
+				"tp @p 0.5 -40 0.5 180 0",
+				"relativity wormhole connect minecraft:overworld ${a.x} ${a.y} ${a.z} minecraft:the_nether 0.5 64 0.5 2 0 16")) command(setup)
+			waitTicks(20)
+			settle()
+			fun forward() = runOnClient {
+				val player = Minecraft.getInstance().player!!
+				player.setDeltaMovement(Vec3.directionFromRotation(player.xRot, player.yRot).scale(0.4))
+			}
+			fun stop() = runOnClient { Minecraft.getInstance().player!!.setDeltaMovement(Vec3.ZERO) }
+			fun centre(): Vec3 { var c = Vec3.ZERO; runOnClient { val p = Minecraft.getInstance().player!!; c = p.position().add(0.0, p.bbHeight / 2.0, 0.0) }; return c }
+			fun inThroat(): Boolean { var t = false; runOnClient { t = Throats.isThroat(Minecraft.getInstance().level!!) }; return t }
+			fun turn(): Pair<Float, Float> { var r = 0f to 0f; runOnClient { val p = Minecraft.getInstance().player!!; r = p.yRot to p.xRot }; return r }
+			// Up to the mouth.
+			for (i in 0 until 100) { if (centre().distanceTo(a) < 5.6) break; forward(); waitTicks(1) }
+			stop()
+			waitTicks(40)
+			val before = takeScreenshot("seamless_before")
+			val turnBefore = turn()
+			// Just in.
+			for (i in 0 until 20) { if (inThroat()) break; forward(); waitTicks(1) }
+			stop()
+			check(inThroat()) { "never went in" }
+			waitTicks(40)
+			val after = takeScreenshot("seamless_after")
+			val turnAfter = turn()
+			// On through: its view's up, a tick at a time, in the throat's level.
+			var worst = 0.0
+			var lastUp: org.joml.Vector3f? = null
+			var outAt = -1
+			for (i in 0 until 200) {
+				forward()
+				waitTicks(1)
+				var up: org.joml.Vector3f? = null
+				var here = true
+				runOnClient {
+					here = Throats.isThroat(Minecraft.getInstance().level!!)
+					val camera = Minecraft.getInstance().gameRenderer.mainCamera
+					up = org.joml.Vector3f(camera.upVector)
+				}
+				if (!here) { outAt = i; break }
+				lastUp?.let { worst = maxOf(worst, Math.toDegrees(it.angle(up!!).toDouble())) }
+				lastUp = up
+			}
+			stop()
+			check(outAt >= 0) { "never came out" }
+			waitTicks(5)
+			var upright = 0.0
+			var plain = false
+			var level = ""
+			runOnClient {
+				val minecraft = Minecraft.getInstance()
+				upright = minecraft.gameRenderer.mainCamera.upVector.y.toDouble() / minecraft.gameRenderer.mainCamera.upVector.length()
+				plain = net.kernelpanicsoft.relativity.entity.PlayerOrientation.frame(minecraft.player!!) == null
+				level = minecraft.level!!.dimension().location().toString()
+			}
+			command("relativity wormhole clear")
+			val near = middleColour(before)
+			val far = middleColour(after)
+			CreateRelativity.LOGGER.info("Seamless crossing: yaw/pitch {} -> {}; middle {} -> {}; worst turn of up a tick {}°; out after {} ticks into {}, up·y {}, frame plain {}",
+				turnBefore, turnAfter, near.toList(), far.toList(), worst, outAt, level, upright, plain)
+			check(kotlin.math.abs(turnAfter.first - turnBefore.first) < 0.5f && kotlin.math.abs(turnAfter.second - turnBefore.second) < 0.5f) {
+				"going in turned the player's look: $turnBefore -> $turnAfter" }
+			check((0..2).all { kotlin.math.abs(near[it] - far[it]) < 40.0 }) { "what's ahead changed going in: ${near.toList()} -> ${far.toList()}" }
+			check(worst < 12.0) { "its view's up turned ${"%.1f".format(worst)}° in a tick in the throat" }
+			check(level == "minecraft:the_nether") { "came out into $level, not the Nether" }
+			check(upright > 0.98 && plain) { "out of the Nether mouth not upright: up·y $upright, frame plain $plain" }
 		}
 	}
 

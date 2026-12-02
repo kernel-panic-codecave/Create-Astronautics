@@ -18,6 +18,7 @@ import net.kernelpanicsoft.relativity.content.krasnikov.WarpTrainSync
 import net.kernelpanicsoft.relativity.create.ShaftTorsion
 import net.kernelpanicsoft.relativity.data.RelativityDatagen
 import net.kernelpanicsoft.relativity.entity.EntitySpacetime
+import net.kernelpanicsoft.relativity.entity.PlayerOrientation
 import net.kernelpanicsoft.relativity.entity.RelativityEntities
 import net.kernelpanicsoft.relativity.galaxy.GalaxyWorld
 import net.kernelpanicsoft.relativity.space.BoundaryPatches
@@ -100,6 +101,7 @@ object CreateRelativity {
 		BoundaryPatches.init()
 		Wormholes.init()
 		Throats.init()
+		PlayerOrientation.init()
 		onClient { RelativityClient.init() }
 		// Only under runGametest(Client): the gametest library isn't on the production classpath.
 		if (AGameTestPlatform.isGameTest) {

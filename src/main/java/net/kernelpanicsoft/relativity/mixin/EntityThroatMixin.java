@@ -1,9 +1,11 @@
 package net.kernelpanicsoft.relativity.mixin;
 
+import net.kernelpanicsoft.relativity.entity.PlayerOrientation;
 import net.kernelpanicsoft.relativity.throat.ThroatSpace;
 import net.kernelpanicsoft.relativity.throat.Throats;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,8 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Inside a wormhole's throat (Throats): nothing falls, and a step along the throat's sphere turns a thing round it as far
- * as it would in the throat itself (ThroatSpace.warp). A player's own client warps its moves (the server takes its place
- * from there, so it isn't warped again).
+ * as it would in the throat itself (ThroatSpace.warp). A player's own client moves it, along its own axes and in a
+ * throat round the throat itself (PlayerOrientation.ownStep); the server takes its place from there.
  */
 @Mixin(Entity.class)
 public abstract class EntityThroatMixin {
@@ -28,6 +30,8 @@ public abstract class EntityThroatMixin {
 	private Vec3 create_relativity$warpInThroat(Vec3 step, MoverType type) {
 		Entity self = (Entity) (Object) this;
 		if (self instanceof ServerPlayer) return step;
+		// (A player's own moves are along its own axes, and in a throat go round the throat itself: PlayerOrientation.)
+		if (self instanceof Player) return PlayerOrientation.ownStep(self, step, type);
 		ThroatSpace space = Throats.space(self.level());
 		if (space == null) return step;
 		return space.warp(self.position().add(0.0, self.getBbHeight() / 2.0, 0.0), step);
