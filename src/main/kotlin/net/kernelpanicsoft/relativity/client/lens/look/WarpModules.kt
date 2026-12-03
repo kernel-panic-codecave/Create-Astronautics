@@ -34,9 +34,9 @@ object BubbleModule : LensModule<WarpBubble>(WarpBubbleKind) {
 }
 
 /**
- * A tube (lens_modules/tube.glsl): its walls glowing edge-on along its stretches, in its [tint], what's through it a
- * little bent. Its record: its tint, its radius, its strength (speed or warp factor), how many points its spine has
- * in reach, then them (from the camera).
+ * A tube (lens_modules/tube.glsl): light through it exactly (its wall sharp), its walls glowing edge-on in its [tint]
+ * (stylized). Its record: its tint, its radius, its strength (a warp tube's speed, signed; a Krasnikov tube's k), how
+ * many points its spine has in reach, its [inside], then them (from the camera), each with its tilt.
  */
 abstract class TubeModule<D : Any>(kind: net.kernelpanicsoft.relativity.spacetime.SourceKind<D>, private val tint: Vec3) : LensModule<D>(kind) {
 	override val solver = CreateRelativity.id("tube")
@@ -49,6 +49,12 @@ abstract class TubeModule<D : Any>(kind: net.kernelpanicsoft.relativity.spacetim
 	abstract fun radius(data: D): Double
 
 	abstract fun strength(data: D): Double
+
+	/** Its spacetime inside (tube.glsl): 0 a warp tube's, 1 a Krasnikov tube's. */
+	abstract val inside: Int
+
+	/** Its tilt at each of [spine]'s points (a Krasnikov tube's k; 0 for none). */
+	open fun tilts(data: D): List<Double>? = null
 
 	override fun pack(data: D, context: LensContext, out: LensPacker): Shown? {
 		val whole = spine(data).map { context.relative(it) }
@@ -63,9 +69,11 @@ abstract class TubeModule<D : Any>(kind: net.kernelpanicsoft.relativity.spacetim
 		if (nearest > reach) return null
 		// (The [STRETCHES] stretches round the nearest: a long tube's far reaches are out of sight anyway.)
 		val from = (nearestAt - STRETCHES / 2).coerceIn(0, maxOf(0, whole.size - 1 - STRETCHES))
-		val spine = whole.subList(from, minOf(whole.size, from + STRETCHES + 1))
-		out.put(tint).put(radius(data)).put(kotlin.math.abs(strength(data))).put(spine.size)
-		for (point in spine) out.put(point)
+		val to = minOf(whole.size, from + STRETCHES + 1)
+		val spine = whole.subList(from, to)
+		val tilts = tilts(data)
+		out.put(tint).put(radius(data)).put(strength(data)).put(spine.size).put(inside)
+		for ((k, point) in spine.withIndex()) out.put(point).put(tilts?.getOrNull(from + k) ?: 0.0)
 		return Shown(nearest)
 	}
 }
@@ -75,6 +83,7 @@ object WarpTubeModule : TubeModule<WarpTube>(WarpTubeKind, Vec3(0.35, 0.85, 1.0)
 	override fun spine(data: WarpTube) = data.spine
 	override fun radius(data: WarpTube) = data.radius
 	override fun strength(data: WarpTube) = data.speed
+	override val inside = 0
 }
 
 /** A Krasnikov tube: violet. */
@@ -82,6 +91,8 @@ object KrasnikovModule : TubeModule<KrasnikovTube>(KrasnikovKind, Vec3(0.7, 0.45
 	override fun spine(data: KrasnikovTube) = data.spine
 	override fun radius(data: KrasnikovTube) = data.radius
 	override fun strength(data: KrasnikovTube) = data.k
+	override val inside = 1
+	override fun tilts(data: KrasnikovTube) = data.spineTilts
 }
 
 /** The segment [a]–[b]'s distance from the origin (the camera). */

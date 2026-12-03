@@ -566,6 +566,108 @@ LensRay lensStart(vec3 eye, vec3 dir, float sceneAt, int skip, bool mayGoOn) {
     return ray;
 }
 
+// Light through a sharp-walled region of uniform spacetime (a warp bubble's or tube's inside, exactly; physics-core's
+// fields with their walls made sharp). Where spacetime's the same everywhere and doesn't change, light's (covariant)
+// momentum p (energy 1, p_t = -1) is the same all along: straight lines. Its inverse metric g^tt, g^ti, g^ij (here
+// delta + c a a^T) says which p light can have, g^{mu nu} p_mu p_nu = 0:
+//     H(p) = g^tt - 2 g^ti . p + |p|^2 + c (a . p)^2 = 0,
+// and which way it goes then, dx/dlambda = p - g^ti + c a (a . p). Crossing a wall, p's part along it is kept (the wall's
+// the same along itself) and its part across, alpha along the wall's normal m, is a root of H: a quadratic,
+//     (1 + c (a.m)^2) alpha^2 + (2c (a.p_t)(a.m) - 2 g^ti.m) alpha + (g^tt - 2 g^ti.p_t + |p_t|^2 + c (a.p_t)^2) = 0,
+// one root going in, the other out (dx/dlambda . m is half H's slope there). No root: it can't cross, and turns back
+// off the wall (reflected: the other root on its own side). Outside, flat: g^tt -1, g^ti 0, c 0 (p is the way it
+// goes). Through a warp's wall (g^ti and c growing in as f and f^2, f 0 to 1), where space is carried across it at c
+// (v f |a.m| = 1), the first coefficient passes through nothing and one root runs off to infinity there: a horizon, if
+// it's the root light's on; and past c light can turn back partway through the wall, where neither side would turn it
+// (lensWall). Followed back, light creeps toward it for ever: what's seen that way comes
+// from it, not from beyond (black).
+// Light followed back from the camera is light in the time-reversed spacetime: g^ti turned round (the caller's).
+
+
+// Light with momentum [p] at a wall (outward normal [m]) into the side whose metric is ([tt], [ti], [axis], [c]),
+// going in ([inward], against [m]) or out: its momentum there, [q]; false if it can't (it turns back).
+bool lensCross(vec3 p, vec3 m, float tt, vec3 ti, vec3 axis, float c, bool inward, out vec3 q) {
+    vec3 pt = p - m * dot(p, m);
+    float am = dot(axis, m);
+    float ap = dot(axis, pt);
+    float qa = 1.0 + c * am * am;
+    float qb = 2.0 * c * ap * am - 2.0 * dot(ti, m);
+    float qc = tt - 2.0 * dot(ti, pt) + dot(pt, pt) + c * ap * ap;
+    float disc = qb * qb - 4.0 * qa * qc;
+    q = p;
+    if (disc < 0.0 || abs(qa) < 1e-6) return false;
+    // (Each root's way across: 2 qa alpha + qb, -sqrt(disc) for the first, +sqrt(disc) the second.)
+    float alpha = (-qb + sqrt(disc)) / (2.0 * qa);
+    if (inward) alpha = (-qb - sqrt(disc)) / (2.0 * qa);
+    q = pt + alpha * m;
+    return true;
+}
+
+const int WALL_THROUGH = 0;
+const int WALL_BACK = 1;             // turned back in it
+const int WALL_HORIZON = 2;          // a horizon in it
+
+// Light with momentum [p] crossing a warp's wall (outward normal [m]; inside [ti], [axis], [c], its g^ti and c at f = 1,
+// growing in as f and f^2) going in ([inward]) or out: f sampled through it, whether it turns back somewhere in it (no
+// root), or meets a horizon (the first coefficient through nothing, light's own root running off: going in, the
+// second's > 0 there; out, < 0). (Below c, neither: it's only past c that the wall's inside can matter.)
+int lensWall(vec3 p, vec3 m, vec3 ti, vec3 axis, float c, bool inward) {
+    if (c > -1.0) return WALL_THROUGH;
+    vec3 pt = p - m * dot(p, m);
+    float am = dot(axis, m);
+    float ap = dot(axis, pt);
+    float tm = dot(ti, m);
+    float tp = dot(ti, pt);
+    float lastA = 1.0;
+    for (int k = 1; k <= lensLoops(16); k += 1) {
+        float f = float(k) / 16.0;
+        float cf = c * f * f;
+        float qa = 1.0 + cf * am * am;
+        float qb = 2.0 * cf * ap * am - 2.0 * f * tm;
+        float qc = -1.0 - 2.0 * f * tp + dot(pt, pt) + cf * ap * ap;
+        bool runsOff = qb < 0.0;
+        if (inward) runsOff = qb > 0.0;
+        if (lastA > 0.0 && qa <= 0.0 && runsOff) return WALL_HORIZON;
+        if (qb * qb - 4.0 * qa * qc < 0.0) return WALL_BACK;
+        lastA = qa;
+    }
+    return WALL_THROUGH;
+}
+
+// The way light with momentum [p] goes, where the metric's ([ti], [axis], [c]) (unit).
+vec3 lensVelocity(vec3 p, vec3 ti, vec3 axis, float c) {
+    return normalize(p - ti + c * axis * dot(axis, p));
+}
+
+// Where along [rd] from [ro] the line first meets the capsule round [pa]-[pb] of radius [r] (-1: never; Quilez's).
+float lensCapsule(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {
+    vec3 ba = pb - pa;
+    vec3 oa = ro - pa;
+    float baba = dot(ba, ba);
+    float bard = dot(ba, rd);
+    float baoa = dot(ba, oa);
+    float qa = baba - bard * bard;
+    float qb = baba * dot(rd, oa) - baoa * bard;
+    float qc = baba * dot(oa, oa) - baoa * baoa - r * r * baba;
+    float h = qb * qb - qa * qc;
+    // Its side (the cylinder), else the end it comes in by: the sphere there.
+    vec3 oc = oa;
+    if (qa > 1e-9) {
+        if (h < 0.0) return -1.0;
+        float t = (-qb - sqrt(h)) / qa;
+        float y = baoa + t * bard;
+        if (y > 0.0 && y < baba) return t;
+        if (y > 0.0) oc = ro - pb;
+    } else if (bard < 0.0) {
+        // (Along its spine: in by the end it meets first.)
+        oc = ro - pb;
+    }
+    float cb = dot(rd, oc);
+    float ch = cb * cb - dot(oc, oc) + r * r;
+    if (ch > 0.0) return -cb - sqrt(ch);
+    return -1.0;
+}
+
 // [ray] turned by [angle] toward [toward] (its part square to the line of sight), as at [at].
 void lensBend(inout LensRay ray, vec3 toward, float angle, vec3 at) {
     vec3 across = toward - ray.dir * dot(toward, ray.dir);
