@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CreateRelativity"
+rootProject.name = "CreateAstronautics"
 
 include(":physics-core")

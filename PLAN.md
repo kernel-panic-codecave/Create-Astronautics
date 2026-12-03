@@ -1,4 +1,4 @@
-# Create: Relativity — Design & Implementation Plan
+# Create: Astronautics — Design & Implementation Plan
 
 A Create: Aeronautics addon (Kotlin, NeoForge 1.21.1) that adds special and general relativity to the world:
 black holes that accrete and grow, frame dragging, time dilation, length contraction, traversable wormholes,
@@ -55,7 +55,7 @@ a given size pulls (its mass scales with c²). Wormholes between dimensions keep
 ```
 create-relativity/
 ├─ physics-core/        # pure Kotlin: metrics, geodesics, tidal tensors, SR kinematics. Fully unit-tested.
-├─ src/main/kotlin/net/kernelpanicsoft/relativity/
+├─ src/main/kotlin/net/kernelpanicsoft/astronautics/
 │  ├─ spacetime/        # sources registry, SavedData, spatial index, field sampling
 │  ├─ dynamics/         # entity/ship geodesic integration, proper time, horizon logic
 │  ├─ sable/            # Sable/Simulated integration (forces, tidal stress, splitting, teleport)
@@ -66,7 +66,7 @@ create-relativity/
 │     ├─ render/        # post pipelines, uniform providers, env cubemap capture
 │     ├─ deform/        # spaghettification / Lorentz warping VertexConsumer
 │     └─ hud/           # proper-time clock, redshift overlay
-└─ src/main/resources/assets/create_relativity/shaders/...
+└─ src/main/resources/assets/create_astronautics/shaders/...
 ```
 
 ---
@@ -189,7 +189,7 @@ SR kinematics:
   the source's influence).
 - Inside about 10 r_s, entity motion is taken over completely by `GeodesicIntegrator`, with sub-stepping per tick.
 - **Event horizon**: once inside, every future-directed path leads to r → 0. Controls still work, but you can't escape.
-  The singularity kills you (`create_relativity.singularity` damage type).
+  The singularity kills you (`create_astronautics.singularity` damage type).
 
 ### Time dilation: local tick rates from proper time
 Proper time along a worldline is invariant: every observer agrees how much of it has passed. So **a thing's tick count
@@ -918,5 +918,5 @@ spike (M0) comes first because it's the biggest unknown.
 2. **BH growth on by default** in survival, with evaporation keeping small ones in check.
 3. **Multiplayer player dilation = LEDGER_ONLY** default (`SLOW_PLAYER` opt-in); everything else always ticks on its proper time.
 4. **SR visuals = SEEN** (Terrell-correct) default.
-5. Package `net.kernelpanicsoft.relativity`, mod id `create_relativity`.
+5. Package `net.kernelpanicsoft.astronautics`, mod id `create_astronautics`.
 6. ✅ **c is per dimension**: 64 by default; planet levels get a higher one so they aren't near-black-holes (decided; the value comes with R and g, §9b).

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/orientable_vertical",
+  "textures": {
+    "front": "create_astronautics:block/warp_core_formed",
+    "side": "create_astronautics:block/warp_coil_formed"
+  }
+}

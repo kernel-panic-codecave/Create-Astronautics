@@ -14,9 +14,9 @@ license="${mod_license}"
 [[accessTransformers]]
     file="META-INF/accesstransformer.cfg"
 [[mixins]]
-    config="create_relativity.mixins.json"
+    config="create_astronautics.mixins.json"
 [[mixins]]
-    config="create_relativity.compat.mixins.json"
+    config="create_astronautics.compat.mixins.json"
 
 [[dependencies.${mod_id}]]
     modId="neoforge"

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 status=0
-for shader in src/main/resources/assets/create_relativity/pinwheel/shaders/program/*.fsh; do
+for shader in src/main/resources/assets/create_astronautics/pinwheel/shaders/program/*.fsh; do
 	out="$tmp/$(basename "$shader" .fsh).frag"
 	{
 		echo "#version 410 core"

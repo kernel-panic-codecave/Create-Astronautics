@@ -2,7 +2,7 @@
 with a "# pivot x y z" line (blocks, from the main block's corner) where the template places the part."""
 import math, os
 
-OUT = "src/main/resources/assets/create_relativity/flare/obj"
+OUT = "src/main/resources/assets/create_astronautics/flare/obj"
 SIDES = 12
 
 

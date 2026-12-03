@@ -1,0 +1,119 @@
+package net.kernelpanicsoft.astronautics
+
+import dev.architectury.platform.Mod as ArchitecturyMod
+import dev.architectury.platform.Platform
+import net.kernelpanicsoft.archie.data.platform.ADataGeneratorPlatform
+import net.kernelpanicsoft.archie.events.datagen.ADatagenEvents
+import net.kernelpanicsoft.archie.events.gametest.AGametestEvents
+import net.kernelpanicsoft.archie.gametest.platform.AGameTestPlatform
+import net.kernelpanicsoft.archie.util.onClient
+import net.kernelpanicsoft.astronautics.accretion.Accretion
+import net.kernelpanicsoft.astronautics.client.AstronauticsClient
+import net.kernelpanicsoft.astronautics.command.AstronauticsCommands
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovSync
+import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovWarpControl
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.content.krasnikov.WarpTrainSync
+import net.kernelpanicsoft.astronautics.create.ShaftTorsion
+import net.kernelpanicsoft.astronautics.data.AstronauticsDatagen
+import net.kernelpanicsoft.astronautics.entity.EntitySpacetime
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
+import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.space.BoundaryPatches
+import net.kernelpanicsoft.astronautics.space.SpaceDimensions
+import net.kernelpanicsoft.astronautics.gametest.AstronauticsGameTest
+import net.kernelpanicsoft.astronautics.spacetime.AstronauticsFieldTypes
+import net.kernelpanicsoft.astronautics.spacetime.AstronauticsRegistries
+import net.kernelpanicsoft.astronautics.spacetime.AstronauticsSourceKinds
+import net.kernelpanicsoft.astronautics.portal.SpherePortalShape
+import net.kernelpanicsoft.astronautics.sable.AstronauticsForceGroups
+import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.sable.FlightPhysics
+import net.kernelpanicsoft.astronautics.sable.SableSpacetimeForces
+import net.kernelpanicsoft.astronautics.sable.ShipWarp
+import net.kernelpanicsoft.astronautics.sable.SpaceWeightlessness
+import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
+import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
+import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
+import net.kernelpanicsoft.astronautics.time.LocalClocks
+import net.kernelpanicsoft.astronautics.time.ReferenceFrame
+import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
+import net.minecraft.resources.ResourceLocation
+import net.neoforged.fml.common.Mod
+import net.neoforged.neoforge.common.NeoForge
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import net.kernelpanicsoft.astronautics.spacetime.Wormholes
+import net.kernelpanicsoft.astronautics.throat.Throats
+
+@Mod(CreateAstronautics.MOD_ID)
+object CreateAstronautics {
+	const val MOD_ID = "create_astronautics"
+
+	val LOGGER: Logger = LoggerFactory.getLogger(MOD_ID)
+
+	/** Architectury handle Archie keys configs and channels on. */
+	val MOD: ArchitecturyMod by lazy { Platform.getMod(MOD_ID) }
+
+	fun id(path: String): ResourceLocation = ResourceLocation.fromNamespaceAndPath(MOD_ID, path)
+
+	init {
+		AstronauticsConfig.init()
+		AstronauticsRegistries.init()
+		AstronauticsFieldTypes.init()
+		AstronauticsSourceKinds.init()
+		SpacetimeAttachments.init()
+		SpacetimeSync.init()
+		KrasnikovSync.init()
+		DynamicDimensions.init()
+		SpherePortalShape.register()
+		NeoForge.EVENT_BUS.addListener(KrasnikovSync::onLevelTick)
+		WarpTrainSync.init()
+		KrasnikovWarpControl.init()
+		NeoForge.EVENT_BUS.addListener(KrasnikovWarpControl::onRightClick)
+		NeoForge.EVENT_BUS.addListener(WarpTrainSync::onServerTick)
+		NeoForge.EVENT_BUS.addListener(SpacetimeSync::onStartTracking)
+		AstronauticsEntities.register()
+		AstronauticsBlocks.register()
+		PonderflatGenerator.register()
+		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
+		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
+		AstronauticsForceGroups.register()
+		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onPrePhysicsTick)
+		NeoForge.EVENT_BUS.addListener(FlightPhysics::onPrePhysicsTick)
+		PilotInput.init()
+		ShipWarp.init()
+		NeoForge.EVENT_BUS.addListener(ShipWarp::onPrePhysicsTick)
+		NeoForge.EVENT_BUS.addListener(SpaceWeightlessness::onPrePhysicsTick)
+		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onLevelTick)
+		NeoForge.EVENT_BUS.addListener(EntitySpacetime::onEntityTick)
+		NeoForge.EVENT_BUS.addListener(LocalClocks::onLevelLoad)
+		NeoForge.EVENT_BUS.addListener(ReferenceFrame::onServerTick)
+		NeoForge.EVENT_BUS.addListener(ShaftTorsion::onLevelTick)
+		Accretion.init()
+		NeoForge.EVENT_BUS.addListener(Accretion::onLevelTick)
+		NeoForge.EVENT_BUS.addListener(AstronauticsCommands::register)
+		GalaxyWorld.init()
+		SpaceDimensions.init()
+		BoundaryPatches.init()
+		Wormholes.init()
+		net.kernelpanicsoft.astronautics.space.SystemBodies.init()
+		Throats.init()
+		PlayerOrientation.init()
+		onClient { AstronauticsClient.init() }
+		// Only under runGametest(Client): the gametest library isn't on the production classpath.
+		if (AGameTestPlatform.isGameTest) {
+			AGametestEvents += MOD
+			AstronauticsGameTest.init()
+		}
+		// Only under runDatagen: Archie's datagen library isn't on the production classpath either.
+		if (ADataGeneratorPlatform.isDataGen) {
+			ADatagenEvents += MOD
+			AstronauticsDatagen.init()
+		}
+		LOGGER.info("Create: Astronautics initialized")
+	}
+}

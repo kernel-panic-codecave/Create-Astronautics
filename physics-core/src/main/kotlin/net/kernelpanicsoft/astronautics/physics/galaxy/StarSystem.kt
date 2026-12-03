@@ -1,0 +1,254 @@
+package net.kernelpanicsoft.astronautics.physics.galaxy
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+/**
+ * How a body is built: rocky, a gas or ice giant, or a dwarf. It sets the radius for a mass and how many moons it tends
+ * to keep. (Its conditions are its [PlanetClass].)
+ */
+class BodyBuild(val id: String, val description: String, val giant: Boolean, val meanMoons: Double, private val radiusOf: (Double) -> Double) {
+	/** Radius in Earth radii for [mass] Earth masses. */
+	fun radius(mass: Double): Double = radiusOf(mass)
+
+	companion object {
+		val ROCKY = BodyBuild("rocky", "a rocky world", false, 0.6) { it.pow(0.27) }
+		val DWARF = BodyBuild("dwarf", "a dwarf planet", false, 0.3) { it.pow(0.3) }
+		val GAS_GIANT = BodyBuild("gas_giant", "a gas giant", true, 5.0) { 11.2 * minOf(1.0, (it / 318.0).pow(0.05)) }
+		val ICE_GIANT = BodyBuild("ice_giant", "an ice giant", true, 3.0) { 3.9 * (it / 15.0).pow(0.3) }
+	}
+}
+
+/**
+ * A body's conditions, by letter (as the starship-era survey classes): what it's like to be there. Chosen from its
+ * equilibrium temperature, mass and water ([of]).
+ */
+class PlanetClass(val letter: Char, val name: String, val description: String, val habitable: Boolean) {
+	companion object {
+		val D = PlanetClass('D', "planetoid", "airless rock or ice, too small to hold air", false)
+		val H = PlanetClass('H', "desert", "hot and dry, a thin atmosphere, little water", false)
+		val J = PlanetClass('J', "gas giant", "a giant of gas or ice, no surface", false)
+		val K = PlanetClass('K', "adaptable", "cold, with thin air; livable in domes", false)
+		val L = PlanetClass('L', "marginal", "cool or dry, barely livable: hardy plants, no animals", true)
+		val M = PlanetClass('M', "Earth-like", "air to breathe, liquid water, life", true)
+		val N = PlanetClass('N', "greenhouse", "a crushing, scalding atmosphere", false)
+		val O = PlanetClass('O', "ocean", "almost all ocean, warm and wet", true)
+		val P = PlanetClass('P', "glacial", "frozen over, ice to the horizon", false)
+		val T = PlanetClass('T', "gas supergiant", "a giant near the size of a small star", false)
+		val Y = PlanetClass('Y', "demon", "toxic air, savage heat and radiation", false)
+
+		val ALL = listOf(D, H, J, K, L, M, N, O, P, T, Y)
+
+		/**
+		 * The class of a body of [build] and [mass] (Earth masses) at [temperature] (its equilibrium temperature, K),
+		 * with [water] in [0, 1) (how wet it formed: its roll).
+		 */
+		fun of(build: BodyBuild, mass: Double, temperature: Double, water: Double): PlanetClass {
+			if (build.giant) return if (mass > 4000.0) T else J
+			// (Too small to keep air: bare, whatever the temperature.)
+			if (mass < 0.08) return D
+			// (Its surface: the equilibrium temperature raised by its air, more for bigger worlds.)
+			val surface = temperature + 33.0 * minOf(mass, 4.0)
+			return if (surface > 700.0) { if (mass > 1.5) Y else D }
+			else if (surface > 400.0) { if (mass > 0.6 && water > 0.4) N else H }
+			else if (surface > 330.0) H
+			else if (surface > 265.0) { if (water > 0.85) O else if (water > 0.35) M else L }
+			else if (surface > 220.0) { if (water > 0.5) L else K }
+			else if (surface > 150.0) { if (water > 0.3) P else K }
+			else P
+		}
+
+		/** A body's equilibrium temperature (K) at [distance] AU from a star of [luminosity] suns (no albedo). */
+		fun equilibrium(luminosity: Double, distance: Double): Double = 278.0 * luminosity.pow(0.25) / sqrt(maxOf(distance, 1e-6))
+	}
+}
+
+/**
+ * A planet or moon: its [path] in its system ("3" the third planet, "3.1" its first moon), [name], [build], [planetClass],
+ * [mass] (Earth masses), [radius] (Earth radii), its [orbit] round its parent (AU, years), and its [moons].
+ */
+class Body(
+	val path: String,
+	val name: String,
+	val build: BodyBuild,
+	val planetClass: PlanetClass,
+	val mass: Double,
+	val radius: Double,
+	val orbit: KeplerOrbit,
+	val moons: List<Body>,
+	/** Whether this body is the overworld (the home system's Earth). */
+	val overworld: Boolean = false,
+) {
+	override fun toString(): String = "$name (class ${planetClass.letter}, ${build.id})"
+}
+
+/** A belt of small bodies from [inner] to [outer] AU: rocky asteroids or icy ones. */
+class Belt(val name: String, val inner: Double, val outer: Double, val icy: Boolean)
+
+/**
+ * A star's system: its [planets] (each with its moons), [belts], and the natural wormholes' mouths here
+ * ([wormholes]). Everything on Kepler rails round the star: [position] gives any body's place at a time.
+ */
+class StarSystem(val star: Star, val name: String, val planets: List<Body>, val belts: List<Belt>, private val galaxy: Galaxy) {
+	/** The natural wormholes with a mouth here. */
+	val wormholes: List<WormholeLink> by lazy { galaxy.wormholes.of(star) }
+
+	/** How far out its planets go, AU (the last one's orbit; 30 with none). */
+	val extent: Double get() = planets.maxOfOrNull { it.orbit.a * (1.0 + it.orbit.e) } ?: 30.0
+
+	/** Every body: planets, then their moons. */
+	val bodies: List<Body> get() = planets.flatMap { listOf(it) + it.moons }
+
+	/** The body at [path], or null. */
+	fun body(path: String): Body? = bodies.firstOrNull { it.path == path }
+
+	/** The system's stars' names: one alone is just the system's; several are Alpha, Beta... */
+	val starNames: List<String> get() = if (star.companions.isEmpty()) listOf(name) else (0..star.companions.size).map { "$name ${Greek.of(it)}" }
+
+	/**
+	 * Its star [index]'s place (0 the primary, then its companions) at time [t], AU from the primary, into [out]: each
+	 * companion on its orbit round the barycentre of those before it.
+	 */
+	fun starPosition(index: Int, t: Double, out: DoubleArray) {
+		out[0] = 0.0; out[1] = 0.0; out[2] = 0.0
+		if (index == 0) return
+		// (The barycentre of the stars before it, then its orbit round that.)
+		val places = Array(index + 1) { DoubleArray(3) }
+		var mass = star.mass
+		val centre = DoubleArray(3)
+		for (k in 1..index) {
+			val companion = star.companions[k - 1]
+			companion.orbit.position(t, places[k])
+			for (c in 0..2) places[k][c] += centre[c]
+			for (c in 0..2) centre[c] = (centre[c] * mass + places[k][c] * companion.mass) / (mass + companion.mass)
+			mass += companion.mass
+		}
+		for (c in 0..2) out[c] = places[index][c]
+	}
+
+	/** Body [body]'s place round the star at time [t] (years), AU, into [out]. */
+	fun position(body: Body, t: Double, out: DoubleArray) {
+		body.orbit.position(t, out)
+		val parentPath = body.path.substringBeforeLast('.', "")
+		if (parentPath.isEmpty()) return
+		val parent = body(parentPath) ?: return
+		val at = DoubleArray(3)
+		position(parent, t, at)
+		for (k in 0..2) out[k] += at[k]
+	}
+
+	/** Link [link]'s mouth's place round the star at time [t], AU, into [out]: far out, past the planets. */
+	fun mouthPosition(link: WormholeLink, t: Double, out: DoubleArray) = mouthOrbit(link).position(t, out)
+
+	/** Link [link]'s mouth's orbit here. */
+	fun mouthOrbit(link: WormholeLink): KeplerOrbit {
+		val random = SeededRandom(Hash.of(link.id, star.id))
+		return KeplerOrbit(extent * random.range(1.3, 2.0), random.range(0.0, 0.2), random.gaussian() * 0.2, random.range(0.0, 2 * PI),
+			random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), maxOf(star.mass, 0.05))
+	}
+
+	companion object {
+		/** An Earth mass in suns. */
+		const val EARTH_MASS = 3.003e-6
+
+		/** An Earth radius in AU. */
+		const val EARTH_RADIUS = 4.2635e-5
+
+		/** Star [star]'s system's name: its star's, unique in its sector ([Sectors.starName]). */
+		fun nameOf(galaxy: Galaxy, star: Star): String = galaxy.sectors.starName(star.id)
+
+		/**
+		 * Star [star]'s system, generated from its seed. With companions, its planets go where they'd stay: round the
+		 * close pair (all its stars' mass and light) from three times its separation out; or, with the nearest companion
+		 * wide, round the primary alone, inside a quarter of that separation.
+		 */
+		fun generate(galaxy: Galaxy, star: Star): StarSystem {
+			val random = SeededRandom(star.seed(galaxy.seed))
+			val name = nameOf(galaxy, star)
+			val nearest = star.companions.firstOrNull()?.orbit
+			val circumbinary = nearest != null && nearest.a < 2.0
+			val light = maxOf(if (circumbinary) star.totalLuminosity else star.luminosity, 1e-3 * star.mass)
+			val primary = maxOf(if (circumbinary) star.totalMass else star.mass, 0.05)
+			// (Where planets can orbit: out from the close pair, or in from the wide companion.)
+			val innermost = if (circumbinary) 3.0 * nearest!!.a * (1.0 + nearest.e) else 0.0
+			val outermost = if (nearest != null && !circumbinary) 0.25 * nearest.a * (1.0 - nearest.e) else Double.MAX_VALUE
+			val count = random.poisson(star.kind.meanPlanets(star.initialMass))
+			val snow = 2.7 * sqrt(light)
+			val inner = maxOf(0.03 + 0.05 * sqrt(light), innermost)
+			val planets = ArrayList<Body>()
+			var a = inner * random.range(1.0, 2.0)
+			for (n in 0 until count) {
+				if (a > 80.0 * sqrt(light) + 50.0 || a > outermost) break
+				val build: BodyBuild
+				val mass: Double
+				if (a < snow) {
+					// (Inside the snow line, rocky; now and then a giant migrated in.)
+					if (a < 0.1 && random.chance(0.04)) {
+						build = BodyBuild.GAS_GIANT; mass = logUniform(random, 100.0, 1500.0)
+					} else {
+						build = BodyBuild.ROCKY
+						mass = if (random.chance(0.15)) logUniform(random, 2.0, 10.0) else logUniform(random, 0.05, 2.0)
+					}
+				} else if (a < 4.0 * snow) {
+					if (random.chance(0.7)) { build = BodyBuild.GAS_GIANT; mass = logUniform(random, 30.0, 1500.0) }
+					else { build = BodyBuild.ICE_GIANT; mass = logUniform(random, 8.0, 25.0) }
+				} else {
+					if (random.chance(0.6)) { build = BodyBuild.ICE_GIANT; mass = logUniform(random, 8.0, 25.0) }
+					else { build = BodyBuild.DWARF; mass = logUniform(random, 0.001, 0.01) }
+				}
+				val path = "${planets.size + 1}"
+				val bodyName = "$name ${('b' + planets.size)}"
+				val orbit = KeplerOrbit(a, minOf(abs(random.gaussian()) * 0.05, 0.3), random.gaussian() * 0.03, random.range(0.0, 2 * PI),
+					random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), primary, mass * EARTH_MASS)
+				val temperature = PlanetClass.equilibrium(light, a)
+				val water = random.nextDouble()
+				val radius = build.radius(mass)
+				val moons = moons(random, path, bodyName, build, mass, radius, light, a)
+				planets += Body(path, bodyName, build, PlanetClass.of(build, mass, temperature, water), mass, radius, orbit, moons)
+				a *= random.range(1.4, 2.1)
+			}
+			val belts = ArrayList<Belt>()
+			// (An asteroid belt between the last rocky world and the first giant, now and then.)
+			val lastRocky = planets.lastOrNull { !it.build.giant && it.orbit.a < snow }
+			val firstGiant = planets.firstOrNull { it.build.giant && it.orbit.a >= snow }
+			if (lastRocky != null && firstGiant != null && random.chance(0.6)) {
+				val from = lastRocky.orbit.a * 1.3
+				val to = firstGiant.orbit.a * 0.75
+				if (to > from) belts += Belt("$name asteroid belt", from, to, false)
+			}
+			// (An icy belt past the last planet.)
+			if (planets.isNotEmpty() && random.chance(0.7)) {
+				val edge = planets.last().orbit.a
+				belts += Belt("$name outer belt", edge * 1.2, edge * 2.0, true)
+			}
+			return StarSystem(star, name, planets, belts, galaxy)
+		}
+
+		private fun moons(random: SeededRandom, path: String, planetName: String, build: BodyBuild, mass: Double, radius: Double, light: Double, a: Double): List<Body> {
+			val count = minOf(random.poisson(build.meanMoons * if (mass < 0.3) 0.3 else 1.0), 12)
+			val moons = ArrayList<Body>()
+			var distance = radius * EARTH_RADIUS * random.range(3.0, 8.0)
+			for (n in 0 until count) {
+				val moonMass = if (build.giant) logUniform(random, 1e-4, 0.03) else logUniform(random, 1e-4, 0.015)
+				val moonBuild = if (moonMass < 0.002) BodyBuild.DWARF else BodyBuild.ROCKY
+				val orbit = KeplerOrbit(distance, minOf(abs(random.gaussian()) * 0.02, 0.1), random.gaussian() * 0.05, random.range(0.0, 2 * PI),
+					random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), mass * EARTH_MASS, moonMass * EARTH_MASS)
+				val water = random.nextDouble()
+				// (A moon's warmth: its planet's distance from the star; a giant's tides warm its inner moons a little.)
+				val temperature = PlanetClass.equilibrium(light, a) + if (build.giant && n < 2) 20.0 else 0.0
+				moons += Body("$path.${n + 1}", "$planetName ${roman(n + 1)}", moonBuild, PlanetClass.of(moonBuild, moonMass, temperature, water),
+					moonMass, moonBuild.radius(moonMass), orbit, emptyList())
+				distance *= random.range(1.4, 2.2)
+			}
+			return moons
+		}
+
+		private fun logUniform(random: SeededRandom, from: Double, to: Double): Double = exp(random.range(ln(from), ln(to)))
+
+		private fun roman(n: Int): String = listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII").getOrElse(n - 1) { "$n" }
+	}
+}

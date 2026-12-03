@@ -5,7 +5,7 @@ redstone magnet."""
 import os, random
 from PIL import Image
 
-OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'create_relativity', 'textures', 'block', 'maglev_bogey.png')
+OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'create_astronautics', 'textures', 'block', 'maglev_bogey.png')
 random.seed(11)
 img = Image.new('RGBA', (32, 32))
 px = img.load()

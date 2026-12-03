@@ -1,10 +1,10 @@
 {
   "replace": false,
   "values": [
-    "create_relativity:krasnikov_track",
-    "create_relativity:maglev_bogey",
-    "create_relativity:maglev_track",
-    "create_relativity:warp_coil",
-    "create_relativity:warp_core"
+    "create_astronautics:krasnikov_track",
+    "create_astronautics:maglev_bogey",
+    "create_astronautics:maglev_track",
+    "create_astronautics:warp_coil",
+    "create_astronautics:warp_core"
   ]
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Low-poly OBJ shells for thrusters' Flare effects (ThrusterShells loads them; FlareThrusterAssets sizes templates
-from them). One file per part: assets/create_relativity/flare/obj/<model>/<part>.obj.
+from them). One file per part: assets/create_astronautics/flare/obj/<model>/<part>.obj.
 
 Frame: blocks; the thruster faces up (+Y, its nozzle's way); each part's own origin is its pivot, on the nozzle axis,
 written as "# pivot x y z" (blocks, from the main block's corner), where the template places it. Lathes are 12-sided,

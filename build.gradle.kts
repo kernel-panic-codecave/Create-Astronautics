@@ -69,8 +69,8 @@ loom {
             property("archie.gametest.modid", modId)
             property("neoforge.enabledGameTestNamespaces", modId)
         }
-        // Archie datagen: `./gradlew runDatagen` writes src/main/generated (the language file: RelativityLang
-        // and the Ponder scenes' text). RelativityDatagen.
+        // Archie datagen: `./gradlew runDatagen` writes src/main/generated (the language file: AstronauticsLang
+        // and the Ponder scenes' text). AstronauticsDatagen.
         create("datagen") {
             data()
             name("Minecraft Datagen")
@@ -165,7 +165,7 @@ dependencies {
     modCompileOnly("net.kernelpanicsoft.archie:archie-core-gametest-neoforge:${property("archie_version")}") { isTransitive = false }
     modLocalRuntime("net.kernelpanicsoft.archie:archie-core-gametest-neoforge:${property("archie_version")}") { isTransitive = false }
 
-    // Archie's datagen: dev-time only, referenced only behind ADataGeneratorPlatform.isDataGen (RelativityDatagen)
+    // Archie's datagen: dev-time only, referenced only behind ADataGeneratorPlatform.isDataGen (AstronauticsDatagen)
     modCompileOnly("net.kernelpanicsoft.archie:archie-core-datagen-neoforge:${property("archie_version")}") { isTransitive = false }
     modLocalRuntime("net.kernelpanicsoft.archie:archie-core-datagen-neoforge:${property("archie_version")}") { isTransitive = false }
 
@@ -212,7 +212,7 @@ dependencies {
         }
     }
     // Bundled (jar-in-jar, Archie's bundleMod: include + modApi): the version our patches are written against
-    // (RelativityClient's GL buffer pool switch). PolyForm Shield 1.0.0, parts Apache-2.0: its
+    // (AstronauticsClient's GL buffer pool switch). PolyForm Shield 1.0.0, parts Apache-2.0: its
     // LICENSE and NOTICE travel inside its jar.
     bundleMod(":ip_aeronautics:2.8.27")
     // Sodium and Iris, to compile our hooks into them against (QuadSubdivision on Sodium's chunk meshing; Iris's shader
@@ -294,10 +294,10 @@ val checkShaders by tasks.registering(Exec::class) {
     val validatorPresent = System.getenv("PATH").orEmpty().split(File.pathSeparator)
         .any { File(it, "glslangValidator").canExecute() }
     onlyIf("glslangValidator is on PATH") { validatorPresent }
-    inputs.dir("src/main/resources/assets/create_relativity/pinwheel/shaders")
+    inputs.dir("src/main/resources/assets/create_astronautics/pinwheel/shaders")
     commandLine("tools/check-shaders.sh")
 }
 tasks.check { dependsOn(checkShaders) }
 
-// Datagen's output (RelativityDatagen): the language file, generated from src/main/lang and the Ponder scenes.
+// Datagen's output (AstronauticsDatagen): the language file, generated from src/main/lang and the Ponder scenes.
 sourceSets.main.get().resources.srcDir("src/main/generated")

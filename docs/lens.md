@@ -4,7 +4,7 @@ Status, 2026-12-02: **how spacetime's sources are drawn.** Each source's look is
 (tabulated per kind from physics-core); the built-in modules get there kind by kind. The earlier wavefront solver
 (light marched through the whole field on the GPU) is gone; its history is in git.
 
-Setting: `RelativityConfig.Client.Render.lensMode`: `OFF`; `REAL`, light as it really is; `STYLIZED` (default), that
+Setting: `AstronauticsConfig.Client.Render.lensMode`: `OFF`; `REAL`, light as it really is; `STYLIZED` (default), that
 and touches that aren't strictly real (warp walls' glow: `LensStylized` in the shader).
 
 ## Idea
@@ -53,7 +53,7 @@ kind):
 - `prelude`: GLSL ahead of its solver (constant tables: the hole's bend, the throat's sweep).
 
 The data is one float texture (`LensData`, 1024 a row): two floats a module (where its records' index is, how many),
-each module's globals, then each module's index and records. The GLSL (Veil's `create_relativity:lens_modules`,
+each module's globals, then each module's index and records. The GLSL (Veil's `create_astronautics:lens_modules`,
 served by `VeilGeneratedIncludeMixin`) is `lens_core` (included by it), every prelude and solver once, and
 `lensSolveAll`, which runs them.
 

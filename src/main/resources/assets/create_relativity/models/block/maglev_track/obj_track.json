@@ -1,9 +1,0 @@
-{
-  "parent": "block/block",
-  "ambientocclusion": false,
-  "render_type": "minecraft:cutout_mipped",
-  "textures": {
-    "0": "create_relativity:block/maglev_track",
-    "particle": "create_relativity:block/maglev_track"
-  }
-}

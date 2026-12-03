@@ -32,7 +32,7 @@ dependencies {
 tasks.jar {
     manifest.attributes(
         "FMLModType" to "GAMELIBRARY",
-        "Automatic-Module-Name" to "net.kernelpanicsoft.relativity.physics",
+        "Automatic-Module-Name" to "net.kernelpanicsoft.astronautics.physics",
     )
 }
 

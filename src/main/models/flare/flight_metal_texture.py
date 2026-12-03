@@ -18,5 +18,5 @@ for y in range(SIZE):
 for cx, cy in ((2, 2), (13, 2), (2, 13), (13, 13)):
     img.putpixel((cx, cy), (250, 250, 252, 255))  # rivet
     img.putpixel((cx + 1, cy + 1), (150, 150, 155, 255))  # its shadow
-img.save("src/main/resources/assets/create_relativity/textures/block/flight_metal.png")
+img.save("src/main/resources/assets/create_astronautics/textures/block/flight_metal.png")
 print("written")
