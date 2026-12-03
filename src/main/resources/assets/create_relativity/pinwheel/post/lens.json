@@ -9,6 +9,7 @@
         { "format": "RGBA32F", "filter": { "blur": true } },
         { "format": "RGBA32F", "filter": { "blur": true } },
         { "format": "RGBA32F", "filter": { "blur": true } },
+        { "format": "RGBA32F", "filter": { "blur": true } },
         { "format": "RGBA32F", "filter": { "blur": true } }
       ],
       "depth": false
@@ -24,12 +25,14 @@
     "LensTable0": { "type": "framebuffer", "name": "lens_tables", "sampler": 0 },
     "LensTable1": { "type": "framebuffer", "name": "lens_tables", "sampler": 1 },
     "LensTable2": { "type": "framebuffer", "name": "lens_tables", "sampler": 2 },
-    "LensTable3": { "type": "framebuffer", "name": "lens_tables", "sampler": 3 }
+    "LensTable3": { "type": "framebuffer", "name": "lens_tables", "sampler": 3 },
+    "LensTable4": { "type": "framebuffer", "name": "lens_tables", "sampler": 4 }
   },
   "stages": [
     {
       "type": "veil:blit",
       "shader": "create_relativity:lens_tables",
+      "in": "minecraft:main",
       "out": "lens_tables"
     },
     {

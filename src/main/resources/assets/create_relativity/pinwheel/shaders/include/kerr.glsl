@@ -572,6 +572,12 @@ void kerr_axes(vec3 h, vec3 alpha, out vec3 a1, out vec3 b1) {
     b1 = cross(a1, h);
 }
 
+// How far round a hole (M) light's followed along its own path, the world met there (its table): out past its disk
+// ([outer], M), and at least 10.
+float kerr_reach(float outer) {
+    return max(1.5 * outer, 10.0);
+}
+
 // psi at the table's place [u] (0 to 1) for an edge at [pc]; and back.
 float kerr_psiOf(float u, float pc) {
     if (u < 0.5) {

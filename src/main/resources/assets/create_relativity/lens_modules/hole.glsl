@@ -264,10 +264,19 @@ void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
     float row = float(HOLE_TABLE_Y + slot * HOLE_TABLE_ROWS) + chi / (2.0 * PI) * float(HOLE_TABLE_ROWS - 1);
     float pc = lensTable(0, vec2(0.0, row)).w;
     vec2 uv = vec2(kerr_uOf(psi, pc) * float(HOLE_TABLE_COLS - 1), row);
+    // Where it meets the world, from the table (along its own path), if its line of sight gets as far as the hole's
+    // neighbourhood before what the frame shows: nearer, the frame's as it is, bent as below.
+    float outer = lensData(at + 12);
+    float reach = kerr_reach(outer / m) * m;
+    float tIn = t0 - sqrt(max(reach * reach - bLine * bLine, 0.0));
+    bool tabled = bLine < reach && ray.sceneAt > tIn;
+    vec4 world = lensTable(4, uv);
+    // (Only where every place round it in the table met something too: along the edge of what's met, where the
+    // table's places would show as steps, the line of sight's own way, below, keeps it sharp.)
+    bool meets = tabled && world.w > 0.999;
     // The disk, where the orbit crosses the equator: each crossing in turn, nearest first.
     if (lensData(at + 10) > 0.0) {
         float inner = lensData(at + 11);
-        float outer = lensData(at + 12);
         vec4 disk = vec4(0.0);
         float first = 1e30;
         for (int k = 0; k < 3; k++) {
@@ -278,7 +287,9 @@ void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
             if (rs * m < inner || rs * m > outer) continue;
             vec3 point = vec3(crossing.x, 0.0, crossing.y) * m;
             float far = length(centre + point - from);
-            if (far > ray.sceneAt) break;
+            // (What hides it: the world met along its path first (the table's already dropped those past it); else
+            // what the frame shows along the line of sight.)
+            if (!tabled && far > ray.sceneAt) break;
             vec4 hit = hole_diskLight(at, globals, point, rs * m, crossing.z, crossing.w);
             if (hit.a <= 0.0) continue;
             if (first > 1e29) first = far;
@@ -286,6 +297,11 @@ void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
             if (disk.a >= 0.999) break;
         }
         if (disk.a > 0.0) hole_emitDisk(ray, vec4(disk.rgb / disk.a, disk.a), first);
+    }
+    if (meets) {
+        // (Past whatever light's in front: the disk's crossings are all before it.)
+        lensView(ray, lensColourAt(world.xyz), 1e28);
+        return;
     }
     if (!escapes) {
         if (reaches) lensCapture(ray, t0);

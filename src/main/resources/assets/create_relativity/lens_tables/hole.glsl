@@ -4,11 +4,27 @@
 // the light goes far off and where it crosses the disk's plane (up to three times), with the disk's light's shift
 // there and the gas's speed toward the camera. 0: where it goes (world, unit; the line of sight itself if it falls
 // in), and the edge psi_c; 1-3: each crossing, (x, z) from the centre in the disk's plane (M), its shift, the gas's
-// speed toward the camera (of c); (1e4, 1e4, 0, 0) for none.
+// speed toward the camera (of c); (1e4, 1e4, 0, 0) for none. 4: where it meets the world (from the camera; w 1, else
+// 0): followed along its own path through the hole's neighbourhood (kerr_reach), past what's there by the frame's
+// depth (or what's round the hole, captured, where the frame has nothing), then on straight the way it leaves; the
+// disk's crossings past that dropped.
 
 #include create_relativity:kerr
 
-void hole_table(int at, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout vec4 Table2, inout vec4 Table3) {
+// Where (from the camera) a place on light's way round the hole at [centre] (M [m]) is: its radius [r], cos theta [u],
+// phi [phi] (Boyer-Lindquist; spin along +y, phi from +x toward -z).
+vec3 hole_place(KerrPath p, float r, float u, float phi, vec3 centre, float m) {
+    float across = sqrt(max(r * r + p.a * p.a, 0.0) * max(1.0 - u * u, 0.0));
+    return centre + vec3(across * cos(phi), r * u, -across * sin(phi)) * m;
+}
+
+// phi's rate along the way at radius [r], cos theta [u].
+float hole_phiRate(KerrPath p, float r, float u) {
+    float a = p.a;
+    return -(a * (r * r + a * a - a * p.lambda) / (r * r - 2.0 * r + a * a) - a + p.lambda / max(1.0 - u * u, 1e-4));
+}
+
+void hole_table(int at, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout vec4 Table2, inout vec4 Table3, inout vec4 Table4) {
     vec4 none = vec4(1e4, 1e4, 0.0, 0.0);
     Table0 = vec4(0.0, 0.0, 1.0, 0.0);
     Table1 = none;
@@ -51,6 +67,7 @@ void hole_table(int at, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout 
     // sqrt(lambda^2 + eta), a little less where it's bent hard: its crossings aren't looked for.)
     bool looking = lensData(at + 10) > 0.0 && sqrt(p.lambda * p.lambda + max(p.eta, 0.0)) < 1.1 * outer / m + 2.0;
     vec3 away = dir;
+    vec3 crossingAt = vec3(1e30);
     // Each crossing in turn, then where it goes far off: one loop, one phi (each call's inlined).
     for (int k = 0; k < kerr_most(4); k++) {
         float s = p.span;
@@ -93,6 +110,82 @@ void hole_table(int at, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout 
         if (k == 0) Table1 = crossing;
         else if (k == 1) Table2 = crossing;
         else Table3 = crossing;
+        crossingAt[k] = s;
     }
     Table0 = vec4(away, pc);
+    Table4 = vec4(0.0);
+    // Where it meets the world: along its path through the neighbourhood (kerr_reach), from where it comes in (or the
+    // camera, if that's in it) to where it goes out (or falls in), in steps of Mino time (close by the hole, where it
+    // bends), each from the last as a chord; phi stepped along (its rate at each), its ends exact.
+    if (p.kind == 2) return;
+    float reach = kerr_reach(outer / m);
+    // (Four real roots: kept outside the turn, r4.)
+    float iReach = kerr_i(p, reach);
+    if (p.kind == 0) iReach = kerr_i(p, max(reach, p.r4 + 1e-3));
+    float sIn = 0.0;
+    float sOut = p.span;
+    if (p.outward) sOut = max(iReach - p.i0, 0.0);
+    else {
+        if (r > reach) sIn = p.i0 - iReach;
+        if (p.turns) sOut = p.i0 + iReach;
+    }
+    if (sOut <= sIn) return;
+    float ds = (sOut - sIn) / 24.0;
+    // Its radius and cos theta at each step, and phi stepped along by its rate; the steps' drift then taken out evenly,
+    // where the far end's phi is known exactly (not by the horizon).
+    float rs[25];
+    float us[25];
+    float phis[25];
+    float phiIn = phiC + kerr_phi(p, sIn, kerr_r(p, sIn), 6);
+    for (int i = 0; i < kerr_most(25); i++) {
+        float sNow = sIn + ds * float(i);
+        rs[i] = kerr_r(p, sNow);
+        us[i] = kerr_cosTheta(p, sNow);
+        phis[i] = phiIn;
+        if (i > 0) phis[i] = phis[i - 1] + 0.5 * (hole_phiRate(p, rs[i - 1], us[i - 1]) + hole_phiRate(p, rs[i], us[i])) * ds;
+    }
+    if (p.escapes) {
+        float drift = phiC + kerr_phi(p, sOut, rs[24], 6) - phis[24];
+        for (int i = 1; i < kerr_most(25); i++) phis[i] += drift * float(i) / 24.0;
+    }
+    vec3 before = hole_place(p, rs[0], us[0], phis[0], centre, m);
+    bool known;
+    bool wasPast = lensPast(before, known);
+    for (int i = 1; i < kerr_most(25); i++) {
+        float sNow = sIn + ds * float(i);
+        vec3 now = hole_place(p, rs[i], us[i], phis[i], centre, m);
+        bool past = lensPast(now, known);
+        if (past && !wasPast) {
+            // Halved in on, along the chord; on what's there (no jump in what's drawn there: not an outline).
+            float lo = 0.0;
+            float hi = 1.0;
+            for (int j = 0; j < kerr_most(10); j++) {
+                float mid = 0.5 * (lo + hi);
+                if (lensPast(mix(before, now, mid), known)) hi = mid;
+                else lo = mid;
+            }
+            vec3 hit = mix(before, now, hi);
+            float sHit = sNow - ds * (1.0 - hi);
+            vec3 eye = eyeOffset();
+            vec2 screen;
+            float gap = frameGap(hit - eye, eye, screen);
+            if (gap >= 1e30 || abs(gap) < 0.03 * length(hit - eye) + 0.5) {
+                Table4 = vec4(hit, 1.0);
+                // (The disk's crossings past it are hidden.)
+                if (crossingAt.x > sHit) Table1 = none;
+                if (crossingAt.y > sHit) Table2 = none;
+                if (crossingAt.z > sHit) Table3 = none;
+                return;
+            }
+        }
+        wasPast = past;
+        before = now;
+    }
+    // On out of the neighbourhood, straight the way it leaves: what the frame shows that way, from there.
+    if (!p.escapes) return;
+    vec3 screenHit = frameTrace(before, away, length(before - eyeOffset()) * 0.1);
+    if (screenHit.z > 0.5) {
+        float far = sceneDistance(screenHit.xy, rayAt(screenHit.xy));
+        if (far < 1e29) Table4 = vec4(eyeOffset() + rayAt(screenHit.xy) * far, 1.0);
+    }
 }

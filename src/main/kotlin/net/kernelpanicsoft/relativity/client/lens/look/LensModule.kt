@@ -61,10 +61,10 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 }
 
 /**
- * A module's table: [cols] by [rows] float4s for each of its [most] nearest sources that ask, worked out once a frame
- * (each up to four: lens_tables.fsh's outputs) in the lens's tables stage by its table's GLSL (the file
- * assets/<namespace>/lens_tables/<path>.glsl defining `void <name>_table(int at, ivec2 cell, inout vec4 t0, inout vec4
- * t1, inout vec4 t2, inout vec4 t3)`: `at` the source's record, `cell` its place in the source's own table). Each
+ * A module's table: [cols] by [rows] places for each of its [most] nearest sources that ask, five float4s a place,
+ * worked out once a frame in the lens's tables stage (which sees the frame, colour and depth) by its table's GLSL (the
+ * file assets/<namespace>/lens_tables/<path>.glsl defining `void <name>_table(int at, ivec2 cell, inout vec4 t0, inout
+ * vec4 t1, inout vec4 t2, inout vec4 t3, inout vec4 t4)`: `at` the source's record, `cell` its place in the source's own table). Each
  * source tabled has its slot (0 to [most] − 1) put in its record at [slotAt] (−1 if it hasn't one; the module puts a
  * float there for it). Its pass reads it by `lensTable(k, texel)`, at `<NAME>_TABLE_Y + slot * rows`.
  */
@@ -197,7 +197,7 @@ object LensModules {
 		}
 		preludes.forEach { text.append(it).append('\n') }
 		sources.values.forEach { text.append(it).append('\n') }
-		text.append("void lensTablesAll(ivec2 cell, inout vec4 t0, inout vec4 t1, inout vec4 t2, inout vec4 t3) {\n")
+		text.append("void lensTablesAll(ivec2 cell, inout vec4 t0, inout vec4 t1, inout vec4 t2, inout vec4 t3, inout vec4 t4) {\n")
 		for ((i, module) in modules.values.withIndex()) {
 			val table = module.table ?: continue
 			val name = name(module)
@@ -205,7 +205,7 @@ object LensModules {
 			text.append("    if (cell.x < ${table.cols} && cell.y >= $y && cell.y < ${y + table.rows * table.most}) {\n")
 			text.append("        int slot$i = (cell.y - $y) / ${table.rows};\n")
 			text.append("        int at$i = int(lensData(int(lensData(${HEADER * i + 2})) + slot$i));\n")
-			text.append("        if (at$i >= 0) ${name}_table(at$i, ivec2(cell.x, cell.y - $y - slot$i * ${table.rows}), t0, t1, t2, t3);\n")
+			text.append("        if (at$i >= 0) ${name}_table(at$i, ivec2(cell.x, cell.y - $y - slot$i * ${table.rows}), t0, t1, t2, t3, t4);\n")
 			text.append("        return;\n")
 			text.append("    }\n")
 		}

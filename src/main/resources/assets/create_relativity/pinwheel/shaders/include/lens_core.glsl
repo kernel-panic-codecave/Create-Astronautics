@@ -42,10 +42,11 @@ uniform sampler2D ThroatBDepth;
 uniform sampler2D ThroatPaths;      // light toward B from l (rows, -H to H) at sin a from the axis (columns, 0 to 1):
                                     // R its whole sweep round the throat (out to far off), G +1 through to B, -1 back to A
 
-uniform sampler2D LensTable0;        // the modules' tables (lens_tables.fsh: LensTable), four float4s a place
+uniform sampler2D LensTable0;        // the modules' tables (lens_tables.fsh: LensTable), five float4s a place
 uniform sampler2D LensTable1;
 uniform sampler2D LensTable2;
 uniform sampler2D LensTable3;
+uniform sampler2D LensTable4;
 
 // The tables' atlas, in places (LensModules.TABLES_WIDTH, TABLES_HEIGHT; lens_tables in lens.json).
 #define LENS_TABLES_WIDTH 512
@@ -57,7 +58,8 @@ vec4 lensTable(int k, vec2 texel) {
     if (k == 0) return texture(LensTable0, uv);
     if (k == 1) return texture(LensTable1, uv);
     if (k == 2) return texture(LensTable2, uv);
-    return texture(LensTable3, uv);
+    if (k == 3) return texture(LensTable3, uv);
+    return texture(LensTable4, uv);
 }
 
 const float PI = 3.14159265358979;
@@ -356,6 +358,37 @@ vec3 nearLook(int k, vec3 centre, vec3 origin, vec3 dir) {
     if (at.z < 0.5) return captured;
     float edge = min(min(at.x, 1.0 - at.x), min(at.y, 1.0 - at.y));
     return mix(captured, texture(DiffuseSampler0, at.xy).rgb, smoothstep(0.0, 0.03, edge));
+}
+
+// What's seen at [p] (from the camera), a place light was followed to (a module's table found it there): the frame,
+// where the eye sees it itself (what's drawn at its pixel is about that far); else the nearer capture to it (round
+// the camera, or round the hole), seen from its centre; else the frame at its pixel anyway.
+vec3 lensColourAt(vec3 p) {
+    vec3 eye = eyeOffset();
+    vec2 at;
+    float gap = frameGap(p - eye, eye, at);
+    if (gap < 1e29 && abs(gap) < 0.03 * length(p - eye) + 0.5) return texture(DiffuseSampler0, at).rgb;
+    // (The nearer capture to it: round the camera, or round the hole.)
+    float along;
+    bool byCamera = CameraViewAt.w > 0.5;
+    if (byCamera && HoleViewCount > 0) byCamera = length(p - CameraViewAt.xyz) < length(p - HoleViewAt.xyz);
+    if (byCamera) return captureColour(CAPTURE_CAMERA, atlasCoord(normalize(p - CameraViewAt.xyz), along));
+    if (HoleViewCount > 0) return captureColour(CAPTURE_HOLE, atlasCoord(normalize(p - HoleViewAt.xyz), along));
+    vec3 s = screenOfPoint(p);
+    return texture(DiffuseSampler0, clamp(s.xy, 0.0, 1.0)).rgb;
+}
+
+// Whether [p] (from the camera) is past what's there: past what the frame shows at its pixel, where the frame has it
+// ([known]: on the screen, in front of the eye); else past what's round the hole, as captured.
+bool lensPast(vec3 p, out bool known) {
+    vec3 eye = eyeOffset();
+    vec2 at;
+    float gap = frameGap(p - eye, eye, at);
+    known = gap < 1e30;
+    if (known) return gap < 0.0;
+    if (HoleViewCount == 0) return false;
+    float r = atlasDistance(CAPTURE_HOLE, p - HoleViewAt.xyz);
+    return r >= 0.0 && length(p - HoleViewAt.xyz) >= r;
 }
 
 // What bent light from [from] (from the camera) along [ray] meets: the frame where it lands on what the frame shows,
