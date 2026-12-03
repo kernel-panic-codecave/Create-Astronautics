@@ -121,24 +121,34 @@ float kerr_pi(float n, float gap, float phi, float m) {
 // sn, cn, dn of u at m (0 <= m < 1), by the AGM (Abramowitz & Stegun 16.4).
 vec3 kerr_scdAgm(float u, float m) {
     if (m < 1e-7) return vec3(sin(u), cos(u), 1.0);
-    float as[8];
-    float cs[8];
-    as[0] = 1.0;
-    cs[0] = sqrt(m);
+    // Six steps of the AGM, always: in floats it's settled by then for any m light here meets (a step past that changes
+    // nothing: c is 0, and each step back halves what the step forward doubled). Each in a place of its own: an array
+    // indexed as the steps go is kept in memory, not registers, and it's in every elliptic function.
     float b = sqrt(1.0 - m);
-    int n = 0;
-    for (int i = 0; i < kerr_most(7); i++) {
-        if (abs(cs[n]) <= 1e-7) break;
-        as[n + 1] = 0.5 * (as[n] + b);
-        cs[n + 1] = 0.5 * (as[n] - b);
-        b = sqrt(as[n] * b);
-        n += 1;
-    }
-    float phi = exp2(float(n)) * as[n] * u;
-    for (int back = 0; back < kerr_most(7); back++) {
-        int j = 7 - back;
-        if (j <= n) phi = 0.5 * (phi + asin(clamp(cs[j] / as[j] * sin(phi), -1.0, 1.0)));
-    }
+    float a1 = 0.5 * (1.0 + b);
+    float r1 = 0.5 * (1.0 - b) / a1;
+    b = sqrt(b);
+    float a2 = 0.5 * (a1 + b);
+    float r2 = 0.5 * (a1 - b) / a2;
+    b = sqrt(a1 * b);
+    float a3 = 0.5 * (a2 + b);
+    float r3 = 0.5 * (a2 - b) / a3;
+    b = sqrt(a2 * b);
+    float a4 = 0.5 * (a3 + b);
+    float r4 = 0.5 * (a3 - b) / a4;
+    b = sqrt(a3 * b);
+    float a5 = 0.5 * (a4 + b);
+    float r5 = 0.5 * (a4 - b) / a5;
+    b = sqrt(a4 * b);
+    float a6 = 0.5 * (a5 + b);
+    float r6 = 0.5 * (a5 - b) / a6;
+    float phi = 64.0 * a6 * u;
+    phi = 0.5 * (phi + asin(clamp(r6 * sin(phi), -1.0, 1.0)));
+    phi = 0.5 * (phi + asin(clamp(r5 * sin(phi), -1.0, 1.0)));
+    phi = 0.5 * (phi + asin(clamp(r4 * sin(phi), -1.0, 1.0)));
+    phi = 0.5 * (phi + asin(clamp(r3 * sin(phi), -1.0, 1.0)));
+    phi = 0.5 * (phi + asin(clamp(r2 * sin(phi), -1.0, 1.0)));
+    phi = 0.5 * (phi + asin(clamp(r1 * sin(phi), -1.0, 1.0)));
     float sn = sin(phi);
     return vec3(sn, cos(phi), sqrt(max(1.0 - m * sn * sn, 0.0)));
 }
