@@ -42,9 +42,6 @@ uniform sampler2D ThroatBDepth;
 uniform sampler2D ThroatPaths;      // light toward B from l (rows, -H to H) at sin a from the axis (columns, 0 to 1):
                                     // R its whole sweep round the throat (out to far off), G +1 through to B, -1 back to A
 
-in vec2 texCoord;
-out vec4 fragColor;
-
 const float PI = 3.14159265358979;
 const float SKY_DEPTH = 0.99999;
 const float SLIGHT = 0.004;         // light turned less than this (radians) is read from the frame as it's going now

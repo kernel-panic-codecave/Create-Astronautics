@@ -49,8 +49,10 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 	/**
 	 * A source to be drawn: how far it is (the nearest [most] are), and where what's round it is worth having
 	 * ([capture], from the camera: light bent off the screen near it is read from there; the nearest such is taken).
+	 * [placed]: told where its record went in the data, once it's drawn (nearest first), and given the data to fill in
+	 * what depends on that.
 	 */
-	class Shown(val distance: Double, val capture: Vec3? = null)
+	class Shown(val distance: Double, val capture: Vec3? = null, val placed: ((Int, LensPacker) -> Unit)? = null)
 }
 
 /** What a module packs with: the camera, its level, the wormholes seen through this frame. */
@@ -199,8 +201,10 @@ object LensModules {
 			out.set(2 * i + 1, drawn.size.toFloat())
 			repeat(drawn.size) { out.put(0f) }
 			for ((k, record) in drawn.withIndex()) {
-				out.set(table + k, out.size.toFloat())
+				val at = out.size
+				out.set(table + k, at.toFloat())
 				out.put(record.second)
+				record.first.placed?.invoke(at, out)
 			}
 			any = any || drawn.isNotEmpty()
 		}

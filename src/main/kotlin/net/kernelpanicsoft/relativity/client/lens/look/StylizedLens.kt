@@ -49,6 +49,7 @@ object StylizedLens {
 		LensModules.register(BubbleModule)
 		LensModules.register(WarpTubeModule)
 		LensModules.register(KrasnikovModule)
+		FrameClock.init()
 		// (The hole's tables, about a second's work, made off the render thread before they're first needed.)
 		java.util.concurrent.CompletableFuture.runAsync {
 			net.kernelpanicsoft.relativity.physics.SchwarzschildView.let { it.pathTable; it.fallTable; it.bendTable; it.turnTable }
@@ -96,6 +97,7 @@ object StylizedLens {
 			if (level != null) LensModules.pack(emptyList(), LensContext(camera, level, emptyList()), packer)
 			else packer.clear()
 			bindData(event)
+			uploadHoleTables(pipeline)
 			pipeline.getUniformSafe("ViewCount").setInt(0)
 			pipeline.getUniformSafe("HoleViewCount").setInt(0)
 			pipeline.getUniformSafe("InThroat").setInt(0)
@@ -112,6 +114,7 @@ object StylizedLens {
 		val views = LensCaptures.views(level, camera)
 		LensModules.pack(SpacetimeField.sources(level), LensContext(camera, level, views), packer)
 		bindData(event)
+		uploadHoleTables(pipeline)
 		uploadViews(pipeline, camera, views)
 		pipeline.getUniformSafe("LensStylized").setInt(if (RelativityConfig.Client.Render.lensMode == RelativityConfig.LensMode.STYLIZED) 1 else 0)
 		pipeline.getUniformSafe("LensTime").setFloat(((level.gameTime % 72000L + Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)) / 20.0).toFloat())
@@ -130,6 +133,16 @@ object StylizedLens {
 		val throatView = LensCaptures.throatView(level)
 		uploadThroat(pipeline, throatView, camera)
 		bindThroat(event, throatView)
+	}
+
+	/** The spinning holes to table this frame (hole_table.fsh: HoleModule's slots). */
+	private fun uploadHoleTables(pipeline: PostPipeline) {
+		val n = if (packer.size == 0) 0 else HoleModule.tableCount
+		pipeline.getUniformSafe("HoleTableCount").setInt(n)
+		val records = HoleModule.tableRecords
+		val spins = HoleModule.tableSpins
+		pipeline.getUniformSafe("HoleTableRecords").setVector(records[0].toFloat(), records[1].toFloat(), records[2].toFloat(), records[3].toFloat())
+		pipeline.getUniformSafe("HoleTableSpins").setVector(spins[0], spins[1], spins[2], spins[3])
 	}
 
 	/** The modules' data texture (R32F, a float a texel, [DATA_WIDTH] a row). */

@@ -52,8 +52,19 @@ object LensCaptures {
 		return minOf(target.width, target.height).coerceIn(256, most)
 	}
 
-	/** Faces rendered a frame, for each capture refreshed. */
+	/** Faces rendered a frame, for the capture whose turn it is ([mayDraw]). */
 	private const val PER_FRAME = 2
+
+	/** Captures asked for so far this frame, and last frame: they take turns, one drawing a frame ([mayDraw]). */
+	private var askedNow = 0
+	private var askedBefore = 1
+
+	/**
+	 * Whether the capture asking now may draw this frame: one of those asked for draws, in turn. (Each face is a whole
+	 * world drawn: a hole's and the camera's at two a frame each, or two mouths' and their twins', cost several frames'
+	 * worth a frame.)
+	 */
+	private fun mayDraw(): Boolean = (frame + askedNow++) % askedBefore == 0L
 
 	/** A face's near and far planes (blocks; CaptureProjectionMixin): its depth read back as distance by these. */
 	const val CAPTURE_NEAR = 0.05f
@@ -176,6 +187,8 @@ object LensCaptures {
 	 */
 	fun views(level: ClientLevel, camera: Vec3): List<View> {
 		frame++
+		askedBefore = maxOf(askedNow, 1)
+		askedNow = 0
 		val reach = Minecraft.getInstance().options.renderDistance().get() * 16.0
 		val near = Wormholes.mouths(level).filter { it.originPos.distanceTo(camera) < reach + it.mouthRadius }
 			.sortedBy { it.originPos.distanceToSqr(camera) }.take(MAX_VIEWS)
@@ -205,7 +218,7 @@ object LensCaptures {
 		val capture = capture(key)
 		val from = clearOf(level, at)
 		copyDrawn(capture)
-		repeat(PER_FRAME) {
+		if (mayDraw()) repeat(PER_FRAME) {
 			val k = nextFaces.merge(capture, 1, Int::plus)!! % 6
 			submit(capture, k, level, from)
 		}
@@ -231,7 +244,7 @@ object LensCaptures {
 		val capture = capture(UUID.nameUUIDFromBytes("camera ${level.dimension().location()}".toByteArray()))
 		val centre = cameraCentre?.takeIf { it.distanceTo(camera) < CAMERA_MOVE } ?: camera.also { cameraCentre = it }
 		copyDrawn(capture)
-		repeat(PER_FRAME) {
+		if (mayDraw()) repeat(PER_FRAME) {
 			val k = nextFaces.merge(capture, 1, Int::plus)!! % 6
 			submit(capture, k, level, centre)
 		}
@@ -267,7 +280,7 @@ object LensCaptures {
 		val b = capture(UUID(id.mostSignificantBits, id.leastSignificantBits xor 3L))
 		copyDrawn(a)
 		copyDrawn(b)
-		repeat(PER_FRAME) {
+		if (mayDraw()) repeat(PER_FRAME) {
 			val k = nextFaces.merge(a, 1, Int::plus)!! % 12
 			if (k < 6) submit(a, k, levelA, record.a) else submit(b, k - 6, levelB, record.b)
 		}
@@ -390,7 +403,7 @@ object LensCaptures {
 	private fun View.refresh(here: ClientLevel, nearCentre: Vec3, there: ClientLevel, farCentre: Vec3) {
 		copyDrawn(nearCapture)
 		copyDrawn(farCapture)
-		repeat(PER_FRAME) {
+		if (mayDraw()) repeat(PER_FRAME) {
 			val k = nextFaces.merge(nearCapture, 1, Int::plus)!! % 12
 			if (k < 6) submit(nearCapture, k, here, nearCentre) else submit(farCapture, k - 6, there, farCentre)
 		}
@@ -419,7 +432,12 @@ object LensCaptures {
 		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw)
 	}
 
+	/** Tests: no faces drawn (what's captured kept as it is): the lens's own cost, apart from its captures'. */
+	@JvmField
+	var frozen = false
+
 	private fun submit(capture: Capture, k: Int, level: ClientLevel, centre: Vec3) {
+		if (frozen) return
 		val (look, up) = FACES[k]
 		val info = WorldRenderInfo.Builder()
 			.setWorld(level)

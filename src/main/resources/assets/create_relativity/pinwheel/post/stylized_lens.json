@@ -1,6 +1,18 @@
 {
   "renderStage": "after_level",
   "framebuffers": {
+    "hole_table": {
+      "width": "384",
+      "height": "768",
+      "autoClear": false,
+      "color_buffers": [
+        { "format": "RGBA32F", "filter": { "blur": true } },
+        { "format": "RGBA32F", "filter": { "blur": true } },
+        { "format": "RGBA32F", "filter": { "blur": true } },
+        { "format": "RGBA32F", "filter": { "blur": true } }
+      ],
+      "depth": false
+    },
     "lens_out": {
       "width": "q.screen_width",
       "height": "q.screen_height",
@@ -8,7 +20,18 @@
       "depth": false
     }
   },
+  "textures": {
+    "HoleTable0": { "type": "framebuffer", "name": "hole_table", "sampler": 0 },
+    "HoleTable1": { "type": "framebuffer", "name": "hole_table", "sampler": 1 },
+    "HoleTable2": { "type": "framebuffer", "name": "hole_table", "sampler": 2 },
+    "HoleTable3": { "type": "framebuffer", "name": "hole_table", "sampler": 3 }
+  },
   "stages": [
+    {
+      "type": "veil:blit",
+      "shader": "create_relativity:hole_table",
+      "out": "hole_table"
+    },
     {
       "type": "veil:blit",
       "shader": "create_relativity:stylized_lens",

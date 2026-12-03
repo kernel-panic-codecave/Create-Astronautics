@@ -13,6 +13,9 @@
 
 #include create_relativity:lens_modules
 
+in vec2 texCoord;
+out vec4 fragColor;
+
 // What's seen along [dir] from in a throat (the slab's axes: y along it toward B, x and z round it): the light's
 // way along the throat, toward B or A as [dir] heads, at sin a = its part across; where it ends (ThroatPaths, turned
 // end for end for light toward A), swept round from where the camera is toward where [dir] leads across; and out of
