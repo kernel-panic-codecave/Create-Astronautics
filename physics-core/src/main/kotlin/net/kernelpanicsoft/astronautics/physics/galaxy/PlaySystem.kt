@@ -13,25 +13,38 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * How a star system's laid out for play, as KSP lays out its own: its planets where they are (at [blocksPerAu]), its
- * clock slowed so a year at 1 AU round a sun takes [yearSeconds]; globes far bigger than true (as the square root of
- * their size), and each world heavy enough to be orbited round its globe; moons spread out round their planets to fit.
- * Kepler holds throughout, at the play scale: every orbit here is one a ship can fly. Blocks, seconds; a body's pull is
- * its GM (blocks³/s²: its acceleration at r, GM/r²).
+ * How a star system's laid out for play (docs/space.md): one physical scale for a whole system, compressed KSP's way.
+ * Blocks, seconds; a body's pull is its GM (blocks³/s²: its acceleration at r, GM/r²).
+ *
+ * - Distances: [blocksPerAu] within 1 AU; beyond, a power law (a^p, p fitted per system so it fits its [room]: its
+ *   boundary, [MARGIN] times its farthest orbit, an unscaled sphere in its star's cell).
+ * - Planets: globes in proportion to their true radii (Earth's [earthGlobe]), surface gravity in proportion to the true
+ *   (Earth's [surfaceGravity]), so GM = g R², in proportion to the true mass.
+ * - Stars: a sun's pull such that an orbit at 1 AU goes twice as fast as low orbit round Earth (4 g R per AU); globes
+ *   well outside their horizons (20 r_s at a light speed of [c]).
+ *
+ * Kepler holds throughout at the play scale: every orbit here is one a ship can fly; the periods follow from it.
  */
-class PlayScale(val blocksPerAu: Double = BLOCKS_PER_AU, val yearSeconds: Double = 3600.0) {
-	/** A sun's GM at this scale: 1 AU round it in a year, 4π² a³ / P². */
-	val sunPull: Double = 4.0 * PI * PI * blocksPerAu * blocksPerAu * blocksPerAu / (yearSeconds * yearSeconds)
+class PlayScale(
+	val blocksPerAu: Double = BLOCKS_PER_AU,
+	val earthGlobe: Double = EARTH_GLOBE,
+	val surfaceGravity: Double = SURFACE_GRAVITY,
+	val c: Double = 16384.0,
+	val room: Double = Double.MAX_VALUE,
+) {
+	/** A sun's GM: at 1 AU, twice low orbit's speed round Earth, (2 √(g R))² · 1 AU. */
+	val sunPull: Double = 4.0 * surfaceGravity * earthGlobe * blocksPerAu
+
+	/** An Earth mass's GM: g R² at Earth's globe. */
+	val earthPull: Double = surfaceGravity * earthGlobe * earthGlobe
 
 	companion object {
-		/** Blocks per AU in a system's dimension. */
-		const val BLOCKS_PER_AU = 2000.0
+		const val BLOCKS_PER_AU = 200_000.0
+		const val EARTH_GLOBE = 1500.0
+		const val SURFACE_GRAVITY = 32.0
 
-		/** A body of Earth's radius's globe (blocks); others as the square root of their size. */
-		const val EARTH_GLOBE = 24.0
-
-		/** A star of the Sun's radius's globe (blocks); others as the square root of their size. */
-		const val SUN_GLOBE = 37.0
+		/** A system's boundary: its farthest orbit or belt this many times over. */
+		const val MARGIN = 1.5
 
 		/** How far out (globe radii) a planet's sphere of influence reaches at least; a moon's (enough to orbit it). */
 		const val PLANET_REACH = 10.0
@@ -39,13 +52,20 @@ class PlayScale(val blocksPerAu: Double = BLOCKS_PER_AU, val yearSeconds: Double
 
 		/** Each moon at least this much farther out than the one inside it (their orbits clear of each other). */
 		const val MOON_SPACING = 1.2
+
+		/** The most a planet may pull of its star's; a moon of its planet's. */
+		const val PLANET_MOST = 0.05
+		const val MOON_MOST = 0.1
+
+		/** How many of its Schwarzschild radii out a star's globe is at least. */
+		const val STAR_COMPACTNESS = 20.0
 	}
 }
 
 /**
  * A body laid out for play: its [path] ("" a star's: [star] its index), its globe's [radius] and its pull [gm], its
- * [orbit] round its [parent] (null for the primary star; companions' come from the system: [PlaySystem.position]), and
- * how far its pull rules ([reach]: its sphere of influence, Laplace's, a (m/M)^(2/5)).
+ * [orbit] round its [parent] (null for the primary star), and how far its pull rules ([reach]: its sphere of
+ * influence, Laplace's, a (m/M)^(2/5)).
  */
 class PlayBody(
 	val path: String,
@@ -73,30 +93,49 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 	/** Its stars. */
 	val stars: List<PlayBody>
 
+	/** The power its distances past 1 AU are taken to (1: none compressed). */
+	val compression: Double
+
+	/** Its boundary (blocks from its star): MARGIN times its farthest orbit or belt. */
+	val boundary: Double
+
 	init {
 		val star = system.star
+		val farthest = maxOf(system.extentAu, 1.0)
+		compression = if (farthest <= 1.0 || scale.room == Double.MAX_VALUE) 1.0
+			else minOf(1.0, ln(scale.room / (PlayScale.MARGIN * scale.blocksPerAu)) / ln(farthest)).coerceAtLeast(0.2)
+		boundary = PlayScale.MARGIN * distance(farthest)
 		val list = ArrayList<PlayBody>()
 		val starMasses = listOf(star.mass) + star.companions.map { it.mass }
 		val starRadii = listOf(star.radius) + star.companions.map { it.radius }
-		// (Its globe as the square root of its size, but inside the innermost orbit's periapsis, well clear.)
-		val innermost = system.planets.minOfOrNull { it.orbit.a * (1.0 - it.orbit.e) * scale.blocksPerAu } ?: Double.MAX_VALUE
+		val innermost = system.planets.minOfOrNull { distance(it.orbit.a) * (1.0 - it.orbit.e) } ?: Double.MAX_VALUE
 		val primary = maxOf(if (star.companions.firstOrNull()?.orbit?.let { it.a < 2.0 } == true) star.totalMass else star.mass, 0.05)
+		var before = 0.0
 		for ((k, mass) in starMasses.withIndex()) {
-			val globe = min(PlayScale.SUN_GLOBE * sqrt(max(starRadii[k], 1e-6)), 0.3 * innermost)
-			list += PlayBody("", system.starNames[k], null, k, max(globe, 1.0), scale.sunPull * mass, null, null, Double.MAX_VALUE)
+			val gm = scale.sunPull * mass
+			// (Its true size at this scale, or well outside its horizon if that's bigger; inside its innermost orbit.)
+			val horizon = 2.0 * gm / (scale.c * scale.c)
+			val globe = minOf(maxOf(starRadii[k] * SOLAR_RADIUS_AU * scale.blocksPerAu, PlayScale.STAR_COMPACTNESS * horizon), 0.3 * innermost)
+			val orbit = if (k == 0) null else star.companions[k - 1].orbit.let {
+				PlayOrbit(distance(it.a), it.e, it.i, it.node, it.periapsis, it.meanAnomaly, scale.sunPull * (before + mass))
+			}
+			list += PlayBody("", system.starNames[k], null, k, maxOf(globe, 1.0), gm, orbit, null, Double.MAX_VALUE)
+			before += mass
 		}
 		stars = list.toList()
 		val sunPull = scale.sunPull * primary
 		for (planet in system.planets) {
 			val o = planet.orbit
-			val a = o.a * scale.blocksPerAu
-			// (Inside a twentieth of its orbit: hot giants don't swallow their stars.)
-			val radius = min(PlayScale.EARTH_GLOBE * sqrt(planet.radius), 0.05 * a * (1.0 - o.e))
-			// (Its true share of the star's pull, but enough to hold things round its globe, and its moons, spaced, inside
-			// half its reach.)
-			val wanted = max(PlayScale.PLANET_REACH, 6.0 * PlayScale.MOON_SPACING.pow(max(planet.moons.size - 1, 0).toDouble())) * radius
-			val gm = max(sunPull * planet.mass * StarSystem.EARTH_MASS / primary, sunPull * (wanted / a).pow(2.5))
-			val orbit = PlayOrbit(a, o.e, o.i, o.node, o.periapsis, o.meanAnomaly, scale.sunPull * (o.primaryMass + o.bodyMass))
+			val a = distance(o.a)
+			// (How many globes out its reach must go: enough to hold things round it, and its moons, spaced, inside half.)
+			val globes = maxOf(PlayScale.PLANET_REACH, 6.0 * PlayScale.MOON_SPACING.pow(maxOf(planet.moons.size - 1, 0).toDouble()))
+			// (In proportion to its true size, but inside a fortieth of its nearest approach, so hot giants don't swallow
+			// their stars, and small enough that those globes fit in the most reach it may have, a (PLANET_MOST)^⅖.)
+			val radius = minOf(scale.earthGlobe * planet.radius, a * (1.0 - o.e) / 40.0, a * PlayScale.PLANET_MOST.pow(0.4) / globes)
+			// (In proportion to its true mass; but enough for that reach; and no more than a twentieth of its star's.)
+			val wanted = globes * radius
+			val gm = minOf(maxOf(scale.earthPull * planet.mass, sunPull * (wanted / a).pow(2.5)), PlayScale.PLANET_MOST * sunPull)
+			val orbit = PlayOrbit(a, o.e, o.i, o.node, o.periapsis, o.meanAnomaly, scale.sunPull * o.primaryMass + gm)
 			val reach = a * (gm / sunPull).pow(0.4)
 			val played = PlayBody(planet.path, planet.name, planet, -1, radius, gm, orbit, list[0], reach)
 			list += played
@@ -105,16 +144,19 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 		bodies = list
 	}
 
+	/** [au] (from its star) at this system's scale, blocks. */
+	fun distance(au: Double): Double = if (au <= 1.0) au * scale.blocksPerAu else scale.blocksPerAu * au.pow(compression)
+
 	/**
 	 * [planet]'s moons round [played]: in their true order and spacing (by the log of their distances), from three globe
 	 * radii out to half its reach, each at least MOON_SPACING farther than the last; their orbits kept from crossing
-	 * (eccentricities at most a third of the gap's share) and their globes from touching; each as heavy as it is, or
-	 * enough to hold things round its globe.
+	 * (eccentricities at most a third of the gap's share) and their globes from touching; each as heavy as it truly is
+	 * against its planet, or enough to hold things round its globe, at most a tenth of its planet's.
 	 */
 	private fun moons(planet: Body, played: PlayBody): List<PlayBody> {
 		if (planet.moons.isEmpty()) return emptyList()
 		val near = 3.0 * played.radius
-		val far = max(0.5 * played.reach, near * PlayScale.MOON_SPACING.pow(max(planet.moons.size - 1, 0).toDouble()))
+		val far = maxOf(0.5 * played.reach, near * PlayScale.MOON_SPACING.pow(maxOf(planet.moons.size - 1, 0).toDouble()))
 		val order = planet.moons.indices.sortedBy { planet.moons[it].orbit.a }
 		val logs = order.map { ln(planet.moons[it].orbit.a) }
 		val lo = logs.first()
@@ -122,9 +164,9 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 		// (Their places by the log of their true distances, then spread apart where they're too close.)
 		val places = DoubleArray(order.size) { k -> if (hi - lo < 1e-9) 0.5 else (logs[k] - lo) / (hi - lo) }
 		val step = if (order.size > 1) ln(PlayScale.MOON_SPACING) / ln(far / near) else 0.0
-		for (k in 1 until places.size) places[k] = max(places[k], places[k - 1] + step)
-		val shift = max(places.lastOrNull() ?: 0.0, 1.0) - 1.0
-		val distances = DoubleArray(order.size) { k -> near * exp((places[k] - shift * k / max(order.size - 1, 1)) * ln(far / near)) }
+		for (k in 1 until places.size) places[k] = maxOf(places[k], places[k - 1] + step)
+		val shift = maxOf(places.lastOrNull() ?: 0.0, 1.0) - 1.0
+		val distances = DoubleArray(order.size) { k -> near * exp((places[k] - shift * k / maxOf(order.size - 1, 1)) * ln(far / near)) }
 		val result = arrayOfNulls<PlayBody>(planet.moons.size)
 		for ((k, index) in order.withIndex()) {
 			val moon = planet.moons[index]
@@ -133,11 +175,11 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			// (Its neighbours' share of the gaps: no farther in or out than a third of each.)
 			val inside = if (k > 0) a - distances[k - 1] else a - played.radius
 			val outside = if (k < order.size - 1) distances[k + 1] - a else a
-			val gap = min(inside, outside)
-			val e = min(o.e, gap / (3.0 * a))
-			// (Its globe as the square root of its size, inside a fifth of its distance and a fifth of its gaps.)
-			val radius = max(min(PlayScale.EARTH_GLOBE * sqrt(moon.radius), min(0.2 * a, 0.2 * gap)), 0.5)
-			val gm = max(played.gm * moon.mass / planet.mass, played.gm * (PlayScale.MOON_REACH * radius / a).pow(2.5))
+			val gap = minOf(inside, outside)
+			val e = minOf(o.e, gap / (3.0 * a))
+			// (In proportion to its true size, inside a fifth of its distance and a fifth of its gaps.)
+			val radius = maxOf(minOf(scale.earthGlobe * moon.radius, minOf(0.2 * a, 0.2 * gap)), 0.5)
+			val gm = minOf(maxOf(played.gm * moon.mass / planet.mass, played.gm * (PlayScale.MOON_REACH * radius / a).pow(2.5)), PlayScale.MOON_MOST * played.gm)
 			val orbit = PlayOrbit(a, e, o.i, o.node, o.periapsis, o.meanAnomaly, played.gm + gm)
 			result[index] = PlayBody(moon.path, moon.name, moon, -1, radius, gm, orbit, played, a * (gm / played.gm).pow(0.4))
 		}
@@ -150,8 +192,7 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 	/** [body]'s place at play time [t] (seconds), blocks, into [out]. */
 	fun position(body: PlayBody, t: Double, out: DoubleArray) {
 		if (body.star >= 0) {
-			system.starPosition(body.star, t / scale.yearSeconds, out)
-			for (k in 0..2) out[k] *= scale.blocksPerAu
+			starPosition(body.star, t, out)
 			return
 		}
 		body.orbit!!.position(t, out)
@@ -160,6 +201,26 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 		val at = DoubleArray(3)
 		position(parent, t, at)
 		for (k in 0..2) out[k] += at[k]
+	}
+
+	/** Star [index]'s place at [t]: each companion on its orbit round the barycentre of those before it. */
+	private fun starPosition(index: Int, t: Double, out: DoubleArray) {
+		out[0] = 0.0; out[1] = 0.0; out[2] = 0.0
+		if (index == 0) return
+		val centre = DoubleArray(3)
+		val at = DoubleArray(3)
+		var mass = stars[0].gm
+		for (k in 1..index) {
+			val companion = stars[k]
+			companion.orbit!!.position(t, at)
+			for (c in 0..2) at[c] += centre[c]
+			if (k == index) {
+				for (c in 0..2) out[c] = at[c]
+				return
+			}
+			for (c in 0..2) centre[c] = (centre[c] * mass + at[c] * companion.gm) / (mass + companion.gm)
+			mass += companion.gm
+		}
 	}
 
 	/** [body]'s velocity at play time [t], blocks/s, into [out]. */
@@ -369,3 +430,6 @@ class OrbitPrediction(system: PlaySystem, x: DoubleArray, v: DoubleArray, t: Dou
 		ends = end
 	}
 }
+
+/** The Sun's radius in AU. */
+const val SOLAR_RADIUS_AU = 0.00465047

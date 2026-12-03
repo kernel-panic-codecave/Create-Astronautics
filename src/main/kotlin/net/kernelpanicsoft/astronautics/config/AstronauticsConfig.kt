@@ -198,11 +198,6 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.create_astronautics.galaxy.years_per_tick.comment"),
 				default = 1.0 / 24000.0,
 			)
-			val systemYearMinutes by double(
-				title = Component.translatable("config.create_astronautics.galaxy.system_year_minutes"),
-				comment = Component.translatable("config.create_astronautics.galaxy.system_year_minutes.comment"),
-				default = 60.0,
-			)
 		}
 	}
 

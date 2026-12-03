@@ -129,8 +129,6 @@ internal object AstronauticsLang {
 		add("config.create_astronautics.galaxy.stars.comment", "How many stars new worlds' galaxies have, at most 200 billion (the Milky Way). Stars are generated only where they're looked at, so a big galaxy costs no more than a small one. Its size scales to keep the stars' spacing.")
 		add("config.create_astronautics.galaxy.years_per_tick", "Galactic Years per Tick")
 		add("config.create_astronautics.galaxy.years_per_tick.comment", "How fast the galactic clock (stars' motion through the galaxy) runs against the overworld's game time. 1/24000 is a year a day. Orbits inside a star system have their own clock (System Year).")
-		add("config.create_astronautics.galaxy.system_year_minutes", "System Year (Minutes)")
-		add("config.create_astronautics.galaxy.system_year_minutes.comment", "How long (minutes of play) a year at 1 AU round a sun takes inside a star system: its planets' and moons' orbits, and so how hard its bodies pull (a shorter year, faster orbits and stronger pulls). An hour puts Earth's orbit at about 3.5 blocks a second, a low orbit round it about 2. Separate from the galactic clock.")
 		add("config.create_astronautics.trains.maglev_top_speed", "Maglev Top Speed")
 		add("config.create_astronautics.trains.maglev_top_speed.comment", "How many times Create's train top speed a train on maglev bogeys reaches (no wheels, no rolling friction).")
 		add("config.create_astronautics.trains.maglev_turning_speed", "Maglev Turning Speed")

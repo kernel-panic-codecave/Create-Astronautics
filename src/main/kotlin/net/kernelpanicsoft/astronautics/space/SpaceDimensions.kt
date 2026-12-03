@@ -133,7 +133,8 @@ object SpaceDimensions {
 		cellOf(level.dimension())?.let { id -> return galaxy.spaceCells.cell(id)?.let { toLy(galaxy, it, pos) } }
 		val star = SystemDimensions.starOf(level.dimension())?.let { galaxy.star(it) } ?: return null
 		val centre = galaxy.position(star, 0.0)
-		val k = SystemDimensions.BLOCKS_PER_AU * SystemDimensions.AU_PER_LY
+		// (A system's at its cell's scale, round its star at the cell's seed.)
+		val k = blocksPerLy(galaxy)
 		return doubleArrayOf(centre[0] + pos.x / k, centre[1] + pos.y / k, centre[2] + pos.z / k)
 	}
 

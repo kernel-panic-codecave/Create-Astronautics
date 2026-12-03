@@ -93,12 +93,15 @@ class Belt(val name: String, val inner: Double, val outer: Double, val icy: Bool
  * A star's system: its [planets] (each with its moons), [belts], and the natural wormholes' mouths here
  * ([wormholes]). Everything on Kepler rails round the star: [position] gives any body's place at a time.
  */
-class StarSystem(val star: Star, val name: String, val planets: List<Body>, val belts: List<Belt>, private val galaxy: Galaxy) {
+class StarSystem(val star: Star, val name: String, val planets: List<Body>, val belts: List<Belt>, val galaxy: Galaxy) {
 	/** The natural wormholes with a mouth here. */
 	val wormholes: List<WormholeLink> by lazy { galaxy.wormholes.of(star) }
 
 	/** How far out its planets go, AU (the last one's orbit; 30 with none). */
 	val extent: Double get() = planets.maxOfOrNull { it.orbit.a * (1.0 + it.orbit.e) } ?: 30.0
+
+	/** How far out its planets and belts go, AU (0 with none). */
+	val extentAu: Double get() = maxOf(planets.maxOfOrNull { it.orbit.a * (1.0 + it.orbit.e) } ?: 0.0, belts.maxOfOrNull { it.outer } ?: 0.0)
 
 	/** Every body: planets, then their moons. */
 	val bodies: List<Body> get() = planets.flatMap { listOf(it) + it.moons }

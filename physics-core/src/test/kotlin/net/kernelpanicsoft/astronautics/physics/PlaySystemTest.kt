@@ -31,15 +31,17 @@ class PlaySystemTest {
 		val jupiter = sol.bodies.single { it.name == "Jupiter" }
 		println("Sun ${"%.1f".format(sun.radius)} blocks, GM ${"%.0f".format(sun.gm)}; Earth ${"%.1f".format(earth.radius)} blocks, GM ${"%.1f".format(earth.gm)}, reach ${"%.0f".format(earth.reach)}, year ${"%.0f".format(earth.orbit!!.period)} s; " +
 			"Moon ${"%.1f".format(moon.radius)} blocks at ${"%.0f".format(moon.orbit!!.a)}, month ${"%.0f".format(moon.orbit!!.period)} s; Jupiter ${"%.1f".format(jupiter.radius)} blocks, reach ${"%.0f".format(jupiter.reach)}")
-		assertEquals(37.0, sun.radius, 1.0)
-		assertEquals(24.0, earth.radius, 0.5)
-		// (A year at 1 AU round the Sun: the scale's.)
-		assertEquals(scale.yearSeconds, earth.orbit!!.period, 0.02 * scale.yearSeconds)
+		assertEquals(scale.earthGlobe, earth.radius, 0.05 * scale.earthGlobe)
+		assertEquals(scale.blocksPerAu, earth.orbit!!.a, 0.02 * scale.blocksPerAu)
+		// (Low orbit √(g R); at 1 AU, twice that.)
+		val low = sqrt(earth.gm / earth.radius)
+		assertEquals(sqrt(scale.surfaceGravity * scale.earthGlobe), low, 0.05 * low)
+		assertEquals(2.0 * low, sqrt(sun.gm / earth.orbit!!.a), 0.05 * low)
 		// (Low orbit round Earth: under its sphere of influence, above its globe.)
 		assertTrue(earth.reach >= 10.0 * earth.radius - 1e-6)
 		assertTrue(moon.orbit!!.a > earth.radius + moon.radius && moon.orbit!!.a < earth.reach)
-		// (The Sun outside its horizon, at c = 64: 2 GM / c².)
-		assertTrue(2.0 * sun.gm / (64.0 * 64.0) < sun.radius)
+		// (The Sun well outside its horizon: 2 GM / c².)
+		assertTrue(PlayScale.STAR_COMPACTNESS * 2.0 * sun.gm / (scale.c * scale.c) <= sun.radius + 1e-6)
 	}
 
 	@Test
@@ -75,6 +77,23 @@ class PlaySystemTest {
 		}
 		println("$systems systems, $moons moons laid out")
 		assertTrue(systems > 20 && moons > 10)
+	}
+
+	@Test
+	fun systemsFitTheirRoom() {
+		// Compressed past 1 AU to fit the room their cells give them (a typical cell's: ~2·10⁶ blocks).
+		val room = 2.0e6
+		val fitted = PlayScale(room = room)
+		val sol = PlaySystem(galaxy.system(galaxy.home), fitted)
+		val names = listOf("Earth", "Jupiter", "Neptune")
+		println("Sol in $room: power ${"%.3f".format(sol.compression)}, boundary ${"%.0f".format(sol.boundary)}; " +
+			sol.bodies.filter { it.name in names }.joinToString { "$it at ${"%.0f".format(it.orbit!!.a)}, year ${"%.0f".format(it.orbit!!.period / 60.0)} min, ${"%.0f".format(it.orbit!!.a * 2.0 * PI / it.orbit!!.period)} blocks/s" })
+		for (star in galaxy.near(galaxy.radius * 0.35, 0.0, 0.0, 60.0)) {
+			val play = PlaySystem(galaxy.system(star), fitted)
+			assertTrue(play.boundary <= room * 1.0001, "${play.system.name}: boundary ${play.boundary}")
+			// (Within 1 AU, uncompressed: in order, and the same.)
+			assertEquals(0.5 * fitted.blocksPerAu, play.distance(0.5), 1e-6)
+		}
 	}
 
 	@Test
@@ -164,7 +183,7 @@ class PlaySystemTest {
 		sol.velocity(earth, t, drift)
 		val height = 1.5 * earth.radius
 		fun from(speed: Double) = OrbitPrediction(sol, doubleArrayOf(centre[0] + height, centre[1], centre[2]),
-			doubleArrayOf(drift[0], drift[1], drift[2] - speed), t, 64.0)
+			doubleArrayOf(drift[0], drift[1], drift[2] - speed), t, scale.c)
 		val circular = from(sqrt(earth.gm / height))
 		val first = circular.points.first()
 		val last = circular.points.last()

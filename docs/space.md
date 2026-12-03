@@ -7,12 +7,14 @@ review: numbers are defaults, tunable in config, and checked by tests once built
 
 - **Speeds.** Mach 1 is 64 blocks/s (what the physics step follows smoothly); light is 256 times that, 16 384
   blocks/s. Flight in air is subsonic to a few Mach; orbits should be faster than flight in air; relativity is for warp.
+- **Cells.** A system's boundary is an unscaled sphere in its star's cell, so a system fits inside its cell.
 - **One scale.** Handovers between dimensions are unscaled (a block is a block, a second a second, either side):
   Immersive Portals' scaled portals don't carry ships, and big ratios leak buffers.
 - **30 million blocks.** The world border, and the server's clamp on player movement (±3·10⁷), bound a dimension. A
   system fits within it round its star.
-- **Physics precision.** Sable's Rapier (and IP: Aeronautics') is 32-bit: detailed physics (contacts, docking) only
-  within about 500 000 blocks of a dimension's origin (0.03-block steps there).
+- **Physics precision.** Sable's Rapier (and IP: Aeronautics') is 32-bit, and worse than its precision suggests: far
+  from a dimension's origin a ship stops moving at all, its velocity there but its position frozen (measured: 20
+  blocks/s stops between 500 000 and 550 000 blocks out, 1 block/s by 250 000). Sable only ever runs near an origin.
 
 ## The system's scale
 
@@ -21,46 +23,56 @@ One physical scale for a whole system, compressed KSP's way. Real ratios are kep
 
 | Quantity | Rule | Earth / Sol |
 |---|---|---|
-| Distance | ~10⁶ blocks per AU, outer orbits gently compressed (a power law, a^p, p ≈ 0.95, so the farthest fits in 25·10⁶) | 1 AU = 10⁶ blocks; Neptune ≈ 25·10⁶ |
+| Distance | 200 000 blocks per AU within 1 AU; beyond, compressed (a power law, a^p) so the system (its boundary 1.5 times its farthest orbit) fits its cell: a system's boundary is an unscaled sphere in its star's cell, whose faces are ~2.3·10⁶ blocks out (fewer where stars are crowded) | 1 AU = 200 000; in a 2·10⁶ room (p ≈ 0.49, the Kuiper belt the farthest): Jupiter ~445 000, Neptune ~1 040 000 |
 | Planet radius | Proportional to the true radius, Earth's 1 500 blocks | Earth 1 500; Jupiter ~16 800 |
 | Surface gravity | Proportional to the true one, Earth's 32 blocks/s² (vanilla) | Earth 32 |
-| Planet pull | GM = g R² | Earth 7.2·10⁷ blocks³/s² |
+| Planet pull | GM = g R² (so in proportion to its true mass), at most a twentieth of its star's | Earth 7.2·10⁷ blocks³/s² |
 | Low orbit | √(g R) | Earth ~220 blocks/s (Mach 3.4), a lap in ~43 s |
-| Star pull | From its planets' orbital speed: Earth's at 1 AU about twice low orbit's | Sun GM ≈ 1.9·10¹¹; Earth ~440 blocks/s (Mach 7), a year in ~4 hours |
-| Star radius | Kept well outside its horizon (r_s = 2GM/c²): about 20 r_s at least | Sun r_s ≈ 1 400 blocks; its globe ~30 000 blocks (mild lensing round it) |
-| Sphere of influence | Laplace's, a (m/M)^⅖, at the play masses | Earth ~42 000 blocks |
-| Moons | In their true order and spacing (by log distance), inside half their planet's sphere of influence | Moon at ~21 000 blocks (14 Earth radii; true: 60) |
+| Star pull | From its planets' orbital speed: at 1 AU twice Earth's low orbit's (GM = 4 g R per AU, per sun of mass) | Sun GM ≈ 3.8·10¹⁰; Earth ~440 blocks/s (Mach 7), a year in ~48 minutes |
+| Star radius | Kept well outside its horizon (r_s = 2GM/c²): 20 r_s at least, inside its innermost orbit | Sun r_s ≈ 290 blocks; its globe ~5 700 |
+| Sphere of influence | Laplace's, a (m/M)^⅖, at the play masses (a planet's at least 10 globes, a moon's 2: heavier where needed) | Earth ~16 000 blocks (11 radii) |
+| Moons | In their true order and spacing (by log distance), from 3 globes out to half their planet's sphere of influence | Moon (409 blocks) at ~6 000 blocks (4 Earth radii; true: 60), a month in ~6 minutes |
 
-The ladder this gives: flight in air subsonic to Mach 3; low orbit Mach 2–4; interplanetary orbits Mach 1–11
-(Neptune's ~90 blocks/s, Mercury's ~700); light Mach 256. Planets are about 100 times heavier against their star
-than real (Earth's sphere of influence has to hold a moon outside a 1 500-block globe), which only the rails' own
-Kepler orbits don't feel: bodies don't pull on each other, they ride their orbits round their parents.
+The ladder this gives: flight in air subsonic to Mach 3; low orbit Mach 2–4; interplanetary orbits Mach 2–11
+(compressed outer orbits are slower); light Mach 256. Planets are several hundred times heavier against their star than
+real (Earth's sphere of influence has to hold a moon outside a 1 500-block globe), which only the rails' own Kepler
+orbits don't feel: bodies don't pull on each other, they ride their orbits round their parents. Orbits' periods follow
+from the scale (no separate clock): set by Earth's globe, its surface gravity and the distance scale.
 
 **Relativity in a system.** At 1 AU the Sun's potential is about (v/c)², 7·10⁻⁴: orbits precess a little (Mercury's
 visibly over many laps), clocks near the Sun run slow by 1 part in 20 at its surface. Real, and a light touch.
 
 ## Frames: where the physics happens
 
-The system's dimension holds everything at the scale above, its star at the origin. Far from the origin 32-bit physics
-is too coarse, so:
+Everything in space is on Kepler rails, KSP's way: a body's or ship's orbit round whatever's sphere of influence it's in
+(patched conics), kept in 64 bits, its place at any time in closed form. Sable only runs near a dimension's origin, so
+ships are simulated in **local frames**:
 
-- **Each planet's sphere of influence is its own dimension,** at the same scale, the planet at its origin: its
-  surface, low orbit and moons, docking and fighting all near the origin. Its boundary is a sphere, crossed by the
-  unscaled handover the system and cell boundaries already use (BoundaryPatches): place and velocity carry over 1:1,
-  shifted by the planet's place and velocity on its rails.
-- **The system's dimension is for between them:** coasting from one sphere of influence to another.
-- **Deep-space stations** get a small local dimension of their own the same way (a sphere round them).
+- **A frame is a small dimension (unscaled) centred on a group of ships,** falling freely on its own orbit: the rails.
+  Inside it Sable runs as on the ground, at full precision: flying, collisions, docking (a station is just a ship).
+  Gravity mostly cancels (the frame falls with them); what's left, the tide GM·r/a³ across it, the field supplies.
+- **Thrust** moves a ship relative to its frame; once it's far from the origin, the frame's recentred under it (an
+  unscaled shift, its orbit taking the difference, the ships' places relative to each other unchanged).
+- **Frames merge** when they come within a few thousand blocks of each other (beyond render distance: whatever you can
+  see up close is in your frame), and **split** when their ships drift apart.
+- **With no player near, a ship needs no frame:** it's its orbit, data, loaded into a frame when someone comes near.
+- **A planet's sphere of influence is a frame anchored on its body** rather than on ships: its surface, low orbit and
+  moons near its origin. Crossing into or out of a sphere of influence changes both the orbit's reference body and
+  the dimension; so does a system's boundary, done on the orbit, however far out it is.
+
+The system's own dimension holds the bodies' rails, and draws what's far; nothing's simulated in it far from its star.
+Bodies pull only within their sphere of influence (the scale's spheres are sized for that); GR's 1 + 6Φ on orbits comes
+back as their periapses' precession (Schwarzschild's closed form), clocks keep the field's.
 
 ## Motion: three regimes
 
-1. **Up to a few Mach, near things:** Sable / Rapier as now, more substeps when something's fast (the configured
-   substeps stay the nominal step that sets the speeds).
-2. **Coasting in space:** past a speed, away from anything to collide with, a ship goes on rails: its path propagated
-   exactly (OrbitPrediction's integrator, relativistic where it matters), collisions found by sweeping its hull along
-   that path against the few things out there (globes, ships, stations). Back to (1) when something's within a sweep or
-   the pilot manoeuvres hard.
-3. **Near c:** warp, reached only through (2); time dilation and the relativistic look from the field and the ship's
-   velocity, not from stepping.
+1. **In a frame, near things:** Sable / Rapier, more substeps when something's fast (the configured substeps stay the
+   nominal step that sets the speeds). In air (a planet's frame, low) drag and lift come in here.
+2. **Coasting:** the orbit, exact; no frame needed with nobody near; time warp possible. Under thrust, back in a frame.
+3. **Near c:** warp, reached only through (2). A bubble barely turns (only small corrections), so its path is solved
+   in closed form: a straight line or gentle curve, bent by the pilot's small inputs and the field it crosses, the ship
+   carried along it, not stepped by Sable; handed back to (2) when it drops out of warp. Time dilation and the
+   relativistic look come from the field and the ship's velocity.
 
 ## Planets' surfaces
 
@@ -106,10 +118,11 @@ ahead of a supersonic source, a boom as its cone passes; nothing in vacuum but t
 ## Order of work
 
 1. The system's scale (this document's table) in PlaySystem, its tests, and the system dimension's boundary.
-2. Spheres of influence as dimensions, and their handovers.
+2. Orbits for ships (patched conics, 64-bit), local frames (made, recentred, merged, split; ships with nobody near as
+   orbits only), boundaries crossed on the orbit; spheres of influence as frames anchored on bodies.
 3. Globes (Flare cube-sphere meshes in scaled space; the atmosphere a post stage before the lens).
 4. Black holes in systems and cells; compact bodies' lensing.
 5. The system screen.
 6. Gas and dust (galaxy model, map, sky).
 7. Stars' lives and supernovae.
-8. Coasting on rails; aerodynamics, Mach effects and sound; planets' surfaces.
+8. Time warp; aerodynamics, Mach effects and sound; planets' surfaces.

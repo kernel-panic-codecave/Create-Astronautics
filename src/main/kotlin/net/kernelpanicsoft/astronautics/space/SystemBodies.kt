@@ -5,7 +5,6 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.field.SourceInstance
 import net.kernelpanicsoft.astronautics.physics.field.WeakMass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
-import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.spacetime.FieldSource
 import net.kernelpanicsoft.astronautics.spacetime.SourceFrame
@@ -19,7 +18,6 @@ import org.joml.Vector3d
 import org.joml.Vector3dc
 import java.util.Collections
 import java.util.WeakHashMap
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A star, planet or moon as a source of gravity: its globe of [radius] (blocks) at [center], its pull [mass] (geometric,
@@ -49,12 +47,10 @@ object CelestialKind : SourceKind<CelestialBody> {
 
 /**
  * Each star system's bodies in its dimension (SystemDimensions), on their Kepler rails as laid out for play
- * (PlaySystem, at the configured System Year): its stars, planets and moons as [CelestialBody] sources, where they are
+ * (PlaySystem, SystemDimensions.play): its stars, planets and moons as [CelestialBody] sources, where they are
  * at the level's time ([seconds]), the same on server and client (both make the galaxy from its seed).
  */
 object SystemBodies {
-	private val systems = ConcurrentHashMap<Pair<Long, Double>, PlaySystem>()
-
 	/** Each level's bodies this tick. */
 	private val cache: MutableMap<Level, Pair<Long, List<FieldSource<*>>>> = Collections.synchronizedMap(WeakHashMap())
 
@@ -62,17 +58,11 @@ object SystemBodies {
 		SpacetimeField.addProvider { level -> sources(level) }
 	}
 
-	/** The play scale now (the configured System Year). */
-	fun scale(): PlayScale = PlayScale(yearSeconds = AstronauticsConfig.Server.Galaxy.systemYearMinutes.coerceAtLeast(1.0) * 60.0)
-
 	/** [level]'s system as laid out for play, or null if it's no system's (or the client's galaxy isn't here yet). */
 	fun system(level: Level): PlaySystem? {
 		val id = SystemDimensions.starOf(level.dimension()) ?: return null
 		val galaxy = if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client ?: return null
-		val scale = scale()
-		return systems.computeIfAbsent(id to scale.yearSeconds) {
-			PlaySystem(galaxy.system(galaxy.star(id) ?: error("no star $id")), scale)
-		}
+		return SystemDimensions.play(galaxy.system(galaxy.star(id) ?: return null))
 	}
 
 	/** [level]'s play time (seconds): its game time. */

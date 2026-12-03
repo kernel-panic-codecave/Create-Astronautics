@@ -3,6 +3,9 @@ package net.kernelpanicsoft.astronautics.space
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarSystem
 import net.kernelpanicsoft.astronautics.portal.SpherePortalShape
@@ -17,28 +20,30 @@ import net.minecraft.world.phys.Vec3
 import qouteall.imm_ptl.core.portal.Portal
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 import java.lang.Long.parseUnsignedLong
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.sqrt
 import java.lang.Long.toHexString
 
 /**
- * Star systems as dimensions (`system/<star id>`): a system at a playable scale, [BLOCKS_PER_AU] (disproportionate, as
- * KSP's: far bigger than its true size at its cell's scale, its planets' globes bigger still), round its star at the
- * centre. In the star's cell the system's [boundary] is a sphere of the same size round the star, an unscaled portal
+ * Star systems as dimensions (`system/<star id>`): a system laid out for play ([play]: PlaySystem, docs/space.md;
+ * disproportionate, as KSP's: far bigger than its true size at its cell's scale, its planets' globes bigger still), round
+ * its star at the centre, fitted inside its cell ([room]). In the star's cell the system's [boundary] is a sphere of the same size round the star, an unscaled portal
  * into the system's dimension: fly into it and you're in the system at the same place and speed; fly out of the
  * system's own sphere and you're back in the cell. (Unscaled: through a scaled one Immersive Portals' view of the far
  * side moves as many times faster as it's scaled, and builds a new area of chunk sections every frame.) Both made (and
  * the system's dimension) when a player nears the star ([APPROACH] boundaries away).
  */
 object SystemDimensions {
-	/** A system's scale: blocks per astronomical unit (its biggest boundary, [MOST_AU], 500 000 blocks: well inside a cell). */
-	const val BLOCKS_PER_AU = 2_000.0
+	/** How much of the way to its cell's nearest face a system's boundary may reach. */
+	private const val ROOM_SHARE = 0.8
 
-	/** Astronomical units in a light year. */
-	const val AU_PER_LY = 63_241.077
+	/** A system's boundary at least (blocks): room round a star with no planets. */
+	private const val LEAST_BOUNDARY = 20_000.0
 
-	/** A system's boundary: its farthest orbit or belt this many times over, within [LEAST_AU]..[MOST_AU]. */
-	private const val MARGIN = 1.5
-	private const val LEAST_AU = 5.0
-	private const val MOST_AU = 250.0
+	/** Each galaxy's systems as laid out for play, by star. */
+	private val plays: MutableMap<Galaxy, MutableMap<Long, PlaySystem>> = Collections.synchronizedMap(WeakHashMap())
 
 	/** How near the star (in boundaries) a player comes before its system's made. */
 	private const val APPROACH = 3.0
@@ -56,15 +61,27 @@ object SystemDimensions {
 		return parseUnsignedLong(id.path.substringAfter('/'), 16)
 	}
 
-	/** How far [system]'s boundary is from its star (AU). */
-	fun extent(system: StarSystem): Double {
-		val orbits = system.planets.maxOfOrNull { it.orbit.a * (1.0 + it.orbit.e) } ?: 0.0
-		val belts = system.belts.maxOfOrNull { it.outer } ?: 0.0
-		return (MARGIN * maxOf(orbits, belts)).coerceIn(LEAST_AU, MOST_AU)
+	/** [system] laid out for play (PlaySystem at the default PlayScale, fitted to its [room]), the same on server and client. */
+	fun play(system: StarSystem): PlaySystem {
+		val galaxy = system.galaxy
+		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
+		return ofGalaxy.computeIfAbsent(system.star.id) { PlaySystem(system, PlayScale(room = room(galaxy, it))) }
 	}
 
-	/** The boundary's radius (blocks), in the star's cell and in the system's dimension alike. */
-	fun boundary(system: StarSystem): Double = extent(system) * BLOCKS_PER_AU
+	/**
+	 * How far from star [id] its system may reach (blocks): [ROOM_SHARE] of the way to its cell's nearest face (the system
+	 * and its cell are at one scale: its boundary an unscaled sphere in the cell).
+	 */
+	fun room(galaxy: Galaxy, id: Long): Double {
+		val cell = galaxy.spaceCells.cell(id) ?: return Double.MAX_VALUE
+		val c = cell.centre
+		val nearest = cell.faces.minOfOrNull { (it.offset - (it.normal[0] * c[0] + it.normal[1] * c[1] + it.normal[2] * c[2])) / sqrt(it.normal[0] * it.normal[0] + it.normal[1] * it.normal[1] + it.normal[2] * it.normal[2]) }
+			?: return Double.MAX_VALUE
+		return ROOM_SHARE * nearest * SpaceDimensions.blocksPerLy(galaxy)
+	}
+
+	/** The boundary's radius (blocks), in the star's cell and in the system's dimension alike: its play layout's. */
+	fun boundary(system: StarSystem): Double = maxOf(play(system).boundary, LEAST_BOUNDARY)
 
 	/** Star [id]'s system's level, made if it isn't yet. */
 	fun level(server: MinecraftServer, id: Long): ServerLevel =
