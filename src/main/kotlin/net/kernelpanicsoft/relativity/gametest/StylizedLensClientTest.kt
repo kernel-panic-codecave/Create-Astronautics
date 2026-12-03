@@ -149,6 +149,8 @@ class StylizedLensClientTest {
 			shoot("wormhole", "relativity wormhole connect minecraft:overworld 0.5 -38.4 -16 minecraft:the_nether 0.5 64 0.5 2 0 16", "relativity wormhole clear")
 			// (Both mouths ahead, close: each seen through, no seam between them.)
 			shoot("wormholes_close", "relativity wormhole add -6 -38.4 -16 6 -38.4 -16 2", "relativity wormhole clear")
+			// (One behind the other, on the line of sight: the far one seen round the near one, lensed by it, not hidden.)
+			shoot("wormholes_inline", "relativity wormhole add 0.5 -38.4 -12 0.5 -38.4 -28 2", "relativity wormhole clear")
 			shoot("bubble", "relativity bubble add -4 -41 -20 4 -35 -14 2", "relativity bubble clear")
 			shoot("tube", "relativity tube add -20 -38.4 -12 20 -38.4 -12 2 3", "relativity tube clear")
 			val through = middleColour(shots.getValue("wormhole"))

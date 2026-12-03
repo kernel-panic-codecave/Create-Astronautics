@@ -181,11 +181,49 @@ vec2 atlasCoord(vec3 dir, out float along) {
     return (tile + face) / vec2(3.0, 2.0);
 }
 
-// How far from a capture's centre its surface is along [dir] (blocks), or -1: nothing there (sky).
-float atlasDistance(sampler2D depthAtlas, vec3 dir) {
+// [n], as the compiler can't tell (LensStylized is 0 or 1): a loop bound by it is kept a loop. Unrolled, and copied
+// in at each call, the lens's loops grow past what a driver links in good time.
+int lensLoops(int n) {
+    return n + min(LensStylized, 0);
+}
+
+// The captures, by number (so the trace below is one function, inlined once per call, whichever it reads): a mouth's
+// near side (0, 1) and far side (2, 3), what's round the hole (4), round the camera (5), the throat's mouths (6, 7).
+const int CAPTURE_NEAR = 0;
+const int CAPTURE_FAR = 2;
+const int CAPTURE_HOLE = 4;
+const int CAPTURE_CAMERA = 5;
+const int CAPTURE_THROAT = 6;
+
+// Capture [which]'s colour at [uv] in its atlas.
+vec3 captureColour(int which, vec2 uv) {
+    if (which == 0) return textureLod(ViewNear0, uv, 0.0).rgb;
+    if (which == 1) return textureLod(ViewNear1, uv, 0.0).rgb;
+    if (which == 2) return textureLod(ViewFar0, uv, 0.0).rgb;
+    if (which == 3) return textureLod(ViewFar1, uv, 0.0).rgb;
+    if (which == 4) return textureLod(HoleView, uv, 0.0).rgb;
+    if (which == 5) return textureLod(CameraView, uv, 0.0).rgb;
+    if (which == 6) return textureLod(ThroatA, uv, 0.0).rgb;
+    return textureLod(ThroatB, uv, 0.0).rgb;
+}
+
+// Capture [which]'s depth at [uv] in its atlas.
+float captureDepth(int which, vec2 uv) {
+    if (which == 0) return textureLod(ViewNearDepth0, uv, 0.0).r;
+    if (which == 1) return textureLod(ViewNearDepth1, uv, 0.0).r;
+    if (which == 2) return textureLod(ViewFarDepth0, uv, 0.0).r;
+    if (which == 3) return textureLod(ViewFarDepth1, uv, 0.0).r;
+    if (which == 4) return textureLod(HoleViewDepth, uv, 0.0).r;
+    if (which == 5) return textureLod(CameraViewDepth, uv, 0.0).r;
+    if (which == 6) return textureLod(ThroatADepth, uv, 0.0).r;
+    return textureLod(ThroatBDepth, uv, 0.0).r;
+}
+
+// How far from capture [which]'s centre its surface is along [dir] (blocks), or -1: nothing there (sky).
+float atlasDistance(int which, vec3 dir) {
     float along;
     vec2 uv = atlasCoord(normalize(dir), along);
-    float d = texture(depthAtlas, uv).r;
+    float d = captureDepth(which, uv);
     if (d >= 0.99999) return -1.0;
     float n = CaptureRange.x;
     float f = CaptureRange.y;
@@ -193,32 +231,37 @@ float atlasDistance(sampler2D depthAtlas, vec3 dir) {
     return z / max(along, 1e-3);
 }
 
-// What a ray from [origin] (from a capture's centre) along [dir] meets: walked onto its captured surface (the point
-// along it whose distance from the centre is the surface's that way, a few times over), so what's near shifts as the
-// ray's start does; what's far (or sky) is seen along [dir] as from the centre. [hit]: where it meets it (from the
-// centre), or [dir] with [sky] true.
-vec3 atlasTrace(sampler2D atlas, sampler2D depthAtlas, vec3 origin, vec3 dir, out vec3 hit, out bool sky) {
+// What a ray from [origin] (from capture [which]'s centre) along [dir] meets: walked onto its captured surface (the
+// point along it whose distance from the centre is the surface's that way, a few times over), so what's near shifts as
+// the ray's start does; what's far (or sky) is seen along [dir] as from the centre. [hit]: where it meets it (from the
+// centre), or [dir] with [sky] true. (Walked from the surface the centre sees along [dir], not marched out from the
+// start: a capture holds what's close round its centre too (a mouth's own surroundings), and a march from near the
+// centre meets that first.)
+vec3 atlasTrace(int which, vec3 origin, vec3 dir, out vec3 hit, out bool sky) {
     float od = dot(origin, dir);
     float oo = dot(origin, origin);
     float along;
     hit = dir;
     sky = true;
-    float t = atlasDistance(depthAtlas, dir);
-    if (t < 0.0) return texture(atlas, atlasCoord(dir, along)).rgb;
+    float t = atlasDistance(which, dir);
+    if (t < 0.0) return captureColour(which, atlasCoord(dir, along));
     vec3 towards = origin + dir * t;
     sky = false;
-    for (int i = 0; i < 4; i++) {
-        float r = atlasDistance(depthAtlas, towards);
-        if (r < 0.0) { sky = true; break; }
+    for (int i = 0; i < lensLoops(4); i++) {
+        float r = atlasDistance(which, towards);
+        if (r < 0.0) {
+            sky = true;
+            break;
+        }
         t = max(-od + sqrt(max(od * od - oo + r * r, 0.0)), 0.0);
         towards = origin + dir * t;
     }
     if (sky) {
         hit = dir;
-        return texture(atlas, atlasCoord(dir, along)).rgb;
+        return captureColour(which, atlasCoord(dir, along));
     }
     hit = towards;
-    return texture(atlas, atlasCoord(normalize(towards), along)).rgb;
+    return captureColour(which, atlasCoord(normalize(towards), along));
 }
 
 // How far in front of what the frame shows at its pixel the point [p] (from the eye) is: + short of it, - past it
@@ -246,7 +289,7 @@ vec3 frameTrace(vec3 origin, vec3 dir, float t) {
     float gapBefore = frameGap(origin, eye, at);
     float now = 0.0;
     bool crossed = false;
-    for (int i = 0; i < 24; i++) {
+    for (int i = 0; i < lensLoops(24); i++) {
         now = before + step;
         float gap = frameGap(origin + dir * now, eye, at);
         if (gap > 1e29) {
@@ -260,8 +303,6 @@ vec3 frameTrace(vec3 origin, vec3 dir, float t) {
             return vec3(0.0);
         }
         if (gap < 0.0) {
-            // (Gone past by more than a step's worth: it went behind something nearer, not onto it.)
-            if (-gap > 2.0 * step + 0.5) return vec3(0.0);
             crossed = true;
             break;
         }
@@ -272,11 +313,16 @@ vec3 frameTrace(vec3 origin, vec3 dir, float t) {
     if (!crossed) return vec3(0.0);
     float lo = before;
     float hi = now;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < lensLoops(12); i++) {
         float mid = 0.5 * (lo + hi);
         if (frameGap(origin + dir * mid, eye, at) > 0.0) lo = mid; else hi = mid;
     }
-    frameGap(origin + dir * hi, eye, at);
+    // Onto what's drawn, or behind it: halved in on a surface, the point ends on it (no gap); behind something nearer,
+    // on its outline, where what's drawn jumps from it to what's behind (a gap the size of the jump). (Judged before
+    // halving in, by how far past a step went, light meeting level ground far off from low down was turned away: a
+    // long step under the ground looks a long way past it from there.)
+    float gapAt = frameGap(origin + dir * hi, eye, at);
+    if (abs(gapAt) > 0.02 * (before + length(origin)) + 0.5) return vec3(0.0);
     return vec3(at, 1.0);
 }
 
@@ -287,9 +333,7 @@ vec3 frameTrace(vec3 origin, vec3 dir, float t) {
 vec3 nearLook(int k, vec3 centre, vec3 origin, vec3 dir) {
     vec3 hit;
     bool sky;
-    vec3 captured;
-    if (k == 0) captured = atlasTrace(ViewNear0, ViewNearDepth0, origin, dir, hit, sky);
-    else captured = atlasTrace(ViewNear1, ViewNearDepth1, origin, dir, hit, sky);
+    vec3 captured = atlasTrace(CAPTURE_NEAR + k, origin, dir, hit, sky);
     // (Starting where the capture has it, or a little way out.)
     float start = 4.0;
     if (!sky) start = max(length(hit - origin), 0.5);
@@ -332,10 +376,10 @@ vec3 bentLook(vec3 from, vec3 ray, vec3 instead, float sceneAt, float turned) {
         vec3 hit;
         bool sky;
         vec3 origin = from - centre;
-        if (which == MAX_VIEWS + 1) captured = atlasTrace(CameraView, CameraViewDepth, origin, ray, hit, sky);
-        else if (which == MAX_VIEWS) captured = atlasTrace(HoleView, HoleViewDepth, origin, ray, hit, sky);
-        else if (which == 0) captured = atlasTrace(ViewNear0, ViewNearDepth0, origin, ray, hit, sky);
-        else captured = atlasTrace(ViewNear1, ViewNearDepth1, origin, ray, hit, sky);
+        int capture = CAPTURE_NEAR + which;
+        if (which == MAX_VIEWS) capture = CAPTURE_HOLE;
+        if (which == MAX_VIEWS + 1) capture = CAPTURE_CAMERA;
+        captured = atlasTrace(capture, origin, ray, hit, sky);
         if (!sky) start = max(length(hit - origin), 0.5);
     }
     // (Not far turned, what it meets is near what the pixel showed: from there, the walk settles.)
@@ -357,8 +401,7 @@ vec3 bentLook(vec3 from, vec3 ray, vec3 instead, float sceneAt, float turned) {
 vec3 viewFar(int k, vec3 origin, vec3 dir) {
     vec3 hit;
     bool sky;
-    if (k == 0) return atlasTrace(ViewFar0, ViewFarDepth0, origin, dir, hit, sky);
-    return atlasTrace(ViewFar1, ViewFarDepth1, origin, dir, hit, sky);
+    return atlasTrace(CAPTURE_FAR + k, origin, dir, hit, sky);
 }
 
 // The angle a pixel spans (radians).
@@ -376,6 +419,9 @@ vec3 lensVec3(int i) {
 }
 
 #define LENS_LAYERS 4
+// How many times light's followed on from a source that sends it back out (a mouth it went round): so a source behind
+// another is seen round it, lensed; the last time round, the source reads its capture instead.
+#define LENS_SEGMENTS 3
 
 // A pixel's line of sight, and what the sources make of it, added up as each answers.
 struct LensRay {
@@ -394,7 +440,44 @@ struct LensRay {
     vec4 layer[LENS_LAYERS]; // light in front, nearest first (rgb, cover), and where
     float layerAt[LENS_LAYERS];
     int layers;
+    int skip;              // the source (its record) that sent it out from where it starts: not met again there
+    bool mayGoOn;          // whether a source may send it on (lensOnward), or must say what's seen (the last time)
+    float onwardAt;        // the nearest place a source sends it on from, and from where (from the camera), which way
+    vec3 onwardFrom;
+    vec3 onwardDir;
+    int onwardSource;
 };
+
+// A line of sight from [eye] (from the camera) along [dir], the frame's geometry [sceneAt] along it, nothing yet made
+// of it; [skip]: the source it's just left (-1: none), and whether it may be sent on.
+LensRay lensStart(vec3 eye, vec3 dir, float sceneAt, int skip, bool mayGoOn) {
+    LensRay ray;
+    ray.eye = eye;
+    ray.dir = dir;
+    ray.sceneAt = sceneAt;
+    // (Turned by less than this, light is taken as straight: the pixel as it was.)
+    ray.least = 0.25 * pixelAngle();
+    ray.turn = vec3(0.0);
+    ray.pivot = vec3(0.0);
+    ray.weight = 0.0;
+    ray.capturedAt = 1e30;
+    ray.viewColour = vec3(0.0);
+    ray.viewAt = 1e30;
+    ray.keepAt = 1e30;
+    ray.glow = vec3(0.0);
+    for (int i = 0; i < LENS_LAYERS; i++) {
+        ray.layer[i] = vec4(0.0);
+        ray.layerAt[i] = 1e30;
+    }
+    ray.layers = 0;
+    ray.skip = skip;
+    ray.mayGoOn = mayGoOn;
+    ray.onwardAt = 1e30;
+    ray.onwardFrom = vec3(0.0);
+    ray.onwardDir = dir;
+    ray.onwardSource = -1;
+    return ray;
+}
 
 // [ray] turned by [angle] toward [toward] (its part square to the line of sight), as at [at].
 void lensBend(inout LensRay ray, vec3 toward, float angle, vec3 at) {
@@ -416,6 +499,17 @@ void lensView(inout LensRay ray, vec3 colour, float at) {
     if (at < ray.viewAt) {
         ray.viewAt = at;
         ray.viewColour = colour;
+    }
+}
+
+// [at] along [ray], source [source] (its record) sends the light on: out from [from] (from the camera) along [dir],
+// where every source has its say again (only if [ray].mayGoOn).
+void lensOnward(inout LensRay ray, int source, float at, vec3 from, vec3 dir) {
+    if (at < ray.onwardAt) {
+        ray.onwardAt = at;
+        ray.onwardFrom = from;
+        ray.onwardDir = dir;
+        ray.onwardSource = source;
     }
 }
 

@@ -153,7 +153,11 @@ object LensModules {
 			// (Each module's own names: Veil's printer flattens bare blocks.)
 			text.append("    int table$i = int(lensData(${2 * i}));\n")
 			text.append("    int count$i = int(lensData(${2 * i + 1}));\n")
-			text.append("    for (int k = 0; k < count$i; k++) ${name}_solve(int(lensData(table$i + k)), ${globals[i]}, ray);\n")
+			// (Not the source the light's just left: it's had its say on it.)
+			text.append("    for (int k = 0; k < count$i; k++) {\n")
+			text.append("        int at$i = int(lensData(table$i + k));\n")
+			text.append("        if (at$i != ray.skip) ${name}_solve(at$i, ${globals[i]}, ray);\n")
+			text.append("    }\n")
 		}
 		text.append("}\n")
 		text.toString().also { include = it }

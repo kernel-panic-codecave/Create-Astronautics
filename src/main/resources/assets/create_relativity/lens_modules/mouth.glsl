@@ -3,7 +3,8 @@
 // what's round the twin, out of its far side the way it was going, or back out of this mouth, swept round, to what's
 // round here (its Einstein ring where h ~ b0, light winding round the throat); light passing is bent at its nearest by
 // the throat's flare toward it (its sweep less pi), fading out as (b0/h)^2, and at the sphere just what light going in
-// is turned by there, so there's no edge. Not seen through: Ellis bending round its throat, and through its pass
+// is turned by there, so there's no edge. Light swept back out on this side goes on from the sphere (lensOnward), so
+// what's past it is every source's to bend again. Not seen through: Ellis bending round its throat, and through its pass
 // radius Immersive Portals' far side, as drawn.
 //
 // Its record: 0 centre, 3 b0, 4 tunnel, 5 mouth radius, 6 slot (-1: not seen through).
@@ -87,6 +88,12 @@ void mouth_solve(int at, int globals, inout LensRay ray) {
         vec3 outward = sqrt(1.0 - sb * sb) * we + sb * te;
         // (Out from where it leaves the mouth's sphere. Through: out of the twin's opposite side, so its world is
         // this one's turned through its centre.)
+        // Swept round and back out here: on from there, where the other sources have their say (one behind this one
+        // is seen round it, lensed), unless it's been sent on enough; then what's round here, as captured.
+        if (x >= 1.0 && ray.mayGoOn) {
+            lensOnward(ray, at, tIn, centre + mouth * we, outward);
+            return;
+        }
         vec3 colour;
         if (x < 1.0) colour = viewFar(slot, -mouth * we, -outward);
         else colour = nearLook(slot, centre, mouth * we, outward);
