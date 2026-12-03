@@ -19,7 +19,7 @@ data class SpacetimeUnits(val c: Double = DEFAULT_C, val g: Double = DEFAULT_G) 
 	fun massForRadius(radius: Double): Double = radius * c * c / (2.0 * g)
 
 	companion object {
-		const val DEFAULT_C = 64.0
+		const val DEFAULT_C = 16384.0
 
 		/** Mass with a one-block Schwarzschild radius: 10k default-mass Sable blocks (1.0 each). */
 		const val DEFAULT_UNIT_RADIUS_MASS = 1.0e4

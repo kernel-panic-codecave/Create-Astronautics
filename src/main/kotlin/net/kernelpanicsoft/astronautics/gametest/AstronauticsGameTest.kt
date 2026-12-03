@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.gametest
 import net.kernelpanicsoft.archie.events.gametest.AGametestEvents
 import net.kernelpanicsoft.archie.gametest.AGameTestEventObject
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.accretion.Accretion
 import net.kernelpanicsoft.astronautics.spacetime.BlackHole
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
@@ -24,6 +25,9 @@ internal const val MEDIUM = "create_astronautics:gametest/medium"
  */
 internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.MOD) {
 	override fun AGametestEvents.ArchieGameTestBuilder.handler() {
+		// (The test rigs are in the overworld, sized for light at 64 blocks/s: GR scales with c, and at the default
+		// 16 384 a hole a few blocks across pulls 65 536 times as hard. Space and systems keep the real one.)
+		AstronauticsConfig.testSpeedOfLight["minecraft:overworld"] = 64.0
 		server {
 			register<ProperTimeGameTest>()
 			register<HoleDynamicsGameTest>()

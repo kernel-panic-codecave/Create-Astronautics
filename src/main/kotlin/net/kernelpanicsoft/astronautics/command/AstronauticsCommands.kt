@@ -113,7 +113,7 @@ object AstronauticsCommands {
 		Commands.literal("bh")
 			.then(Commands.literal("create")
 				.then(Commands.argument("pos", Vec3Argument.vec3())
-					.then(Commands.argument("radius", DoubleArgumentType.doubleArg(0.05, 256.0))
+					.then(Commands.argument("radius", DoubleArgumentType.doubleArg(1.0e-9, 256.0))
 						.executes { create(it, 0.0) }
 						.then(Commands.argument("spin", DoubleArgumentType.doubleArg(-BlackHole.MAX_SPIN, BlackHole.MAX_SPIN))
 							.executes { create(it, DoubleArgumentType.getDouble(it, "spin")) }))))

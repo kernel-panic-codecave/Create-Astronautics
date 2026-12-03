@@ -21,15 +21,25 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.create_astronautics.physics.speed_of_light.comment"),
 				default = SpacetimeUnits.DEFAULT_C,
 			)
-			val lightFollowsPhysics by boolean(
-				title = Component.translatable("config.create_astronautics.physics.light_follows_physics"),
-				comment = Component.translatable("config.create_astronautics.physics.light_follows_physics.comment"),
+			val speedOfSound by double(
+				title = Component.translatable("config.create_astronautics.physics.speed_of_sound"),
+				comment = Component.translatable("config.create_astronautics.physics.speed_of_sound.comment"),
+				default = 64.0,
+			)
+			val speedsFollowPhysics by boolean(
+				title = Component.translatable("config.create_astronautics.physics.speeds_follow_physics"),
+				comment = Component.translatable("config.create_astronautics.physics.speeds_follow_physics.comment"),
 				default = true,
 			)
-			val lightBlocksPerStep by double(
-				title = Component.translatable("config.create_astronautics.physics.light_blocks_per_step"),
-				comment = Component.translatable("config.create_astronautics.physics.light_blocks_per_step.comment"),
+			val soundBlocksPerStep by double(
+				title = Component.translatable("config.create_astronautics.physics.sound_blocks_per_step"),
+				comment = Component.translatable("config.create_astronautics.physics.sound_blocks_per_step.comment"),
 				default = 1.6,
+			)
+			val lightPerSound by double(
+				title = Component.translatable("config.create_astronautics.physics.light_per_sound"),
+				comment = Component.translatable("config.create_astronautics.physics.light_per_sound.comment"),
+				default = 256.0,
 			)
 			val speedOfLightOverrides by doubleMap(
 				title = Component.translatable("config.create_astronautics.physics.speed_of_light_overrides"),
@@ -44,7 +54,7 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 			val planckLength by double(
 				title = Component.translatable("config.create_astronautics.physics.planck_length"),
 				comment = Component.translatable("config.create_astronautics.physics.planck_length.comment"),
-				default = 1.0 / 64.0,
+				default = 1.0e-10,
 			)
 		}
 
@@ -243,23 +253,43 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 	 */
 	enum class LensMode { OFF, REAL, STYLIZED }
 
-	/** Speed of light in [dimension]: its override if one is set, otherwise the default. */
+	/** Speed of light in [dimension]: its override if one is set ([testSpeedOfLight] first), otherwise the default. */
 	fun speedOfLight(dimension: ResourceKey<Level>): Double =
-		Server.Physics.speedOfLightOverrides[dimension.location().toString()] ?: defaultSpeedOfLight()
+		testSpeedOfLight[dimension.location().toString()] ?: Server.Physics.speedOfLightOverrides[dimension.location().toString()] ?: defaultSpeedOfLight()
 
 	/**
-	 * The speed of light where no override sets it: with Light Follows Physics, as fast as the physics can follow
-	 * smoothly, [Server.Physics.lightBlocksPerStep] blocks per Sable physics substep (20 x its substeps a second: 64 at
-	 * its default 2 and 1.6); else [Server.Physics.speedOfLight].
+	 * Speeds of light set by the game tests (by dimension id), over the config: their rigs (holes, masses, mouths a few
+	 * blocks from what they pull) are sized for a light speed of 64, at which the field's workings show within a test's
+	 * reach. Empty outside the tests.
+	 */
+	val testSpeedOfLight: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
+
+	/**
+	 * The speed of light where no override sets it: with Speeds Follow Physics, [Server.Physics.lightPerSound] times the
+	 * speed of sound ([defaultSpeedOfSound]: 16 384 blocks/s at the defaults); else [Server.Physics.speedOfLight].
 	 */
 	fun defaultSpeedOfLight(): Double {
-		if (!Server.Physics.lightFollowsPhysics) return Server.Physics.speedOfLight
+		if (!Server.Physics.speedsFollowPhysics) return Server.Physics.speedOfLight
+		return Server.Physics.lightPerSound * defaultSpeedOfSound()
+	}
+
+	/** The speed of sound in [dimension] (blocks/s; its air's, once dimensions have airs of their own). */
+	fun speedOfSound(dimension: ResourceKey<Level>): Double = defaultSpeedOfSound()
+
+	/**
+	 * The speed of sound where nothing else sets it: with Speeds Follow Physics, as fast as the physics follows smoothly,
+	 * [Server.Physics.soundBlocksPerStep] blocks per Sable physics substep at its configured substeps (20 x them a second:
+	 * 64 at its default 2 and 1.6), so Mach 1 is always well within the step; else [Server.Physics.speedOfSound]. (Its
+	 * configured substeps: a nominal step, not however many a tick may take to follow something fast.)
+	 */
+	fun defaultSpeedOfSound(): Double {
+		if (!Server.Physics.speedsFollowPhysics) return Server.Physics.speedOfSound
 		val substeps = try {
 			SableServerConfig.SUB_LEVEL_SUBSTEPS_PER_TICK.asInt
 		} catch (_: Exception) {
 			2 // (its config not loaded yet)
 		}
-		return Server.Physics.lightBlocksPerStep * 20.0 * substeps.coerceAtLeast(1)
+		return Server.Physics.soundBlocksPerStep * 20.0 * substeps.coerceAtLeast(1)
 	}
 
 	/** Ṁ_Edd for a hole of Schwarzschild radius [rs] (blocks): the feeding rate (mass/s) where radiation balances gravity. */
