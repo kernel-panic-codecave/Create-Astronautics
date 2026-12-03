@@ -1,0 +1,253 @@
+package net.kernelpanicsoft.astronautics.space
+
+import dev.ryanhcode.sable.Sable
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
+import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
+import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
+import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+import net.minecraft.core.HolderLookup
+import net.minecraft.core.registries.Registries
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.Tag
+import net.minecraft.resources.ResourceKey
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.saveddata.SavedData
+import net.minecraft.world.phys.Vec3
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.tick.ServerTickEvent
+import org.joml.Vector3d
+import java.lang.Long.parseUnsignedLong
+import java.lang.Long.toHexString
+import kotlin.math.sqrt
+
+/**
+ * Local frames (docs/space.md): Sable can't move a ship far from a dimension's origin (its Rapier is 32-bit; a ship
+ * there keeps its velocity but stops moving), so ships in space are simulated in frames: small dimensions
+ * (`frame/<id>`) centred on them, each falling freely on its own orbit through its [Frame.parent] (a cell's or a
+ * system's dimension, at its scale: unscaled), a [Conic] in 64 bits. Inside, Sable runs near the origin as on the
+ * ground; gravity mostly cancels (the frame falls with its ships; the tide across one is far below anything felt).
+ *
+ * Each tick, a frame whose ships' centre has wandered past [recentreDistance] is recentred on them: they and everything
+ * with them shifted back to the origin and to rest on average, the frame's orbit taking the difference. And a frame's
+ * orbit crossing a star's system boundary changes its parent between the star's cell and its system (same place, same
+ * origin: the star at both's), and its fall between a straight line and one round the star.
+ */
+object LocalFrames {
+	/** How far from its frame's origin its ships' centre may wander (blocks) before it's recentred on them. */
+	@Volatile
+	var recentreDistance = 2048.0
+
+	/** A frame: its [id], the dimension it falls through ([parent]), and how ([fall]: its origin's, in the parent's blocks). */
+	class Frame(val id: Long, var parent: ResourceKey<Level>, var fall: Conic) {
+		val key: ResourceKey<Level> get() = key(id)
+
+		/** Its origin's place and velocity in its parent at play time [t] (either may be null). */
+		fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = fall.at(t, r, v)
+	}
+
+	class Data : SavedData() {
+		val frames = LinkedHashMap<Long, Frame>()
+		var next = 1L
+
+		override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
+			val list = ListTag()
+			for (frame in frames.values) {
+				val r = DoubleArray(3)
+				val v = DoubleArray(3)
+				val fall = frame.fall
+				fall.at(fall.epoch, r, v)
+				list += CompoundTag().apply {
+					putLong("Id", frame.id)
+					putString("Parent", frame.parent.location().toString())
+					for (k in 0..2) {
+						putDouble("R$k", r[k])
+						putDouble("V$k", v[k])
+					}
+					putDouble("Pull", fall.gm)
+					putDouble("Epoch", fall.epoch)
+				}
+			}
+			tag.put("Frames", list)
+			tag.putLong("Next", next)
+			return tag
+		}
+
+		companion object {
+			fun load(tag: CompoundTag, registries: HolderLookup.Provider): Data {
+				val data = Data()
+				data.next = tag.getLong("Next").coerceAtLeast(1L)
+				for (entry in tag.getList("Frames", Tag.TAG_COMPOUND.toInt())) {
+					val f = entry as CompoundTag
+					val r = DoubleArray(3) { f.getDouble("R$it") }
+					val v = DoubleArray(3) { f.getDouble("V$it") }
+					val parent = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(f.getString("Parent")))
+					val id = f.getLong("Id")
+					data.frames[id] = Frame(id, parent, Conic(r, v, f.getDouble("Pull"), f.getDouble("Epoch")))
+				}
+				return data
+			}
+		}
+	}
+
+	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
+
+	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "create_astronautics_frames")
+
+	fun init() {
+		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
+	}
+
+	/** Frame [id]'s dimension key. */
+	fun key(id: Long): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("frame/${toHexString(id)}"))
+
+	/** The frame whose dimension [key] is's id, or null if it's no frame's. */
+	fun idOf(key: ResourceKey<Level>): Long? {
+		val id = key.location()
+		if (id.namespace != CreateAstronautics.MOD_ID || !id.path.startsWith("frame/")) return null
+		return parseUnsignedLong(id.path.substringAfter('/'), 16)
+	}
+
+	/** The frame [key] is the dimension of, or null. */
+	fun frame(server: MinecraftServer, key: ResourceKey<Level>): Frame? = idOf(key)?.let { data(server).frames[it] }
+
+	/** Every frame. */
+	fun frames(server: MinecraftServer): Collection<Frame> = data(server).frames.values
+
+	/** Play time now (seconds): the game's time, as the bodies' rails (SystemBodies.seconds). */
+	fun now(server: MinecraftServer): Double = server.overworld().gameTime / 20.0
+
+	/**
+	 * A new frame in [parent] (a cell's or a system's dimension), its origin at [r] moving at [v] there now (blocks,
+	 * blocks/s), and its level.
+	 */
+	fun make(server: MinecraftServer, parent: ResourceKey<Level>, r: DoubleArray, v: DoubleArray): Pair<Frame, ServerLevel> {
+		val data = data(server)
+		val id = data.next++
+		val frame = Frame(id, parent, Conic(r, v, pull(server, parent), now(server)))
+		data.frames[id] = frame
+		data.setDirty()
+		val level = DynamicDimensions.getOrCreate(server, frame.key) { DynamicDimensions.voidStem(server, AstronauticsDimensions.SPACE) }
+		return frame to level
+	}
+
+	/** Frame [id] removed, and its dimension (files and all). */
+	fun remove(server: MinecraftServer, id: Long) {
+		val data = data(server)
+		data.frames.remove(id) ?: return
+		data.setDirty()
+		DynamicDimensions.remove(server, key(id), delete = true)
+	}
+
+	/** What a frame falling through [parent] falls round: a system's star's pull (GM, blocks³/s²); in a cell, nothing. */
+	fun pull(server: MinecraftServer, parent: ResourceKey<Level>): Double {
+		val star = SystemDimensions.starOf(parent) ?: return 0.0
+		val galaxy = GalaxyWorld.of(server)
+		return SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return 0.0)).stars[0].gm
+	}
+
+	private fun tick(server: MinecraftServer) {
+		val data = data(server)
+		if (data.frames.isEmpty()) return
+		val t = now(server)
+		for (frame in data.frames.values) {
+			if (cross(server, frame, t)) data.setDirty()
+			val level = server.getLevel(frame.key) ?: continue
+			if (recentre(level, frame, t)) data.setDirty()
+		}
+	}
+
+	/** Moves [frame] between a star's cell and its system as its orbit crosses the boundary; whether it did. */
+	private fun cross(server: MinecraftServer, frame: Frame, t: Double): Boolean {
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		frame.at(t, r, v)
+		val distance = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2])
+		val galaxy = GalaxyWorld.of(server)
+		val into: ResourceKey<Level> = SpaceDimensions.cellOf(frame.parent)?.let { id ->
+			if (id == StarId.CORE || galaxy.spaceCells.isInterstellar(id)) return false
+			val star = galaxy.star(id) ?: return false
+			if (distance >= SystemDimensions.boundary(galaxy.system(star))) return false
+			SystemDimensions.key(id)
+		} ?: SystemDimensions.starOf(frame.parent)?.let { id ->
+			val star = galaxy.star(id) ?: return false
+			if (distance <= SystemDimensions.boundary(galaxy.system(star))) return false
+			SpaceDimensions.key(galaxy, id)
+		} ?: return false
+		CreateAstronautics.LOGGER.debug("Frame {}: from {} into {}, {} blocks from the star", frame.id, frame.parent.location(), into.location(), distance)
+		frame.parent = into
+		frame.fall = Conic(r, v, pull(server, into), t)
+		return true
+	}
+
+	/**
+	 * Recentres [frame] on its ships if their centre (mass-weighted) is past [recentreDistance]: each shifted back by it
+	 * and its velocity by their mean (momentum over mass), every entity outside their plots with them; its orbit takes
+	 * both. Whether it did.
+	 */
+	private fun recentre(level: ServerLevel, frame: Frame, t: Double): Boolean {
+		val container = SubLevelContainer.getContainer(level) as? ServerSubLevelContainer ?: return false
+		val ships = container.allSubLevels.filter { !it.isRemoved }.map { it as ServerSubLevel }
+		if (ships.isEmpty()) return false
+		val centre = Vector3d()
+		val velocity = Vector3d()
+		val each = Vector3d()
+		var mass = 0.0
+		for (ship in ships) {
+			val m = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: continue
+			centre.fma(m, ship.logicalPose().position())
+			RigidBodyHandle.of(ship)?.getLinearVelocity(each)?.let { velocity.fma(m, it) }
+			mass += m
+		}
+		if (mass <= 0.0) return false
+		centre.div(mass)
+		velocity.div(mass)
+		if (centre.length() <= recentreDistance) return false
+		shift(level, container, ships, centre, velocity)
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		frame.at(t, r, v)
+		r[0] += centre.x; r[1] += centre.y; r[2] += centre.z
+		v[0] += velocity.x; v[1] += velocity.y; v[2] += velocity.z
+		frame.fall = Conic(r, v, frame.fall.gm, t)
+		CreateAstronautics.LOGGER.debug("Frame {}: recentred by {} (velocity {})", frame.id, centre, velocity)
+		return true
+	}
+
+	/**
+	 * Shifts everything in [level] by −[by] and its velocity by −[boost]: [ships] teleported (their last poses with them,
+	 * so Sable sees no move: it'd carry what stands on them along, and take the jump for a velocity), every entity not
+	 * in a ship's plot moved (players by a teleport, so their clients follow).
+	 */
+	private fun shift(level: ServerLevel, container: ServerSubLevelContainer, ships: List<ServerSubLevel>, by: Vector3d, boost: Vector3d) {
+		val pipeline = container.physicsSystem().pipeline
+		val minus = Vector3d(boost).negate()
+		val none = Vector3d()
+		for (ship in ships) {
+			val pose = ship.logicalPose()
+			pipeline.teleport(ship, Vector3d(pose.position()).sub(by), pose.orientation())
+			ship.updateLastPose()
+			RigidBodyHandle.of(ship)?.addLinearAndAngularVelocity(minus, none)
+		}
+		for (entity in level.allEntities.toList()) {
+			if (entity.isPassenger || Sable.HELPER.getContaining(level, entity.x, entity.z) != null) continue
+			val x = entity.x - by.x
+			val y = entity.y - by.y
+			val z = entity.z - by.z
+			entity.deltaMovement = entity.deltaMovement.subtract(Vec3(boost.x, boost.y, boost.z).scale(1.0 / 20.0))
+			if (entity is ServerPlayer) entity.teleportTo(level, x, y, z, entity.yRot, entity.xRot)
+			else entity.teleportTo(x, y, z)
+			entity.hurtMarked = true
+		}
+	}
+}

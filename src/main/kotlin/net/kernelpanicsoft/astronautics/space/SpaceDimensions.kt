@@ -60,7 +60,8 @@ object SpaceDimensions {
 
 	/** Whether [level] is space: a cell's or a star system's (SystemDimensions). */
 	@JvmStatic
-	fun isSpace(level: Level): Boolean = cellOf(level.dimension()) != null || SystemDimensions.starOf(level.dimension()) != null
+	fun isSpace(level: Level): Boolean =
+		cellOf(level.dimension()) != null || SystemDimensions.starOf(level.dimension()) != null || LocalFrames.idOf(level.dimension()) != null
 
 	/** Whether [level]'s chunk at [pos] is saved: always, but in space only a Sable plot's. */
 	@JvmStatic
@@ -130,8 +131,19 @@ object SpaceDimensions {
 	 * by the system's round the star; null elsewhere.
 	 */
 	fun lyAt(galaxy: Galaxy, level: Level, pos: Vec3): DoubleArray? {
-		cellOf(level.dimension())?.let { id -> return galaxy.spaceCells.cell(id)?.let { toLy(galaxy, it, pos) } }
-		val star = SystemDimensions.starOf(level.dimension())?.let { galaxy.star(it) } ?: return null
+		// (In a frame: where it is in its parent, then there.)
+		if (level is net.minecraft.server.level.ServerLevel) LocalFrames.frame(level.server, level.dimension())?.let { frame ->
+			val r = DoubleArray(3)
+			frame.at(LocalFrames.now(level.server), r, null)
+			return lyAt(galaxy, frame.parent, pos.add(r[0], r[1], r[2]))
+		}
+		return lyAt(galaxy, level.dimension(), pos)
+	}
+
+	/** Where [pos] in dimension [key] is in light years: in a cell's by its scale, in a system's round its star; else null. */
+	fun lyAt(galaxy: Galaxy, key: ResourceKey<Level>, pos: Vec3): DoubleArray? {
+		cellOf(key)?.let { id -> return galaxy.spaceCells.cell(id)?.let { toLy(galaxy, it, pos) } }
+		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return null
 		val centre = galaxy.position(star, 0.0)
 		// (A system's at its cell's scale, round its star at the cell's seed.)
 		val k = blocksPerLy(galaxy)

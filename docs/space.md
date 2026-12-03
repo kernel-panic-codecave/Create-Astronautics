@@ -115,6 +115,15 @@ companion. Seen where their light reaches: N light-years away, N years later.
 Sound travels at the dimension's Mach 1: heard distance ÷ a late, from where it was made; Doppler-shifted; silent
 ahead of a supersonic source, a boom as its cone passes; nothing in vacuum but through what you're touching.
 
+## Flight computer
+
+Not everyone knows orbital mechanics, so a guidance computer (MechJeb's role) flies for them: ascent to orbit,
+circularize, transfers (Hohmann; Lambert's problem in general), rendezvous, velocity matching, docking approach,
+landing (de-orbit, a suicide burn from the ship's mass and thrust), holding an attitude (prograde, retrograde, normal,
+radial, a target). On exact Kepler rails every plan is closed form. It flies as a pilot does (throttling thrusters,
+turning with the ship's torque), planning apart from flying so a player can plan and fly by hand. Tiers unlocked as
+the player progresses; scriptable through ComputerCraft later.
+
 ## Order of work
 
 1. The system's scale (this document's table) in PlaySystem, its tests, and the system dimension's boundary.
@@ -125,4 +134,5 @@ ahead of a supersonic source, a boom as its cone passes; nothing in vacuum but t
 5. The system screen.
 6. Gas and dust (galaxy model, map, sky).
 7. Stars' lives and supernovae.
-8. Time warp; aerodynamics, Mach effects and sound; planets' surfaces.
+8. The flight computer.
+9. Time warp; aerodynamics, Mach effects and sound; planets' surfaces.

@@ -99,6 +99,7 @@ object CreateAstronautics {
 		GalaxyWorld.init()
 		SpaceDimensions.init()
 		BoundaryPatches.init()
+		net.kernelpanicsoft.astronautics.space.LocalFrames.init()
 		Wormholes.init()
 		net.kernelpanicsoft.astronautics.space.SystemBodies.init()
 		Throats.init()
