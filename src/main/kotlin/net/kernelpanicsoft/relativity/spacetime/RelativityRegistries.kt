@@ -51,6 +51,7 @@ object RelativitySourceKinds : RegistryHelper<SourceKind<*>>(DeferredRegister.cr
 	val WARP_TUBE by register("warp_tube") { WarpTubeKind }
 	val WARP_BUBBLE by register("warp_bubble") { WarpBubbleKind }
 	val KRASNIKOV_TUBE by register("krasnikov_tube") { KrasnikovKind }
+	val CELESTIAL_BODY by register("celestial_body") { net.kernelpanicsoft.relativity.space.CelestialKind }
 }
 
 /** This mod's own kinds of field source. */

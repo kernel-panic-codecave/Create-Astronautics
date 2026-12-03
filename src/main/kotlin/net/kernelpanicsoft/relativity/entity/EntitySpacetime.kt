@@ -182,6 +182,10 @@ object EntitySpacetime {
 			val r = maxOf(start.distance(source.center), source.softening)
 			period = minOf(period, 2.0 * PI * kotlin.math.sqrt(r * r * r / gm))
 		}
+		for (body in SpacetimeField.fieldSources(level).ofKind(net.kernelpanicsoft.relativity.space.CelestialKind)) {
+			val r = maxOf(start.distance(body.center), body.radius)
+			period = minOf(period, 2.0 * PI * kotlin.math.sqrt(r * r * r / (c * c * body.mass)))
+		}
 		val dt = 1.0 / TICKS_PER_SECOND
 		val steps = kotlin.math.ceil(dt / (period / 40.0)).toInt().coerceIn(1, MAX_SUBSTEPS)
 		val h = dt / steps

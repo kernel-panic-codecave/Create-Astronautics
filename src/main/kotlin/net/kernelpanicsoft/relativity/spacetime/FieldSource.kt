@@ -62,6 +62,12 @@ interface SourceKind<D : Any> {
 	/** Roughly how strongly it pulls at [position] (geometric), for leaving out faint ones. */
 	fun strengthAt(data: D, position: Vector3dc): Double
 
+	/**
+	 * Whether it's felt wherever it is, however faint (a star or planet: its pull, faint far out, is what holds things
+	 * in orbit), not left out with the faint ones.
+	 */
+	val alwaysFelt: Boolean get() = false
+
 	/** Whether its field isn't evaluated at [position] (where it diverges). */
 	fun excludes(data: D, position: Vector3dc): Boolean = false
 

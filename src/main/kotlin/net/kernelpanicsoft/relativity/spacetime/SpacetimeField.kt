@@ -43,6 +43,7 @@ object SpacetimeField {
 		val c = RelativityConfig.speedOfLight(level.dimension())
 		val near = all.filter { source ->
 			if (source.excludes(position)) return@filter false
+			if (source.kind.alwaysFelt) return@filter true
 			val strength = source.strengthAt(position)
 			strength != 0.0 && c * c * strength >= minPull
 		}

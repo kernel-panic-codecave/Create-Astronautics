@@ -100,6 +100,7 @@ object CreateRelativity {
 		SpaceDimensions.init()
 		BoundaryPatches.init()
 		Wormholes.init()
+		net.kernelpanicsoft.relativity.space.SystemBodies.init()
 		Throats.init()
 		PlayerOrientation.init()
 		onClient { RelativityClient.init() }

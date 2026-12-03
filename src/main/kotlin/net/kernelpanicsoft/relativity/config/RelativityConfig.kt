@@ -188,6 +188,11 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 				comment = Component.translatable("config.create_relativity.galaxy.years_per_tick.comment"),
 				default = 1.0 / 24000.0,
 			)
+			val systemYearMinutes by double(
+				title = Component.translatable("config.create_relativity.galaxy.system_year_minutes"),
+				comment = Component.translatable("config.create_relativity.galaxy.system_year_minutes.comment"),
+				default = 60.0,
+			)
 		}
 	}
 
