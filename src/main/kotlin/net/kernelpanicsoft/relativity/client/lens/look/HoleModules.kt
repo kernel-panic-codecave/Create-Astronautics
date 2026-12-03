@@ -35,7 +35,7 @@ internal const val SEEN_RS = 4000.0
  * Its record: centre (from the camera), M; α (across the spin axis as seen, −: the side turning toward the camera), β
  * (along it); its disk (brightness, inner and outer radius, sense: 0 brightness for none); its shadow's edge
  * ([SHADOW_BINS] radii, M, in equal angles from α toward β); its disk's temperatures ([DISK_SAMPLES], of its hottest,
- * log-spaced inner to outer); its spin (a/M, signed) and its table's slot (hole_table.fsh; −1: none). Its globals: the disk scheme, the gas's clock (seconds × c), the scheme's 8 colours.
+ * log-spaced inner to outer); its spin (a/M, signed) and its table's slot ([table]; −1: none). Its globals: the disk scheme, the gas's clock (seconds × c), the scheme's 8 colours.
  */
 object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	const val SHADOW_BINS = 32
@@ -62,8 +62,7 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 			"const float HOLE_BEND[$n] = float[$n](${list(SchwarzschildView.bendTable)});\n" +
 			"const float HOLE_TURN[$n] = float[$n](${list(SchwarzschildView.turnTable)});\n" +
 			"const float HOLE_FALL[$n] = float[$n](${list(SchwarzschildView.fallTable)});\n" +
-			"uniform sampler2D HolePaths;\n" +
-			"uniform sampler2D HoleTable0;\nuniform sampler2D HoleTable1;\nuniform sampler2D HoleTable2;\nuniform sampler2D HoleTable3;\n"
+			"uniform sampler2D HolePaths;\n"
 	}
 
 	override val textures: Map<String, () -> Int> = mapOf("HolePaths" to { paths })
@@ -90,20 +89,16 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	/** Disk temperatures by spin to 0.001. */
 	private val profiles = ConcurrentHashMap<Int, FloatArray>()
 
-	/** The spinning holes tabled this frame (hole_table.fsh): each one's record in the data, and its spin. */
-	val tableRecords = IntArray(TABLE_SLOTS)
-	val tableSpins = FloatArray(TABLE_SLOTS)
-	var tableCount = 0
-		private set
-
-	/** Most spinning holes tabled (kerr.glsl's KERR_SLOTS): the nearest; the rest are Schwarzschild's, shifted. */
-	const val TABLE_SLOTS = 4
-
 	/** Where a record's table slot is (after its spin). */
 	private const val SLOT_AT = 14 + SHADOW_BINS + DISK_SAMPLES + 1
 
+	/**
+	 * A spinning hole's light, Kerr's, worked out once a frame round it (lens_tables/hole.glsl): 384 out from it by 192
+	 * round, for the nearest 4 (the rest are Schwarzschild's, shifted).
+	 */
+	override val table = LensTable(CreateRelativity.id("hole"), 384, 192, 4, SLOT_AT)
+
 	override fun packGlobals(context: LensContext, out: LensPacker) {
-		tableCount = 0
 		out.put(RelativityConfig.Client.Render.diskScheme.ordinal)
 		val c = RelativityConfig.speedOfLight(context.level.dimension())
 		val minecraft = net.minecraft.client.Minecraft.getInstance()
@@ -142,17 +137,8 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 		// once it's placed, the nearest spinning ones first.)
 		out.put(data.spin)
 		out.put(-1f)
-		val spin = data.spin.toFloat()
-		val tabled: ((Int, LensPacker) -> Unit)? = if (abs(data.spin) > 0.01) { record, packer ->
-			if (tableCount < TABLE_SLOTS) {
-				packer.set(record + SLOT_AT, tableCount.toFloat())
-				tableRecords[tableCount] = record
-				tableSpins[tableCount] = spin
-				tableCount++
-			}
-		} else null
 		// (What's round it, for light bent off the screen near it: from its centre; LensCaptures lifts it out of the ground.)
-		return Shown(distance, if (distance < context.reach) at else null, tabled)
+		return Shown(distance, if (distance < context.reach) at else null, tabled = abs(data.spin) > 0.01)
 	}
 
 	private fun shadow(spin: Double, inclination: Double): FloatArray {

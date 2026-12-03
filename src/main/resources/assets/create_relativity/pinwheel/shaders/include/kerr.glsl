@@ -561,13 +561,9 @@ vec3 kerr_place(float a, vec3 rel, out vec3 er, out vec3 et, out vec3 ep) {
     return vec3(r, theta, phi);
 }
 
-// The hole's table (hole_table.fsh, sampled by hole.glsl): for up to KERR_SLOTS spinning holes, KERR_ROWS round the
-// hole as the camera sees it (chi, from its alpha toward its beta, 0 to 2pi, first and last row alike) by KERR_COLS
-// out from it (psi, the angle from its centre: inside the shadow's edge psi_c the left half, outside the right, closer
-// together by the edge).
-#define KERR_COLS 384
-#define KERR_ROWS 192
-#define KERR_SLOTS 4
+// A hole's table (lens_tables/hole.glsl, read by lens_modules/hole.glsl): its rows round the hole as the camera sees
+// it (chi, from its alpha toward its beta, 0 to 2pi, first and last row alike) by its columns out from it (psi, the
+// angle from its centre: inside the shadow's edge psi_c the left half, outside the right, closer together by the edge).
 
 // Round the hole as the camera sees it ([h] toward its centre): its record's alpha (across the spin axis) squared up to
 // [h], and beta, a quarter turn on from it ([a1], [b1]; the same in the table and the pass that reads it).

@@ -37,6 +37,12 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 	 */
 	open val textures: Map<String, () -> Int> = emptyMap()
 
+	/**
+	 * Its table, if it has one ([LensTable]): worked out once a frame for each of its nearest sources that ask
+	 * ([Shown.tabled]), in the lens's tables stage, not at every pixel.
+	 */
+	open val table: LensTable? = null
+
 	/** Its [globals] floats for this frame. */
 	open fun packGlobals(context: LensContext, out: LensPacker) {}
 
@@ -48,12 +54,21 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 
 	/**
 	 * A source to be drawn: how far it is (the nearest [most] are), and where what's round it is worth having
-	 * ([capture], from the camera: light bent off the screen near it is read from there; the nearest such is taken).
-	 * [placed]: told where its record went in the data, once it's drawn (nearest first), and given the data to fill in
-	 * what depends on that.
+	 * ([capture], from the camera: light bent off the screen near it is read from there; the nearest such is taken);
+	 * whether it wants its module's table worked out for it ([tabled]: the nearest [LensTable.most] that do get it).
 	 */
-	class Shown(val distance: Double, val capture: Vec3? = null, val placed: ((Int, LensPacker) -> Unit)? = null)
+	class Shown(val distance: Double, val capture: Vec3? = null, val tabled: Boolean = false)
 }
+
+/**
+ * A module's table: [cols] by [rows] float4s for each of its [most] nearest sources that ask, worked out once a frame
+ * (each up to four: lens_tables.fsh's outputs) in the lens's tables stage by its table's GLSL (the file
+ * assets/<namespace>/lens_tables/<path>.glsl defining `void <name>_table(int at, ivec2 cell, inout vec4 t0, inout vec4
+ * t1, inout vec4 t2, inout vec4 t3)`: `at` the source's record, `cell` its place in the source's own table). Each
+ * source tabled has its slot (0 to [most] − 1) put in its record at [slotAt] (−1 if it hasn't one; the module puts a
+ * float there for it). Its pass reads it by `lensTable(k, texel)`, at `<NAME>_TABLE_Y + slot * rows`.
+ */
+class LensTable(val source: ResourceLocation, val cols: Int, val rows: Int, val most: Int, val slotAt: Int)
 
 /** What a module packs with: the camera, its level, the wormholes seen through this frame. */
 class LensContext(val camera: Vec3, val level: ClientLevel, val views: List<LensCaptures.View>) {
@@ -108,8 +123,8 @@ class LensPacker {
 
 /**
  * The registered modules (by kind), and the lens's data and GLSL made from them. The data ([pack]): for each module in
- * turn, where its records' index is and how many (two floats each), then each module's globals, then each module's
- * index and records. The GLSL ([include], Veil's `create_relativity:lens_modules`): each prelude and solver once, and
+ * turn, where its records' index is, how many, and where its tabled sources' list is ([HEADER] floats each), then
+ * each module's globals, then each module's index and records (and tabled list). The GLSL ([include], Veil's `create_relativity:lens_modules`): each prelude and solver once, and
  * `lensSolveAll`, which has every source of every module answer for the line of sight.
  */
 object LensModules {
@@ -125,7 +140,7 @@ object LensModules {
 	/** Where each module's globals start in the data (fixed: after the header, in order). */
 	private fun globalsAt(): IntArray {
 		val at = IntArray(modules.size)
-		var next = 2 * modules.size
+		var next = HEADER * modules.size
 		for ((i, module) in modules.values.withIndex()) {
 			at[i] = next
 			next += module.globals
@@ -135,11 +150,75 @@ object LensModules {
 
 	private var include: String? = null
 
+	/** Floats each module has in the data's header: where its records' index is, how many, where its tabled list is. */
+	private const val HEADER = 3
+
+	/** The tables' atlas (lens_tables in pinwheel/post/stylized_lens.json; lens_core's LENS_TABLES_*), in float4s. */
+	const val TABLES_WIDTH = 512
+	const val TABLES_HEIGHT = 1024
+
+	/** Where each module's table starts in the atlas (its row), its sources' tables stacked: -1 for none. */
+	private val tableY: IntArray by lazy {
+		var next = 0
+		IntArray(modules.size) { i ->
+			val table = modules.values.elementAt(i).table ?: return@IntArray -1
+			check(table.cols <= TABLES_WIDTH) { "${table.source}'s table is ${table.cols} wide, the atlas $TABLES_WIDTH" }
+			next.also { next += table.rows * table.most }
+		}.also { check(next <= TABLES_HEIGHT) { "the lens's tables need $next rows, the atlas has $TABLES_HEIGHT" } }
+	}
+
+	/** Each module's name in GLSL (its solver's file's). */
+	private fun name(module: LensModule<*>) = module.solver.path.substringAfterLast('/')
+
+	/** Where each table sits, for the modules' GLSL: <NAME>_TABLE_Y, _COLS, _ROWS. */
+	private fun tableDefines(): String = buildString {
+		for ((i, module) in modules.values.withIndex()) {
+			val table = module.table ?: continue
+			val name = name(module).uppercase()
+			append("#define ${name}_TABLE_Y ${tableY[i]}\n#define ${name}_TABLE_COLS ${table.cols}\n#define ${name}_TABLE_ROWS ${table.rows}\n")
+		}
+	}
+
+	private var tablesInclude: String? = null
+
+	/**
+	 * The tables' GLSL (Veil's `create_relativity:lens_tables`, for lens_tables.fsh): the core, the modules' preludes
+	 * and tables' GLSL, and `lensTablesAll`, which has the cell's module work out its source's table there.
+	 */
+	fun tablesInclude(read: (ResourceLocation) -> String): String = tablesInclude ?: run {
+		val text = StringBuilder("#include create_relativity:lens_core\n")
+		text.append(tableDefines())
+		val preludes = LinkedHashSet<String>()
+		val sources = LinkedHashMap<ResourceLocation, String>()
+		for (module in modules.values) {
+			val table = module.table ?: continue
+			if (module.prelude.isNotBlank()) preludes += module.prelude
+			sources.getOrPut(table.source) { read(table.source) }
+		}
+		preludes.forEach { text.append(it).append('\n') }
+		sources.values.forEach { text.append(it).append('\n') }
+		text.append("void lensTablesAll(ivec2 cell, inout vec4 t0, inout vec4 t1, inout vec4 t2, inout vec4 t3) {\n")
+		for ((i, module) in modules.values.withIndex()) {
+			val table = module.table ?: continue
+			val name = name(module)
+			val y = tableY[i]
+			text.append("    if (cell.x < ${table.cols} && cell.y >= $y && cell.y < ${y + table.rows * table.most}) {\n")
+			text.append("        int slot$i = (cell.y - $y) / ${table.rows};\n")
+			text.append("        int at$i = int(lensData(int(lensData(${HEADER * i + 2})) + slot$i));\n")
+			text.append("        if (at$i >= 0) ${name}_table(at$i, ivec2(cell.x, cell.y - $y - slot$i * ${table.rows}), t0, t1, t2, t3);\n")
+			text.append("        return;\n")
+			text.append("    }\n")
+		}
+		text.append("}\n")
+		text.toString().also { tablesInclude = it }
+	}
+
 	/** The modules' GLSL, made the first time it's asked for (the modules are settled then). */
 	fun include(read: (ResourceLocation) -> String): String = include ?: run {
 		// (The core first, as its own include: Veil puts includes ahead of what includes them, whatever the order
 		// they're written in, so it's this one's to need.)
 		val text = StringBuilder("#include create_relativity:lens_core\n")
+		text.append(tableDefines())
 		val preludes = LinkedHashSet<String>()
 		val solvers = LinkedHashMap<ResourceLocation, String>()
 		for (module in modules.values) {
@@ -153,8 +232,8 @@ object LensModules {
 		for ((i, module) in modules.values.withIndex()) {
 			val name = module.solver.path.substringAfterLast('/')
 			// (Each module's own names: Veil's printer flattens bare blocks.)
-			text.append("    int table$i = int(lensData(${2 * i}));\n")
-			text.append("    int count$i = int(lensData(${2 * i + 1}));\n")
+			text.append("    int table$i = int(lensData(${HEADER * i}));\n")
+			text.append("    int count$i = int(lensData(${HEADER * i + 1}));\n")
 			// (Not the source the light's just left: it's had its say on it.)
 			text.append("    for (int k = 0; k < count$i; k++) {\n")
 			text.append("        int at$i = int(lensData(table$i + k));\n")
@@ -164,6 +243,9 @@ object LensModules {
 		text.append("}\n")
 		text.toString().also { include = it }
 	}
+
+	/** Whether any module has a table (the tables stage has anything to do). */
+	val anyTables: Boolean get() = modules.values.any { it.table != null }
 
 	/** What was drawn this frame: the nearest source's capture wanted (LensModule.Shown.capture), from the camera. */
 	var capture: Vec3? = null
@@ -177,7 +259,7 @@ object LensModules {
 	fun pack(sources: Iterable<FieldSource<*>>, context: LensContext, out: LensPacker) {
 		out.clear()
 		val list = modules.values.toList()
-		repeat(2 * list.size) { out.put(0f) }
+		repeat(HEADER * list.size) { out.put(0f) }
 		for (module in list) packGlobals(module, context, out)
 		val byKind = sources.groupBy { it.kind }
 		var nearestCapture: Pair<Double, Vec3>? = null
@@ -197,14 +279,27 @@ object LensModules {
 				if (nearestCapture == null || shown.distance < nearestCapture!!.first) nearestCapture = shown.distance to c
 			}
 			val table = out.size
-			out.set(2 * i, table.toFloat())
-			out.set(2 * i + 1, drawn.size.toFloat())
+			out.set(HEADER * i, table.toFloat())
+			out.set(HEADER * i + 1, drawn.size.toFloat())
 			repeat(drawn.size) { out.put(0f) }
+			val placedAt = IntArray(drawn.size)
 			for ((k, record) in drawn.withIndex()) {
-				val at = out.size
-				out.set(table + k, at.toFloat())
+				placedAt[k] = out.size
+				out.set(table + k, out.size.toFloat())
 				out.put(record.second)
-				record.first.placed?.invoke(at, out)
+			}
+			// Its tabled sources: the nearest that ask, each its slot (in its record), listed for the tables stage.
+			module.table?.let { spec ->
+				val list = out.size
+				out.set(HEADER * i + 2, list.toFloat())
+				repeat(spec.most) { out.put(-1f) }
+				var slots = 0
+				for ((k, record) in drawn.withIndex()) {
+					if (!record.first.tabled || slots == spec.most) continue
+					out.set(placedAt[k] + spec.slotAt, slots.toFloat())
+					out.set(list + slots, placedAt[k].toFloat())
+					slots++
+				}
 			}
 			any = any || drawn.isNotEmpty()
 		}

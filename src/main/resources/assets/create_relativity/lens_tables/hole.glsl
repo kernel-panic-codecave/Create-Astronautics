@@ -1,36 +1,20 @@
-#veil:buffer veil:camera VeilCamera
+// A spinning hole's table (HoleModule.table; read by lens_modules/hole.glsl): its light round it, exactly (Kerr,
+// kerr.glsl), worked out once a frame at HOLE_TABLE_COLS by HOLE_TABLE_ROWS places round it as the camera sees it, not
+// at every pixel. Its row's shadow edge (bisected on the escape test the pass uses itself); and at each place, where
+// the light goes far off and where it crosses the disk's plane (up to three times), with the disk's light's shift
+// there and the gas's speed toward the camera. 0: where it goes (world, unit; the line of sight itself if it falls
+// in), and the edge psi_c; 1-3: each crossing, (x, z) from the centre in the disk's plane (M), its shift, the gas's
+// speed toward the camera (of c); (1e4, 1e4, 0, 0) for none.
 
-// The hole's table (read by lens_modules/hole.glsl): for each of up to KERR_SLOTS spinning holes in view, light round
-// it, exactly (Kerr, kerr.glsl), once a frame at KERR_COLS by KERR_ROWS places round it as the camera sees it, not at
-// every pixel. Its row's shadow edge (bisected on the escape test the pass uses itself); and at each place, where the
-// light goes far off and where it crosses the disk's plane (up to three times), with the disk's light's shift there
-// and the gas's speed toward the camera. Table0: where it goes (world, unit; the line of sight itself if it falls
-// in), and the edge psi_c; Table1-3: each crossing, (x, z) from the centre in the disk's plane (M), its shift, the
-// gas's speed toward the camera (of c); (1e4, 1e4, 0, 0) for none.
-
-#include create_relativity:lens_core
 #include create_relativity:kerr
 
-uniform int HoleTableCount;         // holes tabled this frame
-uniform vec4 HoleTableRecords;      // each one's record in LensData
-uniform vec4 HoleTableSpins;        // and its spin (a/M, signed)
-
-layout(location = 0) out vec4 Table0;
-layout(location = 1) out vec4 Table1;
-layout(location = 2) out vec4 Table2;
-layout(location = 3) out vec4 Table3;
-
-void main() {
+void hole_table(int at, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout vec4 Table2, inout vec4 Table3) {
     vec4 none = vec4(1e4, 1e4, 0.0, 0.0);
     Table0 = vec4(0.0, 0.0, 1.0, 0.0);
     Table1 = none;
     Table2 = none;
     Table3 = none;
-    ivec2 cell = ivec2(gl_FragCoord.xy);
-    int slot = cell.y / KERR_ROWS;
-    if (slot >= HoleTableCount) return;
-    int at = int(HoleTableRecords[slot]);
-    float a = HoleTableSpins[slot];
+    float a = lensData(at + 14 + SHADOW_BINS + DISK_SAMPLES);
     vec3 centre = lensVec3(at);
     float m = lensData(at + 3);
     vec3 eye = eyeOffset();
@@ -46,7 +30,7 @@ void main() {
     float r = place.x;
     float theta = place.y;
     float phiC = place.z;
-    float chi = 2.0 * PI * float(cell.y - slot * KERR_ROWS) / float(KERR_ROWS - 1);
+    float chi = 2.0 * PI * float(cell.y) / float(HOLE_TABLE_ROWS - 1);
     vec3 across = cos(chi) * a1 + sin(chi) * b1;
     // Its row's shadow edge: from the centre (falling in) out to square across (heading out: away), halved in on.
     float lo = 0.0;
@@ -58,7 +42,7 @@ void main() {
         else lo = mid;
     }
     float pc = hi;
-    float psi = kerr_psiOf(float(cell.x) / float(KERR_COLS - 1), pc);
+    float psi = kerr_psiOf(float(cell.x) / float(HOLE_TABLE_COLS - 1), pc);
     vec3 dir = cos(psi) * h + sin(psi) * across;
     KerrPath p = kerr_seen(a, r, theta, vec3(dot(dir, er), dot(dir, et), dot(dir, ep)));
     float outer = lensData(at + 12);

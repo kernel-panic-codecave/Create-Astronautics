@@ -58,6 +58,14 @@ object StylizedLens {
 		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Pre::class.java, ::onPre)
 	}
 
+	/** The modules' tables' GLSL (Veil's create_relativity:lens_tables: VeilGeneratedIncludeMixin). */
+	@JvmStatic
+	fun tables(): String = LensModules.tablesInclude { source ->
+		val at = ResourceLocation.fromNamespaceAndPath(source.namespace, "lens_tables/${source.path}.glsl")
+		Minecraft.getInstance().resourceManager.getResource(at).orElseThrow { IllegalStateException("no lens table $at") }
+			.open().use { String(it.readAllBytes(), Charsets.UTF_8) }
+	}
+
 	/** Whether sources are drawn (the lens mode's real or stylized). */
 	val enabled: Boolean get() = RelativityConfig.Client.Render.lensMode != RelativityConfig.LensMode.OFF
 
@@ -97,7 +105,6 @@ object StylizedLens {
 			if (level != null) LensModules.pack(emptyList(), LensContext(camera, level, emptyList()), packer)
 			else packer.clear()
 			bindData(event)
-			uploadHoleTables(pipeline)
 			pipeline.getUniformSafe("ViewCount").setInt(0)
 			pipeline.getUniformSafe("HoleViewCount").setInt(0)
 			pipeline.getUniformSafe("InThroat").setInt(0)
@@ -114,7 +121,6 @@ object StylizedLens {
 		val views = LensCaptures.views(level, camera)
 		LensModules.pack(SpacetimeField.sources(level), LensContext(camera, level, views), packer)
 		bindData(event)
-		uploadHoleTables(pipeline)
 		uploadViews(pipeline, camera, views)
 		pipeline.getUniformSafe("LensStylized").setInt(if (RelativityConfig.Client.Render.lensMode == RelativityConfig.LensMode.STYLIZED) 1 else 0)
 		pipeline.getUniformSafe("LensTime").setFloat(((level.gameTime % 72000L + Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)) / 20.0).toFloat())
@@ -133,16 +139,6 @@ object StylizedLens {
 		val throatView = LensCaptures.throatView(level)
 		uploadThroat(pipeline, throatView, camera)
 		bindThroat(event, throatView)
-	}
-
-	/** The spinning holes to table this frame (hole_table.fsh: HoleModule's slots). */
-	private fun uploadHoleTables(pipeline: PostPipeline) {
-		val n = if (packer.size == 0) 0 else HoleModule.tableCount
-		pipeline.getUniformSafe("HoleTableCount").setInt(n)
-		val records = HoleModule.tableRecords
-		val spins = HoleModule.tableSpins
-		pipeline.getUniformSafe("HoleTableRecords").setVector(records[0].toFloat(), records[1].toFloat(), records[2].toFloat(), records[3].toFloat())
-		pipeline.getUniformSafe("HoleTableSpins").setVector(spins[0], spins[1], spins[2], spins[3])
 	}
 
 	/** The modules' data texture (R32F, a float a texel, [DATA_WIDTH] a row). */

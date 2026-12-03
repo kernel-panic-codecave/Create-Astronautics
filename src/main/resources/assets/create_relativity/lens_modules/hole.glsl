@@ -7,7 +7,7 @@
 // frame before its nearest is bent by only the share it's built up by then.
 //
 // A spinning hole's light is Kerr's, exactly (hole_kerr: the closed forms, kerr.glsl, worked out once a frame round the
-// hole into its table, hole_table.fsh).
+// hole into its table, lens_tables/hole.glsl).
 //
 // Its record (HoleModule): 0 centre, 3 M, 4 alpha, 7 beta, 10 disk (brightness, inner, outer, sense), 14 shadow's
 // edge (SHADOW_BINS), then its disk's temperatures (DISK_SAMPLES), then its spin (a/M) and its table's slot (-1: none).
@@ -233,15 +233,7 @@ void hole_emitDisk(inout LensRay ray, vec4 disk, float diskAt) {
     lensEmit(ray, light, clamp(cover, 0.0, 1.0), diskAt);
 }
 
-// The hole's table at [uv]: its place [k] (0: where light goes, and the edge; 1-3: its disk crossings).
-vec4 hole_table(int k, vec2 uv) {
-    if (k == 0) return texture(HoleTable0, uv);
-    if (k == 1) return texture(HoleTable1, uv);
-    if (k == 2) return texture(HoleTable2, uv);
-    return texture(HoleTable3, uv);
-}
-
-// A spinning hole (spin [a], a/M), exactly, from its table (hole_table.fsh, its [slot]: light's Kerr orbit back from
+// A spinning hole (spin [a], a/M), exactly, from its table (lens_tables/hole.glsl, its [slot]: light's Kerr orbit back from
 // the camera, worked out once a frame round the hole): whether it's captured, by its own escape test (sharp at the
 // shadow's edge); where it goes far off; its disk where the orbit crosses the equator, its light shifted as Kerr has it.
 void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
@@ -269,10 +261,9 @@ void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
     float psi = acos(clamp(dot(dir, h), -1.0, 1.0));
     float chi = atan(dot(dir, b1), dot(dir, a1));
     if (chi < 0.0) chi += 2.0 * PI;
-    float v = (float(slot * KERR_ROWS) + chi / (2.0 * PI) * float(KERR_ROWS - 1) + 0.5) / float(KERR_ROWS * KERR_SLOTS);
-    float pc = hole_table(0, vec2(0.5, v)).w;
-    float u = kerr_uOf(psi, pc);
-    vec2 uv = vec2((u * float(KERR_COLS - 1) + 0.5) / float(KERR_COLS), v);
+    float row = float(HOLE_TABLE_Y + slot * HOLE_TABLE_ROWS) + chi / (2.0 * PI) * float(HOLE_TABLE_ROWS - 1);
+    float pc = lensTable(0, vec2(0.0, row)).w;
+    vec2 uv = vec2(kerr_uOf(psi, pc) * float(HOLE_TABLE_COLS - 1), row);
     // The disk, where the orbit crosses the equator: each crossing in turn, nearest first.
     if (lensData(at + 10) > 0.0) {
         float inner = lensData(at + 11);
@@ -280,7 +271,7 @@ void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
         vec4 disk = vec4(0.0);
         float first = 1e30;
         for (int k = 0; k < 3; k++) {
-            vec4 crossing = hole_table(k + 1, uv);
+            vec4 crossing = lensTable(k + 1, uv);
             // (None: none after it either. One only on the near side unless the light gets as far as the hole.)
             if (crossing.z <= 0.0 || (k > 0 && !reaches)) break;
             float rs = sqrt(max(dot(crossing.xy, crossing.xy) - a * a, 0.0));
@@ -302,7 +293,7 @@ void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
     }
     // Where it goes far off, and the turn there from the line of sight, by the share of it picked up before what the
     // frame shows.
-    vec3 away = normalize(hole_table(0, uv).xyz);
+    vec3 away = normalize(lensTable(0, uv).xyz);
     float turn = acos(clamp(dot(away, dir), -1.0, 1.0));
     float share = clamp(massShare(-t0, tEnd - t0, bLine) / max(massShare(-t0, 1e6, bLine), 1e-6), 0.0, 1.0);
     lensBend(ray, away, turn * share, from + dir * clamp(t0 + pivotAlong(-t0, tEnd - t0, bLine), 0.0, tEnd));

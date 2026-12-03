@@ -42,6 +42,24 @@ uniform sampler2D ThroatBDepth;
 uniform sampler2D ThroatPaths;      // light toward B from l (rows, -H to H) at sin a from the axis (columns, 0 to 1):
                                     // R its whole sweep round the throat (out to far off), G +1 through to B, -1 back to A
 
+uniform sampler2D LensTable0;        // the modules' tables (lens_tables.fsh: LensTable), four float4s a place
+uniform sampler2D LensTable1;
+uniform sampler2D LensTable2;
+uniform sampler2D LensTable3;
+
+// The tables' atlas, in places (LensModules.TABLES_WIDTH, TABLES_HEIGHT; lens_tables in stylized_lens.json).
+#define LENS_TABLES_WIDTH 512
+#define LENS_TABLES_HEIGHT 1024
+
+// The tables' [k]th float4 at [texel] (the atlas's own places: a module's table at its <NAME>_TABLE_Y on), between places.
+vec4 lensTable(int k, vec2 texel) {
+    vec2 uv = (texel + 0.5) / vec2(LENS_TABLES_WIDTH, LENS_TABLES_HEIGHT);
+    if (k == 0) return texture(LensTable0, uv);
+    if (k == 1) return texture(LensTable1, uv);
+    if (k == 2) return texture(LensTable2, uv);
+    return texture(LensTable3, uv);
+}
+
 const float PI = 3.14159265358979;
 const float SKY_DEPTH = 0.99999;
 const float SLIGHT = 0.004;         // light turned less than this (radians) is read from the frame as it's going now
