@@ -3,6 +3,7 @@ package net.kernelpanicsoft.relativity.physics
 import net.kernelpanicsoft.relativity.physics.galaxy.Galaxy
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.relativity.physics.galaxy.GalaxyPresets
+import net.kernelpanicsoft.relativity.physics.galaxy.OrbitPrediction
 import net.kernelpanicsoft.relativity.physics.galaxy.OrbitState
 import net.kernelpanicsoft.relativity.physics.galaxy.PlayOrbit
 import net.kernelpanicsoft.relativity.physics.galaxy.PlayScale
@@ -150,5 +151,36 @@ class PlaySystemTest {
 		}
 		println("low Earth orbit at ${"%.1f".format(height)} blocks, a lap ${"%.0f".format(lap)} s: ${"%.2f".format(lo)} to ${"%.2f".format(hi)}")
 		assertTrue(abs(lo - height) < 0.2 * height && abs(hi - height) < 0.2 * height)
+	}
+
+	@Test
+	fun predictionsGoWhereOrbitsGo() {
+		val sol = PlaySystem(galaxy.system(galaxy.home), scale)
+		val earth = sol.bodies.single { it.body?.overworld == true }
+		val t = 500.0
+		val centre = DoubleArray(3)
+		val drift = DoubleArray(3)
+		sol.position(earth, t, centre)
+		sol.velocity(earth, t, drift)
+		val height = 1.5 * earth.radius
+		fun from(speed: Double) = OrbitPrediction(sol, doubleArrayOf(centre[0] + height, centre[1], centre[2]),
+			doubleArrayOf(drift[0], drift[1], drift[2] - speed), t, 64.0)
+		val circular = from(sqrt(earth.gm / height))
+		val first = circular.points.first()
+		val last = circular.points.last()
+		val closes = dist(first, last)
+		println("circular: ${circular.ends} round ${circular.reference} in ${circular.points.size} points, back within ${"%.2f".format(closes)} blocks; e ${"%.3f".format(circular.state.e)}")
+		assertEquals(earth, circular.reference)
+		assertEquals(OrbitPrediction.End.LAP, circular.ends)
+		// (Not quite closed: the Moon's and Sun's pulls, and GR's 1 + 6Φ against a speed set by Newton's.)
+		assertTrue(closes < 0.2 * height)
+		assertTrue(circular.points.size < 2000, "${circular.points.size} steps for a lap")
+		// (Too slow: down onto Earth.)
+		val falling = from(0.3 * sqrt(earth.gm / height))
+		assertEquals(OrbitPrediction.End.HIT, falling.ends)
+		assertEquals(earth, falling.hit)
+		// (Past escape: unbound round Earth, off till the time's out.)
+		val escaping = from(2.0 * sqrt(2.0 * earth.gm / height))
+		assertTrue(escaping.state.e > 1.0 && escaping.ends == OrbitPrediction.End.TIME)
 	}
 }

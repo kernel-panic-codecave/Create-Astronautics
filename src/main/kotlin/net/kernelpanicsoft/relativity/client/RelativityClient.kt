@@ -59,6 +59,9 @@ object RelativityClient {
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)
 		NeoForge.EVENT_BUS.addListener(ProperTimeHud::onDebugText)
+		NeoForge.EVENT_BUS.addListener(OrbitTracker::onDebugText)
+		NeoForge.EVENT_BUS.addListener(OrbitTracker::onTick)
+		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, OrbitTracker::render)
 		// (F3 + Z's grid: a left click on a source puts the grid in its frame, GridFrame.)
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered::class.java) { event ->
 			if (event.isAttack && SpacetimeGrid.shown && GridFrame.click()) {

@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.relativity.mixin.client;
 
+import net.kernelpanicsoft.relativity.client.OrbitTracker;
 import net.kernelpanicsoft.relativity.client.grid.SpacetimeGrid;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
@@ -12,7 +13,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** F3 + Z: the spacetime grid ({@link SpacetimeGrid}), beside F3 + G's chunk borders; and its line in F3 + Q's help. */
+/**
+ * F3 + Z: the spacetime grid ({@link SpacetimeGrid}), beside F3 + G's chunk borders; F3 + O: your orbit's path ahead
+ * ({@link OrbitTracker}); and their lines in F3 + Q's help.
+ */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
 	@Shadow
@@ -24,6 +28,12 @@ public abstract class KeyboardHandlerMixin {
 
 	@Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
 	private void create_relativity$spacetimeGrid(int key, CallbackInfoReturnable<Boolean> cir) {
+		if (key == GLFW.GLFW_KEY_O) {
+			boolean shown = OrbitTracker.toggle();
+			debugFeedbackTranslated(shown ? "debug.create_relativity.orbit_path.on" : "debug.create_relativity.orbit_path.off");
+			cir.setReturnValue(true);
+			return;
+		}
 		if (key != GLFW.GLFW_KEY_Z) return;
 		boolean shown = SpacetimeGrid.toggle();
 		debugFeedbackTranslated(shown ? "debug.create_relativity.spacetime_grid.on" : "debug.create_relativity.spacetime_grid.off");
@@ -32,6 +42,8 @@ public abstract class KeyboardHandlerMixin {
 
 	@Inject(method = "handleDebugKeys", at = @At("RETURN"))
 	private void create_relativity$spacetimeGridHelp(int key, CallbackInfoReturnable<Boolean> cir) {
-		if (key == GLFW.GLFW_KEY_Q) minecraft.gui.getChat().addMessage(Component.translatable("debug.create_relativity.spacetime_grid.help"));
+		if (key != GLFW.GLFW_KEY_Q) return;
+		minecraft.gui.getChat().addMessage(Component.translatable("debug.create_relativity.spacetime_grid.help"));
+		minecraft.gui.getChat().addMessage(Component.translatable("debug.create_relativity.orbit_path.help"));
 	}
 }

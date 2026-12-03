@@ -183,6 +183,32 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 	}
 
 	/**
+	 * The pull at [x] (blocks) at play time [t], blocks/s², into [out]: every body's, GM/r² (softened a tenth into its
+	 * globe), as weak-field GR has it on a slow body at a light speed of [c] blocks/s: times 1 + 6Φ, Φ the potential
+	 * there (−Σ GM/c²r); infinite [c], Newton's. Returns the nearest globe's surface's distance (negative inside one).
+	 */
+	fun acceleration(x: DoubleArray, t: Double, out: DoubleArray, c: Double = Double.POSITIVE_INFINITY): Double {
+		val at = DoubleArray(3)
+		out[0] = 0.0; out[1] = 0.0; out[2] = 0.0
+		var phi = 0.0
+		var clearance = Double.MAX_VALUE
+		for (body in bodies) {
+			position(body, t, at)
+			val dx = at[0] - x[0]; val dy = at[1] - x[1]; val dz = at[2] - x[2]
+			val r2 = dx * dx + dy * dy + dz * dz
+			val eps = 0.1 * body.radius
+			val soft = r2 + eps * eps
+			val k = body.gm / (soft * sqrt(soft))
+			out[0] += k * dx; out[1] += k * dy; out[2] += k * dz
+			phi -= body.gm / sqrt(soft)
+			clearance = min(clearance, sqrt(r2) - body.radius)
+		}
+		val factor = 1.0 + 6.0 * phi / (c * c)
+		for (k in 0..2) out[k] *= factor
+		return clearance
+	}
+
+	/**
 	 * The body whose pull rules at [x] (blocks) at play time [t]: the smallest whose sphere of influence it's in (a
 	 * moon's inside its planet's, a planet's inside its star's); the primary star outside them all.
 	 */
@@ -280,5 +306,66 @@ class OrbitState(r: DoubleArray, v: DoubleArray, val gm: Double) {
 		val f = ln(coshF + sqrt(coshF * coshF - 1.0))
 		val n = sqrt(gm / (-a * -a * -a))
 		return (e * kotlin.math.sinh(f) - f) / n
+	}
+}
+
+/**
+ * Where a free body at [x] moving at [v] (blocks, blocks/s) at play time [t] goes in [system], every body pulling (on
+ * its rails, at a light speed of [c]): its path ([points], from the body ruling where it starts, [reference], at the same
+ * moment, so drawn round it it moves with it), stepped by leapfrog (each step at most a fortieth of the time to fall
+ * round what's nearest), for one lap of its orbit round [reference] if it's bound there, else [most] seconds; and how it
+ * [ends]: the lap done, the time run out, or meeting a globe ([hit]).
+ */
+class OrbitPrediction(system: PlaySystem, x: DoubleArray, v: DoubleArray, t: Double, c: Double, most: Double = 1800.0, maxSteps: Int = 4000) {
+	enum class End { LAP, TIME, HIT }
+
+	val reference: PlayBody = system.dominant(x, t)
+	val state: OrbitState
+	val points = ArrayList<DoubleArray>()
+	val ends: End
+	var hit: PlayBody? = null
+		private set
+
+	init {
+		val at = DoubleArray(3)
+		val drift = DoubleArray(3)
+		system.position(reference, t, at)
+		system.velocity(reference, t, drift)
+		state = OrbitState(DoubleArray(3) { x[it] - at[it] }, DoubleArray(3) { v[it] - drift[it] }, reference.gm)
+		val horizon = if (state.period.isFinite()) min(state.period, most) else most
+		val p = x.copyOf()
+		val u = v.copyOf()
+		val a = DoubleArray(3)
+		var now = t
+		var clearance = system.acceleration(p, now, a, c)
+		points += DoubleArray(3) { p[it] - at[it] }
+		var end = End.TIME
+		var steps = 0
+		// (To the horizon, less a hair: the last step's cut to fit, and what rounding leaves isn't another.)
+		while (horizon - (now - t) > 1e-6 * horizon && steps < maxSteps) {
+			// (A step: a fortieth of the time to fall round what's nearest at this distance, and at most a 600th of the
+			// whole.)
+			val g = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).coerceAtLeast(1e-9)
+			val near = max(clearance, 0.5)
+			val dt = min(min(0.025 * 2.0 * PI * sqrt(near / g), horizon / 600.0), horizon - (now - t))
+			for (k in 0..2) u[k] += 0.5 * dt * a[k]
+			for (k in 0..2) p[k] += dt * u[k]
+			now += dt
+			clearance = system.acceleration(p, now, a, c)
+			for (k in 0..2) u[k] += 0.5 * dt * a[k]
+			steps++
+			system.position(reference, now, at)
+			points += DoubleArray(3) { p[it] - at[it] }
+			if (clearance < 0.0) {
+				end = End.HIT
+				hit = system.bodies.firstOrNull { body ->
+					system.position(body, now, drift)
+					sqrt((p[0] - drift[0]) * (p[0] - drift[0]) + (p[1] - drift[1]) * (p[1] - drift[1]) + (p[2] - drift[2]) * (p[2] - drift[2])) < body.radius
+				}
+				break
+			}
+		}
+		if (end != End.HIT && state.period.isFinite() && now - t >= state.period * 0.999) end = End.LAP
+		ends = end
 	}
 }

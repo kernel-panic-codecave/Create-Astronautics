@@ -311,6 +311,9 @@ internal object RelativityLang {
 	private fun ALanguageProvider.debug() {
 		add("debug.create_relativity.spacetime_grid.on", "Spacetime grid: shown")
 		add("debug.create_relativity.spacetime_grid.off", "Spacetime grid: hidden")
+		add("debug.create_relativity.orbit_path.on", "Orbit path: shown")
+		add("debug.create_relativity.orbit_path.off", "Orbit path: hidden")
+		add("debug.create_relativity.orbit_path.help", "F3 + O = Show orbit path (in a star system: your path ahead round the body you orbit)")
 		add("debug.create_relativity.spacetime_grid.help", "F3 + Z = Show spacetime grid (space's flow round every source, coloured by clock rate, and each source's outline)")
 	}
 
