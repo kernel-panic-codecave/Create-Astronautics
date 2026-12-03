@@ -29,8 +29,14 @@ fun polylineDistance(spine: List<Vector3dc>, position: Vector3dc): Double {
 }
 
 /**
+ * How sharp a warp's wall is (physics-core's wall(): tanh(σ(d ± R)), σ this over its size): about an eighth of its
+ * size thick, its pull on matter smooth. The lens's light through it is this wall's too (lens_core's lensWarpProfile).
+ */
+const val WALL_SHARPNESS = 8.0
+
+/**
  * A polyline tube's segments: each its start (placed) and its parameters (span, the previous and next directions, its
- * start and end joints' plane normals, radius, sharpness 8 / radius, then [extra]'s for segment k). A segment of no
+ * start and end joints' plane normals, radius, sharpness [WALL_SHARPNESS] / radius, then [extra]'s for segment k). A segment of no
  * length is left out.
  */
 internal fun segments(spine: List<Vector3dc>, radius: Double, frame: SourceFrame, extra: (Int) -> DoubleArray): List<Pair<DoubleArray, DoubleArray>> {
@@ -43,7 +49,7 @@ internal fun segments(spine: List<Vector3dc>, radius: Double, frame: SourceFrame
 		val startNormal = if (i > 0) Vector3d(before).add(own).normalize() else Vector3d()
 		val endNormal = if (i < kept.size - 1) Vector3d(own).add(after).normalize() else Vector3d()
 		val parameters = frame.turn(Vector3d(spine[k + 1]).sub(spine[k])) + frame.turn(before) + frame.turn(after) + frame.turn(startNormal) +
-			frame.turn(endNormal) + doubleArrayOf(radius, 8.0 / radius) + extra(k)
+			frame.turn(endNormal) + doubleArrayOf(radius, WALL_SHARPNESS / radius) + extra(k)
 		frame.place(spine[k]) to parameters
 	}
 }

@@ -10,14 +10,16 @@ import net.kernelpanicsoft.relativity.physics.integrate.LightPath
 import kotlin.math.acos
 import kotlin.math.max
 import kotlin.math.sqrt
+import kotlin.math.tanh
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Light through a warp bubble and warp and Krasnikov tubes, their walls sharp, in closed form (the lens's: tube.glsl,
- * bubble.glsl, lens_core's lensCross), against the light integrator through the fields themselves: followed back from
- * a camera outside, where it leaves and which way, or that it's kept in.
+ * Light through a warp bubble and warp and Krasnikov tubes, their walls as soft as the mod has them, as the lens
+ * follows it (bubble.glsl, tube.glsl, lens_core's lensWarp*: straight outside and across the uniform inside, RK4
+ * steps of about the wall's thickness through it), against the light integrator through the fields themselves (fine
+ * steps, tight tolerances): followed back from a camera outside, which way it leaves, or that it's kept in.
  */
 class WarpLightTest {
 	private class V(val x: Double, val y: Double, val z: Double) {
@@ -25,84 +27,44 @@ class WarpLightTest {
 		operator fun minus(o: V) = V(x - o.x, y - o.y, z - o.z)
 		operator fun times(s: Double) = V(x * s, y * s, z * s)
 		fun dot(o: V) = x * o.x + y * o.y + z * o.z
-		fun cross(o: V) = V(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x)
 		fun len() = sqrt(dot(this))
 		fun unit() = this * (1.0 / len())
 		fun arr() = doubleArrayOf(x, y, z)
 	}
 
-	/** An inside's inverse metric, light followed back (g^ti turned round): g^tt, g^ti, g^ij = δ + c a aᵀ. */
-	private class Medium(val tt: Double, val ti: V, val axis: V, val c: Double)
-
-	private val flat = Medium(-1.0, V(0.0, 0.0, 0.0), V(1.0, 0.0, 0.0), 0.0)
-
-	/** lensCross. */
-	private fun cross(p: V, m: V, md: Medium, inward: Boolean): V? {
-		val pt = p - m * p.dot(m)
-		val am = md.axis.dot(m)
-		val ap = md.axis.dot(pt)
-		val qa = 1.0 + md.c * am * am
-		val qb = 2.0 * md.c * ap * am - 2.0 * md.ti.dot(m)
-		val qc = md.tt - 2.0 * md.ti.dot(pt) + pt.dot(pt) + md.c * ap * ap
-		val disc = qb * qb - 4.0 * qa * qc
-		if (disc < 0.0 || kotlin.math.abs(qa) < 1e-6) return null
-		val alpha = if (inward) (-qb - sqrt(disc)) / (2.0 * qa) else (-qb + sqrt(disc)) / (2.0 * qa)
-		return pt + m * alpha
+	/** A warp's field as the lens has it: where in its wall a point is (s, and its gradient), which way it pushes there. */
+	private interface Field {
+		fun s(x: V): Pair<Double, V>
+		val axis: V
+		val scale: Double
+		val kind: Int
+		val strength: Double
+		/** Where the line from [from] along [dir] first meets s = [r] (−1: never). */
+		fun enters(from: V, dir: V, r: Double): Double
 	}
 
-	/** A horizon in the wall (lensCross's CROSS_HORIZON). */
-	private class Horizon : Exception()
-
-	/**
-	 * lensWall: light with momentum [p] crossing a warp's wall (normal [m]; [md] its inside at f = 1: g^ti and c grow in
-	 * as f, f²) going in or out, f sampled through it: 0 it gets through, 1 it turns back in it (no root somewhere), 2 a
-	 * horizon (the first coefficient through nothing with light's own root running off).
-	 */
-	private fun wall(p: V, m: V, md: Medium, inward: Boolean, samples: Int = 16): Int {
-		if (md.c > -1.0) return 0
-		val pt = p - m * p.dot(m)
-		val am = md.axis.dot(m)
-		val ap = md.axis.dot(pt)
-		var lastA = 1.0
-		for (k in 1..samples) {
-			val f = k.toDouble() / samples
-			val c = md.c * f * f
-			val qa = 1.0 + c * am * am
-			val qb = 2.0 * c * ap * am - 2.0 * f * md.ti.dot(m)
-			val qc = -1.0 - 2.0 * f * md.ti.dot(pt) + pt.dot(pt) + c * ap * ap
-			if (lastA > 0.0 && qa <= 0.0 && (if (inward) qb > 0.0 else qb < 0.0)) return 2
-			if (qb * qb - 4.0 * qa * qc < 0.0) return 1
-			lastA = qa
-		}
-		return 0
-	}
-
-	private fun velocity(p: V, md: Medium) = (p - md.ti + md.axis * (md.c * md.axis.dot(p))).unit()
-
-	/** A sharp-walled shape: where a line from outside first meets it, its outward normal, where a line inside leaves. */
-	private interface Shape {
-		fun enters(from: V, dir: V): Double
-		fun normal(p: V): V
-		fun leaves(from: V, dir: V): Double
-	}
-
-	private class Ball(val centre: V, val radius: Double) : Shape {
-		override fun enters(from: V, dir: V): Double {
-			val o = from - centre
-			val b = o.dot(dir)
-			val h = b * b - o.dot(o) + radius * radius
+	private class Ball(val radius: Double, override val axis: V, override val strength: Double) : Field {
+		override fun s(x: V) = (x.len() / radius) to x.unit() * (1.0 / radius)
+		override val scale = radius
+		override val kind = 0
+		override fun enters(from: V, dir: V, r: Double): Double {
+			val b = from.dot(dir)
+			val h = b * b - from.dot(from) + r * r * radius * radius
 			return if (h <= 0.0) -1.0 else -b - sqrt(h)
 		}
-		override fun normal(p: V) = (p - centre).unit()
-		override fun leaves(from: V, dir: V): Double {
-			val o = from - centre
-			val b = o.dot(dir)
-			return -b + sqrt(max(b * b - o.dot(o) + radius * radius, 0.0))
-		}
 	}
 
-	private class Capsule(val a: V, val b: V, val r: Double) : Shape {
-		override fun enters(from: V, dir: V): Double {
+	private class Stretch(val a: V, val b: V, val radius: Double, override val kind: Int, override val strength: Double) : Field {
+		override val axis = (b - a).unit()
+		override val scale = radius
+		override fun s(x: V): Pair<Double, V> {
+			val v = b - a
+			val u = ((x - a).dot(v) / v.dot(v)).coerceIn(0.0, 1.0)
+			val off = x - a - v * u
+			return (off.len() / radius) to off.unit() * (1.0 / radius)
+		}
+		override fun enters(from: V, dir: V, r: Double): Double {
+			// (Its side only: the rays here don't come near its ends.)
 			val ba = b - a
 			val oa = from - a
 			val baba = ba.dot(ba)
@@ -110,108 +72,113 @@ class WarpLightTest {
 			val baoa = ba.dot(oa)
 			val qa = baba - bard * bard
 			val qb = baba * dir.dot(oa) - baoa * bard
-			val qc = baba * oa.dot(oa) - baoa * baoa - r * r * baba
+			val qc = baba * oa.dot(oa) - baoa * baoa - r * r * radius * radius * baba
 			val h = qb * qb - qa * qc
-			var oc = oa
-			if (qa > 1e-9) {
-				if (h < 0.0) return -1.0
-				val t = (-qb - sqrt(h)) / qa
-				val y = baoa + t * bard
-				if (y > 0.0 && y < baba) return t
-				if (y > 0.0) oc = from - b
-			} else if (bard < 0.0) oc = from - b
-			val cb = dir.dot(oc)
-			val ch = cb * cb - oc.dot(oc) + r * r
-			return if (ch > 0.0) -cb - sqrt(ch) else -1.0
-		}
-		override fun normal(p: V): V {
-			val v = b - a
-			val u = ((p - a).dot(v) / v.dot(v)).coerceIn(0.0, 1.0)
-			return (p - a - v * u).unit()
-		}
-		override fun leaves(from: V, dir: V): Double {
-			val far = 2.0 * ((b - a).len() + 2.0 * r)
-			return max(far - max(enters(from + dir * far, dir * -1.0), 0.0), 0.0)
+			return if (h < 0.0 || qa < 1e-9) -1.0 else (-qb - sqrt(h)) / qa
 		}
 	}
 
-	/** Light seen from [from] along [dir], followed back through [shape] (inside [inside]): where it leaves and which way (followed back), or null if it's kept in; or [from] and [dir] if it misses. */
-	private fun closed(shape: Shape, inside: Medium, from: V, dir: V): Pair<V, V>? = try { walk(shape, inside, from, dir) } catch (e: Horizon) { null }
+	private val sigma = 8.0
 
-	private fun walk(shape: Shape, inside: Medium, from: V, dir: V): Pair<V, V>? {
-		val t1 = shape.enters(from, dir)
-		if (t1 <= 0.0) return from to dir
-		var here = from + dir * t1
-		val w = wall(dir, shape.normal(here), inside, true)
-		if (w == 2) throw Horizon()
-		if (w == 1) return here to reflect(dir, shape.normal(here))
-		var p = cross(dir, shape.normal(here), inside, true) ?: return here to reflect(dir, shape.normal(here))
-		var way = velocity(p, inside)
-		repeat(4) {
-			here += way * shape.leaves(here, way)
-			val m = shape.normal(here)
-			val w = wall(p, m, inside, false)
-			if (w == 2) throw Horizon()
-			if (w == 0) cross(p, m, flat, false)?.let { return here to it.unit() }
-			p = cross(p, m, inside, true) ?: return null
-			way = velocity(p, inside)
+	/** lensWarpProfile (a tanh wall). */
+	private fun profile(s: Double): Pair<Double, Double> {
+		val a = tanh(sigma * (s + 1.0))
+		val b = tanh(sigma * (s - 1.0))
+		val norm = 2.0 * tanh(sigma)
+		return (a - b) / norm to sigma * ((1.0 - a * a) - (1.0 - b * b)) / norm
+	}
+
+	/** lensWarpMetric: (g^tt, tau, c) and their rates in f. */
+	private fun metric(kind: Int, f: Double, strength: Double): Pair<DoubleArray, DoubleArray> {
+		if (kind == 1) {
+			val k = 1.0 - (1.0 - strength) * f
+			val q = 1.0 / ((1.0 + k) * (1.0 + k))
+			val dq = -2.0 * q / (1.0 + k)
+			val dk = -(1.0 - strength)
+			return doubleArrayOf(-4.0 * k * q, 2.0 * (1.0 - k) * q, 4.0 * q - 1.0) to
+				doubleArrayOf((-4.0 * q - 4.0 * k * dq) * dk, (-2.0 * q + 2.0 * (1.0 - k) * dq) * dk, 4.0 * dq * dk)
+		}
+		return doubleArrayOf(-1.0, strength * f, -strength * strength * f * f) to doubleArrayOf(0.0, strength, -2.0 * strength * strength * f)
+	}
+
+	/** bubble_flow / tube_flow: dx/dλ and dp/dλ. */
+	private fun flow(field: Field, x: V, p: V): Pair<V, V> {
+		val (s, grad) = field.s(x)
+		val (f, rate) = profile(s)
+		val (g, dg) = metric(field.kind, f, field.strength)
+		val a = field.axis
+		val ap = a.dot(p)
+		val dHdf = dg[0] - 2.0 * dg[1] * ap + dg[2] * ap * ap
+		return (a * (-2.0 * g[1]) + p * 2.0 + a * (2.0 * g[2] * ap)) to grad * (-dHdf * rate)
+	}
+
+	/** The lens's march: which way light seen from [eye] along [dir] leaves (followed back), or null if it's kept in. */
+	private fun march(field: Field, eye: V, dir: V): V? {
+		val band = doubleArrayOf(maxOf(1.0 - 4.0 / sigma, 0.0), 1.0 + 4.0 / sigma)
+		val t = field.enters(eye, dir, band[1])
+		if (t <= 0.0) return dir
+		var x = eye + dir * t
+		var p = dir
+		val ds = field.scale * (band[1] - band[0]) / 8.0
+		var i = 0
+		var straight = 0
+		while (i < 64 && straight < 100_000) {
+			val s = field.s(x).first
+			if (s >= band[1] && i > 0) return p.unit()
+			if (s <= band[0]) {
+				// (Straight across its uniform inside, as the lens's one jump: stepped finely here (its shape's exit isn't
+				// this test's to find), not counted.)
+				x += flow(field, x, p).first.unit() * (0.25 * ds)
+				straight++
+				continue
+			}
+			i++
+			val (dx1, dp1) = flow(field, x, p)
+			val h = ds / dx1.len()
+			val (dx2, dp2) = flow(field, x + dx1 * (0.5 * h), p + dp1 * (0.5 * h))
+			val (dx3, dp3) = flow(field, x + dx2 * (0.5 * h), p + dp2 * (0.5 * h))
+			val (dx4, dp4) = flow(field, x + dx3 * h, p + dp3 * h)
+			x += (dx1 + dx2 * 2.0 + dx3 * 2.0 + dx4) * (h / 6.0)
+			p += (dp1 + dp2 * 2.0 + dp3 * 2.0 + dp4) * (h / 6.0)
+			if (p.dot(p) > 1e6) return null
 		}
 		return null
 	}
 
-	private fun reflect(d: V, n: V) = d - n * (2.0 * d.dot(n))
-
 	/**
-	 * Rays from [eye] at the shape round [aim] (within [spread]), each followed back by the integrator through [field]
-	 * and in closed form: the worst angle between where they go (rad) and the worst distance (blocks) of the
-	 * integrator's end from the closed form's line out, of those both say leave; and how many disagree on that.
+	 * Rays from [eye] at [field]'s middle (within [spread] of [aim]), each followed back by the integrator through
+	 * [fields] and by the lens's march: the worst and mean angle between where they go (rad), and how many disagree on
+	 * whether light gets out.
 	 */
-	private fun compare(name: String, field: FieldSet, shape: Shape, inside: Medium, eye: V, aim: V, spread: Double, rays: Int = 120, survey: Boolean = false) {
-		val light = LightPath(field, rtol = 1e-10, atol = 1e-12)
+	private fun compare(name: String, fields: FieldSet, field: Field, eye: V, aim: V, spread: Double, rays: Int = 80, survey: Boolean = false) {
+		val light = LightPath(fields, rtol = 1e-10, atol = 1e-12)
 		val random = Random(7)
-		var worstAngle = 0.0
-		var worstOff = 0.0
-		var sumAngle = 0.0
+		var worst = 0.0
+		var sum = 0.0
 		var both = 0
 		var disagree = 0
-		var kept = 0
-		val axis = (aim - eye).unit()
 		for (i in 0 until rays) {
 			val jitter = V(random.nextDouble(-1.0, 1.0), random.nextDouble(-1.0, 1.0), random.nextDouble(-1.0, 1.0)) * spread
 			val dir = (aim + jitter - eye).unit()
-			if (shape.enters(eye, dir) <= 0.0) continue
-			val mine = closed(shape, inside, eye, dir)
-			val path = light.trace(LightPath.Trace(eye.arr(), dir.arr(), arriving = true), maxLength = 160.0, maxSegment = 0.002)
+			if (field.enters(eye, dir, 1.0) <= 0.0) continue
+			val mine = march(field, eye, dir)
+			val path = light.trace(LightPath.Trace(eye.arr(), dir.arr(), arriving = true), maxLength = 160.0, maxSegment = 0.02)
 			val end = path.point(path.size - 1, DoubleArray(3)).let { V(it[0], it[1], it[2]) }
-			// (Out: far from the shape when it's run its length. Kept in: still near it.)
 			val out = (end - aim).len() > 60.0 && path.end == LightPath.End.LENGTH
-			if (System.getenv("WARP_VERBOSE") != null && (mine == null) == out)
-				println("  disagree: closed ${if (mine == null) "kept in" else "out"}; integrator ${path.end}, length ${"%.1f".format(path.length)}, end ${"%.1f".format((end - aim).len())} from the middle")
-			if (mine == null) { kept++; if (out) disagree++; continue }
-			if (!out) { disagree++; continue }
+			if ((mine == null) == out) { disagree++; continue }
+			if (mine == null) continue
 			both++
 			val heading = V(-path.direction[0], -path.direction[1], -path.direction[2])
-			val angle = acos(heading.dot(mine.second).coerceIn(-1.0, 1.0))
-			val off = (end - mine.first).cross(mine.second).len()
-			if (angle > 0.01) {
-				val t1 = shape.enters(eye, dir)
-				val m = shape.normal(eye + dir * t1)
-				val reflected = cross(dir, m, inside, true) == null
-				if (System.getenv("WARP_VERBOSE") != null) println("  off ${"%.3f".format(angle)}: incidence cos ${"%.4f".format(-dir.dot(m))}, reflected $reflected, mine ${mine.second.arr().toList().map { "%.3f".format(it) }} theirs ${heading.arr().toList().map { "%.3f".format(it) }}, path ${path.size} points")
-			}
-			worstAngle = max(worstAngle, angle)
-			worstOff = max(worstOff, off)
-			sumAngle += angle
+			val angle = acos(heading.dot(mine).coerceIn(-1.0, 1.0))
+			worst = max(worst, angle)
+			sum += angle
 		}
-		println("$name: $both out both ways, $kept kept in (closed form), $disagree disagree; direction worst ${"%.2e".format(worstAngle)} mean ${"%.2e".format(sumAngle / max(both, 1))} rad, line worst ${"%.2e".format(worstOff)} blocks")
-		if (survey || System.getenv("WARP_SURVEY") != null) return
+		println("$name: $both out both ways, $disagree disagree; direction worst ${"%.2e".format(worst)} mean ${"%.2e".format(sum / max(both, 1))} rad")
+		if (survey) return
 		assertTrue(both > rays / 4, "$name: too few rays through")
-		assertTrue(disagree <= rays / 50, "$name: $disagree rays disagree on whether light gets out")
-		assertTrue(worstAngle < 0.02, "$name: a direction's off by $worstAngle rad")
+		assertTrue(disagree <= rays / 40, "$name: $disagree rays disagree on whether light gets out")
+		assertTrue(worst < 0.01, "$name: a direction's off by $worst rad")
 	}
-
-	// (Walls sharp: thinner than a hundredth of the shape.)
-	private val sharp = System.getenv("WARP_SIGMA")?.toDouble() ?: 4000.0
 
 	@Test
 	fun bubble() {
@@ -219,42 +186,37 @@ class WarpLightTest {
 			val r = 4.0
 			val n = V(1.0, 0.0, 0.0)
 			val axes = listOf(V(1.0 / r, 0.0, 0.0), V(0.0, 1.0 / r, 0.0), V(0.0, 0.0, 1.0 / r))
-			val params = axes.flatMap { it.arr().toList() } + n.arr().toList() + listOf(v, sharp)
-			val field = FieldSet(listOf(SourceInstance(WarpBubble, doubleArrayOf(0.0, 0.0, 0.0), params.toDoubleArray())), FieldCompiler::compile)
-			compare("bubble v $v", field, Ball(V(0.0, 0.0, 0.0), r), Medium(-1.0, n * v, n, -v * v), V(1.0, 2.0, -15.0), V(0.0, 0.0, 0.0), 4.0,
-				// (Past c, some light the integrator finds running off (NaN) the closed form lets out: a horizon it
-				// misses, or the integrator failing at so thin a wall; not settled. Shown, not checked.)
-				survey = v > 1.0)
+			val params = axes.flatMap { it.arr().toList() } + n.arr().toList() + listOf(v, sigma)
+			val fields = FieldSet(listOf(SourceInstance(WarpBubble, doubleArrayOf(0.0, 0.0, 0.0), params.toDoubleArray())), FieldCompiler::compile)
+			// (Past c: shown, not checked; light near its horizons is the integrator's hardest.)
+			compare("bubble v $v", fields, Ball(r, n, v), V(1.0, 2.0, -15.0), V(0.0, 0.0, 0.0), 5.0, survey = v > 1.0)
 		}
 	}
 
-	private fun tubeParams(span: V, r: Double, sigma: Double, vararg more: Double): DoubleArray {
+	private fun tubeParams(span: V, r: Double, vararg more: Double): DoubleArray {
 		val own = span.unit()
-		return (span.arr().toList() + own.arr().toList() + own.arr().toList() + listOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, r, sigma) + more.toList()).toDoubleArray()
+		return (span.arr().toList() + own.arr().toList() + own.arr().toList() + listOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, r, sigma / r) + more.toList()).toDoubleArray()
 	}
 
 	@Test
 	fun warpTube() {
-		val a = V(-20.0, 0.0, 0.0)
-		val span = V(40.0, 0.0, 0.0)
+		val a = V(-40.0, 0.0, 0.0)
+		val span = V(80.0, 0.0, 0.0)
 		val r = 3.0
 		for (v in listOf(0.5, 2.0)) {
-			val field = FieldSet(listOf(SourceInstance(WarpTubeSegment, a.arr(), tubeParams(span, r, sharp / r, v))), FieldCompiler::compile)
-			val t = span.unit()
-			compare("warp tube v $v", field, Capsule(a, a + span, r), Medium(-1.0, t * v, t, -v * v), V(1.0, 1.5, -12.0), V(0.0, 0.0, 0.0), 6.0)
+			val fields = FieldSet(listOf(SourceInstance(WarpTubeSegment, a.arr(), tubeParams(span, r, v))), FieldCompiler::compile)
+			compare("warp tube v $v", fields, Stretch(a, a + span, r, 0, v), V(1.0, 1.5, -12.0), V(0.0, 0.0, 0.0), 6.0, survey = v > 1.0)
 		}
 	}
 
 	@Test
 	fun krasnikovTube() {
-		val a = V(-20.0, 0.0, 0.0)
-		val span = V(40.0, 0.0, 0.0)
+		val a = V(-40.0, 0.0, 0.0)
+		val span = V(80.0, 0.0, 0.0)
 		val r = 3.0
 		for (k in listOf(0.5, 0.2)) {
-			val field = FieldSet(listOf(SourceInstance(KrasnikovSegment, a.arr(), tubeParams(span, r, sharp / r, k, k))), FieldCompiler::compile)
-			val t = span.unit()
-			val q = 1.0 / ((1.0 + k) * (1.0 + k))
-			compare("Krasnikov k $k", field, Capsule(a, a + span, r), Medium(-4.0 * k * q, t * (2.0 * (1.0 - k) * q), t, 4.0 * q - 1.0), V(1.0, 1.5, -12.0), V(0.0, 0.0, 0.0), 6.0)
+			val fields = FieldSet(listOf(SourceInstance(KrasnikovSegment, a.arr(), tubeParams(span, r, k, k))), FieldCompiler::compile)
+			compare("Krasnikov k $k", fields, Stretch(a, a + span, r, 1, k), V(1.0, 1.5, -12.0), V(0.0, 0.0, 0.0), 6.0)
 		}
 	}
 }

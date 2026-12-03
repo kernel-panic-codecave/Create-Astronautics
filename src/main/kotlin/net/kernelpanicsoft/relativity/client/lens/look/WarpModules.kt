@@ -2,6 +2,7 @@ package net.kernelpanicsoft.relativity.client.lens.look
 
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.spacetime.KrasnikovKind
+import net.kernelpanicsoft.relativity.spacetime.WALL_SHARPNESS
 import net.kernelpanicsoft.relativity.spacetime.KrasnikovTube
 import net.kernelpanicsoft.relativity.spacetime.WarpBubble
 import net.kernelpanicsoft.relativity.spacetime.WarpBubbleKind
@@ -12,9 +13,10 @@ import org.joml.Vector3d
 import org.joml.Vector3dc
 
 /**
- * A warp bubble (lens_modules/bubble.glsl): its wall glowing edge-on, blue ahead and red behind, what's through it a
- * little bent. Its record: centre, speed (times c), its three semi-axes each over its length squared (a point's
- * coordinates along them are its place in the unit sphere), the way it moves (unit).
+ * A warp bubble (lens_modules/bubble.glsl): light through its field as the mod has it (its soft wall), its wall glowing
+ * edge-on in the stylized look. Its record: centre, speed (times c), its three semi-axes each over its length squared
+ * (a point's coordinates along them are its place in the unit sphere), the way it moves (unit), its flat inside's
+ * radius (0: a tanh wall), its wall's sharpness.
  */
 object BubbleModule : LensModule<WarpBubble>(WarpBubbleKind) {
 	override val solver = CreateRelativity.id("bubble")
@@ -29,6 +31,8 @@ object BubbleModule : LensModule<WarpBubble>(WarpBubbleKind) {
 			out.put(axis.x() / l2).put(axis.y() / l2).put(axis.z() / l2)
 		}
 		out.put(Vector3d(data.direction).normalize())
+		// (Its wall: its flat inside (compact; 0: a tanh wall), and its sharpness.)
+		out.put(data.inner).put(WALL_SHARPNESS)
 		return Shown(at.length())
 	}
 }
@@ -36,7 +40,8 @@ object BubbleModule : LensModule<WarpBubble>(WarpBubbleKind) {
 /**
  * A tube (lens_modules/tube.glsl): light through it exactly (its wall sharp), its walls glowing edge-on in its [tint]
  * (stylized). Its record: its tint, its radius, its strength (a warp tube's speed, signed; a Krasnikov tube's k), how
- * many points its spine has in reach, its [inside], then them (from the camera), each with its tilt.
+ * many points its spine has in reach, its [inside], its wall's sharpness, then them (from the camera), each with its
+ * tilt.
  */
 abstract class TubeModule<D : Any>(kind: net.kernelpanicsoft.relativity.spacetime.SourceKind<D>, private val tint: Vec3) : LensModule<D>(kind) {
 	override val solver = CreateRelativity.id("tube")
@@ -72,7 +77,8 @@ abstract class TubeModule<D : Any>(kind: net.kernelpanicsoft.relativity.spacetim
 		val to = minOf(whole.size, from + STRETCHES + 1)
 		val spine = whole.subList(from, to)
 		val tilts = tilts(data)
-		out.put(tint).put(radius(data)).put(strength(data)).put(spine.size).put(inside)
+		// (Its wall's sharpness over its radius: the field's is WALL_SHARPNESS / radius, in blocks.)
+		out.put(tint).put(radius(data)).put(strength(data)).put(spine.size).put(inside).put(WALL_SHARPNESS)
 		for ((k, point) in spine.withIndex()) out.put(point).put(tilts?.getOrNull(from + k) ?: 0.0)
 		return Shown(nearest)
 	}

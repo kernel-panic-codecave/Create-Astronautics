@@ -43,7 +43,7 @@ object WarpBubbleKind : SourceKind<WarpBubble> {
 		val velocity = DoubleArray(3) { n[it] * data.speed }
 		return listOf(
 			if (data.inner > 0.0) SourceInstance(CompactWarpBubble, frame.place(data.center), axes + n + doubleArrayOf(data.speed, data.inner), velocity = velocity)
-			else SourceInstance(WarpBubbleField, frame.place(data.center), axes + n + doubleArrayOf(data.speed, 8.0), velocity = velocity),
+			else SourceInstance(WarpBubbleField, frame.place(data.center), axes + n + doubleArrayOf(data.speed, WALL_SHARPNESS), velocity = velocity),
 		)
 	}
 

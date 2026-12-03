@@ -153,6 +153,8 @@ class LensClientTest {
 			shoot("wormholes_inline", "relativity wormhole add 0.5 -38.4 -12 0.5 -38.4 -28 2", "relativity wormhole clear")
 			shoot("bubble", "relativity bubble add -4 -41 -20 4 -35 -14 2", "relativity bubble clear")
 			shoot("tube", "relativity tube add -20 -38.4 -12 20 -38.4 -12 2 3", "relativity tube clear")
+			// (From inside one, looking along it: light from round it bent in through its wall, not flat space.)
+			shoot("tube_inside", "relativity tube add 0.5 -38.4 12 0.5 -38.4 -40 2 4", "relativity tube clear")
 			val through = middleColour(shots.getValue("wormhole"))
 			CreateRelativity.LOGGER.info("Lens sources: changed fractions {}; through the wormhole's middle {}", changed, through.toList())
 			for ((name, fraction) in changed) check(fraction > 0.003) { "$name changes nothing (${"%.4f".format(fraction)} of the frame)" }

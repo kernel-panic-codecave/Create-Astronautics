@@ -566,77 +566,111 @@ LensRay lensStart(vec3 eye, vec3 dir, float sceneAt, int skip, bool mayGoOn) {
     return ray;
 }
 
-// Light through a sharp-walled region of uniform spacetime (a warp bubble's or tube's inside, exactly; physics-core's
-// fields with their walls made sharp). Where spacetime's the same everywhere and doesn't change, light's (covariant)
-// momentum p (energy 1, p_t = -1) is the same all along: straight lines. Its inverse metric g^tt, g^ti, g^ij (here
-// delta + c a a^T) says which p light can have, g^{mu nu} p_mu p_nu = 0:
-//     H(p) = g^tt - 2 g^ti . p + |p|^2 + c (a . p)^2 = 0,
-// and which way it goes then, dx/dlambda = p - g^ti + c a (a . p). Crossing a wall, p's part along it is kept (the wall's
-// the same along itself) and its part across, alpha along the wall's normal m, is a root of H: a quadratic,
-//     (1 + c (a.m)^2) alpha^2 + (2c (a.p_t)(a.m) - 2 g^ti.m) alpha + (g^tt - 2 g^ti.p_t + |p_t|^2 + c (a.p_t)^2) = 0,
-// one root going in, the other out (dx/dlambda . m is half H's slope there). No root: it can't cross, and turns back
-// off the wall (reflected: the other root on its own side). Outside, flat: g^tt -1, g^ti 0, c 0 (p is the way it
-// goes). Through a warp's wall (g^ti and c growing in as f and f^2, f 0 to 1), where space is carried across it at c
-// (v f |a.m| = 1), the first coefficient passes through nothing and one root runs off to infinity there: a horizon, if
-// it's the root light's on; and past c light can turn back partway through the wall, where neither side would turn it
-// (lensWall). Followed back, light creeps toward it for ever: what's seen that way comes
-// from it, not from beyond (black).
-// Light followed back from the camera is light in the time-reversed spacetime: g^ti turned round (the caller's).
+// Light through a warp's field (a bubble's, a tube's: physics-core's WarpBubble, WarpTubeSegment, KrasnikovSegment),
+// as the mod has it, its wall soft. Light's (covariant) momentum p (energy 1, p_t = -1) obeys Hamilton's equations for
+//     H(x, p) = g^tt - 2 tau (a . p) + |p|^2 + c (a . p)^2 = 0
+// (inverse metric g^tt, g^ti = tau a, g^ij = delta + c a a^T, all of the wall's profile f, 0 outside to 1 inside, a
+// the way it pushes): dx/dlambda = dH/dp, dp/dlambda = -dH/dx = -(dH/df) f'(s) grad s (s: where in the wall). Outside
+// (f 0) and deep inside (f 1) it's uniform and light's straight; through the wall it's stepped (RK4, lensWarpStep's
+// caller): turning, or back off the wall, as Hamilton has it. Light followed back from the camera is light in the
+// time-reversed spacetime: tau turned round (here: Alcubierre's +v f, Krasnikov's +2(1-k)/(1+k)^2).
 
+const int WARP_ALCUBIERRE = 0;       // tau v f, c -v^2 f^2 (a bubble, a warp tube)
+const int WARP_KRASNIKOV = 1;        // k = 1 - (1 - kIn) f: g^tt -4k/(1+k)^2, tau 2(1-k)/(1+k)^2, c 4/(1+k)^2 - 1
 
-// Light with momentum [p] at a wall (outward normal [m]) into the side whose metric is ([tt], [ti], [axis], [c]),
-// going in ([inward], against [m]) or out: its momentum there, [q]; false if it can't (it turns back).
-bool lensCross(vec3 p, vec3 m, float tt, vec3 ti, vec3 axis, float c, bool inward, out vec3 q) {
-    vec3 pt = p - m * dot(p, m);
-    float am = dot(axis, m);
-    float ap = dot(axis, pt);
-    float qa = 1.0 + c * am * am;
-    float qb = 2.0 * c * ap * am - 2.0 * dot(ti, m);
-    float qc = tt - 2.0 * dot(ti, pt) + dot(pt, pt) + c * ap * ap;
-    float disc = qb * qb - 4.0 * qa * qc;
-    q = p;
-    if (disc < 0.0 || abs(qa) < 1e-6) return false;
-    // (Each root's way across: 2 qa alpha + qb, -sqrt(disc) for the first, +sqrt(disc) the second.)
-    float alpha = (-qb + sqrt(disc)) / (2.0 * qa);
-    if (inward) alpha = (-qb - sqrt(disc)) / (2.0 * qa);
-    q = pt + alpha * m;
-    return true;
-}
-
-const int WALL_THROUGH = 0;
-const int WALL_BACK = 1;             // turned back in it
-const int WALL_HORIZON = 2;          // a horizon in it
-
-// Light with momentum [p] crossing a warp's wall (outward normal [m]; inside [ti], [axis], [c], its g^ti and c at f = 1,
-// growing in as f and f^2) going in ([inward]) or out: f sampled through it, whether it turns back somewhere in it (no
-// root), or meets a horizon (the first coefficient through nothing, light's own root running off: going in, the
-// second's > 0 there; out, < 0). (Below c, neither: it's only past c that the wall's inside can matter.)
-int lensWall(vec3 p, vec3 m, vec3 ti, vec3 axis, float c, bool inward) {
-    if (c > -1.0) return WALL_THROUGH;
-    vec3 pt = p - m * dot(p, m);
-    float am = dot(axis, m);
-    float ap = dot(axis, pt);
-    float tm = dot(ti, m);
-    float tp = dot(ti, pt);
-    float lastA = 1.0;
-    for (int k = 1; k <= lensLoops(16); k += 1) {
-        float f = float(k) / 16.0;
-        float cf = c * f * f;
-        float qa = 1.0 + cf * am * am;
-        float qb = 2.0 * cf * ap * am - 2.0 * f * tm;
-        float qc = -1.0 - 2.0 * f * tp + dot(pt, pt) + cf * ap * ap;
-        bool runsOff = qb < 0.0;
-        if (inward) runsOff = qb > 0.0;
-        if (lastA > 0.0 && qa <= 0.0 && runsOff) return WALL_HORIZON;
-        if (qb * qb - 4.0 * qa * qc < 0.0) return WALL_BACK;
-        lastA = qa;
+// The metric's parts (g^tt, tau, c) at profile [f] for a [kind] warp of [strength] (speed v; Krasnikov's kIn), and
+// their rates in f, [rate].
+vec3 lensWarpMetric(int kind, float f, float strength, out vec3 rate) {
+    if (kind == WARP_KRASNIKOV) {
+        float k = 1.0 - (1.0 - strength) * f;
+        float q = 1.0 / ((1.0 + k) * (1.0 + k));
+        float dq = -2.0 * q / (1.0 + k);
+        float dk = -(1.0 - strength);
+        rate = vec3(-4.0 * q - 4.0 * k * dq, -2.0 * q + 2.0 * (1.0 - k) * dq, 4.0 * dq) * dk;
+        return vec3(-4.0 * k * q, 2.0 * (1.0 - k) * q, 4.0 * q - 1.0);
     }
-    return WALL_THROUGH;
+    rate = vec3(0.0, strength, -2.0 * strength * strength * f);
+    return vec3(-1.0, strength * f, -strength * strength * f * f);
 }
 
-// The way light with momentum [p] goes, where the metric's ([ti], [axis], [c]) (unit).
-vec3 lensVelocity(vec3 p, vec3 ti, vec3 axis, float c) {
-    return normalize(p - ti + c * axis * dot(axis, p));
+// dH/dp at [p] where the metric's [g] (lensWarpMetric's), pushing along [a]: the way light goes (dx/dlambda); and
+// [dHdf], H's rate in f there.
+vec3 lensWarpFlow(vec3 g, vec3 rate, vec3 a, vec3 p, out float dHdf) {
+    float ap = dot(a, p);
+    dHdf = rate.x - 2.0 * rate.y * ap + rate.z * ap * ap;
+    return -2.0 * g.y * a + 2.0 * p + 2.0 * g.z * a * ap;
+}
+
+// Light seen along [d] from a camera where the metric's [g]: its momentum. Carried with the field (a warp's: its own
+// observers', who see p's direction), along d, its size from H = 0; standing still in it ([still]: a Krasnikov tube's,
+// static, who see the way light comes, dx/dlambda), the momentum whose way is d: dx/dlambda = 2 (I + c a a^T) p - 2 tau
+// a = lambda d solved for p, p = lambda P1 + P0, and lambda from H = 0.
+vec3 lensWarpSeen(vec3 g, vec3 a, vec3 d, bool still) {
+    if (still) {
+        float shrink = g.z / (1.0 + g.z);
+        vec3 p1 = 0.5 * (d - shrink * a * dot(a, d));
+        vec3 p0 = g.y * a / (1.0 + g.z);
+        float a1 = dot(a, p1);
+        float a0 = dot(a, p0);
+        float qa = dot(p1, p1) + g.z * a1 * a1;
+        float qb = -2.0 * g.y * a1 + 2.0 * dot(p1, p0) + 2.0 * g.z * a1 * a0;
+        float qc = g.x - 2.0 * g.y * a0 + dot(p0, p0) + g.z * a0 * a0;
+        float lambda = (-qb + sqrt(max(qb * qb - 4.0 * qa * qc, 0.0))) / (2.0 * qa);
+        return lambda * p1 + p0;
+    }
+    float ad = dot(a, d);
+    float qa = 1.0 + g.z * ad * ad;
+    float qb = -2.0 * g.y * ad;
+    float lambda = (-qb + sqrt(max(qb * qb - 4.0 * qa * g.x, 0.0))) / (2.0 * qa);
+    return d * lambda;
+}
+
+// The wall's profile at [s] (1 on the wall, less inside): a tanh wall of sharpness [sigma] (physics-core's wall()),
+// or, [inner] > 0, exactly 1 inside inner easing to exactly 0 at 1 by smootherstep (CompactWarpBubble); and its rate in
+// s, [rate].
+float lensWarpProfile(float s, float sigma, float inner, out float rate) {
+    if (inner > 0.0) {
+        float t = clamp((1.0 - s) / (1.0 - inner), 0.0, 1.0);
+        rate = 0.0;
+        if (t > 0.0 && t < 1.0) rate = -30.0 * t * t * (1.0 - t) * (1.0 - t) / (1.0 - inner);
+        return t * t * t * (t * (6.0 * t - 15.0) + 10.0);
+    }
+    float a = tanh(sigma * (s + 1.0));
+    float b = tanh(sigma * (s - 1.0));
+    float norm = 2.0 * tanh(sigma);
+    rate = sigma * ((1.0 - a * a) - (1.0 - b * b)) / norm;
+    return (a - b) / norm;
+}
+
+// Where in s the wall is (from, to): outside it, the profile's within a thousandth or so of 0 or 1.
+vec2 lensWarpBand(float sigma, float inner) {
+    if (inner > 0.0) return vec2(inner, 1.0);
+    return vec2(max(1.0 - 4.0 / sigma, 0.0), 1.0 + 4.0 / sigma);
+}
+
+// Light stepped from [x], [p] along its way, passed [before] then: whether it's met what the frame shows on the way, and
+// where ([hit]; halved in on along the chord, and on what's drawn there, not its outline).
+bool lensMeets(vec3 before, vec3 x, inout bool wasPast, out vec3 hit) {
+    vec3 eye = eyeOffset();
+    vec2 at;
+    hit = x;
+    float gap = frameGap(x - eye, eye, at);
+    bool past = gap < 0.0;
+    bool met = false;
+    if (past && !wasPast) {
+        float lo = 0.0;
+        float hi = 1.0;
+        for (int j = 0; j < lensLoops(8); j++) {
+            float mid = 0.5 * (lo + hi);
+            if (frameGap(mix(before, x, mid) - eye, eye, at) < 0.0) hi = mid;
+            else lo = mid;
+        }
+        hit = mix(before, x, hi);
+        float g = frameGap(hit - eye, eye, at);
+        met = abs(g) < 0.03 * length(hit - eye) + 0.5;
+    }
+    wasPast = past;
+    return met;
 }
 
 // Where along [rd] from [ro] the line first meets the capsule round [pa]-[pb] of radius [r] (-1: never; Quilez's).
