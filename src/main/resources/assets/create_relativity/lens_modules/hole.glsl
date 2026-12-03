@@ -225,12 +225,9 @@ vec4 hole_disk(int at, int globals, vec3 centre, vec3 from, float r, float b, bo
 void hole_emitDisk(inout LensRay ray, vec4 disk, float diskAt) {
     if (disk.a <= 0.0) return;
     // Glowing gas, its light tone-mapped (it can be far brighter than the frame). It's opaque (a thin disk is, however
-    // faint: a receding side dimmed by its beaming still hides what's behind); stylized, as opaque as it is bright, its
-    // faint outskirts and dimmed side see-through.
+    // faint: a receding side dimmed by its beaming still hides what's behind), stylized or not.
     vec3 light = vec3(1.0) - exp(-disk.rgb);
-    float cover = disk.a;
-    if (LensStylized == 1) cover *= smoothstep(0.02, 0.45, max(light.r, max(light.g, light.b)));
-    lensEmit(ray, light, clamp(cover, 0.0, 1.0), diskAt);
+    lensEmit(ray, light, clamp(disk.a, 0.0, 1.0), diskAt);
 }
 
 // A spinning hole (spin [a], a/M), exactly, from its table (lens_tables/hole.glsl, its [slot]: light's Kerr orbit back from
@@ -316,11 +313,11 @@ void hole_kerr(int at, int globals, inout LensRay ray, float a, int slot) {
 }
 
 void hole_solve(int at, int globals, inout LensRay ray) {
-    // (A spinning hole's light: Kerr's, exactly, from its table, if it has one (the nearest KERR_SLOTS do); else
-    // Schwarzschild's below, shifted.)
+    // (Its light: Kerr's, exactly, from its table, if it has one (the nearest do); else Schwarzschild's below, Kerr's
+    // edge a shift.)
     float spin = lensData(at + 14 + SHADOW_BINS + DISK_SAMPLES);
     int slot = int(lensData(at + 15 + SHADOW_BINS + DISK_SAMPLES));
-    if (abs(spin) > 0.01 && slot >= 0) {
+    if (slot >= 0) {
         hole_kerr(at, globals, ray, spin, slot);
         return;
     }

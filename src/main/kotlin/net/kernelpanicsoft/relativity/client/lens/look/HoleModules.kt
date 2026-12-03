@@ -89,12 +89,15 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	/** Disk temperatures by spin to 0.001. */
 	private val profiles = ConcurrentHashMap<Int, FloatArray>()
 
+	/** The least spin its table's worked out with (a/M). */
+	private const val MIN_SPIN = 0.01
+
 	/** Where a record's table slot is (after its spin). */
 	private const val SLOT_AT = 14 + SHADOW_BINS + DISK_SAMPLES + 1
 
 	/**
-	 * A spinning hole's light, Kerr's, worked out once a frame round it (lens_tables/hole.glsl): 384 out from it by 192
-	 * round, for the nearest 4 (the rest are Schwarzschild's, shifted).
+	 * A hole's light, Kerr's, worked out once a frame round it (lens_tables/hole.glsl): 384 out from it by 192 round,
+	 * for the nearest 4 (the rest are Schwarzschild's, from its own tables, Kerr's edge a shift).
 	 */
 	override val table = LensTable(CreateRelativity.id("hole"), 384, 192, 4, SLOT_AT)
 
@@ -135,10 +138,12 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 		out.put(if (rate > 0.0) profile(chi, max(DISK_SPAN, DISK_REACH * data.mass / KerrOrbits.isco(data.mass, chi))) else FloatArray(DISK_SAMPLES))
 		// (Its spin, a/M, signed: + turning the way the disk does, counter-clockwise seen from above; its table's slot, set
 		// once it's placed, the nearest spinning ones first.)
-		out.put(data.spin)
+		// (A hole turning slower than that, its table's as if it turned that fast: Kerr's sums are Schwarzschild's in the
+		// limit but divide by a, and 0.01 shifts its shadow by about 0.02 M, nothing seen.)
+		out.put(if (abs(data.spin) < MIN_SPIN) (if (data.spin < 0.0) -MIN_SPIN else MIN_SPIN) else data.spin)
 		out.put(-1f)
 		// (What's round it, for light bent off the screen near it: from its centre; LensCaptures lifts it out of the ground.)
-		return Shown(distance, if (distance < context.reach) at else null, tabled = abs(data.spin) > 0.01)
+		return Shown(distance, if (distance < context.reach) at else null, tabled = true)
 	}
 
 	private fun shadow(spin: Double, inclination: Double): FloatArray {
