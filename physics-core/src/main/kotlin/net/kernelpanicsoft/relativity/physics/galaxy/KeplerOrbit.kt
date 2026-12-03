@@ -32,20 +32,7 @@ class KeplerOrbit(
 		val m = meanAnomaly + 2.0 * PI * t / period
 		val big = eccentricAnomaly(m, e)
 		// (In its own plane: periapsis along x'.)
-		val xp = a * (cos(big) - e)
-		val zp = a * sqrt(1.0 - e * e) * sin(big)
-		// (Rotated by periapsis, inclination and node: the plane's x-z, y north.)
-		val cw = cos(periapsis); val sw = sin(periapsis)
-		val ci = cos(i); val si = sin(i)
-		val cn = cos(node); val sn = sin(node)
-		val x1 = cw * xp - sw * zp
-		val z1 = sw * xp + cw * zp
-		// (Tilted about the line of nodes, the x axis, then the node turned round y.)
-		val y2 = z1 * si
-		val z2 = z1 * ci
-		out[0] = cn * x1 - sn * z2
-		out[1] = y2
-		out[2] = sn * x1 + cn * z2
+		orient(a * (cos(big) - e), a * sqrt(1.0 - e * e) * sin(big), i, node, periapsis, out)
 	}
 
 	/** Its distance from the primary at time [t]. */
@@ -66,6 +53,24 @@ class KeplerOrbit(
 				if (abs(step) < 1e-13) break
 			}
 			return big
+		}
+
+		/**
+		 * A point ([xp], [zp]) in an orbit's own plane (periapsis along x') turned into the system's (x-z, y north) by its
+		 * argument of periapsis [periapsis], inclination [i] and ascending node [node], into [out].
+		 */
+		fun orient(xp: Double, zp: Double, i: Double, node: Double, periapsis: Double, out: DoubleArray) {
+			val cw = cos(periapsis); val sw = sin(periapsis)
+			val ci = cos(i); val si = sin(i)
+			val cn = cos(node); val sn = sin(node)
+			val x1 = cw * xp - sw * zp
+			val z1 = sw * xp + cw * zp
+			// (Tilted about the line of nodes, the x axis, then the node turned round y.)
+			val y2 = z1 * si
+			val z2 = z1 * ci
+			out[0] = cn * x1 - sn * z2
+			out[1] = y2
+			out[2] = sn * x1 + cn * z2
 		}
 
 		/** The true anomaly at eccentric anomaly [big]. */
