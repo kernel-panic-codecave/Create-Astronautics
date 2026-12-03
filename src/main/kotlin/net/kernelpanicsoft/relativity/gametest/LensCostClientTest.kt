@@ -36,7 +36,7 @@ class LensCostClientTest {
 			}
 			val rows = ArrayList<String>()
 			fun measure(scene: String) {
-				for (mode in listOf("disabled", "off", "on", "frozen")) {
+				for (mode in listOf("disabled", "off", "on", "frozen", "noLook", "noSolve")) {
 					runOnClient {
 						// (Disabled: the lens mode off, its pass not run at all; off: run, but bypassed.)
 						RelativityConfig.Client.Render.lensMode = if (mode == "disabled") RelativityConfig.LensMode.OFF else mode0
@@ -45,7 +45,11 @@ class LensCostClientTest {
 					}
 					// (Captures filled in first, then frozen if asked.)
 					waitTicks(40)
-					runOnClient { LensCaptures.frozen = mode == "frozen" }
+					// (Measuring the pass's parts with the captures frozen too: its own cost alone.)
+					runOnClient {
+						LensCaptures.frozen = mode == "frozen" || mode == "noLook" || mode == "noSolve"
+						Lens.profile = when (mode) { "noLook" -> 1; "noSolve" -> 2; else -> 0 }
+					}
 					waitTicks(10)
 					var start = 0L
 					var passStart = 0L
@@ -71,6 +75,7 @@ class LensCostClientTest {
 			runOnClient {
 				Lens.bypass = false
 				LensCaptures.frozen = false
+				Lens.profile = 0
 				RelativityConfig.Client.Render.lensMode = mode0
 				val options = Minecraft.getInstance().options
 				options.framerateLimit().set(limit)

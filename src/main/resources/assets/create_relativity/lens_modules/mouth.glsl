@@ -94,10 +94,10 @@ void mouth_solve(int at, int globals, inout LensRay ray) {
             lensOnward(ray, at, tIn, centre + mouth * we, outward);
             return;
         }
-        vec3 colour;
-        if (x < 1.0) colour = viewFar(slot, -mouth * we, -outward);
-        else colour = nearLook(slot, centre, mouth * we, outward);
-        lensView(ray, colour, tIn);
+        // (Through: out of the twin's opposite side, its capture's, seen from its centre; back out here: what's round
+        // here, the frame where it lands on it, else the capture.)
+        if (x < 1.0) lensLook(ray, tIn, LOOK_CAPTURE, CAPTURE_FAR + slot, -mouth * we, -outward);
+        else lensLook(ray, tIn, LOOK_NEAR, CAPTURE_NEAR + slot, centre + mouth * we, outward);
         return;
     }
     // Passing: bent toward its centre by the flare, by the share of it picked up on the way.

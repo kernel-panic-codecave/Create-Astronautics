@@ -42,6 +42,10 @@ object Lens {
 	@JvmField
 	var bypass = false
 
+	/** Tests, measuring the pass's parts: 0 all, 1 what bent light meets not looked for, 2 no source asked. */
+	@JvmField
+	var profile = 0
+
 	fun init() {
 		LensModules.register(HoleModule)
 		LensModules.register(MassModule)
@@ -50,10 +54,6 @@ object Lens {
 		LensModules.register(WarpTubeModule)
 		LensModules.register(KrasnikovModule)
 		FrameClock.init()
-		// (The hole's tables, about a second's work, made off the render thread before they're first needed.)
-		java.util.concurrent.CompletableFuture.runAsync {
-			net.kernelpanicsoft.relativity.physics.SchwarzschildView.let { it.pathTable; it.fallTable; it.bendTable; it.turnTable }
-		}
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { onClientTick() }
 		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Pre::class.java, ::onPre)
 	}
@@ -108,6 +108,7 @@ object Lens {
 			pipeline.getUniformSafe("ViewCount").setInt(0)
 			pipeline.getUniformSafe("HoleViewCount").setInt(0)
 			pipeline.getUniformSafe("InThroat").setInt(0)
+			pipeline.getUniformSafe("LensEmpty").setInt(1)
 			bindViews(event, emptyList(), null)
 			pipeline.getUniformSafe("CameraViewAt").setVector(0f, 0f, 0f, 0f)
 			event.context.setTexture("CameraView", GL11.GL_TEXTURE_2D, blank, 0)
@@ -137,6 +138,8 @@ object Lens {
 		event.context.setTexture("CameraView", GL11.GL_TEXTURE_2D, cameraView.first.atlas, 0)
 		event.context.setTexture("CameraViewDepth", GL11.GL_TEXTURE_2D, cameraView.first.depth, 0)
 		val throatView = LensCaptures.throatView(level)
+		pipeline.getUniformSafe("LensEmpty").setInt(if (LensModules.isEmpty && throatView == null) 1 else 0)
+		pipeline.getUniformSafe("LensProfile").setInt(profile)
 		uploadThroat(pipeline, throatView, camera)
 		bindThroat(event, throatView)
 	}

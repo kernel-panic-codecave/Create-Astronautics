@@ -10,6 +10,7 @@
         { "format": "RGBA32F", "filter": { "blur": true } },
         { "format": "RGBA32F", "filter": { "blur": true } },
         { "format": "RGBA32F", "filter": { "blur": true } },
+        { "format": "RGBA32F", "filter": { "blur": true } },
         { "format": "RGBA32F", "filter": { "blur": true } }
       ],
       "depth": false
@@ -26,7 +27,8 @@
     "LensTable1": { "type": "framebuffer", "name": "lens_tables", "sampler": 1 },
     "LensTable2": { "type": "framebuffer", "name": "lens_tables", "sampler": 2 },
     "LensTable3": { "type": "framebuffer", "name": "lens_tables", "sampler": 3 },
-    "LensTable4": { "type": "framebuffer", "name": "lens_tables", "sampler": 4 }
+    "LensTable4": { "type": "framebuffer", "name": "lens_tables", "sampler": 4 },
+    "LensTable5": { "type": "framebuffer", "name": "lens_tables", "sampler": 5 }
   },
   "stages": [
     {

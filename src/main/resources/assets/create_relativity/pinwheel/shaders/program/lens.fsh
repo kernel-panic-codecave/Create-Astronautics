@@ -20,8 +20,10 @@ out vec4 fragColor;
 // way along the throat, toward B or A as [dir] heads, at sin a = its part across; where it ends (ThroatPaths, turned
 // end for end for light toward A), swept round from where the camera is toward where [dir] leads across; and out of
 // that mouth along the swept direction (out of A turned end for end, as ThroatSpace.leave has it), its line passing
-// the mouth's centre at h = r(l) sin a, behind it as it goes.
-vec3 throatLook(vec3 dir) {
+// the mouth's centre at h = r(l) sin a, behind it as it goes: that mouth's capture ([capture]), from [from] (from its
+// centre) along [dir].
+void throatLook(vec3 sight, out int capture, out vec3 from, out vec3 dir) {
+    dir = sight;
     vec2 across = vec2(dir.x, dir.z);
     float s = clamp(length(across), 0.0, 1.0);
     float l = ThroatN.w;
@@ -38,72 +40,91 @@ vec3 throatLook(vec3 dir) {
     vec3 out_ = normalize(n * cos(path.r) + t * sin(path.r));
     vec3 passing = (n * sin(path.r) - t * cos(path.r)) * (ThroatEz.w * s);
     bool outB = towardB == (path.g > 0.0);
-    vec3 hit;
-    bool sky;
-    // (One call, whichever mouth: each call's inlined.)
-    int capture = CAPTURE_THROAT;
+    capture = CAPTURE_THROAT;
     float way = -1.0;
     if (outB) {
         capture = CAPTURE_THROAT + 1;
         way = 1.0;
     }
-    return atlasTrace(capture, way * passing, way * out_, hit, sky);
+    from = way * passing;
+    dir = way * out_;
 }
 
 
+uniform int LensEmpty;              // 1: nothing to draw this frame (bypassed): the frame as it is
+uniform int LensProfile;            // (Tests, measuring: 1 what's met not looked for, 2 no source asked)
+
 void main() {
     vec4 original = texture(DiffuseSampler0, texCoord);
-    vec3 dir = rayAt(texCoord);
-    float sceneAt = sceneDistance(texCoord, dir);
-    // (In a throat, there's nothing but the throat: what's not drawn in it is light from round its mouths.)
-    if (InThroat == 1 && sceneAt > 1e29) {
-        fragColor = vec4(throatLook(dir), 1.0);
+    if (LensEmpty == 1) {
+        fragColor = original;
         return;
     }
-    // Followed on, a segment at a time: from the eye, then from wherever a source sends it on (lensOnward). Each
-    // segment's light in front is laid over what's behind it, nearest first: [front] what's in front so far, [through]
-    // how much of what's behind shows through it.
+    vec3 dir = rayAt(texCoord);
+    float sceneAt = sceneDistance(texCoord, dir);
+    // What's looked for at the end (lensLookUp, once): the way, the capture and where from; none if the colour's known.
+    int lookKind = -1;
+    int lookCapture = -1;
+    vec3 lookFrom = vec3(0.0);
+    vec3 lookDir = dir;
+    float lookTurned = 0.0;
+    float lookSceneAt = sceneAt;
     vec3 front = vec3(0.0);
     float through = 1.0;
     vec3 colour = original.rgb;
-    vec3 eye = eyeOffset();
-    vec3 way = dir;
-    float frameAt = sceneAt;
-    int skip = -1;
-    for (int segment = 0; segment < lensLoops(LENS_SEGMENTS); segment++) {
-        LensRay ray = lensStart(eye, way, frameAt, skip, segment < LENS_SEGMENTS - 1);
-        lensSolveAll(ray);
-        // Where it stops: the nearest capture, view, place sent on from, or what's left as drawn.
-        float stop = min(min(ray.capturedAt, ray.onwardAt), min(ray.viewAt, ray.keepAt));
-        for (int i = 0; i < LENS_LAYERS; i++) {
-            if (i >= ray.layers || ray.layerAt[i] >= stop) continue;
-            front += through * ray.layer[i].a * ray.layer[i].rgb;
-            through *= 1.0 - ray.layer[i].a;
+    // (In a throat, there's nothing but the throat: what's not drawn in it is light from round its mouths.)
+    if (InThroat == 1 && sceneAt > 1e29) {
+        lookKind = LOOK_CAPTURE;
+        throatLook(dir, lookCapture, lookFrom, lookDir);
+    } else {
+        // Followed on, a segment at a time: from the eye, then from wherever a source sends it on (lensOnward). Each
+        // segment's light in front is laid over what's behind it, nearest first: [front] what's in front so far,
+        // [through] how much of what's behind shows through it.
+        vec3 eye = eyeOffset();
+        vec3 way = dir;
+        float frameAt = sceneAt;
+        int skip = -1;
+        for (int segment = 0; segment < lensLoops(LENS_SEGMENTS); segment++) {
+            LensRay ray = lensStart(eye, way, frameAt, skip, segment < LENS_SEGMENTS - 1);
+            if (LensProfile != 2) lensSolveAll(ray);
+            // Where it stops: the nearest any source said.
+            float stop = ray.stopAt;
+            for (int i = 0; i < LENS_LAYERS; i++) {
+                if (i >= ray.layers || ray.layerAt[i] >= stop) continue;
+                front += through * ray.layer[i].a * ray.layer[i].rgb;
+                through *= 1.0 - ray.layer[i].a;
+            }
+            front += through * ray.glow;
+            if (ray.stopKind == STOP_ONWARD) {
+                // (On from there: what the frame has along the new way isn't known, so nothing's taken as in the way.)
+                eye = ray.stopFrom;
+                way = ray.stopDir;
+                frameAt = 1e30;
+                skip = ray.stopWhich;
+                continue;
+            }
+            float turned = length(ray.turn);
+            if (ray.stopKind == STOP_CAPTURED) colour = vec3(0.0);
+            else if (ray.stopKind == STOP_VIEW) colour = ray.stopFrom;
+            else if (ray.stopKind == STOP_KEEP) colour = original.rgb;
+            else if (ray.stopKind >= 0) {
+                lookKind = ray.stopKind;
+                lookCapture = ray.stopWhich;
+                lookFrom = ray.stopFrom;
+                lookDir = ray.stopDir;
+            } else if (segment > 0 || turned > ray.least) {
+                // (Sent on, it's not the pixel's own line of sight at all: what it meets is looked for, from where it is.)
+                lookKind = LOOK_TRACE;
+                lookFrom = ray.eye;
+                if (ray.weight > 0.0) lookFrom = ray.pivot / ray.weight;
+                lookDir = lensTurned(way, ray.turn);
+                lookTurned = turned;
+                if (segment > 0) lookTurned = max(turned, STRAIGHT);
+                lookSceneAt = frameAt;
+            }
+            break;
         }
-        front += through * ray.glow;
-        if (stop < 1e29 && stop == ray.onwardAt) {
-            // (On from there: what the frame has along the new way isn't known, so nothing's taken as in the way.)
-            eye = ray.onwardFrom;
-            way = ray.onwardDir;
-            frameAt = 1e30;
-            skip = ray.onwardSource;
-            continue;
-        }
-        float turned = length(ray.turn);
-        if (stop < 1e29) {
-            if (stop == ray.capturedAt) colour = vec3(0.0);
-            else if (stop == ray.viewAt) colour = ray.viewColour;
-            else colour = original.rgb;
-        } else if (segment == 0 && turned <= ray.least) {
-            colour = original.rgb;
-        } else {
-            vec3 from = ray.eye;
-            if (ray.weight > 0.0) from = ray.pivot / ray.weight;
-            // (Sent on, it's not the pixel's own line of sight at all: what it meets is looked for, from where it is.)
-            if (segment > 0) turned = max(turned, STRAIGHT);
-            colour = bentLook(from, lensTurned(way, ray.turn), original.rgb, frameAt, turned);
-        }
-        break;
     }
+    if (lookKind >= 0 && LensProfile != 1) colour = lensLookUp(lookKind, lookCapture, lookFrom, lookDir, original.rgb, lookSceneAt, lookTurned);
     fragColor = vec4(front + through * colour, 1.0);
 }

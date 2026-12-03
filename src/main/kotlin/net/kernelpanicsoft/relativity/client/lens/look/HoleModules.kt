@@ -2,7 +2,6 @@ package net.kernelpanicsoft.relativity.client.lens.look
 
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.config.RelativityConfig
-import net.kernelpanicsoft.relativity.physics.SchwarzschildView
 import net.kernelpanicsoft.relativity.physics.accretion.ThinDisk
 import net.kernelpanicsoft.relativity.physics.orbit.KerrOrbits
 import net.kernelpanicsoft.relativity.physics.shadow.KerrShadow
@@ -11,9 +10,6 @@ import net.kernelpanicsoft.relativity.spacetime.BlackHoleKind
 import net.kernelpanicsoft.relativity.spacetime.Mass
 import net.kernelpanicsoft.relativity.spacetime.MassKind
 import org.joml.Vector3d
-import org.lwjgl.opengl.GL11
-import org.lwjgl.opengl.GL12
-import org.lwjgl.opengl.GL30
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.acos
@@ -49,39 +45,7 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	override val globals = 2 + 8 * 3
 	override val most = 8
 
-	/**
-	 * Light's way round the hole from the camera, exactly (physics-core SchwarzschildView): its bend far off to far off
-	 * (HOLE_BEND), where it turns (HOLE_TURN) and, under the edge, its whole sweep to the horizon (HOLE_FALL), by x on
-	 * SchwarzschildView.columnOf's spacing; the camera's part of its sweep and where it is along its way, a texture
-	 * (HolePaths, SchwarzschildView.pathTable: RGBA, turning light's then falling light's).
-	 */
-	override val prelude: String by lazy {
-		fun list(values: FloatArray) = values.joinToString(", ") { "%.7e".format(it) }
-		val n = SchwarzschildView.BEND_SAMPLES
-		"#define SHADOW_BINS $SHADOW_BINS\n#define DISK_SAMPLES $DISK_SAMPLES\n#define HOLE_TABLE $n\n" +
-			"const float HOLE_BEND[$n] = float[$n](${list(SchwarzschildView.bendTable)});\n" +
-			"const float HOLE_TURN[$n] = float[$n](${list(SchwarzschildView.turnTable)});\n" +
-			"const float HOLE_FALL[$n] = float[$n](${list(SchwarzschildView.fallTable)});\n" +
-			"uniform sampler2D HolePaths;\n"
-	}
-
-	override val textures: Map<String, () -> Int> = mapOf("HolePaths" to { paths })
-
-	/** SchwarzschildView.pathTable, RGBA32F, made once. */
-	private val paths: Int by lazy {
-		val size = SchwarzschildView.PATH
-		val data = org.lwjgl.BufferUtils.createFloatBuffer(SchwarzschildView.pathTable.size)
-		data.put(SchwarzschildView.pathTable).flip()
-		GL11.glGenTextures().also { id ->
-			GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
-			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, size, size, 0, GL11.GL_RGBA, GL11.GL_FLOAT, data)
-			for ((parameter, value) in listOf(
-				GL11.GL_TEXTURE_MIN_FILTER to GL11.GL_LINEAR, GL11.GL_TEXTURE_MAG_FILTER to GL11.GL_LINEAR,
-				GL11.GL_TEXTURE_WRAP_S to GL12.GL_CLAMP_TO_EDGE, GL11.GL_TEXTURE_WRAP_T to GL12.GL_CLAMP_TO_EDGE,
-			)) GL11.glTexParameteri(GL11.GL_TEXTURE_2D, parameter, value)
-			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
-		}
-	}
+	override val prelude: String = "#define SHADOW_BINS $SHADOW_BINS\n#define DISK_SAMPLES $DISK_SAMPLES\n"
 
 	/** Shadows by (spin, inclination) to 0.001 and a quarter degree. */
 	private val shadows = ConcurrentHashMap<Long, FloatArray>()

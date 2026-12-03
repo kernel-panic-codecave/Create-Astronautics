@@ -4,12 +4,65 @@
 // the light goes far off and where it crosses the disk's plane (up to three times), with the disk's light's shift
 // there and the gas's speed toward the camera. 0: where it goes (world, unit; the line of sight itself if it falls
 // in), and the edge psi_c; 1-3: each crossing, (x, z) from the centre in the disk's plane (M), its shift, the gas's
-// speed toward the camera (of c); (1e4, 1e4, 0, 0) for none. 4: where it meets the world (from the camera; w 1, else
+// speed toward the camera (of c) there, lit: its light (tone-mapped, premultiplied) and cover, nothing for none; 5: how
+// far each is. 4: where it meets the world (from the camera; w 1, else
 // 0): followed along its own path through the hole's neighbourhood (kerr_reach), past what's there by the frame's
 // depth (or what's round the hole, captured, where the frame has nothing), then on straight the way it leaves; the
 // disk's crossings past that dropped.
 
 #include create_relativity:kerr
+
+// The scheme's colour at [heat] (1 hottest, 0 coolest).
+vec3 hole_gradient(int globals, float heat) {
+    float x = clamp(1.0 - heat, 0.0, 1.0) * 7.0;
+    int k = int(min(floor(x), 6.0));
+    return mix(lensVec3(globals + 2 + 3 * k), lensVec3(globals + 2 + 3 * (k + 1)), x - float(k));
+}
+
+// The disk's temperature (of its hottest) at [r] (blocks), between its samples (log-spaced).
+float hole_temperature(int at, float r) {
+    float inner = lensData(at + 11);
+    float outer = lensData(at + 12);
+    float x = log(r / inner) / log(outer / inner) * float(DISK_SAMPLES) - 0.5;
+    x = clamp(x, 0.0, float(DISK_SAMPLES - 1));
+    int k = int(floor(x));
+    int k1 = min(k + 1, DISK_SAMPLES - 1);
+    int base = at + 14 + SHADOW_BINS;
+    return mix(lensData(base + k), lensData(base + k1), x - float(k));
+}
+
+// The disk's light at [rel] (from the centre, in its plane; [r] out), [shift]ed (seen over emitted) and its gas coming
+// toward the camera at [approach] (of c): rgb, and cover (a).
+vec4 hole_diskLight(int at, int globals, vec3 rel, float r, float shift, float approach) {
+    float brightness0 = lensData(at + 10);
+    float inner = lensData(at + 11);
+    float outer = lensData(at + 12);
+    float sense = lensData(at + 13);
+    float m = lensData(at + 3);
+    float heat = hole_temperature(at, r);
+    // The gas's turbulence, turning with it (worked out at the table's places: splotchy, as it's liked).
+    float angle = atan(rel.z, rel.x) - sense * sqrt(m / (r * r * r)) * lensData(globals + 1);
+    float swirl = 0.65 + 0.55 * valueNoise(vec2(log(r) * 9.0, angle * 6.0 / PI)) + 0.2 * valueNoise(vec2(log(r) * 23.0, angle * 15.0 / PI));
+    float brightness = brightness0 * swirl;
+    int scheme = int(lensData(globals));
+    vec3 light;
+    if (scheme == 1) {
+        // The film look: by heat alone, a little brighter coming toward you.
+        light = hole_gradient(globals, heat) * heat * heat * 1.6 * brightness * (1.0 + 0.35 * approach);
+    } else if (scheme == 2) {
+        light = hole_gradient(globals, clamp(heat * shift, 0.0, 1.0)) * pow(heat, 2.5) * pow(shift, 4.0) * 4.0 * brightness;
+    } else {
+        // Blackbody light at its temperature (the inner edge's ~6500 K at Eddington: white to orange to red outward),
+        // shifted, and beamed (g^4); its brightness falling off more gently than T^4, to be seen.
+        float kelvin = 6500.0 * pow(brightness0, 0.25) * heat * shift;
+        light = blackbody(kelvin) * pow(heat, 2.5) * pow(shift, 4.0) * 4.0 * brightness;
+    }
+    // (Its outer edge fades out; its inner edge, the ISCO, is sharp.)
+    float x = (r - inner) / (outer - inner);
+    float cover = 1.0 - smoothstep(0.75, 1.0, x);
+    return vec4(light, cover);
+}
+
 
 // Where (from the camera) a place on light's way round the hole at [centre] (M [m]) is: its radius [r], cos theta [u],
 // phi [phi] (Boyer-Lindquist; spin along +y, phi from +x toward -z).
@@ -24,12 +77,13 @@ float hole_phiRate(KerrPath p, float r, float u) {
     return -(a * (r * r + a * a - a * p.lambda) / (r * r - 2.0 * r + a * a) - a + p.lambda / max(1.0 - u * u, 1e-4));
 }
 
-void hole_table(int at, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout vec4 Table2, inout vec4 Table3, inout vec4 Table4) {
-    vec4 none = vec4(1e4, 1e4, 0.0, 0.0);
+void hole_table(int at, int globals, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout vec4 Table2, inout vec4 Table3, inout vec4 Table4, inout vec4 Table5) {
+    vec4 none = vec4(0.0);
     Table0 = vec4(0.0, 0.0, 1.0, 0.0);
     Table1 = none;
     Table2 = none;
     Table3 = none;
+    Table5 = vec4(0.0);
     float a = lensData(at + 14 + SHADOW_BINS + DISK_SAMPLES);
     vec3 centre = lensVec3(at);
     float m = lensData(at + 3);
@@ -105,12 +159,30 @@ void hole_table(int at, ivec2 cell, inout vec4 Table0, inout vec4 Table1, inout 
         float arm = sqrt(big) / rs;
         float speed = (omega - drag) * arm / lapse;
         float along = p.lambda * lapse / (arm * (1.0 - drag * p.lambda));
-        vec2 point = vec2(cos(phiW), -sin(phiW)) * sqrt(rs * rs + a * a);
-        vec4 crossing = vec4(point, max(shift, 1e-4), speed * along);
-        if (k == 0) Table1 = crossing;
-        else if (k == 1) Table2 = crossing;
-        else Table3 = crossing;
-        crossingAt[k] = s;
+        // Its light (tone-mapped, it can be far brighter than the frame; opaque, as a thin disk is however faint, but
+        // where it's not there, inside its innermost orbit or out past its edge), its cover, premultiplied; and how far
+        // it is.
+        vec3 point = vec3(cos(phiW), 0.0, -sin(phiW)) * sqrt(rs * rs + a * a) * m;
+        vec4 crossing = vec4(0.0);
+        if (rs * m >= lensData(at + 11) && rs * m <= outer) {
+            vec4 hit = hole_diskLight(at, globals, point, rs * m, max(shift, 1e-4), speed * along);
+            float cover = clamp(hit.a, 0.0, 1.0);
+            crossing = vec4((vec3(1.0) - exp(-hit.rgb)) * cover, cover);
+        }
+        float far = length(centre + point - eye);
+        if (k == 0) {
+            Table1 = crossing;
+            Table5.x = far;
+            crossingAt.x = s;
+        } else if (k == 1) {
+            Table2 = crossing;
+            Table5.y = far;
+            crossingAt.y = s;
+        } else {
+            Table3 = crossing;
+            Table5.z = far;
+            crossingAt.z = s;
+        }
     }
     Table0 = vec4(away, pc);
     Table4 = vec4(0.0);
