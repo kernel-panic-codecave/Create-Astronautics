@@ -7,7 +7,12 @@
 // what's past it is every source's to bend again. Not seen through: Ellis bending round its throat, and through its pass
 // radius Immersive Portals' far side, as drawn.
 //
-// Its record: 0 centre, 3 b0, 4 tunnel, 5 mouth radius, 6 slot (-1: not seen through).
+// Seen through, from the camera, round it (ellis_reach): exactly, from its table (lens_tables/mouth.glsl, worked out
+// once a frame): where light goes, along its own path, and the world it meets on the way.
+//
+// Its record: 0 centre, 3 b0, 4 tunnel, 5 mouth radius, 6 slot (-1: not seen through), 7 its table's slot (-1: none).
+
+// (kerr.glsl: the lens's own include has it, once for every module.)
 
 // Light's whole sweep round a throat (radians, far off to far off) at x = h/b0, through a tunnel [tunnel] throats long:
 // the table's (the flares'), and through, the tunnel's own, (T/b0) x / sqrt(1 - x^2); past the table, Ellis's weak
@@ -34,6 +39,61 @@ float mouth_sweep(float x, float tunnel) {
 float mouth_bending(float b, float a) {
     float q = a / b;
     return min(0.5 * PI * (inversesqrt(max(1.0 - q * q, 1e-6)) - 1.0), 0.75 * PI);
+}
+
+// Light from the camera round mouth [at] (its view's [view], its table's [slot]), from its table, if it gets as far as
+// the neighbourhood before what the frame shows; false if it doesn't, or isn't from the camera (sent on from elsewhere:
+// the table's the camera's).
+bool mouth_fromTable(int at, inout LensRay ray, vec3 centre, float b0, float mouth, int view, int slot) {
+    vec3 eye = eyeOffset();
+    vec3 moved = ray.eye - eye;
+    if (dot(moved, moved) > 1e-6) return false;
+    vec3 rel = eye - centre;
+    float rc = length(rel);
+    vec3 dir = ray.dir;
+    float t0 = -dot(rel, dir);
+    float h = length(rel + dir * t0);
+    float reach = ellis_reach(b0, mouth);
+    float edge = sqrt(max(reach * reach - h * h, 0.0));
+    if (h >= reach || t0 + edge <= 0.0 || ray.sceneAt < t0 - edge) return false;
+    // Its place in the table: out from the line to the centre (psi), round it (chi), as the table has them; held to
+    // its own side of the ring (through or not), so the two aren't mixed between the table's places.
+    vec3 toward = -rel / rc;
+    vec3 a1;
+    vec3 b1;
+    ellis_axes(toward, a1, b1);
+    float psi = acos(clamp(dot(dir, toward), -1.0, 1.0));
+    float chi = atan(dot(dir, b1), dot(dir, a1));
+    if (chi < 0.0) chi += 2.0 * PI;
+    float pc = asin(clamp(b0 / rc, 0.0, 1.0));
+    float col = kerr_uOf(psi, pc) * float(MOUTH_TABLE_COLS - 1);
+    float ring = floor(0.5 * float(MOUTH_TABLE_COLS - 1));
+    bool through = t0 > 0.0 && h < b0;
+    if (through) col = min(col, ring);
+    else col = max(col, ring + 1.0);
+    vec2 uv = vec2(col, float(MOUTH_TABLE_Y + slot * MOUTH_TABLE_ROWS) + chi / (2.0 * PI) * float(MOUTH_TABLE_ROWS - 1));
+    // Where it meets the world along its way: what's there.
+    vec4 world = lensTable(4, uv);
+    if (world.w > 0.999) {
+        lensLook(ray, length(world.xyz - eye), LOOK_POINT, CAPTURE_NEAR + view, world.xyz, dir);
+        return true;
+    }
+    vec3 away = normalize(lensTable(0, uv).xyz);
+    vec3 leaves = lensTable(1, uv).xyz;
+    if (t0 > 0.0 && h < mouth) {
+        // Into its sphere (where the frame's not in front): through, what's round the twin; else back out here, from
+        // where it leaves the neighbourhood, on (every source has its say again), or what's round here.
+        float tIn = t0 - sqrt(mouth * mouth - h * h);
+        if (ray.sceneAt < tIn) return true;
+        if (through) lensLook(ray, tIn, LOOK_CAPTURE, CAPTURE_FAR + view, leaves, away);
+        else if (ray.mayGoOn) lensOnward(ray, at, tIn, leaves, away);
+        else lensLook(ray, tIn, LOOK_NEAR, CAPTURE_NEAR + view, leaves, away);
+        return true;
+    }
+    // Passing: turned the whole way, from where it leaves the neighbourhood.
+    float turn = acos(clamp(dot(away, dir), -1.0, 1.0));
+    if (turn >= ray.least) lensBend(ray, away, turn, leaves);
+    return true;
 }
 
 void mouth_solve(int at, int globals, inout LensRay ray) {
@@ -63,6 +123,8 @@ void mouth_solve(int at, int globals, inout LensRay ray) {
     vec3 rel = from - centre;
     // (From inside the mouth: Immersive Portals' view.)
     if (dot(rel, rel) < mouth * mouth) return;
+    int tableSlot = int(lensData(at + 7));
+    if (tableSlot >= 0 && mouth_fromTable(at, ray, centre, b0, mouth, slot, tableSlot)) return;
     float t0 = -dot(rel, dir);
     float h = length(rel + dir * t0);
     if (h < mouth && t0 > 0.0) {

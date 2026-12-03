@@ -1,6 +1,7 @@
 // Light round a Kerr hole, exactly (physics-core KerrLight, in floats): the closed forms; the cheap escape test the
-// main pass uses; the camera's place round a hole; the layout of the hole's table (hole_table.fsh). Its own: it needs
-// nothing ahead of it (Veil puts includes in an order of its own).
+// main pass uses; the camera's place round a hole; the layout of the hole's table (hole_table.fsh). And light round an
+// Ellis throat, by the same elliptic functions (at the end). Its own: it needs nothing ahead of it (Veil puts includes
+// in an order of its own).
 // --- Kerr light
 // Light round a spinning hole, exactly (physics-core KerrLight, in floats; Gralla & Lupsasca's closed forms): lengths
 // in M, spin a, Boyer-Lindquist (r, theta, phi), the spin along theta = 0. Light seen by a camera at rest with respect
@@ -603,3 +604,78 @@ float kerr_uOf(float psi, float pc) {
     return 0.5 + 0.5 * sqrt(clamp((1.0 - pc / psi) / (1.0 - pc / KERR_PI), 0.0, 1.0));
 }
 // --- Kerr light end
+
+// --- Ellis light
+// Light round a wormhole's Ellis throat, exactly (physics-core Throat, in floats): its paths in closed form, for a
+// mouth's table (lens_tables/mouth.glsl) and its pass (lens_modules/mouth.glsl), by the elliptic functions above. (Here,
+// not an include of its own: Veil doesn't put an include's own includes ahead of it.)
+//
+// Space round a throat of radius b0 is a neck: each sphere round it of (areal) radius r = sqrt(s^2 + b0^2) at s along
+// it, past a tunnel of radius b0 in the middle; the world round a mouth is taken as that flare, all the way out. Light
+// keeps its impact parameter h = r^2 dpsi/dlambda, sweeping an angle psi round the throat as it goes:
+//     dpsi/dr = h / sqrt((r^2 - b0^2)(r^2 - h^2)),
+// an elliptic integral. Swept from far off in to r:
+//     h < b0 (it gets through): (h/b0) F(asin(b0/r) | h^2/b0^2), K's worth by the tunnel's mouth (r = b0);
+//     h >= b0 (it turns back): F(asin(h/r) | b0^2/h^2), K's worth where it turns (r = h).
+// So with u = F(asin(c/r) | m) (c b0 or h, the turning or narrowest radius), r = c / sn(u | m): a whole path, one
+// parameter, u from 0 (far off, coming in) through K (the throat's foot, or where it turns) to 2K (far off again,
+// leaving: on the far side, through). Psi is f u, f = h/b0 through, else 1; the tunnel adds T h / (b0 sqrt(b0^2-h^2)).
+
+// A path round a throat, seen from a camera: its sn's scale and modulus, its sweep per u, K, and u where the camera is.
+struct EllisPath {
+    float c;
+    float m;
+    float f;
+    float k;
+    float uc;
+};
+
+// u at radius [r] on [p]'s way in (on its way out, 2K less it).
+float ellis_u(EllisPath p, float r) {
+    return kerr_f(asin(clamp(p.c / r, 0.0, 1.0)), p.m);
+}
+
+// Light at impact parameter [h] round a throat [b0], seen from [rc] out, heading in ([inward]) or out.
+EllisPath ellis_seen(float h, float b0, float rc, bool inward) {
+    EllisPath p;
+    if (h < b0) {
+        p.c = b0;
+        p.m = h * h / (b0 * b0);
+        p.f = h / b0;
+    } else {
+        p.c = h;
+        p.m = b0 * b0 / (h * h);
+        p.f = 1.0;
+    }
+    // (Right at the ring, h = b0, it winds round without end: held just short.)
+    p.m = min(p.m, 1.0 - 1e-6);
+    p.k = kerr_k(p.m);
+    p.uc = ellis_u(p, rc);
+    if (!inward) p.uc = 2.0 * p.k - p.uc;
+    return p;
+}
+
+// Its radius at [u].
+float ellis_r(EllisPath p, float u) {
+    return p.c / max(abs(kerr_scd(u, p.m).x), 1e-6);
+}
+
+// The angle it's swept round the throat at [u], from where the camera is.
+float ellis_sweep(EllisPath p, float u) {
+    return p.f * (u - p.uc);
+}
+
+// How far round a mouth of radius [mouth], throat [b0], its light's followed exactly (its table's neighbourhood):
+// past it, light's bent less than ~pi/(4 (reach/b0)^2), by then a few hundredths of a radian at most.
+float ellis_reach(float b0, float mouth) {
+    return max(3.0 * mouth, 8.0 * b0);
+}
+
+// The axes round the line from the camera to a mouth ([h], unit) its table's laid out by: [a1] square to it, as near
+// up as may be, and [b1].
+void ellis_axes(vec3 h, out vec3 a1, out vec3 b1) {
+    vec3 up = vec3(0.0, 1.0, 0.0);
+    if (abs(h.y) > 0.9) up = vec3(1.0, 0.0, 0.0);
+    a1 = normalize(up - h * dot(up, h));
+    b1 = cross(a1, h);
+}

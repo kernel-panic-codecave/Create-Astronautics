@@ -377,7 +377,7 @@ const int LOOK_TRACE = 0;           // bent light: the frame where it lands on w
                                     // turned), else the capture nearest where it's turned
 const int LOOK_NEAR = 1;            // light out of a mouth on this side: the frame where it lands, else capture [capture]
 const int LOOK_CAPTURE = 2;         // capture [capture] alone (what's round a mouth in another world)
-const int LOOK_POINT = 3;           // what's at [from] itself: the frame where the eye sees it, else the nearer capture
+const int LOOK_POINT = 3;           // what's at [from] itself: the frame where the eye sees it, else capture [capture] (or the nearer)
 
 // What light from [from] (from the camera; for captures in another world, from their centre) along [dir] meets, the
 // [kind] way; [instead]: the pixel as it was, where nothing's known; [sceneAt], [turned]: how far along its own line
@@ -390,6 +390,8 @@ vec3 lensLookUp(int kind, int capture, vec3 from, vec3 dir, vec3 instead, float 
         vec2 at;
         float gap = frameGap(from - eye, eye, at);
         if (gap < 1e29 && abs(gap) < 0.03 * length(from - eye) + 0.5) return texture(DiffuseSampler0, at).rgb;
+        // (Off the frame: the capture asked for (round a mouth), else the nearer of round the camera or the hole.)
+        if (capture >= 0) return captureColour(capture, atlasCoord(normalize(from - centre), along));
         // (The nearer capture to it: round the camera, or round the hole.)
         bool byCamera = CameraViewAt.w > 0.5;
         if (byCamera && HoleViewCount > 0) byCamera = length(from - CameraViewAt.xyz) < length(from - HoleViewAt.xyz);

@@ -183,6 +183,10 @@ class ThroatClientTest {
 			var worst = 0.0
 			var lastUp: org.joml.Vector3f? = null
 			var outAt = -1
+			// (How fast it drew meanwhile: up's read as last drawn, so slow frames show as bigger turns a tick.)
+			var framesAt = 0L
+			var passesAt = 0L
+			runOnClient { framesAt = net.kernelpanicsoft.relativity.client.lens.look.FrameClock.frames; passesAt = net.kernelpanicsoft.relativity.client.lens.look.FrameClock.passes }
 			for (i in 0 until 200) {
 				forward()
 				waitTicks(1)
@@ -198,6 +202,12 @@ class ThroatClientTest {
 				lastUp = up
 			}
 			stop()
+			runOnClient {
+				val clock = net.kernelpanicsoft.relativity.client.lens.look.FrameClock
+				val (mean, p95) = clock.since(framesAt)
+				CreateRelativity.LOGGER.info("Seamless crossing: through the throat {} frames, {} ms mean, {} ms p95, the lens {} ms on the GPU",
+					clock.frames - framesAt, "%.2f".format(mean), "%.2f".format(p95), "%.2f".format(clock.passSince(passesAt)))
+			}
 			check(outAt >= 0) { "never came out" }
 			waitTicks(5)
 			var upright = 0.0

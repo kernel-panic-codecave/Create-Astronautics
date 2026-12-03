@@ -10,7 +10,7 @@
 // depth (or what's round the hole, captured, where the frame has nothing), then on straight the way it leaves; the
 // disk's crossings past that dropped.
 
-#include create_relativity:kerr
+// (kerr.glsl: the lens's own include has it, once for every module.)
 
 // The scheme's colour at [heat] (1 hottest, 0 coolest).
 vec3 hole_gradient(int globals, float heat) {

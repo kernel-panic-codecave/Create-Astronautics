@@ -15,11 +15,24 @@ private const val MOUTH_SEEN = 64.0
  * winds round the throat). Not seen through: light bent round its throat, and through it Immersive Portals' far side
  * as drawn.
  *
+ * Seen through, its light round it from the camera is exact, worked out once a frame in its [table] (an Ellis throat's
+ * closed forms, kerr.glsl): where it goes, and the world it meets along its own path.
+ *
  * Its record: centre (from the camera), throat radius b₀, tunnel length, mouth radius R, its view's slot (−1: not seen
- * through). Its prelude: light's whole sweep round a throat (LensCaptures.table).
+ * through), its table's slot. Its prelude: light's whole sweep round a throat (LensCaptures.table), for light sent on
+ * to it from elsewhere.
  */
 object MouthModule : LensModule<WormholeMouth>(WormholeMouthKind) {
 	override val solver = CreateRelativity.id("mouth")
+
+	/** Where a record's table slot is (after its view's). */
+	private const val SLOT_AT = 7
+
+	/**
+	 * A seen-through mouth's light, worked out once a frame round it (lens_tables/mouth.glsl): 384 out from it by 128
+	 * round, for as many as are seen through at once.
+	 */
+	override val table = LensTable(CreateRelativity.id("mouth"), 384, 128, LensCaptures.MAX_VIEWS, SLOT_AT)
 
 	override val prelude: String by lazy {
 		val table = LensCaptures.table.joinToString(", ") { "%.7e".format(it) }
@@ -34,6 +47,7 @@ object MouthModule : LensModule<WormholeMouth>(WormholeMouthKind) {
 		val slot = context.views.indexOfFirst { it.near.originPos.distanceToSqr(world) < 1e-4 }
 		val view = context.views.getOrNull(slot)
 		out.put(at).put(data.throat).put(view?.near?.tunnel ?: 0.0).put(view?.near?.mouthRadius ?: data.throat).put(slot)
-		return Shown(at.length())
+			.put(-1)
+		return Shown(at.length(), tabled = view != null)
 	}
 }

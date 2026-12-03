@@ -187,7 +187,8 @@ object LensModules {
 	 * and tables' GLSL, and `lensTablesAll`, which has the cell's module work out its source's table there.
 	 */
 	fun tablesInclude(read: (ResourceLocation) -> String): String = tablesInclude ?: run {
-		val text = StringBuilder("#include create_relativity:lens_core\n")
+		// (Light's closed forms, kerr.glsl, here once: a module's each including it, its structs are defined twice.)
+		val text = StringBuilder("#include create_relativity:lens_core\n#include create_relativity:kerr\n")
 		text.append(tableDefines())
 		val preludes = LinkedHashSet<String>()
 		val sources = LinkedHashMap<ResourceLocation, String>()
@@ -219,7 +220,8 @@ object LensModules {
 	fun include(read: (ResourceLocation) -> String): String = include ?: run {
 		// (The core first, as its own include: Veil puts includes ahead of what includes them, whatever the order
 		// they're written in, so it's this one's to need.)
-		val text = StringBuilder("#include create_relativity:lens_core\n")
+		// (Light's closed forms, kerr.glsl, here once: a module's each including it, its structs are defined twice.)
+		val text = StringBuilder("#include create_relativity:lens_core\n#include create_relativity:kerr\n")
 		text.append(tableDefines())
 		val preludes = LinkedHashSet<String>()
 		val solvers = LinkedHashMap<ResourceLocation, String>()

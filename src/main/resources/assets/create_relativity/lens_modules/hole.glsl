@@ -10,7 +10,7 @@
 // edge (SHADOW_BINS), then its disk's temperatures (DISK_SAMPLES), then its spin (a/M) and its table's slot (-1: none).
 // Globals: 0 scheme, 1 the gas's clock, 2 colours.
 
-#include create_relativity:kerr
+// (kerr.glsl: the lens's own include has it, once for every module.)
 
 
 
