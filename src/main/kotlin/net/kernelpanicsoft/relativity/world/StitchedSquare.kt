@@ -85,6 +85,8 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 				}
 			}
 			portal.setTeleportable(false)
+			// (Never Immersive Portals' gravity changing, whatever its config's default.)
+			portal.setTeleportChangesGravity(false)
 			portal.portalTag = tag
 			GlobalPortalStorage.get(level).addPortal(portal)
 			portal

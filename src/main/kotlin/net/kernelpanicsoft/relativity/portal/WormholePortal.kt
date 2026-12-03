@@ -29,6 +29,12 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 		isInteractable = false
 	}
 
+	// (A player's frame through it is PlayerOrientation's, any way round: never Immersive Portals' gravity changing,
+	// whatever its config's default or what was saved, which wants Gravity API and turns only to the six axes.)
+	override fun getTeleportChangesGravity(): Boolean = false
+
+	override fun isTeleportChangesGravity(): Boolean = false
+
 	/** The wormhole it's a mouth of (its twin has the same). */
 	var wormhole: UUID = UUID.randomUUID()
 

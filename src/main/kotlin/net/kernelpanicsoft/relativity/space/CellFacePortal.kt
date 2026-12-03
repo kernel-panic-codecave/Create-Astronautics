@@ -13,6 +13,12 @@ import qouteall.imm_ptl.core.portal.Portal
  * portal invalid ("below the world"); every other check of its kept.
  */
 class CellFacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
+	// (Never Immersive Portals' gravity changing, whatever its config's default or what was saved: it wants Gravity API,
+	// and a frame through a portal is PlayerOrientation's.)
+	override fun getTeleportChangesGravity(): Boolean = false
+
+	override fun isTeleportChangesGravity(): Boolean = false
+
 	// (A system's boundary carries nothing over a patch (BoundaryPatches): there the patch does, so Aeronautics hands a
 	// ship's riders over with it.)
 	override fun canTeleportEntity(entity: Entity): Boolean =
