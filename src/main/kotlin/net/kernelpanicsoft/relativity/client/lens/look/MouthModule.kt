@@ -25,6 +25,9 @@ private const val MOUTH_SEEN = 64.0
 object MouthModule : LensModule<WormholeMouth>(WormholeMouthKind) {
 	override val solver = CreateRelativity.id("mouth")
 
+	/** Its light along its own path (lens_common/mouth.glsl): its table's and its pass's alike. */
+	override val common = CreateRelativity.id("mouth")
+
 	/** Where a record's table slot is (after its view's). */
 	private const val SLOT_AT = 7
 

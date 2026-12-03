@@ -60,22 +60,19 @@ object Lens {
 
 	/** The modules' tables' GLSL (Veil's create_relativity:lens_tables: VeilGeneratedIncludeMixin). */
 	@JvmStatic
-	fun tables(): String = LensModules.tablesInclude { source ->
-		val at = ResourceLocation.fromNamespaceAndPath(source.namespace, "lens_tables/${source.path}.glsl")
-		Minecraft.getInstance().resourceManager.getResource(at).orElseThrow { IllegalStateException("no lens table $at") }
+	fun tables(): String = LensModules.tablesInclude(::readGlsl)
+
+	/** A lens GLSL file, [at] its whole path. */
+	private fun readGlsl(at: ResourceLocation): String =
+		Minecraft.getInstance().resourceManager.getResource(at).orElseThrow { IllegalStateException("no lens GLSL $at") }
 			.open().use { String(it.readAllBytes(), Charsets.UTF_8) }
-	}
 
 	/** Whether sources are drawn (the lens mode's real or stylized). */
 	val enabled: Boolean get() = RelativityConfig.Client.Render.lensMode != RelativityConfig.LensMode.OFF
 
 	/** The modules' GLSL (Veil's create_relativity:lens_modules: VeilGeneratedIncludeMixin). */
 	@JvmStatic
-	fun modules(): String = LensModules.include { solver ->
-		val at = ResourceLocation.fromNamespaceAndPath(solver.namespace, "lens_modules/${solver.path}.glsl")
-		Minecraft.getInstance().resourceManager.getResource(at).orElseThrow { IllegalStateException("no lens module $at") }
-			.open().use { String(it.readAllBytes(), Charsets.UTF_8) }
-	}
+	fun modules(): String = LensModules.include(::readGlsl)
 
 	private val packer = LensPacker()
 

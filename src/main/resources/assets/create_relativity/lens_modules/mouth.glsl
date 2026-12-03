@@ -72,11 +72,25 @@ bool mouth_fromTable(int at, inout LensRay ray, vec3 centre, float b0, float mou
     if (through) col = min(col, ring);
     else col = max(col, ring + 1.0);
     vec2 uv = vec2(col, float(MOUTH_TABLE_Y + slot * MOUTH_TABLE_ROWS) + chi / (2.0 * PI) * float(MOUTH_TABLE_ROWS - 1));
-    // Where it meets the world along its way: what's there.
-    vec4 world = lensTable(4, uv);
-    if (world.w > 0.999) {
-        lensLook(ray, length(world.xyz - eye), LOOK_POINT, CAPTURE_NEAR + view, world.xyz, dir);
-        return true;
+    // Where it meets the world along its way: where the table says it's met round here (any of its places), looked for
+    // along this pixel's own path (the table's points between places are no answer where what they meet jumps: an
+    // edge, a leaf's holes), so what's there's sharp to the pixel.
+    // (Its places and theirs either side: where it's met stops between two places, a pixel by the one that's not
+    // still looks.)
+    float near = max(lensTable(4, uv).w, max(lensTable(4, uv + vec2(1.0, 0.0)).w, lensTable(4, uv - vec2(1.0, 0.0)).w));
+    near = max(near, max(lensTable(4, uv + vec2(0.0, 1.0)).w, lensTable(4, uv - vec2(0.0, 1.0)).w));
+    if (near > 0.001) {
+        vec3 e1 = rel / rc;
+        vec3 across = dir - e1 * dot(dir, e1);
+        if (dot(across, across) < 1e-12) across = a1;
+        EllisPath p;
+        vec4 legs = mouth_legs(h, b0, mouth, rc, t0 > 0.0, p);
+        int capture = CAPTURE_NEAR + view;
+        vec4 world = mouth_meets(p, legs, centre, e1, normalize(across), capture, captureCentre(capture));
+        if (world.w > 0.5) {
+            lensLook(ray, length(world.xyz - eye), LOOK_POINT, capture, world.xyz, dir);
+            return true;
+        }
     }
     vec3 away = normalize(lensTable(0, uv).xyz);
     vec3 leaves = lensTable(1, uv).xyz;

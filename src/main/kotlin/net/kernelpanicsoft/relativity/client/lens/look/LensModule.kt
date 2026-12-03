@@ -32,6 +32,12 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 	open val prelude: String = ""
 
 	/**
+	 * A GLSL file both its solver and its table's code use (assets/<namespace>/lens_common/<path>.glsl), put in ahead
+	 * of them in each (after its [prelude]).
+	 */
+	open val common: ResourceLocation? = null
+
+	/**
 	 * Textures of its own (tables too big for constants), by sampler name: each made when first asked for (a GL
 	 * texture id); its [prelude] declares their samplers.
 	 */
@@ -187,17 +193,21 @@ object LensModules {
 	 * and tables' GLSL, and `lensTablesAll`, which has the cell's module work out its source's table there.
 	 */
 	fun tablesInclude(read: (ResourceLocation) -> String): String = tablesInclude ?: run {
+		// ([read] takes a file's whole path, assets/<namespace>/<path>.)
 		// (Light's closed forms, kerr.glsl, here once: a module's each including it, its structs are defined twice.)
 		val text = StringBuilder("#include create_relativity:lens_core\n#include create_relativity:kerr\n")
 		text.append(tableDefines())
 		val preludes = LinkedHashSet<String>()
 		val sources = LinkedHashMap<ResourceLocation, String>()
+		val commons = LinkedHashMap<ResourceLocation, String>()
 		for (module in modules.values) {
 			val table = module.table ?: continue
 			if (module.prelude.isNotBlank()) preludes += module.prelude
-			sources.getOrPut(table.source) { read(table.source) }
+			module.common?.let { c -> commons.getOrPut(c) { read(under("lens_common", c)) } }
+			sources.getOrPut(table.source) { read(under("lens_tables", table.source)) }
 		}
 		preludes.forEach { text.append(it).append('\n') }
+		commons.values.forEach { text.append(it).append('\n') }
 		sources.values.forEach { text.append(it).append('\n') }
 		val globals = globalsAt()
 		text.append("void lensTablesAll(ivec2 cell, inout vec4 t0, inout vec4 t1, inout vec4 t2, inout vec4 t3, inout vec4 t4, inout vec4 t5) {\n")
@@ -216,6 +226,9 @@ object LensModules {
 		text.toString().also { tablesInclude = it }
 	}
 
+	/** [file]'s GLSL's whole path, in [folder]. */
+	private fun under(folder: String, file: ResourceLocation) = ResourceLocation.fromNamespaceAndPath(file.namespace, "$folder/${file.path}.glsl")
+
 	/** The modules' GLSL, made the first time it's asked for (the modules are settled then). */
 	fun include(read: (ResourceLocation) -> String): String = include ?: run {
 		// (The core first, as its own include: Veil puts includes ahead of what includes them, whatever the order
@@ -225,11 +238,14 @@ object LensModules {
 		text.append(tableDefines())
 		val preludes = LinkedHashSet<String>()
 		val solvers = LinkedHashMap<ResourceLocation, String>()
+		val commons = LinkedHashMap<ResourceLocation, String>()
 		for (module in modules.values) {
 			if (module.prelude.isNotBlank()) preludes += module.prelude
-			solvers.getOrPut(module.solver) { read(module.solver) }
+			module.common?.let { c -> commons.getOrPut(c) { read(under("lens_common", c)) } }
+			solvers.getOrPut(module.solver) { read(under("lens_modules", module.solver)) }
 		}
 		preludes.forEach { text.append(it).append('\n') }
+		commons.values.forEach { text.append(it).append('\n') }
 		solvers.values.forEach { text.append(it).append('\n') }
 		val globals = globalsAt()
 		text.append("void lensSolveAll(inout LensRay ray) {\n")
