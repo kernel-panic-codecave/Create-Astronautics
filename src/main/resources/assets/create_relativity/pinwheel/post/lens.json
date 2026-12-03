@@ -34,7 +34,7 @@
     },
     {
       "type": "veil:blit",
-      "shader": "create_relativity:stylized_lens",
+      "shader": "create_relativity:lens",
       "in": "minecraft:main",
       "out": "lens_out"
     },

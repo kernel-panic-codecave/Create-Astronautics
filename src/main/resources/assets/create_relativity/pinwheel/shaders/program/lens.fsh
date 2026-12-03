@@ -1,6 +1,6 @@
 #veil:buffer veil:camera VeilCamera
 
-// The stylized lens (StylizedLens): spacetime's sources drawn over the finished frame, nothing marched. Each source's
+// The lens (Lens): spacetime's sources drawn over the finished frame, nothing marched. Each source's
 // look is its kind's module (LensModule; lens_modules/*.glsl, put together as create_relativity:lens_modules), which
 // answers for that source alone what it makes of the pixel's line of sight: how far it turns it and about where
 // (lensBend), whether it's captured (lensCapture), shown something else (lensView: a mouth seen into) or left as drawn

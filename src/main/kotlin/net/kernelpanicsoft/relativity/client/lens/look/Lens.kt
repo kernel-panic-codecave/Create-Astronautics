@@ -27,7 +27,7 @@ import net.minecraft.world.phys.Vec3
 /**
  * The lens (RelativityConfig.LensMode: REAL, light as it really is; STYLIZED, that and touches that aren't strictly
  * real, the walls' glow): each source in view drawn by its kind's module (LensModule: its GLSL and its data), all in one pass over the finished frame (a Veil post pipeline,
- * stylized_lens.json, shader stylized_lens.fsh, the modules put in as create_relativity:lens_modules). Each module
+ * lens.json, shader lens.fsh, the modules put in as create_relativity:lens_modules). Each module
  * answers for its source alone; the pass adds them up. Its data's packed each frame, just before the pass, from the
  * camera ([LensModules.pack], into a float texture); the pipeline runs while anything's drawn, or the camera's in a
  * throat. Light turned off the screen is read from what's round a source ([LensCaptures]): wormhole mouths seen
@@ -35,8 +35,8 @@ import net.minecraft.world.phys.Vec3
  * drawn there is light from round its two mouths (LensCaptures.throatView). Other level views (Veil's perspectives,
  * Immersive Portals' portals and captures) aren't lensed.
  */
-object StylizedLens {
-	val PIPELINE = CreateRelativity.id("stylized_lens")
+object Lens {
+	val PIPELINE = CreateRelativity.id("lens")
 
 	/** Whether the pass leaves the frame as it was (tests: the frame without the lens, to compare). */
 	@JvmField

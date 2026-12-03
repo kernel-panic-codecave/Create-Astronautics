@@ -1,4 +1,4 @@
-// The stylized lens's frame (stylized_lens.fsh, drawn aside) back into the main one.
+// The lens's frame (lens.fsh, drawn aside) back into the main one.
 
 uniform sampler2D DiffuseSampler0;
 

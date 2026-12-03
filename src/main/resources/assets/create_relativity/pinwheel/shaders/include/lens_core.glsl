@@ -1,4 +1,4 @@
-// The stylized lens's core (stylized_lens.fsh; StylizedLens): what every module (LensModule, lens_modules/*.glsl, put
+// The lens's core (lens.fsh; Lens): what every module (LensModule, lens_modules/*.glsl, put
 // together as create_relativity:lens_modules) can use: the frame and the captures, the shares of a bend picked up,
 // light's way onto the frame (frameTrace) and into captures (atlasTrace), and LensRay, what a module answers into.
 // (An include, not the pass's own text: Veil puts includes ahead of a shader's body, and the modules need it.)
@@ -47,7 +47,7 @@ uniform sampler2D LensTable1;
 uniform sampler2D LensTable2;
 uniform sampler2D LensTable3;
 
-// The tables' atlas, in places (LensModules.TABLES_WIDTH, TABLES_HEIGHT; lens_tables in stylized_lens.json).
+// The tables' atlas, in places (LensModules.TABLES_WIDTH, TABLES_HEIGHT; lens_tables in lens.json).
 #define LENS_TABLES_WIDTH 512
 #define LENS_TABLES_HEIGHT 1024
 

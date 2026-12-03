@@ -1,4 +1,4 @@
-# The stylized lens
+# The lens
 
 Status, 2026-12-02: **how spacetime's sources are drawn.** Each source's look is meant to be its exact solution
 (tabulated per kind from physics-core); the built-in modules get there kind by kind. The earlier wavefront solver
@@ -11,7 +11,7 @@ and touches that aren't strictly real (warp walls' glow: `LensStylized` in the s
 
 Each kind of source has a module (`LensModule`): GLSL that answers, for one of its sources alone, what that source
 makes of a pixel's line of sight, and the data it packs for each source. One Veil post pass over the finished frame
-(`pinwheel/post/stylized_lens.json`, `stylized_lens.fsh`) runs every module's answer for every source in view, a few
+(`pinwheel/post/lens.json`, `lens.fsh`) runs every module's answer for every source in view, a few
 formulas a pixel, so it runs on any GPU.
 
 A module answers through a few calls (`lens_core.glsl`):
@@ -103,12 +103,12 @@ throat has no edge portals: the lens is its view.
 | `client/lens/look/LensModule.kt` | `LensModule` (a kind's module), `LensModules` (the registry, the data, the GLSL), `LensContext`, `LensPacker` |
 | `client/lens/look/HoleModules.kt`, `MouthModule.kt`, `WarpModules.kt` | the built-in modules |
 | `lens_modules/*.glsl` | their solvers: `hole`, `mass`, `mouth`, `bubble`, `tube` |
-| `client/lens/look/StylizedLens.kt` | the pipeline on and off; the data, captures and throat view uploaded each frame |
+| `client/lens/look/Lens.kt` | the pipeline on and off; the data, captures and throat view uploaded each frame |
 | `client/lens/capture/LensCaptures.kt` | the captures round mouths and the nearest hole; the throat's light table |
 | `mixin/client/CaptureProjectionMixin`, `CaptureCameraMixin` | a capture's square 90° projection; the camera put back after each |
 | `pinwheel/shaders/include/lens_core.glsl` | what modules use: the frame, captures, shares, frame and capture traces, `LensRay` and its calls |
-| `pinwheel/shaders/program/stylized_lens.fsh` | the pass: the modules' answers added up; the view from in a throat |
-| `gametest/StylizedLensClientTest.kt` | `stylizedLens` (shadow, Kerr asymmetry, disk), `stylizedSources` (mouths seen through, close mouths, bubble, tube), `lensFollowsMovement` (the lens stays put while the camera moves) |
+| `pinwheel/shaders/program/lens.fsh` | the pass: the modules' answers added up; the view from in a throat |
+| `gametest/LensClientTest.kt` | `lensHoles` (shadow, Kerr asymmetry, disk), `lensSources` (mouths seen through, close mouths, bubble, tube), `lensFollowsMovement` (the lens stays put while the camera moves) |
 | `gametest/ThroatClientTest.kt` | `throughTheThroat` (a player through), `seamlessCrossing`, `inThroatView` (up the throat the Nether round B, down it what's round A), `captureFaces` (each face where the lens reads it) |
 
 ## Notes
@@ -122,7 +122,7 @@ throat has no edge portals: the lens is its view.
   stand-in `VeilCamera` block in front of the file); it checks the file as written, not as Veil hands it on.
 - Veil 4.3.2's `ShaderUniformImpl.setVectors` has its change test backwards: it uploads only when some vector is
   unchanged, so when all of them change (every source's position while the camera moves) nothing is sent.
-  `StylizedLens.setVec4s` calls it twice; every vec4 array uniform goes through it.
+  `Lens.setVec4s` calls it twice; every vec4 array uniform goes through it.
 - Immersive Portals renders each capture face at the window's size whatever its target, and leaves the game's camera
   at the capture's place: faces are blitted down into their tiles, and `CaptureCameraMixin` puts the camera back.
 - Limits: it's screen space plus captures from each source's centre, so what's hidden from both (behind a pillar beside

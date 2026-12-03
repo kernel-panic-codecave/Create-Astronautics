@@ -233,7 +233,7 @@ object RelativityConfig : ConfigContainer(CreateRelativity.MOD) {
 	 * strong GPUs; until it draws, as [STYLIZED]).
 	 */
 	/**
-	 * How spacetime's sources are drawn (the lens, StylizedLens): not at all, light as it really is ([REAL]), or that
+	 * How spacetime's sources are drawn (the lens, Lens): not at all, light as it really is ([REAL]), or that
 	 * with touches that aren't strictly real ([STYLIZED]: warp walls' glow).
 	 */
 	enum class LensMode { OFF, REAL, STYLIZED }

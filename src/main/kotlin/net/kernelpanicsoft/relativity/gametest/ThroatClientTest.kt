@@ -79,7 +79,7 @@ class ThroatClientTest {
 		}
 	}
 	/**
-	 * The view from in a throat (the stylized lens's throatLook): a wormhole from here to the Nether (throat 2, R 5, a
+	 * The view from in a throat (the lens's throatLook): a wormhole from here to the Nether (throat 2, R 5, a
 	 * 16-block tunnel); a player flown in, then put in its middle. Looking up the throat (toward B) shows the Nether
 	 * round B, red; looking down it (toward A), what's round A here, not red.
 	 */
@@ -224,7 +224,7 @@ class ThroatClientTest {
 	}
 
 	/**
-	 * A capture's six faces each the way the lens reads them (LensCaptures.atlasCoord, stylized_lens.fsh's): round a
+	 * A capture's six faces each the way the lens reads them (LensCaptures.atlasCoord, lens.fsh's): round a
 	 * point in the air, a block of a colour of its own off to the right of each face's middle (six blocks out, three
 	 * right); each seen, in the capture, where the lens looks for it. (Straight up and down most of all: a camera
 	 * there has no yaw to keep its up by.)

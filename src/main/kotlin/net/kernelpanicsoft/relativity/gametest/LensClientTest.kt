@@ -4,23 +4,23 @@ import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
-import net.kernelpanicsoft.relativity.client.lens.look.StylizedLens
+import net.kernelpanicsoft.relativity.client.lens.look.Lens
 import net.minecraft.client.Minecraft
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.math.abs
 
 /**
- * The stylized lens (StylizedLens) on a black hole in the daytime sky, ahead and a little below eye height (seen nearly
+ * The lens (Lens) on a black hole in the daytime sky, ahead and a little below eye height (seen nearly
  * side-on, its spin axis up, from a little above its disk's plane), looked straight at: each a screenshot. Without the lens (bypassed) the screen's middle is sky; with it, the shadow there,
  * black. Fed, at night, its accretion disk shows, hot. Its shadow without spin is as wide left of the middle as right; with spin
  * 0.95 it's not (Kerr's: flattened on the side turning toward you).
  */
 @Suppress("unused")
-class StylizedLensClientTest {
+class LensClientTest {
 	@ClientGameTest
-	fun ClientGameTestContext.stylizedLens() {
-		if (!ClientTestInput.selected("stylizedLens")) return
+	fun ClientGameTestContext.lensHoles() {
+		if (!ClientTestInput.selected("lensHoles")) return
 		withTestWorld(sceneView = true) {
 			for (setup in listOf("gamerule doDaylightCycle false", "gamerule doMobSpawning false", "kill @e[type=!player]", "time set noon",
 				"gamemode spectator @p")) command(setup)
@@ -34,25 +34,25 @@ class StylizedLensClientTest {
 				settle()
 			}
 			create(0.0)
-			runOnClient { StylizedLens.bypass = true }
+			runOnClient { Lens.bypass = true }
 			waitTicks(5)
-			val off = takeScreenshot("stylized_lens_off")
-			runOnClient { StylizedLens.bypass = false }
+			val off = takeScreenshot("lens_off")
+			runOnClient { Lens.bypass = false }
 			waitTicks(5)
-			val round = takeScreenshot("stylized_lens_hole")
+			val round = takeScreenshot("lens_hole")
 			command("time set midnight")
 			waitTicks(5)
-			val unfed = takeScreenshot("stylized_lens_hole_night")
+			val unfed = takeScreenshot("lens_hole_night")
 			command("relativity bh feed ${100.0 * RADIUS}")
 			waitTicks(20)
-			val fed = takeScreenshot("stylized_lens_disk")
+			val fed = takeScreenshot("lens_disk")
 			command("time set noon")
 			create(0.95)
-			val kerr = takeScreenshot("stylized_lens_kerr")
+			val kerr = takeScreenshot("lens_kerr")
 			command("time set midnight")
 			command("relativity bh feed ${100.0 * RADIUS}")
 			waitTicks(20)
-			takeScreenshot("stylized_lens_kerr_disk")
+			takeScreenshot("lens_kerr_disk")
 			command("relativity bh clear")
 
 			val middleOff = middleBrightness(off)
@@ -61,7 +61,7 @@ class StylizedLensClientTest {
 			val hotFed = fraction(fed, ::hot)
 			val roundSides = shadowSides(round)
 			val kerrSides = shadowSides(kerr)
-			CreateRelativity.LOGGER.info("Stylized lens: middle {} bypassed, {} lensed; hot {} unfed, {} fed; shadow left/right {} round, {} Kerr",
+			CreateRelativity.LOGGER.info("Lens: middle {} bypassed, {} lensed; hot {} unfed, {} fed; shadow left/right {} round, {} Kerr",
 				middleOff, middle, hotOff, hotFed, roundSides, kerrSides)
 			check(middleOff > 60.0) { "the sky behind the hole isn't there bypassed (middle $middleOff)" }
 			check(middle < 12.0) { "no shadow in the middle (brightness $middle)" }
@@ -74,14 +74,14 @@ class StylizedLensClientTest {
 	}
 
 	/**
-	 * The stylized lens on the other kinds, each alone ahead in the daytime sky, a screenshot bypassed and one lensed: a
+	 * The lens on the other kinds, each alone ahead in the daytime sky, a screenshot bypassed and one lensed: a
 	 * wormhole mouth (into the Nether: seen through, its middle shows what's round the twin, red), a warp bubble (its wall
 	 * glowing, what's through it bent), a Krasnikov tube (its walls glowing): each changes the frame round it.
 	 */
 	/**
 	 * The lens stays put in the world while the player moves (not only once they stop): flying right past a wormhole
 	 * mouth ahead (from left of it to well right), mid-flight it's drawn left of the middle, where it is. (Veil's vec4
-	 * array uniforms went unsent while every value changed: StylizedLens.setVec4s.) Where the mouth is: the sky it
+	 * array uniforms went unsent while every value changed: Lens.setVec4s.) Where the mouth is: the sky it
 	 * shows where the floor would be, along a row through its lower half.
 	 */
 	@ClientGameTest
@@ -112,8 +112,8 @@ class StylizedLensClientTest {
 	}
 
 	@ClientGameTest
-	fun ClientGameTestContext.stylizedSources() {
-		if (!ClientTestInput.selected("stylizedSources")) return
+	fun ClientGameTestContext.lensSources() {
+		if (!ClientTestInput.selected("lensSources")) return
 		withTestWorld(sceneView = true) {
 			for (setup in listOf("gamerule doDaylightCycle false", "gamerule doMobSpawning false", "kill @e[type=!player]", "time set noon",
 				"gamemode spectator @p", "tp @p 0.5 -40 0.5 180 0")) command(setup)
@@ -123,12 +123,12 @@ class StylizedLensClientTest {
 				command(place)
 				waitTicks(20)
 				settle()
-				runOnClient { StylizedLens.bypass = true }
+				runOnClient { Lens.bypass = true }
 				waitTicks(5)
-				val off = takeScreenshot("stylized_${name}_off")
-				runOnClient { StylizedLens.bypass = false }
+				val off = takeScreenshot("lens_${name}_off")
+				runOnClient { Lens.bypass = false }
 				waitTicks(5)
-				val on = takeScreenshot("stylized_$name")
+				val on = takeScreenshot("lens_$name")
 				shots[name] = on
 				if (name == "wormhole") {
 					// (From aside, what's near through and round the mouth has shifted: seen from where it leaves the mouth.)
@@ -154,7 +154,7 @@ class StylizedLensClientTest {
 			shoot("bubble", "relativity bubble add -4 -41 -20 4 -35 -14 2", "relativity bubble clear")
 			shoot("tube", "relativity tube add -20 -38.4 -12 20 -38.4 -12 2 3", "relativity tube clear")
 			val through = middleColour(shots.getValue("wormhole"))
-			CreateRelativity.LOGGER.info("Stylized sources: changed fractions {}; through the wormhole's middle {}", changed, through.toList())
+			CreateRelativity.LOGGER.info("Lens sources: changed fractions {}; through the wormhole's middle {}", changed, through.toList())
 			for ((name, fraction) in changed) check(fraction > 0.003) { "$name changes nothing (${"%.4f".format(fraction)} of the frame)" }
 			check(through[0] > 15.0 && through[0] > through[2] + 10.0) { "the wormhole's middle doesn't show the Nether: ${through.toList()}" }
 		}

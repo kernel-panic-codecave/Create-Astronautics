@@ -68,7 +68,7 @@ object PlayerOrientationClient {
 	/**
 	 * The camera's turn for [entity] (the local player, its frame turned) now, between ticks; null for none. In a
 	 * throat, its frame against the throat itself, through the slab's chart where the camera is (the lens reads it
-	 * back the same way, StylizedLens: so what's seen past the throat is the throat's, whatever the chart does).
+	 * back the same way, Lens: so what's seen past the throat is the throat's, whatever the chart does).
 	 */
 	@JvmStatic
 	fun cameraFrame(entity: Entity?): Quaternionf? {

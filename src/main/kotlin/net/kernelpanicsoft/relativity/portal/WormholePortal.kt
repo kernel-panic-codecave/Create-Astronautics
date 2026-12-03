@@ -13,7 +13,7 @@ import net.kernelpanicsoft.relativity.spacetime.WormholeMouth
 /**
  * A wormhole mouth as an Immersive Portals portal (spacetime/Wormholes): a sphere ([SpherePortalShape]) round the mouth,
  * the size of its throat, showing what's round the twin; one each way. It carries nothing itself: things go into the
- * throat and out of the twin by the wormhole's own crossing (Throats.cross). Seen from outside while the stylized lens
+ * throat and out of the twin by the wormhole's own crossing (Throats.cross). Seen from outside while the lens
  * is on, the lens draws its mouth instead (LensCaptures; [isVisible]).
  *
  * It's the wormhole itself, with its twin: the pair share a [wormhole] id, and each carries the throat ([throat] b₀,
@@ -54,7 +54,7 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	}
 
 	/**
-	 * Whether Immersive Portals draws it: not while the stylized lens shows it from outside ([drawnByLens], client:
+	 * Whether Immersive Portals draws it: not while the lens shows it from outside ([drawnByLens], client:
 	 * LensCaptures). Then the frame holds what's behind it, which the lens reads for light turned back by the throat.
 	 */
 	override fun isVisible(): Boolean = super.isVisible() && !(level().isClientSide && drawnByLens(this))

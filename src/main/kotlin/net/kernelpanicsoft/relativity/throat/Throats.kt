@@ -117,7 +117,7 @@ object Throats {
 	fun create(server: MinecraftServer, record: Record) {
 		val level = DynamicDimensions.getOrCreate(server, record.key) { DynamicDimensions.voidStem(server, RelativityDimensions.THROAT) }
 		// (No portals at its edges: what's seen from in it, past what's in it, is the lens's to draw, the light from round
-		// its mouths (stylized_lens.fsh's throatLook). Ones an older throat had are let go.)
+		// its mouths (lens.fsh's throatLook). Ones an older throat had are let go.)
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
 		data(server).apply { records[record.wormhole] = record; setDirty() }
 		PacketDistributor.sendToAllPlayers(shapes(server))

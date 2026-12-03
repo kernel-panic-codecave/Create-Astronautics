@@ -28,7 +28,7 @@ import kotlin.math.asin
 import kotlin.math.max
 
 /**
- * What's round the sources the stylized lens (stylized_lens.fsh) bends light past, for light that leaves the screen:
+ * What's round the sources the lens (lens.fsh) bends light past, for light that leaves the screen:
  * round each of the nearest [MAX_VIEWS] wormholes' mouths in view and round its twin ([views]), and round the nearest
  * black hole ([holeView]). Each is a capture: what's there all round, colour and depth (an atlas of six faces, [faceSize]
  * square, 3 by 2: [FACES]), rendered by Immersive Portals from the source's centre (GuiPortalRendering: any loaded level,
@@ -37,11 +37,11 @@ import kotlin.math.max
  * Throat: [table]). A mouth the lens draws, Immersive Portals leaves out of the frame (WormholePortal.isVisible).
  */
 object LensCaptures {
-	/** Most wormholes seen through at once (stylized_lens.fsh's MAX_VIEWS). */
+	/** Most wormholes seen through at once (lens.fsh's MAX_VIEWS). */
 	const val MAX_VIEWS = 2
 
 	/**
-	 * A face's side (texels, stylized_lens.fsh's CaptureFace): as many as Immersive Portals draws it with across (it draws
+	 * A face's side (texels, lens.fsh's CaptureFace): as many as Immersive Portals draws it with across (it draws
 	 * each the window's size, so the window's lesser side; more would add nothing), so what's captured is as sharp as
 	 * the frame. At least 256, and within what the GPU allows (the atlas is three faces wide).
 	 */
@@ -74,7 +74,7 @@ object LensCaptures {
 	val captureFar: Float get() = Minecraft.getInstance().gameRenderer.depthFar
 
 	/**
-	 * The atlas's faces, each where the camera looks and its up (stylized_lens.fsh's atlasCoord): tile k at column
+	 * The atlas's faces, each where the camera looks and its up (lens.fsh's atlasCoord): tile k at column
 	 * k % 3, row k / 3.
 	 */
 	val FACES: List<Pair<Vector3f, Vector3f>> = listOf(
@@ -291,7 +291,7 @@ object LensCaptures {
 	const val THROAT_DEPTHS = 64
 	const val THROAT_ANGLES = 128
 
-	/** Each throat shape's table (stylized_lens.fsh's ThroatTable), by its tunnel's length in throats. */
+	/** Each throat shape's table (lens.fsh's ThroatTable), by its tunnel's length in throats. */
 	private val throatTables = HashMap<Double, Int>()
 
 	/**
@@ -347,7 +347,7 @@ object LensCaptures {
 	}
 
 	/**
-	 * Where along [dir] (from a capture's centre) its atlas shows it: (u, v), 0-1 (stylized_lens.fsh's atlasCoord, the
+	 * Where along [dir] (from a capture's centre) its atlas shows it: (u, v), 0-1 (lens.fsh's atlasCoord, the
 	 * same sums).
 	 */
 	fun atlasCoord(dir: Vector3f): Pair<Double, Double> {
@@ -456,7 +456,7 @@ object LensCaptures {
 	}
 
 	/**
-	 * Light's whole sweep round a throat, from far off to far off, at x = h / b₀ (stylized_lens.fsh's throatSweep): an
+	 * Light's whole sweep round a throat, from far off to far off, at x = h / b₀ (lens.fsh's throatSweep): an
 	 * Ellis throat, its flare running on out and flattening as it goes (no edge where it meets the world: a mouth's
 	 * sphere, R, only where the lens changes from bending light passing to following it in). [TABLE] samples through
 	 * (x < 1, x = 1 − (1 − t)³: close by x = 1, where light winds round the throat without limit) then [TABLE] turning

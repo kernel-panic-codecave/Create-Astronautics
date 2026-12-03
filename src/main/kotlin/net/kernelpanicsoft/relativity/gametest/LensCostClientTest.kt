@@ -5,7 +5,7 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.relativity.CreateRelativity
 import net.kernelpanicsoft.relativity.client.lens.capture.LensCaptures
 import net.kernelpanicsoft.relativity.client.lens.look.FrameClock
-import net.kernelpanicsoft.relativity.client.lens.look.StylizedLens
+import net.kernelpanicsoft.relativity.client.lens.look.Lens
 import net.kernelpanicsoft.relativity.config.RelativityConfig
 import net.minecraft.client.Minecraft
 
@@ -40,7 +40,7 @@ class LensCostClientTest {
 					runOnClient {
 						// (Disabled: the lens mode off, its pass not run at all; off: run, but bypassed.)
 						RelativityConfig.Client.Render.lensMode = if (mode == "disabled") RelativityConfig.LensMode.OFF else mode0
-						StylizedLens.bypass = mode == "off"
+						Lens.bypass = mode == "off"
 						LensCaptures.frozen = false
 					}
 					// (Captures filled in first, then frozen if asked.)
@@ -69,7 +69,7 @@ class LensCostClientTest {
 			measure("mouths")
 			command("relativity wormhole clear")
 			runOnClient {
-				StylizedLens.bypass = false
+				Lens.bypass = false
 				LensCaptures.frozen = false
 				RelativityConfig.Client.Render.lensMode = mode0
 				val options = Minecraft.getInstance().options

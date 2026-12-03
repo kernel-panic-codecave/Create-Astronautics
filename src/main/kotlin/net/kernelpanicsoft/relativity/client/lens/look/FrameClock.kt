@@ -20,8 +20,8 @@ object FrameClock {
 			if (last != 0L) intervals[(count++ % KEPT).toInt()] = now - last
 			last = now
 		}
-		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Pre::class.java) { if (it.name == StylizedLens.PIPELINE) passStart() }
-		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Post::class.java) { if (it.name == StylizedLens.PIPELINE) passEnd() }
+		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Pre::class.java) { if (it.name == Lens.PIPELINE) passStart() }
+		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Post::class.java) { if (it.name == Lens.PIPELINE) passEnd() }
 	}
 
 	// The lens pass's own time on the GPU: timestamps either side of it, read back a few frames on (when they're in).

@@ -13,8 +13,8 @@ import org.joml.Matrix4f
 
 /**
  * A wormhole's throat's sky (its dimension type's effects): none of its own, no clouds, no weather, black. All that's
- * seen past what's in a throat is the light from round its mouths, the stylized lens's to draw (StylizedLens,
- * stylized_lens.fsh's throatLook); anything drawn here would only hide it.
+ * seen past what's in a throat is the light from round its mouths, the lens's to draw (Lens,
+ * lens.fsh's throatLook); anything drawn here would only hide it.
  */
 object ThroatSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false, false) {
 	override fun getBrightnessDependentFogColor(color: Vec3, brightness: Float): Vec3 = Vec3.ZERO

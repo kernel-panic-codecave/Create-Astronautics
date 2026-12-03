@@ -10,7 +10,7 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Vector3dc
 
 /**
- * One kind's part of the stylized lens (StylizedLens): how a source of its kind ([kind]) bends, captures, shows or
+ * One kind's part of the lens (Lens): how a source of its kind ([kind]) bends, captures, shows or
  * lights what's seen, answered for that source alone; the pass adds up what every source answers (their turns added,
  * the nearest capture or view, their light in front of it). A module is its GLSL [solver] (a file defining
  * `void <name>_solve(int at, int globals, inout LensRay ray)`, `at` its source's record and `globals` its globals in
@@ -153,7 +153,7 @@ object LensModules {
 	/** Floats each module has in the data's header: where its records' index is, how many, where its tabled list is. */
 	private const val HEADER = 3
 
-	/** The tables' atlas (lens_tables in pinwheel/post/stylized_lens.json; lens_core's LENS_TABLES_*), in float4s. */
+	/** The tables' atlas (lens_tables in pinwheel/post/lens.json; lens_core's LENS_TABLES_*), in float4s. */
 	const val TABLES_WIDTH = 512
 	const val TABLES_HEIGHT = 1024
 

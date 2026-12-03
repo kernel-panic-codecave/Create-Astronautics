@@ -118,7 +118,7 @@ class ThroatSpace(val throat: Throat) {
 	}
 
 	/**
-	 * Seen from in the throat at [at] (stylized_lens.fsh's throatLook): the direction round it, and where the slab's
+	 * Seen from in the throat at [at] (lens.fsh's throatLook): the direction round it, and where the slab's
 	 * +x and +z lead round it there ([chart] undone).
 	 */
 	fun frame(at: Vec3): Triple<Vec3, Vec3, Vec3> {

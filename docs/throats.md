@@ -55,7 +55,7 @@ taking over the rest unseen.
 
 ## The view from in a throat
 
-The stylized lens draws it (`docs/stylized-lens.md`, "From in a throat"): what's not in the throat itself is light
+The lens draws it (`docs/lens.md`, "From in a throat"): what's not in the throat itself is light
 from round its mouths, followed along the throat by `Throat.trace`, read from captures round each mouth (what's round
 them loaded as far as the server's view distance). Throats have no edge portals: the lens is the view.
 

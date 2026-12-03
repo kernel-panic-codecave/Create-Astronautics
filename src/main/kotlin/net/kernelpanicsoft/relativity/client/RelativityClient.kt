@@ -44,7 +44,7 @@ import net.kernelpanicsoft.relativity.client.debug.ReferenceShot
 import net.kernelpanicsoft.relativity.client.grid.GridFrame
 import net.kernelpanicsoft.relativity.client.grid.SpacetimeDebugRenderer
 import net.kernelpanicsoft.relativity.client.grid.SpacetimeGrid
-import net.kernelpanicsoft.relativity.client.lens.look.StylizedLens
+import net.kernelpanicsoft.relativity.client.lens.look.Lens
 
 /** Client-only setup; never touched on a dedicated server. */
 object RelativityClient {
@@ -69,7 +69,7 @@ object RelativityClient {
 		ReferenceShot.init()
 		DebugCommands.init()
 		FlightClient.init()
-		StylizedLens.init()
+		Lens.init()
 		// (Immersive Portals: Aeronautics (the version bundled) hands out pooled GL buffer names from glGenBuffers: only
 		// names, not buffers, so Veil's direct-state-access calls on them fail ("non-existent buffer object"). Its pool's
 		// switch is hard-wired on (IPGlobal's initialiser; only a debug command flips it): off before anything's loaded,
@@ -87,7 +87,7 @@ object RelativityClient {
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)
 		MOD_BUS.addListener(EntityRenderersEvent.RegisterRenderers::class.java) {
-			// Holes draw nothing themselves: the lens shows them (StylizedLens).
+			// Holes draw nothing themselves: the lens shows them (Lens).
 			it.registerEntityRenderer(RelativityEntities.BLACK_HOLE.get(), ::NoopRenderer)
 			it.registerEntityRenderer(RelativityEntities.WORMHOLE_PORTAL.get(), ::PortalEntityRendererFor)
 			it.registerEntityRenderer(RelativityEntities.CELL_FACE_PORTAL.get(), ::PortalEntityRenderer)
