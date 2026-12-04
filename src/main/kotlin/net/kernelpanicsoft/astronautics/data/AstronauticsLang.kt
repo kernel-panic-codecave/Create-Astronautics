@@ -21,6 +21,7 @@ internal object AstronauticsLang {
 		entities()
 		advancements()
 		generators()
+		biomes()
 		createWorld()
 		blocks()
 		itemGroups()
@@ -28,6 +29,17 @@ internal object AstronauticsLang {
 		misc()
 		debug()
 		items()
+	}
+
+	/** Planets' own biomes (PlanetStyles). */
+	private fun ALanguageProvider.biomes() {
+		add("biome.create_astronautics.rust_plains", "Rust Plains")
+		add("biome.create_astronautics.rust_seabed", "Ancient Seabed")
+		add("biome.create_astronautics.rust_salt_flats", "Salt Flats")
+		add("biome.create_astronautics.rust_channel", "Dry Channel")
+		add("biome.create_astronautics.rust_dunes", "Rust Dunes")
+		add("biome.create_astronautics.rust_highlands", "Rust Highlands")
+		add("biome.create_astronautics.rust_polar_cap", "Polar Cap")
 	}
 
 	private fun ALanguageProvider.forceGroups() {
@@ -305,6 +317,7 @@ internal object AstronauticsLang {
 		add(AstronauticsBlocks.MAGLEV_BOGEY.get(), "Maglev Bogey")
 		add(AstronauticsBlocks.WARP_CORE.get(), "Warp Core")
 		add(AstronauticsBlocks.WARP_COIL.get(), "Warp Coil")
+		add(AstronauticsBlocks.DRY_CLAY.get(), "Dry Clay")
 		add(AstronauticsBlocks.KRASNIKOV_TRACK.get(), "Krasnikov Track")
 	}
 

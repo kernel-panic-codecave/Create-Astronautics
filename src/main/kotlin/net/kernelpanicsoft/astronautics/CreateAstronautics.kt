@@ -39,6 +39,7 @@ import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
 import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
 import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
 import net.minecraft.resources.ResourceLocation
 import net.neoforged.fml.common.Mod
@@ -75,6 +76,7 @@ object CreateAstronautics {
 		AstronauticsEntities.register()
 		AstronauticsBlocks.register()
 		PonderflatGenerator.register()
+		PlanetBiomeSource.register()
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		AstronauticsForceGroups.register()

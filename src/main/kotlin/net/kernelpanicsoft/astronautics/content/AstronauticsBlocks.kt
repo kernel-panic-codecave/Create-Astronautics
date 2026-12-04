@@ -90,6 +90,12 @@ object AstronauticsBlocks {
 	val WARP_COIL_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<WarpCoilBlockEntity>> = BLOCK_ENTITY_TYPES.register("warp_coil") { ->
 		BlockEntityType.Builder.of({ pos, state -> WarpCoilBlockEntity(WARP_COIL_ENTITY.get(), pos, state) }, WARP_COIL.get()).build(null)
 	}
+	/** Dry clay ([DryClayBlock]): clay dried out on rust worlds; wetted, clay again. */
+	val DRY_CLAY: DeferredBlock<DryClayBlock> = BLOCKS.register("dry_clay") { ->
+		DryClayBlock(BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_WHITE).strength(0.8f).sound(SoundType.PACKED_MUD))
+	}
+	val DRY_CLAY_ITEM = ITEMS.register("dry_clay") { -> BlockItem(DRY_CLAY.get(), Item.Properties()) }
+
 	val WARP_CORE_ITEM = ITEMS.register("warp_core") { -> BlockItem(WARP_CORE.get(), Item.Properties()) }
 	val WARP_COIL_ITEM = ITEMS.register("warp_coil") { -> BlockItem(WARP_COIL.get(), Item.Properties()) }
 
@@ -170,6 +176,7 @@ object AstronauticsBlocks {
 			.displayItems { _, output ->
 				output.accept(MAGLEV_TRACK_ITEM.get())
 				output.accept(KRASNIKOV_TRACK_ITEM.get())
+				output.accept(DRY_CLAY_ITEM.get())
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())
 				output.accept(ION_THRUSTER_ITEM.get())

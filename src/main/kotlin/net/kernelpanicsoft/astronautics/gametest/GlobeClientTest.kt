@@ -64,6 +64,14 @@ class GlobeClientTest {
 			CreateAstronautics.LOGGER.info("Globes: Earth's map came after {} ticks", waited)
 			val earth = visit(home, "earth")
 			visit(home, "earth_close", radii = 1.6)
+			// (Mars: class K, its own surface (PlanetStyles.RUST): its map made from that, dry.)
+			val mars = body { it.name == "Mars" }
+			visit(mars, "mars_before_map")
+			var marsWaited = 0
+			while (marsWaited < 2400 && computeOnClient { GlobeMaps.received.containsKey(id to mars.path) } != true) { waitTick(); marsWaited++ }
+			check(marsWaited < 2400) { "Mars's globe map never came" }
+			val marsLit = visit(mars, "mars")
+			check(marsLit > 0.05) { "Mars fills only $marsLit of the view from three radii" }
 			val jupiter = visit(body { it.name == "Jupiter" }, "jupiter")
 			val sun = visit(body { it.name == "Venus" }, "sun_from_venus", faceSun = true)
 			check(earth > 0.05) { "Earth fills only $earth of the view from three radii" }

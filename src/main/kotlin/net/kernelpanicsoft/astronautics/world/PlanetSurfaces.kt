@@ -4,7 +4,9 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.mixin.world.RandomStateAccessor
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.minecraft.core.Holder
 import net.minecraft.core.registries.Registries
+import net.minecraft.world.level.levelgen.SurfaceRules
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
@@ -100,13 +102,17 @@ object PlanetSurfaces {
 		return if (shape.holds(start.boundingBox, STRUCTURE_MARGIN)) start else StructureStart.INVALID_START
 	}
 
-	/** Planet [name]'s surface level, made of [shape] if it isn't yet: the overworld's dimension type and [generator]. */
-	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape): ServerLevel {
+	/**
+	 * Planet [name]'s surface level, made of [shape] if it isn't yet: the overworld's dimension type, and [style]'s
+	 * generator (the overworld's own, without one).
+	 */
+	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape, style: PlanetStyles.Style? = null): ServerLevel {
 		val key = key(name)
 		shapes[key] = shape
 		val level = DynamicDimensions.getOrCreate(server, key) {
 			val overworld = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).getOrThrow(LevelStem.OVERWORLD)
-			LevelStem(overworld.type(), generator(server, overworld.generator()))
+			val generator = generator(server, overworld.generator())
+			LevelStem(overworld.type(), style?.let { styled(server, generator, it) } ?: generator)
 		}
 		// (Already there, loaded at the start before its shape was known (shapes aren't saved yet): shaped now.)
 		val state = level.chunkSource.randomState()
@@ -128,13 +134,31 @@ object PlanetSurfaces {
 	}
 
 	/**
-	 * What generates [body]'s surface, if it has one yet: Earth-like worlds (class M) the overworld's ([generator]); the
-	 * other classes, none yet (they'll have their own, of any kind).
+	 * What generates [body]'s surface, if it has one yet: Earth-like worlds (class M) the overworld's ([generator]);
+	 * those with a style (PlanetStyles), the overworld's made in it ([styled]); the rest none yet.
 	 */
 	fun surfaceGenerator(server: MinecraftServer, body: Body): ChunkGenerator? {
-		if (body.build.giant || body.planetClass != PlanetClass.M) return null
+		if (body.build.giant) return null
 		val overworld = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).getOrThrow(LevelStem.OVERWORLD)
-		return generator(server, overworld.generator())
+		val generator = generator(server, overworld.generator())
+		if (body.planetClass == PlanetClass.M) return generator
+		return PlanetStyles.of(body.planetClass)?.let { styled(server, generator, it) }
+	}
+
+	/**
+	 * [generator] (a noise one) made in [style]: the same noise (its terrain, caves, aquifers and ore veins), its biomes
+	 * the style's on the surface (PlanetBiomeSource), its surface rule the style's ahead of its own, and its seas the
+	 * style's fluid. (Any other kind of generator as it is: its biomes can't be swapped from outside.)
+	 */
+	fun styled(server: MinecraftServer, generator: ChunkGenerator, style: PlanetStyles.Style): ChunkGenerator {
+		if (generator !is NoiseBasedChunkGenerator) return generator
+		val s = generator.generatorSettings().value()
+		val settings = NoiseGeneratorSettings(
+			s.noiseSettings(), s.defaultBlock(), style.fluid, s.noiseRouter(), SurfaceRules.sequence(style.rule, s.surfaceRule()),
+			s.spawnTarget(), s.seaLevel(), s.disableMobGeneration(), s.aquifersEnabled(), s.oreVeinsEnabled(), s.useLegacyRandomSource(),
+		)
+		val biomes = PlanetBiomeSource(generator.biomeSource, style, server.registryAccess().lookupOrThrow(Registries.BIOME))
+		return NoiseBasedChunkGenerator(biomes, Holder.direct(settings))
 	}
 
 	/** Planet [name]'s surface level removed (files and all), its shape forgotten. */

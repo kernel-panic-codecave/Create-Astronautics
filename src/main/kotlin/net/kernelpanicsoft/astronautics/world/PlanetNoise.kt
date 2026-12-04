@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.world
 
+import kotlin.math.exp
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
 import com.mojang.serialization.MapCodec
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.util.KeyDispatchDataCodec
@@ -97,7 +102,8 @@ object PlanetNoise {
 	fun sampler(sampler: Climate.Sampler, shape: Shape): Climate.Sampler {
 		val wrap = Wrapper(shape)
 		return Climate.Sampler(
-			sampler.temperature().mapAll(wrap), sampler.humidity().mapAll(wrap), sampler.continentalness().mapAll(wrap),
+			Latitude(sampler.temperature().mapAll(wrap), shape, Latitude.TEMPERATURE),
+			Latitude(sampler.humidity().mapAll(wrap), shape, Latitude.HUMIDITY), sampler.continentalness().mapAll(wrap),
 			sampler.erosion().mapAll(wrap), sampler.depth().mapAll(wrap), sampler.weirdness().mapAll(wrap), sampler.spawnTarget(),
 		)
 	}
@@ -185,6 +191,46 @@ object PlanetNoise {
 	}
 
 	/** A climate noise sampled [xzScale] (its own times the planet's) across: as vanilla's Noise. */
+	/**
+	 * A climate noise [inner] with its planet's latitudes in it: the square's north-south (z) across, from the north pole
+	 * at its north edge to the south pole at its south one (as its globe has it). [kind] says how: its noise kept in part
+	 * ([Kind.keep]), and its latitude's share added ([Kind.of]): temperature hot at the equator and cold at the poles;
+	 * humidity wet in the tropics and between the mid latitudes and the poles, dry where the subtropics' and the poles'
+	 * air comes down. Both the same at either pole, so the north and south edges still meet seamlessly.
+	 */
+	private class Latitude(val inner: DensityFunction, val shape: Shape, val kind: Kind) : DensityFunction {
+		class Kind(val keep: Double, val of: (Double) -> Double)
+
+		override fun compute(context: DensityFunction.FunctionContext): Double {
+			val latitude = PI / 2 * (shape.centreZ - context.blockZ()).toDouble() / shape.half
+			return kind.keep * inner.compute(context) + kind.of(latitude)
+		}
+
+		override fun fillArray(array: DoubleArray, provider: DensityFunction.ContextProvider) = provider.fillAllDirectly(array, this)
+		override fun mapAll(visitor: DensityFunction.Visitor): DensityFunction = visitor.apply(Latitude(inner.mapAll(visitor), shape, kind))
+		override fun minValue(): Double = kind.keep * inner.minValue() - 1.0
+		override fun maxValue(): Double = kind.keep * inner.maxValue() + 1.0
+		override fun codec(): KeyDispatchDataCodec<out DensityFunction> = KeyDispatchDataCodec.of(MapCodec.unit(this))
+
+		companion object {
+			/**
+			 * Two fifths of the noise, and by latitude: warm at the equator (0.45: vanilla's warm biomes, jungles where
+			 * it's wet), hottest in a belt round 25° (near 0.6: vanilla's hottest, all desert, where it's dry too), cool
+			 * at 45° and cold from 60° (below −0.45: vanilla's snowy biomes) to the poles (−0.75).
+			 */
+			val TEMPERATURE = Kind(0.4) { latitude ->
+				val belt = (abs(latitude) - SUBTROPICS) / (PI / 18)
+				0.45 - 1.2 * sin(latitude).let { s -> s * s } + 0.35 * exp(-belt * belt)
+			}
+
+			/** Where the subtropics' hot, dry belt is: 25° from the equator. */
+			private const val SUBTROPICS = 25.0 * PI / 180
+
+			/** Most of the noise, and ±0.35 by latitude: wet at the equator and 60°, dry at 30° and the poles. */
+			val HUMIDITY = Kind(0.65) { 0.35 * cos(6 * it) }
+		}
+	}
+
 	private class ScaledNoise(val noise: DensityFunction.NoiseHolder, val xzScale: Double, val yScale: Double) : DensityFunction {
 		override fun compute(context: DensityFunction.FunctionContext): Double =
 			noise.getValue(context.blockX() * xzScale, context.blockY() * yScale, context.blockZ() * xzScale)

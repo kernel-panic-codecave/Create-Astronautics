@@ -2,8 +2,14 @@ package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.world.level.block.Blocks
+import net.neoforged.neoforge.common.Tags
 import net.minecraft.core.QuartPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
@@ -110,7 +116,66 @@ class PlanetSurfaceGameTest {
 		}
 	}
 
+	/**
+	 * A planet in a style (PlanetStyles.RUST, class K) is the overworld underground and its own on the surface
+	 * (PlanetBiomeSource): a few chunks made to their features, near its middle. Its surface is the style's (its tops
+	 * the style's blocks, no grass, no water lying: its seas' fluid is air); its biomes are the style's at the surface
+	 * and the overworld's below it; and the overworld's ores are in its ground.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	fun GameTestHelper.styledPlanetKeepsTheOverworldUnderground() {
+		val server = level.server
+		val style = PlanetStyles.RUST
+		val planet = PlanetSurfaces.level(server, STYLED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
+		val source = planet.chunkSource
+		val styleBlocks = setOf(Blocks.RED_SAND, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE, Blocks.RED_SANDSTONE, Blocks.CALCITE, Blocks.GRAVEL, AstronauticsBlocks.DRY_CLAY.get(), Blocks.SAND) +
+			BuiltInRegistries.BLOCK.filter { BuiltInRegistries.BLOCK.getKey(it).path.endsWith("terracotta") && "glazed" !in BuiltInRegistries.BLOCK.getKey(it).path }
+		val tops = HashMap<String, Int>()
+		val dug = HashMap<String, Int>()
+		var styled = 0; var grass = 0; var water = 0; var columns = 0; var ores = 0
+		var surfaceStyled = 0; var deepStyled = 0; var biomes = 0
+		val styleBiomes = style.biomes.map { it.location().toString() }.toSet()
+		for (cx in -2..1) for (cz in -2..1) {
+			val chunk = planet.getChunk(cx, cz, ChunkStatus.FEATURES)
+			for (x in 0 until 16) for (z in 0 until 16) {
+				val y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z)
+				val top = chunk.getBlockState(BlockPos(cx * 16 + x, y, cz * 16 + z))
+				columns++
+				tops.merge(top.block.descriptionId.substringAfterLast('.'), 1, Int::plus)
+				if (top.block in styleBlocks) styled++
+				if (top.`is`(Blocks.GRASS_BLOCK)) grass++
+				if (!top.fluidState.isEmpty) water++
+				// (What's to be dug in its top ten blocks.)
+				for (oy in y - 10..y) {
+					val b = chunk.getBlockState(BlockPos(cx * 16 + x, oy, cz * 16 + z)).block
+					if (b == AstronauticsBlocks.DRY_CLAY.get() || b == Blocks.GRAVEL || b == Blocks.SAND || b == Blocks.RED_SAND) dug.merge(b.descriptionId.substringAfterLast('.'), 1, Int::plus)
+				}
+				for (oy in planet.minBuildHeight until y - 16) if (chunk.getBlockState(BlockPos(cx * 16 + x, oy, cz * 16 + z)).`is`(Tags.Blocks.ORES)) ores++
+				// (The biome at the surface, and thirty blocks under it.)
+				if (x % 4 == 0 && z % 4 == 0) {
+					fun biome(at: Int) = source.generator.biomeSource.getNoiseBiome(QuartPos.fromBlock(cx * 16 + x), QuartPos.fromBlock(at), QuartPos.fromBlock(cz * 16 + z),
+						source.randomState().sampler()).unwrapKey().map { it.location().toString() }.orElse("?")
+					biomes++
+					if (biome(y) in styleBiomes) surfaceStyled++
+					if (biome(y - 30) in styleBiomes) deepStyled++
+				}
+			}
+		}
+		CreateAstronautics.LOGGER.info("Styled planet: {} of {} tops the style's, {} grass, {} under fluid; surface biomes the style's at {} of {}, 30 down at {}; {} ores; tops {}; in the top ten blocks {}",
+			styled, columns, grass, water, surfaceStyled, biomes, deepStyled, ores, tops.entries.sortedByDescending { it.value }.take(8), dug)
+		runAfterDelay(20) {
+			PlanetSurfaces.remove(server, STYLED)
+			assertTrue(styled > columns * 0.8) { "only $styled of $columns tops are the style's: ${tops}" }
+			assertTrue(grass == 0 && water == 0) { "grass at $grass and fluid at $water of the tops" }
+			assertTrue(surfaceStyled > biomes * 0.9) { "the surface's biomes are the style's at only $surfaceStyled of $biomes" }
+			assertTrue(deepStyled < biomes * 0.1) { "thirty blocks down, the biomes are the style's at $deepStyled of $biomes" }
+			assertTrue(ores > 100) { "only $ores ore blocks in the ground" }
+			succeed()
+		}
+	}
+
 	private companion object {
+		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"
 		const val NAME = "seam_test"
 		const val HALF = 512
