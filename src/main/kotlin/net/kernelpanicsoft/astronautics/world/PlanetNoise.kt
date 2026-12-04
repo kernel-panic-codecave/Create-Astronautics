@@ -6,7 +6,9 @@ import net.minecraft.util.KeyDispatchDataCodec
 import net.minecraft.world.level.biome.Climate
 import net.minecraft.world.level.levelgen.DensityFunction
 import net.minecraft.world.level.levelgen.DensityFunctions
+import net.minecraft.util.RandomSource
 import net.minecraft.world.level.levelgen.NoiseRouter
+import net.minecraft.world.level.levelgen.PositionalRandomFactory
 import net.minecraft.world.level.levelgen.blending.Blender
 import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.levelgen.synth.BlendedNoise
@@ -44,6 +46,39 @@ object PlanetNoise {
 		val climateNoises: Set<ResourceLocation> = VANILLA_CLIMATE,
 	) {
 		val side: Int get() = 2 * half
+
+		init {
+			// (Positional randoms wrap a whole number of aquifer cells (16 blocks) round: its side must hold them.)
+			require(side % 16 == 0 && (centreX - half) % 16 == 0 && (centreZ - half) % 16 == 0) { "a planet's square must lie on the 16-block grid" }
+		}
+
+		/** How far into the far band a block [offset] from the centre is, smoothed: 0 before it, 1 at the edge. */
+		fun weight(offset: Int): Double {
+			val t = ((offset - (half - band)).toDouble() / band).coerceIn(0.0, 1.0)
+			return t * t * (3.0 - 2.0 * t)
+		}
+
+		/**
+		 * A noise of no mean sampled seamlessly at noise coordinates [x], [z], which are [scale] times a block's: blended
+		 * as [Seamless] does (with its value a side's width back, keeping its spread), by [sample] at noise coordinates.
+		 */
+		fun blend(x: Double, z: Double, scale: Double, sample: (Double, Double) -> Double): Double {
+			val wx = weight(kotlin.math.floor(x / scale).toInt() - centreX)
+			val wz = weight(kotlin.math.floor(z / scale).toInt() - centreZ)
+			if (wx == 0.0 && wz == 0.0) return sample(x, z)
+			var sum = 0.0
+			var squares = 0.0
+			for (a in 0..1) for (b in 0..1) {
+				val w = (if (a == 0) 1.0 - wx else wx) * (if (b == 0) 1.0 - wz else wz)
+				if (w == 0.0) continue
+				sum += w * sample(x - a * scale * side, z - b * scale * side)
+				squares += w * w
+			}
+			return sum / sqrt(squares)
+		}
+
+		/** [base] with its x and z wrapped round the square, [cell] blocks a unit: what's past one edge is what's at the other. */
+		fun wrapped(base: PositionalRandomFactory, cell: Int): PositionalRandomFactory = WrappedRandom(base, Math.floorDiv(centreX - half, cell), Math.floorDiv(centreZ - half, cell), side / cell)
 
 		/** Whether [box] (inclusive) lies inside the square with [margin] blocks to spare on every side. */
 		fun holds(box: BoundingBox, margin: Int): Boolean =
@@ -130,11 +165,7 @@ object PlanetNoise {
 			return if (linear) sum else sum / sqrt(squares)
 		}
 
-		/** How far into the far band [offset] (from the centre) is, smoothed: 0 before it, 1 at the edge. */
-		private fun weight(offset: Int): Double {
-			val t = ((offset - (shape.half - shape.band)).toDouble() / shape.band).coerceIn(0.0, 1.0)
-			return t * t * (3.0 - 2.0 * t)
-		}
+		private fun weight(offset: Int): Double = shape.weight(offset)
 
 		override fun fillArray(array: DoubleArray, provider: DensityFunction.ContextProvider) = provider.fillAllDirectly(array, this)
 		override fun mapAll(visitor: DensityFunction.Visitor): DensityFunction = visitor.apply(Seamless(inner.mapAll(visitor), shape, linear))
@@ -143,6 +174,14 @@ object PlanetNoise {
 		override fun minValue(): Double = if (linear) inner.minValue() else 2.0 * minOf(inner.minValue(), 0.0) + maxOf(inner.minValue(), 0.0)
 		override fun maxValue(): Double = if (linear) inner.maxValue() else 2.0 * maxOf(inner.maxValue(), 0.0) + minOf(inner.maxValue(), 0.0)
 		override fun codec(): KeyDispatchDataCodec<out DensityFunction> = KeyDispatchDataCodec.of(MapCodec.unit(this))
+	}
+
+	/** Positional randoms ([base]) whose x and z wrap round [period] units from [minX], [minZ]. */
+	private class WrappedRandom(val base: PositionalRandomFactory, val minX: Int, val minZ: Int, val period: Int) : PositionalRandomFactory {
+		override fun at(x: Int, y: Int, z: Int): RandomSource = base.at(Math.floorMod(x - minX, period) + minX, y, Math.floorMod(z - minZ, period) + minZ)
+		override fun fromHashOf(name: String): RandomSource = base.fromHashOf(name)
+		override fun fromSeed(seed: Long): RandomSource = base.fromSeed(seed)
+		override fun parityConfigString(builder: StringBuilder) = base.parityConfigString(builder)
 	}
 
 	/** A climate noise sampled [xzScale] (its own times the planet's) across: as vanilla's Noise. */

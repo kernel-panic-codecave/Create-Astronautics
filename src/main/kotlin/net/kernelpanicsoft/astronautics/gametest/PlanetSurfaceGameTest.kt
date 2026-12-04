@@ -41,6 +41,16 @@ class PlanetSurfaceGameTest {
 				(HALF - 4 until HALF).map { it to it }
 			val gaps = points.map { (x, z) -> abs(made(x, z) - made(if (x >= HALF - 4) x - side else x, if (z >= HALF - 4) z - side else z)) }
 			val heights = points.map { (x, z) -> made(x, z) }
+			// (The water too (aquifers place it, from randoms by their cells, wrapped round), and what the surface is made
+			// of (its rules' noises: dirt and sand depth, badlands and iceberg pillars, clay bands, a pack's thresholds).)
+			fun wet(x: Int, z: Int): Int = planet.getChunk(x shr 4, z shr 4, ChunkStatus.NOISE).getHeight(Heightmap.Types.WORLD_SURFACE_WG, x and 15, z and 15) + 1
+			fun top(x: Int, z: Int): String {
+				val chunk = planet.getChunk(x shr 4, z shr 4, ChunkStatus.SURFACE)
+				return chunk.getBlockState(net.minecraft.core.BlockPos(x, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x and 15, z and 15), z)).block.descriptionId
+			}
+			fun back(x: Int, z: Int) = (if (x >= HALF - 4) x - side else x) to (if (z >= HALF - 4) z - side else z)
+			val waterGaps = points.map { (x, z) -> val (bx, bz) = back(x, z); abs(wet(x, z) - wet(bx, bz)) }
+			val tops = points.count { (x, z) -> val (bx, bz) = back(x, z); top(x, z) != top(bx, bz) }
 			// (Biomes: the same, by quart, at the last quart before each far edge against a side's width back.)
 			fun biome(x: Int, z: Int): String {
 				val source = planet.chunkSource
@@ -49,12 +59,14 @@ class PlanetSurfaceGameTest {
 			}
 			val edge = (-HALF + 8 until HALF - 8 step 32).flatMap { u -> listOf((HALF - 2) to u, u to (HALF - 2)) }
 			val biomesDiffer = edge.count { (x, z) -> biome(x, z) != biome(if (x == HALF - 2) x - side else x, if (z == HALF - 2) z - side else z) }
-			CreateAstronautics.LOGGER.info("Planet seam: the ground before the far edges against a side's width back differs by {} on average (most {}) at {} places; ground from {} to {}; biomes differ at {} of {}",
-				"%.3f".format(gaps.average()), gaps.max(), points.size, heights.min(), heights.max(), biomesDiffer, edge.size)
+			CreateAstronautics.LOGGER.info("Planet seam: the ground before the far edges against a side's width back differs by {} on average (most {}) at {} places, the water by {} (most {}); the surface's made of something else at {}; ground from {} to {}; biomes differ at {} of {}",
+				"%.3f".format(gaps.average()), gaps.max(), points.size, "%.3f".format(waterGaps.average()), waterGaps.max(), tops, heights.min(), heights.max(), biomesDiffer, edge.size)
 			failure = when {
 				heights.max() - heights.min() <= 8 -> "the planet's flat (ground from ${heights.min()} to ${heights.max()}): nothing to test"
 				gaps.average() >= 0.25 || gaps.max() > 2 -> "the ground before the far edges isn't what's a side's width back: ${gaps.average()} on average, ${gaps.max()} at most"
 				biomesDiffer > edge.size / 20 -> "biomes before the far edges differ from a side's width back at $biomesDiffer of ${edge.size}"
+				waterGaps.average() >= 0.25 || waterGaps.max() > 2 -> "the water before the far edges isn't what's a side's width back: ${waterGaps.average()} on average, ${waterGaps.max()} at most"
+				tops > points.size / 20 -> "the surface before the far edges is made of something else than a side's width back at $tops of ${points.size}"
 				else -> null
 			}
 		}

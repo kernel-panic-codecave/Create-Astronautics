@@ -15,6 +15,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.levelgen.structure.StructureStart
+import net.minecraft.world.level.levelgen.synth.NormalNoise
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -37,6 +38,9 @@ object PlanetSurfaces {
 	/** Each planet's noise state, its shape (structure placement only gets the noise state). */
 	private val shaped: MutableMap<RandomState, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
 
+	/** Each planet's noises (those its surface rules sample), its shape. */
+	private val noiseShapes: MutableMap<NormalNoise, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
+
 	/** How far inside the square a structure's bounds keep (blocks): the beardifier's reach and a little. */
 	const val STRUCTURE_MARGIN = 16
 
@@ -53,8 +57,29 @@ object PlanetSurfaces {
 		val access = state as RandomStateAccessor
 		access.`create_astronautics$setRouter`(PlanetNoise.router(state.router(), shape))
 		access.`create_astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape))
+		// (Aquifers' cells (16 blocks) and ores' blocks: their randoms wrap round, so water levels and ore meet.)
+		access.`create_astronautics$setAquiferRandom`(shape.wrapped(state.aquiferRandom(), 16))
+		access.`create_astronautics$setOreRandom`(shape.wrapped(state.oreRandom(), 1))
 		shaped[state] = shape
+		// (Its noises made already: the surface system's, made with it.)
+		for (noise in access.`create_astronautics$noises`().values) noiseShapes[noise] = shape
 		return state
+	}
+
+	/** [noise] just made for the level whose noise state is [state]: a planet's, known as its own. */
+	@JvmStatic
+	fun noiseMade(state: RandomState, noise: NormalNoise) {
+		shaped[state]?.let { noiseShapes[noise] = it }
+	}
+
+	/**
+	 * [noise] sampled at [x], [y], [z] (noise coordinates: [scale] times a block's) by [sample] (at noise x and z): on a
+	 * planet, seamless across its wrapping edges (PlanetNoise.Shape.blend); else as it is.
+	 */
+	@JvmStatic
+	fun surfaceNoise(noise: NormalNoise, x: Double, y: Double, z: Double, scale: Double, sample: java.util.function.DoubleBinaryOperator): Double {
+		val shape = noiseShapes[noise] ?: return sample.applyAsDouble(x, z)
+		return shape.blend(x, z, scale) { nx, nz -> sample.applyAsDouble(nx, nz) }
 	}
 
 	/**

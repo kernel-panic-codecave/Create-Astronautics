@@ -72,6 +72,9 @@
     "create.CarriageSyncDataMixin",
     "world.RandomStateAccessor",
     "world.ChunkMapPlanetMixin",
-    "world.StructureSeamMixin"
+    "world.StructureSeamMixin",
+    "world.RandomStateNoiseMixin",
+    "world.SurfaceSystemSeamMixin",
+    "world.SurfaceRuleNoiseSeamMixin"
   ]
 }
