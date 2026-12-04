@@ -1,0 +1,64 @@
+package net.kernelpanicsoft.astronautics.mixin.world;
+
+import net.minecraft.core.Holder;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.levelgen.Aquifer;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.NoiseRouter;
+import net.minecraft.world.level.levelgen.NoiseSettings;
+import net.minecraft.world.level.levelgen.SurfaceRules;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * The real Nether gains a thin crust and a surfaced, lava-sea upper world while preserving Nether generator data:
+ * everything is left as vanilla Nether (router, surface rules, biomes, random source, ore veins, sea fluid) except the
+ * height (0..256 with a lava sea at {@link #SEA_LEVEL}), an obsidian crust at {@link #CRUST_BOTTOM}..{@link #CRUST_TOP}
+ * ahead of vanilla's rules, and our fluid picker. The upper surface itself is overworld terrain (ChunkMapPlanetMixin).
+ */
+@Mixin(NoiseBasedChunkGenerator.class)
+public class NetherChunkGeneratorMixin {
+	private static final int CRUST_BOTTOM = 120;
+	private static final int CRUST_TOP = 128;
+	private static final int SEA_LEVEL = 144;
+
+	@ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
+	private static Holder<NoiseGeneratorSettings> augmentNetherSettings(Holder<NoiseGeneratorSettings> settings) {
+		if (settings.unwrapKey().orElse(null) != NoiseGeneratorSettings.NETHER) return settings;
+		if (!settings.isBound()) return settings;
+		NoiseGeneratorSettings vanilla = settings.value();
+		NoiseSettings noise = vanilla.noiseSettings();
+		if (noise.minY() == 0 && noise.height() == 256) return settings;
+
+		// Noise router untouched: terrain above the crust and Nether caves below both still read vanilla noise keys
+		// (Terralith/Tectonic-friendly), only the heightfield is reshaped, in ChunkMapPlanetMixin.
+		NoiseRouter router = vanilla.noiseRouter();
+
+		SurfaceRules.RuleSource crust = SurfaceRules.sequence(
+			SurfaceRules.ifTrue(SurfaceRules.yBlockCheck(VerticalAnchor.absolute(CRUST_BOTTOM), 0),
+				SurfaceRules.ifTrue(SurfaceRules.not(SurfaceRules.yBlockCheck(VerticalAnchor.absolute(CRUST_TOP), 0)),
+					SurfaceRules.state(Blocks.OBSIDIAN.defaultBlockState()))));
+
+		NoiseGeneratorSettings augmented = new NoiseGeneratorSettings(
+			NoiseSettings.create(0, 256, noise.noiseSizeHorizontal(), noise.noiseSizeVertical()),
+			vanilla.defaultBlock(), vanilla.defaultFluid(), router,
+			SurfaceRules.sequence(crust, vanilla.surfaceRule()), vanilla.spawnTarget(), SEA_LEVEL,
+			vanilla.disableMobGeneration(), vanilla.aquifersEnabled(), vanilla.oreVeinsEnabled(), vanilla.useLegacyRandomSource());
+		return Holder.direct(augmented);
+	}
+
+	@Inject(method = "createFluidPicker", at = @At("HEAD"), cancellable = true)
+	private static void create_astronautics$netherFluidPicker(NoiseGeneratorSettings settings, CallbackInfoReturnable<Aquifer.FluidPicker> cir) {
+		if (settings.noiseSettings().height() != 256 || settings.seaLevel() != SEA_LEVEL) return;
+		Aquifer.FluidStatus underground = new Aquifer.FluidStatus(-54, Blocks.LAVA.defaultBlockState());
+		Aquifer.FluidStatus surface = new Aquifer.FluidStatus(SEA_LEVEL, Blocks.LAVA.defaultBlockState());
+		Aquifer.FluidStatus air = new Aquifer.FluidStatus(DimensionType.MIN_Y * 2, Blocks.AIR.defaultBlockState());
+		cir.setReturnValue((x, y, z) -> y < -54 ? underground : y < CRUST_BOTTOM ? air : y < SEA_LEVEL ? surface : air);
+	}
+}
