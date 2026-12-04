@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client
 
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
@@ -11,7 +12,6 @@ import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.common.NeoForge
-import net.neoforged.neoforge.network.PacketDistributor
 import org.joml.Quaterniond
 import org.joml.Quaternionf
 import org.joml.Vector3d
@@ -92,7 +92,7 @@ object PlayerOrientationClient {
 		else if (!PlayerOrientation.weightless(level.dimension())) settle(player)
 		if (!frame.equals(sent, 1e-6)) {
 			sent.set(frame)
-			PacketDistributor.sendToServer(PlayerOrientation.Frame(Quaterniond(frame)))
+			AstronauticsNetwork.toServer(PlayerOrientation.Frame(Quaterniond(frame)))
 		}
 		lastVelocity = player.deltaMovement
 	}

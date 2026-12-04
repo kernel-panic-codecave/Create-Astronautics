@@ -50,6 +50,7 @@
   "commands.create_astronautics.space.at_face": "At the nearest face, looking through it",
   "commands.create_astronautics.space.core": "the central black hole",
   "commands.create_astronautics.space.entered": "Entered space: home's cell",
+  "commands.create_astronautics.space.framed": "In local frame %s, falling where you were",
   "commands.create_astronautics.space.interstellar": "interstellar space",
   "commands.create_astronautics.space.not_in_space": "You're not in space",
   "commands.create_astronautics.space.where": "In %s's cell, at (%s, %s, %s) ly; %s faces, the nearest %s ly (%s blocks) away",
@@ -296,5 +297,18 @@
   "screen.create_astronautics.galaxy_map": "Galaxy Map",
   "screen.create_astronautics.galaxy_map.none": "The server hasn't sent its galaxy yet",
   "screen.create_astronautics.galaxy_map.search": "Search",
-  "screen.create_astronautics.galaxy_map.search_hint": "name, designation, home or x y z"
+  "screen.create_astronautics.galaxy_map.search_hint": "name, designation, home or x y z",
+  "subtitles.create_astronautics.thruster.atmospheric.loop": "Turbine whines",
+  "subtitles.create_astronautics.thruster.atmospheric.start": "Turbine spools up",
+  "subtitles.create_astronautics.thruster.atmospheric.stop": "Turbine spools down",
+  "subtitles.create_astronautics.thruster.hydrogen.loop": "Rocket roars",
+  "subtitles.create_astronautics.thruster.hydrogen.start": "Rocket ignites",
+  "subtitles.create_astronautics.thruster.hydrogen.stop": "Rocket cuts out",
+  "subtitles.create_astronautics.thruster.ion.loop": "Ion drive hums",
+  "subtitles.create_astronautics.thruster.ion.start": "Ion drive charges",
+  "subtitles.create_astronautics.thruster.ion.stop": "Ion drive winds down",
+  "subtitles.create_astronautics.warp.drop": "Ship drops out of warp",
+  "subtitles.create_astronautics.warp.engage": "Warp drive passes light speed",
+  "subtitles.create_astronautics.warp.loop": "Warp drive thrums",
+  "subtitles.create_astronautics.warp.spool": "Warp drive spools up"
 }

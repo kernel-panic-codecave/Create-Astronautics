@@ -1,6 +1,9 @@
 package net.kernelpanicsoft.astronautics.galaxy
 
-import dev.nyon.klf.MOD_BUS
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -15,17 +18,12 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyPresets
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
-import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.saveddata.SavedData
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
-import net.neoforged.neoforge.network.PacketDistributor
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 
 /**
  * A world's galaxy: what it was made from (saved in the overworld's data: chosen in Create World (GalaxyCreation), else
@@ -76,39 +74,31 @@ object GalaxyWorld {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { galaxy = null; server = null }
-		MOD_BUS.addListener(::registerPayloads)
 		// (Joining players are told what the galaxy is made from: they build the same one themselves.)
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
 			val player = event.entity as? ServerPlayer ?: return@addListener
 			val galaxy = of(player.server)
 			val data = Data.of(galaxy.parameters)
-			PacketDistributor.sendToPlayer(player, Made(data.preset, data.stars, data.seed, data.design))
+			AstronauticsNetwork.toPlayer(player, Made(data.preset, data.stars, data.seed, data.design))
 		}
 	}
 
 	/** To a client: what the world's galaxy is made from (it's deterministic: the client makes its own copy). */
-	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String) : CustomPacketPayload {
-		override fun type() = TYPE
+	@Serializable
+	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String) : ClientboundPacket {
+		// (Made off the main thread: a galaxy takes a while to build; the client's copy till then the one before.)
+		override fun handleOnClient(context: IPacketContext) {
+			async {
+				val galaxy = Galaxy(Data(preset, stars, seed, design).parameters())
+				client = galaxy
+				galaxy.sectors.prepareNames()
+			}
+		}
 	}
-
-	val TYPE = CustomPacketPayload.Type<Made>(CreateAstronautics.id("galaxy"))
-
-	private val CODEC: StreamCodec<FriendlyByteBuf, Made> = StreamCodec.of(
-		{ buf, made -> buf.writeUtf(made.preset); buf.writeDouble(made.stars); buf.writeLong(made.seed); buf.writeUtf(made.design, DESIGN_LENGTH) },
-		{ buf -> Made(buf.readUtf(), buf.readDouble(), buf.readLong(), buf.readUtf(DESIGN_LENGTH)) },
-	)
 
 	/** The client's copy, from the last [Made] it was sent (null before). */
 	@Volatile var client: Galaxy? = null
 		private set
-
-	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-		event.registrar("1").playToClient(TYPE, CODEC) { made, context ->
-			val galaxy = Galaxy(Data(made.preset, made.stars, made.seed, made.design).parameters())
-			async { galaxy.sectors.prepareNames() }
-			context.enqueueWork { client = galaxy }
-		}
-	}
 
 	/** Galaxy work on a worker thread (client or server): [work]'s future. */
 	fun <T> async(work: () -> T): CompletableFuture<T> = CompletableFuture.supplyAsync({ work() }, workers)

@@ -1,5 +1,14 @@
 package net.kernelpanicsoft.astronautics.throat
 
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.minecraft.nbt.NbtIo
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
@@ -13,9 +22,6 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.Tag
-import net.minecraft.network.RegistryFriendlyByteBuf
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
@@ -35,12 +41,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.EntityTickEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
-import net.neoforged.neoforge.network.PacketDistributor
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import qouteall.imm_ptl.core.api.PortalAPI
 import qouteall.imm_ptl.core.portal.Portal
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
-import dev.nyon.klf.MOD_BUS
 import org.joml.Quaterniond
 import java.util.UUID
 
@@ -120,7 +123,7 @@ object Throats {
 		// its mouths (lens.fsh's throatLook). Ones an older throat had are let go.)
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
 		data(server).apply { records[record.wormhole] = record; setDirty() }
-		PacketDistributor.sendToAllPlayers(shapes(server))
+		AstronauticsNetwork.toPlayers(server.playerList.players, shapes(server))
 	}
 
 	/** Removes [wormhole]'s throat (its dimension and files: what's in it goes where it respawns), and tells the clients. */
@@ -129,7 +132,7 @@ object Throats {
 		data(server).setDirty()
 		unwatch(server, record.key)
 		DynamicDimensions.remove(server, record.key, delete = true)
-		PacketDistributor.sendToAllPlayers(shapes(server))
+		AstronauticsNetwork.toPlayers(server.playerList.players, shapes(server))
 	}
 
 	/** [wormhole]'s throat, on the server. */
@@ -308,21 +311,17 @@ object Throats {
 	}
 
 	/** The throats, for the clients (all of each: its shape for its own player's motion, its mouths for the view in it). */
-	data class Records(val throats: List<Record>) : CustomPacketPayload {
-		override fun type() = TYPE
+	@Serializable
+	data class Records(val throats: List<ByteArray>) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) {
+			received = throats.map { Record.load(NbtIo.read(DataInputStream(ByteArrayInputStream(it)))) }.associateBy { it.key }
+			receivedSpaces = received.mapValues { it.value.space() }
+		}
 	}
 
-	val TYPE = CustomPacketPayload.Type<Records>(CreateAstronautics.id("throats"))
-
-	private val CODEC: StreamCodec<RegistryFriendlyByteBuf, Records> = StreamCodec.of(
-		{ buf, payload ->
-			buf.writeVarInt(payload.throats.size)
-			for (record in payload.throats) buf.writeNbt(record.save())
-		},
-		{ buf -> Records(List(buf.readVarInt()) { Record.load(buf.readNbt()!!) }) },
-	)
-
-	private fun shapes(server: MinecraftServer) = Records(data(server).records.values.toList())
+	private fun shapes(server: MinecraftServer) = Records(data(server).records.values.map { record ->
+		ByteArrayOutputStream().also { NbtIo.write(record.save(), DataOutputStream(it)) }.toByteArray()
+	})
 
 	/** On the client: the throat [level] is, if it's one, as last told. */
 	@JvmStatic
@@ -378,22 +377,13 @@ object Throats {
 	}
 
 	fun init() {
-		MOD_BUS.addListener(::registerPayloads)
 		NeoForge.EVENT_BUS.addListener(::cross)
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { cool(it.server); watch(it.server) }
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { warmed.clear() }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
 			val server = event.entity.server ?: return@addListener
-			(event.entity as? ServerPlayer)?.let { PacketDistributor.sendToPlayer(it, shapes(server)) }
+			(event.entity as? ServerPlayer)?.let { AstronauticsNetwork.toPlayer(it, shapes(server)) }
 		}
 	}
 
-	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-		event.registrar("1").playToClient(TYPE, CODEC) { payload, context ->
-			context.enqueueWork {
-				received = payload.throats.associateBy { it.key }
-				receivedSpaces = received.mapValues { it.value.space() }
-			}
-		}
-	}
 }

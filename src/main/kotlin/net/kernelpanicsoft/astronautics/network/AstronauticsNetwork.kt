@@ -1,0 +1,36 @@
+package net.kernelpanicsoft.astronautics.network
+
+import net.kernelpanicsoft.archie.networking.NetworkChannel
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovSync
+import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovWarpControl
+import net.kernelpanicsoft.astronautics.content.krasnikov.WarpTrainSync
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
+import net.kernelpanicsoft.astronautics.throat.Throats
+import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+
+/**
+ * The mod's packets (Archie's [NetworkChannel]: serializable data classes, each handling itself on arrival, on the
+ * receiving side's main thread): registered in [init], then the channel.
+ */
+object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
+	fun init() {
+		clientbound(
+			GalaxyWorld.Made::class,
+			DynamicDimensions.Changed::class,
+			LocalFrames.Synced::class,
+			Throats.Records::class,
+			PlayerOrientation.Turn::class,
+			SpacetimeSync.Payload::class,
+			KrasnikovSync.Payload::class,
+			WarpTrainSync.Payload::class,
+			KrasnikovWarpControl.Show::class,
+		)
+		serverbound(PilotInput::class, PlayerOrientation.Frame::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class)
+		register()
+	}
+}

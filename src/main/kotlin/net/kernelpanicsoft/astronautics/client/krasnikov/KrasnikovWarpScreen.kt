@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.krasnikov
 
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsScreen
 import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovNetworks
@@ -8,7 +9,6 @@ import net.kernelpanicsoft.astronautics.content.warp.WarpSetting
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
-import net.neoforged.neoforge.network.PacketDistributor
 
 /**
  * Create's value board for a Krasnikov network's warp factor (KrasnikovWarpControl): no block entity behind it (straight
@@ -23,7 +23,7 @@ class KrasnikovWarpScreen(private val track: BlockPos, tenths: Int) : ValueSetti
 ) {
 	override fun saveAndClose(pMouseX: Double, pMouseY: Double) {
 		val chosen = getClosestCoordinate(pMouseX.toInt(), pMouseY.toInt())
-		PacketDistributor.sendToServer(KrasnikovWarpControl.Set(track, chosen.value()))
+		AstronauticsNetwork.toServer(KrasnikovWarpControl.Set(track, chosen.value()))
 		onClose()
 	}
 

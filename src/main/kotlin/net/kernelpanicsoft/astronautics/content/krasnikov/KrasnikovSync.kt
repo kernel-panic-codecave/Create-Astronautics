@@ -1,21 +1,19 @@
 package net.kernelpanicsoft.astronautics.content.krasnikov
 
-import dev.nyon.klf.MOD_BUS
-import net.kernelpanicsoft.astronautics.CreateAstronautics
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.network.UuidSerializer
 import net.kernelpanicsoft.astronautics.spacetime.Cubic
 import net.kernelpanicsoft.astronautics.spacetime.KrasnikovTube
-import net.minecraft.client.Minecraft
-import net.minecraft.network.RegistryFriendlyByteBuf
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import net.neoforged.neoforge.event.tick.LevelTickEvent
-import net.neoforged.neoforge.network.PacketDistributor
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import org.joml.Vector3d
 import org.joml.Vector3dc
+import java.util.UUID
 import java.util.WeakHashMap
 
 /**
@@ -25,47 +23,35 @@ import java.util.WeakHashMap
  * joining or changing levels); the client lenses and shows what it was last sent ([received]).
  */
 object KrasnikovSync {
-	/** The tubes, each with its train where it runs round it (KrasnikovTubes.owned). */
-	data class Payload(val tubes: List<Pair<KrasnikovTubes.Owner?, KrasnikovTube>>) : CustomPacketPayload {
-		override fun type() = TYPE
+	/** A tube as sent: its train's [owner] if one runs round it, its strength, radius, curve (each cubic's four points, flat) and tilts. */
+	@Serializable
+	class Sent(val owner: Owner?, val k: Float, val radius: Float, val points: DoubleArray, val tilts: FloatArray) {
+		@Serializable
+		data class Owner(@Serializable(with = UuidSerializer::class) val train: UUID, val from: Int, val to: Int)
+
+		fun tube(): Pair<KrasnikovTubes.Owner?, KrasnikovTube> {
+			fun point(n: Int): Vector3dc = Vector3d(points[3 * n], points[3 * n + 1], points[3 * n + 2])
+			val curve = List(points.size / 12) { Cubic(point(4 * it), point(4 * it + 1), point(4 * it + 2), point(4 * it + 3)) }
+			return owner?.let { KrasnikovTubes.Owner(it.train, it.from, it.to) } to KrasnikovTube(curve, k.toDouble(), radius.toDouble(), tilts.map { it.toDouble() })
+		}
+
+		companion object {
+			fun of(owner: KrasnikovTubes.Owner?, tube: KrasnikovTube) = Sent(
+				owner?.let { Owner(it.train, it.from, it.to) }, tube.k.toFloat(), tube.radius.toFloat(),
+				tube.curve.flatMap { (a, b, c, d) -> listOf(a, b, c, d) }.flatMap { listOf(it.x(), it.y(), it.z()) }.toDoubleArray(),
+				FloatArray(tube.tilts.size) { tube.tilts[it].toFloat() },
+			)
+		}
 	}
 
-	val TYPE = CustomPacketPayload.Type<Payload>(CreateAstronautics.id("krasnikov_tubes"))
-
-	private val CODEC: StreamCodec<RegistryFriendlyByteBuf, Payload> = StreamCodec.of(
-		{ buf, payload ->
-			buf.writeVarInt(payload.tubes.size)
-			for ((owner, tube) in payload.tubes) {
-				buf.writeBoolean(owner != null)
-				if (owner != null) {
-					buf.writeUUID(owner.train)
-					buf.writeVarInt(owner.from)
-					buf.writeVarInt(owner.to)
-				}
-				buf.writeFloat(tube.k.toFloat())
-				buf.writeFloat(tube.radius.toFloat())
-				buf.writeVarInt(tube.curve.size)
-				for ((a, b, c, d) in tube.curve) for (p in listOf(a, b, c, d)) {
-					buf.writeDouble(p.x())
-					buf.writeDouble(p.y())
-					buf.writeDouble(p.z())
-				}
-				for (tilt in tube.tilts) buf.writeFloat(tilt.toFloat())
-			}
-		},
-		{ buf ->
-			val tubes = List(buf.readVarInt()) {
-				val owner = if (buf.readBoolean()) KrasnikovTubes.Owner(buf.readUUID(), buf.readVarInt(), buf.readVarInt()) else null
-				val k = buf.readFloat().toDouble()
-				val radius = buf.readFloat().toDouble()
-				fun point(): Vector3dc = Vector3d(buf.readDouble(), buf.readDouble(), buf.readDouble())
-				val curve = List(buf.readVarInt()) { Cubic(point(), point(), point(), point()) }
-				val tilts = List(curve.size + 1) { buf.readFloat().toDouble() }
-				owner to KrasnikovTube(curve, k, radius, tilts)
-			}
-			Payload(tubes)
-		},
-	)
+	/** To the clients in a level: its tubes (KrasnikovTubes.owned). */
+	@Serializable
+	data class Payload(val tubes: List<Sent>) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) {
+			val level = context.minecraft.level ?: return
+			received = received + (level.dimension() to tubes.map { it.tube() })
+		}
+	}
 
 	/** Ticks between sends of unchanged tubes (non-empty ones; an empty list goes out once, on change). */
 	private const val RESEND = 40
@@ -76,19 +62,6 @@ object KrasnikovSync {
 	/** The tubes the client was last sent for each level (by dimension). */
 	@Volatile
 	private var received: Map<ResourceKey<Level>, List<Pair<KrasnikovTubes.Owner?, KrasnikovTube>>> = emptyMap()
-
-	fun init() {
-		MOD_BUS.addListener(::registerPayloads)
-	}
-
-	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-		event.registrar("1").playToClient(TYPE, CODEC) { payload, context ->
-			context.enqueueWork {
-				val level = Minecraft.getInstance().level ?: return@enqueueWork
-				received = received + (level.dimension() to payload.tubes)
-			}
-		}
-	}
 
 	/** On the client: [level]'s tubes as last sent, each with its train where it runs round it. */
 	fun received(level: Level): List<Pair<KrasnikovTubes.Owner?, KrasnikovTube>> = received[level.dimension()] ?: emptyList()
@@ -102,6 +75,6 @@ object KrasnikovSync {
 		val changed = last == null || last.first != tubes
 		if (!changed && (tubes.isEmpty() || tick - last!!.second < RESEND)) return
 		sent[level] = tubes to tick
-		PacketDistributor.sendToPlayersInDimension(level, Payload(tubes))
+		AstronauticsNetwork.toPlayersInDimension(level, Payload(tubes.map { (owner, tube) -> Sent.of(owner, tube) }))
 	}
 }

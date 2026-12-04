@@ -49,6 +49,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 		client {
 			ClientTestCleanup.protect()
 			register<GalaxyMapClientTest>()
+			register<FrameClientTest>()
 			register<GalaxySettingsClientTest>()
 			register<ThrusterEffectClientTest>()
 			register<LensClientTest>()

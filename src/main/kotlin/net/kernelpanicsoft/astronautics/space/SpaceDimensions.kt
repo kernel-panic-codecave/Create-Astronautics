@@ -137,6 +137,11 @@ object SpaceDimensions {
 			frame.at(LocalFrames.now(level.server), r, null)
 			return lyAt(galaxy, frame.parent, pos.add(r[0], r[1], r[2]))
 		}
+		if (level !is net.minecraft.server.level.ServerLevel) LocalFrames.clientFrame(level.dimension())?.let { frame ->
+			val r = DoubleArray(3)
+			frame.at(level.gameTime / 20.0, r, null)
+			return lyAt(galaxy, frame.parent, pos.add(r[0], r[1], r[2]))
+		}
 		return lyAt(galaxy, level.dimension(), pos)
 	}
 

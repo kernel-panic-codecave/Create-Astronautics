@@ -1,14 +1,17 @@
 package net.kernelpanicsoft.astronautics.entity
 
-import dev.nyon.klf.MOD_BUS
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.ServerboundPacket
+import net.kernelpanicsoft.archie.serialization.serializers.SResourceLocation
+import net.kernelpanicsoft.astronautics.network.QuaterniondSerializer
+import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.throat.Throats
-import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.network.RegistryFriendlyByteBuf
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
@@ -18,8 +21,6 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
-import net.neoforged.neoforge.network.PacketDistributor
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import org.joml.Quaterniond
 import org.joml.Quaterniondc
 import org.joml.Vector3d
@@ -41,33 +42,20 @@ import java.util.WeakHashMap
  */
 object PlayerOrientation {
 	/** To the client: its player was carried into [level] (or over a throat's edge in it), its frame turned by [turn]. */
-	data class Turn(val level: ResourceLocation, val turn: Quaterniond) : CustomPacketPayload {
-		override fun type() = TURN
+	@Serializable
+	data class Turn(val level: SResourceLocation, @Serializable(with = QuaterniondSerializer::class) val turn: Quaterniond) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) = onTurn(this)
 	}
 
 	/** To the server: the client's player's frame now. */
-	data class Frame(val frame: Quaterniond) : CustomPacketPayload {
-		override fun type() = FRAME
+	@Serializable
+	data class Frame(@Serializable(with = QuaterniondSerializer::class) val frame: Quaterniond) : ServerboundPacket {
+		override fun handleOnServer(context: IPacketContext) {
+			val player = context.player as? ServerPlayer ?: return
+			if (!isFinite(frame)) return
+			if (isUpright(frame)) frames.remove(player) else frames[player] = Quaterniond(frame).normalize()
+		}
 	}
-
-	val TURN = CustomPacketPayload.Type<Turn>(CreateAstronautics.id("orientation_turn"))
-	val FRAME = CustomPacketPayload.Type<Frame>(CreateAstronautics.id("orientation_frame"))
-
-	private fun FriendlyByteBuf.writeTurnD(q: Quaterniondc) {
-		writeDouble(q.x()); writeDouble(q.y()); writeDouble(q.z()); writeDouble(q.w())
-	}
-
-	private fun FriendlyByteBuf.readTurnD() = Quaterniond(readDouble(), readDouble(), readDouble(), readDouble())
-
-	private val TURN_CODEC: StreamCodec<RegistryFriendlyByteBuf, Turn> = StreamCodec.of(
-		{ buf, turn -> buf.writeResourceLocation(turn.level); buf.writeTurnD(turn.turn) },
-		{ buf -> Turn(buf.readResourceLocation(), buf.readTurnD()) },
-	)
-
-	private val FRAME_CODEC: StreamCodec<RegistryFriendlyByteBuf, Frame> = StreamCodec.of(
-		{ buf, frame -> buf.writeTurnD(frame.frame) },
-		{ buf -> Frame(buf.readTurnD()) },
-	)
 
 	/** The server's copy of each player's frame (none: upright). */
 	private val frames = WeakHashMap<ServerPlayer, Quaterniond>()
@@ -170,7 +158,7 @@ object PlayerOrientation {
 		require(isFinite(by)) { "a turn that isn't one: $by" }
 		val frame = Quaterniond(by).mul(frames[player] ?: Quaterniond()).normalize()
 		if (isUpright(frame)) frames.remove(player) else frames[player] = frame
-		PacketDistributor.sendToPlayer(player, Turn(level.location(), Quaterniond(by)))
+		AstronauticsNetwork.toPlayer(player, Turn(level.location(), Quaterniond(by)))
 	}
 
 	/** Whether [q]'s parts are all numbers. */
@@ -182,22 +170,9 @@ object PlayerOrientation {
 	/** Whether [level] is weightless: a throat, or space (nothing's down there, so a player isn't righted). */
 	@JvmStatic
 	fun weightless(level: ResourceKey<Level>): Boolean =
-		Throats.isThroat(level) || SpaceDimensions.cellOf(level) != null || SystemDimensions.starOf(level) != null
-
-	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-		val registrar = event.registrar("1")
-		registrar.playToClient(TURN, TURN_CODEC) { payload, context -> context.enqueueWork { onTurn(payload) } }
-		registrar.playToServer(FRAME, FRAME_CODEC) { payload, context ->
-			context.enqueueWork {
-				val player = context.player() as? ServerPlayer ?: return@enqueueWork
-				if (!isFinite(payload.frame)) return@enqueueWork
-				if (isUpright(payload.frame)) frames.remove(player) else frames[player] = Quaterniond(payload.frame).normalize()
-			}
-		}
-	}
+		Throats.isThroat(level) || SpaceDimensions.cellOf(level) != null || SystemDimensions.starOf(level) != null || LocalFrames.idOf(level) != null
 
 	fun init() {
-		MOD_BUS.addListener(::registerPayloads)
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
 	}

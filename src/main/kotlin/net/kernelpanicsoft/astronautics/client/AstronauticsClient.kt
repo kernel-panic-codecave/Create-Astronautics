@@ -72,6 +72,8 @@ object AstronauticsClient {
 		ReferenceShot.init()
 		DebugCommands.init()
 		FlightClient.init()
+		SpaceMusic.init()
+		ShipSounds.init()
 		Lens.init()
 		// (Immersive Portals: Aeronautics (the version bundled) hands out pooled GL buffer names from glGenBuffers: only
 		// names, not buffers, so Veil's direct-state-access calls on them fail ("non-existent buffer object"). Its pool's

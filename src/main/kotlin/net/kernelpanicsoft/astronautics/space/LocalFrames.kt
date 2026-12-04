@@ -5,7 +5,11 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
@@ -25,6 +29,8 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import org.joml.Vector3d
 import java.lang.Long.parseUnsignedLong
@@ -47,6 +53,11 @@ object LocalFrames {
 	/** How far from its frame's origin its ships' centre may wander (blocks) before it's recentred on them. */
 	@Volatile
 	var recentreDistance = 2048.0
+
+	/** How many times any frame's been recentred (since the game started): for tests to wait on. */
+	@Volatile
+	var recentres = 0
+		private set
 
 	/** A frame: its [id], the dimension it falls through ([parent]), and how ([fall]: its origin's, in the parent's blocks). */
 	class Frame(val id: Long, var parent: ResourceKey<Level>, var fall: Conic) {
@@ -106,7 +117,45 @@ object LocalFrames {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
+		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
+			(event.entity as? ServerPlayer)?.let { AstronauticsNetwork.toPlayer(it, snapshot(it.server)) }
+		}
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { client = emptyMap() }
 	}
+
+	/** The frames as the server last sent them (on the client: its sky and map find where a frame is by them). */
+	@Volatile
+	var client: Map<Long, Frame> = emptyMap()
+		private set
+
+	/** A frame as sent: its id, parent dimension, and its origin's place and velocity at [epoch] round a pull of [gm]. */
+	@Serializable
+	data class Sent(val id: Long, val parent: String, val r: List<Double>, val v: List<Double>, val gm: Double, val epoch: Double) {
+		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch))
+	}
+
+	/** To the clients: every frame (they're few), whenever one's made, removed, crosses or is recentred. */
+	@Serializable
+	data class Synced(val frames: List<Sent>) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) {
+			client = frames.associate { it.id to it.frame() }
+		}
+	}
+
+	private fun snapshot(server: MinecraftServer) = Synced(data(server).frames.values.map { frame ->
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		frame.fall.at(frame.fall.epoch, r, v)
+		Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch)
+	})
+
+	private fun changed(server: MinecraftServer) {
+		data(server).setDirty()
+		AstronauticsNetwork.toPlayers(server.playerList.players, snapshot(server))
+	}
+
+	/** The frame [key] is the dimension of as the client has it, or null. */
+	fun clientFrame(key: ResourceKey<Level>): Frame? = idOf(key)?.let { client[it] }
 
 	/** Frame [id]'s dimension key. */
 	fun key(id: Long): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("frame/${toHexString(id)}"))
@@ -136,7 +185,7 @@ object LocalFrames {
 		val id = data.next++
 		val frame = Frame(id, parent, Conic(r, v, pull(server, parent), now(server)))
 		data.frames[id] = frame
-		data.setDirty()
+		changed(server)
 		val level = DynamicDimensions.getOrCreate(server, frame.key) { DynamicDimensions.voidStem(server, AstronauticsDimensions.SPACE) }
 		return frame to level
 	}
@@ -145,7 +194,7 @@ object LocalFrames {
 	fun remove(server: MinecraftServer, id: Long) {
 		val data = data(server)
 		data.frames.remove(id) ?: return
-		data.setDirty()
+		changed(server)
 		DynamicDimensions.remove(server, key(id), delete = true)
 	}
 
@@ -160,11 +209,14 @@ object LocalFrames {
 		val data = data(server)
 		if (data.frames.isEmpty()) return
 		val t = now(server)
+		var moved = false
 		for (frame in data.frames.values) {
-			if (cross(server, frame, t)) data.setDirty()
+			if (cross(server, frame, t)) moved = true
 			val level = server.getLevel(frame.key) ?: continue
-			if (recentre(level, frame, t)) data.setDirty()
+			if (recentre(level, frame, t)) moved = true
 		}
+		if (moved) changed(server)
+
 	}
 
 	/** Moves [frame] between a star's cell and its system as its orbit crosses the boundary; whether it did. */
@@ -220,7 +272,8 @@ object LocalFrames {
 		r[0] += centre.x; r[1] += centre.y; r[2] += centre.z
 		v[0] += velocity.x; v[1] += velocity.y; v[2] += velocity.z
 		frame.fall = Conic(r, v, frame.fall.gm, t)
-		CreateAstronautics.LOGGER.debug("Frame {}: recentred by {} (velocity {})", frame.id, centre, velocity)
+		recentres++
+		CreateAstronautics.LOGGER.debug("Frame {}: recentred by {} (velocity {}) at game time {}", frame.id, centre, velocity, level.gameTime)
 		return true
 	}
 

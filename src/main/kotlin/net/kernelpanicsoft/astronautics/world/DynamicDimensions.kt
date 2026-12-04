@@ -1,6 +1,10 @@
 package net.kernelpanicsoft.astronautics.world
 
-import dev.nyon.klf.MOD_BUS
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.archie.serialization.serializers.SResourceLocation
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.client.Minecraft
 import net.minecraft.core.HolderLookup
@@ -8,9 +12,6 @@ import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.NbtOps
-import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.RegistryOps
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
@@ -35,8 +36,6 @@ import net.neoforged.neoforge.event.level.LevelEvent
 import net.neoforged.neoforge.event.server.ServerStartingEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
-import net.neoforged.neoforge.network.PacketDistributor
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import java.nio.file.Files
 import java.util.Optional
 
@@ -114,7 +113,7 @@ object DynamicDimensions {
 		data.stems[key.location()] = made
 		data.setDirty()
 		val level = load(server, key, made)
-		PacketDistributor.sendToAllPlayers(Changed(listOf(key.location()), emptyList()))
+		AstronauticsNetwork.toPlayers(server.playerList.players, Changed(listOf(key.location()), emptyList()))
 		levelsChanged(server)
 		return level
 	}
@@ -173,7 +172,7 @@ object DynamicDimensions {
 		val now = LinkedHashMap(removing)
 		removing.clear()
 		for ((key, delete) in now) unload(server, key, delete)
-		PacketDistributor.sendToAllPlayers(Changed(emptyList(), now.keys.map { it.location() }))
+		AstronauticsNetwork.toPlayers(server.playerList.players, Changed(emptyList(), now.keys.map { it.location() }))
 		levelsChanged(server)
 	}
 
@@ -215,34 +214,18 @@ object DynamicDimensions {
 	}
 
 	/** To the clients: dimensions made and removed (the client's list of the server's levels, for travel and commands). */
-	data class Changed(val added: List<ResourceLocation>, val removed: List<ResourceLocation>) : CustomPacketPayload {
-		override fun type() = TYPE
+	@Serializable
+	data class Changed(val added: List<SResourceLocation>, val removed: List<SResourceLocation>) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) {
+			val levels = context.minecraft.connection?.levels() ?: return
+			for (id in added) levels.add(key(id))
+			for (id in removed) levels.remove(key(id))
+		}
 	}
 
-	val TYPE = CustomPacketPayload.Type<Changed>(CreateAstronautics.id("dimensions"))
-
-	private val CODEC: StreamCodec<FriendlyByteBuf, Changed> = StreamCodec.of(
-		{ buf, changed ->
-			buf.writeCollection(changed.added) { b, id -> b.writeResourceLocation(id) }
-			buf.writeCollection(changed.removed) { b, id -> b.writeResourceLocation(id) }
-		},
-		{ buf -> Changed(buf.readList { it.readResourceLocation() }, buf.readList { it.readResourceLocation() }) },
-	)
-
 	fun init() {
-		MOD_BUS.addListener(::registerPayloads)
 		NeoForge.EVENT_BUS.addListener(::onServerStarting)
 		NeoForge.EVENT_BUS.addListener(::onServerTick)
 		NeoForge.EVENT_BUS.addListener(::onServerStopped)
-	}
-
-	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-		event.registrar("1").playToClient(TYPE, CODEC) { changed, context ->
-			context.enqueueWork {
-				val levels = Minecraft.getInstance().connection?.levels() ?: return@enqueueWork
-				for (id in changed.added) levels.add(key(id))
-				for (id in changed.removed) levels.remove(key(id))
-			}
-		}
 	}
 }

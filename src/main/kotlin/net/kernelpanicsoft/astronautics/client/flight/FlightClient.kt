@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import com.mojang.blaze3d.platform.InputConstants
 import dev.nyon.klf.MOD_BUS
 import foundry.veil.api.client.util.Easing
@@ -15,7 +16,6 @@ import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
 import net.neoforged.neoforge.client.event.RenderFrameEvent
 import net.neoforged.neoforge.common.NeoForge
-import net.neoforged.neoforge.network.PacketDistributor
 import org.joml.Vector3d
 import org.lwjgl.glfw.GLFW
 
@@ -97,7 +97,7 @@ object FlightClient {
 		mouseX = 0.0; mouseY = 0.0
 		val controls = PilotInput(move, turn, dampeners)
 		lastInput = controls
-		PacketDistributor.sendToServer(controls)
+		AstronauticsNetwork.toServer(controls)
 	}
 
 	/**

@@ -1,17 +1,15 @@
 package net.kernelpanicsoft.astronautics.content.krasnikov
 
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.network.UuidSerializer
 import com.simibubi.create.Create
 import com.simibubi.create.CreateClient
 import com.simibubi.create.content.trains.entity.Train
-import dev.nyon.klf.MOD_BUS
-import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.client.Minecraft
-import net.minecraft.network.RegistryFriendlyByteBuf
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.neoforged.neoforge.event.tick.ServerTickEvent
-import net.neoforged.neoforge.network.PacketDistributor
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import java.util.UUID
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogey
 
@@ -24,45 +22,18 @@ import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogey
  */
 object WarpTrainSync {
 	/** A carriage's wheels: each its edge's nodes (net ids) and how far along it. */
+	@Serializable
 	data class Wheel(val node1: Int, val node2: Int, val position: Double)
 
 	/** A train's speed, its distance to its destination, and its carriages' wheels (two or four a carriage). */
-	data class Place(val train: UUID, val speed: Double, val left: Double, val carriages: List<List<Wheel>>)
+	@Serializable
+	data class Place(@Serializable(with = UuidSerializer::class) val train: UUID, val speed: Double, val left: Double, val carriages: List<List<Wheel>>)
 
-	data class Payload(val trains: List<Place>) : CustomPacketPayload {
-		override fun type() = TYPE
+	/** To every player: the warp trains' places. */
+	@Serializable
+	data class Payload(val trains: List<Place>) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) = receive(this)
 	}
-
-	val TYPE = CustomPacketPayload.Type<Payload>(CreateAstronautics.id("warp_trains"))
-
-	private val CODEC: StreamCodec<RegistryFriendlyByteBuf, Payload> = StreamCodec.of(
-		{ buf, payload ->
-			buf.writeVarInt(payload.trains.size)
-			for ((train, speed, left, carriages) in payload.trains) {
-				buf.writeUUID(train)
-				buf.writeDouble(speed)
-				buf.writeDouble(left)
-				buf.writeVarInt(carriages.size)
-				for (wheels in carriages) {
-					buf.writeVarInt(wheels.size)
-					for ((node1, node2, position) in wheels) {
-						buf.writeVarInt(node1)
-						buf.writeVarInt(node2)
-						buf.writeDouble(position)
-					}
-				}
-			}
-		},
-		{ buf ->
-			Payload(List(buf.readVarInt()) {
-				val train = buf.readUUID()
-				val speed = buf.readDouble()
-				val left = buf.readDouble()
-				val carriages = List(buf.readVarInt()) { List(buf.readVarInt()) { Wheel(buf.readVarInt(), buf.readVarInt(), buf.readDouble()) } }
-				Place(train, speed, left, carriages)
-			})
-		},
-	)
 
 	/** Ticks a train's places keep overriding Create's after the last one sent: till its own sync has caught up. */
 	private const val HOLD = 20
@@ -72,16 +43,6 @@ object WarpTrainSync {
 
 	/** On the client: trains whose places came this way, till what client tick. */
 	private val heldUntil = HashMap<UUID, Long>()
-
-	fun init() {
-		MOD_BUS.addListener(::registerPayloads)
-	}
-
-	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-		event.registrar("1").playToClient(TYPE, CODEC) { payload, context ->
-			context.enqueueWork { receive(payload) }
-		}
-	}
 
 	/** Whether [train] (a server's) is sent this way: a warp train under way, or in its tube. */
 	private fun isSent(train: Train): Boolean =
@@ -93,7 +54,7 @@ object WarpTrainSync {
 		val sending = trains.values.filter { isSent(it) }.mapTo(HashSet()) { it.id }
 		val out = (sending + sentLast).mapNotNull { id -> trains[id]?.let { placeOf(it) } }
 		sentLast = sending
-		if (out.isNotEmpty()) PacketDistributor.sendToAllPlayers(Payload(out))
+		if (out.isNotEmpty()) AstronauticsNetwork.toPlayers(event.server.playerList.players, Payload(out))
 	}
 
 	private fun placeOf(train: Train): Place? {

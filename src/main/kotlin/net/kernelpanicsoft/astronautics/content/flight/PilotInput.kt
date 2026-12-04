@@ -1,20 +1,18 @@
 package net.kernelpanicsoft.astronautics.content.flight
 
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.archie.networking.ServerboundPacket
+import net.kernelpanicsoft.astronautics.network.Vector3dSerializer
 import net.minecraft.core.Direction
 import java.util.UUID
 import com.simibubi.create.content.contraptions.actors.seat.SeatEntity
-import dev.nyon.klf.MOD_BUS
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
-import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.core.BlockPos
-import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import org.joml.Vector3d
 
 /**
@@ -22,33 +20,17 @@ import org.joml.Vector3d
  * pitch (nose up), yaw (nose right) and roll (right wing down), −1..1 each, and whether the inertial [dampeners] are on.
  * The server turns them into the ship's frame by its cockpit's facing ([Flight.setControls]).
  */
-data class PilotInput(val move: Vector3d, val turn: Vector3d, val dampeners: Boolean) : CustomPacketPayload {
-	override fun type() = TYPE
+@Serializable
+data class PilotInput(
+	@Serializable(with = Vector3dSerializer::class) val move: Vector3d,
+	@Serializable(with = Vector3dSerializer::class) val turn: Vector3d,
+	val dampeners: Boolean,
+) : ServerboundPacket {
+	override fun handleOnServer(context: IPacketContext) {
+		(context.player as? ServerPlayer)?.let { apply(it, this) }
+	}
 
 	companion object {
-		val TYPE = CustomPacketPayload.Type<PilotInput>(CreateAstronautics.id("pilot_input"))
-
-		private val CODEC: StreamCodec<FriendlyByteBuf, PilotInput> = StreamCodec.of(
-			{ buf, input ->
-				for (v in listOf(input.move, input.turn)) { buf.writeFloat(v.x.toFloat()); buf.writeFloat(v.y.toFloat()); buf.writeFloat(v.z.toFloat()) }
-				buf.writeBoolean(input.dampeners)
-			},
-			{ buf ->
-				val move = Vector3d(buf.readFloat().toDouble(), buf.readFloat().toDouble(), buf.readFloat().toDouble())
-				val turn = Vector3d(buf.readFloat().toDouble(), buf.readFloat().toDouble(), buf.readFloat().toDouble())
-				PilotInput(move, turn, buf.readBoolean())
-			},
-		)
-
-		fun init() {
-			MOD_BUS.addListener(::registerPayloads)
-		}
-
-		private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-			event.registrar("1").playToServer(TYPE, CODEC) { input, context ->
-				context.enqueueWork { (context.player() as? ServerPlayer)?.let { apply(it, input) } }
-			}
-		}
 
 		/** The cockpit [player] sits in (its seat on a cockpit block), or null. */
 		fun cockpit(player: Player): BlockPos? {

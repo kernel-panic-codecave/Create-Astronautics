@@ -16,7 +16,8 @@ import kotlin.math.atan2
 /**
  * `/relativity space`: into space and round it (until planets lead there): `enter` (home star's cell, just outside its
  * system boundary, facing the star), `where` (the cell you're in, your place in light years, the nearest face), `face` (just inside the nearest
- * face, looking at it: for trying a crossing).
+ * face, looking at it: for trying a crossing), `frame` (into a new local frame where you are, in a cell or a system:
+ * LocalFrames).
  */
 object SpaceCommands {
 	/** How far outside home's system boundary `enter` puts you (blocks). */
@@ -27,6 +28,7 @@ object SpaceCommands {
 			.then(Commands.literal("enter").executes(::enter))
 			.then(Commands.literal("where").executes(::where))
 			.then(Commands.literal("face").executes(::face))
+			.then(Commands.literal("frame").executes(::frame))
 
 	private fun enter(ctx: CommandContext<CommandSourceStack>): Int {
 		val player = ctx.source.playerOrException
@@ -81,6 +83,22 @@ object SpaceCommands {
 		player.teleportTo(level, at.x, at.y, at.z, setOf(), yaw(out), pitch(out))
 		SpaceDimensions.approach(level, at)
 		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.space.at_face") }, false)
+		return 1
+	}
+
+	private fun frame(ctx: CommandContext<CommandSourceStack>): Int {
+		val player = ctx.source.playerOrException
+		val level = ctx.source.level
+		if (SpaceDimensions.cellOf(level.dimension()) == null && SystemDimensions.starOf(level.dimension()) == null) {
+			ctx.source.sendFailure(Component.translatable("commands.create_astronautics.space.not_in_space"))
+			return 0
+		}
+		// (Its origin where you are, moving as you are: you at rest at it.)
+		val at = player.position()
+		val v = player.deltaMovement.scale(20.0)
+		val (frame, inside) = LocalFrames.make(ctx.source.server, level.dimension(), doubleArrayOf(at.x, at.y, at.z), doubleArrayOf(v.x, v.y, v.z))
+		player.changeDimension(DimensionTransition(inside, Vec3.ZERO, Vec3.ZERO, player.yRot, player.xRot, DimensionTransition.DO_NOTHING))
+		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.space.framed", frame.id) }, false)
 		return 1
 	}
 

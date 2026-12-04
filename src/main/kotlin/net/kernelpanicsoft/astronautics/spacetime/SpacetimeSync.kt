@@ -1,17 +1,13 @@
 package net.kernelpanicsoft.astronautics.spacetime
 
-import dev.nyon.klf.MOD_BUS
-import net.kernelpanicsoft.astronautics.CreateAstronautics
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.minecraft.client.Minecraft
-import net.minecraft.network.RegistryFriendlyByteBuf
-import net.minecraft.network.codec.ByteBufCodecs
-import net.minecraft.network.codec.StreamCodec
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
-import net.neoforged.neoforge.network.PacketDistributor
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import java.util.WeakHashMap
 import kotlin.math.abs
 
@@ -20,34 +16,17 @@ import kotlin.math.abs
  * The attachments' own `sync` never sends anything on NeoForge: Common Storage Lib's `set` only stores.
  */
 object SpacetimeSync {
-	data class Payload(val entityId: Int, val stretch: Float, val lag: Float) : CustomPacketPayload {
-		override fun type() = TYPE
+	/** To the clients: entity [entityId]'s stretch and proper-time lag. */
+	@Serializable
+	data class Payload(val entityId: Int, val stretch: Float, val lag: Float) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) = receive(this)
 	}
-
-	val TYPE = CustomPacketPayload.Type<Payload>(CreateAstronautics.id("entity_spacetime"))
-
-	private val CODEC: StreamCodec<RegistryFriendlyByteBuf, Payload> = StreamCodec.composite(
-		ByteBufCodecs.VAR_INT, Payload::entityId,
-		ByteBufCodecs.FLOAT, Payload::stretch,
-		ByteBufCodecs.FLOAT, Payload::lag,
-		::Payload,
-	)
 
 	private const val STRETCH_STEP = 0.002f
 	private const val LAG_STEP = 0.01f
 
 	/** Last values sent per entity, to send only on change. */
 	private val sent = WeakHashMap<Entity, Payload>()
-
-	fun init() {
-		MOD_BUS.addListener(::registerPayloads)
-	}
-
-	private fun registerPayloads(event: RegisterPayloadHandlersEvent) {
-		event.registrar("1").playToClient(TYPE, CODEC) { payload, context ->
-			context.enqueueWork { receive(payload) }
-		}
-	}
 
 	private fun receive(payload: Payload) {
 		val entity = Minecraft.getInstance().level?.getEntity(payload.entityId) ?: return
@@ -69,13 +48,13 @@ object SpacetimeSync {
 		// Settling back to exactly 1 always goes out, so clients don't keep a sliver of stretch.
 		if (last == null && now.stretch == 1f && now.lag == 0f) return
 		sent[entity] = now
-		PacketDistributor.sendToPlayersTrackingEntityAndSelf(entity, now)
+		AstronauticsNetwork.toPlayersTrackingEntity(entity, true, now)
 	}
 
 	/** A player who starts seeing an entity gets its current values. */
 	fun onStartTracking(event: PlayerEvent.StartTracking) {
 		val player = event.entity as? ServerPlayer ?: return
 		val now = current(event.target)
-		if (now.stretch != 1f || now.lag != 0f) PacketDistributor.sendToPlayer(player, now)
+		if (now.stretch != 1f || now.lag != 0f) AstronauticsNetwork.toPlayer(player, now)
 	}
 }

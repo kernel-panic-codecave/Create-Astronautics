@@ -90,6 +90,16 @@ velocity unchanged (a 220 blocks/s orbit is 220 blocks/s either side); descendin
 the matching spot of the surface. Position scales across it, speed doesn't, so it's not a portal: you're moved, at an
 altitude where there's nothing near to see across it.
 
+**Worldgen, compatible with terrain mods** (Terralith: data only, the overworld's noise settings, density functions
+and biome placement; Tectonic: its own density functions and noise router): the overworld's settings are never
+replaced, only what goes into them is transformed. The wrap: every density function and noise sampled at wrapped
+coordinates (at the noise router / random state), seamless by blending across a band at the seam (x and x − W, faded):
+twice the cost only there, whatever functions a pack brings. The smaller climate: the coordinates into the router's
+climate inputs scaled, so a pack's biome layout and continents are kept, compressed to the planet. The biome source
+samples the same router, so biomes follow. Structures aren't periodic (their own placement grid): filtered or mirrored
+near the seam; features (trees, ores) differ either side, harmlessly. A game test generates across the seam with
+Terralith and Tectonic loaded: heights and biomes match either side. Distant Horizons uses the same generator.
+
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
 
