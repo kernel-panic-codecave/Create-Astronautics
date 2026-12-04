@@ -94,7 +94,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
-		RenderSystem.setShaderTexture(0, sprite())
+		RenderSystem.setShaderTexture(0, spriteTexture())
 		vb.bind()
 		vb.drawWithShader(modelViewMatrix, projectionMatrix, GameRenderer.getPositionTexColorShader()!!)
 		VertexBuffer.unbind()
@@ -102,6 +102,8 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		RenderSystem.disableBlend()
 		RenderSystem.enableCull()
 		RenderSystem.depthMask(true)
+		// (In a star system: its bodies, in front of the stars.)
+		Globes.render(level, camera, modelViewMatrix, projectionMatrix, partialTick)
 		return true
 	}
 
@@ -175,8 +177,8 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	private val SPRITE = CreateAstronautics.id("space/star")
 	private var spriteMade = false
 
-	/** A soft round point (a gaussian, a brighter core): each star's and glow sample's look. */
-	private fun sprite(): ResourceLocation {
+	/** A soft round point (a gaussian, a brighter core): each star's and glow sample's look (and a star globe's halo). */
+	fun spriteTexture(): ResourceLocation {
 		if (!spriteMade) {
 			val n = 32
 			val image = NativeImage(n, n, false)
@@ -187,7 +189,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 				val a = (exp(-r2 * 6.0) + 0.6 * exp(-r2 * 40.0)).coerceAtMost(1.0)
 				image.setPixelRGBA(x, y, ((a * 255).toInt() shl 24) or 0xFFFFFF)
 			}
-			Minecraft.getInstance().textureManager.register(SPRITE, DynamicTexture(image))
+			Minecraft.getInstance().textureManager.register(SPRITE, DynamicTexture(image).also { it.setFilter(true, false) })
 			spriteMade = true
 		}
 		return SPRITE
