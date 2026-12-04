@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.gametest
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
@@ -117,7 +118,7 @@ class PlanetSurfaceGameTest {
 	}
 
 	/**
-	 * A planet in a style (PlanetStyles.RUST, class K) is the overworld underground and its own on the surface
+	 * A planet in a style (class K's, PlanetStyles' rust.json) is the overworld underground and its own on the surface
 	 * (PlanetBiomeSource): a few chunks made to their features, near its middle. Its surface is the style's (its tops
 	 * the style's blocks, no grass, no water lying: its seas' fluid is air); its biomes are the style's at the surface
 	 * and the overworld's below it; and the overworld's ores are in its ground.
@@ -125,7 +126,7 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
 	fun GameTestHelper.styledPlanetKeepsTheOverworldUnderground() {
 		val server = level.server
-		val style = PlanetStyles.RUST
+		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.K)!!
 		val planet = PlanetSurfaces.level(server, STYLED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
 		val source = planet.chunkSource
 		val styleBlocks = setOf(Blocks.RED_SAND, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE, Blocks.RED_SANDSTONE, Blocks.CALCITE, Blocks.GRAVEL, AstronauticsBlocks.DRY_CLAY.get(), Blocks.SAND) +
@@ -134,7 +135,7 @@ class PlanetSurfaceGameTest {
 		val dug = HashMap<String, Int>()
 		var styled = 0; var grass = 0; var water = 0; var columns = 0; var ores = 0
 		var surfaceStyled = 0; var deepStyled = 0; var biomes = 0
-		val styleBiomes = style.biomes.map { it.location().toString() }.toSet()
+		val styleBiomes = style.value().biomes.map { it.location().toString() }.toSet()
 		for (cx in -2..1) for (cz in -2..1) {
 			val chunk = planet.getChunk(cx, cz, ChunkStatus.FEATURES)
 			for (x in 0 until 16) for (z in 0 until 16) {
@@ -172,6 +173,25 @@ class PlanetSurfaceGameTest {
 			assertTrue(ores > 100) { "only $ores ore blocks in the ground" }
 			succeed()
 		}
+	}
+
+	/**
+	 * Planet styles are data (PlanetStyles' registry): class K's and class H's are loaded (their biomes registered),
+	 * and Earth-like worlds (class M) have none, their surface the overworld's own.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
+	fun GameTestHelper.planetStylesAreData() {
+		val biomes = level.server.registryAccess().registryOrThrow(Registries.BIOME)
+		val k = PlanetStyles.of(level.server.registryAccess(), PlanetClass.K)
+		val h = PlanetStyles.of(level.server.registryAccess(), PlanetClass.H)
+		val m = PlanetStyles.of(level.server.registryAccess(), PlanetClass.M)
+		val missing = listOfNotNull(k, h).flatMap { it.value().biomes }.filterNot { it in biomes.registryKeySet() }
+		CreateAstronautics.LOGGER.info("Planet styles: class K {}, class H {}, class M {}; missing biomes {}",
+			k?.value()?.rules?.size, h?.value()?.rules?.size, m, missing)
+		assertTrue(k != null && h != null) { "class K's style is $k and class H's $h" }
+		assertTrue(m == null) { "class M has a style: $m" }
+		assertTrue(missing.isEmpty()) { "the styles' biomes aren't registered: $missing" }
+		succeed()
 	}
 
 	private companion object {

@@ -1,6 +1,5 @@
 package net.kernelpanicsoft.astronautics.world
 
-import com.mojang.serialization.Codec
 import com.mojang.serialization.MapCodec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.kernelpanicsoft.astronautics.CreateAstronautics
@@ -8,6 +7,7 @@ import net.minecraft.core.Holder
 import net.minecraft.core.HolderGetter
 import net.minecraft.core.QuartPos
 import net.minecraft.core.registries.Registries
+import net.minecraft.resources.RegistryFixedCodec
 import net.minecraft.resources.RegistryOps
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.BiomeSource
@@ -29,20 +29,20 @@ import java.util.stream.Stream
  * has it, so the overworld's ores take in the ground, its trees and flowers don't on the surface, and the style's own
  * surface features only there.
  */
-class PlanetBiomeSource(val inner: BiomeSource, val style: PlanetStyles.Style, private val biomes: HolderGetter<Biome>) : BiomeSource() {
+class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.Style>, private val biomes: HolderGetter<Biome>) : BiomeSource() {
 	/** The style's biome for each of [inner]'s (worked out once each). */
 	private val surfaces = ConcurrentHashMap<Holder<Biome>, Holder<Biome>>()
 
 	override fun codec(): MapCodec<out BiomeSource> = CODEC
 
 	override fun collectPossibleBiomes(): Stream<Holder<Biome>> =
-		Stream.concat(inner.possibleBiomes().stream(), style.biomes.stream().map { biomes.getOrThrow(it) }).distinct()
+		Stream.concat(inner.possibleBiomes().stream(), style.value().biomes.stream().map { biomes.getOrThrow(it) }).distinct()
 
 	override fun getNoiseBiome(x: Int, y: Int, z: Int, sampler: Climate.Sampler): Holder<Biome> {
 		val biome = inner.getNoiseBiome(x, y, z, sampler)
 		val depth = sampler.depth().compute(DensityFunction.SinglePointContext(QuartPos.toBlock(x), QuartPos.toBlock(y), QuartPos.toBlock(z)))
 		if (depth > UNDERGROUND) return biome
-		return surfaces.computeIfAbsent(biome) { biomes.getOrThrow(style.surface(it)) }
+		return surfaces.computeIfAbsent(biome) { biomes.getOrThrow(style.value().surface(it)) }
 	}
 
 	companion object {
@@ -55,9 +55,9 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: PlanetStyles.Style, p
 		val CODEC: MapCodec<PlanetBiomeSource> = RecordCodecBuilder.mapCodec { instance ->
 			instance.group(
 				BiomeSource.CODEC.fieldOf("inner").forGetter { it.inner },
-				Codec.STRING.fieldOf("style").forGetter { it.style.id },
+				RegistryFixedCodec.create(PlanetStyles.KEY).fieldOf("style").forGetter { it.style },
 				RegistryOps.retrieveGetter(Registries.BIOME),
-			).apply(instance) { inner, style, biomes -> PlanetBiomeSource(inner, PlanetStyles.of(style), biomes) }
+			).apply(instance) { inner, style, biomes -> PlanetBiomeSource(inner, style, biomes) }
 		}
 
 		private val REGISTER = DeferredRegister.create(Registries.BIOME_SOURCE, CreateAstronautics.MOD_ID)

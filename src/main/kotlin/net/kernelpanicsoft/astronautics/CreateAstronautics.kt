@@ -40,6 +40,7 @@ import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
 import net.minecraft.resources.ResourceLocation
 import net.neoforged.fml.common.Mod
@@ -62,6 +63,7 @@ object CreateAstronautics {
 
 	init {
 		AstronauticsConfig.init()
+		PlanetStyles.init()
 		AstronauticsRegistries.init()
 		AstronauticsFieldTypes.init()
 		AstronauticsSourceKinds.init()

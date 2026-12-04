@@ -106,7 +106,7 @@ object PlanetSurfaces {
 	 * Planet [name]'s surface level, made of [shape] if it isn't yet: the overworld's dimension type, and [style]'s
 	 * generator (the overworld's own, without one).
 	 */
-	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape, style: PlanetStyles.Style? = null): ServerLevel {
+	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>? = null): ServerLevel {
 		val key = key(name)
 		shapes[key] = shape
 		val level = DynamicDimensions.getOrCreate(server, key) {
@@ -135,14 +135,14 @@ object PlanetSurfaces {
 
 	/**
 	 * What generates [body]'s surface, if it has one yet: Earth-like worlds (class M) the overworld's ([generator]);
-	 * those with a style (PlanetStyles), the overworld's made in it ([styled]); the rest none yet.
+	 * those with a style (PlanetStyles, data), the overworld's made in it ([styled]); the rest none yet.
 	 */
 	fun surfaceGenerator(server: MinecraftServer, body: Body): ChunkGenerator? {
 		if (body.build.giant) return null
 		val overworld = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).getOrThrow(LevelStem.OVERWORLD)
 		val generator = generator(server, overworld.generator())
 		if (body.planetClass == PlanetClass.M) return generator
-		return PlanetStyles.of(body.planetClass)?.let { styled(server, generator, it) }
+		return PlanetStyles.of(server.registryAccess(), body.planetClass)?.let { styled(server, generator, it) }
 	}
 
 	/**
@@ -150,11 +150,12 @@ object PlanetSurfaces {
 	 * the style's on the surface (PlanetBiomeSource), its surface rule the style's ahead of its own, and its seas the
 	 * style's fluid. (Any other kind of generator as it is: its biomes can't be swapped from outside.)
 	 */
-	fun styled(server: MinecraftServer, generator: ChunkGenerator, style: PlanetStyles.Style): ChunkGenerator {
+	fun styled(server: MinecraftServer, generator: ChunkGenerator, style: Holder<PlanetStyles.Style>): ChunkGenerator {
 		if (generator !is NoiseBasedChunkGenerator) return generator
+		val value = style.value()
 		val s = generator.generatorSettings().value()
 		val settings = NoiseGeneratorSettings(
-			s.noiseSettings(), s.defaultBlock(), style.fluid, s.noiseRouter(), SurfaceRules.sequence(style.rule, s.surfaceRule()),
+			s.noiseSettings(), s.defaultBlock(), value.fluid, s.noiseRouter(), SurfaceRules.sequence(value.rule, s.surfaceRule()),
 			s.spawnTarget(), s.seaLevel(), s.disableMobGeneration(), s.aquifersEnabled(), s.oreVeinsEnabled(), s.useLegacyRandomSource(),
 		)
 		val biomes = PlanetBiomeSource(generator.biomeSource, style, server.registryAccess().lookupOrThrow(Registries.BIOME))

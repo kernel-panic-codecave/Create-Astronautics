@@ -7,18 +7,25 @@ import net.kernelpanicsoft.archie.data.ADataGenerator
 import net.kernelpanicsoft.archie.data.ADatagenEventObject
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.data.AstronauticsLang.english
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
+import net.kernelpanicsoft.astronautics.world.PlanetStyles.HotBiomes
+import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.neoforged.neoforge.common.Tags
 import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider
 
 /**
  * Datagen (`./gradlew runDatagen`, Archie's), into src/main/generated: the language file, every entry from code (the
  * mod's own text, AstronauticsLang, and the Ponder scenes', as the scenes register them: AstronauticsPonderPlugin); the item
- * models; the datapack registries' entries (dimension types: AstronauticsDimensions).
+ * models; the datapack registries' entries (dimension types: AstronauticsDimensions); and the planet styles
+ * (PlanetStyles, from PlanetStyleProvider's DSL).
  */
 internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD) {
 	override fun ADataGenerator.handler() {
@@ -30,6 +37,51 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						.add(Registries.DIMENSION_TYPE, AstronauticsDimensions::bootstrap),
 					setOf(CreateAstronautics.MOD_ID),
 				)
+			}
+			// Planet styles (PlanetStyles' data): class K's rust worlds, class H's hot ones.
+			addProvider(isServer) { output, _ ->
+				object : PlanetStyleProvider(output, CreateAstronautics.MOD, true) {
+					override fun generate() {
+						style("rust") {
+							forClasses(PlanetClass.K)
+							rule(RustBiomes.POLAR_CAP, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
+							rule(RustBiomes.SALT_FLATS, Tags.Biomes.IS_DEEP_OCEAN)
+							rule(RustBiomes.SEABED, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_SWAMP)
+							rule(RustBiomes.CHANNEL, Tags.Biomes.IS_RIVER)
+							rule(RustBiomes.HIGHLANDS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
+							rule(RustBiomes.DUNES, Tags.Biomes.IS_DESERT, Tags.Biomes.IS_BADLANDS, Tags.Biomes.IS_SANDY,
+								Tags.Biomes.IS_SAVANNA, Tags.Biomes.IS_BEACH)
+							default(RustBiomes.PLAINS)
+							fluid(Blocks.AIR)
+							layers(RustBiomes.POLAR_CAP, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE)
+							layers(RustBiomes.DUNES, Blocks.RED_SAND, Blocks.RED_SAND, Blocks.RED_SANDSTONE)
+							layers(RustBiomes.SALT_FLATS, Blocks.CALCITE, AstronauticsBlocks.DRY_CLAY.get(), PlanetStyles.STRATA)
+							layers(RustBiomes.SEABED, Blocks.RED_SAND, AstronauticsBlocks.DRY_CLAY.get(), PlanetStyles.STRATA)
+							layers(RustBiomes.CHANNEL, Blocks.GRAVEL, Blocks.GRAVEL, Blocks.SAND)
+							layers(RustBiomes.HIGHLANDS, Blocks.TERRACOTTA, Blocks.RED_TERRACOTTA)
+							layers(RustBiomes.PLAINS, Blocks.RED_SAND, Blocks.RED_SAND, Blocks.GRAVEL)
+						}
+						style("hot") {
+							forClasses(PlanetClass.H)
+							rule(HotBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
+							rule(HotBiomes.MOUNTAINS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
+							rule(HotBiomes.MESA, Tags.Biomes.IS_BADLANDS)
+							rule(HotBiomes.DUNES, Tags.Biomes.IS_DESERT, Tags.Biomes.IS_SANDY, Tags.Biomes.IS_SAVANNA, Tags.Biomes.IS_BEACH)
+							rule(HotBiomes.OASIS, Tags.Biomes.IS_RIVER, Tags.Biomes.IS_SWAMP, Tags.Biomes.IS_OCEAN,
+								Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_FOREST)
+							default(HotBiomes.PLAINS)
+							fluid(Blocks.WATER)
+							layers(HotBiomes.ICE, Blocks.GRANITE, Blocks.STONE)
+							layers(HotBiomes.MOUNTAINS, Blocks.TERRACOTTA, Blocks.RED_TERRACOTTA, Blocks.STONE)
+							layers(HotBiomes.MESA, Blocks.RED_SAND, Blocks.RED_SAND, Blocks.RED_SANDSTONE)
+							layers(HotBiomes.DUNES, Blocks.SAND, Blocks.SAND, Blocks.SANDSTONE)
+							layers(HotBiomes.OASIS, Blocks.GRASS_BLOCK, Blocks.DIRT)
+							layers(HotBiomes.PLAINS, Blocks.SAND, Blocks.SANDSTONE)
+						}
+					}
+				}
 			}
 		}
 		client {
