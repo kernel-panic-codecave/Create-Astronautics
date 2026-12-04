@@ -69,6 +69,8 @@
     "create.GlobalRailwayManagerMixin",
     "create.NavigationMixin",
     "create.SignalEdgeGroupMixin",
-    "create.CarriageSyncDataMixin"
+    "create.CarriageSyncDataMixin",
+    "world.RandomStateAccessor",
+    "world.ChunkMapPlanetMixin"
   ]
 }

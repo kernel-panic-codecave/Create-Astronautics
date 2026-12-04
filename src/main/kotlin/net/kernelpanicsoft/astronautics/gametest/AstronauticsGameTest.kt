@@ -45,6 +45,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			register<SpaceCellGameTest>()
 			register<SystemShipGameTest>()
 			register<SystemBodiesGameTest>()
+			register<PlanetSurfaceGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()

@@ -33,7 +33,6 @@ import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.sable.FlightPhysics
 import net.kernelpanicsoft.astronautics.sable.SableSpacetimeForces
 import net.kernelpanicsoft.astronautics.sable.ShipWarp
-import net.kernelpanicsoft.astronautics.sable.SpaceWeightlessness
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
@@ -83,7 +82,6 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(FlightPhysics::onPrePhysicsTick)
 		ShipWarp.init()
 		NeoForge.EVENT_BUS.addListener(ShipWarp::onPrePhysicsTick)
-		NeoForge.EVENT_BUS.addListener(SpaceWeightlessness::onPrePhysicsTick)
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onLevelTick)
 		NeoForge.EVENT_BUS.addListener(EntitySpacetime::onEntityTick)
 		NeoForge.EVENT_BUS.addListener(LocalClocks::onLevelLoad)
