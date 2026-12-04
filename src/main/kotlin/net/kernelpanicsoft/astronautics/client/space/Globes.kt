@@ -23,6 +23,8 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.Registries
+import net.minecraft.resources.ResourceKey
+import net.neoforged.neoforge.common.Tags
 import net.minecraft.resources.ResourceLocation
 import org.joml.Matrix4f
 import kotlin.math.PI
@@ -221,9 +223,10 @@ object Globes {
 	}
 
 	/**
-	 * A texture painted from [map]: each texel by its biome and height. Water below the sea, bluer the shallower;
-	 * land in the biome's own grass colour (sand for deserts and beaches, red sand for badlands, snow where it's cold or
-	 * high), shaded by its slope against light from the north-west so its relief shows.
+	 * A texture painted from [map]'s biomes, by what their tags say they are (so a mod's biomes are painted too, as
+	 * their tags have it): oceans and rivers water in their own colour (darker over deeper floors, pale where icy);
+	 * land sand, red sand, snow, bare rock or mycelium where it's that, else its own grass, darker under forest. Its
+	 * heights give it relief: rock then snow up high, slopes shaded against light from the north-west.
 	 */
 	private fun mapTexture(name: String, map: GlobeMaps.Map): ResourceLocation {
 		textures["$name#map"]?.let { return it }
@@ -231,31 +234,37 @@ object Globes {
 		val texels = map.texels()
 		val w = map.width
 		val h = map.height
-		fun y(u: Int, v: Int): Int = GlobeMaps.LOWEST + 2 * (texels[((v.coerceIn(0, h - 1)) * w + Math.floorMod(u, w)) * 2 + 1].toInt() and 0xFF)
-		val colours = map.palette.map { key ->
-			val biome = registry?.get(ResourceLocation.parse(key))
-			val path = key.substringAfter(':')
-			val grass = biome?.getGrassColor(0.0, 0.0) ?: 0x5E8C3A
-			val water = biome?.waterColor ?: 0x3F76E4
-			val cold = (biome?.baseTemperature ?: 0.8f) < 0.15f
-			val land = when {
-				"badlands" in path -> 0xB5652E
-				"desert" in path || "beach" in path -> 0xDBCFA3
-				cold || "snow" in path || "frozen" in path || "ice" in path -> 0xEEF2F6
-				else -> grass
+		val sea = map.seaLevel
+		fun y(u: Int, v: Int): Int = map.y(texels[((v.coerceIn(0, h - 1)) * w + Math.floorMod(u, w)) * 2 + 1])
+		/** A biome's look: its colour, and whether it's water. */
+		class Look(val rgb: Int, val water: Boolean)
+		val looks = map.palette.map { key ->
+			val biome = registry?.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(key)))?.orElse(null)
+				?: return@map Look(0x8A8A86, false)
+			val b = biome.value()
+			val icy = biome.`is`(Tags.Biomes.IS_ICY) || biome.`is`(Tags.Biomes.IS_SNOWY) || b.baseTemperature < 0.15f
+			when {
+				biome.`is`(Tags.Biomes.IS_OCEAN) || biome.`is`(Tags.Biomes.IS_RIVER) ->
+					Look(if (icy) mix(b.waterColor, 0xDCE8F0, 0.6) else b.waterColor, true)
+				biome.`is`(Tags.Biomes.IS_BADLANDS) -> Look(0xB5652E, false)
+				biome.`is`(Tags.Biomes.IS_SANDY) || biome.`is`(Tags.Biomes.IS_DESERT) || biome.`is`(Tags.Biomes.IS_BEACH) -> Look(0xDBCFA3, false)
+				icy -> Look(0xEEF2F6, false)
+				biome.`is`(Tags.Biomes.IS_STONY_SHORES) || biome.`is`(Tags.Biomes.IS_MOUNTAIN_PEAK) -> Look(0x8A8A86, false)
+				biome.`is`(Tags.Biomes.IS_MUSHROOM) -> Look(0x6F6265, false)
+				biome.`is`(Tags.Biomes.IS_FOREST) || biome.`is`(Tags.Biomes.IS_JUNGLE) || biome.`is`(Tags.Biomes.IS_TAIGA) ||
+					biome.`is`(Tags.Biomes.IS_DENSE_VEGETATION) -> Look(shade(mix(b.getGrassColor(0.0, 0.0), b.foliageColor, 0.5), 0.8), false)
+				else -> Look(b.getGrassColor(0.0, 0.0), false)
 			}
-			land to water
 		}
 		val image = NativeImage(w, h, false)
 		for (v in 0 until h) for (u in 0 until w) {
-			val index = texels[(v * w + u) * 2].toInt() and 0xFF
-			val (land, water) = colours.getOrElse(index) { 0x5E8C3A to 0x3F76E4 }
+			val look = looks.getOrElse(texels[(v * w + u) * 2].toInt() and 0xFF) { Look(0x8A8A86, false) }
 			val top = y(u, v)
-			val rgb = if (GlobeMaps.wet(top)) {
-				mix(mix(water, 0x0E2A5A, ((GlobeMaps.SEA - top) / 40.0).coerceIn(0.0, 1.0)), 0x0A1E44, 0.15)
+			val rgb = if (look.water) {
+				mix(mix(look.rgb, 0x0E2A5A, ((sea - top) / 40.0).coerceIn(0.0, 1.0)), 0x0A1E44, 0.15)
 			} else {
 				// (Mountains: rock, then snow, the higher; the slope's light and shade.)
-				val high = mix(land, if (top > 160) 0xF4F6F8 else 0x8A8A86, ((top - 120) / 60.0).coerceIn(0.0, 1.0))
+				val high = mix(look.rgb, if (top > sea + 97) 0xF4F6F8 else 0x8A8A86, ((top - sea - 57) / 60.0).coerceIn(0.0, 1.0))
 				val slope = ((y(u - 1, v) - y(u + 1, v)) + (y(u, v - 1) - y(u, v + 1))) / 24.0
 				shade(high, (1.0 + slope).coerceIn(0.65, 1.3))
 			}

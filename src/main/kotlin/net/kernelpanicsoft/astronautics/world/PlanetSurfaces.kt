@@ -2,6 +2,8 @@ package net.kernelpanicsoft.astronautics.world
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.mixin.world.RandomStateAccessor
+import net.kernelpanicsoft.astronautics.physics.galaxy.Body
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
@@ -123,6 +125,16 @@ object PlanetSurfaces {
 		val settings = registries.registryOrThrow(Registries.NOISE_SETTINGS).getHolderOrThrow(NoiseGeneratorSettings.OVERWORLD)
 		val biomes = registries.registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST).getHolderOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)
 		return NoiseBasedChunkGenerator(MultiNoiseBiomeSource.createFromPreset(biomes), settings)
+	}
+
+	/**
+	 * What generates [body]'s surface, if it has one yet: Earth-like worlds (class M) the overworld's ([generator]); the
+	 * other classes, none yet (they'll have their own, of any kind).
+	 */
+	fun surfaceGenerator(server: MinecraftServer, body: Body): ChunkGenerator? {
+		if (body.build.giant || body.planetClass != PlanetClass.M) return null
+		val overworld = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).getOrThrow(LevelStem.OVERWORLD)
+		return generator(server, overworld.generator())
 	}
 
 	/** Planet [name]'s surface level removed (files and all), its shape forgotten. */
