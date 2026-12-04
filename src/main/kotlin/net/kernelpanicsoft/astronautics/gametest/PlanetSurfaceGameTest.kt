@@ -7,7 +7,10 @@ import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.core.QuartPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.core.registries.Registries
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures
 import net.minecraft.world.level.levelgen.Heightmap
 import kotlin.math.abs
 
@@ -63,7 +66,40 @@ class PlanetSurfaceGameTest {
 		}
 	}
 
+	/**
+	 * Structures on a planet stay whole inside its square (PlanetSurfaces.fits): a jungle temple (its biome allowed
+	 * anywhere; the test world makes no structures of itself) started in the middle of a [HALF]-wide planet is kept; one
+	 * started in the chunk against any of its edges, which would reach across (or within the margin), is turned away.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 200)
+	fun GameTestHelper.structuresStayWholeInside() {
+		val server = level.server
+		val planet = PlanetSurfaces.level(server, STRUCTURES, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val source = planet.chunkSource
+		val temple = planet.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.JUNGLE_TEMPLE)
+		// (Where a temple would stand of itself (high enough ground: none below sea level), and whether the planet keeps it.)
+		fun raw(cx: Int, cz: Int) = temple.generate(planet.registryAccess(), source.generator, source.generator.biomeSource, source.randomState(),
+			server.structureManager, planet.seed, ChunkPos(cx, cz), 0, planet) { true }
+		val edge = HALF shr 4
+		val middle = (-8..8).flatMap { cx -> (-8..8).map { cz -> cx to cz } }.firstNotNullOfOrNull { (cx, cz) -> raw(cx, cz).takeIf { it.isValid } }
+		// (Along each edge's last chunks, and the corner: every temple that would stand there.)
+		val lines = (-edge + 2 until edge - 2).flatMap { u -> listOf(edge - 1 to u, -edge to u, u to edge - 1, u to -edge) } + listOf(edge - 1 to edge - 1)
+		val atEdges = lines.mapNotNull { (cx, cz) -> raw(cx, cz).takeIf { it.isValid }?.let { Triple(cx, cz, it) } }
+		val kept = atEdges.filter { PlanetSurfaces.fits(it.third, source.randomState()).isValid }.map { it.first to it.second }
+		val middleKept = middle?.let { PlanetSurfaces.fits(it, source.randomState()).isValid }
+		CreateAstronautics.LOGGER.info("Planet structures: a temple near the middle at {}, kept {}; {} would stand against the edges, kept at {}",
+			middle?.boundingBox, middleKept, atEdges.size, kept)
+		runAfterDelay(20) {
+			PlanetSurfaces.remove(server, STRUCTURES)
+			assertTrue(middle != null && atEdges.isNotEmpty()) { "no ground high enough for a temple to test with" }
+			assertTrue(middleKept == true) { "a temple near the middle of the planet was turned away" }
+			assertTrue(kept.isEmpty()) { "temples against the edges were kept at $kept" }
+			succeed()
+		}
+	}
+
 	private companion object {
+		const val STRUCTURES = "structure_test"
 		const val NAME = "seam_test"
 		const val HALF = 512
 		const val BAND = 256

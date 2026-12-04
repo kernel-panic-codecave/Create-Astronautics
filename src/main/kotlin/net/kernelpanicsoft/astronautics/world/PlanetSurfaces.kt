@@ -14,6 +14,9 @@ import net.minecraft.world.level.dimension.LevelStem
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.RandomState
+import net.minecraft.world.level.levelgen.structure.StructureStart
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -21,11 +24,21 @@ import java.util.concurrent.ConcurrentHashMap
  * generates the overworld (vanilla's, or a pack's), its noise made for the planet ([PlanetNoise]: seamless across the
  * edges, its climate scaled to its size) as the level's chunk map makes it (ChunkMapPlanetMixin).
  *
+ * Structures stay whole inside the square ([fits], StructureSeamMixin): never across a wrapping edge, where its
+ * seamless portals would split them (a temple's redstone, a village's paths); and with [STRUCTURE_MARGIN] to spare, the
+ * ground vanilla reshapes round them (the beardifier) on one side of the seam only.
+ *
  * Each planet level's [PlanetNoise.Shape] is known by its key before the level loads. (For now, as they're made:
  * saved with the planets to come, so they're known again at the next start.)
  */
 object PlanetSurfaces {
 	private val shapes = ConcurrentHashMap<ResourceKey<Level>, PlanetNoise.Shape>()
+
+	/** Each planet's noise state, its shape (structure placement only gets the noise state). */
+	private val shaped: MutableMap<RandomState, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
+
+	/** How far inside the square a structure's bounds keep (blocks): the beardifier's reach and a little. */
+	const val STRUCTURE_MARGIN = 16
 
 	/** Planet [name]'s surface level's key. */
 	fun key(name: String): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("planet/$name"))
@@ -40,17 +53,33 @@ object PlanetSurfaces {
 		val access = state as RandomStateAccessor
 		access.`create_astronautics$setRouter`(PlanetNoise.router(state.router(), shape))
 		access.`create_astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape))
+		shaped[state] = shape
 		return state
+	}
+
+	/**
+	 * [start] if it may be in the level whose noise state is [state]: anywhere off a planet; on one, only whole inside
+	 * its square with [STRUCTURE_MARGIN] to spare; else none (as if it hadn't rolled there).
+	 */
+	@JvmStatic
+	fun fits(start: StructureStart, state: RandomState): StructureStart {
+		if (!start.isValid) return start
+		val shape = shaped[state] ?: return start
+		return if (shape.holds(start.boundingBox, STRUCTURE_MARGIN)) start else StructureStart.INVALID_START
 	}
 
 	/** Planet [name]'s surface level, made of [shape] if it isn't yet: the overworld's dimension type and [generator]. */
 	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape): ServerLevel {
 		val key = key(name)
 		shapes[key] = shape
-		return DynamicDimensions.getOrCreate(server, key) {
+		val level = DynamicDimensions.getOrCreate(server, key) {
 			val overworld = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).getOrThrow(LevelStem.OVERWORLD)
 			LevelStem(overworld.type(), generator(server, overworld.generator()))
 		}
+		// (Already there, loaded at the start before its shape was known (shapes aren't saved yet): shaped now.)
+		val state = level.chunkSource.randomState()
+		if (state !in shaped) shape(state, key)
+		return level
 	}
 
 	/**

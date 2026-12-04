@@ -8,6 +8,7 @@ import net.minecraft.world.level.levelgen.DensityFunction
 import net.minecraft.world.level.levelgen.DensityFunctions
 import net.minecraft.world.level.levelgen.NoiseRouter
 import net.minecraft.world.level.levelgen.blending.Blender
+import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.levelgen.synth.BlendedNoise
 import kotlin.math.sqrt
 
@@ -43,6 +44,11 @@ object PlanetNoise {
 		val climateNoises: Set<ResourceLocation> = VANILLA_CLIMATE,
 	) {
 		val side: Int get() = 2 * half
+
+		/** Whether [box] (inclusive) lies inside the square with [margin] blocks to spare on every side. */
+		fun holds(box: BoundingBox, margin: Int): Boolean =
+			box.minX() - margin >= centreX - half && box.maxX() + margin < centreX + half &&
+				box.minZ() - margin >= centreZ - half && box.maxZ() + margin < centreZ + half
 	}
 
 	/** Vanilla's climate noises (Terralith uses them too). */

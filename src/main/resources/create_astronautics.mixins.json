@@ -71,6 +71,7 @@
     "create.SignalEdgeGroupMixin",
     "create.CarriageSyncDataMixin",
     "world.RandomStateAccessor",
-    "world.ChunkMapPlanetMixin"
+    "world.ChunkMapPlanetMixin",
+    "world.StructureSeamMixin"
   ]
 }
