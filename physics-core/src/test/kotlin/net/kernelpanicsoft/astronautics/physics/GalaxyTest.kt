@@ -140,6 +140,11 @@ class GalaxyTest {
 		assertEquals("Earth", earth.name)
 		assertEquals(PlanetClass.M, earth.planetClass)
 		assertEquals("Moon", earth.moons.single().name)
+		// (A hell world of our own, inside Mercury's orbit; the real planets keep their paths.)
+		val vulkan = system.planets.single { it.name == "Vulkan" }
+		assertEquals(PlanetClass.Y, vulkan.planetClass)
+		assertEquals("0", vulkan.path)
+		assertTrue(vulkan.orbit.a < system.planets.single { it.name == "Mercury" }.orbit.a)
 		val home = galaxy.position(galaxy.home, 0.0)
 		assertTrue(galaxy.near(home[0], home[1], home[2], 1.0).any { it.id == StarId.HOME })
 	}

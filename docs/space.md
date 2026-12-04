@@ -101,14 +101,23 @@ near the seam; features (trees, ores) differ either side, harmlessly. A game tes
 Terralith and Tectonic loaded: heights and biomes match either side. Distant Horizons uses the same generator.
 
 **Styles, as data:** each kind of planet's surface is a style,
-`data/<pack>/create_astronautics/planet_style/<id>.json`: the classes it's for, ordered rules from biome tags (so a
+`data/<pack>/create_astronautics/planet_style/<id>.json`: the classes it's for, the world whose generator it takes (the
+overworld's, or the nether's, as a `LevelStem` key), and — to restyle that world — ordered rules from biome tags (so a
 biome mod's deserts, badlands or ice become the planet's own), the default biome, the fluid that fills its seas (air for
-none), and each biome's top, under and deep layers (a block, or `strata`). The mod's own (rust worlds, class K; hot
-worlds, class H) are generated from `PlanetStyleProvider`'s DSL; a pack adds or changes one without code. Styles are a
-datapack registry, synced to clients, and a generator names its style by key, so both sides make the same surface.
+none), and each biome's top, under and deep layers (a block, or `strata`). A style with a generator and nothing else is
+that world as it is: the mod's gaia style (class M, Earth-like) takes the overworld, its hell style (class Y, demon) the
+nether — among the home system's worlds, Vulkan, a scorched super-Earth inside Mercury's orbit, is its own (class Y).
+The restyling styles the mod ships (rust worlds, class K; hot worlds, class H) are generated from
+`PlanetStyleProvider`'s DSL over the overworld; a pack adds or changes one without code. Styles are a datapack registry,
+synced to clients, and a generator names its style by key, so both sides make the same surface.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
+
+Asteroids have no level either: each is a Sable body, a lump of rock from a few blocks across to a small moon's size, so
+a full one is landed on, walked about and drilled like any ship, and a small one is grappled and towed. A system's belts
+are populations of them in its space, not a dimension of their own; the same body carries across into a frame with the
+ships near it.
 
 ## Compact bodies
 

@@ -18,14 +18,16 @@ import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.dimension.LevelStem
 import net.minecraft.world.level.levelgen.SurfaceRules
 import net.neoforged.neoforge.registries.DataPackRegistryEvent
 import java.util.Optional
 
 /**
- * How each kind of planet's surface differs from the overworld's (the ground below it doesn't: PlanetBiomeSource): its
- * own biomes, each standing for the overworld biomes of a kind; the blocks its surface is made of; and what fills its
- * seas, if anything. Earth-like worlds (class M) have none: their surface is the overworld's.
+ * How each kind of planet's surface is generated: which world's generator it takes (the overworld's, the nether's), and
+ * how it differs from it (the ground below doesn't: PlanetBiomeSource): its own biomes, each standing for the
+ * generator's biomes of a kind; the blocks its surface is made of; and what fills its seas, if anything. Earth-like
+ * worlds (class M) take the overworld as it is; demon worlds (class Y) the nether.
  *
  * A style is data ([KEY]): one JSON each under `data/<pack>/create_astronautics/planet_style/`, so a pack adds a style,
  * or changes one, without code. They're loaded with the world's registries (a datapack registry, synced to clients),
@@ -36,39 +38,48 @@ object PlanetStyles {
 	val KEY: ResourceKey<Registry<Style>> = ResourceKey.createRegistryKey(CreateAstronautics.id("planet_style"))
 
 	/**
-	 * A planet surface's style: its biomes ([biomes]) and which stands for each overworld biome ([surface]: the first
-	 * of [rules] whose tag it has, else [default]); its surface rule ([rule], put ahead of the overworld's, near the
-	 * surface only); and its seas' fluid ([fluid]: air for none, its basins dry).
+	 * A planet surface's style: the world it takes its generator from ([generator], a `LevelStem` key such as
+	 * `minecraft:overworld` or `minecraft:the_nether`); and, if it restyles that generator ([restyles]), its own biomes
+	 * ([biomes]), which stands for each of the generator's ([surface]: the first of [rules] whose tag it has, else
+	 * [default]), its surface rule ([rule], put ahead of the generator's, near the surface only), and its seas' fluid
+	 * ([fluid]: air for none, its basins dry).
 	 *
-	 * Its JSON: [classes] the planet classes it's for (their survey letters, `"K"`), [rules] each a list of biome tags
-	 * and the style's biome for them, [default] for everywhere else, [fluid] the block that fills its seas, and
-	 * [layers] each of its biomes' ground.
+	 * Its JSON: [classes] the planet classes it's for (their survey letters, `"K"`); [generator] the world whose
+	 * generator it uses (the overworld's without one); then, to restyle it, [rules] each a list of biome tags and the
+	 * style's biome for them, [default] for everywhere else, [fluid] the block that fills its seas, and [layers] each of
+	 * its biomes' ground. A style with a [default] but no [generator] restyles the overworld, as class K's and H's do; one
+	 * with a [generator] but no [default] is that world as it is (class M's and Y's).
 	 */
 	class Style(
 		val classes: List<PlanetClass>,
+		val generator: ResourceKey<LevelStem>?,
 		val rules: List<Rule>,
-		val default: ResourceKey<Biome>,
+		val default: ResourceKey<Biome>?,
 		val fluid: BlockState,
 		val layers: Map<ResourceKey<Biome>, Layers>,
 	) {
-		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + default).distinct()
+		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default)).distinct()
+
+		/** Whether it makes its own surface (biomes and layers) over its [generator], rather than taking that world as it is. */
+		val restyles: Boolean get() = default != null
 
 		fun surface(biome: Holder<Biome>): ResourceKey<Biome> {
 			for (rule in rules) for (tag in rule.tags) if (biome.`is`(tag)) return rule.biome
-			return default
+			return default ?: error("a style that only names a generator has no surface biomes")
 		}
 
 		/**
-		 * Each of its biomes' ground; and anywhere else near the surface, its [default]'s (where the overworld's biome
+		 * Each of its biomes' ground; and anywhere else near the surface, its [default]'s (where the generator's biome
 		 * reaches up to the ground: a valley deeper than the climate's surface, PlanetBiomeSource.UNDERGROUND), so no
 		 * overworld surface shows (and its grass and flowers have nothing to grow on).
 		 */
 		val rule: SurfaceRules.RuleSource by lazy {
+			val fallback = default ?: error("a style that only names a generator has no surface rule")
 			SurfaceRules.ifTrue(
 				SurfaceRules.abovePreliminarySurface(),
 				SurfaceRules.sequence(
 					*layers.map { (biome, layers) -> SurfaceRules.ifTrue(SurfaceRules.isBiome(biome), layers.rule()) }.toTypedArray(),
-					layers.getValue(default).rule(),
+					layers.getValue(fallback).rule(),
 				),
 			)
 		}
@@ -77,15 +88,22 @@ object PlanetStyles {
 			val CODEC: Codec<Style> = RecordCodecBuilder.create<Style> { instance ->
 				instance.group(
 					PLANET_CLASS.listOf().fieldOf("classes").forGetter { it.classes },
-					Rule.CODEC.listOf().fieldOf("rules").forGetter { it.rules },
-					ResourceKey.codec(Registries.BIOME).fieldOf("default").forGetter { it.default },
-					FLUID.fieldOf("fluid").forGetter { it.fluid },
-					Codec.unboundedMap(ResourceKey.codec(Registries.BIOME), Layers.CODEC).fieldOf("layers").forGetter { it.layers },
-				).apply(instance, ::Style)
+					ResourceKey.codec(Registries.LEVEL_STEM).optionalFieldOf("generator").forGetter { Optional.ofNullable(it.generator) },
+					Rule.CODEC.listOf().optionalFieldOf("rules", emptyList()).forGetter { it.rules },
+					ResourceKey.codec(Registries.BIOME).optionalFieldOf("default").forGetter { Optional.ofNullable(it.default) },
+					FLUID.optionalFieldOf("fluid", Blocks.AIR.defaultBlockState()).forGetter { it.fluid },
+					Codec.unboundedMap(ResourceKey.codec(Registries.BIOME), Layers.CODEC).optionalFieldOf("layers", emptyMap()).forGetter { it.layers },
+				).apply(instance) { classes, generator, rules, default, fluid, layers ->
+					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers)
+				}
 			}.flatXmap({ style ->
-				val missing = (style.rules.map { it.biome } + style.default).filterNot { it in style.layers }
-				if (missing.isEmpty()) DataResult.success(style)
-				else DataResult.error { "no layers for ${missing.joinToString()}" }
+				val missing = style.default?.let { (style.rules.map { it.biome } + it).filterNot { biome -> biome in style.layers } } ?: emptyList()
+				when {
+					style.default == null && style.generator == null -> DataResult.error { "a style needs a generator or a default biome" }
+					style.default == null && (style.rules.isNotEmpty() || style.layers.isNotEmpty()) -> DataResult.error { "a style without a default biome can't restyle its generator" }
+					missing.isNotEmpty() -> DataResult.error { "no layers for ${missing.joinToString()}" }
+					else -> DataResult.success(style)
+				}
 			}, { DataResult.success(it) })
 		}
 	}
@@ -167,7 +185,7 @@ object PlanetStyles {
 	fun of(registries: RegistryAccess, key: ResourceKey<Style>): Holder.Reference<Style> =
 		registries.registryOrThrow(KEY).getHolderOrThrow(key)
 
-	/** The style of [planetClass]'s worlds; null if none is (Earth-like worlds have the overworld's surface). */
+	/** The style of [planetClass]'s worlds; null if none is (then they have no surface yet). */
 	fun of(registries: RegistryAccess, planetClass: PlanetClass): Holder.Reference<Style>? {
 		val registry = registries.registryOrThrow(KEY)
 		val key = registry.entrySet().sortedBy { it.key.location() }.firstOrNull { planetClass in it.value.classes }?.key ?: return null

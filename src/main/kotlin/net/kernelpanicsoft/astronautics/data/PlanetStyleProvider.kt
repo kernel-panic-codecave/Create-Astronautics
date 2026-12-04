@@ -17,6 +17,7 @@ import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.dimension.LevelStem
 import java.util.concurrent.CompletableFuture
 import kotlin.system.exitProcess
 
@@ -58,9 +59,10 @@ abstract class PlanetStyleProvider(
 
 	override fun getName(): String = format("Planet Styles")
 
-	/** The DSL a style is declared in: its classes, rules, default biome, sea and layers. */
+	/** The DSL a style is declared in: its classes, the world it takes its generator from, rules, default biome, sea and layers. */
 	class StyleScope {
 		private val classes = mutableListOf<PlanetClass>()
+		private var world: ResourceKey<LevelStem>? = null
 		private val rules = mutableListOf<PlanetStyles.Rule>()
 		private var defaultBiome: ResourceKey<Biome>? = null
 		private var sea: BlockState = Blocks.AIR.defaultBlockState()
@@ -71,7 +73,15 @@ abstract class PlanetStyleProvider(
 			this.classes += classes
 		}
 
-		/** The overworld biomes with any of [tags] are [biome]'s on the planet's surface. */
+		/**
+		 * Takes its generator (and dimension type) from the world [world] ([LevelStem.OVERWORLD] or [LevelStem.NETHER]);
+		 * with no rules, default or layers, that world as it is.
+		 */
+		fun generator(world: ResourceKey<LevelStem>) {
+			this.world = world
+		}
+
+		/** The generator's biomes with any of [tags] are [biome]'s on the planet's surface. */
 		fun rule(biome: ResourceKey<Biome>, vararg tags: TagKey<Biome>) {
 			rules += PlanetStyles.Rule(tags.toList(), biome)
 		}
@@ -91,12 +101,14 @@ abstract class PlanetStyleProvider(
 			grounds[biome] = PlanetStyles.Layers(top, under, deep)
 		}
 
-		/** The style as declared; every biome it names has layers. */
+		/** The style as declared; every biome it names has layers, and it either names a world's generator or restyles one. */
 		fun build(): Style {
-			val biome = defaultBiome ?: error("a style needs a default biome")
-			val missing = (rules.map { it.biome } + biome).filterNot { it in grounds }
+			val biome = defaultBiome
+			require(biome != null || world != null) { "a style needs a generator or a default biome" }
+			require(biome != null || (rules.isEmpty() && grounds.isEmpty())) { "a style without a default biome can't restyle its generator" }
+			val missing = biome?.let { (rules.map { it.biome } + it).filterNot { biome -> biome in grounds } }.orEmpty()
 			require(missing.isEmpty()) { "no layers for $missing" }
-			return Style(classes.toList(), rules.toList(), biome, sea, grounds.toMap())
+			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap())
 		}
 	}
 }

@@ -3,7 +3,7 @@
     "K"
   ],
   "default": "create_astronautics:rust_plains",
-  "fluid": "minecraft:air",
+  "generator": "minecraft:overworld",
   "layers": {
     "create_astronautics:rust_channel": {
       "deep": "minecraft:sand",

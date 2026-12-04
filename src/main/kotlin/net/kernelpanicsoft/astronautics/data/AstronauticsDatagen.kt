@@ -17,6 +17,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.dimension.LevelStem
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.neoforged.neoforge.common.Tags
 import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider
@@ -38,12 +39,22 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 					setOf(CreateAstronautics.MOD_ID),
 				)
 			}
-			// Planet styles (PlanetStyles' data): class K's rust worlds, class H's hot ones.
+			// Planet styles (PlanetStyles' data): class M's Earth-like (gaia) worlds as the overworld is, class Y's demon
+			// (hell) ones as the nether is, class K's rust worlds and class H's hot ones over the overworld's ground.
 			addProvider(isServer) { output, _ ->
 				object : PlanetStyleProvider(output, CreateAstronautics.MOD, true) {
 					override fun generate() {
+						style("gaia") {
+							forClasses(PlanetClass.M)
+							generator(LevelStem.OVERWORLD)
+						}
+						style("hell") {
+							forClasses(PlanetClass.Y)
+							generator(LevelStem.NETHER)
+						}
 						style("rust") {
 							forClasses(PlanetClass.K)
+							generator(LevelStem.OVERWORLD)
 							rule(RustBiomes.POLAR_CAP, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
 							rule(RustBiomes.SALT_FLATS, Tags.Biomes.IS_DEEP_OCEAN)
 							rule(RustBiomes.SEABED, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_SWAMP)
@@ -64,6 +75,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("hot") {
 							forClasses(PlanetClass.H)
+							generator(LevelStem.OVERWORLD)
 							rule(HotBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
 							rule(HotBiomes.MOUNTAINS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
 								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)

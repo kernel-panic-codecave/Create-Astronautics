@@ -17,6 +17,7 @@ import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.world.level.dimension.LevelStem
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures
 import net.minecraft.world.level.levelgen.Heightmap
 import kotlin.math.abs
@@ -176,8 +177,8 @@ class PlanetSurfaceGameTest {
 	}
 
 	/**
-	 * Planet styles are data (PlanetStyles' registry): class K's and class H's are loaded (their biomes registered),
-	 * and Earth-like worlds (class M) have none, their surface the overworld's own.
+	 * Planet styles are data (PlanetStyles' registry): class M's (gaia) and class Y's (hell) are the overworld and the
+	 * nether as they are; class K's (rust) and class H's (hot) restyle the overworld; their biomes are registered.
 	 */
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
 	fun GameTestHelper.planetStylesAreData() {
@@ -185,11 +186,18 @@ class PlanetSurfaceGameTest {
 		val k = PlanetStyles.of(level.server.registryAccess(), PlanetClass.K)
 		val h = PlanetStyles.of(level.server.registryAccess(), PlanetClass.H)
 		val m = PlanetStyles.of(level.server.registryAccess(), PlanetClass.M)
+		val y = PlanetStyles.of(level.server.registryAccess(), PlanetClass.Y)
 		val missing = listOfNotNull(k, h).flatMap { it.value().biomes }.filterNot { it in biomes.registryKeySet() }
-		CreateAstronautics.LOGGER.info("Planet styles: class K {}, class H {}, class M {}; missing biomes {}",
-			k?.value()?.rules?.size, h?.value()?.rules?.size, m, missing)
-		assertTrue(k != null && h != null) { "class K's style is $k and class H's $h" }
-		assertTrue(m == null) { "class M has a style: $m" }
+		CreateAstronautics.LOGGER.info("Planet styles: class K {}, class H {}, class M {}, class Y {}; missing biomes {}",
+			k?.value()?.rules?.size, h?.value()?.rules?.size, m?.value()?.generator, y?.value()?.generator, missing)
+		assertTrue(k != null && h != null && m != null && y != null) { "class K's style is $k, class H's $h, class M's $m and class Y's $y" }
+		val kValue = k!!.value()
+		val hValue = h!!.value()
+		val mValue = m!!.value()
+		val yValue = y!!.value()
+		assertTrue(kValue.generator == LevelStem.OVERWORLD && hValue.generator == LevelStem.OVERWORLD) { "class K's and H's styles don't restyle the overworld" }
+		assertTrue(mValue.generator == LevelStem.OVERWORLD && !mValue.restyles) { "class M's style isn't the overworld as it is: ${mValue.generator}" }
+		assertTrue(yValue.generator == LevelStem.NETHER && !yValue.restyles) { "class Y's style isn't the nether as it is: ${yValue.generator}" }
 		assertTrue(missing.isEmpty()) { "the styles' biomes aren't registered: $missing" }
 		succeed()
 	}

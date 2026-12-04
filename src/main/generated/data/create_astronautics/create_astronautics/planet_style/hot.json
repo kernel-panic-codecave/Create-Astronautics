@@ -4,6 +4,7 @@
   ],
   "default": "create_astronautics:hot_plains",
   "fluid": "minecraft:water",
+  "generator": "minecraft:overworld",
   "layers": {
     "create_astronautics:hot_dunes": {
       "deep": "minecraft:sandstone",

@@ -826,7 +826,8 @@ Ambitious, after the core (M10+). Kept here so earlier work doesn't paint it int
       Nether a low-gravity layer as a feature: open.
     - Seeing across the boundary (looking down a shaft into the Nether, ships and entities crossing it, chunks loaded on
       both sides) needs the multi-level client support above.
-  - **The asteroid belt is real asteroids**, procedural Sable bodies to mine (below).
+  - **The asteroid belt is real asteroids**, procedural Sable bodies to mine (below). The belt is a population of them
+    in the system's space, not a level of its own.
   - **The End is a pocket dimension** off the system, reached through a stable natural wormhole (§8) that opens onto the
     main End island. The End portal still leads there as well. The wormhole lies out past the outermost giant (beyond
     Neptune's place), so reaching the End by ship is a late trip to the system's edge.
@@ -864,8 +865,10 @@ Ambitious, after the core (M10+). Kept here so earlier work doesn't paint it int
 - **Warp drive feel**: sound design and animations for spin-up, engage, cruise and drop-out (the bubble forming, the
   view stretching), alongside the physical visuals (§8a).
 - **Space stations**: Sable structures in orbit round a star or planet (the orbit integrator, §9b).
-- **Asteroid mining** (mid game, before planet cracking): asteroids are Sable bodies in orbit, small enough to grapple,
-  tow, drill or break up with Create machinery on a ship, and procedurally varied in what they hold.
+- **Asteroid mining** (mid game, before planet cracking): asteroids are Sable bodies in orbit, not levels of their own:
+  each is a body of rock from a few blocks across to a small moon's size, so they may be grappled, towed, drilled or
+  broken up with Create machinery on a ship, and are procedurally varied in what they hold. The same bodies fill a
+  system's belts; the larger ones can be landed on and walked about.
 - **Endgame megastructures**: Dyson swarms and spheres (energy from a star), ring worlds; **planet cracking**: an
   orbital mining rig that strips a whole planet for its resources (Dead Space style).
 

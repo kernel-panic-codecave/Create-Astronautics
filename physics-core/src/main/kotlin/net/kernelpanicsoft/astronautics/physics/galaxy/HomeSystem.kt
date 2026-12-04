@@ -4,8 +4,9 @@ import kotlin.math.PI
 
 /**
  * The home system, modelled on ours: the eight planets on their real (J2000) orbits, the larger moons, the asteroid
- * belt and the Kuiper belt. Earth is the overworld. Distances and sizes are the real ones here; how they're scaled for
- * play is the world's business.
+ * belt and the Kuiper belt — and Vulkan, a hell world of our own inside Mercury's (what Vulcan would have been: a
+ * scorched, toxic super-Earth). Earth is the overworld. Distances and sizes are the real ones here; how they're scaled
+ * for play is the world's business.
  */
 object HomeSystem {
 	private fun deg(d: Double) = d * PI / 180.0
@@ -27,6 +28,10 @@ object HomeSystem {
 		val gas = BodyBuild.GAS_GIANT
 		val ice = BodyBuild.ICE_GIANT
 		val planets = listOf(
+			// (Our own: a scorched super-Earth just outside the Sun, where Vulcan was looked for: air of sulphur and
+			// metal vapour, the ground cracked and molten. Class Y, the nether's demon world. Its path is 0 so the real
+			// planets keep theirs.)
+			Body("0", "Vulkan", rocky, PlanetClass.Y, 2.2, 1.25, orbit(0.2, 0.03, 4.0, 25.0, 60.0, 15.0, 2.2), emptyList()),
 			Body("1", "Mercury", rocky, PlanetClass.D, 0.0553, 0.383, orbit(0.387, 0.2056, 7.0, 48.3, 77.46, 252.25, 0.0553), emptyList()),
 			Body("2", "Venus", rocky, PlanetClass.N, 0.815, 0.949, orbit(0.723, 0.0068, 3.39, 76.68, 131.6, 181.98, 0.815), emptyList()),
 			Body("3", "Earth", rocky, PlanetClass.M, 1.0, 1.0, orbit(1.0, 0.0167, 0.0, 0.0, 102.94, 100.46, 1.0), listOf(

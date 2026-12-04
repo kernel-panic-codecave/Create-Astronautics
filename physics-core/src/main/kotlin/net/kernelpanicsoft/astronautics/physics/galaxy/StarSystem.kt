@@ -68,8 +68,9 @@ class PlanetClass(val letter: Char, val name: String, val description: String, v
 }
 
 /**
- * A planet or moon: its [path] in its system ("3" the third planet, "3.1" its first moon), [name], [build], [planetClass],
- * [mass] (Earth masses), [radius] (Earth radii), its [orbit] round its parent (AU, years), and its [moons].
+ * A planet or moon: its [path] in its system ("3" the third planet, "3.1" its first moon; a world of our own may be
+ * "0"), [name], [build], [planetClass], [mass] (Earth masses), [radius] (Earth radii), its [orbit] round its parent (AU,
+ * years), and its [moons].
  */
 class Body(
 	val path: String,
@@ -86,7 +87,10 @@ class Body(
 	override fun toString(): String = "$name (class ${planetClass.letter}, ${build.id})"
 }
 
-/** A belt of small bodies from [inner] to [outer] AU: rocky asteroids or icy ones. */
+/**
+ * A belt of small bodies from [inner] to [outer] AU: rocky asteroids or icy ones. Its members are bodies in the system's
+ * space, any size from a few blocks to a small moon, not a level of their own.
+ */
 class Belt(val name: String, val inner: Double, val outer: Double, val icy: Boolean)
 
 /**
