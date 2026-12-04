@@ -1,6 +1,12 @@
 {
   "advancements.create_astronautics.noodle_incident.description": "Be stretched to death by a black hole's tides",
   "advancements.create_astronautics.noodle_incident.title": "The Noodle Incident",
+  "biome.create_astronautics.hot_dunes": "Hot Dunes",
+  "biome.create_astronautics.hot_ice": "Frozen Peak",
+  "biome.create_astronautics.hot_mesa": "Hot Mesa",
+  "biome.create_astronautics.hot_mountains": "Scorched Highlands",
+  "biome.create_astronautics.hot_oasis": "Desert Oasis",
+  "biome.create_astronautics.hot_plains": "Hot Plains",
   "biome.create_astronautics.rust_channel": "Dry Channel",
   "biome.create_astronautics.rust_dunes": "Rust Dunes",
   "biome.create_astronautics.rust_highlands": "Rust Highlands",

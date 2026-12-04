@@ -40,6 +40,12 @@ internal object AstronauticsLang {
 		add("biome.create_astronautics.rust_dunes", "Rust Dunes")
 		add("biome.create_astronautics.rust_highlands", "Rust Highlands")
 		add("biome.create_astronautics.rust_polar_cap", "Polar Cap")
+		add("biome.create_astronautics.hot_plains", "Hot Plains")
+		add("biome.create_astronautics.hot_oasis", "Desert Oasis")
+		add("biome.create_astronautics.hot_dunes", "Hot Dunes")
+		add("biome.create_astronautics.hot_mesa", "Hot Mesa")
+		add("biome.create_astronautics.hot_mountains", "Scorched Highlands")
+		add("biome.create_astronautics.hot_ice", "Frozen Peak")
 	}
 
 	private fun ALanguageProvider.forceGroups() {

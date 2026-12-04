@@ -34,7 +34,10 @@ object PlanetStyles {
 	) {
 		val biomes: List<ResourceKey<Biome>> = (rules.map { it.second } + default).distinct()
 
-		fun surface(biome: Holder<Biome>): ResourceKey<Biome> = rules.firstOrNull { (tags, _) -> tags.any(biome::`is`) }?.second ?: default
+		fun surface(biome: Holder<Biome>): ResourceKey<Biome> {
+			for ((tags, key) in rules) for (tag in tags) if (biome.`is`(tag)) return key
+			return default
+		}
 
 		/**
 		 * Each of its biomes' ground; and anywhere else near the surface, its [default]'s (where the overworld's biome
@@ -97,8 +100,10 @@ object PlanetStyles {
 			listOf(Tags.Biomes.IS_DEEP_OCEAN) to RUST_SALT_FLATS,
 			listOf(Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_SWAMP) to RUST_SEABED,
 			listOf(Tags.Biomes.IS_RIVER) to RUST_CHANNEL,
-			listOf(Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_HILL, Tags.Biomes.IS_STONY_SHORES) to RUST_HIGHLANDS,
-			listOf(Tags.Biomes.IS_DESERT, Tags.Biomes.IS_BADLANDS, Tags.Biomes.IS_SAVANNA, Tags.Biomes.IS_BEACH) to RUST_DUNES,
+			listOf(Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+				Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES) to RUST_HIGHLANDS,
+			listOf(Tags.Biomes.IS_DESERT, Tags.Biomes.IS_BADLANDS, Tags.Biomes.IS_SANDY, Tags.Biomes.IS_SAVANNA,
+				Tags.Biomes.IS_BEACH) to RUST_DUNES,
 		),
 		RUST_PLAINS,
 		Blocks.AIR.defaultBlockState(),
@@ -113,7 +118,40 @@ object PlanetStyles {
 		),
 	)
 
-	private val styles = listOf(RUST).associateBy { it.id }
+	// ---------------------------------------------------------------------------------------------------------------
+	// Class H: hot and dry, thin air. Sand, stone and basalt, a few oases' water (the generator's aquifers and
+	// surface water remain), little more; dunes where dunes are, canyons' stone in the badlands.
+
+	val HOT_PLAINS = biome("hot_plains")
+	val HOT_OASIS = biome("hot_oasis")
+	val HOT_DUNES = biome("hot_dunes")
+	val HOT_MESA = biome("hot_mesa")
+	val HOT_MOUNTAINS = biome("hot_mountains")
+	val HOT_ICE = biome("hot_ice") // (shouldn't appear; if it does, it's still hot rock)
+
+	val HOT = Style(
+		"hot",
+		listOf(
+			listOf(Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY) to HOT_ICE,
+			listOf(Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+				Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES) to HOT_MOUNTAINS,
+			listOf(Tags.Biomes.IS_BADLANDS) to HOT_MESA,
+			listOf(Tags.Biomes.IS_DESERT, Tags.Biomes.IS_SANDY, Tags.Biomes.IS_SAVANNA, Tags.Biomes.IS_BEACH) to HOT_DUNES,
+			listOf(Tags.Biomes.IS_RIVER, Tags.Biomes.IS_SWAMP, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_FOREST) to HOT_OASIS,
+		),
+		HOT_PLAINS,
+		Blocks.WATER.defaultBlockState(),
+		listOf(
+			HOT_ICE to Layers(Blocks.GRANITE, Blocks.STONE),
+			HOT_MOUNTAINS to Layers(Blocks.TERRACOTTA, Blocks.RED_TERRACOTTA, Blocks.STONE),
+			HOT_MESA to Layers(Blocks.RED_SAND, Blocks.RED_SAND, Blocks.RED_SANDSTONE),
+			HOT_DUNES to Layers(Blocks.SAND, Blocks.SAND, Blocks.SANDSTONE),
+			HOT_OASIS to Layers(Blocks.GRASS_BLOCK, Blocks.DIRT),
+			HOT_PLAINS to Layers(Blocks.SAND, Blocks.SANDSTONE),
+		),
+	)
+
+	private val styles = listOf(RUST, HOT).associateBy { it.id }
 
 	/** The style called [id]. */
 	fun of(id: String): Style = styles[id] ?: error("No planet style $id")
@@ -121,6 +159,7 @@ object PlanetStyles {
 	/** A planet class's style; null for Earth-like worlds (the overworld's own surface), and those without one yet. */
 	fun of(planetClass: PlanetClass): Style? = when (planetClass) {
 		PlanetClass.K -> RUST
+		PlanetClass.H -> HOT
 		else -> null
 	}
 }
