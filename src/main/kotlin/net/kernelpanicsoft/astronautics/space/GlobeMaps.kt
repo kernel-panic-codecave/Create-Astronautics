@@ -146,6 +146,7 @@ object GlobeMaps {
 		// NoiseBasedChunkGenerator's own picker has it): its default fluid up to the sea, lava deep down. A world
 		// whose default fluid is air has no seas, and its basins are dry.)
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value()
+		val lavaLevel = minOf(-54, generator.seaLevel)
 		val minY = generator.minY
 		val maxY = minY + generator.genDepth - 1
 		val step = (generator.genDepth + 255) / 256
@@ -153,7 +154,6 @@ object GlobeMaps {
 		val density = (generator as? NoiseBasedChunkGenerator)?.let { state.router().finalDensity() }
 		val sampler = state.sampler()
 		val biomes = generator.biomeSource
-		val netherAug = generator.genDepth == 256 && generator.seaLevel == 144
 		IntStream.range(0, HIGH).parallel().forEach { v ->
 			var guess = generator.seaLevel + 32
 			for (u in 0 until WIDE) {
@@ -171,12 +171,7 @@ object GlobeMaps {
 					var top = y
 					for (k in 1..7) if (solid(y + k)) top = y + k
 					guess = top
-					val sea = if (netherAug) {
-						if (top >= 127) Blocks.LAVA.defaultBlockState() to 144 else Blocks.LAVA.defaultBlockState() to -54
-					} else {
-						val lavaLevel = minOf(-54, generator.seaLevel)
-						if (top + 1 < lavaLevel) Blocks.LAVA.defaultBlockState() to lavaLevel else settings!!.defaultFluid() to generator.seaLevel
-					}
+					val sea = if (top + 1 < lavaLevel) Blocks.LAVA.defaultBlockState() to lavaLevel else settings!!.defaultFluid() to generator.seaLevel
 					if (top + 1 < sea.second && !sea.first.isAir) { fluid = fluid(sea.first); fluidTop = sea.second - 1 }
 					top
 				} else {
