@@ -32,13 +32,13 @@ class GlobeClientTest {
 			fun body(pick: (PlayBody) -> Boolean) = play.bodies.first(pick)
 
 			/** To three of [target]'s radii off it on its sunward side (where it'll be a second on), facing it (or the Sun). */
-			fun visit(target: PlayBody, name: String, faceSun: Boolean = false): Double {
+			fun visit(target: PlayBody, name: String, faceSun: Boolean = false, radii: Double = 3.0): Double {
 				var seconds = 0.0
 				onServer { server -> seconds = server.overworld().gameTime / 20.0 + 1.0 }
 				val at = DoubleArray(3).also { play.position(target, seconds, it) }
 				val sun = DoubleArray(3).also { play.position(play.stars[0], seconds, it) }
 				val toSun = DoubleArray(3) { sun[it] - at[it] }.let { v -> val l = sqrt(v.sumOf { it * it }); DoubleArray(3) { v[it] / l } }
-				val eye = DoubleArray(3) { at[it] + toSun[it] * 3.0 * target.radius }
+				val eye = DoubleArray(3) { at[it] + toSun[it] * radii * target.radius }
 				val look = if (faceSun) toSun else DoubleArray(3) { -toSun[it] }
 				val yaw = Math.toDegrees(atan2(-look[0], look[2]))
 				val pitch = Math.toDegrees(-asin(look[1].coerceIn(-1.0, 1.0)))
@@ -51,7 +51,7 @@ class GlobeClientTest {
 				val shot = takeScreenshot("globe_$name")
 				// (How much of the middle of the view isn't black space: the globe, lit.)
 				val filled = fraction(shot) { r, g, b -> r + g + b > 60 }
-				CreateAstronautics.LOGGER.info("Globes: {} from {} blocks ({} radii), {} of the view lit", name, 3.0 * target.radius, 3, "%.3f".format(filled))
+				CreateAstronautics.LOGGER.info("Globes: {} from {} blocks ({} radii), {} of the view lit", name, radii * target.radius, radii, "%.3f".format(filled))
 				return filled
 			}
 
@@ -63,6 +63,7 @@ class GlobeClientTest {
 			check(waited < 2400) { "Earth's globe map never came" }
 			CreateAstronautics.LOGGER.info("Globes: Earth's map came after {} ticks", waited)
 			val earth = visit(home, "earth")
+			visit(home, "earth_close", radii = 1.6)
 			val jupiter = visit(body { it.name == "Jupiter" }, "jupiter")
 			val sun = visit(body { it.name == "Venus" }, "sun_from_venus", faceSun = true)
 			check(earth > 0.05) { "Earth fills only $earth of the view from three radii" }

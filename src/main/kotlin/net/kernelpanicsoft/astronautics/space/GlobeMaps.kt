@@ -11,12 +11,14 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.core.QuartPos
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.LevelHeightAccessor
 import net.minecraft.world.level.chunk.ChunkGenerator
-import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.DensityFunction
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
@@ -36,13 +38,14 @@ import kotlin.math.roundToInt
  * Rocky worlds' biome maps, made on the server from each planet's own generator, whatever kind it is (as its surface
  * will be generated: PlanetSurfaces), and sent to the clients that ask (Globes paints them by biome): longitude across,
  * latitude down ([WIDE] by [HIGH]), each texel its biome (by a palette) and the ground's height there (for its relief),
- * without generating a chunk. Biomes from the generator's biome source; heights from the generator's own estimate
- * (ChunkGenerator.getBaseHeight), or for a noise generator the same found faster: where its final density turns solid,
- * searched down from the air above. Made on a worker thread, kept in the world's folder, once each.
+ * and the fluid lying on it, if any, and how high (water only where the generator puts it: a dry world's basins stay
+ * dry), without generating a chunk. Biomes from the generator's biome source; ground and fluid from the generator's
+ * own column (ChunkGenerator.getBaseColumn), or for a noise generator the same found faster: the ground where its
+ * final density turns solid, searched down from the air above, and over it the fluid its picker puts there. Made on a worker thread, kept in the world's folder, once each.
  */
 object GlobeMaps {
 	/** The kept maps' format (a map kept in an older one is made again). */
-	private const val FORMAT = 2
+	private const val FORMAT = 3
 
 	const val WIDE = 512
 	const val HIGH = 256
@@ -50,24 +53,28 @@ object GlobeMaps {
 	/** An Earth-sized planet's surface level's width (blocks); others in proportion to their radii. */
 	const val EARTH_SIDE = 4_000_000.0
 
+	/** A texel's bytes: its biome, its ground's height, its fluid (0 none, else one past its index), the fluid's top. */
+	const val TEXEL = 4
+
 	/**
-	 * A map as sent: the planet ([star], [path]); its biomes' names; its texels (deflated: biome, height pairs, the
-	 * height in [step]s of blocks up from [minY], to fit a byte); and its generator's [seaLevel].
+	 * A map as sent: the planet ([star], [path]); its biomes' names ([palette]); the fluids lying on its ground, by
+	 * their blocks' names ([fluids]); its texels (deflated: [TEXEL] bytes each, heights in [step]s of blocks up from
+	 * [minY], to fit a byte); and its generator's [seaLevel].
 	 */
 	@Serializable
 	data class Map(
-		val star: Long, val path: String, val width: Int, val height: Int, val palette: List<String>,
+		val star: Long, val path: String, val width: Int, val height: Int, val palette: List<String>, val fluids: List<String>,
 		val minY: Int, val step: Int, val seaLevel: Int, val data: ByteArray,
 	) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) {
 			received[star to path] = this
 		}
 
-		/** Its texels: biome index and height step pairs, row by row. */
+		/** Its texels, row by row ([TEXEL] bytes each). */
 		fun texels(): ByteArray {
 			val inflater = Inflater()
 			inflater.setInput(data)
-			val out = ByteArray(width * height * 2)
+			val out = ByteArray(width * height * TEXEL)
 			inflater.inflate(out)
 			inflater.end()
 			return out
@@ -132,7 +139,14 @@ object GlobeMaps {
 	private fun make(star: Long, path: String, generator: ChunkGenerator, state: RandomState, shape: PlanetNoise.Shape): Map {
 		val start = System.nanoTime()
 		val palette = ConcurrentHashMap<String, Int>()
-		val texels = ByteArray(WIDE * HIGH * 2)
+		val texels = ByteArray(WIDE * HIGH * TEXEL)
+		val fluids = ConcurrentHashMap<String, Int>()
+		fun fluid(state: BlockState): Int = 1 + fluids.computeIfAbsent(BuiltInRegistries.BLOCK.getKey(state.block).toString()) { synchronized(fluids) { fluids.size } }
+		// (A noise generator's fluids where nothing else is (its aquifers near the ground leave it so, as
+		// NoiseBasedChunkGenerator's own picker has it): its default fluid up to the sea, lava deep down. A world
+		// whose default fluid is air has no seas, and its basins are dry.)
+		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value()
+		val lavaLevel = minOf(-54, generator.seaLevel)
 		val minY = generator.minY
 		val maxY = minY + generator.genDepth - 1
 		val step = (generator.genDepth + 255) / 256
@@ -145,6 +159,8 @@ object GlobeMaps {
 			for (u in 0 until WIDE) {
 				val x = shape.centreX - shape.half + ((u + 0.5) / WIDE * shape.side).toInt()
 				val z = shape.centreZ - shape.half + ((v + 0.5) / HIGH * shape.side).toInt()
+				var fluid = 0
+				var fluidTop = 0
 				val top = if (density != null) {
 					// (The ground: from air above the last column's (up in long strides while it's solid: past any cave),
 					// down to the first solid, then to the block. Down from the air, a cave can't be met before the ground.)
@@ -154,16 +170,36 @@ object GlobeMaps {
 					while (y > minY && !solid(y)) y -= 8
 					var top = y
 					for (k in 1..7) if (solid(y + k)) top = y + k
-					top.also { guess = it }
-				} else generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, heights, state) - 1
+					guess = top
+					val sea = if (top + 1 < lavaLevel) Blocks.LAVA.defaultBlockState() to lavaLevel else settings!!.defaultFluid() to generator.seaLevel
+					if (top + 1 < sea.second && !sea.first.isAir) { fluid = fluid(sea.first); fluidTop = sea.second - 1 }
+					top
+				} else {
+					// (Any other generator: its column as it would make it, down from the top: through a fluid to the ground.)
+					val column = generator.getBaseColumn(x, z, heights, state)
+					var y = maxY
+					while (y > minY && column.getBlock(y).isAir) y--
+					val surface = column.getBlock(y)
+					if (!surface.fluidState.isEmpty) {
+						fluid = fluid(surface); fluidTop = y
+						while (y > minY && (!column.getBlock(y).fluidState.isEmpty || column.getBlock(y).isAir)) y--
+					}
+					y
+				}
 				val biome = biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(maxOf(top, generator.seaLevel)), QuartPos.fromBlock(z), sampler)
 					.unwrapKey().map { it.location().toString() }.orElse("minecraft:plains")
 				val index = palette.computeIfAbsent(biome) { synchronized(palette) { palette.size } }
-				texels[(v * WIDE + u) * 2] = index.toByte()
-				texels[(v * WIDE + u) * 2 + 1] = ((top - minY) / step).coerceIn(0, 255).toByte()
+				val t = (v * WIDE + u) * TEXEL
+				texels[t] = index.toByte()
+				texels[t + 1] = ((top - minY) / step).coerceIn(0, 255).toByte()
+				texels[t + 2] = fluid.toByte()
+				texels[t + 3] = ((fluidTop - minY) / step).coerceIn(0, 255).toByte()
 			}
 		}
 		val names = palette.entries.sortedBy { it.value }.map { it.key }
+		val fluidNames = fluids.entries.sortedBy { it.value }.map { it.key }
+		val wet = (0 until WIDE * HIGH).count { texels[it * TEXEL + 2].toInt() != 0 }
+		CreateAstronautics.LOGGER.info("Globe map of {}: {} under {}", path, "%.2f".format(wet / (WIDE * HIGH).toDouble()), fluidNames)
 		val deflater = Deflater(Deflater.BEST_COMPRESSION)
 		deflater.setInput(texels)
 		deflater.finish()
@@ -172,7 +208,7 @@ object GlobeMaps {
 		while (!deflater.finished()) out.write(buffer, 0, deflater.deflate(buffer))
 		deflater.end()
 		CreateAstronautics.LOGGER.info("Globe map of {} made in {} ms: {} biomes, {} KB", path, (System.nanoTime() - start) / 1_000_000, names.size, out.size() / 1024)
-		return Map(star, path, WIDE, HIGH, names, minY, step, generator.seaLevel, out.toByteArray())
+		return Map(star, path, WIDE, HIGH, names, fluidNames, minY, step, generator.seaLevel, out.toByteArray())
 	}
 
 	private fun write(file: java.nio.file.Path, map: Map) {
@@ -183,6 +219,7 @@ object GlobeMaps {
 				o.writeInt(FORMAT)
 				o.writeInt(map.width); o.writeInt(map.height)
 				o.writeInt(map.palette.size); map.palette.forEach(o::writeUTF)
+				o.writeInt(map.fluids.size); map.fluids.forEach(o::writeUTF)
 				o.writeInt(map.minY); o.writeInt(map.step); o.writeInt(map.seaLevel)
 				o.writeInt(map.data.size); o.write(map.data)
 			}
@@ -199,9 +236,10 @@ object GlobeMaps {
 				check(i.readInt() == FORMAT)
 				val w = i.readInt(); val h = i.readInt()
 				val palette = List(i.readInt()) { i.readUTF() }
+				val fluids = List(i.readInt()) { i.readUTF() }
 				val minY = i.readInt(); val step = i.readInt(); val sea = i.readInt()
 				val data = ByteArray(i.readInt()).also { i.readFully(it) }
-				Map(star, path, w, h, palette, minY, step, sea, data)
+				Map(star, path, w, h, palette, fluids, minY, step, sea, data)
 			}
 		} catch (e: Exception) {
 			null
