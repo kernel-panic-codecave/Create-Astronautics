@@ -54,6 +54,11 @@ object PlanetSurfaces {
 	@JvmStatic
 	fun shape(state: RandomState, key: ResourceKey<Level>): RandomState {
 		val shape = shapes[key] ?: return state
+		return shape(state, shape)
+	}
+
+	/** [state] made for a planet of [shape] (its router, climate sampler and positional randoms remapped), whatever level it's for. */
+	fun shape(state: RandomState, shape: PlanetNoise.Shape): RandomState {
 		val access = state as RandomStateAccessor
 		access.`create_astronautics$setRouter`(PlanetNoise.router(state.router(), shape))
 		access.`create_astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape))
@@ -112,7 +117,7 @@ object PlanetSurfaces {
 	 * settings and biomes), else (a flat or void world) one made from the overworld's noise settings and biome
 	 * parameters as registered (a pack's, if it overrides them).
 	 */
-	private fun generator(server: MinecraftServer, overworld: ChunkGenerator): ChunkGenerator {
+	internal fun generator(server: MinecraftServer, overworld: ChunkGenerator): ChunkGenerator {
 		if (overworld is NoiseBasedChunkGenerator) return overworld
 		val registries = server.registryAccess()
 		val settings = registries.registryOrThrow(Registries.NOISE_SETTINGS).getHolderOrThrow(NoiseGeneratorSettings.OVERWORLD)

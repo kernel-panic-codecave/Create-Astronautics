@@ -8,6 +8,7 @@ import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovWarpControl
 import net.kernelpanicsoft.astronautics.content.krasnikov.WarpTrainSync
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
 import net.kernelpanicsoft.astronautics.throat.Throats
@@ -29,8 +30,9 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			KrasnikovSync.Payload::class,
 			WarpTrainSync.Payload::class,
 			KrasnikovWarpControl.Show::class,
+			GlobeMaps.Map::class,
 		)
-		serverbound(PilotInput::class, PlayerOrientation.Frame::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class)
+		serverbound(PilotInput::class, PlayerOrientation.Frame::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class)
 		register()
 	}
 }

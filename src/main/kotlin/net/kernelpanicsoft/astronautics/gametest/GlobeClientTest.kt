@@ -6,6 +6,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -54,7 +55,14 @@ class GlobeClientTest {
 				return filled
 			}
 
-			val earth = visit(body { it.body?.overworld == true }, "earth")
+			// (Earth's map made on the server from its generator: asked for when Earth's first drawn, waited for.)
+			val home = body { it.body?.overworld == true }
+			visit(home, "earth_before_map")
+			var waited = 0
+			while (waited < 2400 && computeOnClient { GlobeMaps.received.containsKey(id to home.path) } != true) { waitTick(); waited++ }
+			check(waited < 2400) { "Earth's globe map never came" }
+			CreateAstronautics.LOGGER.info("Globes: Earth's map came after {} ticks", waited)
+			val earth = visit(home, "earth")
 			val jupiter = visit(body { it.name == "Jupiter" }, "jupiter")
 			val sun = visit(body { it.name == "Venus" }, "sun_from_venus", faceSun = true)
 			check(earth > 0.05) { "Earth fills only $earth of the view from three radii" }

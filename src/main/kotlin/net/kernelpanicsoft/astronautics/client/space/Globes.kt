@@ -14,6 +14,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.client.Camera
@@ -21,6 +22,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
 import org.joml.Matrix4f
 import kotlin.math.PI
@@ -190,12 +192,18 @@ object Globes {
 		whiteMade = id
 	}
 
-	/** [body]'s look (made once a body): longitude across, north up. */
+	/**
+	 * [body]'s look (made once a body): longitude across, north up. A world with a map from its generator (GlobeMaps):
+	 * painted from that once it's come (asked for when first seen), its made-up look till then.
+	 */
 	private fun texture(play: PlaySystem, body: PlayBody): ResourceLocation {
 		val name = "${play.system.star.id}/${body.path}"
+		val planet = body.body
+		if (planet != null && GlobeMaps.mapped(planet)) {
+			GlobeMaps.clientMap(play.system.star.id, body.path)?.let { map -> return mapTexture(name, map) }
+		}
 		textures[name]?.let { return it }
 		val image = NativeImage(WIDE, HIGH, false)
-		val planet = body.body
 		val seed = (play.system.star.id * 31 + body.path.hashCode()).toInt()
 		for (y in 0 until HIGH) for (x in 0 until WIDE) {
 			val phi = PI / 2 - PI * (y + 0.5) / HIGH
@@ -210,6 +218,58 @@ object Globes {
 		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
 		textures[name] = id
 		return id
+	}
+
+	/**
+	 * A texture painted from [map]: each texel by its biome and height. Water below the sea, bluer the shallower;
+	 * land in the biome's own grass colour (sand for deserts and beaches, red sand for badlands, snow where it's cold or
+	 * high), shaded by its slope against light from the north-west so its relief shows.
+	 */
+	private fun mapTexture(name: String, map: GlobeMaps.Map): ResourceLocation {
+		textures["$name#map"]?.let { return it }
+		val registry = Minecraft.getInstance().level?.registryAccess()?.registryOrThrow(Registries.BIOME)
+		val texels = map.texels()
+		val w = map.width
+		val h = map.height
+		fun y(u: Int, v: Int): Int = GlobeMaps.LOWEST + 2 * (texels[((v.coerceIn(0, h - 1)) * w + Math.floorMod(u, w)) * 2 + 1].toInt() and 0xFF)
+		val colours = map.palette.map { key ->
+			val biome = registry?.get(ResourceLocation.parse(key))
+			val path = key.substringAfter(':')
+			val grass = biome?.getGrassColor(0.0, 0.0) ?: 0x5E8C3A
+			val water = biome?.waterColor ?: 0x3F76E4
+			val cold = (biome?.baseTemperature ?: 0.8f) < 0.15f
+			val land = when {
+				"badlands" in path -> 0xB5652E
+				"desert" in path || "beach" in path -> 0xDBCFA3
+				cold || "snow" in path || "frozen" in path || "ice" in path -> 0xEEF2F6
+				else -> grass
+			}
+			land to water
+		}
+		val image = NativeImage(w, h, false)
+		for (v in 0 until h) for (u in 0 until w) {
+			val index = texels[(v * w + u) * 2].toInt() and 0xFF
+			val (land, water) = colours.getOrElse(index) { 0x5E8C3A to 0x3F76E4 }
+			val top = y(u, v)
+			val rgb = if (GlobeMaps.wet(top)) {
+				mix(mix(water, 0x0E2A5A, ((GlobeMaps.SEA - top) / 40.0).coerceIn(0.0, 1.0)), 0x0A1E44, 0.15)
+			} else {
+				// (Mountains: rock, then snow, the higher; the slope's light and shade.)
+				val high = mix(land, if (top > 160) 0xF4F6F8 else 0x8A8A86, ((top - 120) / 60.0).coerceIn(0.0, 1.0))
+				val slope = ((y(u - 1, v) - y(u + 1, v)) + (y(u, v - 1) - y(u, v + 1))) / 24.0
+				shade(high, (1.0 + slope).coerceIn(0.65, 1.3))
+			}
+			image.setPixelRGBA(u, v, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
+		}
+		val id = CreateAstronautics.id("globe/map/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
+		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
+		textures["$name#map"] = id
+		return id
+	}
+
+	private fun shade(rgb: Int, by: Double): Int {
+		fun ch(s: Int) = (((rgb shr s) and 0xFF) * by).toInt().coerceIn(0, 255) shl s
+		return ch(16) or ch(8) or ch(0)
 	}
 
 	/** A body's colour where its surface points along [n] (latitude [phi]). */
