@@ -38,7 +38,8 @@
     "client.DeleteBuffersGuardMixin",
     "client.ViewAreaChurnMixin",
     "client.CaptureProjectionMixin",
-    "client.CaptureCameraMixin"
+    "client.CaptureCameraMixin",
+    "client.NetherFogMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -71,10 +72,13 @@
     "create.SignalEdgeGroupMixin",
     "create.CarriageSyncDataMixin",
     "world.RandomStateAccessor",
+    "world.NetherChunkGeneratorMixin",
     "world.ChunkMapPlanetMixin",
     "world.StructureSeamMixin",
     "world.RandomStateNoiseMixin",
     "world.SurfaceSystemSeamMixin",
-    "world.SurfaceRuleNoiseSeamMixin"
+    "world.SurfaceRuleNoiseSeamMixin",
+    "world.NetherFeatureMixin",
+    "world.NetherSurfaceBiomeMixin"
   ]
 }
