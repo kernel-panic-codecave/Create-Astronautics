@@ -37,7 +37,9 @@ public class ChunkMapPlanetMixin {
 	private static final int CRUST_TOP = 128;
 	/** Overworld sea level (63): recentered to sit just above the crust. */
 	private static final int OVERWORLD_SEA_LEVEL = 63;
-	private static final int RECENTER_SHIFT = CRUST_TOP - OVERWORLD_SEA_LEVEL;
+	/** Extra height the recentered overworld terrain is raised by (above the Nether lava sea). */
+	private static final int RAISE = 25;
+	private static final int RECENTER_SHIFT = CRUST_TOP - OVERWORLD_SEA_LEVEL + RAISE;
 
 	@WrapOperation(method = "<init>", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/level/levelgen/RandomState;create(Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;Lnet/minecraft/core/HolderGetter;J)Lnet/minecraft/world/level/levelgen/RandomState;"))
