@@ -79,6 +79,7 @@
     "world.SurfaceSystemSeamMixin",
     "world.SurfaceRuleNoiseSeamMixin",
     "world.NetherFeatureMixin",
-    "world.NetherSurfaceBiomeMixin"
+    "world.NetherSurfaceBiomeMixin",
+    "world.NetherCarverMixin"
   ]
 }

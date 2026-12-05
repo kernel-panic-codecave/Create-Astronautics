@@ -16,8 +16,9 @@ public class NetherSurfaceBiomeMixin {
 
 	@ModifyReturnValue(method = "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;", at = @At("RETURN"))
 	private Holder<Biome> create_astronautics$filterNetherSurfaceForests(Holder<Biome> original, int x, int y, int z, Climate.Sampler sampler) {
-		if (y * 4 < CRUST_TOP) return original;
+		if (y * 4 < CRUST_TOP) return original; // underground Nether biomes remain
 		if (!original.is(Biomes.CRIMSON_FOREST) && !original.is(Biomes.WARPED_FOREST)) return original;
+		// On Vulkan nothing sustains life; strip fungus-forest biomes incl. beneath lava.
 		MultiNoiseBiomeSource self = (MultiNoiseBiomeSource) (Object) this;
 		return self.possibleBiomes().stream()
 			.filter(h -> h.is(Biomes.NETHER_WASTES))

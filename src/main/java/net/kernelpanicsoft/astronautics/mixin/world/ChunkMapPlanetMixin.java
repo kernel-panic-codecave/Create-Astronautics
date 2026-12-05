@@ -53,14 +53,14 @@ public class ChunkMapPlanetMixin {
 	private RandomState create_astronautics$planet(NoiseGeneratorSettings settings,
 												   HolderGetter<NormalNoise.NoiseParameters> noiseParametersGetter, long levelSeed, Operation<RandomState> original,
 												   @Local(argsOnly = true) ServerLevel level) {
-		NoiseGeneratorSettings effective = level.dimension() == Level.NETHER ? createAstronautics$overworldTerrainOnNetherSurface(settings, noiseParametersGetter, level) : settings;
+		NoiseGeneratorSettings effective = level.dimension() == Level.NETHER ? create_astronautics$overworldTerrainOnNetherSurface(settings, noiseParametersGetter, level) : settings;
 		RandomState state = original.call(effective, noiseParametersGetter, levelSeed);
 		return PlanetSurfaces.shape(state, level.dimension());
 	}
 
 	/** [settings] with recentered vanilla overworld terrain above the Nether crust, its Nether caves untouched below. */
 	@Unique
-    private static NoiseGeneratorSettings createAstronautics$overworldTerrainOnNetherSurface(
+    private static NoiseGeneratorSettings create_astronautics$overworldTerrainOnNetherSurface(
 			NoiseGeneratorSettings settings, HolderGetter<NormalNoise.NoiseParameters> noises, ServerLevel level) {
 		NoiseRouter vanilla = settings.noiseRouter();
 		DensityFunction lower = vanilla.finalDensity();
@@ -70,7 +70,7 @@ public class ChunkMapPlanetMixin {
 		HolderGetter<NormalNoise.NoiseParameters> noiseParameters = noises;
 		// Vanilla overworld terrain, untouched; only its input coordinate is recentered onto the Nether.
 		DensityFunction overworldTerrain = NoiseRouterData.overworld(densityFunctions, noiseParameters, false, false).finalDensity();
-		NoiseRouter router = createAstronautics$getNoiseRouter(overworldTerrain, lower, vanilla);
+		NoiseRouter router = create_astronautics$getNoiseRouter(overworldTerrain, lower, vanilla);
 
 		return new NoiseGeneratorSettings(settings.noiseSettings(), settings.defaultBlock(), settings.defaultFluid(), router,
 			settings.surfaceRule(), settings.spawnTarget(), settings.seaLevel(), settings.disableMobGeneration(),
@@ -79,7 +79,7 @@ public class ChunkMapPlanetMixin {
 
 	@Unique
     @NonNull
-	private static NoiseRouter createAstronautics$getNoiseRouter(DensityFunction overworldTerrain, DensityFunction lower, NoiseRouter vanilla) {
+	private static NoiseRouter create_astronautics$getNoiseRouter(DensityFunction overworldTerrain, DensityFunction lower, NoiseRouter vanilla) {
 		DensityFunction recentered = new ShiftedY(overworldTerrain, -RECENTER_SHIFT);
 
 		DensityFunction upperGate = DensityFunctions.yClampedGradient(CRUST_TOP - 1, CRUST_TOP, 0.0, 1.0);
