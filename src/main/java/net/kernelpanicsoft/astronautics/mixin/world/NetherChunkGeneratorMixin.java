@@ -11,6 +11,7 @@ import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.SurfaceRules;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -25,9 +26,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(NoiseBasedChunkGenerator.class)
 public class NetherChunkGeneratorMixin {
-	private static final int CRUST_BOTTOM = 120;
-	private static final int CRUST_TOP = 128;
-	private static final int SEA_LEVEL = 144;
+	@Unique
+    private static final int CRUST_BOTTOM = 120;
+	@Unique
+    private static final int CRUST_TOP = 128;
+	@Unique
+    private static final int SEA_LEVEL = 144;
 
 	@ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)
 	private static Holder<NoiseGeneratorSettings> augmentNetherSettings(Holder<NoiseGeneratorSettings> settings) {

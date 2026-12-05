@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.mixin.world;
 
+import androidx.annotation.NonNull;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -19,6 +20,7 @@ import net.minecraft.world.level.levelgen.NoiseRouterData;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -34,25 +36,31 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(ChunkMap.class)
 public class ChunkMapPlanetMixin {
-	private static final int CRUST_TOP = 128;
-	/** Overworld sea level (63): recentered to sit just above the crust. */
-	private static final int OVERWORLD_SEA_LEVEL = 63;
-	/** Extra height the recentered overworld terrain is raised by (above the Nether lava sea). */
-	private static final int RAISE = 25;
-	private static final int RECENTER_SHIFT = CRUST_TOP - OVERWORLD_SEA_LEVEL + RAISE;
+	@Unique
+    private static final int CRUST_TOP = 128;
+	/** Overworld sea level (63). */
+	@Unique
+    private static final int OVERWORLD_SEA_LEVEL = 63;
+	/** The Nether lava sea level; overworld sea level is recentered to map onto it. */
+	@Unique
+    private static final int SEA_LEVEL = 144;
+	/** Overworld sea level maps to the lava sea level; inner is evaluated at {@code blockY - RECENTER_SHIFT}. */
+	@Unique
+    private static final int RECENTER_SHIFT = SEA_LEVEL - OVERWORLD_SEA_LEVEL;
 
 	@WrapOperation(method = "<init>", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/level/levelgen/RandomState;create(Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;Lnet/minecraft/core/HolderGetter;J)Lnet/minecraft/world/level/levelgen/RandomState;"))
 	private RandomState create_astronautics$planet(NoiseGeneratorSettings settings,
-			HolderGetter<NormalNoise.NoiseParameters> noises, long seed, Operation<RandomState> original,
-			@Local(argsOnly = true) ServerLevel level) {
-		NoiseGeneratorSettings effective = level.dimension() == Level.NETHER ? overworldTerrainOnNetherSurface(settings, noises, level) : settings;
-		RandomState state = original.call(effective, noises, seed);
+												   HolderGetter<NormalNoise.NoiseParameters> noiseParametersGetter, long levelSeed, Operation<RandomState> original,
+												   @Local(argsOnly = true) ServerLevel level) {
+		NoiseGeneratorSettings effective = level.dimension() == Level.NETHER ? createAstronautics$overworldTerrainOnNetherSurface(settings, noiseParametersGetter, level) : settings;
+		RandomState state = original.call(effective, noiseParametersGetter, levelSeed);
 		return PlanetSurfaces.shape(state, level.dimension());
 	}
 
 	/** [settings] with recentered vanilla overworld terrain above the Nether crust, its Nether caves untouched below. */
-	private static NoiseGeneratorSettings overworldTerrainOnNetherSurface(
+	@Unique
+    private static NoiseGeneratorSettings createAstronautics$overworldTerrainOnNetherSurface(
 			NoiseGeneratorSettings settings, HolderGetter<NormalNoise.NoiseParameters> noises, ServerLevel level) {
 		NoiseRouter vanilla = settings.noiseRouter();
 		DensityFunction lower = vanilla.finalDensity();
@@ -62,17 +70,23 @@ public class ChunkMapPlanetMixin {
 		HolderGetter<NormalNoise.NoiseParameters> noiseParameters = noises;
 		// Vanilla overworld terrain, untouched; only its input coordinate is recentered onto the Nether.
 		DensityFunction overworldTerrain = NoiseRouterData.overworld(densityFunctions, noiseParameters, false, false).finalDensity();
+		NoiseRouter router = createAstronautics$getNoiseRouter(overworldTerrain, lower, vanilla);
+
+		return new NoiseGeneratorSettings(settings.noiseSettings(), settings.defaultBlock(), settings.defaultFluid(), router,
+			settings.surfaceRule(), settings.spawnTarget(), settings.seaLevel(), settings.disableMobGeneration(),
+			settings.aquifersEnabled(), settings.oreVeinsEnabled(), settings.useLegacyRandomSource());
+	}
+
+	@Unique
+    @NonNull
+	private static NoiseRouter createAstronautics$getNoiseRouter(DensityFunction overworldTerrain, DensityFunction lower, NoiseRouter vanilla) {
 		DensityFunction recentered = new ShiftedY(overworldTerrain, -RECENTER_SHIFT);
 
 		DensityFunction upperGate = DensityFunctions.yClampedGradient(CRUST_TOP - 1, CRUST_TOP, 0.0, 1.0);
 		DensityFunction finalDensity = DensityFunctions.rangeChoice(upperGate, 0.5, 1.5, recentered, lower);
 
-		NoiseRouter router = new NoiseRouter(vanilla.barrierNoise(), vanilla.fluidLevelFloodednessNoise(), vanilla.fluidLevelSpreadNoise(),
-			vanilla.lavaNoise(), vanilla.temperature(), vanilla.vegetation(), vanilla.continents(), vanilla.erosion(), vanilla.depth(), vanilla.ridges(),
-			vanilla.initialDensityWithoutJaggedness(), finalDensity, vanilla.veinToggle(), vanilla.veinRidged(), vanilla.veinGap());
-
-		return new NoiseGeneratorSettings(settings.noiseSettings(), settings.defaultBlock(), settings.defaultFluid(), router,
-			settings.surfaceRule(), settings.spawnTarget(), settings.seaLevel(), settings.disableMobGeneration(),
-			settings.aquifersEnabled(), settings.oreVeinsEnabled(), settings.useLegacyRandomSource());
+        return new NoiseRouter(vanilla.barrierNoise(), vanilla.fluidLevelFloodednessNoise(), vanilla.fluidLevelSpreadNoise(),
+            vanilla.lavaNoise(), vanilla.temperature(), vanilla.vegetation(), vanilla.continents(), vanilla.erosion(), vanilla.depth(), vanilla.ridges(),
+            vanilla.initialDensityWithoutJaggedness(), finalDensity, vanilla.veinToggle(), vanilla.veinRidged(), vanilla.veinGap());
 	}
 }
