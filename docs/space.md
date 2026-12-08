@@ -111,7 +111,12 @@ The restyling styles the mod ships are generated from `PlanetStyleProvider`'s DS
 K), hot worlds (class H), marginal worlds (class L: steppe, tundra and scrub, sparse grass and dead bushes, grey seas;
 nothing woody), glacial worlds (class P: ice sheets, frozen seas with shelves and icebergs, ice-spike fields) and
 greenhouse worlds (class N: basalt plains with lava lakes, tuff tesserae, dry basins, ochre dust) and planetoids (class
-D: airless calcite highlands and basalt maria under a black sky, its land raised so few basins; craters to come). Ocean
+D: airless calcite highlands and basalt maria under a black sky, its land raised so few basins, pocked with craters).
+A style's `craters` (Craters) lay a field of impact craters on its ground: each a bowl, a raised rim and ejecta thinning
+to three radii, in sizes a third apart (each nine times as many), placed by hashed cells that wrap with the planet's
+square, so seamless. They're laid on the terrain as a height per column, the terrain's height gradients (its depth, its
+slides) read with the ground raised by it there: its noise, caches and interpolation untouched; the climate's depth
+too, so a crater's floor is still the surface to its biomes. Ocean
 worlds (class O) are the overworld as it is, sunk: a style may shift any climate noise (`shifts`, by noise key), which
 the terrain, biomes and globe all follow, and class O's lowers continentalness (kept within ±1, so never vanilla's
 mushroom islands) and raises temperature: islands and warm seas, about a fifth of it land. A style's biomes may

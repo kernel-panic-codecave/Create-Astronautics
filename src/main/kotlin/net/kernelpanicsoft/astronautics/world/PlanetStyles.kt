@@ -44,7 +44,7 @@ object PlanetStyles {
 	 * [default]), its surface rule ([rule], put ahead of the generator's, near the surface only), and its seas' fluid
 	 * ([fluid]: air for none, its basins dry). Either way, its [shifts]: how far each climate noise is moved, by the
 	 * noise's key (`minecraft:continentalness` down sinks the land, an ocean world; `minecraft:temperature` up warms it),
-	 * which its terrain, biomes and globe all follow (PlanetNoise).
+	 * which its terrain, biomes and globe all follow (PlanetNoise); and its [craters], if it has them (an airless world's).
 	 *
 	 * Its JSON: [classes] the planet classes it's for (their survey letters, `"K"`); [generator] the world whose
 	 * generator it uses (the overworld's without one); then, to restyle it, [rules] each a list of biome tags and the
@@ -60,6 +60,7 @@ object PlanetStyles {
 		val fluid: BlockState,
 		val layers: Map<ResourceKey<Biome>, Layers>,
 		val shifts: Map<ResourceLocation, Double> = emptyMap(),
+		val craters: Craters? = null,
 	) {
 		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default)).distinct()
 
@@ -97,8 +98,9 @@ object PlanetStyles {
 					FLUID.optionalFieldOf("fluid", Blocks.AIR.defaultBlockState()).forGetter { it.fluid },
 					Codec.unboundedMap(ResourceKey.codec(Registries.BIOME), Layers.CODEC).optionalFieldOf("layers", emptyMap()).forGetter { it.layers },
 					Codec.unboundedMap(ResourceLocation.CODEC, Codec.doubleRange(-2.0, 2.0)).optionalFieldOf("shifts", emptyMap()).forGetter { it.shifts },
-				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts ->
-					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts)
+					Craters.CODEC.optionalFieldOf("craters").forGetter { Optional.ofNullable(it.craters) },
+				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters ->
+					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts, craters.orElse(null))
 				}
 			}.flatXmap({ style ->
 				val missing = style.default?.let { (style.rules.map { it.biome } + it).filterNot { biome -> biome in style.layers } } ?: emptyList()

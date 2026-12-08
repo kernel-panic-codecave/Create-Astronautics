@@ -7,5 +7,8 @@
   "client": [],
   "injectors": {
     "defaultRequire": 1
-  }
+  },
+  "mixins": [
+    "ip_aeronautics.DimIntIdMapMixin"
+  ]
 }

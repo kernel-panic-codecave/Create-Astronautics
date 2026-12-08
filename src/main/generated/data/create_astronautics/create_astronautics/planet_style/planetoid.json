@@ -2,6 +2,10 @@
   "classes": [
     "D"
   ],
+  "craters": {
+    "radius": 72.0,
+    "spacing": 192
+  },
   "default": "create_astronautics:planetoid_highlands",
   "generator": "minecraft:overworld",
   "layers": {

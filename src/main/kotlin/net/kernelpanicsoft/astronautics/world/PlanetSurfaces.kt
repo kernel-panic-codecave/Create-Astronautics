@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.NbtOps
 import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
 import net.minecraft.resources.ResourceLocation
@@ -69,6 +70,7 @@ object PlanetSurfaces {
 				putDouble("ClimateScale", shape.climateScale)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
+				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
 				putLong("Seed", seed)
 			})
 			tag.put("Planets", list)
@@ -85,7 +87,8 @@ object PlanetSurfaces {
 					val shifts = planet.getCompound("Shifts").let { t -> t.allKeys.mapNotNull { k -> ResourceLocation.tryParse(k)?.let { it to t.getDouble(k) } }.toMap() }
 					val shape = runCatching {
 						PlanetNoise.Shape(planet.getInt("CentreX"), planet.getInt("CentreZ"), planet.getInt("Half"), planet.getInt("Band"),
-							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE }, shifts)
+							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE }, shifts,
+							planet.get("Craters")?.let { Craters.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) })
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -146,14 +149,17 @@ object PlanetSurfaces {
 	@JvmStatic
 	fun shape(state: RandomState, key: ResourceKey<Level>): RandomState {
 		val shape = shapes[key] ?: return state
-		return shape(state, shape)
+		return shape(state, shape, seeds[key] ?: 0L)
 	}
 
-	/** [state] made for a planet of [shape] (its router, climate sampler and positional randoms remapped), whatever level it's for. */
-	fun shape(state: RandomState, shape: PlanetNoise.Shape): RandomState {
+	/**
+	 * [state] made for a planet of [shape] (its router, climate sampler and positional randoms remapped), whatever level
+	 * it's for; its craters, if any, from [seed] (the planet's).
+	 */
+	fun shape(state: RandomState, shape: PlanetNoise.Shape, seed: Long = 0L): RandomState {
 		val access = state as RandomStateAccessor
-		access.`create_astronautics$setRouter`(PlanetNoise.router(state.router(), shape))
-		access.`create_astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape))
+		access.`create_astronautics$setRouter`(PlanetNoise.router(state.router(), shape, seed))
+		access.`create_astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape, seed))
 		// (Aquifers' cells (16 blocks) and ores' blocks: their randoms wrap round, so water levels and ore meet.)
 		access.`create_astronautics$setAquiferRandom`(shape.wrapped(state.aquiferRandom(), 16))
 		access.`create_astronautics$setOreRandom`(shape.wrapped(state.oreRandom(), 1))
@@ -260,9 +266,11 @@ object PlanetSurfaces {
 		return NoiseBasedChunkGenerator(biomes, Holder.direct(settings))
 	}
 
-	/** [shape] with [style]'s climate shifts (PlanetStyles.Style.shifts), if it has a style. */
-	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape =
-		style?.value()?.shifts?.takeIf { it.isNotEmpty() }?.let { shape.copy(shifts = it) } ?: shape
+	/** [shape] with [style]'s climate shifts and craters (PlanetStyles.Style.shifts, craters), if it has a style. */
+	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape {
+		val value = style?.value() ?: return shape
+		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters)
+	}
 
 	/** The tag of a planet's edge portals ([edges]). */
 	const val EDGE_TAG = "create_astronautics:planet_edge"

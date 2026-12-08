@@ -41,7 +41,8 @@ object PlanetNoise {
 	/**
 	 * A planet level's square ([centreX], [centreZ], [half] either way), the band at its far edges that's blended
 	 * across ([band] blocks), how much faster its climate varies ([climateScale]), which noises are climate, and how far
-	 * any of those are moved ([shifts], by noise: its style's, PlanetStyles.Style.shifts; each kept within ±1).
+	 * any of those are moved ([shifts], by noise: its style's, PlanetStyles.Style.shifts; each kept within ±1), and its
+	 * [craters], if it has them (its style's).
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -51,6 +52,7 @@ object PlanetNoise {
 		val climateScale: Double,
 		val climateNoises: Set<ResourceLocation> = VANILLA_CLIMATE,
 		val shifts: Map<ResourceLocation, Double> = emptyMap(),
+		val craters: Craters? = null,
 	) {
 		val side: Int get() = 2 * half
 
@@ -98,11 +100,11 @@ object PlanetNoise {
 		.map { ResourceLocation.withDefaultNamespace(it) }.toSet()
 
 	/** [router] (wired: its noises made) for a planet of [shape]. */
-	fun router(router: NoiseRouter, shape: Shape): NoiseRouter = router.mapAll(Wrapper(shape))
+	fun router(router: NoiseRouter, shape: Shape, seed: Long = 0L): NoiseRouter = router.mapAll(Wrapper(shape, seed))
 
 	/** [sampler] (the biome source's climate) for a planet of [shape]. */
-	fun sampler(sampler: Climate.Sampler, shape: Shape): Climate.Sampler {
-		val wrap = Wrapper(shape)
+	fun sampler(sampler: Climate.Sampler, shape: Shape, seed: Long = 0L): Climate.Sampler {
+		val wrap = Wrapper(shape, seed)
 		return Climate.Sampler(
 			Latitude(sampler.temperature().mapAll(wrap), shape, Latitude.TEMPERATURE),
 			Latitude(sampler.humidity().mapAll(wrap), shape, Latitude.HUMIDITY), sampler.continentalness().mapAll(wrap),
@@ -111,8 +113,14 @@ object PlanetNoise {
 	}
 
 	/** Wraps each noise leaf (scaled first if it's a climate noise) to be seamless. */
-	private class Wrapper(val shape: Shape) : DensityFunction.Visitor {
+	private class Wrapper(val shape: Shape, seed: Long) : DensityFunction.Visitor {
+		/** Its craters' field (from the planet's [seed]), if it has craters. */
+		private val craters = shape.craters?.field(shape, seed)
+
 		override fun apply(function: DensityFunction): DensityFunction = when (function) {
+			// (Its heights, raised by its craters: the terrain's and the climate's depth alike, so a crater's floor is
+			// still the surface to its biomes.)
+			is DensityFunctions.YClampedGradient -> craters?.let { Craters.Gradient(function, it) } ?: function
 			// (What's interpolated: blended as a whole, its leaves' own blending taken off.)
 			is DensityFunctions.Marker -> when (function.type()) {
 				DensityFunctions.Marker.Type.Interpolated ->

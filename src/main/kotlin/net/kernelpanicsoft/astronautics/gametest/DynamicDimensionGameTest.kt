@@ -60,4 +60,19 @@ class DynamicDimensionGameTest {
 			}
 		}
 	}
+
+	/**
+	 * Immersive Portals' dimension id table drops many levels at once and keeps the rest (DimIntIdMapMixin): its own
+	 * walk removed from the map it walked, which broke on some layouts and stopped the server as dimensions went.
+	 */
+	@GameTest(template = MEDIUM, batch = "relativity_dimensions", timeoutTicks = 20)
+	fun GameTestHelper.dimensionIdsDropManyAtOnce() {
+		val table = qouteall.q_misc_util.dimension.DimIntIdMap()
+		val keys = (0 until 64).map { net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.kernelpanicsoft.astronautics.CreateAstronautics.id("id_test_$it")) }
+		keys.forEachIndexed { i, key -> table.add(key, i + 1) }
+		val kept = keys.filterIndexed { i, _ -> i % 7 == 0 }.toSet()
+		val changed = table.removeUnused(kept)
+		assertTrue(changed && table.dimIdSet == kept) { "the table kept ${table.dimIdSet.size} of ${kept.size}" }
+		succeed()
+	}
 }

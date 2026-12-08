@@ -397,6 +397,45 @@ class PlanetSurfaceGameTest {
 		}
 	}
 
+	/**
+	 * A planetoid's craters (its style's, Craters) are in its ground as they're meant to be: against the same planet
+	 * without them (the same seed and shape, no style: its style only changes what its ground's made of), its ground
+	 * (from the noise, a grid over a 2048-block square) is lower or higher by the craters' field there, to within a few
+	 * blocks; and there are craters to see, deep ones among them.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	fun GameTestHelper.planetoidHasCraters() {
+		val server = level.server
+		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.D)!!
+		val seed = 424242L
+		val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, 4096, 256, climateScale = 1.0), style)
+		val cratered = PlanetSurfaces.level(server, "crater_test", shape, style, seed)
+		val bare = PlanetSurfaces.level(server, "crater_base_test", shape.copy(craters = null), null, seed)
+		val field = shape.craters!!.field(shape, seed)
+		fun ground(planet: net.minecraft.server.level.ServerLevel, x: Int, z: Int) =
+			planet.chunkSource.generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, planet, planet.chunkSource.randomState())
+		val misses = ArrayList<Double>()
+		var deep = 0
+		var points = 0
+		for (i in 0 until 64) for (j in 0 until 64) {
+			val x = -1024 + i * 32 + 7
+			val z = -1024 + j * 32 + 11
+			val h = field.height(x, z)
+			points++
+			if (h < -12.0) deep++
+			if (kotlin.math.abs(h) > 6.0) misses += kotlin.math.abs(ground(cratered, x, z) - ground(bare, x, z) - h)
+		}
+		misses.sort()
+		val median = misses.getOrNull(misses.size / 2) ?: Double.NaN
+		CreateAstronautics.LOGGER.info("Planetoid craters: {} of {} points in a crater 12+ blocks deep; where the field's 6+ blocks ({} points), the ground's off it by a median {}, 90th percentile {}",
+			deep, points, misses.size, median, misses.getOrNull(misses.size * 9 / 10))
+		PlanetSurfaces.remove(server, "crater_test")
+		PlanetSurfaces.remove(server, "crater_base_test")
+		assertTrue(deep > points / 50) { "only $deep of $points points in a deep crater" }
+		assertTrue(misses.size > 100 && median < 3.0) { "the ground's off the craters' field by a median $median at ${misses.size} points" }
+		succeed()
+	}
+
 	private companion object {
 		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"

@@ -15,6 +15,7 @@ import net.kernelpanicsoft.astronautics.world.PlanetStyles.GreenhouseBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.HotBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.MarginalBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.PlanetoidBiomes
+import net.kernelpanicsoft.astronautics.world.Craters
 import net.minecraft.world.level.levelgen.Noises
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
@@ -146,6 +147,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							forClasses(PlanetClass.D)
 							generator(LevelStem.OVERWORLD)
 							shift(Noises.CONTINENTALNESS, 0.3)
+							// (Big ones 144 blocks across, their cells 192 apart; a third and a ninth as big, nine and 81 times as many.)
+							craters(Craters(spacing = 192, radius = 72.0))
 							rule(PlanetoidBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
 							rule(PlanetoidBiomes.MARIA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER,
 								Tags.Biomes.IS_SWAMP, Tags.Biomes.IS_BEACH)

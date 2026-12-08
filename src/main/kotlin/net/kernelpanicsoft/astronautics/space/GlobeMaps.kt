@@ -125,7 +125,7 @@ object GlobeMaps {
 		val seed = PlanetSurfaces.seedOf(server, star, path, body.overworld || body.nether)
 		val shape = PlanetSurfaces.shaped(shapeOf(body), PlanetStyles.of(server.registryAccess(), body.planetClass))
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value() ?: NoiseGeneratorSettings.dummy()
-		val state = PlanetSurfaces.shape(RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape)
+		val state = PlanetSurfaces.shape(RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape, seed)
 		return CompletableFuture.supplyAsync({
 			read(file, star, path) ?: make(star, path, generator, state, shape).also { write(file, it) }
 		}, workers).also { made[star to path] = it }
