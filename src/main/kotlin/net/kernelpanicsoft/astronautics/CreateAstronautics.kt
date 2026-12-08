@@ -105,6 +105,7 @@ object CreateAstronautics {
 		net.kernelpanicsoft.astronautics.network.AstronauticsNetwork.init()
 		Wormholes.init()
 		net.kernelpanicsoft.astronautics.space.SystemBodies.init()
+		net.kernelpanicsoft.astronautics.space.SphereFrames.init()
 		Throats.init()
 		PlayerOrientation.init()
 		onClient { AstronauticsClient.init() }

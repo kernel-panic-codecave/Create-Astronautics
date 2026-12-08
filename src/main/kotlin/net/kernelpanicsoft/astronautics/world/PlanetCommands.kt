@@ -25,6 +25,7 @@ import net.minecraft.world.level.levelgen.Heightmap
  * - `visit <body>`: the home system's body by its path (`0` Vulkan, `4` Mars, `3.1` the Moon, `5.2` Europa): its surface level, made
  *   as it would be (its size from its radius, its own seed, as its globe shows it); Earth is the overworld, Vulkan the
  *   nether's surface.
+ * - `orbit <body>`: into the home system's body's sphere of influence (SphereFrames), over its globe.
  * - `tp <name>`: onto a planet made before (by `create`, or `visit`'s, named `home_<path>`).
  * - `list`, and `remove <name>` (its level and its files).
  *
@@ -46,6 +47,9 @@ object PlanetCommands {
 			.then(Commands.literal("visit").then(Commands.argument("body", StringArgumentType.word())
 				.suggests { ctx, builder -> SharedSuggestionProvider.suggest(homeBodies(ctx.source).map { it.path }, builder) }
 				.executes(::visit)))
+			.then(Commands.literal("orbit").then(Commands.argument("body", StringArgumentType.word())
+				.suggests { ctx, builder -> SharedSuggestionProvider.suggest(homeBodies(ctx.source).map { it.path }, builder) }
+				.executes(::orbit)))
 			.then(Commands.literal("tp").then(Commands.argument("name", StringArgumentType.word())
 				.suggests { ctx, builder -> SharedSuggestionProvider.suggest(PlanetSurfaces.list(ctx.source.server).keys, builder) }
 				.executes(::tp)))
@@ -98,6 +102,24 @@ object PlanetCommands {
 		if (body.overworld || body.nether) return land(source, level, 0, 0)
 		return land(source, level, shape.centreX, shape.centreZ)
 	}
+
+	/** Into the home system's body's sphere of influence (SphereFrames), [ORBIT] blocks over its globe, looking down. */
+	private fun orbit(ctx: CommandContext<CommandSourceStack>): Int {
+		val source = ctx.source
+		val server = source.server
+		val path = StringArgumentType.getString(ctx, "body")
+		val galaxy = GalaxyWorld.of(server)
+		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
+		val body = play.body(path)?.takeIf { it.star < 0 } ?: return fail(source, "commands.create_astronautics.planet.no_body", path)
+		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, path)
+		source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.orbiting", body.name, "%.0f".format(body.radius)) }, true)
+		val player = source.player ?: return 1
+		player.teleportTo(sphere, 0.0, body.radius + ORBIT, 0.0, setOf(), player.yRot, 90f)
+		return 1
+	}
+
+	/** How far over its globe `orbit` puts you (blocks). */
+	private const val ORBIT = 300.0
 
 	private fun tp(ctx: CommandContext<CommandSourceStack>): Int {
 		val source = ctx.source

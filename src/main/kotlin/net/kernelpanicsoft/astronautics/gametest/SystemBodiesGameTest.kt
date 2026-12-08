@@ -54,4 +54,43 @@ class SystemBodiesGameTest {
 		}
 		succeed()
 	}
+
+	/**
+	 * A planet's sphere of influence (SphereFrames): its dimension's origin is the planet's place and velocity on its
+	 * rails; a place in it is where that place is in the system (so its globe's drawn round its origin); and the planet
+	 * pulls in it, toward the origin, GM/r² (the field's own small corrections aside), the star's pull gone.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 100)
+	fun GameTestHelper.sphereOfInfluenceFollowsItsPlanet() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.home))
+		val mars = play.body("4")!!
+		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, "4")
+		try {
+			val t = SystemBodies.seconds(sphere)
+			val r = DoubleArray(3)
+			val v = DoubleArray(3)
+			val parent = net.kernelpanicsoft.astronautics.space.SphereFrames.origin(sphere, t, r, v)
+			val place = SystemBodies.place(play, mars, t)
+			val velocity = DoubleArray(3).also { play.velocity(mars, t, it) }
+			assertTrue(parent == SystemDimensions.key(galaxy.home.id)) { "its parent is $parent" }
+			assertTrue(Vector3d(r[0], r[1], r[2]).distance(place) < 1e-6 && (0..2).all { kotlin.math.abs(v[it] - velocity[it]) < 1e-9 }) {
+				"its origin is at ${r.toList()} moving ${v.toList()}; Mars at $place moving ${velocity.toList()}" }
+			val at = net.minecraft.world.phys.Vec3(1.5 * mars.radius, 10.0, -20.0)
+			val inSphere = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, sphere, at)!!
+			val inSystem = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, SystemDimensions.key(galaxy.home.id),
+				at.add(place.x, place.y, place.z))!!
+			assertTrue((0..2).all { kotlin.math.abs(inSphere[it] - inSystem[it]) < 1e-12 }) { "in light years ${inSphere.toList()} against ${inSystem.toList()}" }
+			val probe = Vector3d(at.x, at.y, at.z)
+			val pull = SpacetimeField.acceleration(sphere, probe, Vector3d(), Vector3d())
+			val newton = Vector3d(probe).negate().normalize().mul(mars.gm / probe.lengthSquared())
+			val off = Vector3d(pull).sub(newton).length() / newton.length()
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Mars's sphere: origin {}, pull at {} {} (Newton's {}, {}% off)", place, probe, pull, newton, "%.2f".format(100 * off))
+			assertTrue(off < 0.05) { "Mars pulls $pull at $probe in its sphere, Newton's $newton" }
+		} finally {
+			net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphere.dimension(), delete = true)
+		}
+		succeed()
+	}
 }

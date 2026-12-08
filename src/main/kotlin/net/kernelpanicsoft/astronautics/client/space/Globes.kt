@@ -16,6 +16,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.client.Camera
 import net.minecraft.client.Minecraft
@@ -63,18 +64,13 @@ object Globes {
 	/** Draws the globes round the camera (in SpaceSky's sky pass: [modelView] the camera's turn only). */
 	fun render(level: ClientLevel, camera: Camera, modelView: Matrix4f, projection: Matrix4f, partialTick: Float) {
 		val galaxy = GalaxyWorld.client ?: return
-		val frame = LocalFrames.clientFrame(level.dimension())
-		val key = frame?.parent ?: level.dimension()
+		val t = (level.gameTime + partialTick) / 20.0
+		// (The camera in the system's blocks: in a frame (a ship's, or a planet's sphere of influence), its place added.)
+		val origin = DoubleArray(3)
+		val key = SphereFrames.origin(level, t, origin, null) ?: level.dimension()
 		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return
 		val play = SystemDimensions.play(galaxy.system(star))
-		val t = (level.gameTime + partialTick) / 20.0
-		// (The camera in the system's blocks: in a frame, the frame's place added.)
-		val cam = doubleArrayOf(camera.position.x, camera.position.y, camera.position.z)
-		frame?.let { f ->
-			val r = DoubleArray(3)
-			f.at(t, r, null)
-			for (k in 0..2) cam[k] += r[k]
-		}
+		val cam = doubleArrayOf(camera.position.x + origin[0], camera.position.y + origin[1], camera.position.z + origin[2])
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }

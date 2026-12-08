@@ -202,6 +202,7 @@ internal object AstronauticsLang {
 		add("commands.create_astronautics.planet.created", "Made planet %s: a class %s world %s blocks across")
 		add("commands.create_astronautics.planet.visiting", "Visiting %s: a class %s world %s blocks across")
 		add("commands.create_astronautics.planet.landed", "Landed in %s at %s, %s")
+		add("commands.create_astronautics.planet.orbiting", "Over %s: its globe %s blocks in radius")
 		add("commands.create_astronautics.planet.entry", "%s: %s blocks across")
 		add("commands.create_astronautics.planet.count", "%s planet(s)")
 		add("commands.create_astronautics.planet.removed", "Removing planet %s")

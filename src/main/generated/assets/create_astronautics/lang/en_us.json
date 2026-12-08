@@ -90,6 +90,7 @@
   "commands.create_astronautics.planet.no_class": "No planet class %s",
   "commands.create_astronautics.planet.no_style": "Class %s worlds have no surface style yet",
   "commands.create_astronautics.planet.no_surface": "%s has no surface (a giant)",
+  "commands.create_astronautics.planet.orbiting": "Over %s: its globe %s blocks in radius",
   "commands.create_astronautics.planet.removed": "Removing planet %s",
   "commands.create_astronautics.planet.unknown": "No planet %s",
   "commands.create_astronautics.planet.visiting": "Visiting %s: a class %s world %s blocks across",

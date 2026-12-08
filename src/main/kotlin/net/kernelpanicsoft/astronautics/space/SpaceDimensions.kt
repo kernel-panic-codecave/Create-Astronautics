@@ -61,7 +61,8 @@ object SpaceDimensions {
 	/** Whether [level] is space: a cell's or a star system's (SystemDimensions). */
 	@JvmStatic
 	fun isSpace(level: Level): Boolean =
-		cellOf(level.dimension()) != null || SystemDimensions.starOf(level.dimension()) != null || LocalFrames.idOf(level.dimension()) != null
+		cellOf(level.dimension()) != null || SystemDimensions.starOf(level.dimension()) != null || LocalFrames.idOf(level.dimension()) != null ||
+			SphereFrames.anchorOf(level.dimension()) != null
 
 	/** Whether [level]'s chunk at [pos] is saved: always, but in space only a Sable plot's. */
 	@JvmStatic
@@ -131,16 +132,10 @@ object SpaceDimensions {
 	 * by the system's round the star; null elsewhere.
 	 */
 	fun lyAt(galaxy: Galaxy, level: Level, pos: Vec3): DoubleArray? {
-		// (In a frame: where it is in its parent, then there.)
-		if (level is net.minecraft.server.level.ServerLevel) LocalFrames.frame(level.server, level.dimension())?.let { frame ->
-			val r = DoubleArray(3)
-			frame.at(LocalFrames.now(level.server), r, null)
-			return lyAt(galaxy, frame.parent, pos.add(r[0], r[1], r[2]))
-		}
-		if (level !is net.minecraft.server.level.ServerLevel) LocalFrames.clientFrame(level.dimension())?.let { frame ->
-			val r = DoubleArray(3)
-			frame.at(level.gameTime / 20.0, r, null)
-			return lyAt(galaxy, frame.parent, pos.add(r[0], r[1], r[2]))
+		// (In a frame, a ship's or a planet's sphere of influence: where it is in its parent, then there.)
+		val r = DoubleArray(3)
+		SphereFrames.origin(level, level.gameTime / 20.0, r, null)?.let { parent ->
+			return lyAt(galaxy, parent, pos.add(r[0], r[1], r[2]))
 		}
 		return lyAt(galaxy, level.dimension(), pos)
 	}

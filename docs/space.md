@@ -169,8 +169,9 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   behind; the plane wraps (the planet's edge portals) where the shell doesn't, so near the poles the map stretches.
   Crossings near a pole go to the shell's matching latitude (the stretch is where the torus's distortion is).
 - **Needs first:**
-  1. A planet's sphere of influence as a frame anchored on its body (docs above: not built yet): its globe at its
-     origin, falling with it, its moons and low orbit in it. The shell is in that frame.
+  1. A planet's sphere of influence as a frame anchored on its body (SphereFrames, built): `sphere/<star>/<path>`, its
+     origin the body's centre on its rails (place and velocity), the body and its moons pulling in it, the star's pull
+     gone (it falls with the planet). Its globe's at the origin. The shell is in that frame.
   2. A body's spin on the server (now only the client's globes have it, Globes.day): the same day both sides.
   3. BoundaryPatches generalised from "the same place in the other level" (a system's edge) to "the boundary's map
      of this place" (a point and a turn), the system's edge its identity case.

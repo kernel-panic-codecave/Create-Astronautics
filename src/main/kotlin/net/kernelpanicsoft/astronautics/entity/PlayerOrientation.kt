@@ -170,7 +170,8 @@ object PlayerOrientation {
 	/** Whether [level] is weightless: a throat, or space (nothing's down there, so a player isn't righted). */
 	@JvmStatic
 	fun weightless(level: ResourceKey<Level>): Boolean =
-		Throats.isThroat(level) || SpaceDimensions.cellOf(level) != null || SystemDimensions.starOf(level) != null || LocalFrames.idOf(level) != null
+		Throats.isThroat(level) || SpaceDimensions.cellOf(level) != null || SystemDimensions.starOf(level) != null || LocalFrames.idOf(level) != null ||
+			net.kernelpanicsoft.astronautics.space.SphereFrames.anchorOf(level) != null
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
