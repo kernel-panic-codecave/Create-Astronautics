@@ -21,7 +21,7 @@ class LensCostClientTest {
 		if (!ClientTestInput.selected("lensCost")) return
 		withTestWorld(sceneView = true) {
 			for (setup in listOf("gamerule doDaylightCycle false", "gamerule doMobSpawning false", "kill @e[type=!player]", "time set midnight",
-				"gamemode spectator @p", "tp @p 0.5 -40 0.5 180 0", "relativity bh clear", "relativity wormhole clear")) command(setup)
+				"gamemode spectator @p", "tp @p 0.5 -40 0.5 180 0", "astronautics bh clear", "astronautics wormhole clear")) command(setup)
 			var mode0 = AstronauticsConfig.LensMode.STYLIZED
 			runOnClient { mode0 = AstronauticsConfig.Client.Render.lensMode }
 			var limit = 0
@@ -63,15 +63,15 @@ class LensCostClientTest {
 				}
 			}
 			measure("nothing")
-			command("relativity bh create 0.5 -38.4 -24 2 0.95")
-			command("relativity bh feed 200")
+			command("astronautics bh create 0.5 -38.4 -24 2 0.95")
+			command("astronautics bh feed 200")
 			waitTicks(20)
 			measure("hole")
-			command("relativity bh clear")
-			command("relativity wormhole add 0.5 -38.4 -12 0.5 -38.4 -28 2")
+			command("astronautics bh clear")
+			command("astronautics wormhole add 0.5 -38.4 -12 0.5 -38.4 -28 2")
 			waitTicks(20)
 			measure("mouths")
-			command("relativity wormhole clear")
+			command("astronautics wormhole clear")
 			runOnClient {
 				Lens.bypass = false
 				LensCaptures.frozen = false

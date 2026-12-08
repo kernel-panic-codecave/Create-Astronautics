@@ -26,7 +26,7 @@ class SpaceCrossingClientTest {
 		if (!ClientTestInput.selected("spaceCrossing")) return
 		withTestWorld {
 			command("gamemode spectator @a")
-			command("execute as @p at @p run relativity space enter")
+			command("execute as @p at @p run astronautics space enter")
 			for (i in 0 until 100) {
 				if (computeOnClient { it.level?.dimension()?.let(SpaceDimensions::cellOf) != null }) break
 				waitTick()
@@ -47,7 +47,7 @@ class SpaceCrossingClientTest {
 			runOnClient { it.player!!.xRot = -90f }
 			waitTicks(10)
 			takeScreenshot("space_sky_up")
-			command("execute as @p at @p run relativity space face")
+			command("execute as @p at @p run astronautics space face")
 			waitTicks(40)
 			val before = computeOnClient { it.level!!.dimension() }
 			val look = computeOnClient { it.player!!.lookAngle }
@@ -96,7 +96,7 @@ class SpaceCrossingClientTest {
 		if (!ClientTestInput.selected("systemDropIn")) return
 		withTestWorld {
 			command("gamemode spectator @a")
-			command("execute as @p at @p run relativity space enter")
+			command("execute as @p at @p run astronautics space enter")
 			for (i in 0 until 100) {
 				if (computeOnClient { it.level?.dimension()?.let(SpaceDimensions::cellOf) != null }) break
 				waitTick()
@@ -151,7 +151,7 @@ class SpaceCrossingClientTest {
 		if (!ClientTestInput.selected("fastFlightBoundsSections")) return
 		withTestWorld {
 			command("gamemode spectator @a")
-			command("execute as @p at @p run relativity space enter")
+			command("execute as @p at @p run astronautics space enter")
 			for (i in 0 until 100) {
 				if (computeOnClient { it.level?.dimension()?.let(SpaceDimensions::cellOf) != null }) break
 				waitTick()

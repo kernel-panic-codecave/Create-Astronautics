@@ -22,7 +22,7 @@ import net.kernelpanicsoft.astronautics.portal.WormholePortal
  * through (Throats: made with the wormhole, removed with it; going in at one mouth and straight on, out of the other's
  * opposite side).
  * Natural and artificial wormholes alike (they differ in how they're made). Clocks either side stay together (world time:
- * no time difference builds between the mouths). Placed by command (`relativity wormhole`).
+ * no time difference builds between the mouths). Placed by command (`astronautics wormhole`).
  *
  * A wormhole is its two mouths' portals (WormholePortal: they carry its throat, and save and sync with the world); here,
  * on either side, those loaded in each level ([index], kept by their joining and leaving).

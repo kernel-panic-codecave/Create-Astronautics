@@ -12,7 +12,7 @@ import org.joml.Vector3dc
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Tubes and bubbles placed by command (`relativity tube`, `relativity bubble`), for testing: kept by dimension, not
+ * Tubes and bubbles placed by command (`astronautics tube`, `astronautics bubble`), for testing: kept by dimension, not
  * saved, and not sent to clients (in singleplayer the client's level sees them all the same: one game, one table).
  */
 object TestSources {

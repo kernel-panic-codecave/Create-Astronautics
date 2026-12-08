@@ -20,7 +20,7 @@ import org.joml.Vector3dc
  * An immutable snapshot of a [net.kernelpanicsoft.astronautics.entity.BlackHoleEntity]; [id] is the entity's UUID.
  *
  * [accretionRate] is the recent rate of swallowed mass (Sable mass units per second, smoothed); it drives the disk's
- * brightness and radiation pressure. [feedRate] is a steady artificial feed through the disk (`/relativity bh feed`).
+ * brightness and radiation pressure. [feedRate] is a steady artificial feed through the disk (`/astronautics bh feed`).
  */
 data class BlackHole(
 	val id: String = UUID.randomUUID().toString(),

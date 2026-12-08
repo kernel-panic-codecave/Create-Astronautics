@@ -54,7 +54,7 @@ public class ChunkMapPlanetMixin {
 												   HolderGetter<NormalNoise.NoiseParameters> noiseParametersGetter, long levelSeed, Operation<RandomState> original,
 												   @Local(argsOnly = true) ServerLevel level) {
 		NoiseGeneratorSettings effective = level.dimension() == Level.NETHER ? create_astronautics$overworldTerrainOnNetherSurface(settings, noiseParametersGetter, level) : settings;
-		RandomState state = original.call(effective, noiseParametersGetter, levelSeed);
+		RandomState state = original.call(effective, noiseParametersGetter, PlanetSurfaces.seed(level.dimension(), levelSeed));
 		return PlanetSurfaces.shape(state, level.dimension());
 	}
 

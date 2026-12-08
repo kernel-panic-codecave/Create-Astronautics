@@ -39,6 +39,7 @@ import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
 import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
@@ -70,6 +71,7 @@ object CreateAstronautics {
 		net.kernelpanicsoft.astronautics.sound.AstronauticsSounds.init()
 		SpacetimeAttachments.init()
 		DynamicDimensions.init()
+		PlanetSurfaces.init()
 		SpherePortalShape.register()
 		NeoForge.EVENT_BUS.addListener(KrasnikovSync::onLevelTick)
 		NeoForge.EVENT_BUS.addListener(KrasnikovWarpControl::onRightClick)

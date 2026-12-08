@@ -83,6 +83,8 @@ class Body(
 	val moons: List<Body>,
 	/** Whether this body is the overworld (the home system's Earth). */
 	val overworld: Boolean = false,
+	/** Whether this body is the nether (the home system's Vulkan, its surface above the nether's crust). */
+	val nether: Boolean = false,
 ) {
 	override fun toString(): String = "$name (class ${planetClass.letter}, ${build.id})"
 }

@@ -19,6 +19,16 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.levelgen.structure.StructureStart
 import net.minecraft.world.level.levelgen.synth.NormalNoise
+import net.minecraft.core.HolderLookup
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.StringTag
+import net.minecraft.nbt.Tag
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.saveddata.SavedData
+import net.neoforged.bus.api.EventPriority
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.server.ServerStartingEvent
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -33,11 +43,86 @@ import java.util.concurrent.ConcurrentHashMap
  * seamless portals would split them (a temple's redstone, a village's paths); and with [STRUCTURE_MARGIN] to spare, the
  * ground vanilla reshapes round them (the beardifier) on one side of the seam only.
  *
- * Each planet level's [PlanetNoise.Shape] is known by its key before the level loads. (For now, as they're made:
- * saved with the planets to come, so they're known again at the next start.)
+ * Each planet level's [PlanetNoise.Shape] and seed are known by its key before the level loads: saved with the world
+ * ([Data]) as they're made, and read back as the server starts, before its planets' levels are made again
+ * (DynamicDimensions), so a planet stays seamless, its climate its size and its ground its own after a restart. Its seed
+ * is its own ([seedOf]: the world's, changed by which planet it is), so two planets of a style aren't the same ground,
+ * and its globe's map (GlobeMaps) is of the ground there.
  */
 object PlanetSurfaces {
 	private val shapes = ConcurrentHashMap<ResourceKey<Level>, PlanetNoise.Shape>()
+	private val seeds = ConcurrentHashMap<ResourceKey<Level>, Long>()
+
+	/** The planets made, by name: each one's shape and seed (saved in the overworld's data). */
+	class Data : SavedData() {
+		val planets = LinkedHashMap<String, Pair<PlanetNoise.Shape, Long>>()
+
+		override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
+			val list = CompoundTag()
+			for ((name, planet) in planets) list.put(name, CompoundTag().apply {
+				val (shape, seed) = planet
+				putInt("CentreX", shape.centreX)
+				putInt("CentreZ", shape.centreZ)
+				putInt("Half", shape.half)
+				putInt("Band", shape.band)
+				putDouble("ClimateScale", shape.climateScale)
+				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
+				putLong("Seed", seed)
+			})
+			tag.put("Planets", list)
+			return tag
+		}
+
+		companion object {
+			fun load(tag: CompoundTag, registries: HolderLookup.Provider): Data {
+				val data = Data()
+				val list = tag.getCompound("Planets")
+				for (name in list.allKeys) {
+					val planet = list.getCompound(name)
+					val noises = planet.getList("ClimateNoises", Tag.TAG_STRING.toInt()).mapNotNull { ResourceLocation.tryParse(it.asString) }.toSet()
+					val shape = runCatching {
+						PlanetNoise.Shape(planet.getInt("CentreX"), planet.getInt("CentreZ"), planet.getInt("Half"), planet.getInt("Band"),
+							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE })
+					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
+					data.planets[name] = shape to planet.getLong("Seed")
+				}
+				return data
+			}
+		}
+	}
+
+	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
+
+	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "create_astronautics_planets")
+
+	/** The planets made in this world, by name, with their shapes. */
+	fun list(server: MinecraftServer): Map<String, PlanetNoise.Shape> = data(server).planets.mapValues { it.value.first }
+
+	/** [key]'s planet's seed for its noise, or [otherwise] if it isn't a planet's (or was made without one). */
+	@JvmStatic
+	fun seed(key: ResourceKey<Level>, otherwise: Long): Long = seeds[key] ?: otherwise
+
+	/**
+	 * The seed of star [star]'s planet [path]'s ground: the world's (as it is, if the planet is one of the world's own
+	 * levels: [own], the overworld or the nether), changed by which planet it is.
+	 */
+	fun seedOf(server: MinecraftServer, star: Long, path: String, own: Boolean = false): Long =
+		if (own) server.overworld().seed else server.overworld().seed xor (star * 31 + path.hashCode())
+
+	/** The saved planets' shapes and seeds, known again (before their levels are made, as the server starts). */
+	private fun onServerStarting(event: ServerStartingEvent) {
+		shapes.clear()
+		seeds.clear()
+		for ((name, planet) in data(event.server).planets) {
+			shapes[key(name)] = planet.first
+			seeds[key(name)] = planet.second
+		}
+	}
+
+	fun init() {
+		// (Ahead of DynamicDimensions', which makes the planets' levels again.)
+		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, ::onServerStarting)
+	}
 
 	/** Each planet's noise state, its shape (structure placement only gets the noise state). */
 	private val shaped: MutableMap<RandomState, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
@@ -104,11 +189,15 @@ object PlanetSurfaces {
 
 	/**
 	 * Planet [name]'s surface level, made of [shape] if it isn't yet: its [style]'s world's dimension type, and that
-	 * world's generator ([generator], restyled if the style does), or the overworld's without a style.
+	 * world's generator ([generator], restyled if the style does), or the overworld's without a style; its ground from
+	 * [seed] (the world's if none). Its shape and seed are saved with the world.
 	 */
-	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>? = null): ServerLevel {
+	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>? = null, seed: Long? = null): ServerLevel {
 		val key = key(name)
 		shapes[key] = shape
+		seeds.remove(key)
+		seed?.let { seeds[key] = it }
+		data(server).apply { planets[name] = shape to (seed ?: server.overworld().seed) }.setDirty()
 		val level = DynamicDimensions.getOrCreate(server, key) {
 			val world = world(server, style?.value()?.generator)
 			val generator = generator(server, world.generator())
@@ -170,5 +259,7 @@ object PlanetSurfaces {
 		val key = key(name)
 		DynamicDimensions.remove(server, key, delete = true)
 		shapes.remove(key)
+		seeds.remove(key)
+		data(server).apply { planets.remove(name) }.setDirty()
 	}
 }

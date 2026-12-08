@@ -20,7 +20,7 @@ import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import kotlin.math.sqrt
 
 /**
- * Local frames from aboard (LocalFrames): into one where you are in home's cell (`/relativity space frame`), the client
+ * Local frames from aboard (LocalFrames): into one where you are in home's cell (`/astronautics space frame`), the client
  * puts you at the same place in the galaxy as before (its sky the same); then, a platform beside you moving in the frame,
  * the frame recentred on it on the server (at [RECENTRE] blocks, lowered for the test): once settled, the client has you
  * where the server does relative to the platform, and the platform stays put (no drift left by the shift).
@@ -32,7 +32,7 @@ class FrameClientTest {
 		if (!ClientTestInput.selected("frameFromAboard")) return
 		withTestWorld {
 			command("gamemode spectator @a")
-			command("execute as @p at @p run relativity space enter")
+			command("execute as @p at @p run astronautics space enter")
 			for (i in 0 until 100) {
 				if (computeOnClient { it.level?.dimension()?.let(SpaceDimensions::cellOf) != null }) break
 				waitTick()
@@ -47,7 +47,7 @@ class FrameClientTest {
 			fun ly() = computeOnClient { SpaceDimensions.lyAt(galaxy, it.level!!, it.player!!.position()) }
 			val before = ly() ?: error("no place in the cell")
 			takeScreenshot("frame_before")
-			command("execute as @p at @p run relativity space frame")
+			command("execute as @p at @p run astronautics space frame")
 			for (i in 0 until 100) {
 				if (computeOnClient { it.level?.dimension()?.let { d -> LocalFrames.clientFrame(d) } != null }) break
 				waitTick()

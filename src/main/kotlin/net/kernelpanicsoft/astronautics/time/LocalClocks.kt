@@ -68,7 +68,7 @@ object LocalClocks {
 	/** Shared by the client and server threads in singleplayer. */
 	private val shipRates = ConcurrentHashMap<UUID, ShipRate>()
 
-	/** Block-entity ticks skipped so far (both sides), for `/relativity clock`. */
+	/** Block-entity ticks skipped so far (both sides), for `/astronautics clock`. */
 	var skippedBlockEntityTicks = 0L
 		private set
 

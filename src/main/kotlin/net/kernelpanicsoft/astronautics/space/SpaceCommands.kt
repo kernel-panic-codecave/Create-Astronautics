@@ -14,7 +14,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 
 /**
- * `/relativity space`: into space and round it (until planets lead there): `enter` (home star's cell, just outside its
+ * `/astronautics space`: into space and round it (until planets lead there): `enter` (home star's cell, just outside its
  * system boundary, facing the star), `where` (the cell you're in, your place in light years, the nearest face), `face` (just inside the nearest
  * face, looking at it: for trying a crossing), `frame` (into a new local frame where you are, in a cell or a system:
  * LocalFrames).

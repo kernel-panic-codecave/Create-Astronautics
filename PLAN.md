@@ -121,8 +121,8 @@ SR kinematics:
   the acceleration, and the tidal tensor. This is the single entry point every other system uses.
 - Server-authoritative. A `SourceStatePayload` syncs M, a, pos and the disk params to clients within render distance,
   with deltas sent at most every 2 ticks.
-- Commands: `/relativity bh create <mass>`, `/relativity bh feed`, `/relativity wormhole link`, `/relativity c <value>`,
-  `/relativity debug geodesics`.
+- Commands: `/astronautics bh create <mass>`, `/astronautics bh feed`, `/astronautics wormhole link`, `/astronautics c <value>`,
+  `/astronautics debug geodesics`.
 - **Sampled metric field (planned)**: the metric (or the light-bending acceleration) on a coarse 3D grid per chunk/region,
   computed off-thread and rebuilt only when sources change (they move or grow). Observer-independent, so it caches
   well. The GPU then follows light through the field instead of closed-form Schwarzschild/Kerr, so several holes, moving
@@ -499,7 +499,7 @@ outrunning light.
   pixel check is one trace. Known gaps: from outside, light grazing the silhouette or running far through the tube
   can need more traces than the cap (left hidden: a thin seam); the camera is a static observer, not the moving rider.
 - **Warp bubbles drawn** too (BubbleModule, the same walk in the shaders): frozen where they are (exact for one standing
-  still, as `relativity bubble add` places; a moving ship's leaves out light's travel time), a warp push inside an
+  still, as `astronautics bubble add` places; a moving ship's leaves out light's travel time), a warp push inside an
   ellipsoidal wall. Faster than light, a rider sees nothing ahead (a horizon); from outside the bubble is a lens with a
   black rim.
 
@@ -878,7 +878,7 @@ Ambitious, after the core (M10+). Kept here so earlier work doesn't paint it int
 |---|---|---|
 | **M0** ✅ | Scaffolding + **Sable API spike** | Mod loads with Create 6 + Aeronautics + Sable + Veil + KFF. [`docs/sable-spike.md`](docs/sable-spike.md) answers: how to apply force/torque to a sub-level, get mass/inertia, split a sub-level, teleport/move one across dimensions, and hook its rendering. |
 | **M1** ✅ | physics-core | All §2 tests green. A CLI/plot harness draws orbits and precession. |
-| **M2** ✅ | Spacetime layer + debug | `/relativity bh create`, synced sources, debug renderer for r_s / ISCO / photon sphere. |
+| **M2** ✅ | Spacetime layer + debug | `/astronautics bh create`, synced sources, debug renderer for r_s / ISCO / photon sphere. |
 | **M3** ✅ | **Lensing shader** (Schwarzschild LUT + cubemap) | Static BH looks right: shadow size, Einstein ring. *First visual wow point.* Known limits: the 360° capture (256²/face, from the nearest hole) smears where strongly magnified and its fog is centred on the hole; spin ignored until M9. |
 | **M4** ✅ | Entity geodesics + horizon + proper time | Items and mobs orbit, precess, and fall in. Players die at the singularity. HUD chronometer. |
 | **M5** ✅ | Accretion + growth + disk shader | BH eats blocks, grows, and the disk lights up and gets brighter while feeding. Hawking evaporation from a game Planck length; holes vanish in a final burst at r_s = l_P. Still open: Hawking glow on micro-holes; debris clumps feeding the disk's look. |

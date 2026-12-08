@@ -121,7 +121,7 @@ class FieldSourceGameTest {
 	}
 
 	/**
-	 * A bubble fitted to a box (ShipWarp.around, as a ship's or `relativity bubble add`'s) leaves the box flat whatever
+	 * A bubble fitted to a box (ShipWarp.around, as a ship's or `astronautics bubble add`'s) leaves the box flat whatever
 	 * its warp: at points all through it, corners included, the field pulls nothing to speak of (under a hundredth of a
 	 * block/s², against the hundreds of thousands its wall can), at warp 0.5 and at warp 5.
 	 */
@@ -151,7 +151,7 @@ class FieldSourceGameTest {
 	}
 
 	/**
-	 * A living thing dropped into a warp bubble standing still (as `relativity bubble add` places one: warp 5, moving diagonally):
+	 * A living thing dropped into a warp bubble standing still (as `astronautics bubble add` places one: warp 5, moving diagonally):
 	 * its wall's pull is huge and sharp, and once flung players hundreds of thousands of blocks a tick. The field takes
 	 * nothing past c: it never moves faster than that. And clocks inside run (at rest against a push faster than light,
 	 * they ride it instead): one at rest at the centre, and one moving with the push, run at world time.

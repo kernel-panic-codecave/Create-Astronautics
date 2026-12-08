@@ -20,7 +20,7 @@ class OrbitClientTest {
 		if (!ClientTestInput.selected("orbitRoundEarth")) return
 		withTestWorld {
 			command("gamemode spectator @a")
-			command("execute as @p at @p run relativity space enter")
+			command("execute as @p at @p run astronautics space enter")
 			for (i in 0 until 100) {
 				if (computeOnClient { it.level?.dimension()?.let(SpaceDimensions::cellOf) != null }) break
 				waitTick()

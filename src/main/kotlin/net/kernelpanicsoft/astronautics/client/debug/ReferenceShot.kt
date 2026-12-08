@@ -25,7 +25,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.tan
 
 /**
- * `/relativitydebug ref`: the current view traced exactly, to hold the lens against. A screenshot is taken, then light from
+ * `/astrodebug ref`: the current view traced exactly, to hold the lens against. A screenshot is taken, then light from
  * the camera's pose at that moment is followed back through every source in the level (physics-core's
  * LightPath through the registered field types' compiled field of every source) a few rows a tick, and the picture it sees saved beside the
  * screenshot (`<time>_reference.png`): blocks in their map colours shaded by face, light blue where light escapes,
@@ -51,7 +51,7 @@ object ReferenceShot {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { tick() }
 	}
 
-	/** Starts a reference shot of the current view (/relativitydebug ref). */
+	/** Starts a reference shot of the current view (/astrodebug ref). */
 	fun start() {
 		val minecraft = Minecraft.getInstance()
 		val level = minecraft.level ?: return

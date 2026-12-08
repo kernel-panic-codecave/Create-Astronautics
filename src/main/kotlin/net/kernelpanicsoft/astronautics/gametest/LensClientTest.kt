@@ -28,8 +28,8 @@ class LensClientTest {
 			val hole = "0.5 ${-40.0 + 1.62 - BELOW} ${0.5 - DISTANCE}"
 			command("tp @p 0.5 -40 0.5 facing $hole")
 			fun create(spin: Double) {
-				command("relativity bh clear")
-				command("relativity bh create $hole $RADIUS $spin")
+				command("astronautics bh clear")
+				command("astronautics bh create $hole $RADIUS $spin")
 				waitTicks(20)
 				settle()
 			}
@@ -43,17 +43,17 @@ class LensClientTest {
 			command("time set midnight")
 			waitTicks(5)
 			val unfed = takeScreenshot("lens_hole_night")
-			command("relativity bh feed ${100.0 * RADIUS}")
+			command("astronautics bh feed ${100.0 * RADIUS}")
 			waitTicks(20)
 			val fed = takeScreenshot("lens_disk")
 			command("time set noon")
 			create(0.95)
 			val kerr = takeScreenshot("lens_kerr")
 			command("time set midnight")
-			command("relativity bh feed ${100.0 * RADIUS}")
+			command("astronautics bh feed ${100.0 * RADIUS}")
 			waitTicks(20)
 			takeScreenshot("lens_kerr_disk")
-			command("relativity bh clear")
+			command("astronautics bh clear")
 
 			val middleOff = middleBrightness(off)
 			val middle = middleBrightness(round)
@@ -89,7 +89,7 @@ class LensClientTest {
 		if (!ClientTestInput.selected("lensFollowsMovement")) return
 		withTestWorld(sceneView = true) {
 			for (setup in listOf("gamerule doDaylightCycle false", "kill @e[type=!player]", "time set noon",
-				"gamemode spectator @p", "tp @p -6 -40 0.5 180 0", "relativity wormhole add 0.5 -38.4 -16 0.5 -38.4 -60 2")) command(setup)
+				"gamemode spectator @p", "tp @p -6 -40 0.5 180 0", "astronautics wormhole add 0.5 -38.4 -16 0.5 -38.4 -60 2")) command(setup)
 			waitTicks(40)
 			settle()
 			var moving: Path? = null
@@ -99,7 +99,7 @@ class LensClientTest {
 				if (i == 20) moving = takeScreenshot("motion_moving")
 			}
 			runOnClient { Minecraft.getInstance().player!!.setDeltaMovement(0.0, 0.0, 0.0) }
-			command("relativity wormhole clear")
+			command("astronautics wormhole clear")
 			val at = image(moving!!).use { image ->
 				val y = (image.height * 0.66).toInt()
 				val sky = (0 until image.width).filter { x -> rgb(image, x, y).let { it[2] - it[0] > 40 && it[0] > 120 } }
@@ -146,15 +146,15 @@ class LensClientTest {
 			for (setup in listOf("execute in minecraft:the_nether run forceload add -16 -16 16 16",
 				"execute in minecraft:the_nether run fill -7 57 -7 8 72 8 minecraft:air")) command(setup)
 			waitTicks(20)
-			shoot("wormhole", "relativity wormhole connect minecraft:overworld 0.5 -38.4 -16 minecraft:the_nether 0.5 64 0.5 2 0 16", "relativity wormhole clear")
+			shoot("wormhole", "astronautics wormhole connect minecraft:overworld 0.5 -38.4 -16 minecraft:the_nether 0.5 64 0.5 2 0 16", "astronautics wormhole clear")
 			// (Both mouths ahead, close: each seen through, no seam between them.)
-			shoot("wormholes_close", "relativity wormhole add -6 -38.4 -16 6 -38.4 -16 2", "relativity wormhole clear")
+			shoot("wormholes_close", "astronautics wormhole add -6 -38.4 -16 6 -38.4 -16 2", "astronautics wormhole clear")
 			// (One behind the other, on the line of sight: the far one seen round the near one, lensed by it, not hidden.)
-			shoot("wormholes_inline", "relativity wormhole add 0.5 -38.4 -12 0.5 -38.4 -28 2", "relativity wormhole clear")
-			shoot("bubble", "relativity bubble add -4 -41 -20 4 -35 -14 2", "relativity bubble clear")
-			shoot("tube", "relativity tube add -20 -38.4 -12 20 -38.4 -12 2 3", "relativity tube clear")
+			shoot("wormholes_inline", "astronautics wormhole add 0.5 -38.4 -12 0.5 -38.4 -28 2", "astronautics wormhole clear")
+			shoot("bubble", "astronautics bubble add -4 -41 -20 4 -35 -14 2", "astronautics bubble clear")
+			shoot("tube", "astronautics tube add -20 -38.4 -12 20 -38.4 -12 2 3", "astronautics tube clear")
 			// (From inside one, looking along it: light from round it bent in through its wall, not flat space.)
-			shoot("tube_inside", "relativity tube add 0.5 -38.4 12 0.5 -38.4 -40 2 4", "relativity tube clear")
+			shoot("tube_inside", "astronautics tube add 0.5 -38.4 12 0.5 -38.4 -40 2 4", "astronautics tube clear")
 			val through = middleColour(shots.getValue("wormhole"))
 			CreateAstronautics.LOGGER.info("Lens sources: changed fractions {}; through the wormhole's middle {}", changed, through.toList())
 			for ((name, fraction) in changed) check(fraction > 0.003) { "$name changes nothing (${"%.4f".format(fraction)} of the frame)" }

@@ -192,7 +192,7 @@ object SpacetimeField {
 		val rate = field.properTimeRate(origin, v)
 		if (rate > 0.0 || sources(level).none { it.kind.pushes }) return rate
 		// Not timelike: at rest (or too slow) against a warp push faster than light, which nothing can be (a bubble
-		// standing still, as `relativity bubble add` places, flows past what's in it). It rides the push instead, as a
+		// standing still, as `astronautics bubble add` places, flows past what's in it). It rides the push instead, as a
 		// ship's riders do, on the clock of the push's own observer: the lapse, 1 / sqrt(−g^tt) (1 for a warp push).
 		// (Not behind a horizon: there no clock runs.)
 		if (field.field.captured(origin)) return 0.0

@@ -28,6 +28,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.kernelpanicsoft.astronautics.space.SpaceCommands
+import net.kernelpanicsoft.astronautics.world.PlanetCommands
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
@@ -35,9 +36,10 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent
 import org.joml.Vector3d
 
 object AstronauticsCommands {
+	/** The mod's commands, under `/astronautics` (and its short form `/astro`), for operators. */
 	fun register(event: RegisterCommandsEvent) {
-		event.dispatcher.register(
-			Commands.literal("relativity").requires { it.hasPermission(2) }
+		val root = event.dispatcher.register(
+			Commands.literal("astronautics").requires { it.hasPermission(2) }
 				.then(blackHole())
 				.then(tube())
 				.then(bubble())
@@ -45,11 +47,13 @@ object AstronauticsCommands {
 				.then(dimension())
 				.then(GalaxyCommands.node())
 				.then(SpaceCommands.node())
-			.then(testScene())
+				.then(PlanetCommands.node())
+				.then(testScene())
 				.then(Commands.literal("clock")
 					.then(Commands.argument("pos", BlockPosArgument.blockPos())
 						.executes(::clock)))
 		)
+		event.dispatcher.register(Commands.literal("astro").requires { it.hasPermission(2) }.redirect(root))
 	}
 
 	/**

@@ -25,8 +25,8 @@ class ThroatClientTest {
 			val a = Vec3(0.5, -39.1, 12.5)
 			val b = Vec3(60.5, -39.1, 12.5)
 			for (setup in listOf("gamerule doDaylightCycle false", "kill @e[type=!player]", "time set noon", "gamemode spectator @p",
-				"tp @p 0.5 -40 0.5 0 0", "relativity wormhole clear",
-				"relativity wormhole add ${a.x} ${a.y} ${a.z} ${b.x} ${b.y} ${b.z} 2 0 4")) command(setup)
+				"tp @p 0.5 -40 0.5 0 0", "astronautics wormhole clear",
+				"astronautics wormhole add ${a.x} ${a.y} ${a.z} ${b.x} ${b.y} ${b.z} 2 0 4")) command(setup)
 			waitTicks(20)
 			settle()
 			// (Near the mouth, the throat's already here, its middle loaded: going in is seamless.)
@@ -67,7 +67,7 @@ class ThroatClientTest {
 				waitTicks(1)
 			}
 			runOnClient { Minecraft.getInstance().player!!.setDeltaMovement(Vec3.ZERO) }
-			command("relativity wormhole clear")
+			command("astronautics wormhole clear")
 			CreateAstronautics.LOGGER.info("Throat crossing: in at {} (yaw {}), out at {} (yaw {}); path {}", inThroat, throatYaw, out, outYaw, trace)
 			val entered = checkNotNull(inThroat) { "never came into the throat; path $trace" }
 			check(kotlin.math.abs(entered.x) < 1.0 && entered.y < 2.0 && kotlin.math.abs(entered.z) < 1.0) {
@@ -88,12 +88,12 @@ class ThroatClientTest {
 		if (!ClientTestInput.selected("inThroatView")) return
 		withTestWorld(sceneView = true) {
 			for (setup in listOf("gamerule doDaylightCycle false", "kill @e[type=!player]", "time set noon", "gamemode spectator @p",
-				"relativity wormhole clear",
+				"astronautics wormhole clear",
 				// (Room round the Nether mouth: at y 64 it's in netherrack, where a capture's camera sees nothing.)
 				"execute in minecraft:the_nether run forceload add -16 -16 16 16",
 				"execute in minecraft:the_nether run fill -7 57 -7 8 72 8 minecraft:air",
 				"tp @p 0.5 -40 0.5 180 0",
-				"relativity wormhole connect minecraft:overworld 0.5 -39.1 -12 minecraft:the_nether 0.5 64 0.5 2 0 16")) command(setup)
+				"astronautics wormhole connect minecraft:overworld 0.5 -39.1 -12 minecraft:the_nether 0.5 64 0.5 2 0 16")) command(setup)
 			waitTicks(20)
 			settle()
 			var inside = false
@@ -129,7 +129,7 @@ class ThroatClientTest {
 			lookAlong(0.0, 0.0, 1.0)
 			waitTicks(30)
 			takeScreenshot("throat_across")
-			command("relativity wormhole clear")
+			command("astronautics wormhole clear")
 			val upColour = middleColour(up)
 			val downColour = middleColour(down)
 			CreateAstronautics.LOGGER.info("In the throat: up {}, down {}", upColour.toList(), downColour.toList())
@@ -151,11 +151,11 @@ class ThroatClientTest {
 		withTestWorld(sceneView = true) {
 			val a = Vec3(0.5, -39.1, -12.0)
 			for (setup in listOf("gamerule doDaylightCycle false", "kill @e[type=!player]", "time set noon", "gamemode spectator @p",
-				"relativity wormhole clear",
+				"astronautics wormhole clear",
 				"execute in minecraft:the_nether run forceload add -16 -16 16 16",
 				"execute in minecraft:the_nether run fill -7 57 -7 8 72 8 minecraft:air",
 				"tp @p 0.5 -40 0.5 180 0",
-				"relativity wormhole connect minecraft:overworld ${a.x} ${a.y} ${a.z} minecraft:the_nether 0.5 64 0.5 2 0 16")) command(setup)
+				"astronautics wormhole connect minecraft:overworld ${a.x} ${a.y} ${a.z} minecraft:the_nether 0.5 64 0.5 2 0 16")) command(setup)
 			waitTicks(20)
 			settle()
 			fun forward() = runOnClient {
@@ -219,7 +219,7 @@ class ThroatClientTest {
 				plain = net.kernelpanicsoft.astronautics.entity.PlayerOrientation.frame(minecraft.player!!) == null
 				level = minecraft.level!!.dimension().location().toString()
 			}
-			command("relativity wormhole clear")
+			command("astronautics wormhole clear")
 			val near = middleColour(before)
 			val far = middleColour(after)
 			CreateAstronautics.LOGGER.info("Seamless crossing: yaw/pitch {} -> {}; middle {} -> {}; worst turn of up a tick {}°; out after {} ticks into {}, up·y {}, frame plain {}",

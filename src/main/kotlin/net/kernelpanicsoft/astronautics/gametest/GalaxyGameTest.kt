@@ -33,7 +33,7 @@ class GalaxyGameTest {
 			sol = earth
 		})
 		val source = server.createCommandSourceStack().withSuppressedOutput()
-		for (command in listOf("relativity galaxy info", "relativity galaxy home", "relativity galaxy near 5", "relativity galaxy at 0 0 0")) {
+		for (command in listOf("astronautics galaxy info", "astronautics galaxy home", "astronautics galaxy near 5", "astronautics galaxy at 0 0 0")) {
 			server.commands.performPrefixedCommand(source, command)
 		}
 		succeedWhen {

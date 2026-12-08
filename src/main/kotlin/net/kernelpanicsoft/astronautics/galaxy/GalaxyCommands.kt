@@ -14,7 +14,7 @@ import net.minecraft.network.chat.Component
 import kotlin.math.sqrt
 
 /**
- * `/relativity galaxy`: the world's galaxy inspected. `info`; `home`; `star <id>`; `system <id>`; `near <range> [<id>]`
+ * `/astronautics galaxy`: the world's galaxy inspected. `info`; `home`; `star <id>`; `system <id>`; `near <range> [<id>]`
  * (the stars within range light years of a star, home by default); `at <x> <y> <z>` (whose Voronoi cell a place in
  * light years is in: the nearest star). All at the galactic clock's time now, worked out off the server thread.
  */

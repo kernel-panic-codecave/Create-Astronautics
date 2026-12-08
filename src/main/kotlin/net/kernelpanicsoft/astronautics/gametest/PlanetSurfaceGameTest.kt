@@ -249,6 +249,37 @@ class PlanetSurfaceGameTest {
 		succeed()
 	}
 
+	/**
+	 * `/astronautics planet` (and `/astro`) makes planets (PlanetCommands): one of its own of a class, and a home system
+	 * body's (Europa, class P); both listed, each its own level with its own seed; their shapes and seeds saved
+	 * (PlanetSurfaces.Data) and read back as they were; then removed.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 200)
+	fun GameTestHelper.planetCommandsMakeAndKeepPlanets() {
+		val server = level.server
+		val source = server.createCommandSourceStack().withSuppressedOutput()
+		server.commands.performPrefixedCommand(source, "astronautics planet create cmd_test k 2048")
+		server.commands.performPrefixedCommand(source, "astro planet visit 5.2")
+		val planets = PlanetSurfaces.list(server)
+		val made = planets["cmd_test"]
+		val europa = planets["home_5.2"]
+		val seeds = listOf("cmd_test", "home_5.2").map { PlanetSurfaces.seed(PlanetSurfaces.key(it), 0L) }
+		// (Saved and read back.)
+		val data = PlanetSurfaces.Data().apply { planets.forEach { (name, shape) -> this.planets[name] = shape to PlanetSurfaces.seed(PlanetSurfaces.key(name), 0L) } }
+		val back = PlanetSurfaces.Data.load(data.save(net.minecraft.nbt.CompoundTag(), server.registryAccess()), server.registryAccess())
+		CreateAstronautics.LOGGER.info("Planet commands: made {}, Europa {}, seeds {}; saved and read back the same: {}", made, europa, seeds, back.planets == data.planets)
+		server.commands.performPrefixedCommand(source, "astro planet remove cmd_test")
+		server.commands.performPrefixedCommand(source, "astronautics planet remove home_5.2")
+		runAfterDelay(5) {
+			assertTrue(made != null && made.side == 2048) { "create made $made" }
+			assertTrue(europa != null && europa.side > 100_000) { "visit didn't make Europa's planet at its size: $europa" }
+			assertTrue(seeds.distinct().size == 2 && server.overworld().seed !in seeds) { "the planets' seeds aren't their own: $seeds" }
+			assertTrue(back.planets == data.planets) { "saved and read back, the planets differ: ${back.planets} vs ${data.planets}" }
+			assertTrue(PlanetSurfaces.list(server).keys.none { it == "cmd_test" || it == "home_5.2" }) { "remove left ${PlanetSurfaces.list(server).keys}" }
+			succeed()
+		}
+	}
+
 	private companion object {
 		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"
