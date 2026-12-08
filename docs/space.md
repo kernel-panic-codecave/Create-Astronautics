@@ -116,6 +116,13 @@ changes a style without code. Styles are a datapack registry, synced to clients,
 so both sides make the same surface. The overworld's own biomes take over from a style's where vanilla's cave biomes
 begin (some 25 blocks below the climate's surface), so its caves and ores stay.
 
+**Going round:** a planet's level wraps both ways at its square's edges: four Immersive Portals global portals
+(StitchedSquare, WRAP), from the bottom of the level to its top, each showing the far edge and carrying through it what
+crosses, players and all, so walking or flying off one edge comes in at the opposite one as if nothing were there.
+They're made with the level (PlanetSurfaces.edges) and kept with its portals. Something carried into a chunk that isn't
+loaded is lost (Immersive Portals' crossing); a player near an edge has the far side loaded through it, so in play only
+what crosses with no player near (a force-loaded machine on a seam) would be.
+
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
 

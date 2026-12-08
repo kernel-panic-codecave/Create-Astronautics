@@ -14,8 +14,9 @@ import kotlin.math.sign
  * borders joined), or [Stitch.FOLD] through the same edge, mirrored about its middle and turned half round about the
  * upright line through it (the pillowcase sphere: a wormhole's throat). Either way upright stays upright.
  *
- * Things are brought back by whoever moves them ([bringBack], on their own crossing path); [portals] are Immersive
- * Portals global portals on the edges that only draw what's across them (none teleports), so the seams can't be seen.
+ * Things are brought back by whoever moves them ([bringBack], on their own crossing path), or by the edges' portals
+ * ([portals]: Immersive Portals global portals that draw what's across them, so the seams can't be seen; and, if they
+ * teleport, carry across what goes through them, as a planet's do).
  */
 class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double, val stitch: Stitch) {
 	enum class Stitch { WRAP, FOLD }
@@ -55,10 +56,10 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 
 	/**
 	 * The edges' portals in [level], from height [bottom] to [top]: each facing in, showing what's across it as
-	 * [bringBack] would bring a thing back (none teleports). Added as the level's global portals (drawn from anywhere,
-	 * however big), tagged [tag] to be found again; returned.
+	 * [bringBack] would bring a thing back, and carrying it there if they [teleport]. Added as the level's global portals
+	 * (drawn from anywhere, however big), tagged [tag] to be found again; returned.
 	 */
-	fun portals(level: ServerLevel, bottom: Double, top: Double, tag: String): List<Portal> {
+	fun portals(level: ServerLevel, bottom: Double, top: Double, tag: String, teleport: Boolean = false): List<Portal> {
 		val height = top - bottom
 		val middle = (bottom + top) / 2.0
 		// Each edge: its middle, and the way in (toward the centre).
@@ -84,7 +85,7 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 					portal.setRotation(DQuaternion.rotationByDegrees(Vec3(0.0, 1.0, 0.0), 180.0))
 				}
 			}
-			portal.setTeleportable(false)
+			portal.setTeleportable(teleport)
 			// (Never Immersive Portals' gravity changing, whatever its config's default.)
 			portal.setTeleportChangesGravity(false)
 			portal.portalTag = tag

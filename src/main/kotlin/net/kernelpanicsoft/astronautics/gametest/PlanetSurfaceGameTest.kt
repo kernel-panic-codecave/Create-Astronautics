@@ -280,10 +280,47 @@ class PlanetSurfaceGameTest {
 		}
 	}
 
+	/**
+	 * A planet goes round (PlanetSurfaces.edges): its square's four edges are teleporting portals, and an arrow flying
+	 * out over the east edge comes in at the west one, still flying east, the same height and as far north.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 300)
+	fun GameTestHelper.planetWrapsRound() {
+		val server = level.server
+		val planet = PlanetSurfaces.level(server, WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val portals = qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
+		// (Both edges' chunks made and kept loaded, so the arrow ticks either side. What Immersive Portals carries into a
+		// chunk not loaded yet is lost from the level; a player near an edge has the far side loaded through it.)
+		for (cx in listOf((HALF - 8) shr 4, (-HALF) shr 4)) {
+			planet.setChunkForced(cx, 0, true)
+			planet.getChunk(cx, 0)
+		}
+		val arrow = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
+		arrow.setNoGravity(true)
+		arrow.moveTo(HALF - 6.0, 300.0, 5.5)
+		arrow.deltaMovement = net.minecraft.world.phys.Vec3(1.0, 0.0, 0.0)
+		planet.addFreshEntity(arrow)
+		val id = arrow.uuid
+		runAfterDelay(40) {
+			val after = planet.getEntity(id)
+			CreateAstronautics.LOGGER.info("Planet wrap: {} edge portals (teleporting {}); the arrow at {}, moving {}",
+				portals.size, portals.all { it.isTeleportable }, after?.position(), after?.deltaMovement)
+			for (cx in listOf((HALF - 8) shr 4, (-HALF) shr 4)) planet.setChunkForced(cx, 0, false)
+			PlanetSurfaces.remove(server, WRAP)
+			assertTrue(portals.size == 4 && portals.all { it.isTeleportable }) { "the planet's edges are ${portals.size} portals" }
+			assertTrue(after != null) { "the arrow's gone" }
+			val at = after!!.position()
+			assertTrue(at.x < -HALF + 40 && at.x > -HALF && kotlin.math.abs(at.z - 5.5) < 0.5 && kotlin.math.abs(at.y - 300.0) < 1.0) { "the arrow's at $at, not just in from the west edge" }
+			assertTrue(after.deltaMovement.x > 0.5) { "the arrow's moving ${after.deltaMovement}, not on east" }
+			succeed()
+		}
+	}
+
 	private companion object {
 		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"
 		const val NAME = "seam_test"
+		const val WRAP = "wrap_test"
 		const val HALF = 512
 		const val BAND = 256
 	}

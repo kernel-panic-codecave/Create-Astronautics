@@ -29,6 +29,7 @@ import net.minecraft.world.level.saveddata.SavedData
 import net.neoforged.bus.api.EventPriority
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.server.ServerStartingEvent
+import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -203,9 +204,10 @@ object PlanetSurfaces {
 			val generator = generator(server, world.generator())
 			LevelStem(world.type(), if (style != null && style.value().restyles) styled(server, generator, style) else generator)
 		}
-		// (Already there, loaded at the start before its shape was known (shapes aren't saved yet): shaped now.)
+		// (Already there, made before its shape was known: shaped now.)
 		val state = level.chunkSource.randomState()
 		if (state !in shaped) shape(state, key)
+		edges(level, shape)
 		return level
 	}
 
@@ -252,6 +254,20 @@ object PlanetSurfaces {
 		)
 		val biomes = PlanetBiomeSource(generator.biomeSource, style, server.registryAccess().lookupOrThrow(Registries.BIOME))
 		return NoiseBasedChunkGenerator(biomes, Holder.direct(settings))
+	}
+
+	/** The tag of a planet's edge portals ([edges]). */
+	const val EDGE_TAG = "create_astronautics:planet_edge"
+
+	/**
+	 * [level]'s edges joined for its [shape]: the square's four edges Immersive Portals portals (StitchedSquare, WRAP)
+	 * from the bottom of the level to its top, each showing the far edge and carrying what goes through it there, so
+	 * the planet goes round both ways. Made afresh (any it had let go); kept with the level's portals after that.
+	 */
+	fun edges(level: ServerLevel, shape: PlanetNoise.Shape) {
+		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
+		StitchedSquare(shape.centreX.toDouble(), shape.centreZ.toDouble(), shape.half.toDouble(), StitchedSquare.Stitch.WRAP)
+			.portals(level, level.minBuildHeight.toDouble(), level.maxBuildHeight.toDouble(), EDGE_TAG, teleport = true)
 	}
 
 	/** Planet [name]'s surface level removed (files and all), its shape forgotten. */
