@@ -32,6 +32,8 @@ import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.level.storage.DerivedLevelData
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.common.world.chunk.ForcedChunkManager
+import net.minecraft.world.level.ForcedChunksSavedData
 import net.neoforged.neoforge.event.level.LevelEvent
 import net.neoforged.neoforge.event.server.ServerStartingEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
@@ -139,6 +141,13 @@ object DynamicDimensions {
 		server.forgeGetWorldMap()[key] = level
 		server.markWorldsDirty()
 		NeoForge.EVENT_BUS.post(LevelEvent.Load(level))
+		// (Its force-loaded chunks loaded again, as MinecraftServer.prepareLevels does the datapack's levels': without it a
+		// chunk forced before a restart stays listed as forced but nothing loads it, and forcing it again does nothing.)
+		level.dataStorage.get(ForcedChunksSavedData.factory(), "chunks")?.let { forced ->
+			val chunks = forced.chunks.iterator()
+			while (chunks.hasNext()) level.chunkSource.updateChunkForced(ChunkPos(chunks.nextLong()), true)
+			ForcedChunkManager.reinstatePersistentChunks(level, forced)
+		}
 		return level
 	}
 

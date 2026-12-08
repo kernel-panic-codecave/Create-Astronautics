@@ -35,6 +35,12 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 
 	override fun isTeleportChangesGravity(): Boolean = false
 
+	// (Unscaled, as it is: never Immersive Portals' resizing of what goes through (nor its Pym compat's), whatever was
+	// saved.)
+	override fun getTeleportChangesScale(): Boolean = false
+
+	override fun isTeleportChangesScale(): Boolean = false
+
 	/** The wormhole it's a mouth of (its twin has the same). */
 	var wormhole: UUID = UUID.randomUUID()
 

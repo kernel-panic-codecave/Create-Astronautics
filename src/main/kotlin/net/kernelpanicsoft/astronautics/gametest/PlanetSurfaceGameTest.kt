@@ -7,6 +7,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.world.level.block.Blocks
@@ -321,6 +322,7 @@ class PlanetSurfaceGameTest {
 			for (c in edges) planet.setChunkForced(c.x, c.z, false)
 			PlanetSurfaces.remove(server, WRAP)
 			assertTrue(portals.size == 4 && portals.all { it.isTeleportable }) { "the planet's edges are ${portals.size} portals" }
+			assertTrue(portals.all { it.scale == 1.0 && !it.isTeleportChangesScale }) { "the planet's edges would resize what goes through" }
 			assertTrue(after != null) { "the arrow's gone" }
 			val where = after!!.position()
 			assertTrue(where.x < -HALF + 40 && where.x > -HALF && kotlin.math.abs(where.z - 5.5) < 0.5 && kotlin.math.abs(where.y - 300.0) < 1.0) { "the arrow's at $where, not just in from the west edge" }
@@ -436,12 +438,64 @@ class PlanetSurfaceGameTest {
 		succeed()
 	}
 
+	/**
+	 * A player's ticking area goes round a planet (PlanetWrapTickets): its ghosts are a side's width over across the
+	 * edges it's near and none in the middle; held near the east edge (its own chunks loaded there, as a player's are),
+	 * the ground just in from the west edge ticks, with nothing else loading it; and an arrow thrown over the east edge
+	 * comes in there and flies on.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	fun GameTestHelper.tickingAreaGoesRound() {
+		val server = level.server
+		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0)
+		val reach = (server.playerList.simulationDistance + 2) * 16.0
+		val middle = PlanetWrapTickets.ghosts(shape, net.minecraft.world.phys.Vec3(0.0, 64.0, 0.0), reach)
+		val corner = PlanetWrapTickets.ghosts(shape, net.minecraft.world.phys.Vec3(HALF - 8.0, 64.0, HALF - 8.0), reach)
+		assertTrue(middle.isEmpty() && corner.size == 3) { "ghosts in the middle $middle, at the corner $corner" }
+		val planet = PlanetSurfaces.level(server, TICKING, shape)
+		val east = net.minecraft.world.level.ChunkPos((HALF - 8) shr 4, 0)
+		val west = BlockPos(-HALF + 6, 300, 5)
+		val before = planet.isPositionEntityTicking(west)
+		planet.setChunkForced(east.x, east.z, true)
+		val holder = java.util.UUID.randomUUID()
+		// (A small area, so the test isn't waiting on a player's whole area's chunks being made: its ghost's at the
+		// chunk 2 out past the west edge, ticking 2 chunks round, the edge's chunk among them.)
+		PlanetWrapTickets.hold(planet, net.minecraft.world.phys.Vec3(HALF - 20.0, 300.0, 5.0), holder, distance = 4)
+		var thrown: java.util.UUID? = null
+		var at = 0L
+		var ticking = false
+		onEachTick {
+			if (thrown == null) {
+				ticking = planet.isPositionEntityTicking(west)
+				if (!ticking || !planet.areEntitiesLoaded(east.toLong())) return@onEachTick
+				val arrow = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
+				arrow.setNoGravity(true)
+				arrow.moveTo(HALF - 6.0, 300.0, 5.5)
+				arrow.deltaMovement = net.minecraft.world.phys.Vec3(1.0, 0.0, 0.0)
+				planet.addFreshEntity(arrow)
+				thrown = arrow.uuid
+				at = planet.gameTime
+				return@onEachTick
+			}
+			if (planet.gameTime - at < 40) return@onEachTick
+			val after = planet.getEntity(thrown!!)
+			CreateAstronautics.LOGGER.info("Ticking area round: west edge ticking before {}, held {}; the arrow at {}", before, ticking, after?.position())
+			PlanetWrapTickets.release(server, holder)
+			planet.setChunkForced(east.x, east.z, false)
+			PlanetSurfaces.remove(server, TICKING)
+			assertTrue(!before) { "the west edge ticked before anything held it" }
+			assertTrue(after != null && after.position().x > -HALF + 5 && after.position().x < -HALF + 60) { "the arrow's at ${after?.position()}" }
+			succeed()
+		}
+	}
+
 	private companion object {
 		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"
 		const val NAME = "seam_test"
 		const val WRAP = "wrap_test"
 		const val SHIP_WRAP = "ship_wrap_test"
+		const val TICKING = "ticking_wrap_test"
 		const val HALF = 512
 		const val BAND = 256
 	}

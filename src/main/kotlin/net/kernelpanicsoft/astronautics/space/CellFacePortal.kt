@@ -19,6 +19,12 @@ class CellFacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 
 	override fun isTeleportChangesGravity(): Boolean = false
 
+	// (Unscaled, as it is: never Immersive Portals' resizing of what goes through (nor its Pym compat's), whatever was
+	// saved.)
+	override fun getTeleportChangesScale(): Boolean = false
+
+	override fun isTeleportChangesScale(): Boolean = false
+
 	// (A system's boundary carries nothing over a patch (BoundaryPatches): there the patch does, so Aeronautics hands a
 	// ship's riders over with it.)
 	override fun canTeleportEntity(entity: Entity): Boolean =
