@@ -300,6 +300,29 @@ object Globes {
 		}
 	}
 
+	/** How far a relief's blurred (its Gaussian's standard deviation, in map texels). */
+	private const val RELIEF_BLUR = 1.0
+
+	/** [field] ([w] by [h]) blurred by a Gaussian of standard deviation [sigma] texels, across then down, wrapping round both ways. */
+	private fun blur(field: FloatArray, w: Int, h: Int, sigma: Double): FloatArray {
+		val reach = kotlin.math.ceil(3 * sigma).toInt()
+		val weights = DoubleArray(2 * reach + 1) { kotlin.math.exp(-((it - reach) * (it - reach)) / (2 * sigma * sigma)) }
+		val total = weights.sum()
+		val across = FloatArray(w * h)
+		for (y in 0 until h) for (x in 0 until w) {
+			var sum = 0.0
+			for (k in weights.indices) sum += weights[k] * field[y * w + Math.floorMod(x + k - reach, w)]
+			across[y * w + x] = (sum / total).toFloat()
+		}
+		val out = FloatArray(w * h)
+		for (y in 0 until h) for (x in 0 until w) {
+			var sum = 0.0
+			for (k in weights.indices) sum += weights[k] * across[Math.floorMod(y + k - reach, h) * w + x]
+			out[y * w + x] = (sum / total).toFloat()
+		}
+		return out
+	}
+
 	/** The worlds' reliefs, by name (made with their maps' textures). */
 	private val reliefs = HashMap<String, Relief>()
 
@@ -414,7 +437,7 @@ object Globes {
 				else -> block.defaultMapColor().col
 			}
 		}
-		val image = NativeImage(w, h, false)
+		val colours = IntArray(w * h)
 		val bump = FloatArray(w * h)
 		for (v in 0 until h) for (u in 0 until w) {
 			val texel = (v * w + u) * t
@@ -433,16 +456,24 @@ object Globes {
 				val slope = ((y(u - 1, v) - y(u + 1, v)) + (y(u, v - 1) - y(u, v + 1))) / 24.0
 				shade(high, (1.0 + slope).coerceIn(0.65, 1.3))
 			}
-			image.setPixelRGBA(u, v, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
+			colours[v * w + u] = rgb
+		}
+		// (Its colours crisp, each texel a cell, its edges smoothed (EdgeScaler); its relief blurred smooth.)
+		val big = EdgeScaler.scale(colours, w, h)
+		val bw = w * EdgeScaler.SCALE
+		val image = NativeImage(bw, h * EdgeScaler.SCALE, false)
+		for (k in big.indices) {
+			val rgb = big[k]
+			image.setPixelRGBA(k % bw, k / bw, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
 		}
 		val id = CreateAstronautics.id("globe/map/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
-		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
+		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(false, false) })
 		// (Its world wraps both ways, and a chart's texture places run past its ends: repeated.)
 		Minecraft.getInstance().textureManager.getTexture(id).bind()
 		RenderSystem.texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S, org.lwjgl.opengl.GL11.GL_REPEAT)
 		RenderSystem.texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T, org.lwjgl.opengl.GL11.GL_REPEAT)
 		textures["$name#map"] = id
-		reliefs[name] = Relief(w, h, bump)
+		reliefs[name] = Relief(w, h, blur(bump, w, h, RELIEF_BLUR))
 		return id
 	}
 
