@@ -110,7 +110,11 @@ nether — among the home system's worlds, Vulkan, a scorched super-Earth inside
 The restyling styles the mod ships are generated from `PlanetStyleProvider`'s DSL over the overworld: rust worlds (class
 K), hot worlds (class H), marginal worlds (class L: steppe, tundra and scrub, sparse grass and dead bushes, grey seas;
 nothing woody), glacial worlds (class P: ice sheets, frozen seas with shelves and icebergs, ice-spike fields) and
-greenhouse worlds (class N: basalt plains with lava lakes, tuff tesserae, dry basins, ochre dust). A style's biomes may
+greenhouse worlds (class N: basalt plains with lava lakes, tuff tesserae, dry basins, ochre dust) and planetoids (class
+D: airless calcite highlands and basalt maria under a black sky, its land raised so few basins; craters to come). Ocean
+worlds (class O) are the overworld as it is, sunk: a style may shift any climate noise (`shifts`, by noise key), which
+the terrain, biomes and globe all follow, and class O's lowers continentalness (kept within ±1, so never vanilla's
+mushroom islands) and raises temperature: islands and warm seas, about a fifth of it land. A style's biomes may
 carry vanilla features, listed in an order some vanilla biome has them in, so the features' order stays consistent. A pack adds or
 changes a style without code. Styles are a datapack registry, synced to clients, and a generator names its style by key,
 so both sides make the same surface. The overworld's own biomes take over from a style's where vanilla's cave biomes

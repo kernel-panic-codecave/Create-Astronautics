@@ -199,25 +199,29 @@ class PlanetSurfaceGameTest {
 		assertTrue(mValue.generator == LevelStem.OVERWORLD && !mValue.restyles) { "class M's style isn't the overworld as it is: ${mValue.generator}" }
 		assertTrue(yValue.generator == LevelStem.NETHER && !yValue.restyles) { "class Y's style isn't the nether as it is: ${yValue.generator}" }
 		assertTrue(missing.isEmpty()) { "the styles' biomes aren't registered: $missing" }
-		val more = listOf(PlanetClass.L, PlanetClass.N, PlanetClass.P).associateWith { PlanetStyles.of(level.server.registryAccess(), it) }
-		assertTrue(more.values.all { it != null && it.value().generator == LevelStem.OVERWORLD && it.value().restyles }) { "classes L, N and P don't restyle the overworld: $more" }
+		val more = listOf(PlanetClass.L, PlanetClass.N, PlanetClass.P, PlanetClass.D).associateWith { PlanetStyles.of(level.server.registryAccess(), it) }
+		assertTrue(more.values.all { it != null && it.value().generator == LevelStem.OVERWORLD && it.value().restyles }) { "classes L, N, P and D don't restyle the overworld: $more" }
+		val o = PlanetStyles.of(level.server.registryAccess(), PlanetClass.O)?.value()
+		assertTrue(o != null && !o.restyles && (o.shifts[net.minecraft.world.level.levelgen.Noises.CONTINENTALNESS.location()] ?: 0.0) < 0.0) { "class O's style isn't the overworld sunk: ${o?.shifts}" }
 		val moreMissing = more.values.flatMap { it!!.value().biomes }.filterNot { it in biomes.registryKeySet() }
 		assertTrue(moreMissing.isEmpty()) { "classes L, N and P's biomes aren't registered: $moreMissing" }
 		succeed()
 	}
 
 	/**
-	 * Classes L (marginal), P (glacial) and N (greenhouse) each make their own surface over the overworld's ground: a
-	 * few chunks of each made to their features, their tops the style's ground (or what its features leave on it:
-	 * sparse plants, snow, ice, lava lakes). And each as it should be: nothing woody on any of them, next to no open
-	 * water on a glacial one (its seas frozen), no water at all on a greenhouse one.
+	 * Classes L (marginal), P (glacial), N (greenhouse) and D (planetoid) each make their own surface over the
+	 * overworld's ground: a few chunks of each made to their features, their tops the style's ground (or what its
+	 * features leave on it: sparse plants, snow, ice, lava lakes). And each as it should be: nothing woody on any of
+	 * them, next to no open water on a glacial one (its seas frozen), no water at all on a greenhouse one or a
+	 * planetoid. Class O's (ocean) is the overworld sunk (its style's climate shift): most of it is sea.
 	 */
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 900)
 	fun GameTestHelper.newStylesMakeTheirSurfaces() {
 		val server = level.server
 		val left = HashMap<PlanetClass, String>()
 		val features = setOf(Blocks.SHORT_GRASS, Blocks.DEAD_BUSH, Blocks.SNOW, Blocks.ICE, Blocks.PACKED_ICE, Blocks.BLUE_ICE, Blocks.LAVA, Blocks.WATER)
-		for ((planetClass, name) in listOf(PlanetClass.L to "marginal_test", PlanetClass.P to "glacial_test", PlanetClass.N to "greenhouse_test")) {
+		for ((planetClass, name) in listOf(PlanetClass.L to "marginal_test", PlanetClass.P to "glacial_test", PlanetClass.N to "greenhouse_test",
+				PlanetClass.D to "planetoid_test", PlanetClass.O to "ocean_test")) {
 			val style = PlanetStyles.of(server.registryAccess(), planetClass)!!
 			val planet = PlanetSurfaces.level(server, name, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
 			val ground = style.value().layers.values.flatMap { listOfNotNull(it.top, it.under, it.deep) }.filterIsInstance<net.minecraft.world.level.block.Block>().toSet()
@@ -238,9 +242,11 @@ class PlanetSurfaceGameTest {
 			CreateAstronautics.LOGGER.info("Class {} planet: {} of {} tops its style's, {} woody, {} open water; tops {}",
 				planetClass.letter, styled, columns, woody, openWater, tops.entries.sortedByDescending { it.value }.take(8))
 			PlanetSurfaces.remove(server, name)
-			if (styled <= columns * 0.8) left[planetClass] = "only $styled of $columns tops are its style's: $tops"
+			// (An ocean world is the overworld's own surface, sunk: what's to see is how much is sea.)
+			if (planetClass == PlanetClass.O) { if (openWater < columns * 0.6) left[planetClass] = "only $openWater of $columns tops are sea: $tops" }
+			else if (styled <= columns * 0.8) left[planetClass] = "only $styled of $columns tops are its style's: $tops"
 			else if (woody > 0) left[planetClass] = "$woody tops are trees"
-			else if (planetClass == PlanetClass.N && openWater > 0) left[planetClass] = "$openWater tops are water"
+			else if ((planetClass == PlanetClass.N || planetClass == PlanetClass.D) && openWater > 0) left[planetClass] = "$openWater tops are water"
 			// (A glacial world's seas frozen; a little water left at the foot of a ravine open to the sky, deeper than its
 			// climate's surface, where the overworld's own biome is.)
 			else if (planetClass == PlanetClass.P && openWater > columns / 200) left[planetClass] = "$openWater tops are open water"
@@ -289,31 +295,64 @@ class PlanetSurfaceGameTest {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
 		val portals = qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
-		// (Both edges' chunks made and kept loaded, so the arrow ticks either side. What Immersive Portals carries into a
-		// chunk not loaded yet is lost from the level; a player near an edge has the far side loaded through it.)
-		for (cx in listOf((HALF - 8) shr 4, (-HALF) shr 4)) {
-			planet.setChunkForced(cx, 0, true)
-			planet.getChunk(cx, 0)
-		}
-		val arrow = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
-		arrow.setNoGravity(true)
-		arrow.moveTo(HALF - 6.0, 300.0, 5.5)
-		arrow.deltaMovement = net.minecraft.world.phys.Vec3(1.0, 0.0, 0.0)
-		planet.addFreshEntity(arrow)
-		val id = arrow.uuid
-		runAfterDelay(40) {
-			val after = planet.getEntity(id)
+		// (Both edges' chunks kept loaded, the arrow thrown once their entities are (they load after the chunk): so it
+		// ticks either side. What Immersive Portals carries into a chunk whose entities aren't loaded is lost from the
+		// level; a player near an edge has the far side loaded through it.)
+		val edges = listOf((HALF - 8) shr 4, (-HALF) shr 4).map { net.minecraft.world.level.ChunkPos(it, 0) }
+		for (c in edges) planet.setChunkForced(c.x, c.z, true)
+		var thrown: java.util.UUID? = null
+		var at = 0L
+		onEachTick {
+			if (thrown == null) {
+				if (!edges.all { planet.areEntitiesLoaded(it.toLong()) }) return@onEachTick
+				val arrow = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
+				arrow.setNoGravity(true)
+				arrow.moveTo(HALF - 6.0, 300.0, 5.5)
+				arrow.deltaMovement = net.minecraft.world.phys.Vec3(1.0, 0.0, 0.0)
+				planet.addFreshEntity(arrow)
+				thrown = arrow.uuid
+				at = planet.gameTime
+				return@onEachTick
+			}
+			if (planet.gameTime - at < 40) return@onEachTick
+			val after = planet.getEntity(thrown!!)
 			CreateAstronautics.LOGGER.info("Planet wrap: {} edge portals (teleporting {}); the arrow at {}, moving {}",
 				portals.size, portals.all { it.isTeleportable }, after?.position(), after?.deltaMovement)
-			for (cx in listOf((HALF - 8) shr 4, (-HALF) shr 4)) planet.setChunkForced(cx, 0, false)
+			for (c in edges) planet.setChunkForced(c.x, c.z, false)
 			PlanetSurfaces.remove(server, WRAP)
 			assertTrue(portals.size == 4 && portals.all { it.isTeleportable }) { "the planet's edges are ${portals.size} portals" }
 			assertTrue(after != null) { "the arrow's gone" }
-			val at = after!!.position()
-			assertTrue(at.x < -HALF + 40 && at.x > -HALF && kotlin.math.abs(at.z - 5.5) < 0.5 && kotlin.math.abs(at.y - 300.0) < 1.0) { "the arrow's at $at, not just in from the west edge" }
+			val where = after!!.position()
+			assertTrue(where.x < -HALF + 40 && where.x > -HALF && kotlin.math.abs(where.z - 5.5) < 0.5 && kotlin.math.abs(where.y - 300.0) < 1.0) { "the arrow's at $where, not just in from the west edge" }
 			assertTrue(after.deltaMovement.x > 0.5) { "the arrow's moving ${after.deltaMovement}, not on east" }
 			succeed()
 		}
+	}
+
+	/**
+	 * An ocean world (class O, its continents sunk by its style's shift) is nearly all sea but not all: across a whole
+	 * planet of 8192 blocks, its ground (from the noise, a 64 by 64 grid) is above the sea at a few places in a hundred
+	 * to a quarter of them: islands, not continents, nor none.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	fun GameTestHelper.oceanWorldHasIslands() {
+		val server = level.server
+		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.O)!!
+		val side = 8192
+		val planet = PlanetSurfaces.level(server, "ocean_islands_test", PlanetNoise.Shape(0, 0, side / 2, 256, climateScale = 8192.0 / side), style, 12345L)
+		val source = planet.chunkSource
+		var land = 0
+		var points = 0
+		for (i in 0 until 64) for (j in 0 until 64) {
+			val x = -side / 2 + i * side / 64 + 32
+			val z = -side / 2 + j * side / 64 + 32
+			points++
+			if (source.generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, planet, source.randomState()) > source.generator.seaLevel) land++
+		}
+		CreateAstronautics.LOGGER.info("Ocean world: {} of {} points land", land, points)
+		PlanetSurfaces.remove(server, "ocean_islands_test")
+		assertTrue(land > points / 100 && land < points / 4) { "$land of $points points are land" }
+		succeed()
 	}
 
 	private companion object {

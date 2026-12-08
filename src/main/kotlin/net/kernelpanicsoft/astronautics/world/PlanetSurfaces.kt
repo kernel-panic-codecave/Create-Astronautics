@@ -68,6 +68,7 @@ object PlanetSurfaces {
 				putInt("Band", shape.band)
 				putDouble("ClimateScale", shape.climateScale)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
+				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				putLong("Seed", seed)
 			})
 			tag.put("Planets", list)
@@ -81,9 +82,10 @@ object PlanetSurfaces {
 				for (name in list.allKeys) {
 					val planet = list.getCompound(name)
 					val noises = planet.getList("ClimateNoises", Tag.TAG_STRING.toInt()).mapNotNull { ResourceLocation.tryParse(it.asString) }.toSet()
+					val shifts = planet.getCompound("Shifts").let { t -> t.allKeys.mapNotNull { k -> ResourceLocation.tryParse(k)?.let { it to t.getDouble(k) } }.toMap() }
 					val shape = runCatching {
 						PlanetNoise.Shape(planet.getInt("CentreX"), planet.getInt("CentreZ"), planet.getInt("Half"), planet.getInt("Band"),
-							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE })
+							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE }, shifts)
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -191,9 +193,11 @@ object PlanetSurfaces {
 	/**
 	 * Planet [name]'s surface level, made of [shape] if it isn't yet: its [style]'s world's dimension type, and that
 	 * world's generator ([generator], restyled if the style does), or the overworld's without a style; its ground from
-	 * [seed] (the world's if none). Its shape and seed are saved with the world.
+	 * [seed] (the world's if none); [planned]'s shape with the style's climate shifts ([shaped]). Its shape and seed are
+	 * saved with the world.
 	 */
-	fun level(server: MinecraftServer, name: String, shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>? = null, seed: Long? = null): ServerLevel {
+	fun level(server: MinecraftServer, name: String, planned: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>? = null, seed: Long? = null): ServerLevel {
+		val shape = shaped(planned, style)
 		val key = key(name)
 		shapes[key] = shape
 		seeds.remove(key)
@@ -255,6 +259,10 @@ object PlanetSurfaces {
 		val biomes = PlanetBiomeSource(generator.biomeSource, style, server.registryAccess().lookupOrThrow(Registries.BIOME))
 		return NoiseBasedChunkGenerator(biomes, Holder.direct(settings))
 	}
+
+	/** [shape] with [style]'s climate shifts (PlanetStyles.Style.shifts), if it has a style. */
+	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape =
+		style?.value()?.shifts?.takeIf { it.isNotEmpty() }?.let { shape.copy(shifts = it) } ?: shape
 
 	/** The tag of a planet's edge portals ([edges]). */
 	const val EDGE_TAG = "create_astronautics:planet_edge"

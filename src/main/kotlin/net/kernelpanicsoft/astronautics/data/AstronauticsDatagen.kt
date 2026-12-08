@@ -14,6 +14,8 @@ import net.kernelpanicsoft.astronautics.world.PlanetStyles.GlacialBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.GreenhouseBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.HotBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.MarginalBiomes
+import net.kernelpanicsoft.astronautics.world.PlanetStyles.PlanetoidBiomes
+import net.minecraft.world.level.levelgen.Noises
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
 import net.minecraft.core.registries.BuiltInRegistries
@@ -44,7 +46,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 			}
 			// Planet styles (PlanetStyles' data): class M's Earth-like (gaia) worlds as the overworld is, class Y's demon
 			// (hell) ones as the nether is; class K's rust worlds, class H's hot ones, class L's marginal ones, class P's
-			// glacial ones and class N's greenhouse ones over the overworld's ground.
+			// glacial ones, class N's greenhouse ones and class D's planetoids over the overworld's ground; class O's ocean
+			// worlds the overworld sunk under its sea.
 			addProvider(isServer) { output, _ ->
 				object : PlanetStyleProvider(output, CreateAstronautics.MOD, true) {
 					override fun generate() {
@@ -131,6 +134,29 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							layers(GlacialBiomes.PEAKS, Blocks.PACKED_ICE, Blocks.PACKED_ICE, Blocks.BLUE_ICE)
 							layers(GlacialBiomes.SPIKES, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE)
 							layers(GlacialBiomes.RIVER, Blocks.GRAVEL, Blocks.GRAVEL)
+						}
+						style("ocean") {
+							forClasses(PlanetClass.O)
+							generator(LevelStem.OVERWORLD)
+							// (The overworld as it is, its continents sunk nearly all under the sea, and warmer: reefs and islands.)
+							shift(Noises.CONTINENTALNESS, -0.45)
+							shift(Noises.TEMPERATURE, 0.35)
+						}
+						style("planetoid") {
+							forClasses(PlanetClass.D)
+							generator(LevelStem.OVERWORLD)
+							shift(Noises.CONTINENTALNESS, 0.3)
+							rule(PlanetoidBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
+							rule(PlanetoidBiomes.MARIA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER,
+								Tags.Biomes.IS_SWAMP, Tags.Biomes.IS_BEACH)
+							rule(PlanetoidBiomes.MOUNTAINS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
+							default(PlanetoidBiomes.HIGHLANDS)
+							fluid(Blocks.AIR)
+							layers(PlanetoidBiomes.HIGHLANDS, Blocks.CALCITE, Blocks.DIORITE)
+							layers(PlanetoidBiomes.MARIA, Blocks.SMOOTH_BASALT, Blocks.BASALT)
+							layers(PlanetoidBiomes.MOUNTAINS, Blocks.ANDESITE, Blocks.STONE)
+							layers(PlanetoidBiomes.ICE, Blocks.PACKED_ICE, Blocks.PACKED_ICE)
 						}
 						style("greenhouse") {
 							forClasses(PlanetClass.N)

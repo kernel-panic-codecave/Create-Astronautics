@@ -40,7 +40,8 @@ import kotlin.math.sqrt
 object PlanetNoise {
 	/**
 	 * A planet level's square ([centreX], [centreZ], [half] either way), the band at its far edges that's blended
-	 * across ([band] blocks), how much faster its climate varies ([climateScale]), and which noises are climate.
+	 * across ([band] blocks), how much faster its climate varies ([climateScale]), which noises are climate, and how far
+	 * any of those are moved ([shifts], by noise: its style's, PlanetStyles.Style.shifts; each kept within ±1).
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -49,6 +50,7 @@ object PlanetNoise {
 		val band: Int,
 		val climateScale: Double,
 		val climateNoises: Set<ResourceLocation> = VANILLA_CLIMATE,
+		val shifts: Map<ResourceLocation, Double> = emptyMap(),
 	) {
 		val side: Int get() = 2 * half
 
@@ -117,11 +119,11 @@ object PlanetNoise {
 					DensityFunctions.interpolated(Seamless(function.wrapped().mapAll { if (it is Seamless) it.inner else it }, shape, linear = true))
 				else -> function
 			}
-			is DensityFunctions.Noise -> Seamless(
-				if (isClimate(function.noise())) ScaledNoise(function.noise(), function.xzScale() * shape.climateScale, function.yScale()) else function, shape)
-			is DensityFunctions.ShiftedNoise -> Seamless(
+			is DensityFunctions.Noise -> shifted(function.noise(), Seamless(
+				if (isClimate(function.noise())) ScaledNoise(function.noise(), function.xzScale() * shape.climateScale, function.yScale()) else function, shape))
+			is DensityFunctions.ShiftedNoise -> shifted(function.noise(), Seamless(
 				if (isClimate(function.noise())) ScaledShiftedNoise(function.shiftX(), function.shiftY(), function.shiftZ(),
-					function.xzScale() * shape.climateScale, function.yScale(), function.noise()) else function, shape)
+					function.xzScale() * shape.climateScale, function.yScale(), function.noise()) else function, shape))
 			is DensityFunctions.Shift, is DensityFunctions.ShiftA, is DensityFunctions.ShiftB,
 			is DensityFunctions.WeirdScaledSampler, is BlendedNoise -> Seamless(function, shape)
 			else -> function
@@ -129,6 +131,15 @@ object PlanetNoise {
 
 		private fun isClimate(noise: DensityFunction.NoiseHolder): Boolean =
 			noise.noiseData().unwrapKey().map { it.location() in shape.climateNoises }.orElse(false)
+
+		/**
+		 * [sampled] ([noise]'s) moved by the planet's shift for it, if it has one, and kept within ±1 (so continents
+		 * sunk far don't reach vanilla's mushroom islands', under −1.05).
+		 */
+		private fun shifted(noise: DensityFunction.NoiseHolder, sampled: DensityFunction): DensityFunction {
+			val shift = noise.noiseData().unwrapKey().map { shape.shifts[it.location()] }.orElse(null) ?: return sampled
+			return DensityFunctions.add(sampled, DensityFunctions.constant(shift)).clamp(-1.0, 1.0)
+		}
 	}
 
 	/**

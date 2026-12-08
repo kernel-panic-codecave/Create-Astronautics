@@ -62,6 +62,10 @@ internal object AstronauticsLang {
 		add("biome.create_astronautics.greenhouse_tesserae", "Tesserae")
 		add("biome.create_astronautics.greenhouse_lowlands", "Lava Flows")
 		add("biome.create_astronautics.greenhouse_dunes", "Ochre Dust")
+		add("biome.create_astronautics.planetoid_highlands", "Regolith Highlands")
+		add("biome.create_astronautics.planetoid_maria", "Basalt Mare")
+		add("biome.create_astronautics.planetoid_mountains", "Grey Massifs")
+		add("biome.create_astronautics.planetoid_ice", "Ice Field")
 	}
 
 	private fun ALanguageProvider.forceGroups() {

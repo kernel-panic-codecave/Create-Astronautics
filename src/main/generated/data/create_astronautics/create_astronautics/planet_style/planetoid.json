@@ -1,0 +1,58 @@
+{
+  "classes": [
+    "D"
+  ],
+  "default": "create_astronautics:planetoid_highlands",
+  "generator": "minecraft:overworld",
+  "layers": {
+    "create_astronautics:planetoid_highlands": {
+      "top": "minecraft:calcite",
+      "under": "minecraft:diorite"
+    },
+    "create_astronautics:planetoid_ice": {
+      "top": "minecraft:packed_ice",
+      "under": "minecraft:packed_ice"
+    },
+    "create_astronautics:planetoid_maria": {
+      "top": "minecraft:smooth_basalt",
+      "under": "minecraft:basalt"
+    },
+    "create_astronautics:planetoid_mountains": {
+      "top": "minecraft:andesite",
+      "under": "minecraft:stone"
+    }
+  },
+  "rules": [
+    {
+      "biome": "create_astronautics:planetoid_ice",
+      "tags": [
+        "c:is_icy",
+        "c:is_snowy"
+      ]
+    },
+    {
+      "biome": "create_astronautics:planetoid_maria",
+      "tags": [
+        "c:is_ocean",
+        "c:is_deep_ocean",
+        "c:is_river",
+        "c:is_swamp",
+        "c:is_beach"
+      ]
+    },
+    {
+      "biome": "create_astronautics:planetoid_mountains",
+      "tags": [
+        "c:is_mountain",
+        "c:is_mountain/peak",
+        "c:is_mountain/slope",
+        "c:is_hill",
+        "c:is_windswept",
+        "c:is_stony_shores"
+      ]
+    }
+  ],
+  "shifts": {
+    "minecraft:continentalness": 0.3
+  }
+}

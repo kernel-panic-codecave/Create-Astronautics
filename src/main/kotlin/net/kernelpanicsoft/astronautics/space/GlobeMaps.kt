@@ -9,6 +9,7 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.core.QuartPos
 import net.minecraft.core.registries.BuiltInRegistries
@@ -122,7 +123,7 @@ object GlobeMaps {
 		// (Its noise state made here, on the server thread (the registries), as its level's would be: a noise generator's
 		// from its settings, any other's from none (as ChunkMap does).)
 		val seed = PlanetSurfaces.seedOf(server, star, path, body.overworld || body.nether)
-		val shape = shapeOf(body)
+		val shape = PlanetSurfaces.shaped(shapeOf(body), PlanetStyles.of(server.registryAccess(), body.planetClass))
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value() ?: NoiseGeneratorSettings.dummy()
 		val state = PlanetSurfaces.shape(RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape)
 		return CompletableFuture.supplyAsync({

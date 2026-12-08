@@ -12,6 +12,8 @@ import net.minecraft.data.CachedOutput
 import net.minecraft.data.DataProvider
 import net.minecraft.data.PackOutput
 import net.minecraft.resources.ResourceKey
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.levelgen.synth.NormalNoise
 import net.minecraft.tags.TagKey
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.block.Block
@@ -67,6 +69,7 @@ abstract class PlanetStyleProvider(
 		private var defaultBiome: ResourceKey<Biome>? = null
 		private var sea: BlockState = Blocks.AIR.defaultBlockState()
 		private val grounds = LinkedHashMap<ResourceKey<Biome>, PlanetStyles.Layers>()
+		private val shifts = LinkedHashMap<ResourceLocation, Double>()
 
 		/** The planet classes ([PlanetClass]) the style is for. */
 		fun forClasses(vararg classes: PlanetClass) {
@@ -101,6 +104,11 @@ abstract class PlanetStyleProvider(
 			grounds[biome] = PlanetStyles.Layers(top, under, deep)
 		}
 
+		/** The climate noise [noise] moved [by] on its planets (its terrain, biomes and globe following). */
+		fun shift(noise: ResourceKey<NormalNoise.NoiseParameters>, by: Double) {
+			shifts[noise.location()] = by
+		}
+
 		/** The style as declared; every biome it names has layers, and it either names a world's generator or restyles one. */
 		fun build(): Style {
 			val biome = defaultBiome
@@ -108,7 +116,7 @@ abstract class PlanetStyleProvider(
 			require(biome != null || (rules.isEmpty() && grounds.isEmpty())) { "a style without a default biome can't restyle its generator" }
 			val missing = biome?.let { (rules.map { it.biome } + it).filterNot { biome -> biome in grounds } }.orEmpty()
 			require(missing.isEmpty()) { "no layers for $missing" }
-			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap())
+			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap())
 		}
 	}
 }

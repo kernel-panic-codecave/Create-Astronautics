@@ -1,0 +1,10 @@
+{
+  "classes": [
+    "O"
+  ],
+  "generator": "minecraft:overworld",
+  "shifts": {
+    "minecraft:continentalness": -0.45,
+    "minecraft:temperature": 0.35
+  }
+}

@@ -42,7 +42,9 @@ object PlanetStyles {
 	 * `minecraft:overworld` or `minecraft:the_nether`); and, if it restyles that generator ([restyles]), its own biomes
 	 * ([biomes]), which stands for each of the generator's ([surface]: the first of [rules] whose tag it has, else
 	 * [default]), its surface rule ([rule], put ahead of the generator's, near the surface only), and its seas' fluid
-	 * ([fluid]: air for none, its basins dry).
+	 * ([fluid]: air for none, its basins dry). Either way, its [shifts]: how far each climate noise is moved, by the
+	 * noise's key (`minecraft:continentalness` down sinks the land, an ocean world; `minecraft:temperature` up warms it),
+	 * which its terrain, biomes and globe all follow (PlanetNoise).
 	 *
 	 * Its JSON: [classes] the planet classes it's for (their survey letters, `"K"`); [generator] the world whose
 	 * generator it uses (the overworld's without one); then, to restyle it, [rules] each a list of biome tags and the
@@ -57,6 +59,7 @@ object PlanetStyles {
 		val default: ResourceKey<Biome>?,
 		val fluid: BlockState,
 		val layers: Map<ResourceKey<Biome>, Layers>,
+		val shifts: Map<ResourceLocation, Double> = emptyMap(),
 	) {
 		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default)).distinct()
 
@@ -93,8 +96,9 @@ object PlanetStyles {
 					ResourceKey.codec(Registries.BIOME).optionalFieldOf("default").forGetter { Optional.ofNullable(it.default) },
 					FLUID.optionalFieldOf("fluid", Blocks.AIR.defaultBlockState()).forGetter { it.fluid },
 					Codec.unboundedMap(ResourceKey.codec(Registries.BIOME), Layers.CODEC).optionalFieldOf("layers", emptyMap()).forGetter { it.layers },
-				).apply(instance) { classes, generator, rules, default, fluid, layers ->
-					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers)
+					Codec.unboundedMap(ResourceLocation.CODEC, Codec.doubleRange(-2.0, 2.0)).optionalFieldOf("shifts", emptyMap()).forGetter { it.shifts },
+				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts ->
+					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts)
 				}
 			}.flatXmap({ style ->
 				val missing = style.default?.let { (style.rules.map { it.biome } + it).filterNot { biome -> biome in style.layers } } ?: emptyList()
@@ -267,6 +271,18 @@ object PlanetStyles {
 		val TESSERAE = biome("greenhouse_tesserae")
 		val LOWLANDS = biome("greenhouse_lowlands")
 		val DUNES = biome("greenhouse_dunes")
+	}
+
+	/**
+	 * Class D's biomes, the planetoid style's (`planet_style/planetoid.json`): airless rock under a black sky, as the
+	 * Moon. Bright highlands of calcite, dark maria of basalt where its basins are (dry: no air, no seas), bare grey
+	 * mountains, ice where it's cold. (Its land raised: few basins.)
+	 */
+	object PlanetoidBiomes {
+		val HIGHLANDS = biome("planetoid_highlands")
+		val MARIA = biome("planetoid_maria")
+		val MOUNTAINS = biome("planetoid_mountains")
+		val ICE = biome("planetoid_ice")
 	}
 
 	private fun biome(name: String): ResourceKey<Biome> = ResourceKey.create(Registries.BIOME, CreateAstronautics.id(name))
