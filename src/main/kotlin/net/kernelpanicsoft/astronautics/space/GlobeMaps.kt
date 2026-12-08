@@ -125,8 +125,10 @@ object GlobeMaps {
 		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/create_astronautics/globes/${java.lang.Long.toHexString(star)}_$path.map")
 		// (Its noise state made here, on the server thread (the registries), as its level's would be: a noise generator's
 		// from its settings, any other's from none (as ChunkMap does).)
-		val seed = PlanetSurfaces.seedOf(server, star, path, body.overworld || body.nether)
-		val shape = PlanetSurfaces.shaped(shapeOf(body), PlanetStyles.of(server.registryAccess(), body.planetClass))
+		// (Its surface's plan, as its level's made of it: PlanetSurfaces.plan.)
+		val plan = PlanetSurfaces.plan(server, star, body) ?: return null
+		val seed = plan.seed
+		val shape = plan.shape
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value() ?: NoiseGeneratorSettings.dummy()
 		val state = PlanetSurfaces.shape(RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape, seed)
 		return CompletableFuture.supplyAsync({

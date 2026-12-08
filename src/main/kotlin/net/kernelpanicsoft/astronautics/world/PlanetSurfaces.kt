@@ -31,6 +31,8 @@ import net.neoforged.bus.api.EventPriority
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.server.ServerStartingEvent
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -244,6 +246,33 @@ object PlanetSurfaces {
 		val settings = registries.registryOrThrow(Registries.NOISE_SETTINGS).getHolderOrThrow(NoiseGeneratorSettings.OVERWORLD)
 		val biomes = registries.registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST).getHolderOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)
 		return NoiseBasedChunkGenerator(MultiNoiseBiomeSource.createFromPreset(biomes), settings)
+	}
+
+	/**
+	 * A body's surface as the galaxy has it: its level's [name] (`home_<path>` in the home system, else its star's id in
+	 * hex and its path), its [shape] (GlobeMaps.shapeOf, with its [style]'s climate shifts and craters) and its [seed].
+	 * What its level is made of, and what its globe's map is sampled from: so the ground you land on is the globe's.
+	 */
+	data class Plan(val name: String, val shape: PlanetNoise.Shape, val style: Holder<PlanetStyles.Style>, val seed: Long)
+
+	/** Star [star]'s [body]'s surface's [Plan]; none for a giant (no surface) or a class with no style yet. */
+	fun plan(server: MinecraftServer, star: Long, body: Body): Plan? {
+		if (body.build.giant) return null
+		val style = PlanetStyles.of(server.registryAccess(), body.planetClass) ?: return null
+		val home = GalaxyWorld.of(server).home.id
+		val name = if (star == home) "home_${body.path}" else "${java.lang.Long.toHexString(star)}_${body.path}"
+		return Plan(name, shaped(GlobeMaps.shapeOf(body), style), style, seedOf(server, star, body.path, body.overworld || body.nether))
+	}
+
+	/**
+	 * Star [star]'s [body]'s surface level: the overworld for Earth, the nether for Vulkan, else its own, made from its
+	 * [plan] if it isn't yet (its edges joined, its border set). None if it has no surface.
+	 */
+	fun surface(server: MinecraftServer, star: Long, body: Body): ServerLevel? {
+		if (body.overworld) return server.overworld()
+		if (body.nether) return server.getLevel(Level.NETHER)
+		val plan = plan(server, star, body) ?: return null
+		return level(server, plan.name, plan.shape, plan.style, plan.seed)
 	}
 
 	/**

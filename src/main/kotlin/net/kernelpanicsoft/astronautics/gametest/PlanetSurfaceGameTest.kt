@@ -528,6 +528,35 @@ class PlanetSurfaceGameTest {
 		succeed()
 	}
 
+	/**
+	 * A body's surface comes from the galaxy (PlanetSurfaces.surface, plan): Earth's is the overworld, Vulkan's the
+	 * nether, a giant's none; Mars's its own level, made of its plan (the shape and seed its globe's map is sampled
+	 * with: what you land on is what the globe shows), and the same level again when asked again.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
+	fun GameTestHelper.surfacesComeFromTheGalaxy() {
+		val server = level.server
+		val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server)
+		val home = galaxy.home.id
+		val bodies = galaxy.system(galaxy.home).planets
+		fun named(name: String) = bodies.single { it.name == name }
+		val earth = PlanetSurfaces.surface(server, home, named("Earth"))
+		val vulkan = PlanetSurfaces.surface(server, home, named("Vulkan"))
+		val jupiter = PlanetSurfaces.surface(server, home, named("Jupiter"))
+		val marsPlan = PlanetSurfaces.plan(server, home, named("Mars"))!!
+		val mars = PlanetSurfaces.surface(server, home, named("Mars"))
+		val again = PlanetSurfaces.surface(server, home, named("Mars"))
+		val saved = PlanetSurfaces.list(server)[marsPlan.name]
+		val seed = PlanetSurfaces.seed(PlanetSurfaces.key(marsPlan.name), 0L)
+		CreateAstronautics.LOGGER.info("Surfaces from the galaxy: Earth {}, Vulkan {}, Jupiter {}, Mars {} ({} across, seed {})",
+			earth?.dimension()?.location(), vulkan?.dimension()?.location(), jupiter, mars?.dimension()?.location(), saved?.side, seed)
+		PlanetSurfaces.remove(server, marsPlan.name)
+		assertTrue(earth == server.overworld() && vulkan == server.getLevel(net.minecraft.world.level.Level.NETHER) && jupiter == null) { "Earth $earth, Vulkan $vulkan, Jupiter $jupiter" }
+		assertTrue(mars != null && mars === again && mars.dimension() == PlanetSurfaces.key(marsPlan.name)) { "Mars's surface is $mars, then $again" }
+		assertTrue(saved == marsPlan.shape && seed == marsPlan.seed) { "Mars's level is $saved, seed $seed; its plan ${marsPlan.shape}, seed ${marsPlan.seed}" }
+		succeed()
+	}
+
 	private companion object {
 		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"

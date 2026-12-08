@@ -88,15 +88,14 @@ object PlanetCommands {
 		val path = StringArgumentType.getString(ctx, "body")
 		val body = homeBodies(source).firstOrNull { it.path == path }
 			?: return fail(source, "commands.create_astronautics.planet.no_body", path)
-		if (body.overworld) return land(source, server.overworld(), 0, 0)
-		if (body.nether) return land(source, server.getLevel(Level.NETHER) ?: return 0, 0, 0)
 		if (body.build.giant) return fail(source, "commands.create_astronautics.planet.no_surface", body.name)
-		val style = PlanetStyles.of(server.registryAccess(), body.planetClass)
-			?: return fail(source, "commands.create_astronautics.planet.no_style", body.planetClass.letter.toString())
 		val galaxy = GalaxyWorld.of(server)
-		val shape = GlobeMaps.shapeOf(body)
-		val level = PlanetSurfaces.level(server, "home_$path", shape, style, PlanetSurfaces.seedOf(server, galaxy.home.id, path))
+		val level = PlanetSurfaces.surface(server, galaxy.home.id, body)
+			?: return fail(source, "commands.create_astronautics.planet.no_style", body.planetClass.letter.toString())
+		val shape = PlanetSurfaces.plan(server, galaxy.home.id, body)?.shape ?: GlobeMaps.shapeOf(body)
 		source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.visiting", body.name, body.planetClass.letter.toString(), shape.side) }, true)
+		// (Earth and Vulkan are the overworld and the nether, as they are: landed near their middles.)
+		if (body.overworld || body.nether) return land(source, level, 0, 0)
 		return land(source, level, shape.centreX, shape.centreZ)
 	}
 
