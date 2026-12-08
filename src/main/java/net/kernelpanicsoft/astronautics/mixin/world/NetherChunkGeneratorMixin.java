@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.mixin.world;
 
+import net.kernelpanicsoft.astronautics.world.Vulkan;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -68,9 +69,9 @@ public class NetherChunkGeneratorMixin {
 	@Inject(method = "createFluidPicker", at = @At("HEAD"), cancellable = true)
 	private static void create_astronautics$netherFluidPicker(NoiseGeneratorSettings settings, CallbackInfoReturnable<Aquifer.FluidPicker> cir) {
 		if (settings.noiseSettings().height() != 256 || settings.seaLevel() != SEA_LEVEL) return;
-		Aquifer.FluidStatus underground = new Aquifer.FluidStatus(-54, Blocks.LAVA.defaultBlockState());
-		Aquifer.FluidStatus surface = new Aquifer.FluidStatus(SEA_LEVEL, Blocks.LAVA.defaultBlockState());
-		Aquifer.FluidStatus air = new Aquifer.FluidStatus(DimensionType.MIN_Y * 2, Blocks.AIR.defaultBlockState());
-		cir.setReturnValue((x, y, z) -> y < -54 ? underground : y < CRUST_BOTTOM ? air : y < SEA_LEVEL ? surface : air);
+		// The vanilla Nether's own lava sea in its caves; the surface's lava sea above the crust (its aquifer: VulkanAquifer).
+		Aquifer.FluidStatus caves = new Aquifer.FluidStatus(Vulkan.CAVE_SEA_LEVEL, Blocks.LAVA.defaultBlockState());
+		Aquifer.FluidStatus surface = new Aquifer.FluidStatus(Vulkan.SEA_LEVEL, Blocks.LAVA.defaultBlockState());
+		cir.setReturnValue((x, y, z) -> y < CRUST_BOTTOM ? caves : surface);
 	}
 }

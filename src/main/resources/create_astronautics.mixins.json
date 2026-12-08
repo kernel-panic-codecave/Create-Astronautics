@@ -80,6 +80,7 @@
     "world.SurfaceRuleNoiseSeamMixin",
     "world.NetherFeatureMixin",
     "world.NetherSurfaceBiomeMixin",
-    "world.NetherCarverMixin"
+    "world.NetherCarverMixin",
+    "world.NetherNoiseChunkMixin"
   ]
 }

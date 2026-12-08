@@ -69,8 +69,8 @@ public class ChunkMapPlanetMixin {
 		HolderGetter<DensityFunction> densityFunctions = registries.lookupOrThrow(Registries.DENSITY_FUNCTION);
 		HolderGetter<NormalNoise.NoiseParameters> noiseParameters = noises;
 		// Vanilla overworld terrain, untouched; only its input coordinate is recentered onto the Nether.
-		DensityFunction overworldTerrain = NoiseRouterData.overworld(densityFunctions, noiseParameters, false, false).finalDensity();
-		NoiseRouter router = create_astronautics$getNoiseRouter(overworldTerrain, lower, vanilla);
+		NoiseRouter overworld = NoiseRouterData.overworld(densityFunctions, noiseParameters, false, false);
+		NoiseRouter router = create_astronautics$getNoiseRouter(overworld, lower, vanilla);
 
 		return new NoiseGeneratorSettings(settings.noiseSettings(), settings.defaultBlock(), settings.defaultFluid(), router,
 			settings.surfaceRule(), settings.spawnTarget(), settings.seaLevel(), settings.disableMobGeneration(),
@@ -79,14 +79,17 @@ public class ChunkMapPlanetMixin {
 
 	@Unique
     @NonNull
-	private static NoiseRouter create_astronautics$getNoiseRouter(DensityFunction overworldTerrain, DensityFunction lower, NoiseRouter vanilla) {
-		DensityFunction recentered = overworldTerrain.mapAll(new RecenteredY(RECENTER_SHIFT));
-
+	private static NoiseRouter create_astronautics$getNoiseRouter(NoiseRouter overworld, DensityFunction lower, NoiseRouter vanilla) {
+		RecenteredY raise = new RecenteredY(RECENTER_SHIFT);
 		DensityFunction upperGate = DensityFunctions.yClampedGradient(CRUST_TOP - 1, CRUST_TOP, 0.0, 1.0);
-		DensityFunction finalDensity = DensityFunctions.rangeChoice(upperGate, 0.5, 1.5, recentered, lower);
+		DensityFunction finalDensity = DensityFunctions.rangeChoice(upperGate, 0.5, 1.5, overworld.finalDensity().mapAll(raise), lower);
+		// (The surface's own estimate, for its aquifer (VulkanAquifer): the overworld's, raised as its terrain is.)
+		DensityFunction initialDensity = DensityFunctions.rangeChoice(upperGate, 0.5, 1.5,
+			overworld.initialDensityWithoutJaggedness().mapAll(raise), vanilla.initialDensityWithoutJaggedness());
 
-        return new NoiseRouter(vanilla.barrierNoise(), vanilla.fluidLevelFloodednessNoise(), vanilla.fluidLevelSpreadNoise(),
-            vanilla.lavaNoise(), vanilla.temperature(), vanilla.vegetation(), vanilla.continents(), vanilla.erosion(), vanilla.depth(), vanilla.ridges(),
-            vanilla.initialDensityWithoutJaggedness(), finalDensity, vanilla.veinToggle(), vanilla.veinRidged(), vanilla.veinGap());
+		// (Aquifer noises: the overworld's, read only by the surface's aquifer; the Nether's caves have none.)
+		return new NoiseRouter(overworld.barrierNoise(), overworld.fluidLevelFloodednessNoise(), overworld.fluidLevelSpreadNoise(),
+			overworld.lavaNoise(), vanilla.temperature(), vanilla.vegetation(), vanilla.continents(), vanilla.erosion(), vanilla.depth(), vanilla.ridges(),
+			initialDensity, finalDensity, vanilla.veinToggle(), vanilla.veinRidged(), vanilla.veinGap());
 	}
 }
