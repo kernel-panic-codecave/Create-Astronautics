@@ -91,7 +91,7 @@ object Globes {
 			}
 			// (Lit from the primary star: its direction from the body.)
 			val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
-			val spin = 2.0 * PI * t / day(body)
+			val spin = play.spin(body, t)
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
 			RenderSystem.setShaderTexture(0, texture(play, body))
@@ -348,9 +348,6 @@ object Globes {
 		stack.popMatrix()
 		RenderSystem.applyModelViewMatrix()
 	}
-
-	/** A body's day (seconds): its own, from its path, a few to twenty minutes. */
-	private fun day(body: PlayBody): Double = 180.0 + (body.path.hashCode().toLong() and 0xFFFF) % 1020
 
 	// ---------------------------------------------------------------------------------------------------------------
 	// Looks.

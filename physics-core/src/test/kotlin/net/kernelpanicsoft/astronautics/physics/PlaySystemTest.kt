@@ -44,6 +44,24 @@ class PlaySystemTest {
 		assertTrue(PlayScale.STAR_COMPACTNESS * 2.0 * sun.gm / (scale.c * scale.c) <= sun.radius + 1e-6)
 	}
 
+	/**
+	 * Planets turn as both sides reckon it from play time (PlaySystem.spin): Earth once an overworld day, a quarter
+	 * turn a quarter day on, wrapped into one turn however long the world's run; others between 3 and 20 minutes.
+	 */
+	@Test
+	fun planetsTurn() {
+		val sol = PlaySystem(galaxy.system(galaxy.home), scale)
+		val earth = sol.bodies.single { it.body?.overworld == true }
+		assertEquals(1200.0, sol.day(earth))
+		assertEquals(PI / 2.0, sol.spin(earth, 300.0), 1e-9)
+		assertEquals(PI / 2.0, sol.spin(earth, 1200.0 * 1_000_000 + 300.0), 1e-6)
+		for (body in sol.bodies) {
+			if (body.star >= 0) continue
+			assertTrue(sol.day(body) in 180.0..1200.0, "${body.name}'s day is ${sol.day(body)} s")
+			for (t in listOf(0.0, 77.7, 1e7)) assertTrue(sol.spin(body, t) in 0.0..(2.0 * PI), "${body.name} turned ${sol.spin(body, t)} at $t")
+		}
+	}
+
 	@Test
 	fun everySystemFits() {
 		val stars = galaxy.near(galaxy.radius * 0.35, 0.0, 0.0, 60.0)

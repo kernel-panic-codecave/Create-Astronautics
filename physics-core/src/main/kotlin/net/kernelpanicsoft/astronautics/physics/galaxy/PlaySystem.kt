@@ -43,6 +43,9 @@ class PlayScale(
 		const val EARTH_GLOBE = 1500.0
 		const val SURFACE_GRAVITY = 32.0
 
+		/** Earth's day (seconds): the overworld's, 24,000 ticks. */
+		const val EARTH_DAY = 1200.0
+
 		/** A system's boundary: its farthest orbit or belt this many times over. */
 		const val MARGIN = 1.5
 
@@ -188,6 +191,23 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 
 	/** The body at [path] ("" the primary star), or null. */
 	fun body(path: String): PlayBody? = bodies.firstOrNull { it.path == path && it.star <= 0 }
+
+	/**
+	 * How long [body] takes to turn once about its axis (y, north), in seconds of play time: Earth's an overworld
+	 * day (24,000 ticks), so its globe turns as its surface's sun goes round; any other's between 3 and 20 minutes,
+	 * fixed by its path.
+	 */
+	fun day(body: PlayBody): Double =
+		if (body.body?.overworld == true) PlayScale.EARTH_DAY else 180.0 + (body.path.hashCode().toLong() and 0xFFFF) % 1020
+
+	/**
+	 * How far round [body] has turned at play time [t] (radians, 0 to 2π, east-going: the longitude under a fixed
+	 * direction falls behind by it). Server and client reckon it alike, from the same play time.
+	 */
+	fun spin(body: PlayBody, t: Double): Double {
+		val turns = t / day(body)
+		return 2.0 * PI * (turns - kotlin.math.floor(turns))
+	}
 
 	/** [body]'s place at play time [t] (seconds), blocks, into [out]. */
 	fun position(body: PlayBody, t: Double, out: DoubleArray) {
