@@ -61,6 +61,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			register<FlightPartsClientTest>()
 			register<SpaceCrossingClientTest>()
 			register<OrbitClientTest>()
+			register<PlanetUpClientTest>()
 		}
 	}
 }

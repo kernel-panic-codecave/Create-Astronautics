@@ -4,6 +4,7 @@
   "package": "net.kernelpanicsoft.astronautics.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "client.ExperimentalWarningMixin",
     "client.ponder.PonderUIMixin",
     "client.BlockEntityRenderDispatcherMixin",
     "client.create.AnimationTickHolderMixin",

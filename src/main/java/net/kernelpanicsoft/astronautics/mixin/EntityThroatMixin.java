@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.mixin;
 
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation;
+import net.kernelpanicsoft.astronautics.space.SphereFrames;
 import net.kernelpanicsoft.astronautics.throat.ThroatSpace;
 import net.kernelpanicsoft.astronautics.throat.Throats;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,15 +16,17 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Inside a wormhole's throat (Throats): nothing falls, and a step along the throat's sphere turns a thing round it as far
+ * Inside a wormhole's throat (Throats): nothing falls; in a planet's sphere of influence (SphereFrames) nothing falls
+ * down the level's own −y, only toward the planet, by its pull (SpacetimeField); and a step along the throat's sphere turns a thing round it as far
  * as it would in the throat itself (ThroatSpace.warp). A player's own client moves it, along its own axes and in a
  * throat round the throat itself (PlayerOrientation.ownStep); the server takes its place from there.
  */
 @Mixin(Entity.class)
 public abstract class EntityThroatMixin {
 	@Inject(method = "getGravity", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$noneInThroat(CallbackInfoReturnable<Double> cir) {
-		if (Throats.isThroat(((Entity) (Object) this).level())) cir.setReturnValue(0.0);
+	private void create_astronautics$noLevelFall(CallbackInfoReturnable<Double> cir) {
+		Entity self = (Entity) (Object) this;
+		if (Throats.isThroat(self.level()) || SphereFrames.INSTANCE.anchorOf(self.level().dimension()) != null) cir.setReturnValue(0.0);
 	}
 
 	@ModifyVariable(method = "move", at = @At("HEAD"), argsOnly = true)

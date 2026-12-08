@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client
 
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
+import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.minecraft.client.Minecraft
@@ -11,6 +12,8 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
+import net.neoforged.neoforge.client.event.RenderLivingEvent
+import net.neoforged.bus.api.EventPriority
 import net.neoforged.neoforge.common.NeoForge
 import org.joml.Quaterniond
 import org.joml.Quaternionf
@@ -27,8 +30,10 @@ import kotlin.math.sign
  * The client's own player's frame (PlayerOrientation): turned as the server says when it's carried through a wormhole
  * ([PlayerOrientation.Turn], once it's in the level the turn's for), its motion along its own axes kept as it was;
  * righted bit by bit in a throat, heading for a mouth into a level with gravity ([rightInThroat]), and eased upright
- * in a level with gravity ([settle]). The camera's turned by it ([cameraFrame], CameraOrientationMixin), between
- * ticks as it went.
+ * in a level with gravity ([settle]); in a planet's sphere of influence, stood up on the planet ([standOnPlanet]), so
+ * its up is away from the planet's centre wherever round it it is. The camera's turned by it ([cameraFrame],
+ * CameraOrientationMixin), between ticks as it went; and others are drawn turned by theirs, or in a sphere stood up
+ * on the planet ([onRenderLiving]).
  */
 object PlayerOrientationClient {
 	private val frame = Quaterniond()
@@ -53,6 +58,9 @@ object PlayerOrientationClient {
 			Minecraft.getInstance().player?.let(::applyPending)
 		}
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick() }
+		// (Last, and not if another's drawing it instead (cancelled: NoodleRenderer), so each turn's taken off again.)
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderLivingEvent.Pre::class.java) { onRenderLiving(it) }
+		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderLivingEvent.Post::class.java) { onRenderLivingPost(it) }
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingIn> { reset() }
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { reset() }
 	}
@@ -89,6 +97,7 @@ object PlayerOrientationClient {
 		applyPending(player)
 		val level = player.level()
 		if (Throats.isThroat(level)) rightInThroat(player)
+		else if (SphereFrames.anchorOf(level.dimension()) != null) standOnPlanet(player)
 		else if (!PlayerOrientation.weightless(level.dimension())) settle(player)
 		if (!frame.equals(sent, 1e-6)) {
 			sent.set(frame)
@@ -155,6 +164,65 @@ object PlayerOrientationClient {
 		val share = (1.5 * abs(along) / max(left, 0.5)).coerceIn(0.0, 1.0)
 		val step = max(abs(roll) * share, min(abs(roll), Math.toRadians(1.5)))
 		turnKeepingMotion(player, Quaterniond().fromAxisAngleRad(look.x, look.y, look.z, sign(roll) * step))
+	}
+
+	/**
+	 * In a planet's sphere of influence (its centre the level's origin): [player]'s frame turned the shortest way to
+	 * have its up away from the centre, its motion along the level's axes kept. Going round the planet that's a little
+	 * each tick (carried along, all of it); come in turned some other way, it's eased up, a quarter of the way a tick
+	 * (at least 3°).
+	 */
+	private fun standOnPlanet(player: LocalPlayer) {
+		val centre = player.position().add(0.0, player.bbHeight / 2.0, 0.0)
+		val r = centre.length()
+		if (r < 1.0) return
+		val out = Vector3d(centre.x / r, centre.y / r, centre.z / r)
+		val up = frame.transform(Vector3d(0.0, 1.0, 0.0))
+		val angle = up.angle(out)
+		if (!angle.isFinite() || angle < 1e-7) return
+		val axis = Vector3d(up).cross(out)
+		// (Upside down: any way across will do.)
+		if (axis.length() < 1e-9) axis.set(1.0, 0.0, 0.0).cross(up).let { if (it.length() < 1e-9) it.set(0.0, 0.0, 1.0).cross(up) else it }
+		axis.normalize()
+		val step = min(angle, max(angle * 0.25, Math.toRadians(3.0)))
+		turnKeepingMotion(player, Quaterniond().fromAxisAngleRad(axis.x, axis.y, axis.z, step))
+	}
+
+	/** Up, away from the centre of the planet whose sphere of influence [entity]'s in, at its middle; null elsewhere. */
+	private fun planetUp(entity: Entity, partial: Float): Vector3d? {
+		if (SphereFrames.anchorOf(entity.level().dimension()) == null) return null
+		val at = entity.getPosition(partial).add(0.0, entity.bbHeight / 2.0, 0.0)
+		val r = at.length()
+		return if (r < 1.0) null else Vector3d(at.x / r, at.y / r, at.z / r)
+	}
+
+	/** For each drawing begun and not yet ended (innermost last), whether [onRenderLiving] turned its pose. */
+	private val turned = ArrayDeque<Boolean>()
+
+	/**
+	 * A living thing drawn turned as it stands: the local player by its frame (seen from outside), anything else in a
+	 * planet's sphere of influence stood up on the planet; about its middle, so it stays in its box. (Its yaw's its own,
+	 * drawn as ever within that.)
+	 */
+	fun onRenderLiving(event: RenderLivingEvent.Pre<*, *>) {
+		val entity = event.entity
+		val q = PlayerOrientation.frame(entity)?.let { Quaterniond(it) }
+			?: planetUp(entity, event.partialTick)?.let { Quaterniond().rotationTo(Vector3d(0.0, 1.0, 0.0), it) }
+		if (q == null || PlayerOrientation.isUpright(q)) {
+			turned.addLast(false)
+			return
+		}
+		val pose = event.poseStack
+		pose.pushPose()
+		val half = entity.bbHeight / 2f
+		pose.translate(0f, half, 0f)
+		pose.mulPose(Quaternionf(q.x.toFloat(), q.y.toFloat(), q.z.toFloat(), q.w.toFloat()))
+		pose.translate(0f, -half, 0f)
+		turned.addLast(true)
+	}
+
+	fun onRenderLivingPost(event: RenderLivingEvent.Post<*, *>) {
+		if (turned.removeLastOrNull() == true) event.poseStack.popPose()
 	}
 
 	/**
