@@ -1,0 +1,36 @@
+{
+  "has_precipitation": true,
+  "temperature": -0.8,
+  "downfall": 0.4,
+  "effects": {
+    "sky_color": 12576751,
+    "fog_color": 14544639,
+    "water_color": 3750089,
+    "water_fog_color": 329011,
+    "grass_color": 8364543,
+    "foliage_color": 8364543
+  },
+  "spawners": {},
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [
+      "minecraft:iceberg_packed",
+      "minecraft:iceberg_blue"
+    ],
+    [],
+    [
+      "minecraft:blue_ice"
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "minecraft:freeze_top_layer"
+    ]
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "has_precipitation": true,
+  "temperature": -0.9,
+  "downfall": 0.4,
+  "effects": {
+    "sky_color": 12576751,
+    "fog_color": 14544639,
+    "water_color": 3750089,
+    "water_fog_color": 329011,
+    "grass_color": 8364543,
+    "foliage_color": 8364543
+  },
+  "spawners": {},
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "minecraft:freeze_top_layer"
+    ]
+  ]
+}

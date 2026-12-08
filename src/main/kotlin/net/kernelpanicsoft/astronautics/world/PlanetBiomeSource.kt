@@ -48,9 +48,11 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.S
 	companion object {
 		/**
 		 * How deep (in the climate's depth: 0 at the surface, about 1 every 128 blocks down) the overworld's biomes
-		 * begin: some 13 blocks down, above vanilla's cave biomes (from 0.2).
+		 * begin: where vanilla's cave biomes do, some 25 blocks down. (Any shallower and water lying in a dip below the
+		 * climate's surface, a lake or the sea's edge, keeps the overworld's biome: a glacial world's seas left unfrozen
+		 * there, an overworld forest's trees on a barren one.)
 		 */
-		const val UNDERGROUND = 0.1
+		const val UNDERGROUND = 0.2
 
 		val CODEC: MapCodec<PlanetBiomeSource> = RecordCodecBuilder.mapCodec { instance ->
 			instance.group(

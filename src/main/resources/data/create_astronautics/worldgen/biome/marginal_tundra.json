@@ -1,0 +1,33 @@
+{
+  "has_precipitation": true,
+  "temperature": -0.5,
+  "downfall": 0.3,
+  "effects": {
+    "sky_color": 8100792,
+    "fog_color": 11653826,
+    "water_color": 4159204,
+    "water_fog_color": 329011,
+    "grass_color": 9944726,
+    "foliage_color": 9416520
+  },
+  "spawners": {},
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "minecraft:patch_grass_badlands"
+    ],
+    [
+      "minecraft:freeze_top_layer"
+    ]
+  ]
+}

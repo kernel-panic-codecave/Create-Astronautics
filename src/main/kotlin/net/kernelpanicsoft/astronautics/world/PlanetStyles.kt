@@ -229,5 +229,45 @@ object PlanetStyles {
 		val ICE = biome("hot_ice") // (shouldn't appear; if it does, it's still hot rock)
 	}
 
+	/**
+	 * Class L's biomes, the marginal style's (`planet_style/marginal.json`): cool or dry, barely livable. The overworld's
+	 * ground with its life thinned to what's hardy: sparse grass and dead bushes on steppe and scrub, tundra where it's
+	 * cold, bare rock up high, mud in its wetlands; no trees, no animals. Its seas are water, cold and grey.
+	 */
+	object MarginalBiomes {
+		val STEPPE = biome("marginal_steppe")
+		val TUNDRA = biome("marginal_tundra")
+		val SCRUB = biome("marginal_scrub")
+		val HIGHLANDS = biome("marginal_highlands")
+		val SHORE = biome("marginal_shore")
+		val WETLAND = biome("marginal_wetland")
+		val SEA = biome("marginal_sea")
+	}
+
+	/**
+	 * Class P's biomes, the glacial style's (`planet_style/glacial.json`): frozen over, ice to the horizon. Snow over
+	 * packed ice on the land, its seas frozen into shelves with icebergs and blue ice, its rivers frozen, fields of ice
+	 * spikes on its plains, ice on its peaks.
+	 */
+	object GlacialBiomes {
+		val ICE_SHEET = biome("glacial_ice_sheet")
+		val SHELF = biome("glacial_shelf")
+		val PEAKS = biome("glacial_peaks")
+		val SPIKES = biome("glacial_spikes")
+		val RIVER = biome("glacial_river")
+	}
+
+	/**
+	 * Class N's biomes, the greenhouse style's (`planet_style/greenhouse.json`): a crushing, scalding atmosphere under
+	 * a yellow sky, as Venus. Basalt plains with lava lakes; tesserae, its folded highlands of tuff; dark lava flows where
+	 * seas would be (its basins dry); ochre dust in its deserts. Nothing lives.
+	 */
+	object GreenhouseBiomes {
+		val PLAINS = biome("greenhouse_plains")
+		val TESSERAE = biome("greenhouse_tesserae")
+		val LOWLANDS = biome("greenhouse_lowlands")
+		val DUNES = biome("greenhouse_dunes")
+	}
+
 	private fun biome(name: String): ResourceKey<Biome> = ResourceKey.create(Registries.BIOME, CreateAstronautics.id(name))
 }

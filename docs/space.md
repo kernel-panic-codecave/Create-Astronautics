@@ -107,9 +107,14 @@ biome mod's deserts, badlands or ice become the planet's own), the default biome
 none), and each biome's top, under and deep layers (a block, or `strata`). A style with a generator and nothing else is
 that world as it is: the mod's gaia style (class M, Earth-like) takes the overworld, its hell style (class Y, demon) the
 nether — among the home system's worlds, Vulkan, a scorched super-Earth inside Mercury's orbit, is its own (class Y).
-The restyling styles the mod ships (rust worlds, class K; hot worlds, class H) are generated from
-`PlanetStyleProvider`'s DSL over the overworld; a pack adds or changes one without code. Styles are a datapack registry,
-synced to clients, and a generator names its style by key, so both sides make the same surface.
+The restyling styles the mod ships are generated from `PlanetStyleProvider`'s DSL over the overworld: rust worlds (class
+K), hot worlds (class H), marginal worlds (class L: steppe, tundra and scrub, sparse grass and dead bushes, grey seas;
+nothing woody), glacial worlds (class P: ice sheets, frozen seas with shelves and icebergs, ice-spike fields) and
+greenhouse worlds (class N: basalt plains with lava lakes, tuff tesserae, dry basins, ochre dust). A style's biomes may
+carry vanilla features, listed in an order some vanilla biome has them in, so the features' order stays consistent. A pack adds or
+changes a style without code. Styles are a datapack registry, synced to clients, and a generator names its style by key,
+so both sides make the same surface. The overworld's own biomes take over from a style's where vanilla's cave biomes
+begin (some 25 blocks below the climate's surface), so its caves and ores stay.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.

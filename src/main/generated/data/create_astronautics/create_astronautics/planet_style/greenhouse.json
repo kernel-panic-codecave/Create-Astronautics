@@ -1,0 +1,59 @@
+{
+  "classes": [
+    "N"
+  ],
+  "default": "create_astronautics:greenhouse_plains",
+  "generator": "minecraft:overworld",
+  "layers": {
+    "create_astronautics:greenhouse_dunes": {
+      "top": "minecraft:yellow_terracotta",
+      "under": "minecraft:terracotta"
+    },
+    "create_astronautics:greenhouse_lowlands": {
+      "top": "minecraft:blackstone",
+      "under": "minecraft:basalt"
+    },
+    "create_astronautics:greenhouse_plains": {
+      "top": "minecraft:smooth_basalt",
+      "under": "minecraft:basalt"
+    },
+    "create_astronautics:greenhouse_tesserae": {
+      "top": "minecraft:tuff",
+      "under": "minecraft:tuff"
+    }
+  },
+  "rules": [
+    {
+      "biome": "create_astronautics:greenhouse_lowlands",
+      "tags": [
+        "c:is_ocean",
+        "c:is_deep_ocean",
+        "c:is_river",
+        "c:is_swamp",
+        "c:is_beach"
+      ]
+    },
+    {
+      "biome": "create_astronautics:greenhouse_tesserae",
+      "tags": [
+        "c:is_mountain",
+        "c:is_mountain/peak",
+        "c:is_mountain/slope",
+        "c:is_hill",
+        "c:is_windswept",
+        "c:is_stony_shores",
+        "c:is_icy",
+        "c:is_snowy"
+      ]
+    },
+    {
+      "biome": "create_astronautics:greenhouse_dunes",
+      "tags": [
+        "c:is_desert",
+        "c:is_badlands",
+        "c:is_sandy",
+        "c:is_savanna"
+      ]
+    }
+  ]
+}

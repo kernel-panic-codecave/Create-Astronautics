@@ -1,0 +1,87 @@
+{
+  "classes": [
+    "L"
+  ],
+  "default": "create_astronautics:marginal_steppe",
+  "fluid": "minecraft:water",
+  "generator": "minecraft:overworld",
+  "layers": {
+    "create_astronautics:marginal_highlands": {
+      "top": "minecraft:stone",
+      "under": "minecraft:stone"
+    },
+    "create_astronautics:marginal_scrub": {
+      "top": "minecraft:coarse_dirt",
+      "under": "minecraft:dirt"
+    },
+    "create_astronautics:marginal_sea": {
+      "top": "minecraft:gravel",
+      "under": "minecraft:gravel"
+    },
+    "create_astronautics:marginal_shore": {
+      "top": "minecraft:gravel",
+      "under": "minecraft:gravel"
+    },
+    "create_astronautics:marginal_steppe": {
+      "top": "minecraft:grass_block",
+      "under": "minecraft:dirt"
+    },
+    "create_astronautics:marginal_tundra": {
+      "top": "minecraft:grass_block",
+      "under": "minecraft:dirt"
+    },
+    "create_astronautics:marginal_wetland": {
+      "top": "minecraft:mud",
+      "under": "minecraft:clay"
+    }
+  },
+  "rules": [
+    {
+      "biome": "create_astronautics:marginal_tundra",
+      "tags": [
+        "c:is_icy",
+        "c:is_snowy",
+        "c:is_cold/overworld"
+      ]
+    },
+    {
+      "biome": "create_astronautics:marginal_sea",
+      "tags": [
+        "c:is_ocean",
+        "c:is_deep_ocean"
+      ]
+    },
+    {
+      "biome": "create_astronautics:marginal_wetland",
+      "tags": [
+        "c:is_river",
+        "c:is_swamp"
+      ]
+    },
+    {
+      "biome": "create_astronautics:marginal_shore",
+      "tags": [
+        "c:is_beach"
+      ]
+    },
+    {
+      "biome": "create_astronautics:marginal_highlands",
+      "tags": [
+        "c:is_mountain",
+        "c:is_mountain/peak",
+        "c:is_mountain/slope",
+        "c:is_windswept",
+        "c:is_stony_shores"
+      ]
+    },
+    {
+      "biome": "create_astronautics:marginal_scrub",
+      "tags": [
+        "c:is_desert",
+        "c:is_badlands",
+        "c:is_sandy",
+        "c:is_savanna"
+      ]
+    }
+  ]
+}

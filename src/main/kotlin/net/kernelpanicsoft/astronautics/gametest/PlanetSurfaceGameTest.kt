@@ -199,6 +199,53 @@ class PlanetSurfaceGameTest {
 		assertTrue(mValue.generator == LevelStem.OVERWORLD && !mValue.restyles) { "class M's style isn't the overworld as it is: ${mValue.generator}" }
 		assertTrue(yValue.generator == LevelStem.NETHER && !yValue.restyles) { "class Y's style isn't the nether as it is: ${yValue.generator}" }
 		assertTrue(missing.isEmpty()) { "the styles' biomes aren't registered: $missing" }
+		val more = listOf(PlanetClass.L, PlanetClass.N, PlanetClass.P).associateWith { PlanetStyles.of(level.server.registryAccess(), it) }
+		assertTrue(more.values.all { it != null && it.value().generator == LevelStem.OVERWORLD && it.value().restyles }) { "classes L, N and P don't restyle the overworld: $more" }
+		val moreMissing = more.values.flatMap { it!!.value().biomes }.filterNot { it in biomes.registryKeySet() }
+		assertTrue(moreMissing.isEmpty()) { "classes L, N and P's biomes aren't registered: $moreMissing" }
+		succeed()
+	}
+
+	/**
+	 * Classes L (marginal), P (glacial) and N (greenhouse) each make their own surface over the overworld's ground: a
+	 * few chunks of each made to their features, their tops the style's ground (or what its features leave on it:
+	 * sparse plants, snow, ice, lava lakes). And each as it should be: nothing woody on any of them, next to no open
+	 * water on a glacial one (its seas frozen), no water at all on a greenhouse one.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 900)
+	fun GameTestHelper.newStylesMakeTheirSurfaces() {
+		val server = level.server
+		val left = HashMap<PlanetClass, String>()
+		val features = setOf(Blocks.SHORT_GRASS, Blocks.DEAD_BUSH, Blocks.SNOW, Blocks.ICE, Blocks.PACKED_ICE, Blocks.BLUE_ICE, Blocks.LAVA, Blocks.WATER)
+		for ((planetClass, name) in listOf(PlanetClass.L to "marginal_test", PlanetClass.P to "glacial_test", PlanetClass.N to "greenhouse_test")) {
+			val style = PlanetStyles.of(server.registryAccess(), planetClass)!!
+			val planet = PlanetSurfaces.level(server, name, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
+			val ground = style.value().layers.values.flatMap { listOfNotNull(it.top, it.under, it.deep) }.filterIsInstance<net.minecraft.world.level.block.Block>().toSet()
+			var columns = 0; var styled = 0; var woody = 0; var openWater = 0
+			val tops = HashMap<String, Int>()
+			for (cx in -2..1) for (cz in -2..1) {
+				val chunk = planet.getChunk(cx, cz, ChunkStatus.FEATURES)
+				for (x in 0 until 16) for (z in 0 until 16) {
+					val y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z)
+					val top = chunk.getBlockState(BlockPos(cx * 16 + x, y, cz * 16 + z))
+					columns++
+					tops.merge(top.block.descriptionId.substringAfterLast('.'), 1, Int::plus)
+					if (top.block in ground || top.block in features) styled++
+					if (top.`is`(net.minecraft.tags.BlockTags.LOGS) || top.`is`(net.minecraft.tags.BlockTags.LEAVES)) woody++
+					if (top.fluidState.`is`(net.minecraft.tags.FluidTags.WATER)) openWater++
+				}
+			}
+			CreateAstronautics.LOGGER.info("Class {} planet: {} of {} tops its style's, {} woody, {} open water; tops {}",
+				planetClass.letter, styled, columns, woody, openWater, tops.entries.sortedByDescending { it.value }.take(8))
+			PlanetSurfaces.remove(server, name)
+			if (styled <= columns * 0.8) left[planetClass] = "only $styled of $columns tops are its style's: $tops"
+			else if (woody > 0) left[planetClass] = "$woody tops are trees"
+			else if (planetClass == PlanetClass.N && openWater > 0) left[planetClass] = "$openWater tops are water"
+			// (A glacial world's seas frozen; a little water left at the foot of a ravine open to the sky, deeper than its
+			// climate's surface, where the overworld's own biome is.)
+			else if (planetClass == PlanetClass.P && openWater > columns / 200) left[planetClass] = "$openWater tops are open water"
+		}
+		assertTrue(left.isEmpty()) { left.entries.joinToString("; ") { "class ${it.key.letter}: ${it.value}" } }
 		succeed()
 	}
 

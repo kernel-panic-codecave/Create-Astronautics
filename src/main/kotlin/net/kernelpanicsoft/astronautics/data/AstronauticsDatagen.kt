@@ -10,7 +10,10 @@ import net.kernelpanicsoft.astronautics.data.AstronauticsLang.english
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
+import net.kernelpanicsoft.astronautics.world.PlanetStyles.GlacialBiomes
+import net.kernelpanicsoft.astronautics.world.PlanetStyles.GreenhouseBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.HotBiomes
+import net.kernelpanicsoft.astronautics.world.PlanetStyles.MarginalBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
 import net.minecraft.core.registries.BuiltInRegistries
@@ -40,7 +43,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				)
 			}
 			// Planet styles (PlanetStyles' data): class M's Earth-like (gaia) worlds as the overworld is, class Y's demon
-			// (hell) ones as the nether is, class K's rust worlds and class H's hot ones over the overworld's ground.
+			// (hell) ones as the nether is; class K's rust worlds, class H's hot ones, class L's marginal ones, class P's
+			// glacial ones and class N's greenhouse ones over the overworld's ground.
 			addProvider(isServer) { output, _ ->
 				object : PlanetStyleProvider(output, CreateAstronautics.MOD, true) {
 					override fun generate() {
@@ -91,6 +95,57 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							layers(HotBiomes.DUNES, Blocks.SAND, Blocks.SAND, Blocks.SANDSTONE)
 							layers(HotBiomes.OASIS, Blocks.GRASS_BLOCK, Blocks.DIRT)
 							layers(HotBiomes.PLAINS, Blocks.SAND, Blocks.SANDSTONE)
+						}
+						style("marginal") {
+							forClasses(PlanetClass.L)
+							generator(LevelStem.OVERWORLD)
+							rule(MarginalBiomes.TUNDRA, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY, Tags.Biomes.IS_COLD_OVERWORLD)
+							rule(MarginalBiomes.SEA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN)
+							rule(MarginalBiomes.WETLAND, Tags.Biomes.IS_RIVER, Tags.Biomes.IS_SWAMP)
+							rule(MarginalBiomes.SHORE, Tags.Biomes.IS_BEACH)
+							rule(MarginalBiomes.HIGHLANDS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+								Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
+							rule(MarginalBiomes.SCRUB, Tags.Biomes.IS_DESERT, Tags.Biomes.IS_BADLANDS, Tags.Biomes.IS_SANDY, Tags.Biomes.IS_SAVANNA)
+							default(MarginalBiomes.STEPPE)
+							fluid(Blocks.WATER)
+							layers(MarginalBiomes.STEPPE, Blocks.GRASS_BLOCK, Blocks.DIRT)
+							layers(MarginalBiomes.TUNDRA, Blocks.GRASS_BLOCK, Blocks.DIRT)
+							layers(MarginalBiomes.SCRUB, Blocks.COARSE_DIRT, Blocks.DIRT)
+							layers(MarginalBiomes.HIGHLANDS, Blocks.STONE, Blocks.STONE)
+							layers(MarginalBiomes.SHORE, Blocks.GRAVEL, Blocks.GRAVEL)
+							layers(MarginalBiomes.WETLAND, Blocks.MUD, Blocks.CLAY)
+							layers(MarginalBiomes.SEA, Blocks.GRAVEL, Blocks.GRAVEL)
+						}
+						style("glacial") {
+							forClasses(PlanetClass.P)
+							generator(LevelStem.OVERWORLD)
+							rule(GlacialBiomes.SHELF, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_BEACH)
+							rule(GlacialBiomes.RIVER, Tags.Biomes.IS_RIVER, Tags.Biomes.IS_SWAMP)
+							rule(GlacialBiomes.PEAKS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
+							rule(GlacialBiomes.SPIKES, Tags.Biomes.IS_PLAINS, Tags.Biomes.IS_DESERT)
+							default(GlacialBiomes.ICE_SHEET)
+							fluid(Blocks.WATER)
+							layers(GlacialBiomes.ICE_SHEET, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE, Blocks.PACKED_ICE)
+							layers(GlacialBiomes.SHELF, Blocks.GRAVEL, Blocks.GRAVEL)
+							layers(GlacialBiomes.PEAKS, Blocks.PACKED_ICE, Blocks.PACKED_ICE, Blocks.BLUE_ICE)
+							layers(GlacialBiomes.SPIKES, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE)
+							layers(GlacialBiomes.RIVER, Blocks.GRAVEL, Blocks.GRAVEL)
+						}
+						style("greenhouse") {
+							forClasses(PlanetClass.N)
+							generator(LevelStem.OVERWORLD)
+							rule(GreenhouseBiomes.LOWLANDS, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER,
+								Tags.Biomes.IS_SWAMP, Tags.Biomes.IS_BEACH)
+							rule(GreenhouseBiomes.TESSERAE, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
+							rule(GreenhouseBiomes.DUNES, Tags.Biomes.IS_DESERT, Tags.Biomes.IS_BADLANDS, Tags.Biomes.IS_SANDY, Tags.Biomes.IS_SAVANNA)
+							default(GreenhouseBiomes.PLAINS)
+							fluid(Blocks.AIR)
+							layers(GreenhouseBiomes.PLAINS, Blocks.SMOOTH_BASALT, Blocks.BASALT)
+							layers(GreenhouseBiomes.TESSERAE, Blocks.TUFF, Blocks.TUFF)
+							layers(GreenhouseBiomes.LOWLANDS, Blocks.BLACKSTONE, Blocks.BASALT)
+							layers(GreenhouseBiomes.DUNES, Blocks.YELLOW_TERRACOTTA, Blocks.TERRACOTTA)
 						}
 					}
 				}

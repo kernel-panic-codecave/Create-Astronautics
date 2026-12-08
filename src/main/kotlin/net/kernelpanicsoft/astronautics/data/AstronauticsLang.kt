@@ -46,6 +46,22 @@ internal object AstronauticsLang {
 		add("biome.create_astronautics.hot_mesa", "Hot Mesa")
 		add("biome.create_astronautics.hot_mountains", "Scorched Highlands")
 		add("biome.create_astronautics.hot_ice", "Frozen Peak")
+		add("biome.create_astronautics.marginal_steppe", "Steppe")
+		add("biome.create_astronautics.marginal_tundra", "Tundra")
+		add("biome.create_astronautics.marginal_scrub", "Scrubland")
+		add("biome.create_astronautics.marginal_highlands", "Barren Highlands")
+		add("biome.create_astronautics.marginal_shore", "Shingle Shore")
+		add("biome.create_astronautics.marginal_wetland", "Mudflats")
+		add("biome.create_astronautics.marginal_sea", "Grey Sea")
+		add("biome.create_astronautics.glacial_ice_sheet", "Ice Sheet")
+		add("biome.create_astronautics.glacial_shelf", "Ice Shelf")
+		add("biome.create_astronautics.glacial_peaks", "Glacial Peaks")
+		add("biome.create_astronautics.glacial_spikes", "Ice Spike Fields")
+		add("biome.create_astronautics.glacial_river", "Frozen Channel")
+		add("biome.create_astronautics.greenhouse_plains", "Basalt Plains")
+		add("biome.create_astronautics.greenhouse_tesserae", "Tesserae")
+		add("biome.create_astronautics.greenhouse_lowlands", "Lava Flows")
+		add("biome.create_astronautics.greenhouse_dunes", "Ochre Dust")
 	}
 
 	private fun ALanguageProvider.forceGroups() {
