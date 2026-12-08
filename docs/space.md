@@ -143,6 +143,41 @@ They're made with the level (PlanetSurfaces.edges) and kept with its portals. So
 loaded is lost (Immersive Portals' crossing); a player near an edge has the far side loaded through it, so in play only
 what crosses with no player near (a force-loaded machine on a seam) would be.
 
+### The planet ↔ space boundary (design, not built yet)
+
+One kind of boundary, of which a wormhole's throat and a star system's edge are already cases: two levels joined by a
+map, things carried across by our own code (Throats' crossing), ships by flat patch portals put under them as they near
+it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
+
+- **The two sides.** In space: a shell round the planet's globe, 64 blocks above it (Earth's globe 1 500 blocks,
+  the shell at 1 564), in its sphere of influence's frame. On the surface: the level's top plane, a few blocks under its
+  build height. Up through the plane is out through the shell; in through the shell is down through the plane.
+- **The map.** The plane's (x, z) over its square is the shell's longitude and latitude, as the globe's map lays it
+  out (GlobeMaps: x east round, z from the north pole at the square's north edge to the south pole at its south), the
+  globe's spin at that moment added to the longitude (so you come down where the globe showed). Height above the plane
+  is height above the shell, one for one. Directions map through the shell's local east, north and up there: velocity
+  and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 4 000 000-block square onto
+  a 9 800-block shell, about 400 to 1); speed and size don't.
+- **Ships.** As a ship nears either side, a patch pair: on the shell, a square of flat portal tangent to it under the
+  ship; on the plane, its pair, flat, at the mapped point, turned so the shell's east, north and up are the plane's
+  +x, −z and +y. Both unscaled (the 400 : 1 is in where the pair stands, never in the portal's transform), so
+  Aeronautics carries the ship and its riders through as any flat portal, never resized (our portals never change
+  scale). At a ship's size the shell is flat to within L²/8r (a 50-block hull: 0.2 of a block at Earth's shell).
+- **Everything else** (players on foot, loose things) crosses by our own code with the same map, as through a throat,
+  the far side warmed ahead; a little hysteresis (arriving a few blocks past the other side) so nothing flickers back.
+- **The poles and the seam.** The plane's north and south edges are the poles, its east and west edges the seam
+  behind; the plane wraps (the planet's edge portals) where the shell doesn't, so near the poles the map stretches.
+  Crossings near a pole go to the shell's matching latitude (the stretch is where the torus's distortion is).
+- **Needs first:**
+  1. A planet's sphere of influence as a frame anchored on its body (docs above: not built yet): its globe at its
+     origin, falling with it, its moons and low orbit in it. The shell is in that frame.
+  2. A body's spin on the server (now only the client's globes have it, Globes.day): the same day both sides.
+  3. BoundaryPatches generalised from "the same place in the other level" (a system's edge) to "the boundary's map
+     of this place" (a point and a turn), the system's edge its identity case.
+- **Seen across.** From the surface's top, the sky (the atmosphere thinning to black, the star, the other planets);
+  from space, the globe (its map, and the atmosphere's shell round it). No lens: the far side's not drawn through the
+  boundary, only stood in for: that's the atmosphere's work.
+
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
 
