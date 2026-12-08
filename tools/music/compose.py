@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Create: Astronautics' space music, composed in code: each piece written as MIDI, rendered with FluidSynth (the
-FluidR3 General MIDI soundfont, MIT-licensed) and its reverb, then encoded to Ogg Vorbis, loudness-normalised, into the
-mod's sounds. Original pieces: airy, wondering orbital music and sparse, quiet piano, in the spirit of space games'
+Create: Astronautics' space music, composed in code: each piece written as MIDI, rendered with FluidSynth (S. Christian
+Collins's GeneralUser GS, a General MIDI soundfont free for any music made with it: only the music ships, not the
+soundfont) and its reverb, then encoded to Ogg Vorbis, loudness-normalised, into the mod's sounds. Original pieces: airy, wondering orbital music and sparse, quiet piano, in the spirit of space games'
 and Minecraft's soundtracks (no melody or harmony taken from them).
 
     python3 tools/music/compose.py [piece ...]
 
-Needs fluidsynth and ffmpeg (with libvorbis) on the path. Every piece is seeded: the same script, the same music.
+Needs fluidsynth and ffmpeg (with libvorbis) on the path. The soundfont's fetched beside this script the first time
+(kept out of git); SOUNDFONT picks another, MUSIC_OUT where the music goes (to try one without touching the mod's). Every piece is seeded: the same script, the same music.
 """
 import os
 import random
@@ -19,8 +20,10 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "src/main/resources/assets/create_astronautics/sounds/music")
-SOUNDFONT = os.environ.get("SOUNDFONT", "/usr/share/soundfonts/FluidR3_GM.sf2")
+OUT = os.environ.get("MUSIC_OUT", os.path.join(ROOT, "src/main/resources/assets/create_astronautics/sounds/music"))
+GENERALUSER = os.path.join(HERE, "GeneralUser-GS.sf2")
+GENERALUSER_URL = "https://github.com/mrbumpy409/GeneralUser-GS/raw/main/GeneralUser-GS.sf2"
+SOUNDFONT = os.environ.get("SOUNDFONT", GENERALUSER)
 PPQ = 480
 BEND_RANGE = 12  # Semitones a full pitch bend reaches (set on every channel).
 
@@ -795,6 +798,18 @@ PIECES = {
 	"event_horizon": event_horizon, "pulsar": pulsar, "throat": throat,
 }
 
+def fetch_soundfont():
+	"""GeneralUser GS, from its own repository, if it's the soundfont wanted and isn't here yet."""
+	if SOUNDFONT != GENERALUSER or os.path.exists(GENERALUSER):
+		return
+	import urllib.request
+	print(f"fetching GeneralUser GS from {GENERALUSER_URL}")
+	partial = GENERALUSER + ".part"
+	urllib.request.urlretrieve(GENERALUSER_URL, partial)
+	os.replace(partial, GENERALUSER)
+
+
 if __name__ == "__main__":
+	fetch_soundfont()
 	for name in sys.argv[1:] or PIECES:
 		render(PIECES[name]())

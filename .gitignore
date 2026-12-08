@@ -32,3 +32,6 @@ __pycache__/
 # IDE session data
 .awb/
 .kotlin/
+
+# The music's soundfont (tools/music/compose.py fetches it)
+tools/music/*.sf2
