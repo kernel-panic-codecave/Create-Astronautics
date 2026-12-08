@@ -5,7 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces;
-import net.kernelpanicsoft.astronautics.world.ShiftedY;
+import net.kernelpanicsoft.astronautics.world.RecenteredY;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.At;
  *
  * <p>The Nether (Vulkan) takes its upper surface as vanilla <b>overworld</b> terrain, composed with its own Nether
  * caves below the crust (NetherChunkGeneratorMixin): above {@link #CRUST_TOP}, density is the overworld's own
- * {@code final_density} ([NoiseRouterData.overworld]) recentered onto the Nether ([ShiftedY]: overworld sea level maps
+ * {@code final_density} ([NoiseRouterData.overworld]) recentered onto the Nether ([RecenteredY]: overworld sea level maps
  * to the crust), keeping Nether biomes; below it stays vanilla Nether. Vanilla noise keys and everything else are
  * untouched, so Nether-worldgen packs keep working. The augmented settings are then passed back through
  * [RandomState.create], which runs its normal noise-wiring over the composed tree.
@@ -44,7 +44,7 @@ public class ChunkMapPlanetMixin {
 	/** The Nether lava sea level; overworld sea level is recentered to map onto it. */
 	@Unique
     private static final int SEA_LEVEL = 144;
-	/** Overworld sea level maps to the lava sea level; inner is evaluated at {@code blockY - RECENTER_SHIFT}. */
+	/** Overworld sea level maps to the lava sea level; its Y gradients are raised by this much. */
 	@Unique
     private static final int RECENTER_SHIFT = SEA_LEVEL - OVERWORLD_SEA_LEVEL;
 
@@ -80,7 +80,7 @@ public class ChunkMapPlanetMixin {
 	@Unique
     @NonNull
 	private static NoiseRouter create_astronautics$getNoiseRouter(DensityFunction overworldTerrain, DensityFunction lower, NoiseRouter vanilla) {
-		DensityFunction recentered = new ShiftedY(overworldTerrain, -RECENTER_SHIFT);
+		DensityFunction recentered = overworldTerrain.mapAll(new RecenteredY(RECENTER_SHIFT));
 
 		DensityFunction upperGate = DensityFunctions.yClampedGradient(CRUST_TOP - 1, CRUST_TOP, 0.0, 1.0);
 		DensityFunction finalDensity = DensityFunctions.rangeChoice(upperGate, 0.5, 1.5, recentered, lower);
