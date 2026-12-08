@@ -30,7 +30,6 @@ import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import java.util.stream.IntStream
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 import kotlin.math.roundToInt
@@ -114,6 +113,36 @@ object GlobeMaps {
 	private val made = ConcurrentHashMap<Pair<Long, String>, CompletableFuture<Map>>()
 	private val workers = Executors.newFixedThreadPool(1) { Thread(it, "Astronautics globe maps").apply { isDaemon = true } }
 
+	/**
+	 * Where a map's rows are sampled: half the cores, at low priority, so a planet's map never takes the whole machine
+	 * (the server saving, the game drawing), as the common pool's every core did.
+	 */
+	private val rows = Executors.newFixedThreadPool(maxOf(1, Runtime.getRuntime().availableProcessors() / 2)) {
+		Thread(it, "Astronautics globe map rows").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+	}
+
+	/**
+	 * Which server's maps are being made: moved on as a server stops, so its maps waiting are dropped and one being made
+	 * stops at its next row (a world left mustn't wait on them, nor the next one get them).
+	 */
+	private val generation = java.util.concurrent.atomic.AtomicInteger()
+
+	fun init() {
+		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppingEvent> { cancelAll() }
+	}
+
+	/** Lets go of the server's maps (it's stopping): those kept, those waiting, and the one being made. */
+	fun cancelAll() {
+		generation.incrementAndGet()
+		made.clear()
+	}
+
+	/** On the client: forgets the maps it was sent and asked for (a world left: the next one's are its own). */
+	fun forgetClient() {
+		received.clear()
+		asked.clear()
+	}
+
 	/** Star [star]'s planet [path]'s map: kept, or made (off thread); null if there's no such planet, or it has none. */
 	fun map(server: MinecraftServer, star: Long, path: String): CompletableFuture<Map>? {
 		made[star to path]?.let { return it }
@@ -131,8 +160,10 @@ object GlobeMaps {
 		val shape = plan.shape
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value() ?: NoiseGeneratorSettings.dummy()
 		val state = PlanetSurfaces.shape(RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape, seed)
+		val mine = generation.get()
 		return CompletableFuture.supplyAsync({
-			read(file, star, path) ?: make(star, path, generator, state, shape).also { write(file, it) }
+			if (generation.get() != mine) throw java.util.concurrent.CancellationException("its server's stopped")
+			read(file, star, path) ?: make(star, path, generator, state, shape, mine).also { write(file, it) }
 		}, workers).also { made[star to path] = it }
 	}
 
@@ -150,7 +181,10 @@ object GlobeMaps {
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side)
 	}
 
-	private fun make(star: Long, path: String, generator: ChunkGenerator, state: RandomState, shape: PlanetNoise.Shape): Map {
+	/** Whether any map's kept or being made (for tests). */
+	fun anyKept(): Boolean = made.isNotEmpty()
+
+	private fun make(star: Long, path: String, generator: ChunkGenerator, state: RandomState, shape: PlanetNoise.Shape, mine: Int): Map {
 		val start = System.nanoTime()
 		val palette = ConcurrentHashMap<String, Int>()
 		val texels = ByteArray(WIDE * HIGH * TEXEL)
@@ -168,7 +202,9 @@ object GlobeMaps {
 		val sampler = state.sampler()
 		val biomes = generator.biomeSource
 		val netherAug = generator.genDepth == 256 && generator.seaLevel == 144
-		IntStream.range(0, HIGH).parallel().forEach { v ->
+		// (Row by row on its own threads ([rows]); each row first checks its server's still running ([generation]).)
+		val all = (0 until HIGH).map { v -> CompletableFuture.runAsync({
+			if (generation.get() != mine) return@runAsync
 			var guess = generator.seaLevel + 32
 			for (u in 0 until WIDE) {
 				val x = shape.centreX - shape.half + ((u + 0.5) / WIDE * shape.side).toInt()
@@ -214,7 +250,9 @@ object GlobeMaps {
 				texels[t + 2] = fluid.toByte()
 				texels[t + 3] = ((fluidTop - minY) / step).coerceIn(0, 255).toByte()
 			}
-		}
+		}, rows) }
+		CompletableFuture.allOf(*all.toTypedArray()).join()
+		if (generation.get() != mine) throw java.util.concurrent.CancellationException("its server's stopped")
 		val names = palette.entries.sortedBy { it.value }.map { it.key }
 		val fluidNames = fluids.entries.sortedBy { it.value }.map { it.key }
 		val wet = (0 until WIDE * HIGH).count { texels[it * TEXEL + 2].toInt() != 0 }

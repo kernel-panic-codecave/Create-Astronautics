@@ -93,4 +93,46 @@ class SystemBodiesGameTest {
 		}
 		succeed()
 	}
+
+	/**
+	 * Globes' maps (GlobeMaps) are made off the server's thread, and let go of when it stops (as leaving a world does):
+	 * one asked for is made; after cancelAll (what stopping does) one being made stops within a couple of seconds and
+	 * nothing's kept, so a world left never waits on its maps, nor the next one gets them. (Timed by the clock, not
+	 * ticks: the test server ticks as fast as it can when idle, hundreds a second, while the map's made off its thread.)
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 1_000_000)
+	fun GameTestHelper.globeMapsStopWithTheServer() {
+		val server = level.server
+		val home = GalaxyWorld.of(server).home.id
+		val folder = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("data/create_astronautics/globes")
+		// (Made afresh, not read back from an earlier run's file.)
+		for (path in listOf("4", "2")) java.nio.file.Files.deleteIfExists(folder.resolve("${java.lang.Long.toHexString(home)}_$path.map"))
+		val mars = net.kernelpanicsoft.astronautics.space.GlobeMaps.map(server, home, "4")!!
+		var venus: java.util.concurrent.CompletableFuture<net.kernelpanicsoft.astronautics.space.GlobeMaps.Map>? = null
+		var cancelledAt = 0L
+		val asked = System.nanoTime()
+		onEachTick {
+			if (venus == null) {
+				if (!mars.isDone) {
+					assertTrue(System.nanoTime() - asked < 120_000_000_000L) { "Mars's map isn't made 2 minutes after it was asked for" }
+					return@onEachTick
+				}
+				val made = mars.join()
+				assertTrue(made.width == net.kernelpanicsoft.astronautics.space.GlobeMaps.WIDE && made.height == net.kernelpanicsoft.astronautics.space.GlobeMaps.HIGH) { "Mars's map is ${made.width} by ${made.height}" }
+				venus = net.kernelpanicsoft.astronautics.space.GlobeMaps.map(server, home, "2")!!
+				net.kernelpanicsoft.astronautics.space.GlobeMaps.cancelAll()
+				cancelledAt = System.nanoTime()
+				return@onEachTick
+			}
+			if (!venus!!.isDone) {
+				assertTrue(System.nanoTime() - cancelledAt < 5_000_000_000L) { "Venus's map's still being made 5 s after it was let go" }
+				return@onEachTick
+			}
+			val ms = (System.nanoTime() - cancelledAt) / 1_000_000
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Globe maps: Mars's made; Venus's let go, done {} ms after (cancelled: {})", ms, venus!!.isCompletedExceptionally)
+			assertTrue(venus!!.isCompletedExceptionally) { "Venus's map was made after all" }
+			assertTrue(!net.kernelpanicsoft.astronautics.space.GlobeMaps.anyKept()) { "maps are still kept" }
+			succeed()
+		}
+	}
 }

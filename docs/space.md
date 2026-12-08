@@ -152,9 +152,13 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
 - **The two sides.** In space: a shell round the planet's globe, 64 blocks above it (Earth's globe 1 500 blocks,
   the shell at 1 564), in its sphere of influence's frame. On the surface: the level's top plane, a few blocks under its
   build height. Up through the plane is out through the shell; in through the shell is down through the plane.
-- **The map.** The plane's (x, z) over its square is the shell's longitude and latitude, as the globe's map lays it
-  out (GlobeMaps: x east round, z from the north pole at the square's north edge to the south pole at its south), the
-  globe's spin at that moment added to the longitude (so you come down where the globe showed). Height above the plane
+- **The map.** Not fixed latitude and longitude, but the viewer's chart (client/space/Globes.Chart, built): a globe
+  with a map is drawn charted round the camera, its middle the point under it, its poles at the top and bottom as the
+  camera sees it (so the torus's stretch is at the limb and its seam behind); as the camera moves over it the chart
+  slides with it, the map's place under it moved by how far east and north it went (a turn of longitude the map's
+  width, a half turn of latitude its height) and its east and north carried along the shortest turn. So the boundary's
+  map for a thing crossing is that thing's own chart, carried the same way on the server: the point under it is where
+  it comes down, which is what the globe showed it. Height above the plane
   is height above the shell, one for one. Directions map through the shell's local east, north and up there: velocity
   and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 4 000 000-block square onto
   a 9 800-block shell, about 400 to 1); speed and size don't.

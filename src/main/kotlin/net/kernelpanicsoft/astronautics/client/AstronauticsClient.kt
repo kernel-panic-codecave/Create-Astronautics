@@ -56,6 +56,9 @@ object AstronauticsClient {
 		PonderIndex.addPlugin(AstronauticsPonderPlugin)
 		NeoForge.EVENT_BUS.addListener(RenderLivingEvent.Pre::class.java, NoodleRenderer::onRenderLiving)
 		NeoForge.EVENT_BUS.addListener(ClientClocks::onClientTick)
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
+			net.kernelpanicsoft.astronautics.space.GlobeMaps.forgetClient()
+		}
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)
 		NeoForge.EVENT_BUS.addListener(ProperTimeHud::onDebugText)

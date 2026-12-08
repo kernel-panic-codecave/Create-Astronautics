@@ -93,12 +93,15 @@ object Globes {
 			val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
 			val spin = 2.0 * PI * t / day(body)
 			RenderSystem.defaultBlendFunc()
+			val name = "${play.system.star.id}/${body.path}"
 			RenderSystem.setShaderTexture(0, texture(play, body))
 			// (Finer the bigger it looks: from a few degrees across, its relief shows.)
 			val across = radius / SKY
 			val bands = when { across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
+			// (A world mapped from its generator: its map charted round the camera ([Chart]); else as it's painted.)
+			val chart = if (textures.containsKey("$name#map")) charts.getOrPut(name) { Chart() }.also { it.follow(DoubleArray(3) { -centre[it] }, spin) } else null
 			drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF,
-				relief = reliefs["${play.system.star.id}/${body.path}"], bands = bands)
+				relief = reliefs[name], bands = bands, chart = chart)
 		}
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.disableBlend()
@@ -138,7 +141,7 @@ object Globes {
 	 */
 	private fun drawSphere(
 		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f,
-		rgb: Int, relief: Relief? = null, bands: Int = BANDS,
+		rgb: Int, relief: Relief? = null, bands: Int = BANDS, chart: Chart? = null,
 	) {
 		RenderSystem.setShader { GameRenderer.getPositionTexColorShader() }
 		val cr = ((rgb shr 16) and 0xFF) / 255.0; val cg = ((rgb shr 8) and 0xFF) / 255.0; val cb = (rgb and 0xFF) / 255.0
@@ -147,12 +150,21 @@ object Globes {
 		// (Each grid point's place on a globe of radius 1 (raised by the relief), and its light.)
 		val at = DoubleArray((bands + 1) * across * 3)
 		val lit = DoubleArray((bands + 1) * across)
+		// (Each grid point's way out, and its texture's place: by the planet's own latitude and longitude; or charted, by
+		// the chart's, its middle under the camera and its poles at the top and bottom as the camera sees it.)
+		val way = DoubleArray(3)
+		val uv = DoubleArray((bands + 1) * across * 2)
 		for (i in 0..bands) for (j in 0..lon) {
-			val phi = PI / 2 - PI * i / bands
-			val lambda = 2 * PI * j / lon + spin
-			val raise = 1.0 + (relief?.at(j.toDouble() / lon, i.toDouble() / bands) ?: 0.0)
-			val k = (i * across + j) * 3
-			at[k] = cos(phi) * cos(lambda) * raise; at[k + 1] = sin(phi) * raise; at[k + 2] = cos(phi) * sin(lambda) * raise
+			val p = i * across + j
+			if (chart == null) {
+				val phi = PI / 2 - PI * i / bands
+				val lambda = 2 * PI * j / lon + spin
+				way[0] = cos(phi) * cos(lambda); way[1] = sin(phi); way[2] = cos(phi) * sin(lambda)
+				uv[p * 2] = j.toDouble() / lon; uv[p * 2 + 1] = i.toDouble() / bands
+			} else chart.point(i, bands, j, lon, spin, way, uv, p * 2)
+			val raise = 1.0 + (relief?.at(uv[p * 2], uv[p * 2 + 1]) ?: 0.0)
+			val k = p * 3
+			at[k] = way[0] * raise; at[k + 1] = way[1] * raise; at[k + 2] = way[2] * raise
 		}
 		val n = DoubleArray(3)
 		for (i in 0..bands) for (j in 0..lon) {
@@ -177,20 +189,94 @@ object Globes {
 		var drawn = 0
 		for (i in 0 until bands) for (j in 0 until lon) {
 			// (Facing the camera: its middle's way out against the way from it to the camera.)
-			val phi = PI / 2 - PI * (i + 0.5) / bands
-			val lambda = 2 * PI * (j + 0.5) / lon + spin
-			val mx = cos(phi) * cos(lambda); val my = sin(phi); val mz = cos(phi) * sin(lambda)
+			var mx = 0.0; var my = 0.0; var mz = 0.0
+			for ((a, b) in CORNERS) { val p = ((i + a) * across + j + b) * 3; mx += at[p]; my += at[p + 1]; mz += at[p + 2] }
+			val ml = sqrt(mx * mx + my * my + mz * mz).coerceAtLeast(1e-9); mx /= ml; my /= ml; mz /= ml
 			if (-(mx * (centre[0] + mx * radius) + my * (centre[1] + my * radius) + mz * (centre[2] + mz * radius)) <= 0.0) continue
 			for ((a, b) in CORNERS) {
 				val p = (i + a) * across + j + b
 				val l = lit[p]
 				builder.addVertex(modelView, (centre[0] + at[p * 3] * radius).toFloat(), (centre[1] + at[p * 3 + 1] * radius).toFloat(), (centre[2] + at[p * 3 + 2] * radius).toFloat())
-					.setUv((j + b).toFloat() / lon, (i + a).toFloat() / bands).setColor((cr * l).toFloat(), (cg * l).toFloat(), (cb * l).toFloat(), 1f)
+					.setUv(uv[p * 2].toFloat(), uv[p * 2 + 1].toFloat()).setColor((cr * l).toFloat(), (cg * l).toFloat(), (cb * l).toFloat(), 1f)
 			}
 			drawn++
 		}
 		if (drawn > 0) upload(builder, projection) else builder.build()?.close()
 	}
+
+	/**
+	 * A mapped world's map charted round the camera (docs/space.md: its poles pinned to the top and bottom as the camera
+	 * sees it, so the torus's stretch is at the limb and its seam behind). Its middle ([s]) is the planet's way to the
+	 * camera, [e] and [n] east and north there, all in the planet's own turning frame; the map's place there is ([u],
+	 * [v]), each a fraction of its width and height. As the camera moves over the planet the chart slides with it: the
+	 * place under it moved by how far east and north it went (a turn of longitude is the map's width, a half turn of
+	 * latitude its height, as GlobeMaps lays it out), its east and north carried along the shortest turn (never
+	 * undefined over a pole, as true north would be).
+	 */
+	class Chart {
+		private val s = DoubleArray(3)
+		private val e = DoubleArray(3)
+		private val n = DoubleArray(3)
+		private var u = 0.0
+		private var v = 0.0
+		private var started = false
+
+		/** Moved to the camera at [toCamera] from the globe's centre (scaled space), the planet turned [spin]. */
+		fun follow(toCamera: DoubleArray, spin: Double) {
+			// (Into the planet's own frame: turned back by its spin about its axis (y), as drawSphere turns it on.)
+			val c = cos(spin); val sn = sin(spin)
+			val now = doubleArrayOf(toCamera[0] * c + toCamera[2] * sn, toCamera[1], -toCamera[0] * sn + toCamera[2] * c)
+			normalise(now)
+			if (!started) {
+				// (First: its middle's own latitude and longitude, east and north true there (any, right over a pole).)
+				for (k in 0..2) s[k] = now[k]
+				val lambda = kotlin.math.atan2(s[2], s[0])
+				val phi = kotlin.math.asin(s[1].coerceIn(-1.0, 1.0))
+				u = lambda / (2 * PI); v = 0.5 - phi / PI
+				e[0] = -sin(lambda); e[1] = 0.0; e[2] = cos(lambda)
+				if (abs(s[1]) > 0.999) { e[0] = 1.0; e[1] = 0.0; e[2] = 0.0 }
+				orthonormalise()
+				started = true
+				return
+			}
+			// (How far east and north it went; its frame carried there.)
+			val de = (now[0] - s[0]) * e[0] + (now[1] - s[1]) * e[1] + (now[2] - s[2]) * e[2]
+			val dn = (now[0] - s[0]) * n[0] + (now[1] - s[1]) * n[1] + (now[2] - s[2]) * n[2]
+			u += de / (2 * PI)
+			v -= dn / PI
+			u -= floor(u); v -= floor(v)
+			for (k in 0..2) s[k] = now[k]
+			orthonormalise()
+		}
+
+		/** [e] kept at right angles to [s], [n] made from them: north, e × s (at longitude 0, (0, 0, 1) × (1, 0, 0) is up). */
+		private fun orthonormalise() {
+			val d = e[0] * s[0] + e[1] * s[1] + e[2] * s[2]
+			for (k in 0..2) e[k] -= d * s[k]
+			normalise(e)
+			n[0] = e[1] * s[2] - e[2] * s[1]; n[1] = e[2] * s[0] - e[0] * s[2]; n[2] = e[0] * s[1] - e[1] * s[0]
+		}
+
+		/**
+		 * Grid point ([i] of [bands] from the chart's north, [j] of [lon] round from behind) charted: its way out (turned
+		 * on by [spin], as drawn) into [way], its texture's place into [uv] at [at] (past the map's ends: it repeats).
+		 */
+		fun point(i: Int, bands: Int, j: Int, lon: Int, spin: Double, way: DoubleArray, uv: DoubleArray, at: Int) {
+			val phi = PI / 2 - PI * i / bands
+			val lambda = -PI + 2 * PI * j / lon
+			val a = cos(phi) * cos(lambda); val b = cos(phi) * sin(lambda); val h = sin(phi)
+			val x = a * s[0] + b * e[0] + h * n[0]
+			val y = a * s[1] + b * e[1] + h * n[1]
+			val z = a * s[2] + b * e[2] + h * n[2]
+			val c = cos(spin); val sn = sin(spin)
+			way[0] = x * c - z * sn; way[1] = y; way[2] = x * sn + z * c
+			uv[at] = u + lambda / (2 * PI)
+			uv[at + 1] = v - phi / PI
+		}
+	}
+
+	/** Each mapped world's chart, by name (star and path). */
+	private val charts = HashMap<String, Chart>()
 
 	/** A quad's corners, as (band, longitude) steps from its first. */
 	private val CORNERS = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1)
@@ -200,13 +286,16 @@ object Globes {
 	 * across, north at the top), sampled smoothly.
 	 */
 	private class Relief(val width: Int, val height: Int, val bump: FloatArray) {
-		/** At [u] round (0..1 from longitude 0) and [v] down (0 north, 1 south). */
+		/**
+		 * At [u] round (0..1 from longitude 0) and [v] down (0 north, 1 south); either past its ends wrapping round, as
+		 * its world does (a planet's surface wraps both ways).
+		 */
 		fun at(u: Double, v: Double): Double {
 			val x = u * width - 0.5
-			val y = (v * height - 0.5).coerceIn(0.0, height - 1.0)
+			val y = v * height - 0.5
 			val x0 = floor(x).toInt(); val y0 = floor(y).toInt()
 			val fx = x - x0; val fy = y - y0
-			fun b(px: Int, py: Int) = bump[py.coerceIn(0, height - 1) * width + Math.floorMod(px, width)].toDouble()
+			fun b(px: Int, py: Int) = bump[Math.floorMod(py, height) * width + Math.floorMod(px, width)].toDouble()
 			return (b(x0, y0) * (1 - fx) + b(x0 + 1, y0) * fx) * (1 - fy) + (b(x0, y0 + 1) * (1 - fx) + b(x0 + 1, y0 + 1) * fx) * fy
 		}
 	}
@@ -348,6 +437,10 @@ object Globes {
 		}
 		val id = CreateAstronautics.id("globe/map/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
 		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
+		// (Its world wraps both ways, and a chart's texture places run past its ends: repeated.)
+		Minecraft.getInstance().textureManager.getTexture(id).bind()
+		RenderSystem.texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S, org.lwjgl.opengl.GL11.GL_REPEAT)
+		RenderSystem.texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T, org.lwjgl.opengl.GL11.GL_REPEAT)
 		textures["$name#map"] = id
 		reliefs[name] = Relief(w, h, bump)
 		return id

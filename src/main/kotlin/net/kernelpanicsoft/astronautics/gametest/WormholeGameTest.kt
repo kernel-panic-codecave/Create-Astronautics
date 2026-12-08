@@ -314,4 +314,44 @@ class WormholeGameTest {
 			}
 		}
 	}
+
+	/**
+	 * Through a wormhole, a thing's turned half round about the way it went in (ThroatSpace, PlayerOrientation.halfTurn):
+	 * in at mouth A at direction ω, out of B at −ω (straight on), its motion's part along ω kept and the rest reversed,
+	 * as its frame's half turn has it. Not a mirror: handedness is kept. And it can't be undone everywhere by turning
+	 * one mouth: the two spheres must be joined reversing the sphere's own handedness (ω to −Rω, R a turn) for space's to
+	 * be kept, which reverses what's across ω (−R on it), never nothing for every ω. Turning mouth B half round about a
+	 * line undoes it for crossings along that line, and for those across it leaves a half turn about the third way.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_wormhole_turn", timeoutTicks = 20)
+	fun GameTestHelper.crossingTurnsHalfRound() {
+		val space = ThroatSpace(Throat(1.0, 10.0, WormholePortal.MOUTH))
+		val problems = ArrayList<String>()
+		fun turned(q: org.joml.Quaterniondc, v: Vec3) = net.kernelpanicsoft.astronautics.entity.PlayerOrientation.turn(q, v)
+		fun near(a: Vec3, b: Vec3) = a.distanceTo(b) < 1e-9 * (1.0 + b.length())
+		// (Off the map's cone points (where its folds meet: the axes' directions), where motion across isn't carried.)
+		for (omega in listOf(Vec3(1.0, 0.05, 0.02).normalize(), Vec3(0.0, 0.6, 0.8), Vec3(0.3, -0.9, 0.3).normalize())) {
+			for (sideways in listOf(Vec3(0.0, 1.0, 0.0), Vec3(0.0, 0.0, 1.0), Vec3(1.0, 1.0, 0.0))) {
+				val t = sideways.subtract(omega.scale(sideways.dot(omega)))
+				val v = omega.scale(-2.0).add(t)
+				val inside = space.enter(ThroatSpace.Side.A, omega.scale(WormholePortal.MOUTH * 0.999), v)
+				val out = space.leave(Vec3(inside.position.x, space.length + 1e-3, inside.position.z), inside.velocity)
+					?: run { problems += "never came out at $omega"; continue }
+				val expected = turned(net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(omega), v)
+				if (out.side != ThroatSpace.Side.B) problems += "in at A ($omega), out at ${out.side}"
+				if (!near(out.state.velocity, expected)) problems += "in at A ($omega) moving $v, out moving ${out.state.velocity}; a half turn about ω is $expected"
+				if (out.state.position.normalize().dot(omega) > -0.999) problems += "in at A ($omega), out at ${out.state.position.normalize()}, not −ω"
+			}
+		}
+		// (Mouth B turned half round about a: undone along a, a half turn about the third way across it.)
+		val a = Vec3(0.0, 1.0, 0.0)
+		val twist = net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(a)
+		val along = org.joml.Quaterniond(twist).mul(net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(a))
+		val across = org.joml.Quaterniond(twist).mul(net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(Vec3(1.0, 0.0, 0.0)))
+		if (!net.kernelpanicsoft.astronautics.entity.PlayerOrientation.isUpright(along)) problems += "twisted along its crossing, still turned: $along"
+		val third = Vec3(0.0, 0.0, 1.0)
+		if (!near(turned(across, third), third) || !near(turned(across, a), a.scale(-1.0))) problems += "twisted across its crossing: $across, not a half turn about a × ω"
+		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+		succeed()
+	}
 }
