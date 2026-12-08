@@ -355,11 +355,54 @@ class PlanetSurfaceGameTest {
 		succeed()
 	}
 
+	/**
+	 * A ship goes round a planet too: a Sable ship launched east over the east edge comes in at the west one (Immersive
+	 * Portals' ships through portals, PlanetSurfaces.edges' being teleporting ones), still heading east.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	fun GameTestHelper.shipWrapsRound() {
+		val server = level.server
+		val planet = PlanetSurfaces.level(server, SHIP_WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val edges = listOf((HALF - 16) shr 4, (HALF - 1) shr 4, (-HALF) shr 4, (-HALF + 16) shr 4).distinct().map { net.minecraft.world.level.ChunkPos(it, 0) }
+		for (c in edges) planet.setChunkForced(c.x, c.z, true)
+		fun ships() = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
+		var launched = -1L
+		val track = ArrayList<String>()
+		onEachTick {
+			if (launched < 0) {
+				if (!edges.all { planet.areEntitiesLoaded(it.toLong()) }) return@onEachTick
+				val blocks = (0 until 3).map { BlockPos(HALF - 14 + it, 300, 5) }
+				blocks.forEach { planet.setBlockAndUpdate(it, Blocks.STONE.defaultBlockState()) }
+				val ship = dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(planet, blocks[1], blocks,
+					dev.ryanhcode.sable.companion.math.BoundingBox3i(blocks.first(), blocks.last()))
+				requireNotNull(dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(ship)) { "the ship has no body" }
+					.addLinearAndAngularVelocity(org.joml.Vector3d(20.0, 0.0, 0.0), org.joml.Vector3d())
+				launched = planet.gameTime
+				return@onEachTick
+			}
+			val t = planet.gameTime - launched
+			if (t % 5 == 0L) track += "t=$t " + ships().joinToString { "%.1f,%.1f,%.1f".format(it.logicalPose().position().x, it.logicalPose().position().y, it.logicalPose().position().z) }
+			val arrived = ships().firstOrNull { val p = it.logicalPose().position(); p.x < -HALF + 60 && p.x > -HALF }
+			if (arrived == null && t < 200) return@onEachTick
+			CreateAstronautics.LOGGER.info("Ship wrap: {}", track.joinToString(" | "))
+			val velocity = arrived?.let { dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(it)?.getLinearVelocity(org.joml.Vector3d()) }
+			val all = ships()
+			for (ship in all) dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.removeSubLevel(ship, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
+			for (c in edges) planet.setChunkForced(c.x, c.z, false)
+			PlanetSurfaces.remove(server, SHIP_WRAP)
+			assertTrue(arrived != null) { "no ship came in at the west edge: ${track.lastOrNull()}" }
+			assertTrue(all.size == 1) { "${all.size} ships after the crossing" }
+			assertTrue(velocity != null && velocity.x > 5.0) { "the ship's moving $velocity, not on east" }
+			succeed()
+		}
+	}
+
 	private companion object {
 		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"
 		const val NAME = "seam_test"
 		const val WRAP = "wrap_test"
+		const val SHIP_WRAP = "ship_wrap_test"
 		const val HALF = 512
 		const val BAND = 256
 	}

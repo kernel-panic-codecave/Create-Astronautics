@@ -123,6 +123,8 @@ begin (some 25 blocks below the climate's surface), so its caves and ores stay.
 **Going round:** a planet's level wraps both ways at its square's edges: four Immersive Portals global portals
 (StitchedSquare, WRAP), from the bottom of the level to its top, each showing the far edge and carrying through it what
 crosses, players and all, so walking or flying off one edge comes in at the opposite one as if nothing were there.
+Sable ships cross too (Immersive Portals' ships through portals, which counts global portals): checked every few ticks,
+so a fast ship's middle may be a few blocks past the edge, over the unwrapped ground there, before it's moved.
 They're made with the level (PlanetSurfaces.edges) and kept with its portals. Something carried into a chunk that isn't
 loaded is lost (Immersive Portals' crossing); a player near an edge has the far side loaded through it, so in play only
 what crosses with no player near (a force-loaded machine on a seam) would be.
