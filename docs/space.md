@@ -128,6 +128,11 @@ begin (some 25 blocks below the climate's surface), so its caves and ores stay.
 **Going round:** a planet's level wraps both ways at its square's edges: four Immersive Portals global portals
 (StitchedSquare, WRAP), from the bottom of the level to its top, each showing the far edge and carrying through it what
 crosses, players and all, so walking or flying off one edge comes in at the opposite one as if nothing were there.
+A planet's world border is its own (PlanetSurfaces.border), two chunks past its square's edges (a backstop, should
+anything not be carried round), not the overworld's as other levels' are, and it's the one sent to players there
+(vanilla sends the overworld's whatever the level). Its edges are on chunk borders (the square on the 16-block grid,
+whole aquifer cells round). Vulkan's surface is an eighth of Earth's across (4 000 000 and 500 000 blocks), the nether's
+coordinate scale, so once both wrap, nether portals near one's seam lead near the other's.
 A player's ticking area goes round too (PlanetWrapTickets): near an edge, the same area (its simulation distance) is
 held round the player's ghosts, a side's width over across that edge, so the far side's ground ticks as the player's
 own does: what's there moves, and what crosses near a player comes into ticking ground. (With no player near, nothing

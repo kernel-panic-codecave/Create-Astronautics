@@ -122,12 +122,18 @@ object PlanetSurfaces {
 		for ((name, planet) in data(event.server).planets) {
 			shapes[key(name)] = planet.first
 			seeds[key(name)] = planet.second
+			DynamicDimensions.ownBorder += key(name)
 		}
 	}
 
 	fun init() {
 		// (Ahead of DynamicDimensions', which makes the planets' levels again.)
 		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, ::onServerStarting)
+		// (A level's border isn't saved, but the overworld's: a planet's set again as its level's made.)
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.level.LevelEvent.Load> { event ->
+			val level = event.level as? ServerLevel ?: return@addListener
+			shapes[level.dimension()]?.let { border(level, it) }
+		}
 	}
 
 	/** Each planet's noise state, its shape (structure placement only gets the noise state). */
@@ -206,6 +212,7 @@ object PlanetSurfaces {
 		val shape = shaped(planned, style)
 		val key = key(name)
 		shapes[key] = shape
+		DynamicDimensions.ownBorder += key
 		seeds.remove(key)
 		seed?.let { seeds[key] = it }
 		data(server).apply { planets[name] = shape to (seed ?: server.overworld().seed) }.setDirty()
@@ -218,6 +225,7 @@ object PlanetSurfaces {
 		val state = level.chunkSource.randomState()
 		if (state !in shaped) shape(state, key)
 		edges(level, shape)
+		border(level, shape)
 		return level
 	}
 
@@ -272,6 +280,18 @@ object PlanetSurfaces {
 		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters)
 	}
 
+	/** How far past a planet's edges (blocks: two chunks) its world border stands. */
+	const val BORDER_MARGIN = 32
+
+	/**
+	 * [level]'s world border round its [shape]'s square, [BORDER_MARGIN] past its edges: a backstop, should anything not
+	 * be carried round at an edge (its portals do that), so it can't wander off into the ground past it.
+	 */
+	fun border(level: ServerLevel, shape: PlanetNoise.Shape) {
+		level.worldBorder.setCenter(shape.centreX.toDouble(), shape.centreZ.toDouble())
+		level.worldBorder.size = (shape.side + 2 * BORDER_MARGIN).toDouble()
+	}
+
 	/** The tag of a planet's edge portals ([edges]). */
 	const val EDGE_TAG = "create_astronautics:planet_edge"
 
@@ -292,6 +312,7 @@ object PlanetSurfaces {
 		DynamicDimensions.remove(server, key, delete = true)
 		shapes.remove(key)
 		seeds.remove(key)
+		DynamicDimensions.ownBorder -= key
 		data(server).apply { planets.remove(name) }.setDirty()
 	}
 }

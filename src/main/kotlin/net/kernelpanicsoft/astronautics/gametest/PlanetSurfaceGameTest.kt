@@ -489,6 +489,45 @@ class PlanetSurfaceGameTest {
 		}
 	}
 
+	/**
+	 * A planet has a world border of its own (PlanetSurfaces.border): round its square, two chunks past its edges (so
+	 * nothing wanders off past them, should its portals not carry it), and not the overworld's: the overworld's
+	 * changing doesn't move it.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
+	fun GameTestHelper.planetHasItsOwnBorder() {
+		val server = level.server
+		val planet = PlanetSurfaces.level(server, BORDER, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val border = planet.worldBorder
+		val overworld = server.overworld().worldBorder
+		val was = overworld.size
+		overworld.size = 5000.0
+		val after = border.size
+		overworld.size = was
+		CreateAstronautics.LOGGER.info("Planet border: centre {}, {}; size {} (the overworld's set to 5000: {})", border.centerX, border.centerZ, border.size, after)
+		PlanetSurfaces.remove(server, BORDER)
+		assertTrue(border.centerX == 0.0 && border.centerZ == 0.0 && border.size == 2.0 * HALF + 2 * PlanetSurfaces.BORDER_MARGIN) { "the border's at ${border.centerX}, ${border.centerZ}, ${border.size} across" }
+		assertTrue(border.isWithinBounds(BlockPos(HALF + 20, 64, 0)) && !border.isWithinBounds(BlockPos(HALF + 40, 64, 0))) { "the border doesn't stand two chunks past the edge" }
+		assertTrue(after == 2.0 * HALF + 2 * PlanetSurfaces.BORDER_MARGIN) { "the planet's border followed the overworld's to $after" }
+		succeed()
+	}
+
+	/**
+	 * Vulkan's surface (the nether) is an eighth of Earth's (the overworld's) across, the nether's coordinate scale, so
+	 * nether portals near one's seam lead near the other's and the two squares wrap together; both on the 16-block grid
+	 * whole (GlobeMaps.shapeOf).
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 20)
+	fun GameTestHelper.vulkanIsAnEighthOfEarth() {
+		val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(level.server)
+		val bodies = galaxy.system(galaxy.home).planets
+		val earth = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.overworld })
+		val vulkan = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.nether })
+		CreateAstronautics.LOGGER.info("Earth's surface {} across, Vulkan's {}", earth.side, vulkan.side)
+		assertTrue(vulkan.side * 8 == earth.side && earth.side % 256 == 0) { "Earth's ${earth.side} across, Vulkan's ${vulkan.side}" }
+		succeed()
+	}
+
 	private companion object {
 		const val STYLED = "styled_test"
 		const val STRUCTURES = "structure_test"
@@ -496,6 +535,7 @@ class PlanetSurfaceGameTest {
 		const val WRAP = "wrap_test"
 		const val SHIP_WRAP = "ship_wrap_test"
 		const val TICKING = "ticking_wrap_test"
+		const val BORDER = "border_test"
 		const val HALF = 512
 		const val BAND = 256
 	}

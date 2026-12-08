@@ -86,6 +86,12 @@ object DynamicDimensions {
 	/** Removals waiting for the end of the tick: the dimension, and whether to delete its files. */
 	private val removing = LinkedHashMap<ResourceKey<Level>, Boolean>()
 
+	/**
+	 * The dynamic dimensions with a world border of their own (a planet's, round its square: PlanetSurfaces), not
+	 * following the overworld's. Known before they're made (at the start, before they're made again).
+	 */
+	val ownBorder: MutableSet<ResourceKey<Level>> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
 	/** A dimension's key, from its id. */
 	fun key(id: ResourceLocation): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, id)
 
@@ -137,7 +143,8 @@ object DynamicDimensions {
 			worldData.isDebugWorld, net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(worldData.worldGenOptions().seed()),
 			emptyList(), false, overworld.randomSequences,
 		)
-		overworld.worldBorder.addListener(BorderChangeListener.DelegateBorderChangeListener(level.worldBorder))
+		// (Its border the overworld's, as the datapack's levels' are, unless it has its own: ownBorder.)
+		if (key !in ownBorder) overworld.worldBorder.addListener(BorderChangeListener.DelegateBorderChangeListener(level.worldBorder))
 		server.forgeGetWorldMap()[key] = level
 		server.markWorldsDirty()
 		NeoForge.EVENT_BUS.post(LevelEvent.Load(level))

@@ -105,6 +105,9 @@ object GlobeMaps {
 		return null
 	}
 
+	/** The nether's coordinate scale against the overworld's (vanilla's: a nether block is eight of the overworld's). */
+	const val NETHER_SCALE = 8
+
 	/** Whether [body] may have a map (a world with a surface; whether it has a generator yet, the server knows). */
 	fun mapped(body: Body): Boolean = !body.build.giant
 
@@ -131,9 +134,17 @@ object GlobeMaps {
 		}, workers).also { made[star to path] = it }
 	}
 
-	/** A planet's surface's shape: its width in proportion to its radius, its climate scaled to fit four continents' swings round. */
+	/**
+	 * A planet's surface's shape: its width in proportion to its radius, its climate scaled to fit four continents'
+	 * swings round. Earth's a multiple of 256 blocks; the nether's (Vulkan's) not its radius's but an eighth of Earth's,
+	 * the nether's coordinate scale, so a nether portal on one side of the seam leads to the matching side of the other's
+	 * and the two squares wrap together.
+	 */
 	fun shapeOf(body: Body): PlanetNoise.Shape {
-		val side = ((EARTH_SIDE * body.radius / 32.0).roundToInt() * 32).coerceAtLeast(1024)
+		val earth = (EARTH_SIDE / 256.0).roundToInt() * 256
+		val side = if (body.nether) earth / NETHER_SCALE
+			else if (body.overworld) earth
+			else ((EARTH_SIDE * body.radius / 32.0).roundToInt() * 32).coerceAtLeast(1024)
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side)
 	}
 
