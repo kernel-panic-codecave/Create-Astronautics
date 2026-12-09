@@ -43,8 +43,9 @@ import kotlin.math.sqrt
  *
  * A patch stays while a ship is near it or touches it (a patch a ship touches is never moved: it may be straddling
  * it), and is taken away [IDLE_TICKS] after; a ship that's slid off its patch's middle without touching it gets a new
- * one, as does one whose patch's map has moved on untouched (a planet turns under its shell: at Earth's, its ground
- * 1 600 blocks a second at 200 : 1), so it comes down where it's over as it reaches it. Within a patch the boundary itself carries nothing ([covers]: CellFacePortal, SurfaceCrossing): what's there (a
+ * one. A planet's patch is put only when its ship's [TURNING_LEAD_TICKS] from crossing, where its path meets the boundary,
+ * and kept (its ground turns on under it meanwhile, at Earth's shell 1 600 blocks a second at 200 : 1: so a ship lands
+ * as far off as that, a globe's texel or so, but its far side's had time to load and isn't asked for afresh each tick). Within a patch the boundary itself carries nothing ([covers]: CellFacePortal, SurfaceCrossing): what's there (a
  * ship's riders, anything loose) goes through the patch, so Aeronautics hands riders over with their ship.
  */
 object BoundaryPatches {
@@ -77,6 +78,7 @@ object BoundaryPatches {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
 		NeoForge.EVENT_BUS.addListener<ServerStartingEvent> {
 			lastCentre.clear()
+			lastPlayer.clear()
 			charts.clear()
 			pairOf.clear()
 			lastUsed.clear()
@@ -114,7 +116,10 @@ object BoundaryPatches {
 		/** Whether its map moves with time (a turning planet's): its patches then go stale. */
 		val turns: Boolean get() = false
 		fun distance(centre: Vec3): Double
-		fun crossingPoint(centre: Vec3, velocity: Vec3): Vec3
+		fun crossingPoint(centre: Vec3, velocity: Vec3, lookahead: Double = LOOKAHEAD_TICKS): Vec3
+
+		/** In how many ticks a ship at [centre] moving [velocity] (a tick) reaches it, if it's heading to. */
+		fun ticksToCross(centre: Vec3, velocity: Vec3): Double?
 		fun front(at: Vec3): Vec3
 		fun map(ship: UUID, at: Vec3): Crossing?
 	}
@@ -124,9 +129,9 @@ object BoundaryPatches {
 		override fun distance(centre: Vec3): Double = (centre.distanceTo(origin) - radius) * (if (inward) 1.0 else -1.0)
 
 		/** Where the ship's path meets the sphere, if it does soon; else the place under it. */
-		override fun crossingPoint(centre: Vec3, velocity: Vec3): Vec3 {
+		override fun crossingPoint(centre: Vec3, velocity: Vec3, lookahead: Double): Vec3 {
 			val c = centre.subtract(origin)
-			val v = velocity.scale(LOOKAHEAD_TICKS)
+			val v = velocity.scale(lookahead)
 			// (|c + v t| = r, for t in 0..1: the path's next meeting with the sphere.)
 			val a = v.lengthSqr()
 			if (a > 1e-9) {
@@ -144,16 +149,31 @@ object BoundaryPatches {
 		}
 
 		override fun front(at: Vec3): Vec3 = at.subtract(origin).normalize().scale(if (inward) 1.0 else -1.0)
+
+		override fun ticksToCross(centre: Vec3, velocity: Vec3): Double? {
+			val c = centre.subtract(origin)
+			val a = velocity.lengthSqr()
+			if (a < 1e-12) return null
+			val b = 2.0 * c.dot(velocity)
+			val k = c.lengthSqr() - radius * radius
+			val disc = b * b - 4.0 * a * k
+			if (disc < 0.0) return null
+			val root = sqrt(disc)
+			return listOf((-b - root) / (2.0 * a), (-b + root) / (2.0 * a)).filter { it >= 0.0 }.minOrNull()
+		}
 	}
 
 	/** A plane at height [y] (a surface's top), crossed going up. */
 	private abstract class PlaneBoundary(val y: Double) : Boundary {
 		override fun distance(centre: Vec3): Double = y - centre.y
 
-		override fun crossingPoint(centre: Vec3, velocity: Vec3): Vec3 {
+		override fun ticksToCross(centre: Vec3, velocity: Vec3): Double? =
+			if (velocity.y > 1e-6 && centre.y <= y) (y - centre.y) / velocity.y else null
+
+		override fun crossingPoint(centre: Vec3, velocity: Vec3, lookahead: Double): Vec3 {
 			if (velocity.y > 1e-6) {
 				val t = (y - centre.y) / velocity.y
-				if (t in 0.0..LOOKAHEAD_TICKS) return Vec3(centre.x + velocity.x * t, y, centre.z + velocity.z * t)
+				if (t in 0.0..lookahead) return Vec3(centre.x + velocity.x * t, y, centre.z + velocity.z * t)
 			}
 			return Vec3(centre.x, y, centre.z)
 		}
@@ -225,11 +245,44 @@ object BoundaryPatches {
 		}
 	}
 
+	/** Where each player was last tick (their level and place): to see who a patch has carried. */
+	private val lastPlayer = HashMap<UUID, Pair<ResourceKey<Level>, Vec3>>()
+
+	/**
+	 * Players a patch has carried (Aeronautics hands a ship's riders over with it, keeping their own look: it knows
+	 * nothing of their frame, PlayerOrientation): each turned by the patch's turn, as our own crossings turn them, so
+	 * they come out looking and moving as they were (or their own motion, turned as the sphere had it, may carry them
+	 * back through).
+	 */
+	private fun turnCarried(server: MinecraftServer) {
+		val seen = HashSet<UUID>()
+		for (player in server.playerList.players) {
+			seen += player.uuid
+			val here = player.level().dimension() to player.position()
+			val before = lastPlayer.put(player.uuid, here) ?: continue
+			if (before.first == here.first) continue
+			val from = server.getLevel(before.first) ?: continue
+			val patch = patches(from).firstOrNull { it.destDim == here.first && within(it, before.second, CARRIED_DEPTH, -CARRIED_DEPTH) } ?: continue
+			val r = patch.rotationD ?: continue
+			val turn = Quaterniond(r.x, r.y, r.z, r.w)
+			if (turn.w() * turn.w() > 1.0 - 1e-12) continue
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Patch {} carried {} into {}: frame turned {} (riding {})",
+				patch.uuid, player.name.string, here.first.location(), turn, player.vehicle)
+			net.kernelpanicsoft.astronautics.entity.PlayerOrientation.turn(player, turn, here.first)
+		}
+		lastPlayer.keys.retainAll(seen)
+	}
+
+	/** How far from a patch (blocks, off its plane and past its edge) a player it carried was the tick before. */
+	private const val CARRIED_DEPTH = 24.0
+
 	private fun tick(server: MinecraftServer) {
+		turnCarried(server)
 		val now = server.tickCount
 		val seen = HashSet<UUID>()
 		val touched = HashSet<UUID>()
-		for (level in server.allLevels) {
+		// (A copy: making a patch may make its far side's level (a sphere of influence, a surface), adding to the server's.)
+		for (level in server.allLevels.toList()) {
 			val container = SubLevelContainer.getContainer(level) ?: continue
 			val ships = container.allSubLevels.filter { !it.isRemoved }
 			if (ships.isEmpty()) continue
@@ -256,21 +309,20 @@ object BoundaryPatches {
 				mine.filter { it.thinBoundingBox.intersects(reach) && within(it, centre, extent + 1.0, -extent) }.forEach { touched += it.uuid }
 				for (boundary in bounds) {
 					val d = boundary.distance(centre)
-					// (Near it, or past it a little (a grazing ship that dipped through with no patch): one ahead of it.)
-					if (d > extent + LEAD + LOOKAHEAD_TICKS * velocity.length() || d < -(extent + LEAD)) continue
-					val at = boundary.crossingPoint(centre, velocity)
+					// (A turning planet's: put only when it's about to cross (its map's then as near right as it needs to
+					// be, and the far side's had [TURNING_LEAD_TICKS] to load), never put again: one put each tick as
+					// the ground turns under it would ask for fresh far chunks each tick.)
+					val due = if (boundary.turns) boundary.ticksToCross(centre, velocity)?.takeIf { it <= TURNING_LEAD_TICKS } else null
+					if (boundary.turns) {
+						if (due == null && d > extent + 2.0) continue
+					} else if (d > extent + LEAD + LOOKAHEAD_TICKS * velocity.length()) continue
+					if (d < -(extent + LEAD)) continue
+					val at = if (boundary.turns) boundary.crossingPoint(centre, velocity, TURNING_LEAD_TICKS) else boundary.crossingPoint(centre, velocity)
 					// (Already past it: the patch just ahead of where it is, as far past, so it crosses on its next step.)
 					val place = if (d < 0.0) centre.add(velocity.normalize().scale(1.0)).let { ahead ->
 						if (velocity.lengthSqr() < 1e-12) centre else ahead } else at
-					var keep = mine.firstOrNull { within(it, place, SAG, extent + EDGE) } ?: mine.firstOrNull { it.uuid in touched }
-					// (Untouched and gone stale (a planet's turned under it since it was put: its map's moved on), put again.)
-					if (keep != null && keep.uuid !in touched && boundary.turns) {
-						val fresh = boundary.map(ship.uniqueId, keep.originPos)
-						if (fresh != null && fresh.at.distanceTo(keep.destPos) > REAIM) {
-							removePair(server, keep.uuid)
-							keep = null
-						}
-					}
+					val keep = mine.firstOrNull { within(it, place, SAG, extent + EDGE) } ?: mine.firstOrNull { it.uuid in touched }
+						?: if (boundary.turns) mine.firstOrNull { within(it, centre, SAG + TURNING_LEAD_TICKS * velocity.length(), extent + EDGE) } else null
 					if (keep != null) {
 						touched += keep.uuid
 						continue
@@ -287,24 +339,15 @@ object BoundaryPatches {
 		val idle = lastUsed.filterValues { now - it > IDLE_TICKS }.keys
 		if (idle.isEmpty()) return
 		val sides = pairOf.filterValues { it in idle }.keys
-		for (level in server.allLevels) {
+		for (level in server.allLevels.toList()) {
 			if (patches(level).any { it.uuid in sides }) GlobalPortalStorage.get(level).removePortals { it.uuid in sides }
 		}
 		pairOf.keys.removeAll(sides)
 		lastUsed.keys.removeAll(idle)
 	}
 
-	/** How far a pair's far side may have drifted from where its map now puts it (blocks) before it's put again. */
-	private const val REAIM = 16.0
-
-	/** The pair [side] is one side of, both sides, away. */
-	private fun removePair(server: MinecraftServer, side: UUID) {
-		val pair = pairOf[side] ?: return
-		val sides = pairOf.filterValues { it == pair }.keys
-		for (level in server.allLevels) if (patches(level).any { it.uuid in sides }) GlobalPortalStorage.get(level).removePortals { it.uuid in sides }
-		pairOf.keys.removeAll(sides)
-		lastUsed.remove(pair)
-	}
+	/** How long before a ship reaches a turning planet's boundary (ticks) its patch is put. */
+	private const val TURNING_LEAD_TICKS = 60.0
 
 	/** How far off a patch's plane a point on the sphere under it can be (blocks): the sphere's sag over the patch, and more. */
 	private const val SAG = 16.0

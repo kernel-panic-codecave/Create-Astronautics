@@ -106,7 +106,7 @@ object PlayerOrientationClient {
 		lastVelocity = player.deltaMovement
 	}
 
-	/** The turns for the level [player]'s in now: its frame turned, its own motion as it was before the crossing. */
+	/** The turns for the level [player]'s in now: its frame turned, its own motion as it was before the crossing (and any kick). */
 	private fun applyPending(player: LocalPlayer) {
 		val here = player.level().dimension().location()
 		val each = pending.iterator()
@@ -117,7 +117,7 @@ object PlayerOrientationClient {
 			if (!PlayerOrientation.isFinite(turn.turn)) continue
 			frame.premul(turn.turn).normalize()
 			frameO.set(frame)
-			player.deltaMovement = lastVelocity
+			player.deltaMovement = lastVelocity.add(PlayerOrientation.toOwn(player, Vec3(turn.kickX, turn.kickY, turn.kickZ)))
 		}
 	}
 

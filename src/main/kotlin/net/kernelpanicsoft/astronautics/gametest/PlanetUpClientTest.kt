@@ -57,4 +57,56 @@ class PlanetUpClientTest {
 			check(problems.isEmpty()) { problems.joinToString("; ") }
 		}
 	}
+
+	/**
+	 * A player falling into Earth from just over its shell (SurfaceCrossing): through it they come out just under the
+	 * overworld's top plane, upright, still coming down and drifting west with the ground they came down over (the
+	 * server follows a player's motion by its moves: its client moves it).
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.fallThroughTheShell() {
+		if (!ClientTestInput.selected("fallThroughTheShell")) return
+		withTestWorld {
+			command("gamemode spectator @a")
+			command("execute as @p at @p run astronautics planet orbit 3")
+			for (i in 0 until 200) {
+				if (computeOnClient { it.level?.dimension()?.let(SphereFrames::anchorOf) != null }) break
+				waitTick()
+			}
+			val (shell, sphereKey) = computeOnClient { mc ->
+				val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.client!!
+				val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
+				play.bodies.single { it.body?.overworld == true }.radius + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL to mc.level!!.dimension()
+			}
+			val problems = ArrayList<String>()
+			// (On the equator, over +x: down is −x. Looking down at the planet.)
+			command("execute as @p at @p run tp @s ${shell + 120.0} 0.5 0.5 90 90")
+			waitTicks(20)
+			takeScreenshot("shell_from_above")
+			command("gamemode creative @a")
+			// (Not flying: the planet's pull leaves a creative flier be.)
+			runOnClient { mc -> mc.player!!.abilities.flying = false; mc.player!!.onUpdateAbilities() }
+			command("execute as @p at @p run tp @s ${shell + 60.0} 0.5 0.5 90 90")
+			var arrived = false
+			for (i in 0 until 200) {
+				waitTick()
+				if (computeOnClient { it.level?.dimension() == net.minecraft.world.level.Level.OVERWORLD }) { arrived = true; break }
+			}
+			if (!arrived) problems += "never came down into the overworld: at ${computeOnClient { it.player!!.position() }} in ${computeOnClient { it.level!!.dimension().location() }}"
+			else {
+				val (at, motion) = computeOnClient { mc -> mc.player!!.position() to PlayerOrientation.toLevel(mc.player!!, mc.player!!.deltaMovement) }
+				val top = computeOnClient { net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(it.level!!).toDouble() }
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Fell through the shell: came down at {} moving {}", at, motion)
+				if (at.y > top || at.y < top - 16.0) problems += "came down at y ${at.y}, not just under the top plane ($top)"
+				if (motion.y >= 0.0) problems += "came down moving $motion, not down"
+				if (motion.x > -0.15) problems += "came down moving $motion, not drifting west (−x) with the ground"
+				waitTicks(30)
+				val up = computeOnClient { mc -> PlayerOrientation.toLevel(mc.player!!, Vec3(0.0, 1.0, 0.0)) }
+				if (up.y < 0.99) problems += "on the surface, up is $up, not +y"
+				takeScreenshot("shell_landed")
+			}
+			command("gamemode spectator @a")
+			check(problems.isEmpty()) { problems.joinToString("; ") }
+		}
+	}
 }

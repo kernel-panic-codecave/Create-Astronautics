@@ -90,7 +90,8 @@ object SpaceDimensions {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { event ->
 			val server = event.server
 			if (server.tickCount % 20 != 0) return@addListener
-			for (level in server.allLevels) {
+			// (A copy: a player nearing a system makes its level, adding to the server's.)
+			for (level in server.allLevels.toList()) {
 				if (cellOf(level.dimension()) == null || level.players().isEmpty()) continue
 				for (player in level.players()) {
 					approach(level, player.position())

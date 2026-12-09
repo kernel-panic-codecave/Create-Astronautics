@@ -26,7 +26,8 @@ import java.util.WeakHashMap
  * where it comes down is the map's place under it, what the globe showed. Height over the plane is height over the
  * shell; its motion and look go through the shell's east, north and up there, which are the plane's +x, −z and +y (a
  * player's frame turned so, PlayerOrientation, so it keeps its look and motion as its own), its motion over the ground
- * kept ([ground]: the globe turns, the surface level doesn't; a player's own client keeps its motion, so not yet its). It arrives [PAST] blocks
+ * kept ([ground]: the globe turns, the surface level doesn't; a player's told the change, its client keeping its motion).
+ * (A player has no patch: one under them made Immersive Portals' chunk loading deadlock the level's generation.) It arrives [PAST] blocks
  * beyond the other side, so nothing flickers back; the far side's loaded ahead as it nears ([WARM]).
  *
  * Up from the surface, it comes out over the place's own latitude and longitude, its chart started there.
@@ -59,6 +60,19 @@ object SurfaceCrossing {
 		val entity = event.entity
 		val level = entity.level() as? ServerLevel ?: return
 		if (entity is qouteall.imm_ptl.core.portal.Portal || entity.isPassenger || entity.isRemoved) return
+		// (A player's place this tick kept, after this tick's crossing's worked out from last tick's.)
+		if (entity is ServerPlayer) {
+			try {
+				crossOne(entity, level)
+			} finally {
+				lastPlace[entity] = entity.level().dimension() to entity.position()
+			}
+			return
+		}
+		crossOne(entity, level)
+	}
+
+	private fun crossOne(entity: Entity, level: ServerLevel) {
 		// (Over a ship's patch, the patch carries it: BoundaryPatches, so a ship's riders go with it.)
 		if (BoundaryPatches.covers(level, entity.position(), 8.0)) return
 		if (SphereFrames.anchorOf(level.dimension()) != null) down(entity, level)
@@ -73,13 +87,10 @@ object SurfaceCrossing {
 		val spin = system.spin(body, t)
 		val halfHeight = entity.bbHeight / 2.0
 		val centre = entity.position().add(0.0, halfHeight, 0.0)
-		val tracked = charts[entity]?.takeIf { it.sphere == level.dimension() }
-			?: Tracked(level.dimension(), GlobeChart()).also { charts[entity] = it }
-		val chart = tracked.chart
-		chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), spin)
+		val chart = follow(entity, level) ?: return
 		val shell = body.radius + SHELL
 		val r = centre.length()
-		val velocity = PlayerOrientation.velocity(entity)
+		val velocity = motion(entity)
 		if (r > shell + WARM || velocity.dot(centre) >= 0.0) return
 		val galaxyBody = body.body ?: return
 		val star = SphereFrames.anchorOf(level.dimension())!!.first
@@ -96,9 +107,12 @@ object SurfaceCrossing {
 		val frame = DoubleArray(9).also { chart.frame(spin, it) }
 		val toSurface = shellToPlane(frame)
 		// (Its motion over the ground under it: the ground's turning with the planet taken off.)
-		val overGround = velocity.subtract(ground(centre, system.day(body)))
+		val spinning = ground(centre, system.day(body))
+		val overGround = velocity.subtract(spinning)
 		val moved = Throats.send(entity, surface, Vec3(x, y, z), halfHeight, along(toSurface, overGround), along(toSurface, entity.lookAngle))
-		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSurface), surface.dimension())
+		// (A player keeps its own motion (its client's): the ground's taken off it there.)
+		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSurface), surface.dimension(),
+			along(toSurface, spinning).scale(-1.0))
 		charts.remove(moved)
 	}
 
@@ -108,7 +122,7 @@ object SurfaceCrossing {
 		val centre = entity.position().add(0.0, halfHeight, 0.0)
 		val top = top(level)
 		if (centre.y < top - WARM) return
-		val velocity = PlayerOrientation.velocity(entity)
+		val velocity = motion(entity)
 		if (velocity.y <= 0.0) return
 		val (star, galaxyBody) = PlanetSurfaces.bodyOf(level.server, level.dimension()) ?: return
 		val sphere = SphereFrames.level(level.server, star, galaxyBody.path)
@@ -127,9 +141,10 @@ object SurfaceCrossing {
 		}
 		val toSphere = shellToPlane(frame).transpose()
 		// (Its motion over the ground, and the ground's turning with the planet put back.)
-		val moving = along(toSphere, velocity).add(ground(at, system.day(body)))
+		val spinning = ground(at, system.day(body))
+		val moving = along(toSphere, velocity).add(spinning)
 		val moved = Throats.send(entity, sphere, at, halfHeight, moving, along(toSphere, entity.lookAngle))
-		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSphere), sphere.dimension())
+		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSphere), sphere.dimension(), spinning)
 		charts[moved] = Tracked(sphere.dimension(), chart)
 	}
 
@@ -137,6 +152,29 @@ object SurfaceCrossing {
 	 * The turn from the shell's axes there to the plane's: its east [frame] 3..5 to +x, its up (out) 0..2 to +y, its
 	 * north 6..8 to −z (both right-handed: east × up is south either side).
 	 */
+	/** In a sphere of influence: [entity]'s chart, carried to where it is now (started there, if it's just come). */
+	private fun follow(entity: Entity, level: ServerLevel): GlobeChart? {
+		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), level.dimension()) ?: return null
+		val centre = entity.position().add(0.0, entity.bbHeight / 2.0, 0.0)
+		val tracked = charts[entity]?.takeIf { it.sphere == level.dimension() }
+			?: Tracked(level.dimension(), GlobeChart()).also { charts[entity] = it }
+		tracked.chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), system.spin(body, SystemBodies.seconds(level)))
+		return tracked.chart
+	}
+
+	/** Where each player was last tick (their level and place), for their motion. */
+	private val lastPlace = WeakHashMap<ServerPlayer, Pair<ResourceKey<Level>, Vec3>>()
+
+	/**
+	 * [entity]'s motion along its level's axes, blocks a tick: a player's from where it was last tick (its client moves
+	 * it: the server's own velocity and old place for it don't follow).
+	 */
+	private fun motion(entity: Entity): Vec3 {
+		if (entity !is ServerPlayer) return PlayerOrientation.velocity(entity)
+		val (level, then) = lastPlace[entity] ?: return Vec3.ZERO
+		return if (level == entity.level().dimension()) entity.position().subtract(then) else Vec3.ZERO
+	}
+
 	fun shellToPlane(frame: DoubleArray): Matrix3d = Matrix3d().apply {
 		setRow(0, frame[3], frame[4], frame[5])
 		setRow(1, frame[0], frame[1], frame[2])
@@ -156,6 +194,6 @@ object SurfaceCrossing {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener(::cross)
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { charts.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { charts.clear(); lastPlace.clear() }
 	}
 }

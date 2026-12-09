@@ -142,7 +142,8 @@ class SystemShipGameTest {
 		val galaxy = GalaxyWorld.of(server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
 		val earth = play.bodies.single { it.body?.overworld == true }
-		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, earth.path)
+		var sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, earth.path)
+		val sphereKey = sphere.dimension()
 		val overworld = server.overworld()
 		val shape = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(earth.body!!)
 		val shell = earth.radius + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL
@@ -181,8 +182,8 @@ class SystemShipGameTest {
 				val c = IPSableBridge.worldAabb(ship).center
 				if (level === sphere || (kotlin.math.abs(c.y - top) < 64.0 && kotlin.math.abs(c.x) < shape.half)) SubLevelContainer.getContainer(level)?.removeSubLevel(ship, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
 			}
-			for ((level, c) in forced) level.setChunkForced(c.x, c.z, false)
-			net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphere.dimension(), delete = true)
+			for ((level, c) in forced) if (server.getLevel(level.dimension()) === level) level.setChunkForced(c.x, c.z, false)
+			net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphereKey, delete = true)
 			assertTrue(problems.isEmpty(), problems.joinToString("; "))
 			succeed()
 		}
@@ -209,13 +210,16 @@ class SystemShipGameTest {
 					val x = shape.centreX - shape.half + u * shape.side
 					val z = shape.centreZ - shape.half + w * shape.side
 					CreateAstronautics.LOGGER.info("Ship down through the shell: under ({}, {}), to ({}, {}); came out at {} ({} × {} × {}) moving {}", u, w, x, z, box.center, box.xsize, box.ysize, box.zsize, v)
-					// (Its patch fixed once it touches it: the ground's turned on under it for those last ticks, at 200 : 1 hundreds
-					// of blocks.)
-					if (kotlin.math.abs(box.center.x - x) > 1000.0 || kotlin.math.abs(box.center.z - z) > 300.0) problems += "came down at ${box.center}, not by ($x, $z)"
+					// (Its patch put up to 3 s before it crossed (BoundaryPatches.TURNING_LEAD_TICKS) and kept: the ground's turned
+					// on under it since, at 200 : 1 up to some 4 800 blocks.)
+					if (kotlin.math.abs(box.center.x - x) > 5000.0 || kotlin.math.abs(box.center.z - z) > 300.0) problems += "came down at ${box.center}, not by ($x, $z)"
 					if (box.center.y > top || box.center.y < top - 16.0) problems += "came down at y ${box.center.y}, not just under the top plane ($top)"
 					if (v.y > -0.7 * SHELL_SPEED || kotlin.math.abs(v.length() - SHELL_SPEED) > 3.0) problems += "came down moving $v, not down at $SHELL_SPEED"
 					if (kotlin.math.abs(box.xsize - 3.0) > 0.5) problems += "came down ${box.xsize} across"
 					SubLevelContainer.getContainer(overworld)?.removeSubLevel(down, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
+					// (No sphere of influence till the ship going up makes one: made then, mid-tick (once a crash: the server's
+					// levels changed under BoundaryPatches' loop over them).)
+					net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphereKey, delete = true)
 					build(overworld, upFrom)
 					stage = 2
 				}
@@ -223,10 +227,11 @@ class SystemShipGameTest {
 					val rising = ships(overworld).firstOrNull { IPSableBridge.worldAabb(it).center.let { c -> c.distanceTo(Vec3.atCenterOf(upFrom)) < 64.0 } }
 					if (rising != null) {
 						fly(rising, Vec3(0.0, SHELL_SPEED, 0.0))
-						leftAt = SystemBodies.seconds(sphere)
+						leftAt = SystemBodies.seconds(overworld)
 						if (tick > 560) { problems += "the ship never went up: at ${IPSableBridge.worldAabb(rising).center}"; finish(); stage = 9 }
 						return@onEachTick
 					}
+					sphere = server.getLevel(sphereKey) ?: return@onEachTick
 					val out = ships(sphere).firstOrNull() ?: return@onEachTick
 					val c = IPSableBridge.worldAabb(out).center
 					val v = RigidBodyHandle.of(out as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d()
@@ -234,11 +239,11 @@ class SystemShipGameTest {
 					val w = (upFrom.z + 0.5 - (shape.centreZ - shape.half)) / shape.side
 					val (au, aw) = under(c, leftAt)
 					CreateAstronautics.LOGGER.info("Ship up through the plane: map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}", u, w, c, au, aw, c.length(), v)
-					// (Where it should be, on the shell, the planet as turned when it left: off by as far as a pair may drift
-					// before it's put again (BoundaryPatches.REAIM, 16 blocks), and a little more.)
+					// (Where it should be, on the shell, the planet as turned when it left: off by as far as the ground turns in
+					// the 3 s its patch may be put before (some 25 blocks at the shell), and a little more.)
 					val should = DoubleArray(3).also { net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.wayAt(u, w, play.spin(earth, leftAt), it) }
 					val off = Vec3(should[0], should[1], should[2]).scale(c.length()).distanceTo(c)
-					if (off > 24.0) problems += "came out over ($au, $aw), $off blocks from over ($u, $w)"
+					if (off > 40.0) problems += "came out over ($au, $aw), $off blocks from over ($u, $w)"
 					if (c.length() < shell || c.length() > shell + 16.0) problems += "came out ${c.length()} from the centre, not just over the shell ($shell)"
 					if (Vec3(v.x, v.y, v.z).normalize().dot(c.normalize()) < 0.9) problems += "came out moving $v, not out"
 					finish()

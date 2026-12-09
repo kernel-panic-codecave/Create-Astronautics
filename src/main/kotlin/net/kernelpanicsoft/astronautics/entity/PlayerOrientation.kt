@@ -41,9 +41,14 @@ import java.util.WeakHashMap
  * ([Turn]), and keeps its own copy for what it works out from the player's look (what it's looking at).
  */
 object PlayerOrientation {
-	/** To the client: its player was carried into [level] (or over a throat's edge in it), its frame turned by [turn]. */
+	/**
+	 * To the client: its player was carried into [level] (or over a throat's edge in it), its frame turned by [turn],
+	 * and its motion changed by ([kickX], [kickY], [kickZ]) blocks a tick along that level's axes (a planet's ground
+	 * turning under it: SurfaceCrossing).
+	 */
 	@Serializable
-	data class Turn(val level: SResourceLocation, @Serializable(with = QuaterniondSerializer::class) val turn: Quaterniond) : ClientboundPacket {
+	data class Turn(val level: SResourceLocation, @Serializable(with = QuaterniondSerializer::class) val turn: Quaterniond,
+			val kickX: Double = 0.0, val kickY: Double = 0.0, val kickZ: Double = 0.0) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) = onTurn(this)
 	}
 
@@ -152,13 +157,13 @@ object PlayerOrientation {
 
 	/**
 	 * On the server: [player] carried into [level], its frame turned by [by] (into a throat or out of one: nothing at
-	 * mouth B, a [halfTurn] at A), and its client told.
+	 * mouth B, a [halfTurn] at A), its motion changed by [kick] (along that level's axes), and its client told.
 	 */
-	fun turn(player: ServerPlayer, by: Quaterniondc, level: ResourceKey<Level>) {
+	fun turn(player: ServerPlayer, by: Quaterniondc, level: ResourceKey<Level>, kick: Vec3 = Vec3.ZERO) {
 		require(isFinite(by)) { "a turn that isn't one: $by" }
 		val frame = Quaterniond(by).mul(frames[player] ?: Quaterniond()).normalize()
 		if (isUpright(frame)) frames.remove(player) else frames[player] = frame
-		AstronauticsNetwork.toPlayer(player, Turn(level.location(), Quaterniond(by)))
+		AstronauticsNetwork.toPlayer(player, Turn(level.location(), Quaterniond(by), kick.x, kick.y, kick.z))
 	}
 
 	/** Whether [q]'s parts are all numbers. */
