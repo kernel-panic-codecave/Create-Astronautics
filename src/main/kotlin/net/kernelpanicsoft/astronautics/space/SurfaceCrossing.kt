@@ -8,6 +8,7 @@ import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.util.Mth
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
@@ -20,8 +21,8 @@ import java.util.WeakHashMap
 
 /**
  * The planet ↔ space boundary (docs/space.md) for everything but ships: in through the shell [SHELL] blocks over a
- * planet's globe in its sphere of influence (SphereFrames) is down through its surface's top plane ([TOP] under the
- * level's build height), and up through the plane is out through the shell. Each thing in a sphere carries its own
+ * planet's globe in its sphere of influence (SphereFrames) is down through its surface's top plane ([PLANE], over its
+ * build height in the empty sky), and up through the plane is out through the shell. Each thing in a sphere carries its own
  * chart of the planet's map ([GlobeChart], started at the true place under it as it arrives, as its client's globe is):
  * where it comes down is the map's place under it, what the globe showed. Height over the plane is height over the
  * shell; its motion and look go through the shell's east, north and up there, which are the plane's +x, −z and +y (a
@@ -36,8 +37,14 @@ object SurfaceCrossing {
 	/** How far over a globe the shell is (blocks). */
 	const val SHELL = 64.0
 
-	/** How far under a surface's build height its top plane is (blocks). */
-	const val TOP = 8
+	/**
+	 * A surface's top plane's height: well over its build height, in the empty sky (nothing needs building up there;
+	 * things fly there as anywhere), so the sky has room to fade from day's blue to space's black as you climb to it.
+	 */
+	const val PLANE = 1024
+
+	/** How far over its build height a surface's top plane is at least (a level taller than most). */
+	private const val PLANE_OVER_BUILD = 64
 
 	/** How far past the other side a thing arrives (blocks). */
 	private const val PAST = 2.0
@@ -53,8 +60,18 @@ object SurfaceCrossing {
 	/** [entity]'s chart, if it's in a sphere of influence and has one (for tests). */
 	fun chartOf(entity: Entity): GlobeChart? = charts[entity]?.takeIf { it.sphere == entity.level().dimension() }?.chart
 
-	/** A surface's top plane's height (the build height less [TOP]). */
-	fun top(level: Level): Int = level.maxBuildHeight - TOP
+	/** Things through the shell waiting for where they'll come out to load, since when (their level's game time). */
+	private val waiting = WeakHashMap<Entity, Long>()
+
+	/** How long a thing waits for where it'll come out to load (ticks) before it's sent on regardless. */
+	private const val MOST_WAIT_TICKS = 100L
+
+	/** How soon before a thing crosses down (ticks) where it'll come out is warmed, and how often while it nears it. */
+	private const val WARM_LEAD_TICKS = 100.0
+	private const val WARM_EVERY = 5L
+
+	/** A surface's top plane's height ([PLANE], or [PLANE_OVER_BUILD] over a taller level's build height). */
+	fun top(level: Level): Int = maxOf(PLANE, level.maxBuildHeight + PLANE_OVER_BUILD)
 
 	fun cross(event: EntityTickEvent.Pre) {
 		val entity = event.entity
@@ -91,7 +108,10 @@ object SurfaceCrossing {
 		val shell = body.radius + SHELL
 		val r = centre.length()
 		val velocity = motion(entity)
-		if (r > shell + WARM || velocity.dot(centre) >= 0.0) return
+		if (velocity.dot(centre) >= 0.0) return
+		// (How soon it reaches the shell, straight in at its speed inward.)
+		val inward = -velocity.dot(centre) / r
+		if (r > shell && (inward <= 0.0 || (r - shell) / inward > WARM_LEAD_TICKS)) return
 		val galaxyBody = body.body ?: return
 		val star = SphereFrames.anchorOf(level.dimension())!!.first
 		val surface = PlanetSurfaces.surface(level.server, star, galaxyBody) ?: return
@@ -101,9 +121,26 @@ object SurfaceCrossing {
 		val depth = shell - r
 		val y = top(surface) - depth - PAST
 		if (r > shell) {
-			Throats.warm(surface, Vec3(x, top(surface).toDouble(), z))
+			// (Where it'll come out, warmed ahead: the place it'll be over as the planet's turned when it gets there
+			// (its chart carried on along its path, the planet turned on), so it barely moves as it nears: one chunk asked
+			// for, not a new one each tick as the ground turns under it.)
+			val ahead = (r - shell) / inward
+			val at = centre.add(velocity.scale(ahead))
+			val then = chart.copy().also { it.follow(doubleArrayOf(at.x, at.y, at.z), system.spin(body, t + ahead / 20.0)) }
+			val there = Vec3(shape.centreX - shape.half + then.u * shape.side, top(surface).toDouble(), shape.centreZ - shape.half + then.v * shape.side)
+			if (level.gameTime % WARM_EVERY == 0L) Throats.warm(surface, there, wait = false)
 			return
 		}
+		// (Not a player (its client moves it): through only once where it'll come out's loaded, or it's waited long; it
+		// carries on falling meanwhile, and comes out as far under the plane as it went under the shell.)
+		if (entity !is ServerPlayer && !surface.chunkSource.hasChunk(Mth.floor(x) shr 4, Mth.floor(z) shr 4)) {
+			val since = waiting.getOrPut(entity) { level.gameTime }
+			if (level.gameTime - since < MOST_WAIT_TICKS) {
+				Throats.warm(surface, Vec3(x, y, z), wait = false)
+				return
+			}
+		}
+		waiting.remove(entity)
 		val frame = DoubleArray(9).also { chart.frame(spin, it) }
 		val toSurface = shellToPlane(frame)
 		// (Its motion over the ground under it: the ground's turning with the planet taken off.)
@@ -136,7 +173,7 @@ object SurfaceCrossing {
 		val r = body.radius + SHELL + (centre.y - top) + PAST
 		val at = Vec3(frame[0] * r, frame[1] * r, frame[2] * r)
 		if (centre.y < top) {
-			Throats.warm(sphere, at)
+			Throats.warm(sphere, at, wait = false)
 			return
 		}
 		val toSphere = shellToPlane(frame).transpose()

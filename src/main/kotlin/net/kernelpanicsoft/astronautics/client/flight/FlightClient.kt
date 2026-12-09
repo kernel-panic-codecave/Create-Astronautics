@@ -37,7 +37,7 @@ object FlightClient {
 	/** Mouse movement this tick, while flying (pixels, scaled by sensitivity: as the game turns the player). */
 	private var mouseX = 0.0
 	private var mouseY = 0.0
-	private var dampeners = true
+	private var dampeners = false
 
 	/** The local pilot's input as last sent (their cockpit's stick shows it, CockpitEffect). */
 	var lastInput: PilotInput? = null

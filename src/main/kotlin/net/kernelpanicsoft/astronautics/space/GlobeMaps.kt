@@ -56,10 +56,11 @@ object GlobeMaps {
 	const val HIGH = 256
 
 	/**
-	 * An Earth-sized planet's surface level's width (blocks); others in proportion to their radii. Its edges ±1 000 000
-	 * out: past ±500 000 Sable (32-bit) doesn't move ships at flying speeds (docs/space.md: physics precision).
+	 * An Earth-sized planet's surface level's width (blocks); others in proportion to their radii. Its edges ±500 000
+	 * out: as far as Sable (32-bit) moves ships at flying speeds (docs/space.md: physics precision); wider, most of a
+	 * planet was beyond it, and a ship coming down there froze straddling its patch.
 	 */
-	const val EARTH_SIDE = 2_000_000.0
+	const val EARTH_SIDE = 1_000_000.0
 
 	/** A texel's bytes: its biome, its ground's height, its fluid (0 none, else one past its index), the fluid's top. */
 	const val TEXEL = 4

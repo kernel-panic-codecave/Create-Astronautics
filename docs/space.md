@@ -77,10 +77,10 @@ back as their periapses' precession (Schwarzschild's closed form), clocks keep t
 ## Planets' surfaces
 
 A planet with a surface has a level of its own (PLAN §9b): a square that wraps on both axes (a torus), its width in
-proportion to the planet's true circumference, Earth's 2 million blocks (Mars ~1.06 million, the Moon ~540 000, small
-moons tens to hundreds of thousands): big worlds, yet small enough that going elsewhere pays (ships, though, only fly
-over their middles: physics precision, above). It isn't the globe at the same scale (Earth's globe is ~9 400 blocks
-round, ~213 times smaller): the globe's map is the surface sampled from its
+proportion to the planet's true circumference, Earth's 1 million blocks (Mars ~530 000, the Moon ~270 000, small
+moons tens of thousands): as big as Sable lets ships fly over (physics precision, above), still far more than a player
+crosses on foot, and small enough that going elsewhere pays. It isn't the globe at the same scale (Earth's globe is
+~9 400 blocks round, ~106 times smaller): the globe's map is the surface sampled from its
 generator (heights, biomes, colours), and seen from orbit it's mapped with the poles pinned to the top and bottom of the
 planet as the camera sees it, so the torus's distortion is at the limb and the seam behind.
 
@@ -131,10 +131,10 @@ crosses, players and all, so walking or flying off one edge comes in at the oppo
 A planet's world border is its own (PlanetSurfaces.border), two chunks past its square's edges (a backstop, should
 anything not be carried round), not the overworld's as other levels' are, and it's the one sent to players there
 (vanilla sends the overworld's whatever the level). Its edges are on chunk borders (the square on the 16-block grid,
-whole aquifer cells round). Earth's surface is 2 000 000 blocks across (2 000 128, whole 256-block cells), its edges
-±1 000 000 out. Sable doesn't move a ship at flying speeds past ±500 000, nor a slow one (docking, landing) past
-±250 000 (physics precision, above): ships fly over its middle only, until Sable's physics is 64-bit (a known limit,
-chosen for the world's size). Vulkan's is an eighth of Earth's across, the nether's
+whole aquifer cells round). Earth's surface is 1 000 000 blocks across (999 936, whole 256-block cells): its edges
+±500 000 out, as far as Sable moves a ship at flying speeds (physics precision, above), so ships fly over all of it,
+if slow ones (docking, landing) can stick in its outer half. (It was 2 000 000: most descents then came down where a
+ship froze, and it stuck straddling its patch.) Vulkan's is an eighth of Earth's across, the nether's
 coordinate scale, so once both wrap, nether portals near one's seam lead near the other's.
 A player's ticking area goes round too (PlanetWrapTickets): near an edge, the same area (its simulation distance) is
 held round the player's ghosts, a side's width over across that edge, so the far side's ground ticks as the player's
@@ -153,8 +153,12 @@ map, things carried across by our own code (Throats' crossing), ships by flat pa
 it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
 
 - **The two sides.** In space: a shell round the planet's globe, 64 blocks above it (Earth's globe 1 500 blocks,
-  the shell at 1 564), in its sphere of influence's frame. On the surface: the level's top plane, a few blocks under its
-  build height. Up through the plane is out through the shell; in through the shell is down through the plane.
+  the shell at 1 564), in its sphere of influence's frame. On the surface: a plane at y 1 024, well over the build
+  height in the empty sky (nothing's built up there; things fly there as anywhere), so the sky has room to fade on the
+  way up: day's blue over the clouds darkening to space's black by the plane, where space's own sky takes over.
+- **The night sky is space's.** At night (and through the fade by day) a planet's sky is the galaxy's own sky as it's
+  seen from there: the real stars, the system's star and planets and moons where they are (SpaceSky), not vanilla's.
+- **Crossing.** Up through the plane is out through the shell; in through the shell is down through the plane.
 - **The map.** Not fixed latitude and longitude, but the viewer's chart (physics-core GlobeChart, built; right-handed,
   the map's u running east, the planet turning east): a globe
   with a map is drawn charted round the camera, its middle the point under it, its poles at the top and bottom as the
@@ -164,11 +168,11 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   map for a thing crossing is that thing's own chart, carried the same way on the server: the point under it is where
   it comes down, which is what the globe showed it. Height above the plane
   is height above the shell, one for one. Directions map through the shell's local east, north and up there: velocity
-  and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 2 000 000-block square onto
-  a 9 800-block shell, about 200 to 1); speed and size don't.
+  and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 1 000 000-block square onto
+  a 9 800-block shell, about 100 to 1); speed and size don't.
 - **Ships.** As a ship nears either side, a patch pair (BoundaryPatches' mechanism, generalised): on the shell, a
   square of flat portal tangent to it under the ship; on the plane, its pair, flat, at the mapped point (by that
-  ship's chart), turned so the shell's east, north and up are the plane's +x, −z and +y. Both unscaled (the 200 : 1 is
+  ship's chart), turned so the shell's east, north and up are the plane's +x, −z and +y. Both unscaled (the 100 : 1 is
   in where the pair stands, never in the portal's transform): Aeronautics carries ships through scale-1 flat portals
   only, and Immersive Portals' big scale ratios leak render buffers (tried and dropped: a scaled patch, so the surface
   would show through at the globe's scale). At a ship's size the shell is flat to within L²/8r (a 50-block hull: 0.2
@@ -184,14 +188,10 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
 - **The ground turns.** The globe spins and the surface level doesn't: what crosses keeps its velocity relative to
   the ground under it (the planet's spin's ω × r taken off going down, put back going up), so a thing at rest over a
   place lands at rest on it, and one at rest in the sphere lands moving west (8 blocks/s at Earth's equator).
-- **Players near the shell: a patch too.** A player within a few hundred blocks of the shell gets a patch pair as a
-  ship does (by their own chart): through it, the real surface at 1 : 1 (its real chunks, what's built there) the
-  right height below, and crossing it is Immersive Portals' own (seamless, the far side loaded). Like a ship's, it
-  stays while they're over its middle and is put again when they slide off it (never following them: under it the
-  ground moves at 1 : 1, the chart at 200 : 1, so one re-aimed each tick would race by): on a descent, mostly straight
-  down at the last, no jump; skimming sideways low, a jump each time it's put again. Ship-sized (a flat square sags
-  under the sphere, 21 blocks at 256 out from its middle, 84 at 512: much bigger and its edges dip through the globe).
-  So, from far to near: the globe, its levels of detail, then the real surface through the patch.
+- **No patch for players (tried, dropped).** A patch under a player near the shell, to see the real surface through:
+  with it, Immersive Portals' chunk loading for the view left the sphere's chunks half generated and the level could
+  never close (its generation references never let go). A player crosses by our own code, and sees the surface from
+  orbit as levels of detail on the globe.
 - **Everything else** (players on foot, loose things) crosses by our own code with the same map (SurfaceCrossing,
   built): each thing in a sphere carries its own chart, started at the true place under it as it arrives (as its
   client's globe's chart is, restarted with each level); the far side warmed ahead; arriving 2 blocks past the other
@@ -264,6 +264,62 @@ companion. Seen where their light reaches: N light-years away, N years later.
 
 Sound travels at the dimension's Mach 1: heard distance ÷ a late, from where it was made; Doppler-shifted; silent
 ahead of a supersonic source, a boom as its cone passes; nothing in vacuum but through what you're touching.
+
+## Dampeners and orbital mechanics
+
+Flight is Newton's to start, KSP's: thrust changes velocity, nothing slows it, gravity pulls, and a ship coasts on its
+orbit, patched conics (spheres of influence, built: SphereFrames; exact Kepler rails for bodies, built: PlayOrbit). On
+that, KSP's tools: ships far from players coasting on rails (as LocalFrames moves a frame along its orbit) and so time
+warp, attitude hold by gyroscopes alone (prograde, retrograde, normal, radial, a target: SAS), and the flight computer's
+orbit display and maneuver nodes (below).
+
+Dampeners (built: FlightPhysics) are off to start, and fire the RCS jets alone: a fine hold, for docking and landing,
+not a way to fly (a ship's main thrust is its pilot's; a heavy ship won't hover on its RCS). They hold a ship still
+against a reference: the dimension's own frame now; near a planet, its turning ground (ω × r, blended away with height
+over the shell's first few thousand blocks, so hovering over the shell is hovering over one place, and crossing it
+jolts nothing); and a target, a station or another ship (relative dampeners: the nearest within docking range, or one
+picked from the cockpit), held still against it: both in the same fall, only their relative motion and drift taken
+out, so a ship eases onto a station's pad as onto ground.
+
+## Ships: engines, RCS and reaction wheels (to rework from Space Engineers' way)
+
+Built now (FlightPhysics, Flight): Space Engineers' ships, thrusters on every face, the movement keys firing whichever
+push that way. For KSP's flight, by roles:
+- **Engines** (the main thrusters) push only along their nozzles, on a **throttle**: a lever, set and left (up and down,
+  full, cut), not held keys. A gimballed engine tilts a few degrees to help steer. By kind: **atmospheric**
+  (air-breathing: efficient, its thrust falling away as the air thins, none above it), **hydrogen** (a chemical rocket:
+  anywhere, strong, thirsty), **ion** (electric: a whisper of thrust, very efficient, vacuum only).
+- **RCS jets** translate the ship (their own keys, toggled, as KSP's), hold it for the dampeners (built), and help it turn.
+- **Gyroscopes** are reaction wheels: turning, and holding an attitude (SAS: prograde, retrograde, normal, radial, a
+  target).
+- **The cockpit's controls:** pitch, yaw and roll on WASD and QE; throttle up and down, full and cut; RCS translation
+  toggled; dampeners toggled.
+
+First the controls and these roles; then **propellant and Δv**: tanks, each engine's propellant drawn by its Isp, a
+ship's mass falling as it burns (Tsiolkovsky), a Δv readout, which is what makes an orbit's plan mean something.
+
+## Capital ships
+
+Big ships built in space that never land: moving stations (the Enterprise). They live in space's levels (a system, a
+cell), local frames keeping them near their own origin wherever they go (Sable's precision never bites); they cross a
+system on its orbits and engines and the gulfs between stars by warp (ShipWarp: the home for a big warp core); far from
+players they coast on rails.
+- **They don't land:** past a size or mass, a ship gets no patch at a planet's shell; the shell is a wall to it, and it
+  holds an orbit (and a thousand-block hull never squeezes through a 256-block patch).
+- **Hangars:** shuttles dock and land inside them, on relative dampeners (the moving ship their reference): to check,
+  whether Sable carries a ship inside another.
+- **Artificial gravity:** nothing pulls in space, so a gravity block makes a down for the decks, the ship's own (and the
+  players' frames, PlayerOrientation, stand them up by it).
+- **A bridge:** stations, not a cockpit: the helm, navigation (the flight computer), engineering.
+
+**Warp drives by size.** A drive's power keeps a warp bubble round the whole ship (ShipWarp's: an ellipsoid round its
+bounds), so the warp it reaches falls as the bubble grows: a big ship needs a big drive. The full drive (built now: a warp
+core in 26 coils, 3 × 3 × 3; to rework) is a double-sided beacon: the core in the middle, a stepped pyramid of coils
+above it and its mirror below, each tier both sides more power (as a beacon's levels: a bigger pyramid, a bigger bubble it can carry): one tier about a small ship's
+worth, four a capital ship's bubble at interstellar warps. A compact drive, a single block for
+small ships, carries a small bubble at modest warp (maybe for a while, then recharging between jumps), and a big hull
+barely at all: so a shuttle can cross between stars, slowly, which makes it inadvisable but for short hops. A ship's
+bubble is driven by its strongest drive alone (compact drives don't add up to a full one).
 
 ## Flight computer
 

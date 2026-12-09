@@ -21,8 +21,9 @@ import kotlin.math.min
  * Ships flown from a cockpit, each physics substep, the way Space Engineers' ships fly:
  *
  * - Thrusters fire by which way they push: along each of the ship's axes, the force the controls want (full thrust where
- *   there's input; with the dampeners on and no input, what cancels the ship's drift and holds it against gravity),
- *   shared by the thrusters pushing that way. Each pushes at its own block, so thrust off the centre of mass turns the
+ *   there's input, shared by the thrusters pushing that way; with the dampeners on and no input, what cancels the
+ *   ship's drift and holds it against gravity, as far as the RCS jets alone can: a fine hold, for docking and landing).
+ *   Dampeners are off to start: flight's Newton's, KSP's. Each pushes at its own block, so thrust off the centre of mass turns the
  *   ship.
  * - Gyroscopes turn it toward the turn the controls want (or hold it still, the dampeners on), cancelling the thrusters'
  *   own torque, with up to their torque together; RCS jets add what they can't.
@@ -108,29 +109,37 @@ object FlightPhysics {
 		if (turned.length() > MAX_HOLD_TURN) turned.normalize(MAX_HOLD_TURN)
 		val tau = flight.dampenerTime
 
-		// Thrust: the force wanted along each axis, shared by the thrusters pushing that way.
+		// Thrust: the force wanted along each axis, shared by the thrusters pushing that way: all of them for the pilot's
+		// input; the RCS jets alone for the dampeners (a fine hold, for docking and landing: a ship's main thrust is the
+		// pilot's, and flight's otherwise Newton's, coasting on its orbit).
 		val capacity = Array(3) { DoubleArray(2) } // [axis][0 negative, 1 positive]
-		for (t in ship.thrusters) capacity[t.axis][if (t.sign > 0) 1 else 0] += t.thrust
+		val rcsCapacity = Array(3) { DoubleArray(2) }
+		for (t in ship.thrusters) {
+			capacity[t.axis][if (t.sign > 0) 1 else 0] += t.thrust
+			if (t.rcs) rcsCapacity[t.axis][if (t.sign > 0) 1 else 0] += t.thrust
+		}
 		val throttle = DoubleArray(ship.thrusters.size)
 		val wanted = DoubleArray(3)
+		val held = BooleanArray(3)
 		for (axis in 0..2) {
 			val input = controls.move[axis]
 			wanted[axis] = if (abs(input) > 1e-3) {
-				// (Thrust that way at the input's share, on top of holding gravity's share along this axis with the
-				// dampeners on: so it pushes the same whatever the ship's tilt, not less nose up and more nose down.)
-				input * capacity[axis][if (input > 0) 1 else 0] - (if (controls.dampeners) mass * gravity[axis] else 0.0)
+				input * capacity[axis][if (input > 0) 1 else 0]
 			} else if (controls.dampeners) {
-				// (Back to where it took hold, critically damped over the dampener time; gravity held.)
+				held[axis] = true
+				// (Back to where it took hold, critically damped over the dampener time; gravity held, as far as the RCS
+				// jets can.)
 				val pull = -2.0 * velocity[axis] / tau - offset[axis] / (tau * tau)
 				// (No winding up past what it can push back: the hold slides along instead.)
-				val most = capacity[axis][if (pull > 0) 1 else 0] / mass
+				val most = rcsCapacity[axis][if (pull > 0) 1 else 0] / mass
 				if (abs(pull) > most + abs(gravity[axis])) offset.setComponent(axis, offset[axis] * (most + abs(gravity[axis])) / abs(pull))
 				mass * (-2.0 * velocity[axis] / tau - offset[axis] / (tau * tau) - gravity[axis])
 			} else 0.0
 		}
 		for ((i, t) in ship.thrusters.withIndex()) {
+			if (held[t.axis] && !t.rcs) continue
 			val f = wanted[t.axis] * t.sign
-			val cap = capacity[t.axis][if (t.sign > 0) 1 else 0]
+			val cap = (if (held[t.axis]) rcsCapacity else capacity)[t.axis][if (t.sign > 0) 1 else 0]
 			throttle[i] = if (f > 0.0 && cap > 0.0) min(1.0, f / cap) else 0.0
 		}
 

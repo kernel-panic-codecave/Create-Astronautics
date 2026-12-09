@@ -170,11 +170,20 @@ class SystemShipGameTest {
 		val way = DoubleArray(3).also { net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.wayAt(0.5, 0.5, play.spin(earth, SystemBodies.seconds(sphere)), it) }
 			.let { Vec3(it[0], it[1], it[2]) }
 		for (k in -12..40) force(sphere, way.scale(shell + k))
+		// (Built in the build height, then moved up under the top plane (over the build height: nothing's built there).)
+		val builtAt = BlockPos(64, 200, 64)
 		val upFrom = BlockPos(64, (top - 8.0).toInt(), 64)
+		var raised = false
+		// (When it was first found through, and how it was moving then: its motion over the ground read some ticks on,
+		// once its crossing's kick (BoundaryPatches, a few ticks after the handover) has been given and stepped.)
+		var arrivedAt = -1
+		var arrivedMoving = Vector3d()
 		for (dx in -1..1) for (dz in -1..1) force(overworld, Vec3(64.0 + 16 * dx, 0.0, 64.0 + 16 * dz))
 		var tick = 0
 		var stage = 0
 		var lastUnder: Pair<Double, Double>? = null
+		var lastUnderAtArrival: Pair<Double, Double>? = null
+		var boxAtArrival: net.minecraft.world.phys.AABB? = null
 		var leftAt = Double.NaN
 		val problems = ArrayList<String>()
 		fun finish() {
@@ -204,26 +213,44 @@ class SystemShipGameTest {
 						return@onEachTick
 					}
 					val down = ships(overworld).firstOrNull { IPSableBridge.worldAabb(it).center.let { c -> c.y > top - 64.0 && c.y < top + 8.0 } } ?: return@onEachTick
-					val box = IPSableBridge.worldAabb(down)
+					if (arrivedAt < 0) {
+						arrivedAt = tick
+						arrivedMoving = RigidBodyHandle.of(down as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d()
+						lastUnderAtArrival = lastUnder
+						boxAtArrival = IPSableBridge.worldAabb(down)
+					}
+					if (tick < arrivedAt + 12) return@onEachTick
+					val box = boxAtArrival!!
 					val v = RigidBodyHandle.of(down as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d()
-					val (u, w) = lastUnder ?: (0.5 to 0.5)
+					val (u, w) = lastUnderAtArrival ?: (0.5 to 0.5)
 					val x = shape.centreX - shape.half + u * shape.side
 					val z = shape.centreZ - shape.half + w * shape.side
-					CreateAstronautics.LOGGER.info("Ship down through the shell: under ({}, {}), to ({}, {}); came out at {} ({} × {} × {}) moving {}", u, w, x, z, box.center, box.xsize, box.ysize, box.zsize, v)
-					// (Its patch put up to 3 s before it crossed (BoundaryPatches.TURNING_LEAD_TICKS) and kept: the ground's turned
-					// on under it since, at 200 : 1 up to some 4 800 blocks.)
-					if (kotlin.math.abs(box.center.x - x) > 5000.0 || kotlin.math.abs(box.center.z - z) > 300.0) problems += "came down at ${box.center}, not by ($x, $z)"
+					CreateAstronautics.LOGGER.info("Ship down through the shell: under ({}, {}), to ({}, {}); came out at {} ({} × {} × {}) moving {}, then {} at {}", u, w, x, z, box.center, box.xsize, box.ysize, box.zsize, arrivedMoving, v, IPSableBridge.worldAabb(down).center)
+					// (Its patch put before it crossed, aimed for when it would: off by the tick it was read before crossing (the
+					// ground turns some 40 blocks a tick here at 100 : 1) and where in the patch it went through.)
+					if (kotlin.math.abs(box.center.x - x) > 300.0 || kotlin.math.abs(box.center.z - z) > 300.0) problems += "came down at ${box.center}, not by ($x, $z)"
 					if (box.center.y > top || box.center.y < top - 16.0) problems += "came down at y ${box.center.y}, not just under the top plane ($top)"
-					if (v.y > -0.7 * SHELL_SPEED || kotlin.math.abs(v.length() - SHELL_SPEED) > 3.0) problems += "came down moving $v, not down at $SHELL_SPEED"
+					// (Down as fast as it came in, and over the ground, which turned under it, drifting west (−x) at its speed.)
+					val groundSpeed = 20.0 * net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(way.scale(shell), play.day(earth)).length()
+					if (kotlin.math.abs(arrivedMoving.y + SHELL_SPEED) > 2.0) problems += "came down moving $arrivedMoving, not down at $SHELL_SPEED"
+					if (kotlin.math.abs(v.x + groundSpeed) > 0.3 * groundSpeed) problems += "came down moving $v, not drifting west at $groundSpeed with the ground"
 					if (kotlin.math.abs(box.xsize - 3.0) > 0.5) problems += "came down ${box.xsize} across"
 					SubLevelContainer.getContainer(overworld)?.removeSubLevel(down, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
 					// (No sphere of influence till the ship going up makes one: made then, mid-tick (once a crash: the server's
 					// levels changed under BoundaryPatches' loop over them).)
 					net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphereKey, delete = true)
-					build(overworld, upFrom)
+					build(overworld, builtAt)
+					arrivedAt = -1
 					stage = 2
 				}
 				2 -> {
+					if (!raised) {
+						val built = ships(overworld).firstOrNull { IPSableBridge.worldAabb(it).center.distanceTo(Vec3.atCenterOf(builtAt)) < 8.0 } ?: return@onEachTick
+						RigidBodyHandle.of(built as ServerSubLevel)?.teleport(Vector3d(upFrom.x + 0.5, upFrom.y + 0.5, upFrom.z + 0.5), org.joml.Quaterniond())
+							?: return@onEachTick
+						raised = true
+						return@onEachTick
+					}
 					val rising = ships(overworld).firstOrNull { IPSableBridge.worldAabb(it).center.let { c -> c.distanceTo(Vec3.atCenterOf(upFrom)) < 64.0 } }
 					if (rising != null) {
 						fly(rising, Vec3(0.0, SHELL_SPEED, 0.0))
@@ -233,19 +260,27 @@ class SystemShipGameTest {
 					}
 					sphere = server.getLevel(sphereKey) ?: return@onEachTick
 					val out = ships(sphere).firstOrNull() ?: return@onEachTick
+					if (arrivedAt < 0) arrivedAt = tick
+					if (tick < arrivedAt + 12) return@onEachTick
 					val c = IPSableBridge.worldAabb(out).center
 					val v = RigidBodyHandle.of(out as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d()
 					val u = (upFrom.x + 0.5 - (shape.centreX - shape.half)) / shape.side
 					val w = (upFrom.z + 0.5 - (shape.centreZ - shape.half)) / shape.side
 					val (au, aw) = under(c, leftAt)
 					CreateAstronautics.LOGGER.info("Ship up through the plane: map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}", u, w, c, au, aw, c.length(), v)
-					// (Where it should be, on the shell, the planet as turned when it left: off by as far as the ground turns in
-					// the 3 s its patch may be put before (some 25 blocks at the shell), and a little more.)
+					// (Where it should be, on the shell, the planet as turned when it left: its patch aimed for then, off by where
+					// in it it went through.)
 					val should = DoubleArray(3).also { net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.wayAt(u, w, play.spin(earth, leftAt), it) }
 					val off = Vec3(should[0], should[1], should[2]).scale(c.length()).distanceTo(c)
-					if (off > 40.0) problems += "came out over ($au, $aw), $off blocks from over ($u, $w)"
+					if (off > 16.0) problems += "came out over ($au, $aw), $off blocks from over ($u, $w)"
 					if (c.length() < shell || c.length() > shell + 16.0) problems += "came out ${c.length()} from the centre, not just over the shell ($shell)"
-					if (Vec3(v.x, v.y, v.z).normalize().dot(c.normalize()) < 0.9) problems += "came out moving $v, not out"
+					// (Carried east with the ground it left: across the way out, it moves as the ground there does. (Along it, the
+					// planet's pull has been slowing it since.))
+					val out3 = c.normalize()
+					val moving = Vec3(v.x, v.y, v.z)
+					val across = moving.subtract(out3.scale(moving.dot(out3)))
+					val groundThere = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(c, play.day(earth)).scale(20.0)
+					if (across.distanceTo(groundThere) > 0.3 * groundThere.length()) problems += "came out moving $v, across the way out $across, not the ground's $groundThere"
 					finish()
 					stage = 9
 				}
@@ -253,12 +288,12 @@ class SystemShipGameTest {
 		}
 	}
 
-	/** [ship]'s velocity held at [v] blocks a second (an impulse: its mass times the change). */
+	/** [ship]'s velocity held at [v] blocks a second (an impulse, along its own axes: its mass times the change). */
 	private fun fly(ship: SubLevel, v: Vec3) {
 		val handle = RigidBodyHandle.of(ship as ServerSubLevel) ?: return
 		val mass = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: return
 		val now = handle.getLinearVelocity(Vector3d())
-		handle.applyLinearAndAngularImpulse(Vector3d(v.x - now.x, v.y - now.y, v.z - now.z).mul(mass), Vector3d(), true)
+		handle.applyLinearAndAngularImpulse(ship.logicalPose().transformNormalInverse(Vector3d(v.x - now.x, v.y - now.y, v.z - now.z).mul(mass)), Vector3d(), true)
 	}
 
 	/** [ship]'s velocity held at [vx] blocks a second along x (an impulse: its mass times the change). */

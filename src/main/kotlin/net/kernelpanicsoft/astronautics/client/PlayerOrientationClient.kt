@@ -31,7 +31,7 @@ import kotlin.math.sign
  * ([PlayerOrientation.Turn], once it's in the level the turn's for), its motion along its own axes kept as it was;
  * righted bit by bit in a throat, heading for a mouth into a level with gravity ([rightInThroat]), and eased upright
  * in a level with gravity ([settle]); in a planet's sphere of influence, stood up on the planet ([standOnPlanet]), so
- * its up is away from the planet's centre wherever round it it is. The camera's turned by it ([cameraFrame],
+ * its up is away from the planet's centre wherever round it it is. Seated, none: the seat's camera is its ship's. The camera's turned by it ([cameraFrame],
  * CameraOrientationMixin), between ticks as it went; and others are drawn turned by theirs, or in a sphere stood up
  * on the planet ([onRenderLiving]).
  */
@@ -96,7 +96,14 @@ object PlayerOrientationClient {
 		frameO.set(frame)
 		applyPending(player)
 		val level = player.level()
-		if (Throats.isThroat(level)) rightInThroat(player)
+		// (Seated, the seat's camera is the ship's (Sable, Aeronautics turn a rider with its ship): no frame of ours on
+		// top of it. Upright, and left so till it stands up.)
+		if (player.isPassenger) {
+			if (!PlayerOrientation.isUpright(frame)) {
+				frame.identity()
+				frameO.identity()
+			}
+		} else if (Throats.isThroat(level)) rightInThroat(player)
 		else if (SphereFrames.anchorOf(level.dimension()) != null) standOnPlanet(player)
 		else if (!PlayerOrientation.weightless(level.dimension())) settle(player)
 		if (!frame.equals(sent, 1e-6)) {

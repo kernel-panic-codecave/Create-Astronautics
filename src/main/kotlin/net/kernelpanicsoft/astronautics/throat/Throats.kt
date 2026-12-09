@@ -252,12 +252,16 @@ object Throats {
 
 	/**
 	 * Keeps [at]'s chunk in [level] loaded a while ([WARM_TICKS] past the last ask), entities and all, so what arrives
-	 * there arrives in a loaded chunk. Forced (a region ticket loads the chunk, but not its entities, in time).
+	 * there arrives in a loaded chunk. Forced (a region ticket loads the chunk, but not its entities, in time), through the
+	 * chunk cache's own ticket, never kept in the world's forced chunks; and, if [wait], waited for (loaded, or generated
+	 * if it's new, on the server's thread). Not waited for, it's loaded off the server's thread: a planet's crossings
+	 * warm far, new places ahead (waiting on each, each tick, froze the server), and wait only as a thing arrives.
 	 */
-	fun warm(level: ServerLevel, at: Vec3) {
+	fun warm(level: ServerLevel, at: Vec3, wait: Boolean = true) {
 		val chunk = ChunkPos(BlockPos.containing(at))
 		val key = level.dimension() to chunk.toLong()
-		if (warmed.put(key, level.gameTime + WARM_TICKS) == null) level.setChunkForced(chunk.x, chunk.z, true)
+		if (warmed.put(key, level.gameTime + WARM_TICKS) == null) level.chunkSource.updateChunkForced(chunk, true)
+		if (wait) level.getChunk(chunk.x, chunk.z)
 	}
 
 	/** Lets go of the chunks [warm] forced that nothing's asked for lately. */
@@ -266,7 +270,7 @@ object Throats {
 		for ((key, _) in now) {
 			warmed.remove(key)
 			val chunk = ChunkPos(key.second)
-			server.getLevel(key.first)?.setChunkForced(chunk.x, chunk.z, false)
+			server.getLevel(key.first)?.chunkSource?.updateChunkForced(chunk, false)
 		}
 	}
 

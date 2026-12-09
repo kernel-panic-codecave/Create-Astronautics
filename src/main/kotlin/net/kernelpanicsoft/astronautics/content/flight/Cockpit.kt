@@ -34,7 +34,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 class CockpitBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBlockEntity(AstronauticsBlocks.COCKPIT_ENTITY.get(), pos, state) {
 	val move = Vector3f()
 	val turn = Vector3f()
-	var dampeners = true
+	var dampeners = false
 		private set
 
 	override fun addTo(parts: ShipParts) {

@@ -196,17 +196,18 @@ class FlightGameTest {
 		succeed()
 	}
 
-	/** Dampeners on, no input: it holds itself up against gravity, and still. */
+	/**
+	 * Dampeners on, no input, and no RCS jets: it doesn't hold itself up. The dampeners fire the RCS jets alone (a fine
+	 * hold, for docking and landing); a ship's main thrust is its pilot's, so it falls.
+	 */
 	@GameTest(template = MEDIUM, batch = "relativity_flight_hover", timeoutTicks = 120)
-	fun GameTestHelper.hoversOnItsDampeners() {
+	fun GameTestHelper.dampenersDontHoverOnMainThrusters() {
 		clearHoles()
 		val ship = buildShip()
 		val start = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
 		fly(ship, PilotInput(Vector3d(), Vector3d(), true), 60) {
-			val v = handle(ship).getLinearVelocity(Vector3d())
 			val now = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
-			assertTrue(abs(v.y) < 0.5) { "Hovering ship moves at ${v.y} b/s vertically" }
-			assertTrue(abs(now.y - start.y) < 1.5) { "Hovering ship moved ${now.y - start.y} blocks vertically" }
+			assertTrue(now.y - start.y < -1.0) { "A ship with no RCS jets held itself up on its dampeners (moved ${now.y - start.y} blocks)" }
 		}
 	}
 
