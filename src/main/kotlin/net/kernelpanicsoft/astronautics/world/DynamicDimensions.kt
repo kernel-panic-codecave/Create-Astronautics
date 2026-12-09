@@ -192,6 +192,17 @@ object DynamicDimensions {
 		levelsChanged(server)
 	}
 
+	/** Levels being closed to be deleted: their chunks aren't saved as they close (SpaceChunkSaveMixin). */
+	private val deleting = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<ResourceKey<Level>, Boolean>())
+
+	/**
+	 * Whether [level] is being closed to be deleted. (Closing a level saves every chunk of it and waits for them all to
+	 * be written, whatever its noSave: the server stood still a minute and more for a frame's or a surface's chunks
+	 * written only to be deleted.)
+	 */
+	@JvmStatic
+	fun deleting(level: Level): Boolean = level.dimension() in deleting
+
 	private fun unload(server: MinecraftServer, key: ResourceKey<Level>, delete: Boolean) {
 		val level = server.getLevel(key) ?: return
 		val overworld = server.overworld()
@@ -211,10 +222,13 @@ object DynamicDimensions {
 		server.forgeGetWorldMap().remove(key)
 		server.markWorldsDirty()
 		NeoForge.EVENT_BUS.post(LevelEvent.Unload(level))
+		if (delete) deleting += key
 		try {
 			level.close()
 		} catch (e: Exception) {
 			CreateAstronautics.LOGGER.warn("Closing dynamic dimension {}", key.location(), e)
+		} finally {
+			deleting -= key
 		}
 		val data = data(server)
 		data.stems.remove(key.location())
