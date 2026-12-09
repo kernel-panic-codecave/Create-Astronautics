@@ -77,10 +77,10 @@ back as their periapses' precession (Schwarzschild's closed form), clocks keep t
 ## Planets' surfaces
 
 A planet with a surface has a level of its own (PLAN §9b): a square that wraps on both axes (a torus), its width in
-proportion to the planet's true circumference, Earth's about 4 million blocks (configurable; Mars ~2.1 million, the
-Moon ~1.1 million, small moons tens to hundreds of thousands). Vanilla's 60 million is far more than players ever
-reach; these are big worlds, yet small enough that going elsewhere pays. It isn't the globe at the same
-scale (Earth's globe is ~9 400 blocks round, ~425 times smaller): the globe's map is the surface sampled from its
+proportion to the planet's true circumference, Earth's 2 million blocks (Mars ~1.06 million, the Moon ~540 000, small
+moons tens to hundreds of thousands): big worlds, yet small enough that going elsewhere pays (ships, though, only fly
+over their middles: physics precision, above). It isn't the globe at the same scale (Earth's globe is ~9 400 blocks
+round, ~213 times smaller): the globe's map is the surface sampled from its
 generator (heights, biomes, colours), and seen from orbit it's mapped with the poles pinned to the top and bottom of the
 planet as the camera sees it, so the torus's distortion is at the limb and the seam behind.
 
@@ -131,7 +131,10 @@ crosses, players and all, so walking or flying off one edge comes in at the oppo
 A planet's world border is its own (PlanetSurfaces.border), two chunks past its square's edges (a backstop, should
 anything not be carried round), not the overworld's as other levels' are, and it's the one sent to players there
 (vanilla sends the overworld's whatever the level). Its edges are on chunk borders (the square on the 16-block grid,
-whole aquifer cells round). Vulkan's surface is an eighth of Earth's across (4 000 000 and 500 000 blocks), the nether's
+whole aquifer cells round). Earth's surface is 2 000 000 blocks across (2 000 128, whole 256-block cells), its edges
+±1 000 000 out. Sable doesn't move a ship at flying speeds past ±500 000, nor a slow one (docking, landing) past
+±250 000 (physics precision, above): ships fly over its middle only, until Sable's physics is 64-bit (a known limit,
+chosen for the world's size). Vulkan's is an eighth of Earth's across, the nether's
 coordinate scale, so once both wrap, nether portals near one's seam lead near the other's.
 A player's ticking area goes round too (PlanetWrapTickets): near an edge, the same area (its simulation distance) is
 held round the player's ghosts, a side's width over across that edge, so the far side's ground ticks as the player's
@@ -161,15 +164,15 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   map for a thing crossing is that thing's own chart, carried the same way on the server: the point under it is where
   it comes down, which is what the globe showed it. Height above the plane
   is height above the shell, one for one. Directions map through the shell's local east, north and up there: velocity
-  and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 4 000 000-block square onto
-  a 9 800-block shell, about 400 to 1); speed and size don't.
-- **Ships.** As a ship nears the shell, a flat patch portal tangent to it under the ship, its transform that ship's
-  chart's there: the shell's east, north and up to the plane's +x, −z and +y, positions scaled 400 : 1 (so through it
-  the surface shows at the globe's own scale). Nothing's resized (teleportChangesScale off, as all our portals), and its
-  velocity's carried unscaled (Immersive Portals' own transformVelocityRelativeToPortal scales it, and caps it at 15
-  blocks a tick: overridden). Aeronautics straddles and carries the ship through as any flat scaled portal, through
-  its public behaviour only (it isn't ours: no hooks into its straddling). At a ship's size the shell is flat to within
-  L²/8r (a 50-block hull: 0.2 of a block at Earth's shell). Still to try: a ship through a 400 : 1 patch.
+  and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 2 000 000-block square onto
+  a 9 800-block shell, about 200 to 1); speed and size don't.
+- **Ships.** As a ship nears either side, a patch pair (BoundaryPatches' mechanism, generalised): on the shell, a
+  square of flat portal tangent to it under the ship; on the plane, its pair, flat, at the mapped point (by that
+  ship's chart), turned so the shell's east, north and up are the plane's +x, −z and +y. Both unscaled (the 200 : 1 is
+  in where the pair stands, never in the portal's transform): Aeronautics carries ships through scale-1 flat portals
+  only, and Immersive Portals' big scale ratios leak render buffers (tried and dropped: a scaled patch, so the surface
+  would show through at the globe's scale). At a ship's size the shell is flat to within L²/8r (a 50-block hull: 0.2
+  of a block at Earth's shell).
 - **Everything else** (players on foot, loose things) crosses by our own code with the same map (SurfaceCrossing,
   built): each thing in a sphere carries its own chart, started at the true place under it as it arrives (as its
   client's globe's chart is, restarted with each level); the far side warmed ahead; arriving 2 blocks past the other
@@ -186,11 +189,9 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   3. BoundaryPatches generalised from "the same place in the other level" (a system's edge) to "the boundary's map
      of this place" (a point and a turn), the system's edge its identity case.
 - **Seen across.** From the surface's top, the sky (the atmosphere thinning to black, the star, the other planets);
-  from space, the globe (its map, and the atmosphere's shell round it). Near the shell, the real surface through a
-  spherical cap portal on it under the camera (to prototype): its transform set on each client from that client's
-  camera's chart (a client draws only its own view, so a portal that depends on its viewer is consistent on every
-  screen), scaled 400 : 1; exact under the camera, only the cap drawn (out to where the sphere strays a block from
-  the transform's plane), the globe's map round it. On the shell itself, so no seam between them.
+  from space, the globe (its map, and the atmosphere's shell round it). No lens and no portal view: the far side's
+  not drawn through the boundary (a scaled view of it would leak Immersive Portals' render buffers), only stood in
+  for: that's the atmosphere's work.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
