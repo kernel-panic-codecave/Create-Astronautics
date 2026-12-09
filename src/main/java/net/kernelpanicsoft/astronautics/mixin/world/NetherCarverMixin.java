@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public class NetherCarverMixin {
 	@WrapOperation(method = "carveBlock", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/level/chunk/ChunkAccess;setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;"))
-	private BlockState create_astronautics$askTheAquifer(ChunkAccess chunk, BlockPos pos, BlockState state, boolean moved,
+	private BlockState astronautics$askTheAquifer(ChunkAccess chunk, BlockPos pos, BlockState state, boolean moved,
 			Operation<BlockState> original, @Local(argsOnly = true) Aquifer aquifer) {
 		if (!(aquifer instanceof VulkanAquifer) || pos.getY() < Vulkan.CRUST_TOP) return original.call(chunk, pos, state, moved);
 		BlockState carved = aquifer.computeSubstance(new DensityFunction.SinglePointContext(pos.getX(), pos.getY(), pos.getZ()), 0.0);

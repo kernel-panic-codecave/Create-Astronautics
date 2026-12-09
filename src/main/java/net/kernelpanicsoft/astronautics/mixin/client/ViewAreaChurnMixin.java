@@ -51,12 +51,12 @@ public abstract class ViewAreaChurnMixin {
 
 	/** (Set while a purge for too many presets runs.) */
 	@Unique
-	private boolean create_astronautics$pressed;
+	private boolean astronautics$pressed;
 
 
 	@Inject(method = "repositionCamera", at = @At("TAIL"))
-	private void create_astronautics$purgeWhenCrowded(double x, double z, CallbackInfo ci) {
-		create_astronautics$purgeIfCrowded();
+	private void astronautics$purgeWhenCrowded(double x, double z, CallbackInfo ci) {
+		astronautics$purgeIfCrowded();
 	}
 
 	/**
@@ -64,25 +64,25 @@ public abstract class ViewAreaChurnMixin {
 	 * in fast flight the server sends many.)
 	 */
 	@Inject(method = "tick", at = @At("HEAD"))
-	private void create_astronautics$purgeWhenCrowdedEachTick(CallbackInfo ci) {
-		create_astronautics$purgeIfCrowded();
+	private void astronautics$purgeWhenCrowdedEachTick(CallbackInfo ci) {
+		astronautics$purgeIfCrowded();
 	}
 
 	@Unique
-	private void create_astronautics$purgeIfCrowded() {
-		if (create_astronautics$pressed) return;
-		if (presets.size() <= MOST_PRESETS && create_astronautics$allSections() <= MOST_SECTIONS) return;
-		create_astronautics$pressed = true;
+	private void astronautics$purgeIfCrowded() {
+		if (astronautics$pressed) return;
+		if (presets.size() <= MOST_PRESETS && astronautics$allSections() <= MOST_SECTIONS) return;
+		astronautics$pressed = true;
 		try {
 			purge();
 		} finally {
-			create_astronautics$pressed = false;
+			astronautics$pressed = false;
 		}
 	}
 
 	/** Sections in every client level's view area (Immersive Portals' own: one a level). */
 	@Unique
-	private static int create_astronautics$allSections() {
+	private static int astronautics$allSections() {
 		int all = 0;
 		for (ClientLevel level : ClientWorldLoader.getClientWorlds()) {
 			if (((IEWorldRenderer) ClientWorldLoader.getWorldRenderer(level.dimension())).ip_getBuiltChunkStorage() instanceof ImmPtlViewArea area) {
@@ -94,21 +94,21 @@ public abstract class ViewAreaChurnMixin {
 
 	/** A preset's time unused before it's dropped (s): 20, or 3 short of memory; when crowded, RECENT_SECONDS. */
 	@ModifyConstant(method = "purge", constant = {@Constant(doubleValue = 20.0), @Constant(doubleValue = 3.0)})
-	private double create_astronautics$presetAge(double seconds) {
-		return create_astronautics$pressed ? RECENT_SECONDS : seconds;
+	private double astronautics$presetAge(double seconds) {
+		return astronautics$pressed ? RECENT_SECONDS : seconds;
 	}
 
 	/** A column's time uncovered before it's freed (s): 5; when crowded, none. */
 	@ModifyConstant(method = "purge", constant = @Constant(doubleValue = 5.0))
-	private double create_astronautics$columnAge(double seconds) {
-		return create_astronautics$pressed ? 0.0 : seconds;
+	private double astronautics$columnAge(double seconds) {
+		return astronautics$pressed ? 0.0 : seconds;
 	}
 
 	/** Freed a hundred sections a frame; when crowded, all now. */
 	@WrapOperation(method = "purge", at = @At(value = "INVOKE",
 		target = "Lqouteall/q_misc_util/my_util/MyTaskList;addTask(Lqouteall/q_misc_util/my_util/MyTaskList$MyTask;)V"))
-	private void create_astronautics$freeNow(MyTaskList list, MyTaskList.MyTask task, Operation<Void> original) {
-		if (!create_astronautics$pressed) {
+	private void astronautics$freeNow(MyTaskList list, MyTaskList.MyTask task, Operation<Void> original) {
+		if (!astronautics$pressed) {
 			original.call(list, task);
 			return;
 		}

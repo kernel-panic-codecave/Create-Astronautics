@@ -23,7 +23,7 @@ public class NetherSurfaceBiomeMixin {
 	}
 
 	@ModifyReturnValue(method = "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;", at = @At("RETURN"))
-	private Holder<Biome> create_astronautics$filterNetherSurfaceForests(Holder<Biome> original, int x, int y, int z, Climate.Sampler sampler) {
+	private Holder<Biome> astronautics$filterNetherSurfaceForests(Holder<Biome> original, int x, int y, int z, Climate.Sampler sampler) {
 		if (y * 4 < CRUST_TOP) return original; // underground Nether biomes remain
 		// Holder.is(ResourceKey) is identity; compare ResourceLocation instead.
 		if (!is(original, CRIMSON_FOREST) && !is(original, WARPED_FOREST)) return original;

@@ -9,26 +9,26 @@ import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(BlockEntity.class)
 public abstract class BlockEntityMixin implements ProperTimeHolder {
-	@Unique private volatile @Nullable LocalTime create_astronautics$localTime;
-	@Unique private volatile long create_astronautics$checkedAt = Long.MIN_VALUE;
+	@Unique private volatile @Nullable LocalTime astronautics$localTime;
+	@Unique private volatile long astronautics$checkedAt = Long.MIN_VALUE;
 
 	@Override
-	public @Nullable LocalTime create_astronautics$getLocalTime() {
-		return create_astronautics$localTime;
+	public @Nullable LocalTime astronautics$getLocalTime() {
+		return astronautics$localTime;
 	}
 
 	@Override
-	public void create_astronautics$setLocalTime(@Nullable LocalTime time) {
-		create_astronautics$localTime = time;
+	public void astronautics$setLocalTime(@Nullable LocalTime time) {
+		astronautics$localTime = time;
 	}
 
 	@Override
-	public long create_astronautics$getCheckedAt() {
-		return create_astronautics$checkedAt;
+	public long astronautics$getCheckedAt() {
+		return astronautics$checkedAt;
 	}
 
 	@Override
-	public void create_astronautics$setCheckedAt(long time) {
-		create_astronautics$checkedAt = time;
+	public void astronautics$setCheckedAt(long time) {
+		astronautics$checkedAt = time;
 	}
 }

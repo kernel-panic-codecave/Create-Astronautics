@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class SpaceGravityMixin {
 	@Inject(method = "getGravity(Lnet/minecraft/world/level/Level;Lorg/joml/Vector3dc;Lorg/joml/Vector3d;)Lorg/joml/Vector3d;",
 		at = @At("HEAD"), cancellable = true)
-	private static void create_astronautics$noneInSpace(Level level, Vector3dc pos, Vector3d dest, CallbackInfoReturnable<Vector3d> cir) {
+	private static void astronautics$noneInSpace(Level level, Vector3dc pos, Vector3d dest, CallbackInfoReturnable<Vector3d> cir) {
 		if (SpaceDimensions.isSpace(level)) cir.setReturnValue(dest.zero());
 	}
 }

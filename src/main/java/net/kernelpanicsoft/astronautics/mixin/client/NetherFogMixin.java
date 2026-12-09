@@ -17,7 +17,7 @@ public class NetherFogMixin {
 	private static final int CRUST_TOP = 128;
 
 	@Inject(method = "setupFog", at = @At("TAIL"))
-	private static void create_astronautics$clearNetherSurfaceFog(Camera camera, FogRenderer.FogMode fogMode, float farPlaneDistance, boolean shouldCreateFog, float partialTick, CallbackInfo ci) {
+	private static void astronautics$clearNetherSurfaceFog(Camera camera, FogRenderer.FogMode fogMode, float farPlaneDistance, boolean shouldCreateFog, float partialTick, CallbackInfo ci) {
 		if (camera.getEntity().level().dimension() != Level.NETHER) return;
 		if (camera.getFluidInCamera() != FogType.NONE) return;
 		float surface = Mth.clamp((float) (camera.getPosition().y - CRUST_TOP) / 16.0F, 0.0F, 1.0F);

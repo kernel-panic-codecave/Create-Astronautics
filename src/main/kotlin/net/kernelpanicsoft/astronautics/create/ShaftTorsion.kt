@@ -19,7 +19,7 @@ object ShaftTorsion {
 	private const val REFRESH_TICKS = 20L
 
 	private fun rateOf(blockEntity: KineticBlockEntity): Double =
-		(blockEntity as ProperTimeHolder).`create_astronautics$getLocalTime`()?.rate ?: 1.0
+		(blockEntity as ProperTimeHolder).`astronautics$getLocalTime`()?.rate ?: 1.0
 
 	/** Torsion stress to add to [network]'s total (server side). */
 	@JvmStatic
@@ -42,9 +42,9 @@ object ShaftTorsion {
 		// Frozen with /tick freeze: hold still with the rest of the world (stepping still runs).
 		if (!level.tickRateManager().runsNormally()) return
 		if (level.gameTime % REFRESH_TICKS != 0L) return
-		val networks = TorquePropagatorAccessor.`create_astronautics$getNetworks`()[level] ?: return
+		val networks = TorquePropagatorAccessor.`astronautics$getNetworks`()[level] ?: return
 		for (network in networks.values.toList()) {
-			if (network.members.keys.any { (it as ProperTimeHolder).`create_astronautics$getLocalTime`() != null }) {
+			if (network.members.keys.any { (it as ProperTimeHolder).`astronautics$getLocalTime`() != null }) {
 				network.updateStress()
 			}
 		}

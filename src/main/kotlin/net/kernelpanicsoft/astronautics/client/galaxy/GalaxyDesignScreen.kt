@@ -34,7 +34,7 @@ class GalaxyDesignScreen(
 	private val seed: Long,
 	private val stars: Double,
 	private val done: (GalaxyDesign) -> Unit,
-) : Screen(Component.translatable("createWorld.create_astronautics.galaxy.design.title")) {
+) : Screen(Component.translatable("createWorld.astronautics.galaxy.design.title")) {
 	private val components = design.components.toMutableList()
 	private var chosen = 0
 	private var adding: ComponentKind = ComponentKinds.DISK
@@ -53,22 +53,22 @@ class GalaxyDesignScreen(
 		addRenderableWidget(CycleButton.builder<ComponentKind> { kindName(it) }
 			.withValues(ComponentKinds.all.toList())
 			.withInitialValue(adding)
-			.create(10, y, side, 20, Component.translatable("createWorld.create_astronautics.galaxy.design.kind")) { _, kind -> adding = kind })
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy.design.add")) {
+			.create(10, y, side, 20, Component.translatable("createWorld.astronautics.galaxy.design.kind")) { _, kind -> adding = kind })
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.astronautics.galaxy.design.add")) {
 			components += DesignComponent(adding, 0.2, adding.values())
 			select(components.size - 1)
 		}.bounds(10, y + 24, 72, 20).build())
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy.design.remove")) {
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.astronautics.galaxy.design.remove")) {
 			if (components.size > 1) {
 				components.removeAt(chosen)
 				select(chosen.coerceAtMost(components.size - 1))
 			}
 		}.bounds(88, y + 24, 72, 20).build())
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy.design.up")) { move(-1) }.bounds(10, y + 48, 72, 20).build())
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy.design.down")) { move(1) }.bounds(88, y + 48, 72, 20).build())
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.astronautics.galaxy.design.up")) { move(-1) }.bounds(10, y + 48, 72, 20).build())
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.astronautics.galaxy.design.down")) { move(1) }.bounds(88, y + 48, 72, 20).build())
 		val bottom = height - 28
 		val third = (width - side - 30 - 8) / 3
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy.preview")) {
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.astronautics.galaxy.preview")) {
 			minecraft?.setScreen(GalaxyMapScreen(Galaxy(GalaxyParameters(seed, GalaxyPresets.custom(design), stars)), this))
 		}.bounds(side + 20, bottom, third, 20).build())
 		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE) {
@@ -176,7 +176,7 @@ class GalaxyDesignScreen(
 		override fun updateMessage() {
 			val v = fromSlider()
 			val shown = if (param.whole) "%d".format(v.roundToInt()) else if (v >= 10.0) "%.0f".format(v) else "%.3g".format(v)
-			message = Component.translatable("galaxy.create_astronautics.param.${param.id}").append(": $shown")
+			message = Component.translatable("galaxy.astronautics.param.${param.id}").append(": $shown")
 		}
 
 		override fun applyValue() = set(fromSlider())
@@ -186,6 +186,6 @@ class GalaxyDesignScreen(
 		/** A component's share of the stars, as a slider's (its weight against the others'). */
 		private val SHARE = Param("share", 0.5, 0.0, 1.0)
 
-		fun kindName(kind: ComponentKind): Component = Component.translatable("galaxy.create_astronautics.component.${kind.id}")
+		fun kindName(kind: ComponentKind): Component = Component.translatable("galaxy.astronautics.component.${kind.id}")
 	}
 }

@@ -52,7 +52,7 @@ object MaglevBogey {
 	/** The maglev bogey's style: its own cycle group (no other style runs on maglev track). */
 	val STYLE: BogeyStyle by lazy {
 		BogeyStyle.Builder(CreateAstronautics.id("maglev"), CreateAstronautics.id("maglev"))
-			.displayName(Component.translatable("create_astronautics.bogey.style.maglev"))
+			.displayName(Component.translatable("astronautics.bogey.style.maglev"))
 			.contactParticle(ParticleTypes.ELECTRIC_SPARK)
 			.size(BogeySizes.SMALL, Supplier { AstronauticsBlocks.MAGLEV_BOGEY.get() }) { Supplier { MaglevBogeyRender.sizeRenderer() } }
 			.build()

@@ -17,37 +17,37 @@ public class SurfaceSystemSeamMixin {
 	private static final String GET_VALUE = "Lnet/minecraft/world/level/levelgen/synth/NormalNoise;getValue(DDD)D";
 
 	@WrapOperation(method = {"getSurfaceDepth", "getSurfaceSecondary", "getBand"}, at = @At(value = "INVOKE", target = GET_VALUE))
-	private double create_astronautics$unscaled(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
+	private double astronautics$unscaled(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
 		return PlanetSurfaces.surfaceNoise(noise, x, y, z, 1.0, (nx, nz) -> original.call(noise, nx, y, nz));
 	}
 
 	@WrapOperation(method = "erodedBadlandsExtension", at = @At(value = "INVOKE", target = GET_VALUE, ordinal = 0))
-	private double create_astronautics$badlandsSurface(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
+	private double astronautics$badlandsSurface(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
 		return PlanetSurfaces.surfaceNoise(noise, x, y, z, 1.0, (nx, nz) -> original.call(noise, nx, y, nz));
 	}
 
 	@WrapOperation(method = "erodedBadlandsExtension", at = @At(value = "INVOKE", target = GET_VALUE, ordinal = 1))
-	private double create_astronautics$badlandsPillar(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
+	private double astronautics$badlandsPillar(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
 		return PlanetSurfaces.surfaceNoise(noise, x, y, z, 0.2, (nx, nz) -> original.call(noise, nx, y, nz));
 	}
 
 	@WrapOperation(method = "erodedBadlandsExtension", at = @At(value = "INVOKE", target = GET_VALUE, ordinal = 2))
-	private double create_astronautics$badlandsRoof(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
+	private double astronautics$badlandsRoof(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
 		return PlanetSurfaces.surfaceNoise(noise, x, y, z, 0.75, (nx, nz) -> original.call(noise, nx, y, nz));
 	}
 
 	@WrapOperation(method = "frozenOceanExtension", at = @At(value = "INVOKE", target = GET_VALUE, ordinal = 0))
-	private double create_astronautics$icebergSurface(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
+	private double astronautics$icebergSurface(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
 		return PlanetSurfaces.surfaceNoise(noise, x, y, z, 1.0, (nx, nz) -> original.call(noise, nx, y, nz));
 	}
 
 	@WrapOperation(method = "frozenOceanExtension", at = @At(value = "INVOKE", target = GET_VALUE, ordinal = 1))
-	private double create_astronautics$icebergPillar(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
+	private double astronautics$icebergPillar(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
 		return PlanetSurfaces.surfaceNoise(noise, x, y, z, 1.28, (nx, nz) -> original.call(noise, nx, y, nz));
 	}
 
 	@WrapOperation(method = "frozenOceanExtension", at = @At(value = "INVOKE", target = GET_VALUE, ordinal = 2))
-	private double create_astronautics$icebergRoof(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
+	private double astronautics$icebergRoof(NormalNoise noise, double x, double y, double z, Operation<Double> original) {
 		return PlanetSurfaces.surfaceNoise(noise, x, y, z, 1.17, (nx, nz) -> original.call(noise, nx, y, nz));
 	}
 }

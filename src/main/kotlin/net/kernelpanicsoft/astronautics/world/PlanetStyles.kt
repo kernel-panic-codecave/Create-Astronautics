@@ -29,12 +29,12 @@ import java.util.Optional
  * generator's biomes of a kind; the blocks its surface is made of; and what fills its seas, if anything. Earth-like
  * worlds (class M) take the overworld as it is; demon worlds (class Y) the nether.
  *
- * A style is data ([KEY]): one JSON each under `data/<pack>/create_astronautics/planet_style/`, so a pack adds a style,
+ * A style is data ([KEY]): one JSON each under `data/<pack>/astronautics/planet_style/`, so a pack adds a style,
  * or changes one, without code. They're loaded with the world's registries (a datapack registry, synced to clients),
  * and a planet's generator names its style by key ([PlanetBiomeSource]), so the style is the same on both sides.
  */
 object PlanetStyles {
-	/** The styles' registry: their JSONs' folder is named for it (data/<pack>/create_astronautics/planet_style/). */
+	/** The styles' registry: their JSONs' folder is named for it (data/<pack>/astronautics/planet_style/). */
 	val KEY: ResourceKey<Registry<Style>> = ResourceKey.createRegistryKey(CreateAstronautics.id("planet_style"))
 
 	/**

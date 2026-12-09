@@ -1,3 +1,3 @@
-// 1.21.1	2026-12-03T15:29:45.621935137	Registries
-949d6788722f264a0c3e2a23c0829521ae461aa6 data/create_astronautics/dimension_type/space.json
-f3aa8b85c673a2ff88a3ef8b8cf26517ef94b963 data/create_astronautics/dimension_type/throat.json
+// 1.21.1	2026-12-08T20:18:28.454803153	Registries
+4e6f5ec0d13d996446caf8f8d42a3eda8a32dd4c data/astronautics/dimension_type/space.json
+89cc4f9c8ae7dd759c4e3765d05e290d84bf0eb7 data/astronautics/dimension_type/throat.json

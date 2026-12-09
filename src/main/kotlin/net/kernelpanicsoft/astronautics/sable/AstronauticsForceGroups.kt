@@ -19,8 +19,8 @@ object AstronauticsForceGroups {
 
 	val SPACETIME_CURVATURE: DeferredHolder<ForceGroup, ForceGroup> = REGISTER.register("spacetime_curvature") { ->
 		ForceGroup(
-			Component.translatable("force_group.create_astronautics.spacetime_curvature"),
-			Component.translatable("force_group.create_astronautics.spacetime_curvature.description"),
+			Component.translatable("force_group.astronautics.spacetime_curvature"),
+			Component.translatable("force_group.astronautics.spacetime_curvature.description"),
 			0x2b1055,
 			true,
 		)
@@ -29,8 +29,8 @@ object AstronauticsForceGroups {
 	/** Ships' thrusters and gyroscopes (FlightPhysics). */
 	val THRUST: DeferredHolder<ForceGroup, ForceGroup> = REGISTER.register("thrust") { ->
 		ForceGroup(
-			Component.translatable("force_group.create_astronautics.thrust"),
-			Component.translatable("force_group.create_astronautics.thrust.description"),
+			Component.translatable("force_group.astronautics.thrust"),
+			Component.translatable("force_group.astronautics.thrust.description"),
 			0xff8a2a,
 			true,
 		)

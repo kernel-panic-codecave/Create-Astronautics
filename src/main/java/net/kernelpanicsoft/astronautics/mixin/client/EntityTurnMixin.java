@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Entity.class)
 public abstract class EntityTurnMixin {
 	@Inject(method = "turn", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$flyShip(double yRot, double xRot, CallbackInfo ci) {
+	private void astronautics$flyShip(double yRot, double xRot, CallbackInfo ci) {
 		if ((Object) this == Minecraft.getInstance().player && FlightClient.steering()) {
 			FlightClient.mouse(yRot, xRot);
 			ci.cancel();

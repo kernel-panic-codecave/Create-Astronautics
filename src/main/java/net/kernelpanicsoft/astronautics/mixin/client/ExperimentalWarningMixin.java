@@ -18,14 +18,14 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(WorldOpenFlows.class)
 public abstract class ExperimentalWarningMixin {
 	@ModifyVariable(method = "confirmWorldCreation", at = @At("HEAD"), argsOnly = true)
-	private static boolean create_astronautics$noWarningOnCreation(boolean skipWarnings, @SuppressWarnings("unused") net.minecraft.client.Minecraft minecraft,
+	private static boolean astronautics$noWarningOnCreation(boolean skipWarnings, @SuppressWarnings("unused") net.minecraft.client.Minecraft minecraft,
 			@SuppressWarnings("unused") net.minecraft.client.gui.screens.worldselection.CreateWorldScreen screen, Lifecycle lifecycle) {
 		return skipWarnings || (AGameTestPlatform.INSTANCE.isGameTest() && lifecycle == Lifecycle.experimental());
 	}
 
 	@Redirect(method = "openWorldCheckWorldStemCompatibility",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/storage/PrimaryLevelData;hasConfirmedExperimentalWarning()Z"))
-	private boolean create_astronautics$noWarningOnOpening(PrimaryLevelData data) {
+	private boolean astronautics$noWarningOnOpening(PrimaryLevelData data) {
 		return data.hasConfirmedExperimentalWarning() || (AGameTestPlatform.INSTANCE.isGameTest() && !data.worldGenOptions().isOldCustomizedWorld());
 	}
 }

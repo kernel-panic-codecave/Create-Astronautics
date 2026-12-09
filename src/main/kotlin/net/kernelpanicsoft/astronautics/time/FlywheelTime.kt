@@ -9,7 +9,7 @@ import net.kernelpanicsoft.astronautics.mixin.client.flywheel.AbstractBlockEntit
 object FlywheelTime {
 	@JvmStatic
 	fun frame(visual: Any, context: DynamicVisual.Context, action: ConsumerWithContext<Any, DynamicVisual.Context>) {
-		val blockEntity = (visual as? AbstractBlockEntityVisualAccessor)?.`create_astronautics$getBlockEntity`()
+		val blockEntity = (visual as? AbstractBlockEntityVisualAccessor)?.`astronautics$getBlockEntity`()
 		val frame = blockEntity?.let { RenderTime.frameFor(it, context.partialTick()) }
 		if (frame == null) {
 			action.accept(visual, context)
@@ -20,7 +20,7 @@ object FlywheelTime {
 
 	@JvmStatic
 	fun tick(visual: Any, context: TickableVisual.Context, action: ConsumerWithContext<Any, TickableVisual.Context>) {
-		val blockEntity = (visual as? AbstractBlockEntityVisualAccessor)?.`create_astronautics$getBlockEntity`()
+		val blockEntity = (visual as? AbstractBlockEntityVisualAccessor)?.`astronautics$getBlockEntity`()
 		val level = blockEntity?.level
 		val time = level?.let { LocalClocks.localTimeOf(blockEntity, it) }
 		if (time == null) {

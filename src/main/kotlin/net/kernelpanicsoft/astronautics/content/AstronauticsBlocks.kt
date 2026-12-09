@@ -171,7 +171,7 @@ object AstronauticsBlocks {
 
 	val TAB = TABS.register("main") { ->
 		CreativeModeTab.builder()
-			.title(Component.translatable("itemGroup.create_astronautics"))
+			.title(Component.translatable("itemGroup.astronautics"))
 			.icon { ItemStack(MAGLEV_TRACK_ITEM.get()) }
 			.displayItems { _, output ->
 				output.accept(MAGLEV_TRACK_ITEM.get())

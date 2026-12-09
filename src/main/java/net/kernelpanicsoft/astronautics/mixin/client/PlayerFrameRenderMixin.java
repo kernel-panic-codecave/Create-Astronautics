@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(Camera.class)
 public abstract class PlayerFrameRenderMixin {
 	@ModifyVariable(method = "setup", at = @At("HEAD"), argsOnly = true)
-	private float create_astronautics$playerPartial(float partialTick, @Local(argsOnly = true) Entity entity) {
+	private float astronautics$playerPartial(float partialTick, @Local(argsOnly = true) Entity entity) {
 		return entity == Minecraft.getInstance().player ? ReferenceFrame.playerPartial(partialTick) : partialTick;
 	}
 }

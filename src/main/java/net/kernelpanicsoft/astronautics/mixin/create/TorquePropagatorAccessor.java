@@ -11,7 +11,7 @@ import java.util.Map;
 @Mixin(value = TorquePropagator.class, remap = false)
 public interface TorquePropagatorAccessor {
 	@Accessor("networks")
-	static Map<LevelAccessor, Map<Long, KineticNetwork>> create_astronautics$getNetworks() {
+	static Map<LevelAccessor, Map<Long, KineticNetwork>> astronautics$getNetworks() {
 		throw new AssertionError();
 	}
 }

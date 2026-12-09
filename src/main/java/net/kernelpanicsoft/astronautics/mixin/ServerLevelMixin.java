@@ -16,7 +16,7 @@ public abstract class ServerLevelMixin {
 		method = "tickChunk",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;isRandomlyTicking()Z")
 	)
-	private boolean create_astronautics$properTimeRandomTicks(LevelChunkSection section, Operation<Boolean> original, LevelChunk chunk, int randomTickSpeed) {
+	private boolean astronautics$properTimeRandomTicks(LevelChunkSection section, Operation<Boolean> original, LevelChunk chunk, int randomTickSpeed) {
 		return original.call(section) && LocalClocks.shouldRandomTick(chunk, section);
 	}
 }

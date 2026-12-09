@@ -54,7 +54,7 @@ import net.kernelpanicsoft.astronautics.throat.Throats
 
 @Mod(CreateAstronautics.MOD_ID)
 object CreateAstronautics {
-	const val MOD_ID = "create_astronautics"
+	const val MOD_ID = "astronautics"
 
 	val LOGGER: Logger = LoggerFactory.getLogger(MOD_ID)
 

@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public class PlayerLevelBorderMixin {
 	@ModifyExpressionValue(method = "sendLevelInfo", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/server/level/ServerLevel;getWorldBorder()Lnet/minecraft/world/level/border/WorldBorder;"))
-	private WorldBorder create_astronautics$levelsOwnBorder(WorldBorder overworlds, @Local(argsOnly = true) ServerLevel level) {
+	private WorldBorder astronautics$levelsOwnBorder(WorldBorder overworlds, @Local(argsOnly = true) ServerLevel level) {
 		return DynamicDimensions.INSTANCE.getOwnBorder().contains(level.dimension()) ? level.getWorldBorder() : overworlds;
 	}
 }

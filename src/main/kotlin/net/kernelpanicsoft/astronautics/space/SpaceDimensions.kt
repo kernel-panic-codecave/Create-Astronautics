@@ -56,7 +56,7 @@ object SpaceDimensions {
 	/** How far from a dimension's centre a cell may reach (blocks): inside the ±15M the world must work to. */
 	private const val ROOM = 14_000_000.0
 
-	private const val TAG = "create_astronautics:cell_face"
+	private const val TAG = "astronautics:cell_face"
 
 	/** Whether [level] is space: a cell's or a star system's (SystemDimensions). */
 	@JvmStatic
@@ -85,7 +85,7 @@ object SpaceDimensions {
 			val level = event.level as? Level ?: return@addListener
 			if (!isSpace(level) || Sable.HELPER.getContaining(level, event.pos) != null) return@addListener
 			event.isCanceled = true
-			(event.entity as? Player)?.displayClientMessage(Component.translatable("message.create_astronautics.space.no_blocks"), true)
+			(event.entity as? Player)?.displayClientMessage(Component.translatable("message.astronautics.space.no_blocks"), true)
 		}
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { event ->
 			val server = event.server

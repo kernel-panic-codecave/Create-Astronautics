@@ -22,7 +22,7 @@ import kotlin.math.max
 
 /**
  * Flight parts' Veil Flare effects (their solid parts are FlightLooks', drawn as blocks: Flywheel or their renderers),
- * sized from their low-poly OBJ shells (assets/create_astronautics/flare/obj/<model>/<part>, made by
+ * sized from their low-poly OBJ shells (assets/astronautics/flare/obj/<model>/<part>, made by
  * the generators in src/main/models/flare; ThrusterShells loads them at run time as the templates' shells):
  * - a template per kind of thruster drawn so ([ThrusterKind.model]), `flare/templates/thruster/<kind>`: a hydrogen
  *   bell's heat glow, an ion engine's emitter, its flame (outer, core, shock diamonds, at the nozzle's exit, as long and

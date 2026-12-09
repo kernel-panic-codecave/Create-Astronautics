@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = TrackRenderer.class, remap = false)
 public abstract class TrackRendererMixin {
 	@Inject(method = "renderBezierTurn", at = @At("HEAD"), cancellable = true)
-	private static void create_astronautics$maglev(Level level, BezierConnection curve, PoseStack pose, VertexConsumer buffer, CallbackInfo ci) {
+	private static void astronautics$maglev(Level level, BezierConnection curve, PoseStack pose, VertexConsumer buffer, CallbackInfo ci) {
 		if (!MaglevCurves.isMaglev(curve)) return;
 		MaglevCurves.render(level, curve, pose, buffer);
 		ci.cancel();

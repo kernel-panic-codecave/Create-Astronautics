@@ -18,7 +18,7 @@ public abstract class NavigationMixin {
 	public Train train;
 
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$waitForRoute(Level level, CallbackInfo ci) {
+	private void astronautics$waitForRoute(Level level, CallbackInfo ci) {
 		if (WarpReservations.mustWait(train)) ci.cancel();
 	}
 }

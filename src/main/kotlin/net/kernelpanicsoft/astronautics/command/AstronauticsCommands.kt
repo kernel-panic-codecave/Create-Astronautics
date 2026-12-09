@@ -62,15 +62,15 @@ object AstronauticsCommands {
 	 */
 	private fun dimension(): LiteralArgumentBuilder<CommandSourceStack> {
 		fun id(ctx: CommandContext<CommandSourceStack>) =
-			ResourceLocation.tryParse(StringArgumentType.getString(ctx, "id").let { if (':' in it) it else "create_astronautics:$it" })
+			ResourceLocation.tryParse(StringArgumentType.getString(ctx, "id").let { if (':' in it) it else "astronautics:$it" })
 		fun remove(ctx: CommandContext<CommandSourceStack>, delete: Boolean): Int {
 			val id = id(ctx) ?: return 0
 			val key = DynamicDimensions.key(id)
 			if (!DynamicDimensions.remove(ctx.source.server, key, delete)) {
-				ctx.source.sendFailure(Component.translatable("commands.create_astronautics.dimension.unknown", id.toString()))
+				ctx.source.sendFailure(Component.translatable("commands.astronautics.dimension.unknown", id.toString()))
 				return 0
 			}
-			ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.dimension.removed", id.toString()) }, true)
+			ctx.source.sendSuccess({ Component.translatable("commands.astronautics.dimension.removed", id.toString()) }, true)
 			return 1
 		}
 		return Commands.literal("dimension")
@@ -80,7 +80,7 @@ object AstronauticsCommands {
 				DynamicDimensions.getOrCreate(server, DynamicDimensions.key(id)) {
 					DynamicDimensions.voidStem(server, AstronauticsDimensions.THROAT)
 				}
-				ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.dimension.created", id.toString()) }, true)
+				ctx.source.sendSuccess({ Component.translatable("commands.astronautics.dimension.created", id.toString()) }, true)
 				1
 			}))
 			.then(Commands.literal("remove").then(Commands.argument("id", StringArgumentType.string())
@@ -89,7 +89,7 @@ object AstronauticsCommands {
 			.then(Commands.literal("list").executes { ctx ->
 				val all = DynamicDimensions.list(ctx.source.server)
 				for (key in all) ctx.source.sendSuccess({ Component.literal(key.location().toString()) }, false)
-				ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.dimension.count", all.size) }, false)
+				ctx.source.sendSuccess({ Component.translatable("commands.astronautics.dimension.count", all.size) }, false)
 				all.size
 			})
 	}
@@ -128,7 +128,7 @@ object AstronauticsCommands {
 			.then(Commands.literal("remove").executes(::removeNearest))
 			.then(Commands.literal("clear").executes { ctx ->
 				val removed = SpacetimeField.removeBlackHoles(ctx.source.level) { true }
-				ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.bh.cleared", removed) }, true)
+				ctx.source.sendSuccess({ Component.translatable("commands.astronautics.bh.cleared", removed) }, true)
 				removed
 			})
 
@@ -158,7 +158,7 @@ object AstronauticsCommands {
 					.executes(::extendTube)))
 			.then(Commands.literal("clear").executes { ctx ->
 				val removed = TestSources.clear(ctx.source.level, tubes = true)
-				ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.tube.cleared", removed) }, true)
+				ctx.source.sendSuccess({ Component.translatable("commands.astronautics.tube.cleared", removed) }, true)
 				removed
 			})
 
@@ -175,7 +175,7 @@ object AstronauticsCommands {
 							.executes(::addBubble)))))
 			.then(Commands.literal("clear").executes { ctx ->
 				val removed = TestSources.clear(ctx.source.level, tubes = false)
-				ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.bubble.cleared", removed) }, true)
+				ctx.source.sendSuccess({ Component.translatable("commands.astronautics.bubble.cleared", removed) }, true)
 				removed
 			})
 
@@ -209,14 +209,14 @@ object AstronauticsCommands {
 												DoubleArgumentType.getDouble(ctx, "length")) }))))))))
 			.then(Commands.literal("list").executes { ctx ->
 				val all = Wormholes.list(ctx.source.level)
-				for (w in all) ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.wormhole.entry",
+				for (w in all) ctx.source.sendSuccess({ Component.translatable("commands.astronautics.wormhole.entry",
 					"%.1f %.1f %.1f".format(w.a.x(), w.a.y(), w.a.z()), "%.1f %.1f %.1f".format(w.b.x(), w.b.y(), w.b.z()), "%.2f".format(w.throat), "%.2f".format(w.redshift)) }, false)
-				ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.wormhole.count", all.size) }, false)
+				ctx.source.sendSuccess({ Component.translatable("commands.astronautics.wormhole.count", all.size) }, false)
 				all.size
 			})
 			.then(Commands.literal("clear").executes { ctx ->
 				val removed = Wormholes.clear(ctx.source.level)
-				ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.wormhole.cleared", removed) }, true)
+				ctx.source.sendSuccess({ Component.translatable("commands.astronautics.wormhole.cleared", removed) }, true)
 				removed
 			})
 
@@ -236,7 +236,7 @@ object AstronauticsCommands {
 			Vector3d(a.x, a.y, a.z), Vector3d(b.x, b.y, b.z), throat, redshift, levelA = levelA?.dimension(), levelB = levelB?.dimension(),
 			length = length ?: Wormholes.DEFAULT_LENGTH * throat,
 		))
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.wormhole.added", "%.2f".format(throat)) }, true)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.wormhole.added", "%.2f".format(throat)) }, true)
 		return 1
 	}
 
@@ -259,7 +259,7 @@ object AstronauticsCommands {
 		TestSources.add(ctx.source.level, KrasnikovTube.through(
 			ends.map { Vector3d(it.x, it.y, it.z) }, 1.0 / speed, radius).source())
 		ctx.source.sendSuccess({
-			Component.translatable("commands.create_astronautics.tube.added", fmt(from.x), fmt(from.y), fmt(from.z), fmt(to.x), fmt(to.y), fmt(to.z), fmt(warp), fmt(speed), fmt(radius))
+			Component.translatable("commands.astronautics.tube.added", fmt(from.x), fmt(from.y), fmt(from.z), fmt(to.x), fmt(to.y), fmt(to.z), fmt(warp), fmt(speed), fmt(radius))
 		}, true)
 		return 1
 	}
@@ -267,10 +267,10 @@ object AstronauticsCommands {
 	private fun extendTube(ctx: CommandContext<CommandSourceStack>): Int {
 		val to = Vec3Argument.getVec3(ctx, "to")
 		if (!TestSources.extend(ctx.source.level, Vector3d(to.x, to.y, to.z))) {
-			ctx.source.sendFailure(Component.translatable("commands.create_astronautics.tube.none"))
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.tube.none"))
 			return 0
 		}
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.tube.extended", fmt(to.x), fmt(to.y), fmt(to.z)) }, true)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.tube.extended", fmt(to.x), fmt(to.y), fmt(to.z)) }, true)
 		return 1
 	}
 
@@ -291,7 +291,7 @@ object AstronauticsCommands {
 		TestSources.add(ctx.source.level, ShipWarp.around(centre, halves,
 			Vector3d(look.x, look.y, look.z), speed).source())
 		ctx.source.sendSuccess({
-			Component.translatable("commands.create_astronautics.bubble.added", min.toShortString(), max.toShortString(), fmt(warp), fmt(speed),
+			Component.translatable("commands.astronautics.bubble.added", min.toShortString(), max.toShortString(), fmt(warp), fmt(speed),
 				"%.2f %.2f %.2f".format(look.x, look.y, look.z))
 		}, true)
 		return 1
@@ -333,14 +333,14 @@ object AstronauticsCommands {
 		SpacetimeField.addBlackHole(level, BlackHole(x = pos.x, y = pos.y, z = pos.z, schwarzschildRadius = radius, spin = spin))
 		val mass = AstronauticsConfig.units(level.dimension()).massForRadius(radius)
 		ctx.source.sendSuccess({
-			Component.translatable("commands.create_astronautics.bh.created", fmt(pos.x), fmt(pos.y), fmt(pos.z), fmt(radius), fmt(spin), "%.3g".format(mass))
+			Component.translatable("commands.astronautics.bh.created", fmt(pos.x), fmt(pos.y), fmt(pos.z), fmt(radius), fmt(spin), "%.3g".format(mass))
 		}, true)
 		return 1
 	}
 
 	private fun list(ctx: CommandContext<CommandSourceStack>): Int {
 		val holes = SpacetimeField.blackHoles(ctx.source.level)
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.bh.list", holes.size) }, false)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.bh.list", holes.size) }, false)
 		for (hole in holes) {
 			ctx.source.sendSuccess({
 				Component.literal("  %s  r_s=%s  χ=%s  horizon=%s  ISCO=%s  Ṁ=%s/s (λ=%s)  feed=%s/s".format(
@@ -358,12 +358,12 @@ object AstronauticsCommands {
 		val from = ctx.source.position
 		val nearest = SpacetimeField.blackHoles(ctx.source.level).minByOrNull { it.center.distanceToSqr(from) }
 		if (nearest == null) {
-			ctx.source.sendFailure(Component.translatable("commands.create_astronautics.bh.none"))
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.bh.none"))
 			return 0
 		}
 		SpacetimeField.updateBlackHole(ctx.source.level, nearest.id) { it.copy(feedRate = rate) }
 		val eddington = AstronauticsConfig.eddingtonRate(nearest.schwarzschildRadius)
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.bh.feed", fmt(rate), fmt(eddington)) }, true)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.bh.feed", fmt(rate), fmt(eddington)) }, true)
 		return 1
 	}
 
@@ -371,11 +371,11 @@ object AstronauticsCommands {
 		val from = ctx.source.position
 		val nearest = SpacetimeField.blackHoles(ctx.source.level).minByOrNull { it.center.distanceToSqr(from) }
 		if (nearest == null) {
-			ctx.source.sendFailure(Component.translatable("commands.create_astronautics.bh.none"))
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.bh.none"))
 			return 0
 		}
 		SpacetimeField.removeBlackHoles(ctx.source.level) { it.id == nearest.id }
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.bh.removed", fmt(nearest.x), fmt(nearest.y), fmt(nearest.z)) }, true)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.bh.removed", fmt(nearest.x), fmt(nearest.y), fmt(nearest.z)) }, true)
 		return 1
 	}
 

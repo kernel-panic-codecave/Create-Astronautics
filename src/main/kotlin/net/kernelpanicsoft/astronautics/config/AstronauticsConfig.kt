@@ -15,187 +15,187 @@ import net.minecraft.world.level.Level
 object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 	/** Per-world physics; synced to clients so rendering agrees with the server. */
 	object Server : ConfigSpec.Server(CreateAstronautics.MOD) {
-		object Physics : CategorySpec(Component.translatable("config.create_astronautics.physics"), "physics") {
+		object Physics : CategorySpec(Component.translatable("config.astronautics.physics"), "physics") {
 			val speedOfLight by double(
-				title = Component.translatable("config.create_astronautics.physics.speed_of_light"),
-				comment = Component.translatable("config.create_astronautics.physics.speed_of_light.comment"),
+				title = Component.translatable("config.astronautics.physics.speed_of_light"),
+				comment = Component.translatable("config.astronautics.physics.speed_of_light.comment"),
 				default = SpacetimeUnits.DEFAULT_C,
 			)
 			val speedOfSound by double(
-				title = Component.translatable("config.create_astronautics.physics.speed_of_sound"),
-				comment = Component.translatable("config.create_astronautics.physics.speed_of_sound.comment"),
+				title = Component.translatable("config.astronautics.physics.speed_of_sound"),
+				comment = Component.translatable("config.astronautics.physics.speed_of_sound.comment"),
 				default = 64.0,
 			)
 			val speedsFollowPhysics by boolean(
-				title = Component.translatable("config.create_astronautics.physics.speeds_follow_physics"),
-				comment = Component.translatable("config.create_astronautics.physics.speeds_follow_physics.comment"),
+				title = Component.translatable("config.astronautics.physics.speeds_follow_physics"),
+				comment = Component.translatable("config.astronautics.physics.speeds_follow_physics.comment"),
 				default = true,
 			)
 			val soundBlocksPerStep by double(
-				title = Component.translatable("config.create_astronautics.physics.sound_blocks_per_step"),
-				comment = Component.translatable("config.create_astronautics.physics.sound_blocks_per_step.comment"),
+				title = Component.translatable("config.astronautics.physics.sound_blocks_per_step"),
+				comment = Component.translatable("config.astronautics.physics.sound_blocks_per_step.comment"),
 				default = 1.6,
 			)
 			val lightPerSound by double(
-				title = Component.translatable("config.create_astronautics.physics.light_per_sound"),
-				comment = Component.translatable("config.create_astronautics.physics.light_per_sound.comment"),
+				title = Component.translatable("config.astronautics.physics.light_per_sound"),
+				comment = Component.translatable("config.astronautics.physics.light_per_sound.comment"),
 				default = 256.0,
 			)
 			val speedOfLightOverrides by doubleMap(
-				title = Component.translatable("config.create_astronautics.physics.speed_of_light_overrides"),
-				comment = Component.translatable("config.create_astronautics.physics.speed_of_light_overrides.comment"),
+				title = Component.translatable("config.astronautics.physics.speed_of_light_overrides"),
+				comment = Component.translatable("config.astronautics.physics.speed_of_light_overrides.comment"),
 				default = emptyMap(),
 			)
 			val unitRadiusMass by double(
-				title = Component.translatable("config.create_astronautics.physics.unit_radius_mass"),
-				comment = Component.translatable("config.create_astronautics.physics.unit_radius_mass.comment"),
+				title = Component.translatable("config.astronautics.physics.unit_radius_mass"),
+				comment = Component.translatable("config.astronautics.physics.unit_radius_mass.comment"),
 				default = SpacetimeUnits.DEFAULT_UNIT_RADIUS_MASS,
 			)
 			val planckLength by double(
-				title = Component.translatable("config.create_astronautics.physics.planck_length"),
-				comment = Component.translatable("config.create_astronautics.physics.planck_length.comment"),
+				title = Component.translatable("config.astronautics.physics.planck_length"),
+				comment = Component.translatable("config.astronautics.physics.planck_length.comment"),
 				default = 1.0e-10,
 			)
 		}
 
-		object BlackHoles : CategorySpec(Component.translatable("config.create_astronautics.black_holes"), "black_holes") {
+		object BlackHoles : CategorySpec(Component.translatable("config.astronautics.black_holes"), "black_holes") {
 			val eatBudget by intSlider(
-				title = Component.translatable("config.create_astronautics.black_holes.eat_budget"),
-				comment = Component.translatable("config.create_astronautics.black_holes.eat_budget.comment"),
+				title = Component.translatable("config.astronautics.black_holes.eat_budget"),
+				comment = Component.translatable("config.astronautics.black_holes.eat_budget.comment"),
 				min = 0, max = 4096, default = 64,
 			)
 			val ripBudget by intSlider(
-				title = Component.translatable("config.create_astronautics.black_holes.rip_budget"),
-				comment = Component.translatable("config.create_astronautics.black_holes.rip_budget.comment"),
+				title = Component.translatable("config.astronautics.black_holes.rip_budget"),
+				comment = Component.translatable("config.astronautics.black_holes.rip_budget.comment"),
 				min = 0, max = 256, default = 4,
 			)
 			val ripAcceleration by double(
-				title = Component.translatable("config.create_astronautics.black_holes.rip_acceleration"),
-				comment = Component.translatable("config.create_astronautics.black_holes.rip_acceleration.comment"),
+				title = Component.translatable("config.astronautics.black_holes.rip_acceleration"),
+				comment = Component.translatable("config.astronautics.black_holes.rip_acceleration.comment"),
 				default = 32.0,
 			)
 			val eddingtonRatePerBlock by double(
-				title = Component.translatable("config.create_astronautics.black_holes.eddington_rate"),
-				comment = Component.translatable("config.create_astronautics.black_holes.eddington_rate.comment"),
+				title = Component.translatable("config.astronautics.black_holes.eddington_rate"),
+				comment = Component.translatable("config.astronautics.black_holes.eddington_rate.comment"),
 				default = 100.0,
 			)
 			val maxSchwarzschildRadius by double(
-				title = Component.translatable("config.create_astronautics.black_holes.max_radius"),
-				comment = Component.translatable("config.create_astronautics.black_holes.max_radius.comment"),
+				title = Component.translatable("config.astronautics.black_holes.max_radius"),
+				comment = Component.translatable("config.astronautics.black_holes.max_radius.comment"),
 				default = 32.0,
 			)
 			val bodyTolerance by double(
-				title = Component.translatable("config.create_astronautics.black_holes.body_tolerance"),
-				comment = Component.translatable("config.create_astronautics.black_holes.body_tolerance.comment"),
+				title = Component.translatable("config.astronautics.black_holes.body_tolerance"),
+				comment = Component.translatable("config.astronautics.black_holes.body_tolerance.comment"),
 				default = 20.0,
 			)
 			val shipTidalStrength by double(
-				title = Component.translatable("config.create_astronautics.black_holes.ship_tidal_strength"),
-				comment = Component.translatable("config.create_astronautics.black_holes.ship_tidal_strength.comment"),
+				title = Component.translatable("config.astronautics.black_holes.ship_tidal_strength"),
+				comment = Component.translatable("config.astronautics.black_holes.ship_tidal_strength.comment"),
 				default = 200.0,
 			)
 			val hawking by boolean(
-				title = Component.translatable("config.create_astronautics.black_holes.hawking"),
-				comment = Component.translatable("config.create_astronautics.black_holes.hawking.comment"),
+				title = Component.translatable("config.astronautics.black_holes.hawking"),
+				comment = Component.translatable("config.astronautics.black_holes.hawking.comment"),
 				default = true,
 			)
 		}
 
-		object Time : CategorySpec(Component.translatable("config.create_astronautics.time"), "time") {
+		object Time : CategorySpec(Component.translatable("config.astronautics.time"), "time") {
 			val dilateTicks by boolean(
-				title = Component.translatable("config.create_astronautics.time.dilate_ticks"),
-				comment = Component.translatable("config.create_astronautics.time.dilate_ticks.comment"),
+				title = Component.translatable("config.astronautics.time.dilate_ticks"),
+				comment = Component.translatable("config.astronautics.time.dilate_ticks.comment"),
 				default = true,
 			)
 			val shaftTorsion by double(
-				title = Component.translatable("config.create_astronautics.time.shaft_torsion"),
-				comment = Component.translatable("config.create_astronautics.time.shaft_torsion.comment"),
+				title = Component.translatable("config.astronautics.time.shaft_torsion"),
+				comment = Component.translatable("config.astronautics.time.shaft_torsion.comment"),
 				default = 4.0,
 			)
 			val maxFrameSpeedup by double(
-				title = Component.translatable("config.create_astronautics.time.max_frame_speedup"),
-				comment = Component.translatable("config.create_astronautics.time.max_frame_speedup.comment"),
+				title = Component.translatable("config.astronautics.time.max_frame_speedup"),
+				comment = Component.translatable("config.astronautics.time.max_frame_speedup.comment"),
 				default = 8.0,
 			)
 		}
 
-		object Trains : CategorySpec(Component.translatable("config.create_astronautics.trains"), "trains") {
+		object Trains : CategorySpec(Component.translatable("config.astronautics.trains"), "trains") {
 			val maglevTopSpeed by double(
-				title = Component.translatable("config.create_astronautics.trains.maglev_top_speed"),
-				comment = Component.translatable("config.create_astronautics.trains.maglev_top_speed.comment"),
+				title = Component.translatable("config.astronautics.trains.maglev_top_speed"),
+				comment = Component.translatable("config.astronautics.trains.maglev_top_speed.comment"),
 				default = 3.0,
 			)
 			val maglevTurningSpeed by double(
-				title = Component.translatable("config.create_astronautics.trains.maglev_turning_speed"),
-				comment = Component.translatable("config.create_astronautics.trains.maglev_turning_speed.comment"),
+				title = Component.translatable("config.astronautics.trains.maglev_turning_speed"),
+				comment = Component.translatable("config.astronautics.trains.maglev_turning_speed.comment"),
 				default = 2.0,
 			)
 			val krasnikovWarp by double(
-				title = Component.translatable("config.create_astronautics.trains.krasnikov_warp"),
-				comment = Component.translatable("config.create_astronautics.trains.krasnikov_warp.comment"),
+				title = Component.translatable("config.astronautics.trains.krasnikov_warp"),
+				comment = Component.translatable("config.astronautics.trains.krasnikov_warp.comment"),
 				default = 2.5,
 			)
 			val maxWarp by double(
-				title = Component.translatable("config.create_astronautics.trains.max_warp"),
-				comment = Component.translatable("config.create_astronautics.trains.max_warp.comment"),
+				title = Component.translatable("config.astronautics.trains.max_warp"),
+				comment = Component.translatable("config.astronautics.trains.max_warp.comment"),
 				default = 9.0,
 			)
 			val maglevAcceleration by double(
-				title = Component.translatable("config.create_astronautics.trains.maglev_acceleration"),
-				comment = Component.translatable("config.create_astronautics.trains.maglev_acceleration.comment"),
+				title = Component.translatable("config.astronautics.trains.maglev_acceleration"),
+				comment = Component.translatable("config.astronautics.trains.maglev_acceleration.comment"),
 				default = 2.0,
 			)
 		}
 
 		/** Ships' flight parts: thrust, torque and the controls' feel. */
-		object Flight : CategorySpec(Component.translatable("config.create_astronautics.flight"), "flight") {
+		object Flight : CategorySpec(Component.translatable("config.astronautics.flight"), "flight") {
 			val smallThrust by double(
-				title = Component.translatable("config.create_astronautics.flight.small_thrust"),
-				comment = Component.translatable("config.create_astronautics.flight.small_thrust.comment"),
+				title = Component.translatable("config.astronautics.flight.small_thrust"),
+				comment = Component.translatable("config.astronautics.flight.small_thrust.comment"),
 				default = 150.0,
 			)
 			val largeThrust by double(
-				title = Component.translatable("config.create_astronautics.flight.large_thrust"),
-				comment = Component.translatable("config.create_astronautics.flight.large_thrust.comment"),
+				title = Component.translatable("config.astronautics.flight.large_thrust"),
+				comment = Component.translatable("config.astronautics.flight.large_thrust.comment"),
 				default = 1500.0,
 			)
 			val rcsThrust by double(
-				title = Component.translatable("config.create_astronautics.flight.rcs_thrust"),
-				comment = Component.translatable("config.create_astronautics.flight.rcs_thrust.comment"),
+				title = Component.translatable("config.astronautics.flight.rcs_thrust"),
+				comment = Component.translatable("config.astronautics.flight.rcs_thrust.comment"),
 				default = 25.0,
 			)
 			val gyroTorque by double(
-				title = Component.translatable("config.create_astronautics.flight.gyro_torque"),
-				comment = Component.translatable("config.create_astronautics.flight.gyro_torque.comment"),
+				title = Component.translatable("config.astronautics.flight.gyro_torque"),
+				comment = Component.translatable("config.astronautics.flight.gyro_torque.comment"),
 				default = 3000.0,
 			)
 			val turnRate by double(
-				title = Component.translatable("config.create_astronautics.flight.turn_rate"),
-				comment = Component.translatable("config.create_astronautics.flight.turn_rate.comment"),
+				title = Component.translatable("config.astronautics.flight.turn_rate"),
+				comment = Component.translatable("config.astronautics.flight.turn_rate.comment"),
 				default = 2.5,
 			)
 			val dampenerTime by double(
-				title = Component.translatable("config.create_astronautics.flight.dampener_time"),
-				comment = Component.translatable("config.create_astronautics.flight.dampener_time.comment"),
+				title = Component.translatable("config.astronautics.flight.dampener_time"),
+				comment = Component.translatable("config.astronautics.flight.dampener_time.comment"),
 				default = 0.6,
 			)
 		}
 
 		/** The galaxy a new world gets (saved with it once made: changing these later leaves existing worlds' alone). */
-		object Galaxy : CategorySpec(Component.translatable("config.create_astronautics.galaxy"), "galaxy") {
+		object Galaxy : CategorySpec(Component.translatable("config.astronautics.galaxy"), "galaxy") {
 			val preset by string(
-				title = Component.translatable("config.create_astronautics.galaxy.preset"),
-				comment = Component.translatable("config.create_astronautics.galaxy.preset.comment"),
+				title = Component.translatable("config.astronautics.galaxy.preset"),
+				comment = Component.translatable("config.astronautics.galaxy.preset.comment"),
 				default = "milky_way",
 			)
 			val stars by double(
-				title = Component.translatable("config.create_astronautics.galaxy.stars"),
-				comment = Component.translatable("config.create_astronautics.galaxy.stars.comment"),
+				title = Component.translatable("config.astronautics.galaxy.stars"),
+				comment = Component.translatable("config.astronautics.galaxy.stars.comment"),
 				default = 1.0e6,
 			)
 			val yearsPerTick by double(
-				title = Component.translatable("config.create_astronautics.galaxy.years_per_tick"),
-				comment = Component.translatable("config.create_astronautics.galaxy.years_per_tick.comment"),
+				title = Component.translatable("config.astronautics.galaxy.years_per_tick"),
+				comment = Component.translatable("config.astronautics.galaxy.years_per_tick.comment"),
 				default = 1.0 / 24000.0,
 			)
 		}
@@ -203,27 +203,27 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 
 	/** Per-player client settings. */
 	object Client : ConfigSpec.Client(CreateAstronautics.MOD) {
-		object Render : CategorySpec(Component.translatable("config.create_astronautics.render"), "render") {
+		object Render : CategorySpec(Component.translatable("config.astronautics.render"), "render") {
 			var lensMode by enumSelector(
-				title = Component.translatable("config.create_astronautics.render.lens_mode"),
-				comment = Component.translatable("config.create_astronautics.render.lens_mode.comment"),
+				title = Component.translatable("config.astronautics.render.lens_mode"),
+				comment = Component.translatable("config.astronautics.render.lens_mode.comment"),
 				kclass = LensMode::class,
 				default = LensMode.STYLIZED,
 			)
 			val lightDelay by boolean(
-				title = Component.translatable("config.create_astronautics.render.light_delay"),
-				comment = Component.translatable("config.create_astronautics.render.light_delay.comment"),
+				title = Component.translatable("config.astronautics.render.light_delay"),
+				comment = Component.translatable("config.astronautics.render.light_delay.comment"),
 				default = true,
 			)
 			var diskScheme by enumSelector(
-				title = Component.translatable("config.create_astronautics.render.disk_scheme"),
-				comment = Component.translatable("config.create_astronautics.render.disk_scheme.comment"),
+				title = Component.translatable("config.astronautics.render.disk_scheme"),
+				comment = Component.translatable("config.astronautics.render.disk_scheme.comment"),
 				kclass = DiskScheme::class,
 				default = DiskScheme.REALISTIC,
 			)
 			val diskGradient by gradient(
-				title = Component.translatable("config.create_astronautics.render.disk_gradient"),
-				comment = Component.translatable("config.create_astronautics.render.disk_gradient.comment"),
+				title = Component.translatable("config.astronautics.render.disk_gradient"),
+				comment = Component.translatable("config.astronautics.render.disk_gradient.comment"),
 				default = KGradient.even(KColor.ofRgb(0xFFFFFF), KColor.ofRgb(0x9FD8FF), KColor.ofRgb(0x7B4DFF), KColor.ofRgb(0x2A0A5E)),
 			)
 		}

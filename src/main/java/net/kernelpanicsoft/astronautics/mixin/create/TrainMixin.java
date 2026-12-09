@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(value = Train.class, remap = false)
 public abstract class TrainMixin {
 	@ModifyReturnValue(method = "maxSpeed", at = @At("RETURN"))
-	private float create_astronautics$maglevTopSpeed(float speed) {
+	private float astronautics$maglevTopSpeed(float speed) {
 		Train train = (Train) (Object) this;
 		if (!MaglevBogey.isMaglev(train)) return speed;
 		float maglev = (float) (speed * AstronauticsConfig.Server.Trains.INSTANCE.getMaglevTopSpeed());
@@ -25,7 +25,7 @@ public abstract class TrainMixin {
 
 	/** In its tube, a train takes turns at full speed (g-forces be damned): its turning speed is its top speed there. */
 	@ModifyReturnValue(method = "maxTurnSpeed", at = @At("RETURN"))
-	private float create_astronautics$maglevTurnSpeed(float speed) {
+	private float astronautics$maglevTurnSpeed(float speed) {
 		Train train = (Train) (Object) this;
 		if (!MaglevBogey.isMaglev(train)) return speed;
 		float maglev = (float) (speed * AstronauticsConfig.Server.Trains.INSTANCE.getMaglevTurningSpeed());
@@ -34,7 +34,7 @@ public abstract class TrainMixin {
 	}
 
 	@ModifyReturnValue(method = "acceleration", at = @At("RETURN"))
-	private float create_astronautics$maglevAcceleration(float acceleration) {
+	private float astronautics$maglevAcceleration(float acceleration) {
 		Train train = (Train) (Object) this;
 		if (!MaglevBogey.isMaglev(train)) return acceleration;
 		return KrasnikovTubes.acceleration(train, (float) (acceleration * AstronauticsConfig.Server.Trains.INSTANCE.getMaglevAcceleration()));

@@ -103,6 +103,6 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 		const val MOUTH = 2.5
 
 		/** Its own part of its saved data. */
-		private const val TAG = "create_astronautics:wormhole"
+		private const val TAG = "astronautics:wormhole"
 	}
 }

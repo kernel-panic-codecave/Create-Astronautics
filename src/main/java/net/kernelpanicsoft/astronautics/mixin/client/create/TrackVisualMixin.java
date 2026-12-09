@@ -28,31 +28,31 @@ public abstract class TrackVisualMixin extends AbstractVisual {
 	@Shadow @Final protected BlockPos visualPos;
 
 	@Unique
-	private List<Instance> create_astronautics$maglev;
+	private List<Instance> astronautics$maglev;
 
 	private TrackVisualMixin(VisualizationContext context, Level level, float partialTick) {
 		super(context, level, partialTick);
 	}
 
 	@Inject(method = "createInstance", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$notMaglev(BezierConnection curve, CallbackInfoReturnable<Object> cir) {
+	private void astronautics$notMaglev(BezierConnection curve, CallbackInfoReturnable<Object> cir) {
 		if (MaglevCurves.isMaglev(curve)) cir.setReturnValue(null);
 	}
 
 	@Inject(method = "collectConnections", at = @At("TAIL"))
-	private void create_astronautics$maglevCurves(CallbackInfo ci) {
-		create_astronautics$deleteMaglev();
-		create_astronautics$maglev = new ArrayList<>(MaglevCurves.instances(instancerProvider(), blockEntity, visualPos));
+	private void astronautics$maglevCurves(CallbackInfo ci) {
+		astronautics$deleteMaglev();
+		astronautics$maglev = new ArrayList<>(MaglevCurves.instances(instancerProvider(), blockEntity, visualPos));
 	}
 
 	@Inject(method = "_delete", at = @At("TAIL"))
-	private void create_astronautics$deleteMaglevCurves(CallbackInfo ci) {
-		create_astronautics$deleteMaglev();
+	private void astronautics$deleteMaglevCurves(CallbackInfo ci) {
+		astronautics$deleteMaglev();
 	}
 
 	@Unique
-	private void create_astronautics$deleteMaglev() {
-		if (create_astronautics$maglev != null) create_astronautics$maglev.forEach(Instance::delete);
-		create_astronautics$maglev = null;
+	private void astronautics$deleteMaglev() {
+		if (astronautics$maglev != null) astronautics$maglev.forEach(Instance::delete);
+		astronautics$maglev = null;
 	}
 }

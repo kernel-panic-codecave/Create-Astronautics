@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class BlockEntityRenderDispatcherMixin {
 	/** Draws each block entity in its own local time: partial tick, game time and animation clocks (see RenderTime). */
 	@WrapMethod(method = "render")
-	private <E extends BlockEntity> void create_astronautics$localTime(E blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource buffers, Operation<Void> original) {
+	private <E extends BlockEntity> void astronautics$localTime(E blockEntity, float partialTick, PoseStack poseStack, MultiBufferSource buffers, Operation<Void> original) {
 		RenderTime.Frame frame = RenderTime.enter(blockEntity, partialTick);
 		if (frame == null) {
 			original.call(blockEntity, partialTick, poseStack, buffers);

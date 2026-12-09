@@ -27,23 +27,23 @@ public abstract class KeyboardHandlerMixin {
 	protected abstract void debugFeedbackTranslated(String message, Object... args);
 
 	@Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$spacetimeGrid(int key, CallbackInfoReturnable<Boolean> cir) {
+	private void astronautics$spacetimeGrid(int key, CallbackInfoReturnable<Boolean> cir) {
 		if (key == GLFW.GLFW_KEY_O) {
 			boolean shown = OrbitTracker.toggle();
-			debugFeedbackTranslated(shown ? "debug.create_astronautics.orbit_path.on" : "debug.create_astronautics.orbit_path.off");
+			debugFeedbackTranslated(shown ? "debug.astronautics.orbit_path.on" : "debug.astronautics.orbit_path.off");
 			cir.setReturnValue(true);
 			return;
 		}
 		if (key != GLFW.GLFW_KEY_Z) return;
 		boolean shown = SpacetimeGrid.toggle();
-		debugFeedbackTranslated(shown ? "debug.create_astronautics.spacetime_grid.on" : "debug.create_astronautics.spacetime_grid.off");
+		debugFeedbackTranslated(shown ? "debug.astronautics.spacetime_grid.on" : "debug.astronautics.spacetime_grid.off");
 		cir.setReturnValue(true);
 	}
 
 	@Inject(method = "handleDebugKeys", at = @At("RETURN"))
-	private void create_astronautics$spacetimeGridHelp(int key, CallbackInfoReturnable<Boolean> cir) {
+	private void astronautics$spacetimeGridHelp(int key, CallbackInfoReturnable<Boolean> cir) {
 		if (key != GLFW.GLFW_KEY_Q) return;
-		minecraft.gui.getChat().addMessage(Component.translatable("debug.create_astronautics.spacetime_grid.help"));
-		minecraft.gui.getChat().addMessage(Component.translatable("debug.create_astronautics.orbit_path.help"));
+		minecraft.gui.getChat().addMessage(Component.translatable("debug.astronautics.spacetime_grid.help"));
+		minecraft.gui.getChat().addMessage(Component.translatable("debug.astronautics.orbit_path.help"));
 	}
 }

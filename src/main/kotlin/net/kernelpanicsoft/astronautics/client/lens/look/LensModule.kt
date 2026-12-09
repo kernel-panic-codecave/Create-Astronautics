@@ -131,7 +131,7 @@ class LensPacker {
 /**
  * The registered modules (by kind), and the lens's data and GLSL made from them. The data ([pack]): for each module in
  * turn, where its records' index is, how many, and where its tabled sources' list is ([HEADER] floats each), then
- * each module's globals, then each module's index and records (and tabled list). The GLSL ([include], Veil's `create_astronautics:lens_modules`): each prelude and solver once, and
+ * each module's globals, then each module's index and records (and tabled list). The GLSL ([include], Veil's `astronautics:lens_modules`): each prelude and solver once, and
  * `lensSolveAll`, which has every source of every module answer for the line of sight.
  */
 object LensModules {
@@ -189,13 +189,13 @@ object LensModules {
 	private var tablesInclude: String? = null
 
 	/**
-	 * The tables' GLSL (Veil's `create_astronautics:lens_tables`, for lens_tables.fsh): the core, the modules' preludes
+	 * The tables' GLSL (Veil's `astronautics:lens_tables`, for lens_tables.fsh): the core, the modules' preludes
 	 * and tables' GLSL, and `lensTablesAll`, which has the cell's module work out its source's table there.
 	 */
 	fun tablesInclude(read: (ResourceLocation) -> String): String = tablesInclude ?: run {
 		// ([read] takes a file's whole path, assets/<namespace>/<path>.)
 		// (Light's closed forms, kerr.glsl, here once: a module's each including it, its structs are defined twice.)
-		val text = StringBuilder("#include create_astronautics:lens_core\n#include create_astronautics:kerr\n")
+		val text = StringBuilder("#include astronautics:lens_core\n#include astronautics:kerr\n")
 		text.append(tableDefines())
 		val preludes = LinkedHashSet<String>()
 		val sources = LinkedHashMap<ResourceLocation, String>()
@@ -234,7 +234,7 @@ object LensModules {
 		// (The core first, as its own include: Veil puts includes ahead of what includes them, whatever the order
 		// they're written in, so it's this one's to need.)
 		// (Light's closed forms, kerr.glsl, here once: a module's each including it, its structs are defined twice.)
-		val text = StringBuilder("#include create_astronautics:lens_core\n#include create_astronautics:kerr\n")
+		val text = StringBuilder("#include astronautics:lens_core\n#include astronautics:kerr\n")
 		text.append(tableDefines())
 		val preludes = LinkedHashSet<String>()
 		val solvers = LinkedHashMap<ResourceLocation, String>()

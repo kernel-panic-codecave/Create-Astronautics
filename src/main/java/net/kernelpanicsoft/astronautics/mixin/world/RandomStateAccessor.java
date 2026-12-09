@@ -20,20 +20,20 @@ import java.util.Map;
 public interface RandomStateAccessor {
 	@Mutable
 	@Accessor("router")
-	void create_astronautics$setRouter(NoiseRouter router);
+	void astronautics$setRouter(NoiseRouter router);
 
 	@Mutable
 	@Accessor("sampler")
-	void create_astronautics$setSampler(Climate.Sampler sampler);
+	void astronautics$setSampler(Climate.Sampler sampler);
 
 	@Mutable
 	@Accessor("aquiferRandom")
-	void create_astronautics$setAquiferRandom(PositionalRandomFactory random);
+	void astronautics$setAquiferRandom(PositionalRandomFactory random);
 
 	@Mutable
 	@Accessor("oreRandom")
-	void create_astronautics$setOreRandom(PositionalRandomFactory random);
+	void astronautics$setOreRandom(PositionalRandomFactory random);
 
 	@Accessor("noiseIntances")
-	Map<ResourceKey<NormalNoise.NoiseParameters>, NormalNoise> create_astronautics$noises();
+	Map<ResourceKey<NormalNoise.NoiseParameters>, NormalNoise> astronautics$noises();
 }

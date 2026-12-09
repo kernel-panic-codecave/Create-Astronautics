@@ -120,11 +120,11 @@ object LocalClocks {
 	/** Main thread: [blockEntity]'s clock, created if it's dilated (it then keeps it: its lag is real). */
 	fun clockFor(blockEntity: BlockEntity, level: Level): LocalTime? {
 		val holder = holder(blockEntity)
-		holder.`create_astronautics$getLocalTime`()?.let { return it }
+		holder.`astronautics$getLocalTime`()?.let { return it }
 		val rate = rateAt(level, blockEntity.blockPos)
 		if (rate >= 1.0) return null
 		val time = LocalTime(level.gameTime, rate)
-		holder.`create_astronautics$setLocalTime`(time)
+		holder.`astronautics$setLocalTime`(time)
 		if (level.isClientSide) clientClocked.add(blockEntity)
 		return time
 	}
@@ -136,10 +136,10 @@ object LocalClocks {
 	fun localTimeOf(blockEntity: BlockEntity, level: Level): LocalTime? {
 		if (!enabled) return null
 		val holder = holder(blockEntity)
-		holder.`create_astronautics$getLocalTime`()?.let { return it }
+		holder.`astronautics$getLocalTime`()?.let { return it }
 		val now = level.gameTime
-		if (now - holder.`create_astronautics$getCheckedAt`() >= RECHECK_TICKS) {
-			holder.`create_astronautics$setCheckedAt`(now)
+		if (now - holder.`astronautics$getCheckedAt`() >= RECHECK_TICKS) {
+			holder.`astronautics$setCheckedAt`(now)
 			pendingChecks.add(blockEntity)
 		}
 		return null

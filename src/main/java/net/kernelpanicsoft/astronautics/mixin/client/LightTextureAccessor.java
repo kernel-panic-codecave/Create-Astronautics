@@ -9,5 +9,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface LightTextureAccessor {
 	/** The lightmap's texture, so the lens lights traced surfaces exactly as the game lights blocks. */
 	@Accessor("lightTextureLocation")
-	ResourceLocation create_astronautics$location();
+	ResourceLocation astronautics$location();
 }

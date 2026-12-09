@@ -18,7 +18,7 @@ public abstract class SignalEdgeGroupMixin {
 	public Set<Train> trains;
 
 	@Inject(method = "isThisOccupiedUnless(Lcom/simibubi/create/content/trains/entity/Train;)Z", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$ownRoute(Train train, CallbackInfoReturnable<Boolean> cir) {
+	private void astronautics$ownRoute(Train train, CallbackInfoReturnable<Boolean> cir) {
 		if (WarpReservations.holds((SignalEdgeGroup) (Object) this, train))
 			cir.setReturnValue(trains.size() > 1 || (!trains.contains(train) && !trains.isEmpty()));
 	}

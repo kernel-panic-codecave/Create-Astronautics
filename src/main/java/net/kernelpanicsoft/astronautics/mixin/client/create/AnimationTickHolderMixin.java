@@ -10,12 +10,12 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class AnimationTickHolderMixin {
 	/** Create's animation clock reads the drawn block entity's local time (see RenderTime). */
 	@ModifyReturnValue(method = "getTicks(Z)I", at = @At("RETURN"))
-	private static int create_astronautics$localTicks(int ticks) {
+	private static int astronautics$localTicks(int ticks) {
 		return RenderTime.animationTicks(ticks);
 	}
 
 	@ModifyReturnValue(method = "getPartialTicks()F", at = @At("RETURN"))
-	private static float create_astronautics$localPartial(float partialTick) {
+	private static float astronautics$localPartial(float partialTick) {
 		return RenderTime.partialTick(partialTick);
 	}
 }

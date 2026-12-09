@@ -148,7 +148,7 @@ object KrasnikovTubes {
 		val navigation = train.navigation ?: return emptyList()
 		if (navigation.destination == null) return emptyList()
 		val graph = train.graph ?: return emptyList()
-		val choices = (navigation as NavigationAccessor).`create_astronautics$getCurrentPath`() ?: emptyList<Couple<TrackNode>>()
+		val choices = (navigation as NavigationAccessor).`astronautics$getCurrentPath`() ?: emptyList<Couple<TrackNode>>()
 		val point = (if (forward(train)) train.carriages.firstOrNull()?.leadingPoint else train.carriages.lastOrNull()?.trailingPoint)
 			?: return emptyList()
 		val node1 = point.node1 ?: return emptyList()

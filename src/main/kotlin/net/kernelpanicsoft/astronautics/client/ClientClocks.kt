@@ -26,7 +26,7 @@ object ClientClocks {
 				iterator.remove()
 				continue
 			}
-			val time = (blockEntity as ProperTimeHolder).`create_astronautics$getLocalTime`() ?: continue
+			val time = (blockEntity as ProperTimeHolder).`astronautics$getLocalTime`() ?: continue
 			val rate = LocalClocks.rateAt(level, blockEntity.blockPos)
 			time.sync(now, rate)
 			// Re-set-up GPU-animated visuals built before the clock existed, or with a rate that has since drifted.

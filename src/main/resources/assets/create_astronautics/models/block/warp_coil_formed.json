@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:block/cube_all",
-  "textures": {
-    "all": "create_astronautics:block/warp_coil_formed"
-  }
-}

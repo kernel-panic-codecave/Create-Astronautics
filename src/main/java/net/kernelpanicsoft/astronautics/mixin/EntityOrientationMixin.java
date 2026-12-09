@@ -12,13 +12,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Entity.class)
 public abstract class EntityOrientationMixin {
 	@Inject(method = "calculateViewVector", at = @At("RETURN"), cancellable = true)
-	private void create_astronautics$lookByFrame(float xRot, float yRot, CallbackInfoReturnable<Vec3> cir) {
+	private void astronautics$lookByFrame(float xRot, float yRot, CallbackInfoReturnable<Vec3> cir) {
 		Entity self = (Entity) (Object) this;
 		if (PlayerOrientation.frame(self) != null) cir.setReturnValue(PlayerOrientation.toLevel(self, cir.getReturnValue()));
 	}
 
 	@Inject(method = "calculateUpVector", at = @At("RETURN"), cancellable = true)
-	private void create_astronautics$upByFrame(float xRot, float yRot, CallbackInfoReturnable<Vec3> cir) {
+	private void astronautics$upByFrame(float xRot, float yRot, CallbackInfoReturnable<Vec3> cir) {
 		Entity self = (Entity) (Object) this;
 		if (PlayerOrientation.frame(self) != null) cir.setReturnValue(PlayerOrientation.toLevel(self, cir.getReturnValue()));
 	}

@@ -15,24 +15,24 @@ public final class PacketEntityIdAccessors {
 	@Mixin(ClientboundMoveEntityPacket.class)
 	public interface MoveEntity {
 		@Accessor("entityId")
-		int create_astronautics$getEntityId();
+		int astronautics$getEntityId();
 	}
 
 	@Mixin(ClientboundRotateHeadPacket.class)
 	public interface RotateHead {
 		@Accessor("entityId")
-		int create_astronautics$getEntityId();
+		int astronautics$getEntityId();
 	}
 
 	@Mixin(ClientboundEntityEventPacket.class)
 	public interface EntityEvent {
 		@Accessor("entityId")
-		int create_astronautics$getEntityId();
+		int astronautics$getEntityId();
 	}
 
 	@Mixin(ClientboundSectionBlocksUpdatePacket.class)
 	public interface SectionBlocks {
 		@Accessor("sectionPos")
-		SectionPos create_astronautics$getSectionPos();
+		SectionPos astronautics$getSectionPos();
 	}
 }

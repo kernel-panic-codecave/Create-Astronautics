@@ -24,12 +24,12 @@ public abstract class TrackBlockEntityMixin extends SmartBlockEntity {
 	@Shadow public abstract java.util.Map<BlockPos, com.simibubi.create.content.trains.track.BezierConnection> getConnections();
 
 	@Inject(method = "read", at = @At("TAIL"))
-	private void create_astronautics$index(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket, CallbackInfo ci) {
+	private void astronautics$index(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket, CallbackInfo ci) {
 		if (level != null) MaglevCurves.update(level, worldPosition, getConnections().values());
 	}
 
 	@Inject(method = "remove", at = @At("TAIL"))
-	private void create_astronautics$unindex(CallbackInfo ci) {
+	private void astronautics$unindex(CallbackInfo ci) {
 		if (level != null) MaglevCurves.update(level, worldPosition, java.util.List.of());
 	}
 }

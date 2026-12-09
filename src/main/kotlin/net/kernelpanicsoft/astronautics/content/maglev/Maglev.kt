@@ -97,7 +97,7 @@ object Maglev {
 	}
 
 	/** Create's message (track.*) for a curve refused for joining track of another type. */
-	const val OTHER_TYPE = "create_astronautics.other_type"
+	const val OTHER_TYPE = "astronautics.other_type"
 
 	/**
 	 * Whether a curve from the track selected in [stack] to track [state] can't be laid: one or the other is of a type

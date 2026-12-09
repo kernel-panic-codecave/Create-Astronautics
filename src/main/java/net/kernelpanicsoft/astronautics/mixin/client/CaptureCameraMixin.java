@@ -21,18 +21,18 @@ import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo;
 @Mixin(value = GuiPortalRendering.class, remap = false)
 public abstract class CaptureCameraMixin {
 	@Unique
-	private static Vec3 create_astronautics$cameraWas;
+	private static Vec3 astronautics$cameraWas;
 
 	@Inject(method = "renderWorldIntoFrameBuffer", at = @At("HEAD"))
-	private static void create_astronautics$keepCamera(WorldRenderInfo info, RenderTarget target, CallbackInfo ci) {
-		create_astronautics$cameraWas = LensCaptures.isOurs(target) ? Minecraft.getInstance().gameRenderer.getMainCamera().getPosition() : null;
+	private static void astronautics$keepCamera(WorldRenderInfo info, RenderTarget target, CallbackInfo ci) {
+		astronautics$cameraWas = LensCaptures.isOurs(target) ? Minecraft.getInstance().gameRenderer.getMainCamera().getPosition() : null;
 	}
 
 	@Inject(method = "renderWorldIntoFrameBuffer", at = @At("RETURN"))
-	private static void create_astronautics$restoreCamera(WorldRenderInfo info, RenderTarget target, CallbackInfo ci) {
+	private static void astronautics$restoreCamera(WorldRenderInfo info, RenderTarget target, CallbackInfo ci) {
 		LensCaptures.rendered(target);
-		Vec3 was = create_astronautics$cameraWas;
-		create_astronautics$cameraWas = null;
+		Vec3 was = astronautics$cameraWas;
+		astronautics$cameraWas = null;
 		Minecraft minecraft = Minecraft.getInstance();
 		if (was == null || minecraft.level == null) return;
 		((IECamera) minecraft.gameRenderer.getMainCamera()).ip_resetState(was, minecraft.level);

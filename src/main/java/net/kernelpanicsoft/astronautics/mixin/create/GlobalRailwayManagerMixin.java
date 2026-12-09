@@ -15,12 +15,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = GlobalRailwayManager.class, remap = false)
 public abstract class GlobalRailwayManagerMixin {
 	@Inject(method = "tick", at = @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/GlobalRailwayManager;tickTrains(Lnet/minecraft/world/level/Level;)V"))
-	private void create_astronautics$holdRoutes(Level level, CallbackInfo ci) {
+	private void astronautics$holdRoutes(Level level, CallbackInfo ci) {
 		WarpReservations.apply();
 	}
 
 	@Inject(method = "tick", at = @At("TAIL"))
-	private void create_astronautics$settleRoutes(Level level, CallbackInfo ci) {
+	private void astronautics$settleRoutes(Level level, CallbackInfo ci) {
 		if (level.dimension() == Level.OVERWORLD) WarpReservations.update();
 	}
 }

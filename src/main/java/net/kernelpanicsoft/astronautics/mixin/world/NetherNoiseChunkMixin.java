@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public class NetherNoiseChunkMixin {
 	@WrapOperation(method = "<init>", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/level/levelgen/Aquifer;createDisabled(Lnet/minecraft/world/level/levelgen/Aquifer$FluidPicker;)Lnet/minecraft/world/level/levelgen/Aquifer;"))
-	private Aquifer create_astronautics$vulkanAquifer(Aquifer.FluidPicker picker, Operation<Aquifer> original,
+	private Aquifer astronautics$vulkanAquifer(Aquifer.FluidPicker picker, Operation<Aquifer> original,
 			@Local(argsOnly = true) RandomState random, @Local(argsOnly = true, ordinal = 1) int firstNoiseX,
 			@Local(argsOnly = true, ordinal = 2) int firstNoiseZ, @Local(argsOnly = true) NoiseSettings noise,
 			@Local(argsOnly = true) NoiseGeneratorSettings settings, @Local(ordinal = 1) NoiseRouter wired) {

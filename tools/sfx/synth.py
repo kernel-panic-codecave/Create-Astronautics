@@ -20,7 +20,7 @@ from scipy.signal import butter, sosfiltfilt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(ROOT, "src/main/resources/assets/create_astronautics/sounds")
+OUT = os.path.join(ROOT, "src/main/resources/assets/astronautics/sounds")
 SR = 44100
 
 

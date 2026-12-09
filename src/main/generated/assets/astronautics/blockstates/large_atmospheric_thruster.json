@@ -1,0 +1,30 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "astronautics:block/large_atmospheric_thruster",
+      "x": 180
+    },
+    "facing=east": {
+      "model": "astronautics:block/large_atmospheric_thruster",
+      "x": 90,
+      "y": 90
+    },
+    "facing=north": {
+      "model": "astronautics:block/large_atmospheric_thruster",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "astronautics:block/large_atmospheric_thruster",
+      "x": 90,
+      "y": 180
+    },
+    "facing=up": {
+      "model": "astronautics:block/large_atmospheric_thruster"
+    },
+    "facing=west": {
+      "model": "astronautics:block/large_atmospheric_thruster",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

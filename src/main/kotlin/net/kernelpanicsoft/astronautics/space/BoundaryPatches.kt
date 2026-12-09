@@ -48,7 +48,7 @@ import kotlin.math.sqrt
  * ship's riders, anything loose) goes through the patch, so Aeronautics hands riders over with their ship.
  */
 object BoundaryPatches {
-	const val TAG = "create_astronautics:system_boundary_patch"
+	const val TAG = "astronautics:system_boundary_patch"
 
 	/** A patch's half width (blocks), at the least: twice a ship's half diagonal and [EDGE] more, if that's more. */
 	private const val LEAST_HALF = 128.0

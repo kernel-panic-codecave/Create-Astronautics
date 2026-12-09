@@ -1,19 +1,19 @@
 {
   "replace": false,
   "values": [
-    "create_astronautics:singularity",
-    "create_astronautics:singularity_density",
-    "create_astronautics:singularity_divide",
-    "create_astronautics:singularity_future",
-    "create_astronautics:singularity_rounding",
-    "create_astronautics:singularity_information",
-    "create_astronautics:singularity_bottom",
-    "create_astronautics:singularity_entropy",
-    "create_astronautics:spaghettification",
-    "create_astronautics:spaghettification_noodle",
-    "create_astronautics:spaghettification_al_dente",
-    "create_astronautics:spaghettification_disagreement",
-    "create_astronautics:spaghettification_stretch",
-    "create_astronautics:spaghettification_extruded"
+    "astronautics:singularity",
+    "astronautics:singularity_density",
+    "astronautics:singularity_divide",
+    "astronautics:singularity_future",
+    "astronautics:singularity_rounding",
+    "astronautics:singularity_information",
+    "astronautics:singularity_bottom",
+    "astronautics:singularity_entropy",
+    "astronautics:spaghettification",
+    "astronautics:spaghettification_noodle",
+    "astronautics:spaghettification_al_dente",
+    "astronautics:spaghettification_disagreement",
+    "astronautics:spaghettification_stretch",
+    "astronautics:spaghettification_extruded"
   ]
 }

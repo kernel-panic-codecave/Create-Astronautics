@@ -59,7 +59,7 @@ class MaglevGameTest {
 		val refused = TrackPlacement.tryConnect(level, player, absolutePos(BlockPos(2, 1, 2)), standard, stack, false, false)
 		// (Its message is package-private.)
 		val message = TrackPlacement.PlacementInfo::class.java.getDeclaredField("message").apply { isAccessible = true }.get(refused)
-		assertTrue(message == "track.create_astronautics.other_type") { "A maglev curve to Create's track wasn't refused ($message)" }
+		assertTrue(message == "track.astronautics.other_type") { "A maglev curve to Create's track wasn't refused ($message)" }
 		val valid = TrackPlacement.PlacementInfo::class.java.getDeclaredField("valid").apply { isAccessible = true }.get(refused)
 		assertTrue(valid == false) { "A maglev curve to Create's track was refused but left valid" }
 		val maglev = getBlockState(BlockPos(6, 1, 6))

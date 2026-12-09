@@ -48,7 +48,7 @@ class GalaxySettingsClientTest {
 			takeScreenshot("create_world_more")
 			val button = computeOnClient {
 				(it.screen as CreateWorldScreen).children().filterIsInstance<Button>()
-					.firstOrNull { b -> (b.message.contents as? TranslatableContents)?.key == "createWorld.create_astronautics.galaxy" }
+					.firstOrNull { b -> (b.message.contents as? TranslatableContents)?.key == "createWorld.astronautics.galaxy" }
 			} ?: error("no Galaxy Settings button on the More tab")
 			runOnClient { button.onPress() }
 			waitTicks(10)
@@ -56,7 +56,7 @@ class GalaxySettingsClientTest {
 			takeScreenshot("galaxy_settings")
 			val preview = computeOnClient {
 				it.screen!!.children().filterIsInstance<Button>()
-					.first { b -> (b.message.contents as? TranslatableContents)?.key == "createWorld.create_astronautics.galaxy.preview" }
+					.first { b -> (b.message.contents as? TranslatableContents)?.key == "createWorld.astronautics.galaxy.preview" }
 			}
 			runOnClient { preview.onPress() }
 			waitTicks(120)
@@ -66,11 +66,11 @@ class GalaxySettingsClientTest {
 			waitTicks(5)
 			check(computeOnClient { it.screen is GalaxySettingsScreen }) { "closing the preview didn't go back to the settings" }
 			// (Customize: the design editor on the type's design; a component added; Done back, the type now Custom.)
-			runOnClient { button(it, "createWorld.create_astronautics.galaxy.customize").onPress() }
+			runOnClient { button(it, "createWorld.astronautics.galaxy.customize").onPress() }
 			waitTicks(10)
 			check(computeOnClient { it.screen is GalaxyDesignScreen }) { "Customize didn't open the design editor" }
 			takeScreenshot("galaxy_design")
-			runOnClient { button(it, "createWorld.create_astronautics.galaxy.design.add").onPress() }
+			runOnClient { button(it, "createWorld.astronautics.galaxy.design.add").onPress() }
 			waitTicks(5)
 			takeScreenshot("galaxy_design_added")
 			runOnClient { it.screen!!.children().filterIsInstance<Button>().first { b -> b.message == CommonComponents.GUI_DONE }.onPress() }

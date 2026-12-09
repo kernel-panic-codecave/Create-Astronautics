@@ -22,7 +22,7 @@ import qouteall.imm_ptl.core.portal.Portal;
 }, remap = false)
 public class PlanarShipPortalsMixin {
 	@WrapOperation(method = "*", at = @At(value = "INVOKE", target = "Lqouteall/imm_ptl/core/portal/Portal;getScale()D"))
-	private static double create_astronautics$flatOnly(Portal portal, Operation<Double> original) {
+	private static double astronautics$flatOnly(Portal portal, Operation<Double> original) {
 		return portal.getPortalShape().isPlanar() ? original.call(portal) : 2.0;
 	}
 }

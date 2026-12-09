@@ -1,10 +1,10 @@
 {
   "replace": false,
   "values": [
-    "create_astronautics:krasnikov_track",
-    "create_astronautics:maglev_bogey",
-    "create_astronautics:maglev_track",
-    "create_astronautics:warp_coil",
-    "create_astronautics:warp_core"
+    "astronautics:krasnikov_track",
+    "astronautics:maglev_bogey",
+    "astronautics:maglev_track",
+    "astronautics:warp_coil",
+    "astronautics:warp_core"
   ]
 }

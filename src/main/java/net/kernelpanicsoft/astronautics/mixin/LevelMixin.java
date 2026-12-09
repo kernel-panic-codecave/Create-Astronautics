@@ -14,7 +14,7 @@ public abstract class LevelMixin {
 
 	/** While a dilated block entity is being drawn, game time is its own local time (see RenderTime). */
 	@ModifyReturnValue(method = "getGameTime", at = @At("RETURN"))
-	private long create_astronautics$localGameTime(long time) {
+	private long astronautics$localGameTime(long time) {
 		return isClientSide ? RenderTime.gameTime(time) : time;
 	}
 }

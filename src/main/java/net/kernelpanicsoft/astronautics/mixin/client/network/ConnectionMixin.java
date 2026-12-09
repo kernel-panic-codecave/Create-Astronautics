@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ConnectionMixin {
 	/** Updates about distant things are held until their light reaches the player (see LightDelay). */
 	@Inject(method = "genericsFtw", at = @At("HEAD"), cancellable = true)
-	private static void create_astronautics$lightDelay(Packet<?> packet, PacketListener listener, CallbackInfo ci) {
+	private static void astronautics$lightDelay(Packet<?> packet, PacketListener listener, CallbackInfo ci) {
 		if (LightDelay.intercept(packet, listener)) {
 			ci.cancel();
 		}

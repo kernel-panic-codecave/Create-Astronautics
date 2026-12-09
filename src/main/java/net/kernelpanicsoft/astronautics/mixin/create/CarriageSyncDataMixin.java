@@ -25,20 +25,20 @@ public abstract class CarriageSyncDataMixin {
 	private float destinationDistanceSnapshot;
 
 	@Inject(method = "apply", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$warpApply(CarriageContraptionEntity entity, Carriage carriage, CallbackInfo ci) {
+	private void astronautics$warpApply(CarriageContraptionEntity entity, Carriage carriage, CallbackInfo ci) {
 		if (!WarpTrainSync.isHeld(carriage.train)) return;
-		create_astronautics$clear();
+		astronautics$clear();
 		ci.cancel();
 	}
 
 	@Inject(method = "approach", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$warpApproach(CarriageContraptionEntity entity, Carriage carriage, float partial, CallbackInfo ci) {
+	private void astronautics$warpApproach(CarriageContraptionEntity entity, Carriage carriage, float partial, CallbackInfo ci) {
 		if (!WarpTrainSync.isHeld(carriage.train)) return;
-		create_astronautics$clear();
+		astronautics$clear();
 		ci.cancel();
 	}
 
-	private void create_astronautics$clear() {
+	private void astronautics$clear() {
 		Arrays.fill(pointDistanceSnapshot, 0f);
 		destinationDistanceSnapshot = 0f;
 	}

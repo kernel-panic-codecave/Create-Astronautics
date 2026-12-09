@@ -4,7 +4,7 @@ drive is formed) and the core's face (a ring of field emitters round a bright ce
 import os, random
 from PIL import Image
 
-OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'create_astronautics', 'textures', 'block')
+OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'astronautics', 'textures', 'block')
 FRAME, FRAME_HI, FRAME_LO = (70, 74, 82), (110, 115, 124), (44, 46, 52)
 COPPER, COPPER_LO = (224, 149, 106), (154, 90, 62)
 

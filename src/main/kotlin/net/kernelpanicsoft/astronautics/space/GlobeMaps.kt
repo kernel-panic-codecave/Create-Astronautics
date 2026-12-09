@@ -159,7 +159,7 @@ object GlobeMaps {
 		val body = system.planets.flatMap { listOf(it) + it.moons }.firstOrNull { it.path == path } ?: return null
 		if (!mapped(body)) return null
 		val generator = PlanetSurfaces.surfaceGenerator(server, body) ?: return null
-		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/create_astronautics/globes/${java.lang.Long.toHexString(star)}_$path.map")
+		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/globes/${java.lang.Long.toHexString(star)}_$path.map")
 		// (Its noise state made here, on the server thread (the registries), as its level's would be: a noise generator's
 		// from its settings, any other's from none (as ChunkMap does).)
 		// (Its surface's plan, as its level's made of it: PlanetSurfaces.plan.)

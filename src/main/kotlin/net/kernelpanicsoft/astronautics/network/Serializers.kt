@@ -16,7 +16,7 @@ import java.util.UUID
 
 /** A [UUID] in packets: its text. */
 object UuidSerializer : KSerializer<UUID> {
-	override val descriptor = PrimitiveSerialDescriptor("create_astronautics.UUID", PrimitiveKind.STRING)
+	override val descriptor = PrimitiveSerialDescriptor("astronautics.UUID", PrimitiveKind.STRING)
 	override fun serialize(encoder: Encoder, value: UUID) = encoder.encodeString(value.toString())
 	override fun deserialize(decoder: Decoder): UUID = UUID.fromString(decoder.decodeString())
 }
@@ -24,7 +24,7 @@ object UuidSerializer : KSerializer<UUID> {
 /** A JOML [Vector3d] in packets: x, y, z. */
 object Vector3dSerializer : KSerializer<Vector3d> {
 	private val parts = DoubleArraySerializer()
-	override val descriptor = SerialDescriptor("create_astronautics.Vector3d", parts.descriptor)
+	override val descriptor = SerialDescriptor("astronautics.Vector3d", parts.descriptor)
 	override fun serialize(encoder: Encoder, value: Vector3d) = encoder.encodeSerializableValue(parts, doubleArrayOf(value.x, value.y, value.z))
 	override fun deserialize(decoder: Decoder): Vector3d = decoder.decodeSerializableValue(parts).let { Vector3d(it[0], it[1], it[2]) }
 }
@@ -32,7 +32,7 @@ object Vector3dSerializer : KSerializer<Vector3d> {
 /** A JOML [Quaterniond] in packets: x, y, z, w. */
 object QuaterniondSerializer : KSerializer<Quaterniond> {
 	private val parts = DoubleArraySerializer()
-	override val descriptor = SerialDescriptor("create_astronautics.Quaterniond", parts.descriptor)
+	override val descriptor = SerialDescriptor("astronautics.Quaterniond", parts.descriptor)
 	override fun serialize(encoder: Encoder, value: Quaterniond) = encoder.encodeSerializableValue(parts, doubleArrayOf(value.x, value.y, value.z, value.w))
 	override fun deserialize(decoder: Decoder): Quaterniond = decoder.decodeSerializableValue(parts).let { Quaterniond(it[0], it[1], it[2], it[3]) }
 }

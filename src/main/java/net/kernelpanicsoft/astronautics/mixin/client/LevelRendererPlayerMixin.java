@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class LevelRendererPlayerMixin {
 	/** The local player's body (third person) interpolates across their own tick in the singleplayer frame. */
 	@ModifyVariable(method = "renderEntity", at = @At("HEAD"), argsOnly = true)
-	private float create_astronautics$playerPartial(float partialTick, @Local(argsOnly = true) Entity entity) {
+	private float astronautics$playerPartial(float partialTick, @Local(argsOnly = true) Entity entity) {
 		return entity == Minecraft.getInstance().player ? ReferenceFrame.playerPartial(partialTick) : partialTick;
 	}
 }

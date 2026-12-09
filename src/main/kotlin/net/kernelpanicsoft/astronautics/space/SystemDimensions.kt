@@ -49,7 +49,7 @@ object SystemDimensions {
 	private const val APPROACH = 3.0
 
 	/** The boundary spheres' tag. */
-	const val TAG = "create_astronautics:system_boundary"
+	const val TAG = "astronautics:system_boundary"
 
 	/** Star [id]'s system's dimension key. */
 	fun key(id: Long): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("system/${toHexString(id)}"))

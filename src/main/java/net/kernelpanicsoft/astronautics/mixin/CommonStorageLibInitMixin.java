@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "earth.terrarium.common_storage_lib.CommonStorageLib", remap = false)
 public abstract class CommonStorageLibInitMixin {
 	@Inject(method = "init", at = @At("HEAD"))
-	private static void create_astronautics$initialiseInOrder(CallbackInfo ci) {
+	private static void astronautics$initialiseInOrder(CallbackInfo ci) {
 		try {
 			Class.forName("earth.terrarium.common_storage_lib.resources.fluid.ingredient.FluidIngredientRegistry", true, CommonStorageLibInitMixin.class.getClassLoader());
 		} catch (ClassNotFoundException ignored) {

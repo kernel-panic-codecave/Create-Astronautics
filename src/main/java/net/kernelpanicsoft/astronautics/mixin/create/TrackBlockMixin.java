@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class TrackBlockMixin {
 	/** No track placed with an end running into track of another type (maglev joins only maglev). */
 	@ModifyReturnValue(method = "getStateForPlacement", at = @At("RETURN"))
-	private BlockState create_astronautics$onlyItsType(BlockState state, BlockPlaceContext context) {
+	private BlockState astronautics$onlyItsType(BlockState state, BlockPlaceContext context) {
 		return state != null && Maglev.meetsOtherType(context.getLevel(), context.getClickedPos(), state) ? null : state;
 	}
 }

@@ -38,7 +38,7 @@ object SpaceCommands {
 		// (Just outside home's system boundary, facing the star: fly on and you're in the system.)
 		val r = SystemDimensions.boundary(galaxy.system(galaxy.home))
 		player.changeDimension(DimensionTransition(level, Vec3(r + OUTSIDE, 0.0, 0.0), Vec3.ZERO, 90f, 0f, DimensionTransition.DO_NOTHING))
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.space.entered") }, false)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.entered") }, false)
 		return 1
 	}
 
@@ -46,18 +46,18 @@ object SpaceCommands {
 		val level = ctx.source.level
 		val id = SpaceDimensions.cellOf(level.dimension())
 		if (id == null) {
-			ctx.source.sendFailure(Component.translatable("commands.create_astronautics.space.not_in_space"))
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.not_in_space"))
 			return 0
 		}
 		val galaxy = GalaxyWorld.of(ctx.source.server)
 		val cell = galaxy.spaceCells.cell(id) ?: return 0
 		val ly = SpaceDimensions.toLy(galaxy, cell, ctx.source.position)
 		val nearest = cell.faces.minOf { f -> abs(f.normal[0] * ly[0] + f.normal[1] * ly[1] + f.normal[2] * ly[2] - f.offset) }
-		val what = if (id == StarId.CORE) Component.translatable("commands.create_astronautics.space.core")
-			else if (galaxy.spaceCells.isInterstellar(id)) Component.translatable("commands.create_astronautics.space.interstellar")
+		val what = if (id == StarId.CORE) Component.translatable("commands.astronautics.space.core")
+			else if (galaxy.spaceCells.isInterstellar(id)) Component.translatable("commands.astronautics.space.interstellar")
 			else Component.literal(galaxy.fullName(galaxy.star(id)!!))
 		ctx.source.sendSuccess({
-			Component.translatable("commands.create_astronautics.space.where", what, "%.4f".format(ly[0]), "%.4f".format(ly[1]), "%.4f".format(ly[2]),
+			Component.translatable("commands.astronautics.space.where", what, "%.4f".format(ly[0]), "%.4f".format(ly[1]), "%.4f".format(ly[2]),
 				cell.faces.size, "%.4f".format(nearest), "%.0f".format(nearest * SpaceDimensions.blocksPerLy(galaxy)))
 		}, false)
 		return 1
@@ -68,7 +68,7 @@ object SpaceCommands {
 		val level = ctx.source.level
 		val id = SpaceDimensions.cellOf(level.dimension())
 		if (id == null) {
-			ctx.source.sendFailure(Component.translatable("commands.create_astronautics.space.not_in_space"))
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.not_in_space"))
 			return 0
 		}
 		val galaxy = GalaxyWorld.of(ctx.source.server)
@@ -82,7 +82,7 @@ object SpaceCommands {
 		val at = onFace.subtract(out.scale(100.0))
 		player.teleportTo(level, at.x, at.y, at.z, setOf(), yaw(out), pitch(out))
 		SpaceDimensions.approach(level, at)
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.space.at_face") }, false)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.at_face") }, false)
 		return 1
 	}
 
@@ -90,7 +90,7 @@ object SpaceCommands {
 		val player = ctx.source.playerOrException
 		val level = ctx.source.level
 		if (SpaceDimensions.cellOf(level.dimension()) == null && SystemDimensions.starOf(level.dimension()) == null) {
-			ctx.source.sendFailure(Component.translatable("commands.create_astronautics.space.not_in_space"))
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.not_in_space"))
 			return 0
 		}
 		// (Its origin where you are, moving as you are: you at rest at it.)
@@ -98,7 +98,7 @@ object SpaceCommands {
 		val v = player.deltaMovement.scale(20.0)
 		val (frame, inside) = LocalFrames.make(ctx.source.server, level.dimension(), doubleArrayOf(at.x, at.y, at.z), doubleArrayOf(v.x, v.y, v.z))
 		player.changeDimension(DimensionTransition(inside, Vec3.ZERO, Vec3.ZERO, player.yRot, player.xRot, DimensionTransition.DO_NOTHING))
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.space.framed", frame.id) }, false)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.framed", frame.id) }, false)
 		return 1
 	}
 

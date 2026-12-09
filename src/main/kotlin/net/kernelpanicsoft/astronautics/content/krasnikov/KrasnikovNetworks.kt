@@ -48,7 +48,7 @@ object KrasnikovNetworks {
 
 	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
 
-	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "create_astronautics_krasnikov_networks")
+	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "astronautics_krasnikov_networks")
 
 	private fun key(location: TrackNodeLocation): String =
 		"${location.dimension.location()}|${location.x}|${location.y}|${location.z}|${location.yOffsetPixels}"

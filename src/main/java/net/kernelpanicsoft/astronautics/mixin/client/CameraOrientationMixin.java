@@ -28,7 +28,7 @@ public abstract class CameraOrientationMixin {
 	@Shadow @Final private static Vector3f LEFT;
 
 	@Inject(method = "setRotation(FFF)V", at = @At("TAIL"))
-	private void create_astronautics$turnByFrame(float yRot, float xRot, float roll, CallbackInfo ci) {
+	private void astronautics$turnByFrame(float yRot, float xRot, float roll, CallbackInfo ci) {
 		Quaternionf frame = PlayerOrientationClient.cameraFrame(entity);
 		if (frame == null) return;
 		rotation.premul(frame);

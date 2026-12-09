@@ -24,7 +24,7 @@ import java.util.concurrent.CompletableFuture
 import kotlin.system.exitProcess
 
 /**
- * Datagen for planet styles (`data/<pack>/create_astronautics/planet_style/<id>.json`): each one declared in
+ * Datagen for planet styles (`data/<pack>/astronautics/planet_style/<id>.json`): each one declared in
  * [generate]'s DSL ([style]), the file written from its [Style] ([Style.CODEC]), so what's generated is exactly what's
  * loaded.
  * Registered by AstronauticsDatagen (Archie's addProvider), and used only under runDatagen.

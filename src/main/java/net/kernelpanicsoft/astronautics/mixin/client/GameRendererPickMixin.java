@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class GameRendererPickMixin {
 	/** Near a hole the crosshair follows the bent light path, so you click what you see (see BentPick). */
 	@WrapMethod(method = "pick(Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;")
-	private HitResult create_astronautics$bentPick(Entity entity, double blockRange, double entityRange, float partialTick, Operation<HitResult> original) {
+	private HitResult astronautics$bentPick(Entity entity, double blockRange, double entityRange, float partialTick, Operation<HitResult> original) {
 		HitResult bent = BentPick.pick(entity, blockRange, entityRange, partialTick);
 		return bent != null ? bent : original.call(entity, blockRange, entityRange, partialTick);
 	}

@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class TrackBlockBogeyMixin {
 	/** A train casing used on maglev track lays a maglev bogey (Create's own would be its small bogey). */
 	@ModifyReturnValue(method = "getBogeyAnchor", at = @At("RETURN"))
-	private BlockState create_astronautics$maglevBogey(BlockState anchor) {
+	private BlockState astronautics$maglevBogey(BlockState anchor) {
 		if (((TrackBlock) (Object) this).getMaterial().trackType != Maglev.INSTANCE.getTRACK_TYPE()) return anchor;
 		return AstronauticsBlocks.INSTANCE.getMAGLEV_BOGEY().get().defaultBlockState()
 			.setValue(AbstractBogeyBlock.AXIS, anchor.getValue(AbstractBogeyBlock.AXIS));

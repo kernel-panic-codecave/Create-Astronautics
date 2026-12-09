@@ -8,5 +8,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(value = AbstractBlockEntityVisual.class, remap = false)
 public interface AbstractBlockEntityVisualAccessor {
 	@Accessor("blockEntity")
-	BlockEntity create_astronautics$getBlockEntity();
+	BlockEntity astronautics$getBlockEntity();
 }

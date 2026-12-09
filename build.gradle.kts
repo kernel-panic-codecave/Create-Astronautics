@@ -306,7 +306,7 @@ val checkShaders by tasks.registering(Exec::class) {
     val validatorPresent = System.getenv("PATH").orEmpty().split(File.pathSeparator)
         .any { File(it, "glslangValidator").canExecute() }
     onlyIf("glslangValidator is on PATH") { validatorPresent }
-    inputs.dir("src/main/resources/assets/create_astronautics/pinwheel/shaders")
+    inputs.dir("src/main/resources/assets/astronautics/pinwheel/shaders")
     commandLine("tools/check-shaders.sh")
 }
 tasks.check { dependsOn(checkShaders) }

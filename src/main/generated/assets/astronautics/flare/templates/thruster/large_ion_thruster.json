@@ -1,0 +1,856 @@
+{
+  "layers": [
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "flame",
+            "properties": {
+              "Brightness": {
+                "type": "float",
+                "value": 1.8000001
+              },
+              "Diamonds": {
+                "type": "float",
+                "value": 0.0
+              },
+              "FlameColor": {
+                "type": "vec3",
+                "value": [
+                  0.95,
+                  0.82,
+                  1.0
+                ]
+              },
+              "FlameSpan": {
+                "type": "float",
+                "value": 1.0
+              },
+              "Throttle": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "astronautics:flare/thruster_flame"
+          }
+        ],
+        "path": "astronautics:thruster_ion_large/emitter",
+        "positionOffset": [
+          0.5,
+          0.84,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:vec3",
+          "controller": "gimbal_pitch",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": -45.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 45.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "gimbal_pitch",
+          "property": "model::rotation"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "gimbal_yaw",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": -45.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 45.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "gimbal_yaw",
+          "property": "model::rotation"
+        },
+        {
+          "type": "veil:float",
+          "controller": "throttle",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "easing": "linear",
+              "time": 1.0,
+              "value": 1.0
+            }
+          ],
+          "mode": "replace",
+          "name": "throttle",
+          "property": "Throttle"
+        }
+      ],
+      "name": "emitter"
+    },
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "flame",
+            "properties": {
+              "Brightness": {
+                "type": "float",
+                "value": 1.2
+              },
+              "Diamonds": {
+                "type": "float",
+                "value": 0.0
+              },
+              "FlameColor": {
+                "type": "vec3",
+                "value": [
+                  0.72,
+                  0.38,
+                  1.0
+                ]
+              },
+              "FlameSpan": {
+                "type": "float",
+                "value": 3.0
+              },
+              "Throttle": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "astronautics:flare/thruster_flame"
+          }
+        ],
+        "path": "astronautics:thruster_flame/outer",
+        "positionOffset": [
+          0.5,
+          0.92,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          2.5239592,
+          2.5239592,
+          2.5239592
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:vec3",
+          "controller": "gimbal_pitch",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": -45.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 45.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "gimbal_pitch",
+          "property": "model::rotation"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "gimbal_yaw",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": -45.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 45.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "gimbal_yaw",
+          "property": "model::rotation"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame_x",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": -8.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 8.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "flame_x",
+          "property": "model::position"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame_y",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": -8.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 8.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "flame_y",
+          "property": "model::position"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame_z",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": -8.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 8.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "flame_z",
+          "property": "model::position"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": 0.0,
+                "value": 0.7
+              },
+              {
+                "easing": "linear",
+                "time": 1.0,
+                "value": 1.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 1.0,
+                "value": 1.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": 0.0,
+                "value": 0.7
+              },
+              {
+                "easing": "linear",
+                "time": 1.0,
+                "value": 1.0
+              }
+            ]
+          ],
+          "mode": "multiply",
+          "name": "flame_length",
+          "property": "model::scale"
+        },
+        {
+          "type": "veil:float",
+          "controller": "throttle",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "easing": "linear",
+              "time": 1.0,
+              "value": 1.0
+            }
+          ],
+          "mode": "replace",
+          "name": "throttle",
+          "property": "Throttle"
+        }
+      ],
+      "name": "flame_outer"
+    },
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "flame",
+            "properties": {
+              "Brightness": {
+                "type": "float",
+                "value": 1.6800001
+              },
+              "Diamonds": {
+                "type": "float",
+                "value": 0.0
+              },
+              "FlameColor": {
+                "type": "vec3",
+                "value": [
+                  0.95,
+                  0.82,
+                  1.0
+                ]
+              },
+              "FlameSpan": {
+                "type": "float",
+                "value": 1.5
+              },
+              "Throttle": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "astronautics:flare/thruster_flame"
+          }
+        ],
+        "path": "astronautics:thruster_flame/core",
+        "positionOffset": [
+          0.5,
+          0.92,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          2.5239592,
+          2.5239592,
+          2.5239592
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:vec3",
+          "controller": "gimbal_pitch",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": -45.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 45.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "gimbal_pitch",
+          "property": "model::rotation"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "gimbal_yaw",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -45.0,
+                "value": -45.0
+              },
+              {
+                "easing": "linear",
+                "time": 45.0,
+                "value": 45.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "gimbal_yaw",
+          "property": "model::rotation"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame_x",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": -8.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 8.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "flame_x",
+          "property": "model::position"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame_y",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": -8.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 8.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "flame_y",
+          "property": "model::position"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame_z",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 0.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": -8.0,
+                "value": -8.0
+              },
+              {
+                "easing": "linear",
+                "time": 8.0,
+                "value": 8.0
+              }
+            ]
+          ],
+          "mode": "add",
+          "name": "flame_z",
+          "property": "model::position"
+        },
+        {
+          "type": "veil:vec3",
+          "controller": "flame",
+          "curves": [
+            [
+              {
+                "easing": "linear",
+                "time": 0.0,
+                "value": 0.7
+              },
+              {
+                "easing": "linear",
+                "time": 1.0,
+                "value": 1.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "easing": "linear",
+                "time": 1.0,
+                "value": 1.0
+              }
+            ],
+            [
+              {
+                "easing": "linear",
+                "time": 0.0,
+                "value": 0.7
+              },
+              {
+                "easing": "linear",
+                "time": 1.0,
+                "value": 1.0
+              }
+            ]
+          ],
+          "mode": "multiply",
+          "name": "flame_length",
+          "property": "model::scale"
+        },
+        {
+          "type": "veil:float",
+          "controller": "throttle",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "easing": "linear",
+              "time": 1.0,
+              "value": 1.0
+            }
+          ],
+          "mode": "replace",
+          "name": "throttle",
+          "property": "Throttle"
+        }
+      ],
+      "name": "flame_core"
+    }
+  ]
+}

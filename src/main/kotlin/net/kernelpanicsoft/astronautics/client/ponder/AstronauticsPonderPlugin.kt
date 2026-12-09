@@ -16,7 +16,7 @@ object AstronauticsPonderPlugin : PonderPlugin {
 	/** The Ponder index's black hole tag. */
 	val BLACK_HOLES: ResourceLocation = CreateAstronautics.id("black_holes")
 
-	/** The scenes' world: a plain base plate (assets/create_astronautics/ponder/black_hole/plate.nbt). */
+	/** The scenes' world: a plain base plate (assets/astronautics/ponder/black_hole/plate.nbt). */
 	private const val PLATE = "black_hole/plate"
 
 	override fun getModId(): String = CreateAstronautics.MOD_ID

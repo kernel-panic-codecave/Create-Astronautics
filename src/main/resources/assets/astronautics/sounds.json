@@ -1,0 +1,180 @@
+{
+  "music.space": {
+    "sounds": [
+      {
+        "name": "astronautics:music/low_orbit",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/hollow_moon",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/between_stars",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/apoapsis",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/terminator",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/ascending_node",
+        "stream": true
+      }
+    ]
+  },
+  "music.deep_space": {
+    "sounds": [
+      {
+        "name": "astronautics:music/between_stars",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/heliopause",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/hollow_moon",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/terminator",
+        "stream": true
+      }
+    ]
+  },
+  "music.warp": {
+    "sounds": [
+      {
+        "name": "astronautics:music/superluminal",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/bow_wave",
+        "stream": true
+      },
+      {
+        "name": "astronautics:music/farther_than_light",
+        "stream": true
+      }
+    ]
+  },
+  "thruster.hydrogen.start": {
+    "subtitle": "subtitles.astronautics.thruster.hydrogen.start",
+    "sounds": [
+      "astronautics:thruster/hydrogen_start"
+    ]
+  },
+  "thruster.hydrogen.loop": {
+    "subtitle": "subtitles.astronautics.thruster.hydrogen.loop",
+    "sounds": [
+      "astronautics:thruster/hydrogen_loop"
+    ]
+  },
+  "thruster.hydrogen.stop": {
+    "subtitle": "subtitles.astronautics.thruster.hydrogen.stop",
+    "sounds": [
+      "astronautics:thruster/hydrogen_stop"
+    ]
+  },
+  "thruster.ion.start": {
+    "subtitle": "subtitles.astronautics.thruster.ion.start",
+    "sounds": [
+      "astronautics:thruster/ion_start"
+    ]
+  },
+  "thruster.ion.loop": {
+    "subtitle": "subtitles.astronautics.thruster.ion.loop",
+    "sounds": [
+      "astronautics:thruster/ion_loop"
+    ]
+  },
+  "thruster.ion.stop": {
+    "subtitle": "subtitles.astronautics.thruster.ion.stop",
+    "sounds": [
+      "astronautics:thruster/ion_stop"
+    ]
+  },
+  "thruster.atmospheric.start": {
+    "subtitle": "subtitles.astronautics.thruster.atmospheric.start",
+    "sounds": [
+      "astronautics:thruster/atmospheric_start"
+    ]
+  },
+  "thruster.atmospheric.loop": {
+    "subtitle": "subtitles.astronautics.thruster.atmospheric.loop",
+    "sounds": [
+      "astronautics:thruster/atmospheric_loop"
+    ]
+  },
+  "thruster.atmospheric.stop": {
+    "subtitle": "subtitles.astronautics.thruster.atmospheric.stop",
+    "sounds": [
+      "astronautics:thruster/atmospheric_stop"
+    ]
+  },
+  "warp.spool": {
+    "subtitle": "subtitles.astronautics.warp.spool",
+    "sounds": [
+      {
+        "name": "astronautics:warp/spool",
+        "stream": true
+      }
+    ]
+  },
+  "warp.loop": {
+    "subtitle": "subtitles.astronautics.warp.loop",
+    "sounds": [
+      {
+        "name": "astronautics:warp/loop",
+        "stream": false
+      }
+    ]
+  },
+  "warp.engage": {
+    "subtitle": "subtitles.astronautics.warp.engage",
+    "sounds": [
+      {
+        "name": "astronautics:warp/engage",
+        "stream": false
+      }
+    ]
+  },
+  "warp.drop": {
+    "subtitle": "subtitles.astronautics.warp.drop",
+    "sounds": [
+      {
+        "name": "astronautics:warp/drop",
+        "stream": false
+      }
+    ]
+  },
+  "music.anomaly.black_hole": {
+    "sounds": [
+      {
+        "name": "astronautics:music/event_horizon",
+        "stream": true
+      }
+    ]
+  },
+  "music.anomaly.neutron_star": {
+    "sounds": [
+      {
+        "name": "astronautics:music/pulsar",
+        "stream": true
+      }
+    ]
+  },
+  "music.anomaly.wormhole": {
+    "sounds": [
+      {
+        "name": "astronautics:music/throat",
+        "stream": true
+      }
+    ]
+  }
+}

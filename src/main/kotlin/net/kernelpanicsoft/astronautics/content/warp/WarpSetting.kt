@@ -24,7 +24,7 @@ class WarpSetting(label: Component, be: SmartBlockEntity, slot: ValueBoxTransfor
 	companion object {
 		/** The board for a warp factor up to [max] tenths, titled [label]: one row, a mark at each whole warp. */
 		fun board(label: Component, max: Int): ValueSettingsBoard =
-			ValueSettingsBoard(label, max, 10, ImmutableList.of<Component>(Component.translatable("create_astronautics.warp_factor")), ValueSettingsFormatter { Component.literal(format(it.value())) })
+			ValueSettingsBoard(label, max, 10, ImmutableList.of<Component>(Component.translatable("astronautics.warp_factor")), ValueSettingsFormatter { Component.literal(format(it.value())) })
 
 		/** [tenths] of a warp factor as one, to one decimal. */
 		fun format(tenths: Int): String = "%.1f".format(tenths / 10.0)

@@ -1,6 +1,6 @@
 # Wormhole throats
 
-Each wormhole's throat is a dimension of its own, `create_astronautics:throat/<wormhole id>`, made with the wormhole
+Each wormhole's throat is a dimension of its own, `astronautics:throat/<wormhole id>`, made with the wormhole
 (`Wormholes.add`) and removed with it (`Wormholes.clear`); what's in it when it goes is sent where it respawns.
 `Throats` keeps each one's record (its mouths' levels and centres, its throat radius b₀ and tunnel length T) and tells
 the clients.

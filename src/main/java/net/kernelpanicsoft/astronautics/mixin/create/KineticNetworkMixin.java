@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class KineticNetworkMixin {
 	/** Networks spanning different clock rates twist (see ShaftTorsion). */
 	@ModifyReturnValue(method = "calculateStress", at = @At("RETURN"))
-	private float create_astronautics$torsion(float stress) {
+	private float astronautics$torsion(float stress) {
 		return stress + ShaftTorsion.extraStress((KineticNetwork) (Object) this);
 	}
 }

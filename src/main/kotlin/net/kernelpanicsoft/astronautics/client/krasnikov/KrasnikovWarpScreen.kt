@@ -16,7 +16,7 @@ import net.minecraft.network.chat.Component
  */
 class KrasnikovWarpScreen(private val track: BlockPos, tenths: Int) : ValueSettingsScreen(
 	track,
-	WarpSetting.board(Component.translatable("create_astronautics.krasnikov_track.warp"), KrasnikovNetworks.MAX_TENTHS),
+	WarpSetting.board(Component.translatable("astronautics.krasnikov_track.warp"), KrasnikovNetworks.MAX_TENTHS),
 	ValueSettingsBehaviour.ValueSettings(0, tenths),
 	{},
 	0,

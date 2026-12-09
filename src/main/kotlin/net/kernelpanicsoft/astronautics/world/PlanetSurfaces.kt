@@ -101,7 +101,7 @@ object PlanetSurfaces {
 
 	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
 
-	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "create_astronautics_planets")
+	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "astronautics_planets")
 
 	/** The planets made in this world, by name, with their shapes. */
 	fun list(server: MinecraftServer): Map<String, PlanetNoise.Shape> = data(server).planets.mapValues { it.value.first }
@@ -166,14 +166,14 @@ object PlanetSurfaces {
 	 */
 	fun shape(state: RandomState, shape: PlanetNoise.Shape, seed: Long = 0L): RandomState {
 		val access = state as RandomStateAccessor
-		access.`create_astronautics$setRouter`(PlanetNoise.router(state.router(), shape, seed))
-		access.`create_astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape, seed))
+		access.`astronautics$setRouter`(PlanetNoise.router(state.router(), shape, seed))
+		access.`astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape, seed))
 		// (Aquifers' cells (16 blocks) and ores' blocks: their randoms wrap round, so water levels and ore meet.)
-		access.`create_astronautics$setAquiferRandom`(shape.wrapped(state.aquiferRandom(), 16))
-		access.`create_astronautics$setOreRandom`(shape.wrapped(state.oreRandom(), 1))
+		access.`astronautics$setAquiferRandom`(shape.wrapped(state.aquiferRandom(), 16))
+		access.`astronautics$setOreRandom`(shape.wrapped(state.oreRandom(), 1))
 		shaped[state] = shape
 		// (Its noises made already: the surface system's, made with it.)
-		for (noise in access.`create_astronautics$noises`().values) noiseShapes[noise] = shape
+		for (noise in access.`astronautics$noises`().values) noiseShapes[noise] = shape
 		return state
 	}
 
@@ -343,7 +343,7 @@ object PlanetSurfaces {
 	}
 
 	/** The tag of a planet's edge portals ([edges]). */
-	const val EDGE_TAG = "create_astronautics:planet_edge"
+	const val EDGE_TAG = "astronautics:planet_edge"
 
 	/**
 	 * [level]'s edges joined for its [shape]: the square's four edges Immersive Portals portals (StitchedSquare, WRAP)

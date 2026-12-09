@@ -15,7 +15,7 @@ public abstract class BoundTickingBlockEntityMixin {
 
 	/** Block entities tick on their local proper-time clock (see LocalClocks). */
 	@Inject(method = "tick", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$properTime(CallbackInfo ci) {
+	private void astronautics$properTime(CallbackInfo ci) {
 		if (!LocalClocks.shouldTick(blockEntity)) {
 			ci.cancel();
 		}

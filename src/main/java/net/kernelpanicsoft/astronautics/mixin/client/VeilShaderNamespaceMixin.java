@@ -20,7 +20,7 @@ import java.io.BufferedReader;
 @Mixin(value = VanillaShaderCompiler.class, remap = false)
 public abstract class VeilShaderNamespaceMixin {
 	@WrapOperation(method = "compileShader", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/packs/resources/ResourceManager;openAsReader(Lnet/minecraft/resources/ResourceLocation;)Ljava/io/BufferedReader;"))
-	private BufferedReader create_astronautics$ownNamespace(ResourceManager manager, ResourceLocation path, Operation<BufferedReader> original) {
+	private BufferedReader astronautics$ownNamespace(ResourceManager manager, ResourceLocation path, Operation<BufferedReader> original) {
 		if (ResourceLocation.DEFAULT_NAMESPACE.equals(path.getNamespace()) && manager.getResource(path).isEmpty()) {
 			for (String namespace : manager.getNamespaces()) {
 				if (namespace.equals(ResourceLocation.DEFAULT_NAMESPACE)) continue;

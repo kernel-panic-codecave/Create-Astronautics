@@ -113,7 +113,7 @@ object LocalFrames {
 
 	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
 
-	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "create_astronautics_frames")
+	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "astronautics_frames")
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }

@@ -24,7 +24,7 @@ import java.util.UUID
  */
 object PlanetWrapTickets {
 	/** The ghosts' tickets (by what holds them: its key). */
-	val TICKET: TicketType<UUID> = TicketType.create("create_astronautics:planet_wrap", Comparator.naturalOrder())
+	val TICKET: TicketType<UUID> = TicketType.create("astronautics:planet_wrap", Comparator.naturalOrder())
 
 	/** A ghost's ticket: in [level], at [chunk], reaching [distance] (a region ticket's). */
 	private data class Ghost(val level: ResourceKey<Level>, val chunk: ChunkPos, val distance: Int)

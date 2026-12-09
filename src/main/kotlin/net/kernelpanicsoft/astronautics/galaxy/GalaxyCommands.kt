@@ -36,7 +36,7 @@ object GalaxyCommands {
 	private fun named(ctx: CommandContext<CommandSourceStack>): String = StringArgumentType.getString(ctx, "star")
 
 	/** The line for a star that [text] doesn't name ([Galaxy.lookup] takes a designation, a full name, an id or home). */
-	private fun unknown(text: String) = listOf(Component.translatable("commands.create_astronautics.galaxy.bad_id", text))
+	private fun unknown(text: String) = listOf(Component.translatable("commands.astronautics.galaxy.bad_id", text))
 
 	/** [work] off thread, its lines sent back (or a failure). */
 	private fun reply(ctx: CommandContext<CommandSourceStack>, work: (Galaxy, Double) -> List<Component>): Int {
@@ -44,16 +44,16 @@ object GalaxyCommands {
 		val years = GalaxyWorld.years(source.server)
 		GalaxyWorld.query(source.server, { galaxy -> work(galaxy, years) }, { lines ->
 			for (line in lines) source.sendSuccess({ line }, false)
-		}, { source.sendFailure(Component.translatable("commands.create_astronautics.galaxy.failed")) })
+		}, { source.sendFailure(Component.translatable("commands.astronautics.galaxy.failed")) })
 		return 1
 	}
 
 	private fun info(ctx: CommandContext<CommandSourceStack>) = reply(ctx) { galaxy, years ->
 		val home = galaxy.position(galaxy.home, years)
-		listOf(Component.translatable("commands.create_astronautics.galaxy.info", galaxy.parameters.preset.id, big(galaxy.parameters.stars),
+		listOf(Component.translatable("commands.astronautics.galaxy.info", galaxy.parameters.preset.id, big(galaxy.parameters.stars),
 			ly(galaxy.radius), "%.2f".format(galaxy.cellSize), big(years)),
-			Component.translatable("commands.create_astronautics.galaxy.info_home", place(home), ly(sqrt(home[0] * home[0] + home[2] * home[2]))),
-			Component.translatable("commands.create_astronautics.galaxy.info_core", big(galaxy.core.mass), "%.3g".format(galaxy.core.schwarzschildRadius)))
+			Component.translatable("commands.astronautics.galaxy.info_home", place(home), ly(sqrt(home[0] * home[0] + home[2] * home[2]))),
+			Component.translatable("commands.astronautics.galaxy.info_core", big(galaxy.core.mass), "%.3g".format(galaxy.core.schwarzschildRadius)))
 	}
 
 	private fun star(ctx: CommandContext<CommandSourceStack>, text: String) = reply(ctx) { galaxy, years ->
@@ -63,7 +63,7 @@ object GalaxyCommands {
 
 	private fun describe(galaxy: Galaxy, star: Star, years: Double): Component {
 		val system = galaxy.system(star)
-		return Component.translatable("commands.create_astronautics.galaxy.star", galaxy.fullName(star), StarId.format(star.id), star.kind.description,
+		return Component.translatable("commands.astronautics.galaxy.star", galaxy.fullName(star), StarId.format(star.id), star.kind.description,
 			star.spectralClass.letter.toString(), "%.3g".format(star.mass), "%.3g".format(star.luminosity), "%.0f".format(star.temperature),
 			big(star.age), place(galaxy.position(star, years)), system.planets.size)
 	}
@@ -74,21 +74,21 @@ object GalaxyCommands {
 		val lines = ArrayList<Component>()
 		lines += describe(galaxy, star, years)
 		// (A multiple system's stars: Alpha, then each companion with its orbit's size.)
-		for (companion in star.companions) lines += Component.translatable("commands.create_astronautics.galaxy.companion",
+		for (companion in star.companions) lines += Component.translatable("commands.astronautics.galaxy.companion",
 			"${system.name} ${Greek.of(companion.letter)}", companion.kind.description, companion.spectralClass.letter.toString(),
 			"%.3g".format(companion.mass), "%.0f".format(companion.temperature), "%.3g".format(companion.orbit.a))
 		for (planet in system.planets) {
-			lines += Component.translatable("commands.create_astronautics.galaxy.planet", planet.path, planet.name, planet.planetClass.letter.toString(),
+			lines += Component.translatable("commands.astronautics.galaxy.planet", planet.path, planet.name, planet.planetClass.letter.toString(),
 				planet.planetClass.name, planet.build.description, "%.3g".format(planet.orbit.a), "%.3g".format(planet.mass), "%.3g".format(planet.orbit.period),
-				planet.moons.size, if (planet.overworld) Component.translatable("commands.create_astronautics.galaxy.overworld") else Component.empty())
-			for (moon in planet.moons) lines += Component.translatable("commands.create_astronautics.galaxy.moon", moon.path, moon.name,
+				planet.moons.size, if (planet.overworld) Component.translatable("commands.astronautics.galaxy.overworld") else Component.empty())
+			for (moon in planet.moons) lines += Component.translatable("commands.astronautics.galaxy.moon", moon.path, moon.name,
 				moon.planetClass.letter.toString(), moon.planetClass.name, "%.3g".format(moon.mass))
 		}
-		for (belt in system.belts) lines += Component.translatable("commands.create_astronautics.galaxy.belt", belt.name, "%.3g".format(belt.inner), "%.3g".format(belt.outer))
+		for (belt in system.belts) lines += Component.translatable("commands.astronautics.galaxy.belt", belt.name, "%.3g".format(belt.inner), "%.3g".format(belt.outer))
 		for (link in system.wormholes) {
 			val other = galaxy.star(link.other(star.id))
 			val distance = other?.let { distance(galaxy, star, it, years) } ?: 0.0
-			lines += Component.translatable("commands.create_astronautics.galaxy.wormhole", other?.let { galaxy.fullName(it) } ?: "?",
+			lines += Component.translatable("commands.astronautics.galaxy.wormhole", other?.let { galaxy.fullName(it) } ?: "?",
 				StarId.format(link.other(star.id)), ly(distance))
 		}
 		lines
@@ -102,10 +102,10 @@ object GalaxyCommands {
 			val found = galaxy.near(at[0], at[1], at[2], range, years).filter { it.id != centre.id }
 				.map { it to distance(galaxy, centre, it, years) }.sortedBy { it.second }
 			val lines = ArrayList<Component>()
-			lines += Component.translatable("commands.create_astronautics.galaxy.near", found.size, ly(range), galaxy.fullName(centre))
-			for ((star, d) in found.take(LISTED)) lines += Component.translatable("commands.create_astronautics.galaxy.near_star", ly(d),
+			lines += Component.translatable("commands.astronautics.galaxy.near", found.size, ly(range), galaxy.fullName(centre))
+			for ((star, d) in found.take(LISTED)) lines += Component.translatable("commands.astronautics.galaxy.near_star", ly(d),
 				galaxy.fullName(star), StarId.format(star.id), star.kind.description, star.spectralClass.letter.toString(), "%.2f".format(star.mass))
-			if (found.size > LISTED) lines += Component.translatable("commands.create_astronautics.galaxy.more", found.size - LISTED)
+			if (found.size > LISTED) lines += Component.translatable("commands.astronautics.galaxy.more", found.size - LISTED)
 			lines
 		}
 	}
@@ -116,10 +116,10 @@ object GalaxyCommands {
 		val z = DoubleArgumentType.getDouble(ctx, "z")
 		return reply(ctx) { galaxy, years ->
 			val star = galaxy.nearest(x, y, z, years)
-				?: return@reply listOf(Component.translatable("commands.create_astronautics.galaxy.empty", place(doubleArrayOf(x, y, z))))
+				?: return@reply listOf(Component.translatable("commands.astronautics.galaxy.empty", place(doubleArrayOf(x, y, z))))
 			val p = galaxy.position(star, years)
 			val d = sqrt((p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) + (p[2] - z) * (p[2] - z))
-			listOf(Component.translatable("commands.create_astronautics.galaxy.cell", place(doubleArrayOf(x, y, z)), galaxy.fullName(star),
+			listOf(Component.translatable("commands.astronautics.galaxy.cell", place(doubleArrayOf(x, y, z)), galaxy.fullName(star),
 				StarId.format(star.id), ly(d)))
 		}
 	}

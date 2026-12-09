@@ -66,7 +66,7 @@ object KrasnikovWarpControl {
 		if (!near(player, pos)) return
 		val clamped = tenths.coerceIn(MIN_TENTHS, KrasnikovNetworks.MAX_TENTHS)
 		KrasnikovNetworks.setAt(player.level(), pos, clamped)
-		player.displayClientMessage(Component.translatable("create_astronautics.krasnikov_track.warp_set", WarpSetting.format(clamped)), true)
+		player.displayClientMessage(Component.translatable("astronautics.krasnikov_track.warp_set", WarpSetting.format(clamped)), true)
 	}
 
 	/** A right-click on a block: on Krasnikov track with a wrench (not sneaking: that's Create's own), the warp board. */

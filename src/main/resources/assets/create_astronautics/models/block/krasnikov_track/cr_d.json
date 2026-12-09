@@ -1,6 +1,0 @@
-{
-  "parent": "create_astronautics:block/krasnikov_track/obj_track",
-  "loader": "neoforge:obj",
-  "flip_v": true,
-  "model": "create_astronautics:models/block/maglev_track/cr_d.obj"
-}

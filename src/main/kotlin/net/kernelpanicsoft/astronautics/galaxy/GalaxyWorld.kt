@@ -54,7 +54,7 @@ object GalaxyWorld {
 		}
 	}
 
-	private const val NAME = "create_astronautics_galaxy"
+	private const val NAME = "astronautics_galaxy"
 
 	/** The longest a custom design's text may be (in a packet). */
 	private const val DESIGN_LENGTH = 32767

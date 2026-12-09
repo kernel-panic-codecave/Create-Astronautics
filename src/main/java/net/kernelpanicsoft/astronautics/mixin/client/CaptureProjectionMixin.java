@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(GameRenderer.class)
 public abstract class CaptureProjectionMixin {
 	@Inject(method = "getProjectionMatrix", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$faceProjection(double fov, CallbackInfoReturnable<Matrix4f> cir) {
+	private void astronautics$faceProjection(double fov, CallbackInfoReturnable<Matrix4f> cir) {
 		if (!LensCaptures.getCapturing()) return;
 		cir.setReturnValue(new Matrix4f().perspective((float) Math.toRadians(90.0), 1.0f, LensCaptures.CAPTURE_NEAR, LensCaptures.getCaptureFar()));
 	}

@@ -27,7 +27,7 @@ import net.minecraft.world.phys.Vec3
 /**
  * The lens (AstronauticsConfig.LensMode: REAL, light as it really is; STYLIZED, that and touches that aren't strictly
  * real, the walls' glow): each source in view drawn by its kind's module (LensModule: its GLSL and its data), all in one pass over the finished frame (a Veil post pipeline,
- * lens.json, shader lens.fsh, the modules put in as create_astronautics:lens_modules). Each module
+ * lens.json, shader lens.fsh, the modules put in as astronautics:lens_modules). Each module
  * answers for its source alone; the pass adds them up. Its data's packed each frame, just before the pass, from the
  * camera ([LensModules.pack], into a float texture); the pipeline runs while anything's drawn, or the camera's in a
  * throat. Light turned off the screen is read from what's round a source ([LensCaptures]): wormhole mouths seen
@@ -58,7 +58,7 @@ object Lens {
 		NeoForge.EVENT_BUS.addListener(ForgeVeilPostProcessingEvent.Pre::class.java, ::onPre)
 	}
 
-	/** The modules' tables' GLSL (Veil's create_astronautics:lens_tables: VeilGeneratedIncludeMixin). */
+	/** The modules' tables' GLSL (Veil's astronautics:lens_tables: VeilGeneratedIncludeMixin). */
 	@JvmStatic
 	fun tables(): String = LensModules.tablesInclude(::readGlsl)
 
@@ -70,7 +70,7 @@ object Lens {
 	/** Whether sources are drawn (the lens mode's real or stylized). */
 	val enabled: Boolean get() = AstronauticsConfig.Client.Render.lensMode != AstronauticsConfig.LensMode.OFF
 
-	/** The modules' GLSL (Veil's create_astronautics:lens_modules: VeilGeneratedIncludeMixin). */
+	/** The modules' GLSL (Veil's astronautics:lens_modules: VeilGeneratedIncludeMixin). */
 	@JvmStatic
 	fun modules(): String = LensModules.include(::readGlsl)
 

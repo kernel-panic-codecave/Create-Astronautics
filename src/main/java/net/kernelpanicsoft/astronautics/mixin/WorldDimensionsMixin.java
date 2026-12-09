@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(WorldDimensions.class)
 public abstract class WorldDimensionsMixin {
 	@Inject(method = "specialWorldProperty", at = @At("HEAD"), cancellable = true)
-	private static void create_astronautics$ponderflatIsFlat(Registry<LevelStem> stems, CallbackInfoReturnable<PrimaryLevelData.SpecialWorldProperty> cir) {
+	private static void astronautics$ponderflatIsFlat(Registry<LevelStem> stems, CallbackInfoReturnable<PrimaryLevelData.SpecialWorldProperty> cir) {
 		LevelStem overworld = stems.get(LevelStem.OVERWORLD);
 		if (overworld != null && overworld.generator() instanceof PonderflatGenerator) cir.setReturnValue(PrimaryLevelData.SpecialWorldProperty.FLAT);
 	}

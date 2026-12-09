@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
 class PonderflatScreen(
 	private val parent: CreateWorldScreen,
 	private val generator: PonderflatGenerator,
-) : Screen(Component.translatable("createWorld.customize.create_astronautics.ponderflat.title")) {
+) : Screen(Component.translatable("createWorld.customize.astronautics.ponderflat.title")) {
 	/** The squares' blocks as edited: light, then dark. */
 	var light: Block = generator.light.block
 	var dark: Block = generator.dark.block
@@ -43,7 +43,7 @@ class PonderflatScreen(
 	override fun init() {
 		list = addRenderableWidget(SquaresList())
 		addRenderableWidget(SizeSlider(width / 2 - 155, height - 76, 310))
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.customize.create_astronautics.ponderflat.swap")) {
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.customize.astronautics.ponderflat.swap")) {
 			val was = light
 			light = dark
 			dark = was
@@ -71,7 +71,7 @@ class PonderflatScreen(
 		graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF)
 		val left = width / 2 - 92 - 16
 		val block = Component.translatable("createWorld.customize.flat.tile")
-		val squares = Component.translatable("createWorld.customize.create_astronautics.ponderflat.squares")
+		val squares = Component.translatable("createWorld.customize.astronautics.ponderflat.squares")
 		graphics.drawString(font, block, left, 32, 0xFFFFFF)
 		graphics.drawString(font, squares, left + 2 + 213 - font.width(squares), 32, 0xFFFFFF)
 	}
@@ -86,7 +86,7 @@ class PonderflatScreen(
 		}
 
 		override fun updateMessage() {
-			message = Component.translatable("createWorld.customize.create_astronautics.ponderflat.size", size)
+			message = Component.translatable("createWorld.customize.astronautics.ponderflat.size", size)
 		}
 
 		override fun applyValue() {
@@ -101,7 +101,7 @@ class PonderflatScreen(
 		}
 
 		inner class Entry(private val isLight: Boolean) : ObjectSelectionList.Entry<Entry>() {
-			private val label get() = Component.translatable("createWorld.customize.create_astronautics.ponderflat.${if (isLight) "light" else "dark"}")
+			private val label get() = Component.translatable("createWorld.customize.astronautics.ponderflat.${if (isLight) "light" else "dark"}")
 			private val block get() = if (isLight) light else dark
 
 			override fun render(graphics: GuiGraphics, index: Int, top: Int, left: Int, width: Int, height: Int, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {
@@ -205,7 +205,7 @@ class PonderflatPresetsScreen(private val parent: PonderflatScreen) : Screen(Com
 		}
 
 		inner class Entry(private val preset: Preset) : ObjectSelectionList.Entry<Entry>() {
-			private val name = Component.translatable("createWorld.customize.create_astronautics.ponderflat.preset.${preset.name}")
+			private val name = Component.translatable("createWorld.customize.astronautics.ponderflat.preset.${preset.name}")
 
 			override fun render(graphics: GuiGraphics, index: Int, top: Int, left: Int, width: Int, height: Int, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float) {
 				PonderflatScreen.slot(graphics, left, top, ItemStack(preset.dark))

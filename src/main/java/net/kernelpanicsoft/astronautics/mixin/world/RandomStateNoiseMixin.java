@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(RandomState.class)
 public class RandomStateNoiseMixin {
 	@Inject(method = "getOrCreateNoise", at = @At("RETURN"))
-	private void create_astronautics$planetNoise(ResourceKey<NormalNoise.NoiseParameters> key, CallbackInfoReturnable<NormalNoise> cir) {
+	private void astronautics$planetNoise(ResourceKey<NormalNoise.NoiseParameters> key, CallbackInfoReturnable<NormalNoise> cir) {
 		PlanetSurfaces.noiseMade((RandomState) (Object) this, cir.getReturnValue());
 	}
 }

@@ -8,5 +8,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface LevelRendererTicksAccessor {
 	/** Flywheel's shader time is this counter plus the partial tick. */
 	@Accessor("ticks")
-	int create_astronautics$getTicks();
+	int astronautics$getTicks();
 }

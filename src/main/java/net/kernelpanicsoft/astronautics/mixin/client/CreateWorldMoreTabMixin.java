@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class CreateWorldMoreTabMixin {
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void relativity$addGalaxyButton(CreateWorldScreen screen, CallbackInfo ci, @Local GridLayout.RowHelper rows) {
-		rows.addChild(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy"),
+		rows.addChild(Button.builder(Component.translatable("createWorld.astronautics.galaxy"),
 			button -> Minecraft.getInstance().setScreen(new GalaxySettingsScreen(screen))).width(210).build());
 	}
 }

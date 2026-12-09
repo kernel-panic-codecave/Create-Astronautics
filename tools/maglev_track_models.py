@@ -7,9 +7,9 @@ Profile in pixels (16 per block), across the track from its centre line and up f
 import json, math, os, random
 from PIL import Image
 
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'create_astronautics')
+ROOT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'astronautics')
 MODELS = os.path.join(ROOT, 'models', 'block', 'maglev_track')
-NS = 'create_astronautics'
+NS = 'astronautics'
 
 FLOOR = 15        # floor half-width
 TOP = 1           # floor top

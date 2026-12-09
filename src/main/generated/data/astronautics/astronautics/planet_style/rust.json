@@ -1,0 +1,91 @@
+{
+  "classes": [
+    "K"
+  ],
+  "default": "astronautics:rust_plains",
+  "generator": "minecraft:overworld",
+  "layers": {
+    "astronautics:rust_channel": {
+      "deep": "minecraft:sand",
+      "top": "minecraft:gravel",
+      "under": "minecraft:gravel"
+    },
+    "astronautics:rust_dunes": {
+      "deep": "minecraft:red_sandstone",
+      "top": "minecraft:red_sand",
+      "under": "minecraft:red_sand"
+    },
+    "astronautics:rust_highlands": {
+      "top": "minecraft:terracotta",
+      "under": "minecraft:red_terracotta"
+    },
+    "astronautics:rust_plains": {
+      "deep": "minecraft:gravel",
+      "top": "minecraft:red_sand",
+      "under": "minecraft:red_sand"
+    },
+    "astronautics:rust_polar_cap": {
+      "top": "minecraft:snow_block",
+      "under": "minecraft:packed_ice"
+    },
+    "astronautics:rust_salt_flats": {
+      "deep": "strata",
+      "top": "minecraft:calcite",
+      "under": "astronautics:dry_clay"
+    },
+    "astronautics:rust_seabed": {
+      "deep": "strata",
+      "top": "minecraft:red_sand",
+      "under": "astronautics:dry_clay"
+    }
+  },
+  "rules": [
+    {
+      "biome": "astronautics:rust_polar_cap",
+      "tags": [
+        "c:is_icy",
+        "c:is_snowy"
+      ]
+    },
+    {
+      "biome": "astronautics:rust_salt_flats",
+      "tags": [
+        "c:is_deep_ocean"
+      ]
+    },
+    {
+      "biome": "astronautics:rust_seabed",
+      "tags": [
+        "c:is_ocean",
+        "c:is_swamp"
+      ]
+    },
+    {
+      "biome": "astronautics:rust_channel",
+      "tags": [
+        "c:is_river"
+      ]
+    },
+    {
+      "biome": "astronautics:rust_highlands",
+      "tags": [
+        "c:is_mountain",
+        "c:is_mountain/peak",
+        "c:is_mountain/slope",
+        "c:is_hill",
+        "c:is_windswept",
+        "c:is_stony_shores"
+      ]
+    },
+    {
+      "biome": "astronautics:rust_dunes",
+      "tags": [
+        "c:is_desert",
+        "c:is_badlands",
+        "c:is_sandy",
+        "c:is_savanna",
+        "c:is_beach"
+      ]
+    }
+  ]
+}

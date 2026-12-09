@@ -7,6 +7,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(value = TrackPlacement.PlacementInfo.class, remap = false)
 public interface PlacementInfoAccessor {
 	@Accessor("valid")
-	void create_astronautics$setValid(boolean valid);
+	void astronautics$setValid(boolean valid);
 
 }

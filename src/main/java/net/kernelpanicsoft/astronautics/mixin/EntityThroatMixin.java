@@ -24,13 +24,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Entity.class)
 public abstract class EntityThroatMixin {
 	@Inject(method = "getGravity", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$noLevelFall(CallbackInfoReturnable<Double> cir) {
+	private void astronautics$noLevelFall(CallbackInfoReturnable<Double> cir) {
 		Entity self = (Entity) (Object) this;
 		if (Throats.isThroat(self.level()) || SphereFrames.INSTANCE.anchorOf(self.level().dimension()) != null) cir.setReturnValue(0.0);
 	}
 
 	@ModifyVariable(method = "move", at = @At("HEAD"), argsOnly = true)
-	private Vec3 create_astronautics$warpInThroat(Vec3 step, MoverType type) {
+	private Vec3 astronautics$warpInThroat(Vec3 step, MoverType type) {
 		Entity self = (Entity) (Object) this;
 		if (self instanceof ServerPlayer) return step;
 		// (A player's own moves are along its own axes, and in a throat go round the throat itself: PlayerOrientation.)

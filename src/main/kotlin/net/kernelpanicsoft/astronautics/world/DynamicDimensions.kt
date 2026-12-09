@@ -81,7 +81,7 @@ object DynamicDimensions {
 
 	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
 
-	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "create_astronautics_dimensions")
+	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "astronautics_dimensions")
 
 	/** Removals waiting for the end of the tick: the dimension, and whether to delete its files. */
 	private val removing = LinkedHashMap<ResourceKey<Level>, Boolean>()

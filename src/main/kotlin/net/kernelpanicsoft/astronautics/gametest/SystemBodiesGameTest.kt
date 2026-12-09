@@ -209,7 +209,7 @@ class SystemBodiesGameTest {
 	fun GameTestHelper.globeMapsStopWithTheServer() {
 		val server = level.server
 		val home = GalaxyWorld.of(server).home.id
-		val folder = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("data/create_astronautics/globes")
+		val folder = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("data/astronautics/globes")
 		// (Made afresh, not read back from an earlier run's file.)
 		for (path in listOf("4", "2")) java.nio.file.Files.deleteIfExists(folder.resolve("${java.lang.Long.toHexString(home)}_$path.map"))
 		val mars = net.kernelpanicsoft.astronautics.space.GlobeMaps.map(server, home, "4")!!

@@ -8,5 +8,5 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(KeyboardHandler.class)
 public interface KeyboardHandlerInvoker {
 	@Invoker("handleDebugKeys")
-	boolean create_astronautics$handleDebugKeys(int key);
+	boolean astronautics$handleDebugKeys(int key);
 }

@@ -18,11 +18,11 @@ public abstract class TrackPlacementMixin {
 	 * maglev). Refused once Create has worked the curve out, so what it draws for a refusal (the ends' axes) is there.
 	 */
 	@ModifyReturnValue(method = "tryConnect", at = @At("RETURN"))
-	private static TrackPlacement.PlacementInfo create_astronautics$onlyItsType(TrackPlacement.PlacementInfo info, Level level, Player player,
+	private static TrackPlacement.PlacementInfo astronautics$onlyItsType(TrackPlacement.PlacementInfo info, Level level, Player player,
 		BlockPos pos, BlockState state, ItemStack stack, boolean girder, boolean maximiseTurn) {
 		if (!Maglev.refusesConnection(level, state, stack)) return info;
 		// (Over any refusal of Create's own: this one's the reason.)
-		((PlacementInfoAccessor) info).create_astronautics$setValid(false);
+		((PlacementInfoAccessor) info).astronautics$setValid(false);
 		return info.withMessage(Maglev.OTHER_TYPE);
 	}
 }

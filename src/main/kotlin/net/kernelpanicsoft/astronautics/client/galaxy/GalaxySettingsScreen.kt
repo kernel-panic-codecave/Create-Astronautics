@@ -25,7 +25,7 @@ import kotlin.math.roundToLong
  * stars' spacing kept), and a preview of it on the galaxy map (with the seed typed in, or seed 0 while it's random).
  * Done keeps the choice for the world being made (GalaxyCreation).
  */
-class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Component.translatable("createWorld.create_astronautics.galaxy.title")) {
+class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Component.translatable("createWorld.astronautics.galaxy.title")) {
 	private var preset: GalaxyPreset = GalaxyCreation.preset
 	private var stars: Double = GalaxyCreation.stars
 	/** The player's own design, once they've made one (Customize): one more choice of type. */
@@ -38,12 +38,12 @@ class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Compo
 			.withValues(GalaxyPresets.ALL + listOfNotNull(custom))
 			.withInitialValue(preset)
 			.withTooltip { Tooltip.create(description(it)) }
-			.create(left, y, 310, 20, Component.translatable("createWorld.create_astronautics.galaxy.preset")) { _, value -> preset = value })
+			.create(left, y, 310, 20, Component.translatable("createWorld.astronautics.galaxy.preset")) { _, value -> preset = value })
 		y += 24
 		addRenderableWidget(StarsSlider(left, y, 310))
 		// (Under it the radius line, then the preview.)
 		y += 48
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy.customize")) {
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.astronautics.galaxy.customize")) {
 			// (The design to start from: the type chosen's, a preset's or the player's own.)
 			minecraft?.setScreen(GalaxyDesignScreen(this, preset.design, seed(), stars) { design ->
 				custom = GalaxyPresets.custom(design)
@@ -51,7 +51,7 @@ class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Compo
 				minecraft?.setScreen(this)
 			})
 		}.bounds(left, y, 150, 20).build())
-		addRenderableWidget(Button.builder(Component.translatable("createWorld.create_astronautics.galaxy.preview")) {
+		addRenderableWidget(Button.builder(Component.translatable("createWorld.astronautics.galaxy.preview")) {
 			minecraft?.setScreen(GalaxyMapScreen(Galaxy(GalaxyParameters(seed(), preset, stars)), this))
 		}.bounds(width / 2 + 5, y, 150, 20).build())
 		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE) {
@@ -66,7 +66,7 @@ class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Compo
 		super.render(graphics, mouseX, mouseY, partialTick)
 		graphics.drawCenteredString(font, title, width / 2, 20, 0xFFFFFF)
 		val radius = GalaxyParameters(0L, preset, stars).radius
-		graphics.drawCenteredString(font, Component.translatable("createWorld.create_astronautics.galaxy.size", "%,d".format(radius.roundToLong())),
+		graphics.drawCenteredString(font, Component.translatable("createWorld.astronautics.galaxy.size", "%,d".format(radius.roundToLong())),
 			width / 2, height / 4 + 52, 0xA0A0A0)
 	}
 
@@ -85,7 +85,7 @@ class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Compo
 		}
 
 		override fun updateMessage() {
-			message = Component.translatable("createWorld.create_astronautics.galaxy.stars", count(stars))
+			message = Component.translatable("createWorld.astronautics.galaxy.stars", count(stars))
 		}
 
 		override fun applyValue() {
@@ -100,14 +100,14 @@ class GalaxySettingsScreen(private val parent: CreateWorldScreen) : Screen(Compo
 		private val LOW = log10(GalaxyCreation.MIN_STARS)
 		private val HIGH = log10(GalaxyPresets.MILKY_WAY_STARS)
 
-		fun name(preset: GalaxyPreset): Component = Component.translatable("galaxy.create_astronautics.preset.${preset.id}")
+		fun name(preset: GalaxyPreset): Component = Component.translatable("galaxy.astronautics.preset.${preset.id}")
 
-		fun description(preset: GalaxyPreset): Component = Component.translatable("galaxy.create_astronautics.preset.${preset.id}.description")
+		fun description(preset: GalaxyPreset): Component = Component.translatable("galaxy.astronautics.preset.${preset.id}.description")
 
 		/** [stars] as words: thousand, million, billion. */
 		private fun count(stars: Double): Component = when {
-			stars >= 1e9 -> Component.translatable("createWorld.create_astronautics.galaxy.billion", "%.3g".format(stars / 1e9))
-			stars >= 1e6 -> Component.translatable("createWorld.create_astronautics.galaxy.million", "%.3g".format(stars / 1e6))
+			stars >= 1e9 -> Component.translatable("createWorld.astronautics.galaxy.billion", "%.3g".format(stars / 1e9))
+			stars >= 1e6 -> Component.translatable("createWorld.astronautics.galaxy.million", "%.3g".format(stars / 1e6))
 			else -> Component.literal("%,d".format(stars.roundToLong()))
 		}
 	}

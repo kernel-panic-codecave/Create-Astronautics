@@ -14,7 +14,7 @@ public abstract class PonderUIMixin {
 	 * and the test harness, which waits on its ticks, can't reach the client while Ponder is open.
 	 */
 	@Inject(method = "isPauseScreen", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$notPausedInTests(CallbackInfoReturnable<Boolean> cir) {
+	private void astronautics$notPausedInTests(CallbackInfoReturnable<Boolean> cir) {
 		if (net.kernelpanicsoft.astronautics.gametest.ClientTestInput.locked) cir.setReturnValue(false);
 	}
 }

@@ -1,7 +1,7 @@
 {
   "replace": false,
   "values": [
-    "create_astronautics:warp_core",
-    "create_astronautics:warp_coil"
+    "astronautics:warp_core",
+    "astronautics:warp_coil"
   ]
 }

@@ -42,7 +42,7 @@ class WarpCoilBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockS
 		private set
 
 	override fun addBehaviours(behaviours: MutableList<BlockEntityBehaviour>) {
-		setting = WarpSetting(Component.translatable("create_astronautics.warp_drive.max_warp"), this, ControlFace())
+		setting = WarpSetting(Component.translatable("astronautics.warp_drive.max_warp"), this, ControlFace())
 			.between(0, WarpDrive.maxTenths())
 			.onlyActiveWhen { controlFace != null }
 		setting.value = 10

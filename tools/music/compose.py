@@ -20,7 +20,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-OUT = os.environ.get("MUSIC_OUT", os.path.join(ROOT, "src/main/resources/assets/create_astronautics/sounds/music"))
+OUT = os.environ.get("MUSIC_OUT", os.path.join(ROOT, "src/main/resources/assets/astronautics/sounds/music"))
 GENERALUSER = os.path.join(HERE, "GeneralUser-GS.sf2")
 GENERALUSER_URL = "https://github.com/mrbumpy409/GeneralUser-GS/raw/main/GeneralUser-GS.sf2"
 SOUNDFONT = os.environ.get("SOUNDFONT", GENERALUSER)

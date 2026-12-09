@@ -1,7 +1,7 @@
 {
   "replace": false,
   "values": [
-    "create_astronautics:krasnikov_track",
-    "create_astronautics:maglev_track"
+    "astronautics:krasnikov_track",
+    "astronautics:maglev_track"
   ]
 }

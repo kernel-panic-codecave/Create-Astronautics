@@ -66,7 +66,7 @@ create-relativity/
 │     ├─ render/        # post pipelines, uniform providers, env cubemap capture
 │     ├─ deform/        # spaghettification / Lorentz warping VertexConsumer
 │     └─ hud/           # proper-time clock, redshift overlay
-└─ src/main/resources/assets/create_astronautics/shaders/...
+└─ src/main/resources/assets/astronautics/shaders/...
 ```
 
 ---
@@ -189,7 +189,7 @@ SR kinematics:
   the source's influence).
 - Inside about 10 r_s, entity motion is taken over completely by `GeodesicIntegrator`, with sub-stepping per tick.
 - **Event horizon**: once inside, every future-directed path leads to r → 0. Controls still work, but you can't escape.
-  The singularity kills you (`create_astronautics.singularity` damage type).
+  The singularity kills you (`astronautics.singularity` damage type).
 
 ### Time dilation: local tick rates from proper time
 Proper time along a worldline is invariant: every observer agrees how much of it has passed. So **a thing's tick count
@@ -921,5 +921,5 @@ spike (M0) comes first because it's the biggest unknown.
 2. **BH growth on by default** in survival, with evaporation keeping small ones in check.
 3. **Multiplayer player dilation = LEDGER_ONLY** default (`SLOW_PLAYER` opt-in); everything else always ticks on its proper time.
 4. **SR visuals = SEEN** (Terrell-correct) default.
-5. Package `net.kernelpanicsoft.astronautics`, mod id `create_astronautics`.
+5. Package `net.kernelpanicsoft.astronautics`, mod id `astronautics`.
 6. ✅ **c is per dimension**: 64 by default; planet levels get a higher one so they aren't near-black-holes (decided; the value comes with R and g, §9b).

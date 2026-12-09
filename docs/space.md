@@ -101,7 +101,7 @@ near the seam; features (trees, ores) differ either side, harmlessly. A game tes
 Terralith and Tectonic loaded: heights and biomes match either side. Distant Horizons uses the same generator.
 
 **Styles, as data:** each kind of planet's surface is a style,
-`data/<pack>/create_astronautics/planet_style/<id>.json`: the classes it's for, the world whose generator it takes (the
+`data/<pack>/astronautics/planet_style/<id>.json`: the classes it's for, the world whose generator it takes (the
 overworld's, or the nether's, as a `LevelStem` key), and — to restyle that world — ordered rules from biome tags (so a
 biome mod's deserts, badlands or ice become the planet's own), the default biome, the fluid that fills its seas (air for
 none), and each biome's top, under and deep layers (a block, or `strata`). A style with a generator and nothing else is

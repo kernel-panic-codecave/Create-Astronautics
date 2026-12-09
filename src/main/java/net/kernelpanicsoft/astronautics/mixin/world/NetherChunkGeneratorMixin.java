@@ -67,7 +67,7 @@ public class NetherChunkGeneratorMixin {
 	}
 
 	@Inject(method = "createFluidPicker", at = @At("HEAD"), cancellable = true)
-	private static void create_astronautics$netherFluidPicker(NoiseGeneratorSettings settings, CallbackInfoReturnable<Aquifer.FluidPicker> cir) {
+	private static void astronautics$netherFluidPicker(NoiseGeneratorSettings settings, CallbackInfoReturnable<Aquifer.FluidPicker> cir) {
 		if (settings.noiseSettings().height() != 256 || settings.seaLevel() != SEA_LEVEL) return;
 		// The vanilla Nether's own lava sea in its caves; the surface's lava sea above the crust (its aquifer: VulkanAquifer).
 		Aquifer.FluidStatus caves = new Aquifer.FluidStatus(Vulkan.CAVE_SEA_LEVEL, Blocks.LAVA.defaultBlockState());

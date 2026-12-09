@@ -18,11 +18,11 @@ import java.util.Arrays;
  */
 @Mixin(targets = "dev.engine_room.flywheel.backend.engine.LightDataCollector", remap = false)
 public abstract class LightDataCollectorMixin {
-	private static Boolean create_astronautics$accessorApplied;
+	private static Boolean astronautics$accessorApplied;
 
 	@Inject(method = "createFastSkyDataGetter", at = @At("HEAD"), cancellable = true)
-	private static void create_astronautics$slowWithoutAccessor(LayerLightEventListener listener, CallbackInfoReturnable<Long2ObjectFunction<DataLayer>> cir) {
-		if (create_astronautics$accessorApplied == null) {
+	private static void astronautics$slowWithoutAccessor(LayerLightEventListener listener, CallbackInfoReturnable<Long2ObjectFunction<DataLayer>> cir) {
+		if (astronautics$accessorApplied == null) {
 			boolean applied;
 			try {
 				Class<?> map = Class.forName("net.minecraft.world.level.lighting.SkyLightSectionStorage$SkyDataLayerStorageMap");
@@ -30,8 +30,8 @@ public abstract class LightDataCollectorMixin {
 			} catch (ReflectiveOperationException | LinkageError e) {
 				applied = false;
 			}
-			create_astronautics$accessorApplied = applied;
+			astronautics$accessorApplied = applied;
 		}
-		if (!create_astronautics$accessorApplied) cir.setReturnValue(null);
+		if (!astronautics$accessorApplied) cir.setReturnValue(null);
 	}
 }

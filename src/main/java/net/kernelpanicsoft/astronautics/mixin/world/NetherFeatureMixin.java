@@ -28,7 +28,7 @@ public class NetherFeatureMixin {
 		"warped_nylium_vegetation", "crimson_nylium_vegetation");
 
 	@Inject(method = "placeWithBiomeCheck", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$skipNetherSurfaceLife(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
+	private void astronautics$skipNetherSurfaceLife(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
 		if (level.getLevel().dimension() != Level.NETHER) return;
 		PlacedFeature self = (PlacedFeature) (Object) this;
 		// The feature it places (a configured feature key), not the placed feature's own name.

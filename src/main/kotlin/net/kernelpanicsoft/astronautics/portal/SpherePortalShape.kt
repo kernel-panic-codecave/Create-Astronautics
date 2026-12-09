@@ -119,15 +119,15 @@ class SpherePortalShape private constructor(
 	 * throat, and anything crawls there, as the lens's light: lens_fields/wormhole.glsl's fieldPortalMargin).
 	 */
 	@JvmField
-	val WORMHOLE = SpherePortalShape("create_astronautics:sphere", 0.05, outward = false, clipsFar = true)
+	val WORMHOLE = SpherePortalShape("astronautics:sphere", 0.05, outward = false, clipsFar = true)
 
 	/** A star system's boundary in its cell: crossed going in. */
 	@JvmField
-	val INWARD = SpherePortalShape("create_astronautics:sphere_in", 0.0, outward = false, clipsFar = false)
+	val INWARD = SpherePortalShape("astronautics:sphere_in", 0.0, outward = false, clipsFar = false)
 
 	/** A star system's boundary in its own dimension: crossed going out. */
 	@JvmField
-	val OUTWARD = SpherePortalShape("create_astronautics:sphere_out", 0.0, outward = true, clipsFar = false)
+	val OUTWARD = SpherePortalShape("astronautics:sphere_out", 0.0, outward = true, clipsFar = false)
 
 	/** The unit icosphere's triangles (an icosahedron split three times), each wound outward. */
 	private val MESH: List<Array<Vec3>> = run {
@@ -162,7 +162,7 @@ class SpherePortalShape private constructor(
 	 * by class), the sphere it is in its tag; a tag without one (saved before there were others) a wormhole's.
 	 */
 	fun register() {
-		PortalShapeSerialization.addSerializer(PortalShapeSerialization.Serializer("create_astronautics:sphere", SpherePortalShape::class.java,
+		PortalShapeSerialization.addSerializer(PortalShapeSerialization.Serializer("astronautics:sphere", SpherePortalShape::class.java,
 			{ shape -> CompoundTag().apply { putString("sphere", shape.id) } },
 			{ tag -> ALL.firstOrNull { it.id == tag.getString("sphere") } ?: WORMHOLE }))
 	}

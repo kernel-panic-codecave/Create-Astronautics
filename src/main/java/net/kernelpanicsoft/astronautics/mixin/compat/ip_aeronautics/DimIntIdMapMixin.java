@@ -28,7 +28,7 @@ public abstract class DimIntIdMapMixin {
 	@Shadow public abstract boolean remove(ResourceKey<Level> key);
 
 	@Inject(method = "removeUnused", at = @At("HEAD"), cancellable = true)
-	private void create_astronautics$removeUnusedSafely(Set<ResourceKey<Level>> used, CallbackInfoReturnable<Boolean> cir) {
+	private void astronautics$removeUnusedSafely(Set<ResourceKey<Level>> used, CallbackInfoReturnable<Boolean> cir) {
 		List<ResourceKey<Level>> gone = new ArrayList<>();
 		for (ResourceKey<Level> key : toIntegerId.keySet()) if (!used.contains(key)) gone.add(key);
 		boolean changed = false;

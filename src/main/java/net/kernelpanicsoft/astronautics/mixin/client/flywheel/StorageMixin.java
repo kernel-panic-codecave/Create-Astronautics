@@ -16,7 +16,7 @@ public abstract class StorageMixin {
 		at = @At(value = "INVOKE", target = "Ldev/engine_room/flywheel/lib/task/ForEachPlan;of(Ldev/engine_room/flywheel/lib/task/functional/SupplierWithContext$Ignored;Ldev/engine_room/flywheel/lib/task/functional/ConsumerWithContext;)Ldev/engine_room/flywheel/lib/task/ForEachPlan;"),
 		index = 1
 	)
-	private ConsumerWithContext<Object, DynamicVisual.Context> create_astronautics$localFrame(ConsumerWithContext<Object, DynamicVisual.Context> action) {
+	private ConsumerWithContext<Object, DynamicVisual.Context> astronautics$localFrame(ConsumerWithContext<Object, DynamicVisual.Context> action) {
 		return (visual, context) -> FlywheelTime.frame(visual, context, action);
 	}
 
@@ -26,7 +26,7 @@ public abstract class StorageMixin {
 		at = @At(value = "INVOKE", target = "Ldev/engine_room/flywheel/lib/task/ForEachPlan;of(Ldev/engine_room/flywheel/lib/task/functional/SupplierWithContext$Ignored;Ldev/engine_room/flywheel/lib/task/functional/ConsumerWithContext;)Ldev/engine_room/flywheel/lib/task/ForEachPlan;"),
 		index = 1
 	)
-	private ConsumerWithContext<Object, TickableVisual.Context> create_astronautics$localTick(ConsumerWithContext<Object, TickableVisual.Context> action) {
+	private ConsumerWithContext<Object, TickableVisual.Context> astronautics$localTick(ConsumerWithContext<Object, TickableVisual.Context> action) {
 		return (visual, context) -> FlywheelTime.tick(visual, context, action);
 	}
 }

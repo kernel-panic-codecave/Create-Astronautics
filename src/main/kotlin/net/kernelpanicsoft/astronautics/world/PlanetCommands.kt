@@ -71,18 +71,18 @@ object PlanetCommands {
 	private fun create(ctx: CommandContext<CommandSourceStack>, size: Int): Int {
 		val source = ctx.source
 		val name = StringArgumentType.getString(ctx, "name").lowercase()
-		if (!ResourceLocation.isValidPath(name)) return fail(source, "commands.create_astronautics.planet.bad_name", name)
+		if (!ResourceLocation.isValidPath(name)) return fail(source, "commands.astronautics.planet.bad_name", name)
 		val letter = StringArgumentType.getString(ctx, "class").uppercase()
 		val planetClass = PlanetClass.ALL.firstOrNull { it.letter.toString() == letter }
-			?: return fail(source, "commands.create_astronautics.planet.no_class", letter)
+			?: return fail(source, "commands.astronautics.planet.no_class", letter)
 		val style = PlanetStyles.of(source.server.registryAccess(), planetClass)
-			?: return fail(source, "commands.create_astronautics.planet.no_style", letter)
+			?: return fail(source, "commands.astronautics.planet.no_style", letter)
 		// (Its side whole cells of 32 blocks; as a body's surface is shaped, GlobeMaps.shapeOf.)
 		val side = size / 32 * 32
 		val shape = PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side)
 		val seed = source.server.overworld().seed xor (name.hashCode().toLong() * 0x9E3779B97F4A7C15uL.toLong())
 		val level = PlanetSurfaces.level(source.server, name, shape, style, seed)
-		source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.created", name, letter, side) }, true)
+		source.sendSuccess({ Component.translatable("commands.astronautics.planet.created", name, letter, side) }, true)
 		return land(source, level, shape.centreX, shape.centreZ)
 	}
 
@@ -91,13 +91,13 @@ object PlanetCommands {
 		val server = source.server
 		val path = StringArgumentType.getString(ctx, "body")
 		val body = homeBodies(source).firstOrNull { it.path == path }
-			?: return fail(source, "commands.create_astronautics.planet.no_body", path)
-		if (body.build.giant) return fail(source, "commands.create_astronautics.planet.no_surface", body.name)
+			?: return fail(source, "commands.astronautics.planet.no_body", path)
+		if (body.build.giant) return fail(source, "commands.astronautics.planet.no_surface", body.name)
 		val galaxy = GalaxyWorld.of(server)
 		val level = PlanetSurfaces.surface(server, galaxy.home.id, body)
-			?: return fail(source, "commands.create_astronautics.planet.no_style", body.planetClass.letter.toString())
+			?: return fail(source, "commands.astronautics.planet.no_style", body.planetClass.letter.toString())
 		val shape = PlanetSurfaces.plan(server, galaxy.home.id, body)?.shape ?: GlobeMaps.shapeOf(body)
-		source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.visiting", body.name, body.planetClass.letter.toString(), shape.side) }, true)
+		source.sendSuccess({ Component.translatable("commands.astronautics.planet.visiting", body.name, body.planetClass.letter.toString(), shape.side) }, true)
 		// (Earth and Vulkan are the overworld and the nether, as they are: landed near their middles.)
 		if (body.overworld || body.nether) return land(source, level, 0, 0)
 		return land(source, level, shape.centreX, shape.centreZ)
@@ -110,9 +110,9 @@ object PlanetCommands {
 		val path = StringArgumentType.getString(ctx, "body")
 		val galaxy = GalaxyWorld.of(server)
 		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
-		val body = play.body(path)?.takeIf { it.star < 0 } ?: return fail(source, "commands.create_astronautics.planet.no_body", path)
+		val body = play.body(path)?.takeIf { it.star < 0 } ?: return fail(source, "commands.astronautics.planet.no_body", path)
 		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, path)
-		source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.orbiting", body.name, "%.0f".format(body.radius)) }, true)
+		source.sendSuccess({ Component.translatable("commands.astronautics.planet.orbiting", body.name, "%.0f".format(body.radius)) }, true)
 		val player = source.player ?: return 1
 		player.teleportTo(sphere, 0.0, body.radius + ORBIT, 0.0, setOf(), player.yRot, 90f)
 		return 1
@@ -124,23 +124,23 @@ object PlanetCommands {
 	private fun tp(ctx: CommandContext<CommandSourceStack>): Int {
 		val source = ctx.source
 		val name = StringArgumentType.getString(ctx, "name").lowercase()
-		val shape = PlanetSurfaces.list(source.server)[name] ?: return fail(source, "commands.create_astronautics.planet.unknown", name)
-		val level = source.server.getLevel(PlanetSurfaces.key(name)) ?: return fail(source, "commands.create_astronautics.planet.unknown", name)
+		val shape = PlanetSurfaces.list(source.server)[name] ?: return fail(source, "commands.astronautics.planet.unknown", name)
+		val level = source.server.getLevel(PlanetSurfaces.key(name)) ?: return fail(source, "commands.astronautics.planet.unknown", name)
 		return land(source, level, shape.centreX, shape.centreZ)
 	}
 
 	private fun list(ctx: CommandContext<CommandSourceStack>): Int {
 		val planets = PlanetSurfaces.list(ctx.source.server)
-		for ((name, shape) in planets) ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.entry", name, shape.side) }, false)
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.count", planets.size) }, false)
+		for ((name, shape) in planets) ctx.source.sendSuccess({ Component.translatable("commands.astronautics.planet.entry", name, shape.side) }, false)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.planet.count", planets.size) }, false)
 		return planets.size
 	}
 
 	private fun remove(ctx: CommandContext<CommandSourceStack>): Int {
 		val name = StringArgumentType.getString(ctx, "name").lowercase()
-		if (name !in PlanetSurfaces.list(ctx.source.server)) return fail(ctx.source, "commands.create_astronautics.planet.unknown", name)
+		if (name !in PlanetSurfaces.list(ctx.source.server)) return fail(ctx.source, "commands.astronautics.planet.unknown", name)
 		PlanetSurfaces.remove(ctx.source.server, name)
-		ctx.source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.removed", name) }, true)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.planet.removed", name) }, true)
 		return 1
 	}
 
@@ -162,7 +162,7 @@ object PlanetCommands {
 		}
 		val (px, pz) = at
 		player.teleportTo(level, px + 0.5, top(px, pz).toDouble(), pz + 0.5, setOf(), player.yRot, player.xRot)
-		source.sendSuccess({ Component.translatable("commands.create_astronautics.planet.landed", level.dimension().location().toString(), px, pz) }, false)
+		source.sendSuccess({ Component.translatable("commands.astronautics.planet.landed", level.dimension().location().toString(), px, pz) }, false)
 		return 1
 	}
 

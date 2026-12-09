@@ -17,12 +17,12 @@ public abstract class RotatingInstanceMixin {
 	private static final String SETUP = "setup(Lcom/simibubi/create/content/kinetics/base/KineticBlockEntity;Lnet/minecraft/core/Direction$Axis;F)Lcom/simibubi/create/content/kinetics/base/RotatingInstance;";
 
 	@ModifyArg(method = SETUP, at = @At(value = "INVOKE", target = "Lcom/simibubi/create/content/kinetics/base/RotatingInstance;setRotationalSpeed(F)Lcom/simibubi/create/content/kinetics/base/RotatingInstance;"))
-	private float create_astronautics$localSpeed(float degreesPerSecond, @Local(argsOnly = true) KineticBlockEntity be) {
+	private float astronautics$localSpeed(float degreesPerSecond, @Local(argsOnly = true) KineticBlockEntity be) {
 		return GpuTime.speed(be, degreesPerSecond);
 	}
 
 	@ModifyArg(method = SETUP, at = @At(value = "INVOKE", target = "Lcom/simibubi/create/content/kinetics/base/RotatingInstance;setRotationOffset(F)Lcom/simibubi/create/content/kinetics/base/RotatingInstance;"))
-	private float create_astronautics$localOffset(float offset, @Local(argsOnly = true) KineticBlockEntity be, @Local(argsOnly = true) float speed) {
+	private float astronautics$localOffset(float offset, @Local(argsOnly = true) KineticBlockEntity be, @Local(argsOnly = true) float speed) {
 		return GpuTime.offset(be, offset, speed * 6f);
 	}
 }

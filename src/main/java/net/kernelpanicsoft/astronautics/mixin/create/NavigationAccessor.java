@@ -12,5 +12,5 @@ import java.util.List;
 public interface NavigationAccessor {
 	/** The route ahead: each edge as the nodes it runs between, in the order travelled. */
 	@Accessor("currentPath")
-	List<Couple<TrackNode>> create_astronautics$getCurrentPath();
+	List<Couple<TrackNode>> astronautics$getCurrentPath();
 }

@@ -48,7 +48,7 @@ import org.joml.Quaterniond
 import java.util.UUID
 
 /**
- * Wormholes' throats as dimensions: each wormhole's its own (`create_astronautics:throat/<its id>`, of
+ * Wormholes' throats as dimensions: each wormhole's its own (`astronautics:throat/<its id>`, of
  * AstronauticsDimensions.THROAT, made with the wormhole and removed with it), laid out between two planes ([ThroatSpace]). What's
  * saved of each ([Record]): its two mouths (level, centre) and its throat's shape. Clients are told each throat's shape
  * ([space] there too: their own player's motion is warped by it, EntityThroatMixin).
@@ -111,7 +111,7 @@ object Throats {
 
 	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
 
-	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "create_astronautics_throats")
+	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "astronautics_throats")
 
 	/** [wormhole]'s throat's dimension. */
 	fun key(wormhole: UUID): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("throat/$wormhole"))
@@ -164,7 +164,7 @@ object Throats {
 	}
 
 	/** The tag of the edge portals throats once had (StitchedSquare.portals), to let them go. */
-	private const val EDGE_TAG = "create_astronautics:throat_edge"
+	private const val EDGE_TAG = "astronautics:throat_edge"
 
 	/**
 	 * The one way through a wormhole, for every entity on the server: into a throat at a mouth, back over its planes'

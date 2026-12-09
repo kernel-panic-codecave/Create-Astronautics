@@ -1,0 +1,61 @@
+{
+  "variants": {
+    "shape=zo": {
+      "model": "astronautics:block/maglev_track/zo"
+    },
+    "shape=xo": {
+      "model": "astronautics:block/maglev_track/xo"
+    },
+    "shape=pd": {
+      "model": "astronautics:block/maglev_track/pd"
+    },
+    "shape=nd": {
+      "model": "astronautics:block/maglev_track/nd"
+    },
+    "shape=as": {
+      "model": "astronautics:block/maglev_track/as"
+    },
+    "shape=an": {
+      "model": "astronautics:block/maglev_track/an"
+    },
+    "shape=ae": {
+      "model": "astronautics:block/maglev_track/ae"
+    },
+    "shape=aw": {
+      "model": "astronautics:block/maglev_track/aw"
+    },
+    "shape=cr_o": {
+      "model": "astronautics:block/maglev_track/cr_o"
+    },
+    "shape=cr_d": {
+      "model": "astronautics:block/maglev_track/cr_d"
+    },
+    "shape=cr_pdx": {
+      "model": "astronautics:block/maglev_track/cr_pdx"
+    },
+    "shape=cr_pdz": {
+      "model": "astronautics:block/maglev_track/cr_pdz"
+    },
+    "shape=cr_ndx": {
+      "model": "astronautics:block/maglev_track/cr_ndx"
+    },
+    "shape=cr_ndz": {
+      "model": "astronautics:block/maglev_track/cr_ndz"
+    },
+    "shape=none": {
+      "model": "minecraft:block/air"
+    },
+    "shape=tn": {
+      "model": "astronautics:block/maglev_track/zo"
+    },
+    "shape=ts": {
+      "model": "astronautics:block/maglev_track/zo"
+    },
+    "shape=te": {
+      "model": "astronautics:block/maglev_track/xo"
+    },
+    "shape=tw": {
+      "model": "astronautics:block/maglev_track/xo"
+    }
+  }
+}

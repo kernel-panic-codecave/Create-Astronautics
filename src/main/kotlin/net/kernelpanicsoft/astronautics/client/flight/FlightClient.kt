@@ -27,12 +27,12 @@ import org.lwjgl.glfw.GLFW
  * you fly.
  */
 object FlightClient {
-	private const val CATEGORY = "key.categories.create_astronautics.flight"
-	val DOWN = KeyMapping("key.create_astronautics.ship_down", GLFW.GLFW_KEY_LEFT_CONTROL, CATEGORY)
-	val ROLL_LEFT = KeyMapping("key.create_astronautics.ship_roll_left", GLFW.GLFW_KEY_Q, CATEGORY)
-	val ROLL_RIGHT = KeyMapping("key.create_astronautics.ship_roll_right", GLFW.GLFW_KEY_E, CATEGORY)
-	val DAMPENERS = KeyMapping("key.create_astronautics.ship_dampeners", GLFW.GLFW_KEY_Z, CATEGORY)
-	val FREE_LOOK = KeyMapping("key.create_astronautics.ship_free_look", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY)
+	private const val CATEGORY = "key.categories.astronautics.flight"
+	val DOWN = KeyMapping("key.astronautics.ship_down", GLFW.GLFW_KEY_LEFT_CONTROL, CATEGORY)
+	val ROLL_LEFT = KeyMapping("key.astronautics.ship_roll_left", GLFW.GLFW_KEY_Q, CATEGORY)
+	val ROLL_RIGHT = KeyMapping("key.astronautics.ship_roll_right", GLFW.GLFW_KEY_E, CATEGORY)
+	val DAMPENERS = KeyMapping("key.astronautics.ship_dampeners", GLFW.GLFW_KEY_Z, CATEGORY)
+	val FREE_LOOK = KeyMapping("key.astronautics.ship_free_look", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY)
 
 	/** Mouse movement this tick, while flying (pixels, scaled by sensitivity: as the game turns the player). */
 	private var mouseX = 0.0
@@ -86,8 +86,8 @@ object FlightClient {
 		}
 		while (DAMPENERS.consumeClick()) {
 			dampeners = !dampeners
-			player.displayClientMessage(Component.translatable("message.create_astronautics.dampeners",
-				Component.translatable(if (dampeners) "message.create_astronautics.dampeners.on" else "message.create_astronautics.dampeners.off")), true)
+			player.displayClientMessage(Component.translatable("message.astronautics.dampeners",
+				Component.translatable(if (dampeners) "message.astronautics.dampeners.on" else "message.astronautics.dampeners.off")), true)
 		}
 		val input = player.input
 		val up = (if (input.jumping) 1.0 else 0.0) - (if (down()) 1.0 else 0.0)

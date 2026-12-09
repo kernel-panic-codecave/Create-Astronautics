@@ -24,7 +24,7 @@ object GpuTime {
 		val time = clock(blockEntity) ?: return offset
 		val level = blockEntity.level ?: return offset
 		val minecraft = Minecraft.getInstance()
-		val renderTicks = (minecraft.levelRenderer as LevelRendererTicksAccessor).`create_astronautics$getTicks`()
+		val renderTicks = (minecraft.levelRenderer as LevelRendererTicksAccessor).`astronautics$getTicks`()
 		val partial = minecraft.timer.getGameTimeDeltaPartialTick(false)
 		val now = level.gameTime
 		// Local time on the renderer's tick counter (it and game time both count client ticks, a fixed offset apart).
@@ -36,6 +36,6 @@ object GpuTime {
 
 	private fun clock(blockEntity: BlockEntity): LocalTime? {
 		if (!LocalClocks.enabled) return null
-		return (blockEntity as ProperTimeHolder).`create_astronautics$getLocalTime`()
+		return (blockEntity as ProperTimeHolder).`astronautics$getLocalTime`()
 	}
 }

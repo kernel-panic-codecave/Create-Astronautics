@@ -53,7 +53,7 @@ import kotlin.math.tan
  * Left drag orbits, right drag pans, scroll zooms toward the focus; H flies to home, T looks from above, E edge on. The
  * search box takes a star id, home, coordinates (light years) or part of a name (among the stars round the focus).
  */
-class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = null) : Screen(Component.translatable("screen.create_astronautics.galaxy_map")) {
+class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = null) : Screen(Component.translatable("screen.astronautics.galaxy_map")) {
 	// (Back to where it was opened from: a new world's galaxy settings, when it's their preview.)
 	override fun onClose() {
 		minecraft?.setScreen(parent)
@@ -114,8 +114,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			val spikes = exp(-abs(dx) * 60.0) * exp(-abs(dy) * 4.0) + exp(-abs(dy) * 60.0) * exp(-abs(dx) * 4.0)
 			min(1.0, exp(-r * r * 60.0) + 0.35 * exp(-r * r * 10.0) + 0.5 * spikes)
 		}))
-		search = EditBox(font, width - SEARCH_WIDTH - 6, 6, SEARCH_WIDTH, 16, Component.translatable("screen.create_astronautics.galaxy_map.search"))
-		search.setHint(Component.translatable("screen.create_astronautics.galaxy_map.search_hint"))
+		search = EditBox(font, width - SEARCH_WIDTH - 6, 6, SEARCH_WIDTH, 16, Component.translatable("screen.astronautics.galaxy_map.search"))
+		search.setHint(Component.translatable("screen.astronautics.galaxy_map.search_hint"))
 		search.setMaxLength(64)
 		search.setValue(searchedFor)
 		search.setResponder { text -> startSearch(text) }
@@ -811,7 +811,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			val minecraft = Minecraft.getInstance()
 			val galaxy = GalaxyWorld.client
 			if (galaxy == null) {
-				minecraft.player?.displayClientMessage(Component.translatable("screen.create_astronautics.galaxy_map.none"), false)
+				minecraft.player?.displayClientMessage(Component.translatable("screen.astronautics.galaxy_map.none"), false)
 				return
 			}
 			minecraft.tell { minecraft.setScreen(GalaxyMapScreen(galaxy)) }
