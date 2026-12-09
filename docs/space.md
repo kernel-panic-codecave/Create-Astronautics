@@ -210,14 +210,21 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   sampling of the generator when neither's there. To find out first: whether each gives a level's LOD data while the
   player's in another (the surface seen from its sphere of influence).
 
-Clouds. One cloud field per planet, the one truth both sides draw: slow large-scale weather over its map (noise drifting
-with play time, seeded by the planet, so server and clients agree unsent), its character its style's (Earth patchy,
-Venus overcast, Mars thin dust, an airless world none). On the surface, vanilla's clouds (their height, their look,
-Sodium's and shader packs' untouched) masked by it: none drawn where it's clear; the top plane's above them, so coming
-down from orbit is coming down through them. On the globe, a translucent shell just over it, the same field through
-the same chart: the clouds seen from orbit are those flown through below (vanilla's own pattern tiles every 3 072
-blocks, 15 on the globe: from orbit, an obvious grid; the field's systems aren't). Later, maybe: rain only under thick
-cloud (weather by region, where vanilla's is the whole level's). A shader pack drawing its own clouds ignores the mask.
+Clouds and weather. One cloud field per planet, the one truth both sides draw: slow large-scale weather over its map
+(noise drifting with play time, seeded by the planet, so server and clients agree unsent), its character its style's
+(Earth patchy, Venus overcast, Mars thin dust, an airless world none).
+- **On the surface,** vanilla's clouds, masked in the geometry vanilla builds (its tiles skipped where the field's
+  clear): their height and look kept, and a shader pack shading vanilla's clouds (Iris's gbuffers_clouds) shades only
+  what's left, so the mask holds there too (a pack drawing its own volumetric clouds ignores it). The top plane's
+  above them: coming down from orbit is coming down through them.
+- **On the globe,** a translucent shell just over it, the same field through the same chart: the clouds seen from
+  orbit are those flown through below (vanilla's own pattern tiles every 3 072 blocks, 15 on the globe: from orbit an
+  obvious grid; the field's systems aren't).
+- **Weather by region.** It rains (or snows, by biome) where the cloud's thick, not over the whole level: the server's
+  isRainingAt from the field (fires, cauldrons, lightning, mobs, farmland, as vanilla asks it); the client's rain and
+  thunder levels the field's at the camera (the sky darkening, the sound, and a shader pack's rain, which reads them,
+  under a storm as it's flown under). /weather still sets the whole level's, over the field; sleeping skips the night,
+  not the weather.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
