@@ -25,7 +25,8 @@ import java.util.WeakHashMap
  * chart of the planet's map ([GlobeChart], started at the true place under it as it arrives, as its client's globe is):
  * where it comes down is the map's place under it, what the globe showed. Height over the plane is height over the
  * shell; its motion and look go through the shell's east, north and up there, which are the plane's +x, −z and +y (a
- * player's frame turned so, PlayerOrientation, so it keeps its look and motion as its own). It arrives [PAST] blocks
+ * player's frame turned so, PlayerOrientation, so it keeps its look and motion as its own), its motion over the ground
+ * kept ([ground]: the globe turns, the surface level doesn't; a player's own client keeps its motion, so not yet its). It arrives [PAST] blocks
  * beyond the other side, so nothing flickers back; the far side's loaded ahead as it nears ([WARM]).
  *
  * Up from the surface, it comes out over the place's own latitude and longitude, its chart started there.
@@ -92,7 +93,9 @@ object SurfaceCrossing {
 		}
 		val frame = DoubleArray(9).also { chart.frame(spin, it) }
 		val toSurface = turn(frame)
-		val moved = Throats.send(entity, surface, Vec3(x, y, z), halfHeight, along(toSurface, velocity), along(toSurface, entity.lookAngle))
+		// (Its motion over the ground under it: the ground's turning with the planet taken off.)
+		val overGround = velocity.subtract(ground(centre, system.day(body)))
+		val moved = Throats.send(entity, surface, Vec3(x, y, z), halfHeight, along(toSurface, overGround), along(toSurface, entity.lookAngle))
 		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSurface), surface.dimension())
 		charts.remove(moved)
 	}
@@ -121,7 +124,9 @@ object SurfaceCrossing {
 			return
 		}
 		val toSphere = turn(frame).transpose()
-		val moved = Throats.send(entity, sphere, at, halfHeight, along(toSphere, velocity), along(toSphere, entity.lookAngle))
+		// (Its motion over the ground, and the ground's turning with the planet put back.)
+		val moving = along(toSphere, velocity).add(ground(at, system.day(body)))
+		val moved = Throats.send(entity, sphere, at, halfHeight, moving, along(toSphere, entity.lookAngle))
 		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSphere), sphere.dimension())
 		charts[moved] = Tracked(sphere.dimension(), chart)
 	}
@@ -134,6 +139,15 @@ object SurfaceCrossing {
 		setRow(0, frame[3], frame[4], frame[5])
 		setRow(1, frame[0], frame[1], frame[2])
 		setRow(2, -frame[6], -frame[7], -frame[8])
+	}
+
+	/**
+	 * How fast the ground turning with its planet moves at [at] (from the planet's centre, the sphere's axes), blocks a
+	 * tick: ω × r, ω north (the planet turns east) at a turn a [day] (seconds).
+	 */
+	fun ground(at: Vec3, day: Double): Vec3 {
+		val omega = 2.0 * Math.PI / day / 20.0
+		return Vec3(omega * at.z, 0.0, -omega * at.x)
 	}
 
 	private fun along(m: Matrix3d, v: Vec3): Vec3 = org.joml.Vector3d(v.x, v.y, v.z).let { m.transform(it); Vec3(it.x, it.y, it.z) }

@@ -173,6 +173,17 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   only, and Immersive Portals' big scale ratios leak render buffers (tried and dropped: a scaled patch, so the surface
   would show through at the globe's scale). At a ship's size the shell is flat to within L²/8r (a 50-block hull: 0.2
   of a block at Earth's shell).
+- **The shell's the atmosphere's edge.** A surface level is flat, with level gravity: it can't hold an orbit (sideways
+  at orbital speed there is only flying far before falling). So orbits must clear the shell; one dipping below it is
+  reentry: it comes down on the surface and stays down unless it climbs out again.
+- **Ships crossing at an angle, or grazing.** A ship's patch goes at its predicted crossing point (followed along its
+  velocity to the shell), long along its path: at a shallow angle the shell's crossed far ahead of the point under
+  it, and a flat patch sags under the sphere away from its middle (128 blocks out, 5 blocks at Earth's shell), so it's
+  crossed a little low, the pair's transform rigid either way. A ship within a tick's travel of the shell has patches
+  kept ahead along its path; one found below the shell with none gets one at once, ahead of it.
+- **The ground turns.** The globe spins and the surface level doesn't: what crosses keeps its velocity relative to
+  the ground under it (the planet's spin's ω × r taken off going down, put back going up), so a thing at rest over a
+  place lands at rest on it, and one at rest in the sphere lands moving west (8 blocks/s at Earth's equator).
 - **Everything else** (players on foot, loose things) crosses by our own code with the same map (SurfaceCrossing,
   built): each thing in a sphere carries its own chart, started at the true place under it as it arrives (as its
   client's globe's chart is, restarted with each level); the far side warmed ahead; arriving 2 blocks past the other
@@ -189,9 +200,24 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   3. BoundaryPatches generalised from "the same place in the other level" (a system's edge) to "the boundary's map
      of this place" (a point and a turn), the system's edge its identity case.
 - **Seen across.** From the surface's top, the sky (the atmosphere thinning to black, the star, the other planets);
-  from space, the globe (its map, and the atmosphere's shell round it). No lens and no portal view: the far side's
-  not drawn through the boundary (a scaled view of it would leak Immersive Portals' render buffers), only stood in
-  for: that's the atmosphere's work.
+  from space, the globe (its map, and the atmosphere's shell round it), and under the camera the surface itself in
+  levels of detail drawn on the globe (not a portal: a scaled view would leak Immersive Portals' render buffers, and a
+  portal's transform is rigid). A clipmap: the globe's map its coarsest level, finer rings round the chart's place
+  under the camera sampled from the surface's generator off thread (as the maps are), down to chunks as it descends,
+  each vertex carried onto the sphere by the chart (exact: no sag, no seam with the globe). Later, the finest rings
+  from the server's real chunks where it has them (what's been built). Sources behind one interface (a level's LOD
+  heights and colours over an area), each optional: Distant Horizons, Voxy (on NeoForge through Roxy), and our own
+  sampling of the generator when neither's there. To find out first: whether each gives a level's LOD data while the
+  player's in another (the surface seen from its sphere of influence).
+
+Clouds. One cloud field per planet, the one truth both sides draw: slow large-scale weather over its map (noise drifting
+with play time, seeded by the planet, so server and clients agree unsent), its character its style's (Earth patchy,
+Venus overcast, Mars thin dust, an airless world none). On the surface, vanilla's clouds (their height, their look,
+Sodium's and shader packs' untouched) masked by it: none drawn where it's clear; the top plane's above them, so coming
+down from orbit is coming down through them. On the globe, a translucent shell just over it, the same field through
+the same chart: the clouds seen from orbit are those flown through below (vanilla's own pattern tiles every 3 072
+blocks, 15 on the globe: from orbit, an obvious grid; the field's systems aren't). Later, maybe: rain only under thick
+cloud (weather by region, where vanilla's is the whole level's). A shader pack drawing its own clouds ignores the mask.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.

@@ -167,7 +167,13 @@ class SystemBodiesGameTest {
 				if (kotlin.math.abs(at.x - x) > 200.0 || kotlin.math.abs(at.z - z) > 64.0) problems += "came down at (${at.x}, ${at.z}), not under where it was (${x}, ${z})"
 				// (As far under as it was past the shell, a tick's fall at most, and a little more; found a tick or two after.)
 				if (at.y > top || at.y < top - 12.0) problems += "came down at y ${at.y}, not just under the top plane ($top)"
-				if (arrived.deltaMovement.normalize().y > -0.99) problems += "came down moving ${arrived.deltaMovement}, not down"
+				// (Straight in, at rest over the turning ground but for that: down, and drifting west over the ground (−x), the
+				// ground's speed under it.)
+				val groundSpeed = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(way.scale(shell), play.day(earth)).length()
+				val drift = net.minecraft.world.phys.Vec3(arrived.deltaMovement.x, 0.0, arrived.deltaMovement.z)
+				if (arrived.deltaMovement.y >= 0.0) problems += "came down moving ${arrived.deltaMovement}, not down"
+				if (kotlin.math.abs(drift.length() - groundSpeed) > 0.3 * groundSpeed || drift.x > -0.7 * drift.length())
+					problems += "came down drifting $drift over the ground, not west at $groundSpeed a tick"
 				arrived.discard()
 				up = pig(overworld, upFrom, net.minecraft.world.phys.Vec3(0.0, 1.0, 0.0))
 				return@onEachTick
@@ -185,7 +191,9 @@ class SystemBodiesGameTest {
 				upFrom.x, upFrom.z, u, v, at, au, av, at.length(), arrived.deltaMovement)
 			if (apart(au, u) + apart(av, v) > 1e-4) problems += "came out over ($au, $av), not ($u, $v)"
 			if (at.length() < shell || at.length() > shell + 6.0) problems += "came out ${at.length()} from the centre, not just over the shell ($shell)"
-			if (arrived.deltaMovement.normalize().dot(at.normalize()) < 0.99) problems += "came out moving ${arrived.deltaMovement}, not out"
+			// (Straight up from the ground: out, and carried east with the ground it left.)
+			val overGround = arrived.deltaMovement.subtract(net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(at, play.day(earth)))
+			if (overGround.normalize().dot(at.normalize()) < 0.99) problems += "came out moving ${arrived.deltaMovement} ($overGround over the ground), not out"
 			arrived.discard()
 			finish()
 		}
