@@ -95,6 +95,103 @@ class SystemBodiesGameTest {
 	}
 
 	/**
+	 * The planet ↔ space boundary (SurfaceCrossing), with Earth: a loose thing falling in through the shell over its globe comes
+	 * out just under the overworld's top plane, at the map's place that was under it (its own latitude and longitude,
+	 * going straight in), still going down; one going up through the plane comes out over that place's own latitude and
+	 * longitude, as high over the shell as it went over the plane, still going out.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 400)
+	fun GameTestHelper.throughTheShell() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.home))
+		val earth = play.bodies.single { it.body?.overworld == true }
+		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, earth.path)
+		val overworld = server.overworld()
+		val shape = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(earth.body!!)
+		val shell = earth.radius + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL
+		val top = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(overworld).toDouble()
+		// (A loose thing, which moves as it's set going (a mob with no AI doesn't move at all), never picked up.)
+		fun pig(level: net.minecraft.server.level.ServerLevel, at: net.minecraft.world.phys.Vec3, motion: net.minecraft.world.phys.Vec3) =
+			net.minecraft.world.entity.item.ItemEntity(level, at.x, at.y, at.z, net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE)).also {
+				it.isNoGravity = true
+				it.setNeverPickUp()
+				it.moveTo(at.x, at.y - it.bbHeight / 2.0, at.z)
+				it.deltaMovement = motion
+				level.addFreshEntity(it)
+			}
+		fun centre(e: net.minecraft.world.entity.Entity) = e.position().add(0.0, e.bbHeight / 2.0, 0.0)
+		/** The map's place under [at] in the sphere (its own latitude and longitude) at play time [t] (now, unless said). */
+		fun under(at: net.minecraft.world.phys.Vec3, t: Double = SystemBodies.seconds(sphere)): Pair<Double, Double> {
+			val own = net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.toPlanet(doubleArrayOf(at.x, at.y, at.z),
+				play.spin(earth, t))
+			val l = kotlin.math.sqrt(own[0] * own[0] + own[1] * own[1] + own[2] * own[2])
+			val lambda = kotlin.math.atan2(own[2], own[0])
+			val u = -lambda / (2 * Math.PI); val v = 0.5 - kotlin.math.asin(own[1] / l) / Math.PI
+			return (u - kotlin.math.floor(u)) to v
+		}
+		val way = net.minecraft.world.phys.Vec3(0.6, 0.35, -0.72).normalize()
+		val start = way.scale(shell + 30.0)
+		// (Its way in loaded (nothing else loads the sphere's void), through the shell and a little past.)
+		val path = (0..40).map { net.minecraft.world.level.ChunkPos(net.minecraft.core.BlockPos.containing(way.scale(shell + 30.0 - it))) }.toSet()
+		for (c in path) sphere.setChunkForced(c.x, c.z, true)
+		val down = pig(sphere, start, way.scale(-1.0))
+		val upFrom = net.minecraft.world.phys.Vec3(absolutePos(net.minecraft.core.BlockPos(1, 1, 1)).x + 0.5, top - 6.0, absolutePos(net.minecraft.core.BlockPos(1, 1, 1)).z + 0.5)
+		var up: net.minecraft.world.entity.Entity? = null
+		var leftAt = Double.NaN
+		/** How far apart two places on the map are, round it. */
+		fun apart(a: Double, b: Double) = kotlin.math.abs(((a - b) % 1.0 + 1.5) % 1.0 - 0.5)
+		var lastUnder: Pair<Double, Double>? = null
+		var landed = false
+		val problems = ArrayList<String>()
+		fun finish() {
+			for (c in path) sphere.setChunkForced(c.x, c.z, false)
+			net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphere.dimension(), delete = true)
+			assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+			succeed()
+		}
+		onEachTick {
+			if (!landed) {
+				if (!down.isRemoved && down.level() === sphere) {
+					lastUnder = under(centre(down))
+					return@onEachTick
+				}
+				val arrived = overworld.getEntity(down.uuid) ?: return@onEachTick
+				landed = true
+				val (u, v) = lastUnder ?: (0.0 to 0.0)
+				val x = shape.centreX - shape.half + u * shape.side
+				val z = shape.centreZ - shape.half + v * shape.side
+				val at = centre(arrived)
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Down through the shell: under ({}, {}), to ({}, {}); came out at {} moving {}", u, v, x, z, at, arrived.deltaMovement)
+				// (Read a tick before it crossed: the planet's turned a tick's worth since, 1/24 000 of the way round, 167 blocks.)
+				if (kotlin.math.abs(at.x - x) > 200.0 || kotlin.math.abs(at.z - z) > 64.0) problems += "came down at (${at.x}, ${at.z}), not under where it was (${x}, ${z})"
+				// (As far under as it was past the shell, a tick's fall at most, and a little more; found a tick or two after.)
+				if (at.y > top || at.y < top - 12.0) problems += "came down at y ${at.y}, not just under the top plane ($top)"
+				if (arrived.deltaMovement.normalize().y > -0.99) problems += "came down moving ${arrived.deltaMovement}, not down"
+				arrived.discard()
+				up = pig(overworld, upFrom, net.minecraft.world.phys.Vec3(0.0, 1.0, 0.0))
+				return@onEachTick
+			}
+			val rising = up ?: return@onEachTick
+			if (!rising.isRemoved && rising.level() === overworld) return@onEachTick
+			if (leftAt.isNaN()) leftAt = SystemBodies.seconds(sphere)
+			val arrived = sphere.getEntity(rising.uuid) ?: return@onEachTick
+			val at = centre(arrived)
+			val u = (upFrom.x - (shape.centreX - shape.half)) / shape.side
+			val v = (upFrom.z - (shape.centreZ - shape.half)) / shape.side
+			// (Where it came out over as the planet was turned when it left: it may be found a few ticks after.)
+			val (au, av) = under(at, leftAt)
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Up through the plane: from ({}, {}), map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}",
+				upFrom.x, upFrom.z, u, v, at, au, av, at.length(), arrived.deltaMovement)
+			if (apart(au, u) + apart(av, v) > 1e-4) problems += "came out over ($au, $av), not ($u, $v)"
+			if (at.length() < shell || at.length() > shell + 6.0) problems += "came out ${at.length()} from the centre, not just over the shell ($shell)"
+			if (arrived.deltaMovement.normalize().dot(at.normalize()) < 0.99) problems += "came out moving ${arrived.deltaMovement}, not out"
+			arrived.discard()
+			finish()
+		}
+	}
+
+	/**
 	 * Globes' maps (GlobeMaps) are made off the server's thread, and let go of when it stops (as leaving a world does):
 	 * one asked for is made; after cancelAll (what stopping does) one being made stops within a couple of seconds and
 	 * nothing's kept, so a world left never waits on its maps, nor the next one gets them. (Timed by the clock, not

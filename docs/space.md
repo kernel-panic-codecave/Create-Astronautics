@@ -143,7 +143,7 @@ They're made with the level (PlanetSurfaces.edges) and kept with its portals. So
 loaded is lost (Immersive Portals' crossing); a player near an edge has the far side loaded through it, so in play only
 what crosses with no player near (a force-loaded machine on a seam) would be.
 
-### The planet ↔ space boundary (design, not built yet)
+### The planet ↔ space boundary (partly built: crossing on foot and loose things)
 
 One kind of boundary, of which a wormhole's throat and a star system's edge are already cases: two levels joined by a
 map, things carried across by our own code (Throats' crossing), ships by flat patch portals put under them as they near
@@ -152,7 +152,8 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
 - **The two sides.** In space: a shell round the planet's globe, 64 blocks above it (Earth's globe 1 500 blocks,
   the shell at 1 564), in its sphere of influence's frame. On the surface: the level's top plane, a few blocks under its
   build height. Up through the plane is out through the shell; in through the shell is down through the plane.
-- **The map.** Not fixed latitude and longitude, but the viewer's chart (client/space/Globes.Chart, built): a globe
+- **The map.** Not fixed latitude and longitude, but the viewer's chart (physics-core GlobeChart, built; right-handed,
+  the map's u running east, the planet turning east): a globe
   with a map is drawn charted round the camera, its middle the point under it, its poles at the top and bottom as the
   camera sees it (so the torus's stretch is at the limb and its seam behind); as the camera moves over it the chart
   slides with it, the map's place under it moved by how far east and north it went (a turn of longitude the map's
@@ -162,13 +163,18 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   is height above the shell, one for one. Directions map through the shell's local east, north and up there: velocity
   and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 4 000 000-block square onto
   a 9 800-block shell, about 400 to 1); speed and size don't.
-- **Ships.** As a ship nears either side, a patch pair: on the shell, a square of flat portal tangent to it under the
-  ship; on the plane, its pair, flat, at the mapped point, turned so the shell's east, north and up are the plane's
-  +x, −z and +y. Both unscaled (the 400 : 1 is in where the pair stands, never in the portal's transform), so
-  Aeronautics carries the ship and its riders through as any flat portal, never resized (our portals never change
-  scale). At a ship's size the shell is flat to within L²/8r (a 50-block hull: 0.2 of a block at Earth's shell).
-- **Everything else** (players on foot, loose things) crosses by our own code with the same map, as through a throat,
-  the far side warmed ahead; a little hysteresis (arriving a few blocks past the other side) so nothing flickers back.
+- **Ships.** As a ship nears the shell, a flat patch portal tangent to it under the ship, its transform that ship's
+  chart's there: the shell's east, north and up to the plane's +x, −z and +y, positions scaled 400 : 1 (so through it
+  the surface shows at the globe's own scale). Nothing's resized (teleportChangesScale off, as all our portals), and its
+  velocity's carried unscaled (Immersive Portals' own transformVelocityRelativeToPortal scales it, and caps it at 15
+  blocks a tick: overridden). Aeronautics straddles and carries the ship through as any flat scaled portal, through
+  its public behaviour only (it isn't ours: no hooks into its straddling). At a ship's size the shell is flat to within
+  L²/8r (a 50-block hull: 0.2 of a block at Earth's shell). Still to try: a ship through a 400 : 1 patch.
+- **Everything else** (players on foot, loose things) crosses by our own code with the same map (SurfaceCrossing,
+  built): each thing in a sphere carries its own chart, started at the true place under it as it arrives (as its
+  client's globe's chart is, restarted with each level); the far side warmed ahead; arriving 2 blocks past the other
+  side so nothing flickers back. Up from a surface, it comes out over the place's own latitude and longitude. On Earth
+  the plane is the overworld's (y 312): anything going up past it goes to space.
 - **The poles and the seam.** The plane's north and south edges are the poles, its east and west edges the seam
   behind; the plane wraps (the planet's edge portals) where the shell doesn't, so near the poles the map stretches.
   Crossings near a pole go to the shell's matching latitude (the stretch is where the torus's distortion is).
@@ -176,12 +182,15 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   1. A planet's sphere of influence as a frame anchored on its body (SphereFrames, built): `sphere/<star>/<path>`, its
      origin the body's centre on its rails (place and velocity), the body and its moons pulling in it, the star's pull
      gone (it falls with the planet). Its globe's at the origin. The shell is in that frame.
-  2. A body's spin on the server (now only the client's globes have it, Globes.day): the same day both sides.
+  2. A body's spin on the server (PlaySystem.day and spin, built): the same day both sides, Earth's an overworld day.
   3. BoundaryPatches generalised from "the same place in the other level" (a system's edge) to "the boundary's map
      of this place" (a point and a turn), the system's edge its identity case.
 - **Seen across.** From the surface's top, the sky (the atmosphere thinning to black, the star, the other planets);
-  from space, the globe (its map, and the atmosphere's shell round it). No lens: the far side's not drawn through the
-  boundary, only stood in for: that's the atmosphere's work.
+  from space, the globe (its map, and the atmosphere's shell round it). Near the shell, the real surface through a
+  spherical cap portal on it under the camera (to prototype): its transform set on each client from that client's
+  camera's chart (a client draws only its own view, so a portal that depends on its viewer is consistent on every
+  screen), scaled 400 : 1; exact under the camera, only the cap drawn (out to where the sphere strays a block from
+  the transform's plane), the globe's map round it. On the shell itself, so no seam between them.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.

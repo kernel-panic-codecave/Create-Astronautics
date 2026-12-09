@@ -276,6 +276,27 @@ object PlanetSurfaces {
 	}
 
 	/**
+	 * The star and body [key] is the surface of: the overworld Earth, the nether Vulkan (in the home system), a planet's
+	 * own level the body its [plan] named it for; null for any other level.
+	 */
+	fun bodyOf(server: MinecraftServer, key: ResourceKey<Level>): Pair<Long, Body>? {
+		val galaxy = GalaxyWorld.of(server)
+		val home = galaxy.home
+		when (key) {
+			Level.OVERWORLD -> return galaxy.system(home).bodies.firstOrNull { it.overworld }?.let { home.id to it }
+			Level.NETHER -> return galaxy.system(home).bodies.firstOrNull { it.nether }?.let { home.id to it }
+		}
+		val id = key.location()
+		if (id.namespace != CreateAstronautics.MOD_ID || !id.path.startsWith("planet/")) return null
+		val name = id.path.removePrefix("planet/")
+		val cut = name.indexOf('_').takeIf { it > 0 } ?: return null
+		val starPart = name.substring(0, cut)
+		val star = if (starPart == "home") home else runCatching { galaxy.star(java.lang.Long.parseUnsignedLong(starPart, 16)) }.getOrNull() ?: return null
+		val body = galaxy.system(star).body(name.substring(cut + 1)) ?: return null
+		return star.id to body
+	}
+
+	/**
 	 * What generates [body]'s surface, if it has one: its style's world's generator ([generator], restyled if the
 	 * style does: [styled]); none if its class has no style (and so no surface yet).
 	 */

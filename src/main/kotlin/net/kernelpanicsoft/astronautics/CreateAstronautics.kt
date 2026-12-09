@@ -106,6 +106,7 @@ object CreateAstronautics {
 		Wormholes.init()
 		net.kernelpanicsoft.astronautics.space.SystemBodies.init()
 		net.kernelpanicsoft.astronautics.space.SphereFrames.init()
+		net.kernelpanicsoft.astronautics.space.SurfaceCrossing.init()
 		net.kernelpanicsoft.astronautics.space.GlobeMaps.init()
 		Throats.init()
 		PlayerOrientation.init()

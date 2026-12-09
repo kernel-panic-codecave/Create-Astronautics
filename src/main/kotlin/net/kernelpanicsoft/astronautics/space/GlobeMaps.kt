@@ -41,11 +41,16 @@ import kotlin.math.roundToInt
  * and the fluid lying on it, if any, and how high (water only where the generator puts it: a dry world's basins stay
  * dry), without generating a chunk. Biomes from the generator's biome source; ground and fluid from the generator's
  * own column (ChunkGenerator.getBaseColumn), or for a noise generator the same found faster: the ground where its
- * final density turns solid, searched down from the air above, and over it the fluid its picker puts there. Made on a worker thread, kept in the world's folder, once each.
+ * final density turns solid, searched down from the air above, and over it the fluid its picker puts there. Made on a
+ * worker thread when a client first asks (its globe near enough to show it: Globes), and kept in the world's folder.
  */
 object GlobeMaps {
-	/** The kept maps' format (a map kept in an older one is made again). */
-	private const val FORMAT = 3
+	/**
+	 * The kept maps' format (a map kept in an older one is made again). Each's also kept with its plan's [planKey]: a
+	 * map of what its planet was planned as before (another seed, shape or style) is made again too. (What the plan
+	 * can't say, a change to how worlds are generated, needs this raised.)
+	 */
+	private const val FORMAT = 4
 
 	const val WIDE = 512
 	const val HIGH = 256
@@ -161,9 +166,10 @@ object GlobeMaps {
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value() ?: NoiseGeneratorSettings.dummy()
 		val state = PlanetSurfaces.shape(RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape, seed)
 		val mine = generation.get()
+		val key = planKey(plan, generator)
 		return CompletableFuture.supplyAsync({
 			if (generation.get() != mine) throw java.util.concurrent.CancellationException("its server's stopped")
-			read(file, star, path) ?: make(star, path, generator, state, shape, mine).also { write(file, it) }
+			read(file, star, path, key) ?: make(star, path, generator, state, shape, mine).also { write(file, it, key) }
 		}, workers).also { made[star to path] = it }
 	}
 
@@ -268,12 +274,25 @@ object GlobeMaps {
 		return Map(star, path, WIDE, HIGH, names, fluidNames, minY, step, generator.seaLevel, out.toByteArray())
 	}
 
-	private fun write(file: java.nio.file.Path, map: Map) {
+	/** What a planet's map is made from, as a number (64-bit FNV-1a): its plan's seed, shape and style, its generator's kind, and the map's size. */
+	private fun planKey(plan: PlanetSurfaces.Plan, generator: ChunkGenerator): Long {
+		val what = listOf(plan.seed, plan.shape, plan.style.unwrapKey().map { it.location().toString() }.orElse("?"),
+			generator.javaClass.name, WIDE, HIGH, TEXEL).joinToString("|")
+		var hash = -0x340d631b7bdddcdbL
+		for (c in what) {
+			hash = hash xor c.code.toLong()
+			hash *= 0x100000001b3L
+		}
+		return hash
+	}
+
+	private fun write(file: java.nio.file.Path, map: Map, key: Long) {
 		try {
 			Files.createDirectories(file.parent)
 			val out = ByteArrayOutputStream()
 			java.io.DataOutputStream(out).use { o ->
 				o.writeInt(FORMAT)
+				o.writeLong(key)
 				o.writeInt(map.width); o.writeInt(map.height)
 				o.writeInt(map.palette.size); map.palette.forEach(o::writeUTF)
 				o.writeInt(map.fluids.size); map.fluids.forEach(o::writeUTF)
@@ -286,11 +305,12 @@ object GlobeMaps {
 		}
 	}
 
-	private fun read(file: java.nio.file.Path, star: Long, path: String): Map? {
+	private fun read(file: java.nio.file.Path, star: Long, path: String, key: Long): Map? {
 		if (!Files.exists(file)) return null
 		return try {
 			java.io.DataInputStream(Files.newInputStream(file)).use { i ->
 				check(i.readInt() == FORMAT)
+				check(i.readLong() == key)
 				val w = i.readInt(); val h = i.readInt()
 				val palette = List(i.readInt()) { i.readUTF() }
 				val fluids = List(i.readInt()) { i.readUTF() }

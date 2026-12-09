@@ -254,7 +254,7 @@ object Throats {
 	 * Keeps [at]'s chunk in [level] loaded a while ([WARM_TICKS] past the last ask), entities and all, so what arrives
 	 * there arrives in a loaded chunk. Forced (a region ticket loads the chunk, but not its entities, in time).
 	 */
-	private fun warm(level: ServerLevel, at: Vec3) {
+	fun warm(level: ServerLevel, at: Vec3) {
 		val chunk = ChunkPos(BlockPos.containing(at))
 		val key = level.dimension() to chunk.toLong()
 		if (warmed.put(key, level.gameTime + WARM_TICKS) == null) level.setChunkForced(chunk.x, chunk.z, true)
@@ -280,9 +280,10 @@ object Throats {
 
 	/**
 	 * [entity] (its centre [halfHeight] above its feet) to [centre] in [level], moving at [velocity], looking along
-	 * [facing]. Its chunk there is kept loaded a while (and was, ahead of it, as it neared: [warm]).
+	 * [facing]; it, or what it's become there (a thing not a player is remade in another level). Its chunk there is
+	 * kept loaded a while (and was, ahead of it, as it neared: [warm]). (Also SurfaceCrossing's.)
 	 */
-	private fun send(entity: Entity, level: ServerLevel, centre: Vec3, halfHeight: Double, velocity: Vec3, facing: Vec3) {
+	fun send(entity: Entity, level: ServerLevel, centre: Vec3, halfHeight: Double, velocity: Vec3, facing: Vec3): Entity {
 		val feet = centre.subtract(0.0, halfHeight, 0.0)
 		warm(level, feet)
 		val yaw = Math.toDegrees(kotlin.math.atan2(-facing.x, facing.z)).toFloat()
@@ -293,7 +294,7 @@ object Throats {
 			if (entity.level() === level) entity.teleportTo(level, feet.x - entity.x, feet.y - entity.y, feet.z - entity.z,
 				RelativeMovement.ALL, 0f, 0f)
 			else PortalAPI.teleportEntity(entity, level, feet)
-			return
+			return entity
 		}
 		val moved = if (entity.level() === level) {
 			entity.teleportTo(level, feet.x, feet.y, feet.z, emptySet(), yaw, pitch)
@@ -308,6 +309,7 @@ object Throats {
 		moved.xo = feet.x
 		moved.yo = feet.y
 		moved.zo = feet.z
+		return moved
 	}
 
 	/** The throats, for the clients (all of each: its shape for its own player's motion, its mouths for the view in it). */
