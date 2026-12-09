@@ -296,12 +296,12 @@ class SystemShipGameTest {
 		handle.applyLinearAndAngularImpulse(ship.logicalPose().transformNormalInverse(Vector3d(v.x - now.x, v.y - now.y, v.z - now.z).mul(mass)), Vector3d(), true)
 	}
 
-	/** [ship]'s velocity held at [vx] blocks a second along x (an impulse: its mass times the change). */
+	/** [ship]'s velocity held at [vx] blocks a second along x (an impulse, along its own axes: its mass times the change). */
 	private fun fly(ship: SubLevel, vx: Double) {
 		val handle = RigidBodyHandle.of(ship as ServerSubLevel) ?: return
 		val mass = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: return
 		val v = handle.getLinearVelocity(Vector3d())
-		handle.applyLinearAndAngularImpulse(Vector3d(vx - v.x, -v.y, -v.z).mul(mass), Vector3d(), true)
+		handle.applyLinearAndAngularImpulse(ship.logicalPose().transformNormalInverse(Vector3d(vx - v.x, -v.y, -v.z).mul(mass)), Vector3d(), true)
 	}
 
 	/**

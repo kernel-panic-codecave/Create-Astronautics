@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.level.GameType
@@ -244,6 +245,32 @@ class FlightGameTest {
 		}
 	}
 
+	/** SAS on, dampeners off, spun: it turns back to its heading (friction alone would leave it turned). */
+	@GameTest(template = MEDIUM, batch = "relativity_flight_sas", timeoutTicks = 200)
+	fun GameTestHelper.sasHoldsHeading() {
+		clearHoles()
+		val ship = buildShip()
+		var heading: Quaterniond? = null
+		var tick = 0
+		onEachTick {
+			tick++
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d(), false, sas = true), level.gameTime))
+			if (tick == 20) {
+				heading = Quaterniond(ship.logicalPose().orientation())
+				handle(ship).addLinearAndAngularVelocity(Vector3d(), Vector3d(0.0, 0.6, 0.0))
+			}
+			if (tick == 140) {
+				try {
+					val turned = Quaterniond(heading!!).conjugate().mul(ship.logicalPose().orientation()).angle()
+					assertTrue(turned < 0.05) { "Spun ship on SAS ended turned $turned rad from its heading" }
+					succeed()
+				} finally {
+					remove(ship)
+				}
+			}
+		}
+	}
+
 	/** Forward: it speeds up along the cockpit's forward (north, −z), holding its height. */
 	@GameTest(template = MEDIUM, batch = "relativity_flight_forward", timeoutTicks = 120)
 	fun GameTestHelper.fliesForward() {
@@ -290,19 +317,24 @@ class FlightGameTest {
 	}
 
 	/**
-	 * Tilted a little nose up or down, flying forward with dampeners on: it goes along its own forward, as fast as level
-	 * (gravity's share along forward is held, not left to pull it back nose up or push it on nose down).
+	 * Tilted a little nose up or down, flying forward (dampeners off, SAS holding its tilt): its thrust carries it along its
+	 * own forward, and gravity pulls it as it would anything (Newton's: nothing holds it up). So what it's gained, its
+	 * fall taken off, is along its forward.
 	 */
 	private fun GameTestHelper.fliesForwardTilted(pitch: Double) {
 		clearHoles()
 		val ship = buildShip()
 		handle(ship).teleport(Vector3d(ship.logicalPose().position()), Quaterniond().rotateX(pitch))
-		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), true), 30) {
+		val ticks = 15
+		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), false, sas = true), ticks) {
 			val v = handle(ship).getLinearVelocity(Vector3d())
+			val centre = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
+			val fall = DimensionPhysicsData.getGravity(level, centre, Vector3d()).mul(ticks / 20.0)
+			val gained = Vector3d(v).sub(fall)
 			val forward = ship.logicalPose().transformNormal(Vector3d(0.0, 0.0, -1.0))
-			val along = v.dot(forward)
-			val across = Vector3d(v).sub(Vector3d(forward).mul(along))
-			assertTrue(along > 3.0 && across.length() < 0.3 * along) { "Ship tilted $pitch flying forward ($forward) has velocity $v" }
+			val along = gained.dot(forward)
+			val across = Vector3d(gained).sub(Vector3d(forward).mul(along))
+			assertTrue(along > 3.0 && across.length() < 0.2 * along) { "Ship tilted $pitch flying forward ($forward) has velocity $v, $gained with its fall ($fall) taken off" }
 		}
 	}
 

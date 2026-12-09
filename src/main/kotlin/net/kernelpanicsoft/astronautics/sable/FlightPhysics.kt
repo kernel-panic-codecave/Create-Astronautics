@@ -25,7 +25,7 @@ import kotlin.math.min
  *   ship's drift and holds it against gravity, as far as the RCS jets alone can: a fine hold, for docking and landing).
  *   Dampeners are off to start: flight's Newton's, KSP's. Each pushes at its own block, so thrust off the centre of mass turns the
  *   ship.
- * - Gyroscopes turn it toward the turn the controls want (or hold it still, the dampeners on), cancelling the thrusters'
+ * - Gyroscopes turn it toward the turn the controls want (or hold its heading, SAS on), cancelling the thrusters'
  *   own torque, with up to their torque together; RCS jets add what they can't.
  *
  * A ship with no cockpit, or whose controls are neutral with the dampeners off, coasts.
@@ -92,10 +92,12 @@ object FlightPhysics {
 		val place = Vector3d()
 		for (t in ship.thrusters) t.thrust *= t.propulsion.efficiency(DimensionPhysicsData.getAirPressure(subLevel.level, pose.transformPosition(place.set(t.at))))
 
-		// What the dampeners hold to: moved and turned since they took hold, let go along what the pilot moves or turns.
+		// What's held to: moved since the dampeners took hold and turned since SAS did, let go along what the pilot moves
+		// or turns.
 		val hold = holds.getOrPut(subLevel.uniqueId) { Hold(tick) }.also { it.tick = tick }
 		// (Held only while piloted: an empty ship hovers, but is anyone's to move or turn: a wand, a crane.)
-		if (!controls.dampeners || !controls.piloted) { hold.offset.zero(); hold.turned.zero() }
+		if (!controls.dampeners || !controls.piloted) hold.offset.zero()
+		if (!controls.sas || !controls.piloted) hold.turned.zero()
 		hold.offset.add(handle.getLinearVelocity(Vector3d()).mul(dt))
 		hold.turned.add(handle.getAngularVelocity(Vector3d()).mul(dt))
 		val offset = pose.transformNormalInverse(Vector3d(hold.offset))
@@ -150,12 +152,12 @@ object FlightPhysics {
 		val inertia = massData.inertiaTensor
 		val turning = controls.turn.lengthSquared() > 1e-6
 		val torque = Vector3d()
-		if (turning || controls.dampeners) {
+		if (turning || controls.sas) {
 			val target = Vector3d(controls.turn).mul(flight.turnRate)
 			val turnTime = max(tau * 0.5, 0.05)
 			val error = Vector3d(target).sub(spin).mul(2.0 / turnTime)
 			// (And back to its heading, on axes it isn't turned about.)
-			if (controls.dampeners) error.sub(Vector3d(turned).div(turnTime * turnTime))
+			if (controls.sas) error.sub(Vector3d(turned).div(turnTime * turnTime))
 			inertia.transform(error, torque)
 			// (Less what the thrusters' pushes off the centre of mass already give.)
 			val arm = Vector3d()

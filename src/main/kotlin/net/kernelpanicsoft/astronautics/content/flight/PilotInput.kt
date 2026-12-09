@@ -17,7 +17,8 @@ import org.joml.Vector3d
 
 /**
  * A pilot's controls, sent each tick they fly: [move] along the cockpit's right, up and forward (−1..1 each), [turn] as
- * pitch (nose up), yaw (nose right) and roll (right wing down), −1..1 each, and whether the inertial [dampeners] are on.
+ * pitch (nose up), yaw (nose right) and roll (right wing down), −1..1 each, whether the inertial [dampeners] are on
+ * (holding still where it is, on the RCS jets), and whether [sas] is (holding its heading where it isn't turned).
  * The server turns them into the ship's frame by its cockpit's facing ([Flight.setControls]).
  */
 @Serializable
@@ -25,6 +26,7 @@ data class PilotInput(
 	@Serializable(with = Vector3dSerializer::class) val move: Vector3d,
 	@Serializable(with = Vector3dSerializer::class) val turn: Vector3d,
 	val dampeners: Boolean,
+	val sas: Boolean = true,
 ) : ServerboundPacket {
 	override fun handleOnServer(context: IPacketContext) {
 		(context.player as? ServerPlayer)?.let { apply(it, this) }
@@ -64,7 +66,7 @@ data class PilotInput(
 			val move = Vector3d(right).mul(clamp(input.move.x)).add(Vector3d(up).mul(clamp(input.move.y))).add(Vector3d(f).mul(clamp(input.move.z)))
 			// (Nose up: about right; nose right: about down; right wing down: about forward.)
 			val turn = Vector3d(right).mul(clamp(input.turn.x)).add(Vector3d(up).mul(-clamp(input.turn.y))).add(Vector3d(f).mul(clamp(input.turn.z)))
-			return Flight.Controls(move, turn, input.dampeners, tick)
+			return Flight.Controls(move, turn, input.dampeners, tick, sas = input.sas)
 		}
 	}
 }

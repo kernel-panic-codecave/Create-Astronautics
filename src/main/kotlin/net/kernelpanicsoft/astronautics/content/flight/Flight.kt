@@ -102,17 +102,18 @@ object Flight {
 
 	/**
 	 * A ship's controls, in its own frame (its plot's axes): [move] each axis −1..1 (thrust that way), [turn] about each
-	 * axis −1..1 (turn that way at up to the turn rate), [dampeners] (cancel drift and gravity on axes without input; hold
-	 * still against turning without it). [tick] when last set.
+	 * axis −1..1 (turn that way at up to the turn rate), [dampeners] (cancel drift and gravity on axes without input, on
+	 * the RCS jets), [sas] (hold its heading about axes without turning input: KSP's stability assist). [tick] when last
+	 * set.
 	 */
-	class Controls(val move: Vector3d, val turn: Vector3d, val dampeners: Boolean, val tick: Long, val piloted: Boolean = true)
+	class Controls(val move: Vector3d, val turn: Vector3d, val dampeners: Boolean, val tick: Long, val piloted: Boolean = true, val sas: Boolean = true)
 
 	private val controls = ConcurrentHashMap<UUID, Controls>()
 
-	/** Ship [ship]'s controls now: its pilot's, or (no input for a moment) still, its dampeners as they were left. */
+	/** Ship [ship]'s controls now: its pilot's, or (no input for a moment) still, its dampeners and SAS as they were left. */
 	fun controls(ship: UUID, tick: Long): Controls? {
 		val c = controls[ship] ?: return null
-		if (tick - c.tick > STALE_TICKS) return Controls(Vector3d(), Vector3d(), c.dampeners, c.tick, piloted = false)
+		if (tick - c.tick > STALE_TICKS) return Controls(Vector3d(), Vector3d(), c.dampeners, c.tick, piloted = false, sas = c.sas)
 		return c
 	}
 

@@ -138,7 +138,9 @@ object ShipWarp {
 				val change = state.speed - velocity.dot(drive.direction)
 				// (As an impulse that wakes it: a resting ship's body sleeps, and takes no velocity.)
 				val mass = drive.ship.massTracker.takeUnless { it.isInvalid }?.mass ?: continue
-				if (change != 0.0) handle.applyLinearAndAngularImpulse(Vector3d(drive.direction).mul(change * mass), Vector3d(), true)
+				// (An impulse's along the ship's own axes; the drive's way, the level's.)
+				if (change != 0.0) handle.applyLinearAndAngularImpulse(
+					drive.ship.logicalPose().transformNormalInverse(Vector3d(drive.direction).mul(change * mass)), Vector3d(), true)
 			}
 		}
 	}

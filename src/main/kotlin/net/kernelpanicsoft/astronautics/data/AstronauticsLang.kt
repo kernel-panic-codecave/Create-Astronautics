@@ -89,8 +89,10 @@ internal object AstronauticsLang {
 		add("key.astronautics.ship_roll_left", "Ship: Roll Left")
 		add("key.astronautics.ship_roll_right", "Ship: Roll Right")
 		add("key.astronautics.ship_dampeners", "Ship: Toggle Inertial Dampeners")
+		add("key.astronautics.ship_sas", "Ship: Toggle SAS (Hold Heading)")
 		add("key.astronautics.ship_free_look", "Ship: Free Look (hold)")
 		add("message.astronautics.dampeners", "Inertial dampeners: %s")
+		add("message.astronautics.sas", "SAS: %s")
 		add("message.astronautics.dampeners.on", "on")
 		add("message.astronautics.dampeners.off", "off")
 	}

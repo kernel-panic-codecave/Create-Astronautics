@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 
 /**
  * A cockpit's block entity: its ship can be flown. Its pilot's controls ([move], [turn], in the cockpit's frame: as
- * [PilotInput]'s; [dampeners]) are kept and sent to clients as they change, for its stick and holograms (CockpitEffect)
+ * [PilotInput]'s; [dampeners], [sas]) are kept and sent to clients as they change, for its stick and holograms (CockpitEffect)
  * as everyone sees them.
  */
 class CockpitBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBlockEntity(AstronauticsBlocks.COCKPIT_ENTITY.get(), pos, state) {
@@ -36,17 +36,19 @@ class CockpitBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBlockEnti
 	val turn = Vector3f()
 	var dampeners = false
 		private set
+	var sas = true
+		private set
 
 	override fun addTo(parts: ShipParts) {
 		parts.cockpits++
 	}
 
-	/** Its pilot's [input] now (server); clients told when it's moved a twentieth or the dampeners flipped. */
+	/** Its pilot's [input] now (server); clients told when it's moved a twentieth or the dampeners or SAS flipped. */
 	fun show(input: PilotInput) {
 		val newMove = Vector3f(input.move.x.toFloat(), input.move.y.toFloat(), input.move.z.toFloat())
 		val newTurn = Vector3f(input.turn.x.toFloat(), input.turn.y.toFloat(), input.turn.z.toFloat())
-		if (newMove.distance(move) < 0.05f && newTurn.distance(turn) < 0.05f && input.dampeners == dampeners) return
-		move.set(newMove); turn.set(newTurn); dampeners = input.dampeners
+		if (newMove.distance(move) < 0.05f && newTurn.distance(turn) < 0.05f && input.dampeners == dampeners && input.sas == sas) return
+		move.set(newMove); turn.set(newTurn); dampeners = input.dampeners; sas = input.sas
 		level?.takeIf { !it.isClientSide }?.sendBlockUpdated(worldPosition, blockState, blockState, Block.UPDATE_CLIENTS)
 	}
 
@@ -55,6 +57,7 @@ class CockpitBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBlockEnti
 		tag.putFloat("mx", move.x); tag.putFloat("my", move.y); tag.putFloat("mz", move.z)
 		tag.putFloat("tx", turn.x); tag.putFloat("ty", turn.y); tag.putFloat("tz", turn.z)
 		tag.putBoolean("dampeners", dampeners)
+		tag.putBoolean("sas", sas)
 	}
 
 	override fun loadAdditional(tag: CompoundTag, registries: HolderLookup.Provider) {
@@ -63,6 +66,7 @@ class CockpitBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBlockEnti
 		move.set(tag.getFloat("mx"), tag.getFloat("my"), tag.getFloat("mz"))
 		turn.set(tag.getFloat("tx"), tag.getFloat("ty"), tag.getFloat("tz"))
 		dampeners = tag.getBoolean("dampeners")
+		sas = !tag.contains("sas") || tag.getBoolean("sas")
 	}
 }
 

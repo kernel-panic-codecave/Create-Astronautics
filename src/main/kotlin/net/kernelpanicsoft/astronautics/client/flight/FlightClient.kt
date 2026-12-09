@@ -23,7 +23,7 @@ import org.lwjgl.glfw.GLFW
  * Flying a ship from its cockpit (Space Engineers style): seated in a cockpit, the movement keys move the ship along its
  * axes (Space up, Ctrl down), the mouse turns it instead of your head (EntityTurnMixin; your view stays locked ahead),
  * Q and E roll it, Z toggles the
- * inertial dampeners. Sent to the server each tick ([PilotInput]). Q and E don't drop items or open the inventory while
+ * inertial dampeners, X SAS (KSP's T opens chat here). Sent to the server each tick ([PilotInput]). Q and E don't drop items or open the inventory while
  * you fly.
  */
 object FlightClient {
@@ -32,12 +32,14 @@ object FlightClient {
 	val ROLL_LEFT = KeyMapping("key.astronautics.ship_roll_left", GLFW.GLFW_KEY_Q, CATEGORY)
 	val ROLL_RIGHT = KeyMapping("key.astronautics.ship_roll_right", GLFW.GLFW_KEY_E, CATEGORY)
 	val DAMPENERS = KeyMapping("key.astronautics.ship_dampeners", GLFW.GLFW_KEY_Z, CATEGORY)
+	val SAS = KeyMapping("key.astronautics.ship_sas", GLFW.GLFW_KEY_X, CATEGORY)
 	val FREE_LOOK = KeyMapping("key.astronautics.ship_free_look", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY)
 
 	/** Mouse movement this tick, while flying (pixels, scaled by sensitivity: as the game turns the player). */
 	private var mouseX = 0.0
 	private var mouseY = 0.0
 	private var dampeners = false
+	private var sas = true
 
 	/** The local pilot's input as last sent (their cockpit's stick shows it, CockpitEffect). */
 	var lastInput: PilotInput? = null
@@ -48,7 +50,7 @@ object FlightClient {
 
 	fun init() {
 		MOD_BUS.addListener<RegisterKeyMappingsEvent> { event ->
-			for (key in listOf(DOWN, ROLL_LEFT, ROLL_RIGHT, DAMPENERS, FREE_LOOK)) event.register(key)
+			for (key in listOf(DOWN, ROLL_LEFT, ROLL_RIGHT, DAMPENERS, SAS, FREE_LOOK)) event.register(key)
 		}
 		MOD_BUS.addListener<RegisterClientReloadListenersEvent> {
 			it.registerReloadListener(ThrusterShells)
@@ -89,13 +91,18 @@ object FlightClient {
 			player.displayClientMessage(Component.translatable("message.astronautics.dampeners",
 				Component.translatable(if (dampeners) "message.astronautics.dampeners.on" else "message.astronautics.dampeners.off")), true)
 		}
+		while (SAS.consumeClick()) {
+			sas = !sas
+			player.displayClientMessage(Component.translatable("message.astronautics.sas",
+				Component.translatable(if (sas) "message.astronautics.dampeners.on" else "message.astronautics.dampeners.off")), true)
+		}
 		val input = player.input
 		val up = (if (input.jumping) 1.0 else 0.0) - (if (down()) 1.0 else 0.0)
 		val move = Vector3d(-input.leftImpulse.toDouble(), up, input.forwardImpulse.toDouble())
 		val roll = (if (isDown(ROLL_RIGHT)) 1.0 else 0.0) - (if (isDown(ROLL_LEFT)) 1.0 else 0.0)
 		val turn = Vector3d((-mouseY / FULL_STICK).coerceIn(-1.0, 1.0), (mouseX / FULL_STICK).coerceIn(-1.0, 1.0), roll)
 		mouseX = 0.0; mouseY = 0.0
-		val controls = PilotInput(move, turn, dampeners)
+		val controls = PilotInput(move, turn, dampeners, sas)
 		lastInput = controls
 		AstronauticsNetwork.toServer(controls)
 	}

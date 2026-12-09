@@ -28,12 +28,13 @@ class CockpitRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRenderer
  * its throttle's: `throttle` (degrees: pushed with the pilot's forward thrust); from the local player's own input if they fly it (no lag),
  * else its block entity's (sent from the server). Its holograms': `pitch`, `roll`, `heading` (degrees: the cockpit's
  * attitude as its ship's turned, heading 0 north), `move_x/y/z` (−1..1), `speed` (0..1 of [FULL_SPEED]), `dampeners`
- * (0, 1) and `power` (0..1: on while it's sat in, fading).
+ * and `sas` (0, 1) and `power` (0..1: on while it's sat in, fading).
  */
 class CockpitEffect(entity: CockpitBlockEntity) : FlareEffect<CockpitBlockEntity>(entity) {
 	private val move = Vector3f()
 	private val turn = Vector3f()
 	private var dampeners = 1f
+	private var sas = 1f
 	private var power = 0f
 	private var pitch = 0f
 	private var roll = 0f
@@ -53,6 +54,7 @@ class CockpitEffect(entity: CockpitBlockEntity) : FlareEffect<CockpitBlockEntity
 		move.lerp(targetMove, follow)
 		turn.lerp(targetTurn, follow)
 		dampeners = if (input?.dampeners ?: entity.dampeners) 1f else 0f
+		sas = if (input?.sas ?: entity.sas) 1f else 0f
 		val level = entity.level ?: return
 		val seated = level.getEntitiesOfClass(SeatEntity::class.java, AABB(entity.blockPos)).any { it.isVehicle }
 		power += ((if (seated) 1f else 0f) - power) * (1f - exp(-dt / POWER_TIME))
@@ -84,6 +86,7 @@ class CockpitEffect(entity: CockpitBlockEntity) : FlareEffect<CockpitBlockEntity
 		"move_z" -> move.z
 		"speed" -> speed
 		"dampeners" -> dampeners
+		"sas" -> sas
 		"power" -> power
 		else -> 0f
 	}

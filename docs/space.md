@@ -292,8 +292,28 @@ push that way. For KSP's flight, by roles:
 - **RCS jets** translate the ship (their own keys, toggled, as KSP's), hold it for the dampeners (built), and help it turn.
 - **Gyroscopes** are reaction wheels: turning, and holding an attitude (SAS: prograde, retrograde, normal, radial, a
   target).
-- **The cockpit's controls:** pitch, yaw and roll on WASD and QE; throttle up and down, full and cut; RCS translation
-  toggled; dampeners toggled.
+- **SAS** (built: X, on to start): the gyroscopes, and the RCS jets for what they can't, hold the ship's heading about
+  axes the pilot isn't turning; apart from the dampeners (Z, off to start: holding still where it is). What keeps a
+  rocket pointing up through its ascent (a gimbal, below, keeps it there under thrust).
+- **The controls (Loconautics' way, to rework the cockpit):** a **flight controller**, its own block, not a seat: taken
+  over and let go (from a seat beside it, or standing at it), holding the pilot's keys: pitch, yaw and roll on WASD and
+  QE; throttle up and down, full and cut (notched, set and left); RCS translation toggled; SAS and dampeners toggled.
+  Its throttle and switches are the ship's, so anything else can set them: a **control panel**, built of panel blocks,
+  their slots holding parts, each bound to what it drives or reads (a block aboard, or a frequency): levers (throttle,
+  a group of engines), switches (SAS, its mode, dampeners, RCS, gimbal lock), buttons (stage, cut, warp), gauges
+  (altitude, vertical speed, speed over the ground or the orbit, apoapsis and periapsis, Δv, a tank, an engine's
+  thrust), and the flight computer's displays. A big ship's bridge is these, one station each (helm, navigation,
+  engineering); a small one's, a controller and a panel beside its seat. (ComputerCraft can drive the same.)
+
+- **Decouplers and staging:** a decoupler is a plate between stages (on a side face, a radial one, for boosters).
+  Fired, it's spent (removed, a little debris): Sable's connectivity check splits the ship there, as tides tear one
+  (SableSpacetimeForces), each half keeping its velocity, and the two are pushed apart, equal and opposite along the
+  plate (impulses along each ship's own axes), by a configured force. Each half counts its own parts again; a spent
+  stage, no controller aboard, coasts, and far from players goes on rails or is cleared as debris. Still one ship after
+  (something else joining the stages), it tells the pilot. **Staging** is an order of these and engines' ignitions,
+  each stage fired in turn by one button (the controller's, a panel's, redstone, ComputerCraft). To check: whether a
+  block can stop joining without going (KSP's decoupler stays on one stage); whether Sable merges ships (docking ports;
+  until then a docked ship is held fast to the other, not one with it).
 
 First the controls and these roles; then **propellant and Δv**: tanks, each engine's propellant drawn by its Isp, a
 ship's mass falling as it burns (Tsiolkovsky), a Δv readout, which is what makes an orbit's plan mean something.
@@ -308,8 +328,7 @@ players they coast on rails.
   holds an orbit (and a thousand-block hull never squeezes through a 256-block patch).
 - **Hangars:** shuttles dock and land inside them, on relative dampeners (the moving ship their reference): to check,
   whether Sable carries a ship inside another.
-- **Artificial gravity:** nothing pulls in space, so a gravity block makes a down for the decks, the ship's own (and the
-  players' frames, PlayerOrientation, stand them up by it).
+- **Artificial gravity:** below (any ship's, not only theirs).
 - **A bridge:** stations, not a cockpit: the helm, navigation (the flight computer), engineering.
 
 **Warp drives by size.** A drive's power keeps a warp bubble round the whole ship (ShipWarp's: an ellipsoid round its
@@ -320,6 +339,28 @@ worth, four a capital ship's bubble at interstellar warps. A compact drive, a si
 small ships, carries a small bubble at modest warp (maybe for a while, then recharging between jumps), and a big hull
 barely at all: so a shuttle can cross between stars, slowly, which makes it inadvisable but for short hops. A ship's
 bubble is driven by its strongest drive alone (compact drives don't add up to a full one).
+
+## Ship gravity
+
+Nothing pulls aboard a ship in space, so a **gravity generator** (a block, any ship's: Space Engineers') makes a down
+for its decks. Its field is a box (its size set on its value box, up to a limit), turned and carried with its ship, and
+pulls the way the generator faces, the ship's own down, at up to 1 g (its strength set too); its cost (power) grows
+with its volume and strength.
+- **Whom it pulls:** entities in its box: players, mobs, items, arrows (not ships, not the ship itself: it pushes on
+  nothing, as Space Engineers' doesn't).
+- **What they feel:** the generator works against whatever else pulls (a planet's, a star's, another field's), so the
+  net pull in its box is its own: the ship's down at its strength. It replaces, not adds: a ship landed on its side
+  still has its decks' down, and in a planet's gravity or out of it the decks feel the same. (Where its fields overlap,
+  the strongest one's.)
+- **Players** are stood up by it as on a planet's globe: their frames (PlayerOrientation) turned to its up, they walk
+  its deck, whichever way the ship's turned, and stepping out of it in space, they float, their frame kept.
+- **Mobs and items** have no frames: they fall the field's way and rest on whatever's there; a mob walks only where the
+  field's down is near its level's (a ship upright), else lies where it falls till it's righted. (To look at: frames
+  for mobs.)
+- **Leaving a field** (out of its box, the generator switched off or broken) leaves an entity moving as it was, then
+  pulled as the place pulls: weightless in space (things drift), the planet's own down on one.
+- **Spin gravity**, a turning ring's, is Newton's own and needs no generator: whether Sable's riders are carried round a
+  spinning ship well enough to stand on its rim is to check.
 
 ## Flight computer
 
