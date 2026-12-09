@@ -49,6 +49,7 @@
     "BlockEntityMixin",
     "GameTestServerMixin",
     "SpaceChunkSaveMixin",
+    "SpaceShipHeightMixin",
     "SpaceBelowWorldMixin",
     "SpaceGravityMixin",
     "CommonStorageLibInitMixin",

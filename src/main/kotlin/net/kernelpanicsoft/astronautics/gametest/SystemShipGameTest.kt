@@ -348,7 +348,50 @@ class SystemShipGameTest {
 		}
 	}
 
+	/**
+	 * A ship put in home's cell and moved 20 000 blocks down: still there after a second (Sable removes ships past its
+	 * heights, −10 000 by default; in space, y is just a way, and none does: SpaceShipHeightMixin).
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_deep", timeoutTicks = 200)
+	fun GameTestHelper.shipFarDownInSpaceStays() {
+		val server = level.server
+		val made = ArrayList<ResourceKey<Level>>()
+		val forced = ArrayList<ChunkPos>()
+		lateinit var cell: ServerLevel
+		var tick = 0
+		onEachTick {
+			tick++
+			if (tick == 1) clearHomeSystem(server)
+			if (tick == 3) {
+				val galaxy = GalaxyWorld.of(server)
+				cell = SpaceDimensions.level(server, galaxy, galaxy.home.id)
+				made += cell.dimension()
+				val x0 = floor(2.0 * SystemDimensions.boundary(galaxy.system(galaxy.home))).toInt()
+				for (x in (x0 shr 4) - 1..(x0 shr 4) + 1) for (z in -1..1) { cell.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				val blocks = ArrayList<BlockPos>()
+				for (dx in 0..2) for (dy in 0..2) for (dz in -1..1) BlockPos(x0 + dx, dy, dz).also { cell.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), 3); blocks += it }
+				SubLevelAssemblyHelper.assembleBlocks(cell, BlockPos(x0 + 1, 1, 0), blocks, BoundingBox3i(blocks.first(), blocks.last()))
+			}
+			if (tick == 8) {
+				val ship = SubLevelContainer.getContainer(cell)!!.allSubLevels.single() as ServerSubLevel
+				val at = ship.logicalPose().position()
+				RigidBodyHandle.of(ship)!!.teleport(Vector3d(at.x(), DEEP, at.z()), org.joml.Quaterniond(ship.logicalPose().orientation()))
+			}
+			if (tick == 28) {
+				val ships = SubLevelContainer.getContainer(cell)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
+				val y = ships.singleOrNull()?.let { IPSableBridge.worldAabb(it).center.y }
+				for (c in forced) cell.setChunkForced(c.x, c.z, false)
+				removeAll(server, made)
+				assertTrue(y != null && y < DEEP + 10.0, "${ships.size} ships left in the cell, at y $y, not one $DEEP down")
+				succeed()
+			}
+		}
+	}
+
 	private companion object {
+		/** How far down a ship's put in space (y), past Sable's −10 000. */
+		const val DEEP = -20_000.0
+
 		/** How fast a ship's flown through a planet's shell (blocks a second). */
 		const val SHELL_SPEED = 10.0
 

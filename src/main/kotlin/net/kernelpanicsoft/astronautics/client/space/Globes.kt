@@ -160,27 +160,46 @@ object Globes {
 		val cr = ((rgb shr 16) and 0xFF) / 255.0; val cg = ((rgb shr 8) and 0xFF) / 255.0; val cb = (rgb and 0xFF) / 255.0
 		val lon = 2 * bands
 		val across = lon + 1
+		val grid = grids.getOrPut(bands) { Grid(bands) }
 		// (Each grid point's place on a globe of radius 1 (raised by the relief), and its light.)
-		val at = DoubleArray((bands + 1) * across * 3)
-		val lit = DoubleArray((bands + 1) * across)
+		val at = grid.at
+		val lit = grid.lit
+		val uv = grid.uv
+		val full = grid.full
 		// (Each grid point's way out, and its texture's place: by the planet's own latitude and longitude; or charted, by
-		// the chart's, its middle under the camera and its poles at the top and bottom as the camera sees it.)
-		val way = DoubleArray(3)
-		val uv = DoubleArray((bands + 1) * across * 2)
+		// the chart's, its middle under the camera and its poles at the top and bottom as the camera sees it. Either's
+		// a·A + b·B + h·C, from its latitude's and longitude's cosines and sines, A, B and C the frame's axes along the
+		// level's: the planet's own x, z and y turned by its spin; or the chart's s, e and n.)
+		val frame = DoubleArray(9)
+		if (chart == null) {
+			val c = cos(spin); val sn = sin(spin)
+			frame[0] = c; frame[2] = -sn; frame[3] = sn; frame[5] = c; frame[7] = 1.0
+		} else chart.frame(spin, frame)
+		val lambdaCos = if (chart == null) grid.paintedCos else grid.chartedCos
+		val lambdaSin = if (chart == null) grid.paintedSin else grid.chartedSin
+		// (Only what can be seen is worked out in full: the cap the camera sees over the globe's horizon, and a few cells
+		// past it. Beyond, a plain sphere, unlit: its quads face away, and aren't drawn.)
+		val distance = sqrt(centre[0] * centre[0] + centre[1] * centre[1] + centre[2] * centre[2]).coerceAtLeast(1e-9)
+		val reach = kotlin.math.acos((radius / distance).coerceIn(-1.0, 1.0)) + HORIZON_CELLS * PI / bands
+		val seen = if (reach >= PI) -2.0 else cos(reach)
+		val tx = -centre[0] / distance; val ty = -centre[1] / distance; val tz = -centre[2] / distance
 		for (i in 0..bands) for (j in 0..lon) {
 			val p = i * across + j
-			if (chart == null) {
-				// (East the way longitude falls, the planet turned east: GlobeChart's convention.)
-				uv[p * 2] = j.toDouble() / lon; uv[p * 2 + 1] = i.toDouble() / bands
-				GlobeChart.wayAt(uv[p * 2], uv[p * 2 + 1], spin, way)
-			} else chart.point(i, bands, j, lon, spin, way, uv, p * 2)
-			val raise = 1.0 + (relief?.at(uv[p * 2], uv[p * 2 + 1]) ?: 0.0)
+			val a = grid.latitudeCos[i] * lambdaCos[j]; val b = grid.latitudeCos[i] * lambdaSin[j]; val h = grid.latitudeSin[i]
+			val wx = a * frame[0] + b * frame[3] + h * frame[6]
+			val wy = a * frame[1] + b * frame[4] + h * frame[7]
+			val wz = a * frame[2] + b * frame[5] + h * frame[8]
+			if (chart == null) { uv[p * 2] = j.toDouble() / lon; uv[p * 2 + 1] = i.toDouble() / bands }
+			else { uv[p * 2] = chart.u - 0.5 + j.toDouble() / lon; uv[p * 2 + 1] = chart.v - 0.5 + i.toDouble() / bands }
+			full[p] = wx * tx + wy * ty + wz * tz > seen
+			val raise = if (full[p]) 1.0 + (relief?.at(uv[p * 2], uv[p * 2 + 1]) ?: 0.0) else 1.0
 			val k = p * 3
-			at[k] = way[0] * raise; at[k + 1] = way[1] * raise; at[k + 2] = way[2] * raise
+			at[k] = wx * raise; at[k + 1] = wy * raise; at[k + 2] = wz * raise
 		}
 		val n = DoubleArray(3)
 		for (i in 0..bands) for (j in 0..lon) {
 			val k = (i * across + j) * 3
+			if (!full[i * across + j]) { lit[i * across + j] = 0.0; continue }
 			// (The ground's way up: plainly outward, or on a bumpy globe across its neighbours (east-west by north-south;
 			// at the poles, where they meet in a point, outward).)
 			for (c in 0..2) n[c] = at[k + c]
@@ -201,6 +220,7 @@ object Globes {
 		var drawn = 0
 		for (i in 0 until bands) for (j in 0 until lon) {
 			// (Facing the camera: its middle's way out against the way from it to the camera.)
+			if (!full[i * across + j] && !full[(i + 1) * across + j] && !full[i * across + j + 1] && !full[(i + 1) * across + j + 1]) continue
 			var mx = 0.0; var my = 0.0; var mz = 0.0
 			for ((a, b) in CORNERS) { val p = ((i + a) * across + j + b) * 3; mx += at[p]; my += at[p + 1]; mz += at[p + 2] }
 			val ml = sqrt(mx * mx + my * my + mz * mz).coerceAtLeast(1e-9); mx /= ml; my /= ml; mz /= ml
@@ -219,6 +239,32 @@ object Globes {
 	/** Each mapped world's chart, by name (star and path), and the level they were made in. */
 	private val charts = HashMap<String, GlobeChart>()
 	private var chartsIn: net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>? = null
+
+	/**
+	 * A sphere's grid in [bands] latitude bands (twice as many in longitude): its latitudes' and longitudes' cosines and
+	 * sines (longitude painted, from 0 west round; or charted, from a half turn back, the chart's middle at its middle),
+	 * and room for its points' places, light, texture places and whether each is worked out in full, kept from frame to
+	 * frame (drawn on the render thread alone).
+	 */
+	private class Grid(bands: Int) {
+		private val lon = 2 * bands
+		private val points = (bands + 1) * (lon + 1)
+		val latitudeCos = DoubleArray(bands + 1) { cos(PI / 2 - PI * it / bands) }
+		val latitudeSin = DoubleArray(bands + 1) { sin(PI / 2 - PI * it / bands) }
+		val paintedCos = DoubleArray(lon + 1) { cos(-2 * PI * it / lon) }
+		val paintedSin = DoubleArray(lon + 1) { sin(-2 * PI * it / lon) }
+		val chartedCos = DoubleArray(lon + 1) { cos(-PI + 2 * PI * it / lon) }
+		val chartedSin = DoubleArray(lon + 1) { sin(-PI + 2 * PI * it / lon) }
+		val at = DoubleArray(points * 3)
+		val lit = DoubleArray(points)
+		val uv = DoubleArray(points * 2)
+		val full = BooleanArray(points)
+	}
+
+	private val grids = HashMap<Int, Grid>()
+
+	/** How many cells past a globe's horizon it's worked out in full (its relief stands a little over it). */
+	private const val HORIZON_CELLS = 3
 
 	/** A quad's corners, as (band, longitude) steps from its first. */
 	private val CORNERS = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1)
