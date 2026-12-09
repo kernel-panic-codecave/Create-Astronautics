@@ -2,7 +2,10 @@ package net.kernelpanicsoft.astronautics.space
 
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.portal.SpherePortalShape
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
@@ -12,25 +15,37 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.level.LevelEvent
 import net.neoforged.neoforge.event.server.ServerStartingEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
+import org.joml.Quaterniond
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import qouteall.imm_ptl.core.portal.Portal
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
+import qouteall.q_misc_util.my_util.DQuaternion
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
- * Ships through a star system's boundary (SystemDimensions): Immersive Portals: Aeronautics straddles and carries ships
- * through flat portals only (PlanarShipPortalsMixin), and the boundary's a sphere. As a ship nears it, a patch is put
- * under it: a square pair of flat portals tangent to the sphere there, the cell's facing out (crossed going in) and
- * the system's its reverse (crossed going out), each unscaled and leading to the same place, as the sphere does. At a
- * ship's size the sphere is flat to within L² / 8r (a 50 block hull at the smallest boundary, 10 000 blocks: 0.03 of a
- * block), so the ship straddles and crosses the patch as any flat portal, and comes out where the sphere would put it.
+ * Ships through boundaries that aren't flat portals: Immersive Portals: Aeronautics straddles and carries ships through
+ * flat, unscaled portals only (PlanarShipPortalsMixin). As a ship nears one, a patch is put where its path meets it: a
+ * square pair of flat portals, this side's on the boundary (tangent to it, if it's a sphere) and its pair where the
+ * boundary's map takes that place, turned as the map turns things there, each unscaled. Three kinds:
+ * - **A star system's boundary** (SystemDimensions), a sphere between its cell and its system: the same place either
+ *   side, unturned.
+ * - **A planet's shell** (SurfaceCrossing.SHELL over its globe in its sphere of influence): to its surface's top plane,
+ *   at the map's place under the ship by its own chart (each ship's carried as a thing's is: SurfaceCrossing), turned so
+ *   the shell's east, north and up there are the plane's +x, −z and +y.
+ * - **A surface's top plane**, crossed going up: to the shell over the place's own latitude and longitude.
+ * Height past the boundary is kept one for one (a patch that has to go a little past it, for a ship that's already
+ * there, leads as far past the other side). At a ship's size a sphere is flat to within L² / 8r (a 50 block hull at
+ * Earth's shell: 0.2 of a block); a patch's square sags a little under it away from its middle, so a ship crossing
+ * at a shallow angle crosses it a little low, which the pair's rigid map carries all the same.
  *
  * A patch stays while a ship is near it or touches it (a patch a ship touches is never moved: it may be straddling
  * it), and is taken away [IDLE_TICKS] after; a ship that's slid off its patch's middle without touching it gets a new
- * one. Within a patch the sphere carries nothing ([covers], CellFacePortal): what's there (a ship's riders, anything
- * loose) goes through the patch, so Aeronautics hands riders over with their ship.
+ * one, as does one whose patch's map has moved on untouched (a planet turns under its shell: at Earth's, its ground
+ * 1 600 blocks a second at 200 : 1), so it comes down where it's over as it reaches it. Within a patch the boundary itself carries nothing ([covers]: CellFacePortal, SurfaceCrossing): what's there (a
+ * ship's riders, anything loose) goes through the patch, so Aeronautics hands riders over with their ship.
  */
 object BoundaryPatches {
 	const val TAG = "create_astronautics:system_boundary_patch"
@@ -41,15 +56,18 @@ object BoundaryPatches {
 	/** How far inside a patch's edge a ship's box must stay to keep it. */
 	private const val EDGE = 16.0
 
-	/** How near the boundary (blocks, besides its size) a ship's patch is put, and how many ticks of its speed more. */
+	/** How near a boundary (blocks, besides its size) a ship's patch is put, and how many ticks of its speed more. */
 	private const val LEAD = 64.0
 	private const val LOOKAHEAD_TICKS = 10.0
 
 	/** How long an unused patch (no ship near or touching it) stays. */
 	private const val IDLE_TICKS = 100
 
-	/** Where a ship's centre was last tick, for its speed. */
+	/** Where a ship's centre was last tick, for its velocity. */
 	private val lastCentre = HashMap<UUID, Vec3>()
+
+	/** Each ship's chart of the planet whose sphere of influence it's in (and which that is). */
+	private val charts = HashMap<UUID, Pair<ResourceKey<Level>, GlobeChart>>()
 
 	/** Each patch's side (its portal's id) to its pair, and when each pair was last used. */
 	private val pairOf = HashMap<UUID, UUID>()
@@ -59,13 +77,13 @@ object BoundaryPatches {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
 		NeoForge.EVENT_BUS.addListener<ServerStartingEvent> {
 			lastCentre.clear()
+			charts.clear()
 			pairOf.clear()
 			lastUsed.clear()
 		}
 		// (A patch is for a ship there now: none's kept across a restart.)
 		NeoForge.EVENT_BUS.addListener<LevelEvent.Load> { event ->
 			val level = event.level as? ServerLevel ?: return@addListener
-			if (!SpaceDimensions.isSpace(level)) return@addListener
 			val storage = GlobalPortalStorage.get(level)
 			if (storage.data.any { it.portalTag == TAG }) storage.removePortals { it.portalTag == TAG }
 		}
@@ -84,81 +102,245 @@ object BoundaryPatches {
 		return abs(d.dot(patch.normal)) <= depth && abs(d.dot(patch.axisW)) <= half && abs(d.dot(patch.axisH)) <= half
 	}
 
+	/** Where a boundary's map takes a place on it: into [level], to [at], turned [turn] (this side's axes to that one's). */
+	private class Crossing(val level: ServerLevel, val at: Vec3, val turn: Quaterniond)
+
+	/**
+	 * One of [level]'s boundaries: how far [centre] is from it (signed: positive on the side it's crossed from), the
+	 * place on it a ship at [centre] moving [velocity] (a tick) would cross at, which way its patch faces there, and
+	 * where its map takes that place (null if it's nowhere: no surface yet, say).
+	 */
+	private interface Boundary {
+		/** Whether its map moves with time (a turning planet's): its patches then go stale. */
+		val turns: Boolean get() = false
+		fun distance(centre: Vec3): Double
+		fun crossingPoint(centre: Vec3, velocity: Vec3): Vec3
+		fun front(at: Vec3): Vec3
+		fun map(ship: UUID, at: Vec3): Crossing?
+	}
+
+	/** A sphere at [origin] of [radius], crossed going [inward] or out. */
+	private abstract class SphereBoundary(val origin: Vec3, val radius: Double, val inward: Boolean) : Boundary {
+		override fun distance(centre: Vec3): Double = (centre.distanceTo(origin) - radius) * (if (inward) 1.0 else -1.0)
+
+		/** Where the ship's path meets the sphere, if it does soon; else the place under it. */
+		override fun crossingPoint(centre: Vec3, velocity: Vec3): Vec3 {
+			val c = centre.subtract(origin)
+			val v = velocity.scale(LOOKAHEAD_TICKS)
+			// (|c + v t| = r, for t in 0..1: the path's next meeting with the sphere.)
+			val a = v.lengthSqr()
+			if (a > 1e-9) {
+				val b = 2.0 * c.dot(v)
+				val k = c.lengthSqr() - radius * radius
+				val disc = b * b - 4.0 * a * k
+				if (disc >= 0.0) {
+					val root = sqrt(disc)
+					val t = listOf((-b - root) / (2.0 * a), (-b + root) / (2.0 * a)).filter { it in 0.0..1.0 }.minOrNull()
+					if (t != null) return origin.add(c.add(v.scale(t)))
+				}
+			}
+			val d = c.length()
+			return if (d < 1e-6) origin.add(0.0, radius, 0.0) else origin.add(c.scale(radius / d))
+		}
+
+		override fun front(at: Vec3): Vec3 = at.subtract(origin).normalize().scale(if (inward) 1.0 else -1.0)
+	}
+
+	/** A plane at height [y] (a surface's top), crossed going up. */
+	private abstract class PlaneBoundary(val y: Double) : Boundary {
+		override fun distance(centre: Vec3): Double = y - centre.y
+
+		override fun crossingPoint(centre: Vec3, velocity: Vec3): Vec3 {
+			if (velocity.y > 1e-6) {
+				val t = (y - centre.y) / velocity.y
+				if (t in 0.0..LOOKAHEAD_TICKS) return Vec3(centre.x + velocity.x * t, y, centre.z + velocity.z * t)
+			}
+			return Vec3(centre.x, y, centre.z)
+		}
+
+		override fun front(at: Vec3): Vec3 = Vec3(0.0, -1.0, 0.0)
+	}
+
+	/** [level]'s boundaries a ship might cross. */
+	private fun boundaries(level: ServerLevel): List<Boundary> {
+		val out = ArrayList<Boundary>(1)
+		if (SpaceDimensions.isSpace(level)) {
+			GlobalPortalStorage.get(level).data.firstOrNull { it.portalTag == SystemDimensions.TAG && it.portalShape is SpherePortalShape }?.let { sphere ->
+				val other = level.server.getLevel(sphere.destDim) ?: return@let
+				// (Crossed from outside in the cell, from inside in the system.)
+				val inCell = sphere.portalShape === SpherePortalShape.INWARD
+				out += object : SphereBoundary(sphere.originPos, sphere.width / 2.0, inCell) {
+					override fun map(ship: UUID, at: Vec3) = Crossing(other, at, Quaterniond())
+				}
+			}
+		}
+		planetShell(level)?.let { out += it }
+		surfaceTop(level)?.let { out += it }
+		return out
+	}
+
+	/** A sphere of influence's planet's shell, if its planet has a surface: down to that surface's top plane. */
+	private fun planetShell(level: ServerLevel): Boundary? {
+		val (star, _) = SphereFrames.anchorOf(level.dimension()) ?: return null
+		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), level.dimension()) ?: return null
+		val galaxyBody = body.body ?: return null
+		if (!galaxyBody.overworld && !galaxyBody.nether && PlanetSurfaces.plan(level.server, star, galaxyBody) == null) return null
+		val shell = body.radius + SurfaceCrossing.SHELL
+		return object : SphereBoundary(Vec3.ZERO, shell, true) {
+			override val turns = true
+			override fun map(ship: UUID, at: Vec3): Crossing? {
+				val surface = PlanetSurfaces.surface(level.server, star, galaxyBody) ?: return null
+				val spin = system.spin(body, SystemBodies.seconds(level))
+				// (The ship's chart, carried on to where it'll cross.)
+				val chart = charts[ship]?.takeIf { it.first == level.dimension() }?.second?.copy() ?: GlobeChart()
+				chart.follow(doubleArrayOf(at.x, at.y, at.z), spin)
+				val shape = GlobeMaps.shapeOf(galaxyBody)
+				val frame = DoubleArray(9).also { chart.frame(spin, it) }
+				val height = at.length() - shell
+				val to = Vec3(shape.centreX - shape.half + chart.u * shape.side, SurfaceCrossing.top(surface) + height,
+					shape.centreZ - shape.half + chart.v * shape.side)
+				return Crossing(surface, to, Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(frame)))
+			}
+		}
+	}
+
+	/** A planet's surface's top plane, if [level]'s one: up to the shell over the place's own latitude and longitude. */
+	private fun surfaceTop(level: ServerLevel): Boundary? {
+		val (star, galaxyBody) = PlanetSurfaces.bodyOf(level.server, level.dimension()) ?: return null
+		val top = SurfaceCrossing.top(level).toDouble()
+		return object : PlaneBoundary(top) {
+			override val turns = true
+			override fun map(ship: UUID, at: Vec3): Crossing? {
+				val sphere = SphereFrames.level(level.server, star, galaxyBody.path)
+				val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), sphere.dimension()) ?: return null
+				val shape = GlobeMaps.shapeOf(galaxyBody)
+				val chart = GlobeChart().also {
+					it.startAt((at.x - (shape.centreX - shape.half)) / shape.side, (at.z - (shape.centreZ - shape.half)) / shape.side)
+				}
+				val frame = DoubleArray(9).also { chart.frame(system.spin(body, SystemBodies.seconds(sphere)), it) }
+				val r = body.radius + SurfaceCrossing.SHELL + (at.y - top)
+				return Crossing(sphere, Vec3(frame[0] * r, frame[1] * r, frame[2] * r),
+					Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(frame).transpose()))
+			}
+		}
+	}
+
 	private fun tick(server: MinecraftServer) {
 		val now = server.tickCount
 		val seen = HashSet<UUID>()
 		val touched = HashSet<UUID>()
 		for (level in server.allLevels) {
-			if (!SpaceDimensions.isSpace(level)) continue
-			val sphere = GlobalPortalStorage.get(level).data.firstOrNull { it.portalTag == SystemDimensions.TAG && it.portalShape is SpherePortalShape } ?: continue
 			val container = SubLevelContainer.getContainer(level) ?: continue
-			val r = sphere.width / 2.0
-			for (ship in container.allSubLevels) {
-				if (ship.isRemoved) continue
+			val ships = container.allSubLevels.filter { !it.isRemoved }
+			if (ships.isEmpty()) continue
+			val bounds = boundaries(level)
+			val inSphere = SphereFrames.anchorOf(level.dimension()) != null
+			val spin = if (inSphere) SphereFrames.body(GalaxyWorld.of(server), level.dimension())?.let { (system, body) ->
+				system.spin(body, SystemBodies.seconds(level)) } else null
+			for (ship in ships) {
 				seen += ship.uniqueId
 				val box = IPSableBridge.worldAabb(ship)
 				val centre = box.center
-				// (A jump, as through a portal, isn't speed.)
-				val speed = lastCentre.put(ship.uniqueId, centre)?.distanceTo(centre)?.takeIf { it < 1000.0 } ?: 0.0
+				// (A jump, as through a portal, isn't motion.)
+				val velocity = lastCentre.put(ship.uniqueId, centre)?.let { centre.subtract(it) }?.takeIf { it.length() < 1000.0 } ?: Vec3.ZERO
+				// (Its chart carried along, started (at the true place under it) as it arrives.)
+				if (spin != null) {
+					val chart = charts[ship.uniqueId]?.takeIf { it.first == level.dimension() }?.second
+						?: GlobeChart().also { charts[ship.uniqueId] = level.dimension() to it }
+					chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), spin)
+				}
+				if (bounds.isEmpty()) continue
 				val extent = 0.5 * Vec3(box.xsize, box.ysize, box.zsize).length()
-				val out = centre.subtract(sphere.originPos)
-				val d = out.length()
-				if (d < 1e-6) continue
 				val reach = box.inflate(1.0)
 				val mine = patches(level)
 				mine.filter { it.thinBoundingBox.intersects(reach) && within(it, centre, extent + 1.0, -extent) }.forEach { touched += it.uuid }
-				if (abs(d - r) > extent + LEAD + LOOKAHEAD_TICKS * speed) continue
-				val under = sphere.originPos.add(out.scale(r / d))
-				val keep = mine.firstOrNull { within(it, under, SAG, extent + EDGE) } ?: mine.firstOrNull { it.uuid in touched }
-				if (keep != null) {
-					touched += keep.uuid
-					continue
+				for (boundary in bounds) {
+					val d = boundary.distance(centre)
+					// (Near it, or past it a little (a grazing ship that dipped through with no patch): one ahead of it.)
+					if (d > extent + LEAD + LOOKAHEAD_TICKS * velocity.length() || d < -(extent + LEAD)) continue
+					val at = boundary.crossingPoint(centre, velocity)
+					// (Already past it: the patch just ahead of where it is, as far past, so it crosses on its next step.)
+					val place = if (d < 0.0) centre.add(velocity.normalize().scale(1.0)).let { ahead ->
+						if (velocity.lengthSqr() < 1e-12) centre else ahead } else at
+					var keep = mine.firstOrNull { within(it, place, SAG, extent + EDGE) } ?: mine.firstOrNull { it.uuid in touched }
+					// (Untouched and gone stale (a planet's turned under it since it was put: its map's moved on), put again.)
+					if (keep != null && keep.uuid !in touched && boundary.turns) {
+						val fresh = boundary.map(ship.uniqueId, keep.originPos)
+						if (fresh != null && fresh.at.distanceTo(keep.destPos) > REAIM) {
+							removePair(server, keep.uuid)
+							keep = null
+						}
+					}
+					if (keep != null) {
+						touched += keep.uuid
+						continue
+					}
+					val crossing = boundary.map(ship.uniqueId, place) ?: continue
+					add(level, place, boundary.front(at), max(LEAST_HALF, 2.0 * extent + EDGE), crossing)
 				}
-				add(level, sphere, under, out.scale(1.0 / d), max(LEAST_HALF, 2.0 * extent + EDGE))
 			}
 		}
 		lastCentre.keys.retainAll(seen)
+		charts.keys.retainAll(seen)
 		for (id in touched) pairOf[id]?.let { lastUsed[it] = now }
 		// (Unused pairs away, both sides together.)
 		val idle = lastUsed.filterValues { now - it > IDLE_TICKS }.keys
 		if (idle.isEmpty()) return
 		val sides = pairOf.filterValues { it in idle }.keys
 		for (level in server.allLevels) {
-			if (!SpaceDimensions.isSpace(level)) continue
 			if (patches(level).any { it.uuid in sides }) GlobalPortalStorage.get(level).removePortals { it.uuid in sides }
 		}
 		pairOf.keys.removeAll(sides)
 		lastUsed.keys.removeAll(idle)
 	}
 
+	/** How far a pair's far side may have drifted from where its map now puts it (blocks) before it's put again. */
+	private const val REAIM = 16.0
+
+	/** The pair [side] is one side of, both sides, away. */
+	private fun removePair(server: MinecraftServer, side: UUID) {
+		val pair = pairOf[side] ?: return
+		val sides = pairOf.filterValues { it == pair }.keys
+		for (level in server.allLevels) if (patches(level).any { it.uuid in sides }) GlobalPortalStorage.get(level).removePortals { it.uuid in sides }
+		pairOf.keys.removeAll(sides)
+		lastUsed.remove(pair)
+	}
+
 	/** How far off a patch's plane a point on the sphere under it can be (blocks): the sphere's sag over the patch, and more. */
 	private const val SAG = 16.0
 
-	/** A patch of half width [half] at [at] on [sphere] (in [level]), [normal] the way out from its centre: both sides. */
-	private fun add(level: ServerLevel, sphere: Portal, at: Vec3, normal: Vec3, half: Double) {
-		val other = level.server.getLevel(sphere.destDim) ?: return
-		val up = if (abs(normal.y) < 0.9) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
-		val h = up.subtract(normal.scale(normal.dot(up))).normalize()
-		// (A portal's front is axisW × axisH: crossed from it. In the cell, from outside (w × h = out); in the system,
-		// from inside: w turned round.)
-		val w = h.cross(normal)
-		val inCell = sphere.portalShape === SpherePortalShape.INWARD
-		val here = patch(level, at, if (inCell) w else w.scale(-1.0), h, 2.0 * half, other.dimension())
-		val there = patch(other, at, if (inCell) w.scale(-1.0) else w, h, 2.0 * half, level.dimension())
+	/**
+	 * A patch of half width [half] at [at] in [level], crossed from the side [front] points to, and its pair where
+	 * [crossing] takes it: there, its axes turned by the crossing's turn, facing back (crossed from the side the ship
+	 * comes out on), leading back by the turn's inverse.
+	 */
+	private fun add(level: ServerLevel, at: Vec3, front: Vec3, half: Double, crossing: Crossing) {
+		val up = if (abs(front.y) < 0.9) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
+		val h = up.subtract(front.scale(front.dot(up))).normalize()
+		// (A portal's front is axisW × axisH: w × h = front.)
+		val w = h.cross(front)
+		val turn = crossing.turn
+		fun turned(v: Vec3) = org.joml.Vector3d(v.x, v.y, v.z).let { turn.transform(it); Vec3(it.x, it.y, it.z) }
+		val here = patch(level, at, w, h, 2.0 * half, crossing.level.dimension(), crossing.at, turn)
+		val there = patch(crossing.level, crossing.at, turned(w.scale(-1.0)), turned(h), 2.0 * half, level.dimension(), at,
+			Quaterniond(turn).conjugate())
 		GlobalPortalStorage.get(level).addPortal(here)
-		GlobalPortalStorage.get(other).addPortal(there)
+		GlobalPortalStorage.get(crossing.level).addPortal(there)
+		// (Where the ship will come out, loaded before it gets there.)
+		net.kernelpanicsoft.astronautics.throat.Throats.warm(crossing.level, crossing.at)
 		val pair = UUID.randomUUID()
 		pairOf[here.uuid] = pair
 		pairOf[there.uuid] = pair
 		lastUsed[pair] = level.server.tickCount
 	}
 
-	private fun patch(level: ServerLevel, at: Vec3, w: Vec3, h: Vec3, size: Double, to: ResourceKey<Level>): Portal {
+	private fun patch(level: ServerLevel, at: Vec3, w: Vec3, h: Vec3, size: Double, to: ResourceKey<Level>, dest: Vec3, turn: Quaterniond): Portal {
 		val portal = AstronauticsEntities.CELL_FACE_PORTAL.get().create(level)!!
 		portal.originPos = at
 		portal.setOrientationAndSize(w, h, size, size)
 		portal.setDestinationDimension(to)
-		portal.setDestination(at)
+		portal.setDestination(dest)
+		if (!(turn.w() * turn.w() > 1.0 - 1e-12)) portal.setRotationTransformation(DQuaternion.fromMcQuaternion(turn))
 		portal.portalTag = TAG
 		portal.isInteractable = false
 		return portal

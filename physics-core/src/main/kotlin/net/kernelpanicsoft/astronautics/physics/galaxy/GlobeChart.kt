@@ -72,6 +72,12 @@ class GlobeChart {
 		orthonormalise()
 	}
 
+	/** A chart as this one is now, carried on by itself (to where a thing's going: SurfaceCrossing, BoundaryPatches). */
+	fun copy(): GlobeChart = GlobeChart().also { c ->
+		for (k in 0..2) { c.s[k] = s[k]; c.e[k] = e[k]; c.n[k] = n[k] }
+		c.u = u; c.v = v; c.started = started
+	}
+
 	/** Started at the map's place ([u], [v]): its true latitude and longitude, east and north true there. */
 	fun startAt(u: Double, v: Double) {
 		val uu = u - floor(u)

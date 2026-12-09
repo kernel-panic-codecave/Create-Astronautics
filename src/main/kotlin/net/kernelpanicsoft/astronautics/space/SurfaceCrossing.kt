@@ -59,6 +59,8 @@ object SurfaceCrossing {
 		val entity = event.entity
 		val level = entity.level() as? ServerLevel ?: return
 		if (entity is qouteall.imm_ptl.core.portal.Portal || entity.isPassenger || entity.isRemoved) return
+		// (Over a ship's patch, the patch carries it: BoundaryPatches, so a ship's riders go with it.)
+		if (BoundaryPatches.covers(level, entity.position(), 8.0)) return
 		if (SphereFrames.anchorOf(level.dimension()) != null) down(entity, level)
 		else up(entity, level)
 	}
@@ -92,7 +94,7 @@ object SurfaceCrossing {
 			return
 		}
 		val frame = DoubleArray(9).also { chart.frame(spin, it) }
-		val toSurface = turn(frame)
+		val toSurface = shellToPlane(frame)
 		// (Its motion over the ground under it: the ground's turning with the planet taken off.)
 		val overGround = velocity.subtract(ground(centre, system.day(body)))
 		val moved = Throats.send(entity, surface, Vec3(x, y, z), halfHeight, along(toSurface, overGround), along(toSurface, entity.lookAngle))
@@ -123,7 +125,7 @@ object SurfaceCrossing {
 			Throats.warm(sphere, at)
 			return
 		}
-		val toSphere = turn(frame).transpose()
+		val toSphere = shellToPlane(frame).transpose()
 		// (Its motion over the ground, and the ground's turning with the planet put back.)
 		val moving = along(toSphere, velocity).add(ground(at, system.day(body)))
 		val moved = Throats.send(entity, sphere, at, halfHeight, moving, along(toSphere, entity.lookAngle))
@@ -135,7 +137,7 @@ object SurfaceCrossing {
 	 * The turn from the shell's axes there to the plane's: its east [frame] 3..5 to +x, its up (out) 0..2 to +y, its
 	 * north 6..8 to −z (both right-handed: east × up is south either side).
 	 */
-	private fun turn(frame: DoubleArray): Matrix3d = Matrix3d().apply {
+	fun shellToPlane(frame: DoubleArray): Matrix3d = Matrix3d().apply {
 		setRow(0, frame[3], frame[4], frame[5])
 		setRow(1, frame[0], frame[1], frame[2])
 		setRow(2, -frame[6], -frame[7], -frame[8])

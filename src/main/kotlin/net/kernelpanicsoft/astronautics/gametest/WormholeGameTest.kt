@@ -85,7 +85,8 @@ class WormholeGameTest {
 				if (throatVelocity.y < 0.3) problems += "in the throat heading $throatVelocity, not up it (+y)"
 				if (fromB.x < mouth - 0.5 || fromB.length() > mouth + 1.5) problems += "came out at $fromB from B, not just outside its far side (+x, R $mouth)"
 				if (v.dot(fromB) <= 0.0) problems += "came out heading into the other mouth: $v"
-				if (v.length() < 0.9 * lastThroatSpeed || v.length() > lastThroatSpeed) problems += "came out at ${v.length()} blocks a tick, last in the throat at $lastThroatSpeed"
+				// (No faster than it was, to rounding: the last digit may go either way.)
+				if (v.length() < 0.9 * lastThroatSpeed || v.length() > lastThroatSpeed * (1.0 + 1e-9)) problems += "came out at ${v.length()} blocks a tick, last in the throat at $lastThroatSpeed"
 				assertTrue(problems.isEmpty()) { problems.joinToString("; ") + "; path: $trace" }
 				succeed()
 			}

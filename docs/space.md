@@ -184,6 +184,14 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
 - **The ground turns.** The globe spins and the surface level doesn't: what crosses keeps its velocity relative to
   the ground under it (the planet's spin's ω × r taken off going down, put back going up), so a thing at rest over a
   place lands at rest on it, and one at rest in the sphere lands moving west (8 blocks/s at Earth's equator).
+- **Players near the shell: a patch too.** A player within a few hundred blocks of the shell gets a patch pair as a
+  ship does (by their own chart): through it, the real surface at 1 : 1 (its real chunks, what's built there) the
+  right height below, and crossing it is Immersive Portals' own (seamless, the far side loaded). Like a ship's, it
+  stays while they're over its middle and is put again when they slide off it (never following them: under it the
+  ground moves at 1 : 1, the chart at 200 : 1, so one re-aimed each tick would race by): on a descent, mostly straight
+  down at the last, no jump; skimming sideways low, a jump each time it's put again. Ship-sized (a flat square sags
+  under the sphere, 21 blocks at 256 out from its middle, 84 at 512: much bigger and its edges dip through the globe).
+  So, from far to near: the globe, its levels of detail, then the real surface through the patch.
 - **Everything else** (players on foot, loose things) crosses by our own code with the same map (SurfaceCrossing,
   built): each thing in a sphere carries its own chart, started at the true place under it as it arrives (as its
   client's globe's chart is, restarted with each level); the far side warmed ahead; arriving 2 blocks past the other
@@ -215,7 +223,8 @@ Clouds and weather. One cloud field per planet, the one truth both sides draw: s
 (Earth patchy, Venus overcast, Mars thin dust, an airless world none).
 - **On the surface,** vanilla's clouds, masked in the geometry vanilla builds (its tiles skipped where the field's
   clear): their height and look kept, and a shader pack shading vanilla's clouds (Iris's gbuffers_clouds) shades only
-  what's left, so the mask holds there too (a pack drawing its own volumetric clouds ignores it). The top plane's
+  what's left, so the mask holds there too (a pack drawing its own volumetric clouds ignores it: likely Complementary's own styles, which would need the field
+  handed to its shaders, Iris having no general way for a mod to: a compat project, to look into). The top plane's
   above them: coming down from orbit is coming down through them.
 - **On the globe,** a translucent shell just over it, the same field through the same chart: the clouds seen from
   orbit are those flown through below (vanilla's own pattern tiles every 3 072 blocks, 15 on the globe: from orbit an
