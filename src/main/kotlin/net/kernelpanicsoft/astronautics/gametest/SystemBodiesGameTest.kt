@@ -58,7 +58,7 @@ class SystemBodiesGameTest {
 	/**
 	 * A planet's sphere of influence (SphereFrames): its dimension's origin is the planet's place and velocity on its
 	 * rails; a place in it is its scale times its offset in the system (the planet at its true size in there); and the
-	 * planet pulls in it, toward the origin, GM/r² with its GM scaled too (the field's own small corrections aside), the
+	 * planet pulls in it, toward the origin, GM/r² with its sphere's GM (the field's own small corrections aside), the
 	 * star's pull gone.
 	 */
 	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 100)
@@ -123,9 +123,10 @@ class SystemBodiesGameTest {
 				level.addFreshEntity(it)
 			}
 		fun centre(e: net.minecraft.world.entity.Entity) = e.position().add(0.0, e.bbHeight / 2.0, 0.0)
-		/** The map's place under [at] in the sphere (its own latitude and longitude: the globe's still there). */
-		fun under(at: net.minecraft.world.phys.Vec3): Pair<Double, Double> {
-			val own = doubleArrayOf(at.x, at.y, at.z)
+		/** The map's place under [at] in the sphere (its own latitude and longitude) at play time [t] (now, unless said). */
+		fun under(at: net.minecraft.world.phys.Vec3, t: Double = SystemBodies.seconds(sphere)): Pair<Double, Double> {
+			val own = net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.toPlanet(doubleArrayOf(at.x, at.y, at.z),
+				net.kernelpanicsoft.astronautics.space.SphereFrames.spin(play, earth, t))
 			val l = kotlin.math.sqrt(own[0] * own[0] + own[1] * own[1] + own[2] * own[2])
 			val lambda = kotlin.math.atan2(own[2], own[0])
 			val u = -lambda / (2 * Math.PI); val v = 0.5 - kotlin.math.asin(own[1] / l) / Math.PI
@@ -139,6 +140,7 @@ class SystemBodiesGameTest {
 		val down = pig(sphere, start, way.scale(-1.0))
 		val upFrom = net.minecraft.world.phys.Vec3(absolutePos(net.minecraft.core.BlockPos(1, 1, 1)).x + 0.5, top - 6.0, absolutePos(net.minecraft.core.BlockPos(1, 1, 1)).z + 0.5)
 		var up: net.minecraft.world.entity.Entity? = null
+		var leftAt = Double.NaN
 		/** How far apart two places on the map are, round it. */
 		fun apart(a: Double, b: Double) = kotlin.math.abs(((a - b) % 1.0 + 1.5) % 1.0 - 0.5)
 		var lastUnder: Pair<Double, Double>? = null
@@ -163,32 +165,38 @@ class SystemBodiesGameTest {
 				val z = shape.centreZ - shape.halfZ + v * shape.sideZ
 				val at = centre(arrived)
 				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Down through the shell: under ({}, {}), to ({}, {}); came out at {} moving {}", u, v, x, z, at, arrived.deltaMovement)
-				// (Read a tick before it crossed: a tick's move on, at a block a tick.)
-				if (kotlin.math.abs(at.x - x) > 16.0 || kotlin.math.abs(at.z - z) > 16.0) problems += "came down at (${at.x}, ${at.z}), not under where it was (${x}, ${z})"
+				// (Read a tick before it crossed: the planet's turned a tick's worth since, some 12 blocks at its true size.)
+				if (kotlin.math.abs(at.x - x) > 200.0 || kotlin.math.abs(at.z - z) > 64.0) problems += "came down at (${at.x}, ${at.z}), not under where it was (${x}, ${z})"
 				// (As far under as it was past the shell, a tick's fall at most, and a little more; found a tick or two after.)
 				if (at.y > top || at.y < top - 12.0) problems += "came down at y ${at.y}, not just under the top plane ($top)"
-				// (Straight in, over a still globe: straight down, not drifting.)
+				// (Straight in, at rest over the turning ground but for that: down, and drifting west over the ground (−x), the
+				// ground's speed under it.)
+				val groundSpeed = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(way.scale(shell), net.kernelpanicsoft.astronautics.space.SphereFrames.day(earth)).length()
 				val drift = net.minecraft.world.phys.Vec3(arrived.deltaMovement.x, 0.0, arrived.deltaMovement.z)
 				if (arrived.deltaMovement.y >= 0.0) problems += "came down moving ${arrived.deltaMovement}, not down"
-				if (drift.length() > 0.1 * kotlin.math.abs(arrived.deltaMovement.y)) problems += "came down drifting $drift over the ground"
+				if (kotlin.math.abs(drift.length() - groundSpeed) > 0.3 * groundSpeed || drift.x > -0.7 * drift.length())
+					problems += "came down drifting $drift over the ground, not west at $groundSpeed a tick"
 				arrived.discard()
 				up = pig(overworld, upFrom, net.minecraft.world.phys.Vec3(0.0, 1.0, 0.0))
 				return@onEachTick
 			}
 			val rising = up ?: return@onEachTick
 			if (!rising.isRemoved && rising.level() === overworld) return@onEachTick
+			if (leftAt.isNaN()) leftAt = SystemBodies.seconds(sphere)
 			val arrived = sphere.getEntity(rising.uuid) ?: return@onEachTick
 			val at = centre(arrived)
 			val u = (upFrom.x - (shape.centreX - shape.half)) / shape.side
 			val v = (upFrom.z - (shape.centreZ - shape.halfZ)) / shape.sideZ
-			// (Where it came out over: it may be found a few ticks after, a few blocks on.)
-			val (au, av) = under(at)
+			// (Where it came out over as the planet was turned when it left: it may be found a few ticks after.)
+			val (au, av) = under(at, leftAt)
 			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Up through the plane: from ({}, {}), map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}",
 				upFrom.x, upFrom.z, u, v, at, au, av, at.length(), arrived.deltaMovement)
-			if (apart(au, u) * shape.side + apart(av, v) * shape.sideZ > 12.0) problems += "came out over ($au, $av), not ($u, $v)"
+			if (apart(au, u) + apart(av, v) > 1e-4) problems += "came out over ($au, $av), not ($u, $v)"
 			if (at.length() < shell || at.length() > shell + 6.0) problems += "came out ${at.length()} from the centre, not just over the shell ($shell)"
-			// (Straight up from the ground: straight out.)
-			if (arrived.deltaMovement.normalize().dot(at.normalize()) < 0.99) problems += "came out moving ${arrived.deltaMovement}, not out"
+			// (Straight up from the ground: out, and carried east with the ground it left.)
+			val overGround = arrived.deltaMovement.subtract(net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(at, net.kernelpanicsoft.astronautics.space.SphereFrames.day(earth)))
+			// (Over the ground, read a few ticks on and a few blocks along, where the ground goes some 6 blocks a tick to its 1.)
+			if (overGround.normalize().dot(at.normalize()) < 0.97) problems += "came out moving ${arrived.deltaMovement} ($overGround over the ground), not out"
 			arrived.discard()
 			finish()
 		}

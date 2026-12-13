@@ -37,14 +37,15 @@ import kotlin.math.sqrt
  *   the shell's east, north and up there are the plane's +x, −z and +y.
  * - **A surface's top plane**, crossed going up: to the shell over the place's own latitude and longitude.
  * Height past the boundary is kept one for one (a patch that has to go a little past it, for a ship that's already
- * there, leads as far past the other side). At a ship's size a sphere is flat to within L² / 8r: the globe's at its true
- * size in its sphere (SphereFrames), a 50 block hull at Earth's shell flat to under a thousandth of a block, so the
- * pair's rigid map is as good as exact. A planet's globe is still in its sphere, so its map doesn't move with time.
+ * there, leads as far past the other side). At a ship's size a sphere is flat to within L² / 8r (a 50 block hull at
+ * Earth's shell: 0.2 of a block); a patch's square sags a little under it away from its middle, so a ship crossing
+ * at a shallow angle crosses it a little low, which the pair's rigid map carries all the same.
  *
  * A patch stays while a ship is near it or touches it (a patch a ship touches is never moved: it may be straddling
  * it), and is taken away [IDLE_TICKS] after; a ship that's slid off its patch's middle without touching it gets a new
- * one. (A boundary whose map moved with time ([Boundary.turns]: none now) would have its patch put only when its ship's
- * [TURNING_LEAD_TICKS] from crossing, aimed for then, and kept.)
+ * one. A planet's patch is put only when its ship's [TURNING_LEAD_TICKS] from crossing, where its path meets the boundary,
+ * aimed for when it'll cross there (the planet as it'll be turned then: its ground turns some 800 blocks a second at
+ * Earth's shell, 100 : 1), and kept: its far side's had time to load, and isn't asked for afresh each tick.
  *
  * Within a patch the boundary itself carries nothing ([covers]: CellFacePortal, SurfaceCrossing): what's there (a
  * ship's riders, anything loose) goes through the patch, so Aeronautics hands riders over with their ship.
@@ -80,6 +81,8 @@ object BoundaryPatches {
 		NeoForge.EVENT_BUS.addListener<ServerStartingEvent> {
 			lastCentre.clear()
 			lastPlayer.clear()
+			lastShip.clear()
+			kicks.clear()
 			charts.clear()
 			pairOf.clear()
 			lastUsed.clear()
@@ -211,18 +214,21 @@ object BoundaryPatches {
 	/** A sphere of influence's planet's shell, if its planet has a surface: down to that surface's top plane. */
 	private fun planetShell(level: ServerLevel): Boundary? {
 		val (star, _) = SphereFrames.anchorOf(level.dimension()) ?: return null
-		val (_, body) = SphereFrames.body(GalaxyWorld.of(level.server), level.dimension()) ?: return null
+		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), level.dimension()) ?: return null
 		val galaxyBody = body.body ?: return null
 		if (!galaxyBody.overworld && !galaxyBody.nether && PlanetSurfaces.plan(level.server, star, galaxyBody) == null) return null
 		val shell = SphereFrames.trueRadius(body) + SurfaceCrossing.SHELL
 		return object : SphereBoundary(Vec3.ZERO, shell, true) {
+			override val turns = true
 			override fun map(ship: UUID, at: Vec3, ahead: Double): Crossing? {
 				val surface = PlanetSurfaces.surface(level.server, star, galaxyBody) ?: return null
-				// (The ship's chart, carried on to where it'll cross: the globe's still in its sphere.)
+				// (The planet as it'll be turned when the ship crosses: so it comes down where it'll be over then.)
+				val spin = SphereFrames.spin(system, body, SystemBodies.seconds(level) + ahead / 20.0)
+				// (The ship's chart, carried on to where it'll cross.)
 				val chart = charts[ship]?.takeIf { it.first == level.dimension() }?.second?.copy() ?: GlobeChart()
-				chart.follow(doubleArrayOf(at.x, at.y, at.z), 0.0)
+				chart.follow(doubleArrayOf(at.x, at.y, at.z), spin)
 				val shape = GlobeMaps.shapeOf(galaxyBody)
-				val frame = DoubleArray(9).also { chart.frame(0.0, it) }
+				val frame = DoubleArray(9).also { chart.frame(spin, it) }
 				val height = at.length() - shell
 				val to = Vec3(shape.centreX - shape.half + chart.u * shape.side, SurfaceCrossing.top(surface) + height,
 					shape.centreZ - shape.halfZ + chart.v * shape.sideZ)
@@ -236,14 +242,15 @@ object BoundaryPatches {
 		val (star, galaxyBody) = PlanetSurfaces.bodyOf(level.server, level.dimension()) ?: return null
 		val top = SurfaceCrossing.top(level).toDouble()
 		return object : PlaneBoundary(top) {
+			override val turns = true
 			override fun map(ship: UUID, at: Vec3, ahead: Double): Crossing? {
 				val sphere = SphereFrames.level(level.server, star, galaxyBody.path)
-				val (_, body) = SphereFrames.body(GalaxyWorld.of(level.server), sphere.dimension()) ?: return null
+				val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), sphere.dimension()) ?: return null
 				val shape = GlobeMaps.shapeOf(galaxyBody)
 				val chart = GlobeChart().also {
 					it.startAt((at.x - (shape.centreX - shape.half)) / shape.side, (at.z - (shape.centreZ - shape.halfZ)) / shape.sideZ)
 				}
-				val frame = DoubleArray(9).also { chart.frame(0.0, it) }
+				val frame = DoubleArray(9).also { chart.frame(SphereFrames.spin(system, body, SystemBodies.seconds(sphere) + ahead / 20.0), it) }
 				val r = SphereFrames.trueRadius(body) + SurfaceCrossing.SHELL + (at.y - top)
 				return Crossing(sphere, Vec3(frame[0] * r, frame[1] * r, frame[2] * r),
 					Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(frame).transpose()))
@@ -281,12 +288,80 @@ object BoundaryPatches {
 		lastPlayer.keys.retainAll(seen)
 	}
 
+	/**
+	 * Where each ship was last seen (its level and middle, and when: the server's tick): to see which a patch has
+	 * carried (kept a while unseen: in a handover a ship may be in neither level for a tick).
+	 */
+	private val lastShip = HashMap<UUID, Triple<ResourceKey<Level>, Vec3, Int>>()
+
+	/** How long a ship's last place is kept unseen (ticks). */
+	private const val SHIP_MEMORY_TICKS = 200
+
+	/**
+	 * Ships a planet's patch has carried, given the ground's motion: Aeronautics carries a ship's velocity through a patch
+	 * turned only, but the globe turns and its surface doesn't (SurfaceCrossing.ground): one going up out of a surface
+	 * leaves with the ground's motion where it comes out, ω × r; one coming down has it taken off (as the patch turns
+	 * it): steered to over its first ticks there ([giveKicks]).
+	 */
+	private fun spinCarried(server: MinecraftServer, level: ServerLevel, ship: dev.ryanhcode.sable.sublevel.SubLevel, centre: Vec3) {
+		val before = lastShip.put(ship.uniqueId, Triple(level.dimension(), centre, server.tickCount)) ?: return
+		if (before.first == level.dimension()) return
+		val from = server.getLevel(before.first) ?: return
+		val patch = patches(from).firstOrNull { it.destDim == level.dimension() && within(it, before.second, CARRIED_DEPTH * 4, -CARRIED_DEPTH * 4) } ?: return
+		val galaxy = GalaxyWorld.of(server)
+		val goingUp = SphereFrames.anchorOf(level.dimension()) != null
+		val sphere = if (goingUp) level else from
+		val (system, body) = SphereFrames.body(galaxy, sphere.dimension()) ?: return
+		val day = SphereFrames.day(body)
+		// (Blocks a tick, the ground's; a ship's velocity's blocks a second.)
+		val change = if (goingUp) SurfaceCrossing.ground(centre, day).scale(20.0)
+			else patch.transformLocalVecNonScale(SurfaceCrossing.ground(before.second, day)).scale(-20.0)
+		// (Steered to over a few ticks: the handover goes on setting the arrived ship's velocity for some ticks after.)
+		val along = change.length()
+		if (along < 1e-6) return
+		val way = change.scale(1.0 / along)
+		val handle = dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(ship as dev.ryanhcode.sable.sublevel.ServerSubLevel) ?: return
+		val now = handle.getLinearVelocity(org.joml.Vector3d())
+		kicks[ship.uniqueId] = Kick(level.dimension(), way, now.x * way.x + now.y * way.y + now.z * way.z + along, server.tickCount + KICK_TICKS)
+	}
+
+	/**
+	 * A ship in [level] to be moving [target] blocks a second along [way] (its velocity that way as it arrived, and its
+	 * change), till [until] (the server's tick).
+	 */
+
+	private class Kick(val level: ResourceKey<Level>, val way: Vec3, val target: Double, val until: Int)
+
+	private val kicks = HashMap<UUID, Kick>()
+
+	/** How long after a ship's handed over its velocity's steered to its kick (ticks). */
+	private const val KICK_TICKS = 10
+
+	/** Each kicked ship's velocity along its kick's way steered to its target, an impulse its mass times the gap. */
+	private fun giveKicks(server: MinecraftServer) {
+		val each = kicks.entries.iterator()
+		while (each.hasNext()) {
+			val (id, kick) = each.next()
+			if (server.tickCount > kick.until) { each.remove(); continue }
+			val level = server.getLevel(kick.level) ?: continue
+			val ship = SubLevelContainer.getContainer(level)?.allSubLevels?.firstOrNull { it.uniqueId == id && !it.isRemoved } ?: continue
+			val handle = dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(ship as dev.ryanhcode.sable.sublevel.ServerSubLevel) ?: continue
+			val mass = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: continue
+			val v = handle.getLinearVelocity(org.joml.Vector3d())
+			val gap = kick.target - (v.x * kick.way.x + v.y * kick.way.y + v.z * kick.way.z)
+			if (kotlin.math.abs(gap) < 1e-3) continue
+			// (An impulse's along the ship's own axes, its velocity along the level's.)
+			val impulse = ship.logicalPose().transformNormalInverse(org.joml.Vector3d(kick.way.x, kick.way.y, kick.way.z).mul(gap * mass))
+			handle.applyLinearAndAngularImpulse(impulse, org.joml.Vector3d(), true)
+		}
+	}
 
 	/** How far from a patch (blocks, off its plane and past its edge) a player it carried was the tick before. */
 	private const val CARRIED_DEPTH = 24.0
 
 	private fun tick(server: MinecraftServer) {
 		turnCarried(server)
+		giveKicks(server)
 		val now = server.tickCount
 		val seen = HashSet<UUID>()
 		val touched = HashSet<UUID>()
@@ -297,17 +372,20 @@ object BoundaryPatches {
 			if (ships.isEmpty()) continue
 			val bounds = boundaries(level)
 			val inSphere = SphereFrames.anchorOf(level.dimension()) != null
+			val spin = if (inSphere) SphereFrames.body(GalaxyWorld.of(server), level.dimension())?.let { (system, body) ->
+				SphereFrames.spin(system, body, SystemBodies.seconds(level)) } else null
 			for (ship in ships) {
 				seen += ship.uniqueId
 				val box = IPSableBridge.worldAabb(ship)
 				val centre = box.center
+				spinCarried(server, level, ship, centre)
 				// (A jump, as through a portal, isn't motion.)
 				val velocity = lastCentre.put(ship.uniqueId, centre)?.let { centre.subtract(it) }?.takeIf { it.length() < 1000.0 } ?: Vec3.ZERO
 				// (Its chart carried along, started (at the true place under it) as it arrives.)
-				if (inSphere) {
+				if (spin != null) {
 					val chart = charts[ship.uniqueId]?.takeIf { it.first == level.dimension() }?.second
 						?: GlobeChart().also { charts[ship.uniqueId] = level.dimension() to it }
-					chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), 0.0)
+					chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), spin)
 				}
 				if (bounds.isEmpty()) continue
 				val extent = 0.5 * Vec3(box.xsize, box.ysize, box.zsize).length()
@@ -340,6 +418,7 @@ object BoundaryPatches {
 			}
 		}
 		lastCentre.keys.retainAll(seen)
+		lastShip.values.removeIf { server.tickCount - it.third > SHIP_MEMORY_TICKS }
 		charts.keys.retainAll(seen)
 		for (id in touched) pairOf[id]?.let { lastUsed[it] = now }
 		// (Unused pairs away, both sides together.)

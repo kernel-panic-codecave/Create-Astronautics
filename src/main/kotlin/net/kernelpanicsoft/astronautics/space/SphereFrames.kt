@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
@@ -30,10 +31,11 @@ import java.lang.Long.toHexString
  * **At its true size.** In here the planet's as big as its surface: its globe's radius the surface's width over 2π (its
  * map's equirectangular, the surface twice as wide as high), so a block over the globe is a block over the ground, and
  * the boundary between them scales nothing. That's [scale] times its globe in its system (the system's compressed to
- * fit its cell): a place here is the scale times its offset from the body there. Its pull's scaled up with it
- * ([gm]: low orbit as fast as in the system; at the shell a weak pull, a rule, as light's and sound's speeds are), and
- * its moons are where they are round it, at the scale too. The globe doesn't turn in here: the Sun goes round it once
- * a surface day instead ([sun]), so it's lit as it would be turning, and the frame stays inertial.
+ * fit its cell): a place here is the scale times its offset from the body there. Its pull's a rule ([gm]: low orbit at
+ * [LOW_ORBIT] blocks a second round Earth, others in proportion as in the system; a weak pull at the shell, as light's
+ * and sound's speeds are set), and its moons are where they are round it, at the scale, timed to its pull
+ * ([timeScale]). It turns, a day ([day]) set by its ground going a [GROUND_SHARE] of low orbit's speed (Earth's some
+ * nine hours), and its surface's time of day is that turn's: the same Sun and Moon seen from orbit and from the ground.
  */
 object SphereFrames {
 	/** Body [path] of star [star]'s sphere of influence's dimension. */
@@ -63,23 +65,32 @@ object SphereFrames {
 	/** [body]'s globe's radius at its true size (its surface's width over 2π; a body without one, its globe's). */
 	fun trueRadius(body: PlayBody): Double = body.body?.let { GlobeMaps.shapeOf(it).side / (2.0 * Math.PI) } ?: body.radius
 
-	/** [body]'s pull in its sphere of influence (GM): its system's times [scale], so low orbit's as fast as there. */
-	fun gm(body: PlayBody): Double = body.gm * scale(body)
+	/** Low orbit's speed round Earth in its sphere of influence (blocks a second): the rule its pull's set by. */
+	const val LOW_ORBIT = 1000.0
+
+	/** How much faster orbits go in a sphere of influence than in its system (Earth's low orbit there, √(g R)). */
+	val SPEED: Double = LOW_ORBIT / Math.sqrt(PlayScale.SURFACE_GRAVITY * PlayScale.EARTH_GLOBE)
 
 	/**
-	 * The way to [system]'s star from [body]'s globe in its sphere of influence at play time [t], into [out]: its true way
-	 * turned back about the globe's axis by its turn then (the globe still, the Sun going round it once a surface day).
+	 * [body]'s pull in its sphere of influence (GM): its system's times [scale] (so low orbit's as fast as there) and
+	 * [SPEED] squared (as fast as the rule has it).
 	 */
-	fun sun(system: PlaySystem, body: PlayBody, t: Double, out: DoubleArray): DoubleArray {
-		val at = DoubleArray(3).also { system.position(body, t, it) }
-		val sun = DoubleArray(3).also { system.position(system.bodies[0], t, it) }
-		val x = sun[0] - at[0]; val y = sun[1] - at[1]; val z = sun[2] - at[2]
-		val l = Math.sqrt(x * x + y * y + z * z).coerceAtLeast(1e-9)
-		// (Into the globe's own frame: GlobeChart.toPlanet, the planet turned its spin.)
-		val turned = net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.toPlanet(doubleArrayOf(x / l, y / l, z / l), system.spin(body, t))
-		for (k in 0..2) out[k] = turned[k]
-		return out
+	fun gm(body: PlayBody): Double = body.gm * scale(body) * SPEED * SPEED
+
+	/** How much longer an orbit takes in [body]'s sphere of influence than the same one in its system: [scale] over [SPEED]. */
+	fun timeScale(body: PlayBody): Double = scale(body) / SPEED
+
+	/** How fast [body]'s ground goes at its equator, as a share of low orbit's speed there: what sets its day. */
+	const val GROUND_SHARE = 0.25
+
+	/** How long [body] takes to turn once (seconds): its ground at its equator going [GROUND_SHARE] of low orbit's speed. */
+	fun day(body: PlayBody): Double {
+		val r = trueRadius(body)
+		return 2.0 * Math.PI * r / (GROUND_SHARE * Math.sqrt(gm(body) / r))
 	}
+
+	/** How far [body]'s turned (radians, east) at play time [t]: a turn each [day], from where its system has it at 0. */
+	fun spin(system: PlaySystem, body: PlayBody, t: Double): Double = system.spin(body, 0.0) + 2.0 * Math.PI * t / day(body)
 
 	/** Star [star]'s body [path]'s sphere of influence's level, made if it isn't yet. */
 	fun level(server: MinecraftServer, star: Long, path: String): ServerLevel =
@@ -122,9 +133,10 @@ object SphereFrames {
 			val c = AstronauticsConfig.speedOfLight(level.dimension())
 			val centre = DoubleArray(3).also { system.position(body, t, it) }
 			val k = scale(body)
+			val pull = k * SPEED * SPEED
 			system.bodies.filter { it === body || it.parent === body }.map { each ->
 				val at = DoubleArray(3).also { system.position(each, t, it) }
-				CelestialBody(each.name, Vector3d(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]).mul(k), each.gm * k / (c * c), each.radius * k, 0x8090a0).source()
+				CelestialBody(each.name, Vector3d(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]).mul(k), each.gm * pull / (c * c), each.radius * k, 0x8090a0).source()
 			}
 		}
 	}

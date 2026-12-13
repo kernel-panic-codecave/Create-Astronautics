@@ -330,6 +330,23 @@ push that way. For KSP's flight, by roles:
   block can stop joining without going (KSP's decoupler stays on one stage); whether Sable merges ships (docking ports;
   until then a docked ship is held fast to the other, not one with it).
 
+- **Shuttles: landing craft, Star Trek's way.** Small ships land on planets and lift off them, not as rockets but
+  hovering: travel between planets is at impulse (below), not on transfer orbits, so nothing needs a rocket's Δv.
+  - **The impulse engine:** a powered drive (energy, no reaction mass: its reach unlimited by Δv), working in air and
+    vacuum alike, thrust to weight 2 to 3 for a small ship on a surface; up to some 0.25c in space.
+  - **The antigravity unit:** the hull's own gravity generator (Ship gravity): it cancels the planet's pull on its
+    ship (its power by the ship's mass), so a shuttle hovers with nothing firing.
+  - **Dampeners over the ground:** with antigravity carrying the weight, the RCS dampeners hold it still over a pad;
+    near a planet against its turning ground (its sphere's ground moves some 250 blocks a second at Earth's equator).
+  - **Landing gear** (Space Engineers'): a pad that, touching ground or another ship and locked (a key, redstone, or
+    on contact), holds fast by a Sable fixed joint to what it touches (the world, or the other body): a parked ship
+    can't slide, tip or be shoved; a shuttle locked in a moving station's hangar rides with it; a ship locks onto an
+    asteroid or a hull. Unlocked, the joint's gone. Shown with the other switches (the controller, a panel). To check:
+    a joint to the world (a static anchor) as well as between bodies.
+  Down from orbit: slowed at impulse to the ground's motion under it; through the shell (its motion over the ground
+  carried, small by then); under the plane, over the place it aimed for, a block for a block; antigravity on,
+  dampeners on, down. Up, the same backwards. (Arriving slow keeps terrain's chunks loading ahead of it.)
+
 First the controls and these roles; then **propellant and Δv**: tanks, each engine's propellant drawn by its Isp, a
 ship's mass falling as it burns (Tsiolkovsky), a Δv readout, which is what makes an orbit's plan mean something.
 

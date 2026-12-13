@@ -105,11 +105,10 @@ object Globes {
 				drawStar(play, body, centre, radius, modelView, projection)
 				continue
 			}
-			// (Lit from the primary star: its direction from the body. In its own sphere, a planet's still and the Sun goes
-			// round it (SphereFrames.sun); seen from anywhere else, it turns.)
-			val home = body === anchor
-			val light = if (home) SphereFrames.sun(play, body, t, DoubleArray(3)) else DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
-			val spin = if (home) 0.0 else play.spin(body, t)
+			// (Lit from the primary star: its direction from the body; turned as it turns in its sphere (SphereFrames.spin),
+			// seen from there or anywhere.)
+			val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
+			val spin = SphereFrames.spin(play, body, t)
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
 			// (Finer the bigger it looks: from a few degrees across, its relief shows.)

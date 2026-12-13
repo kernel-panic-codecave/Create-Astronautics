@@ -32,12 +32,11 @@ class PlayScale(
 	val c: Double = 16384.0,
 	val room: Double = Double.MAX_VALUE,
 	/**
-	 * How much bigger a planet is in its sphere of influence than here (its true size there: the game's, by its surface;
-	 * 1 by default). Its moons' orbits are timed by its sphere's: scaled up by it in places and pull alike, an orbit takes
-	 * that much longer, so here their pull's that squared less (the same period either side, and the moon where it is
-	 * at the same moment in both).
+	 * How much longer an orbit round a planet takes in its sphere of influence than here (its sphere's at its true size,
+	 * its pull a rule: the game's; 1 by default). Its moons' orbits are timed by its sphere's: here their pull's that
+	 * squared less, so the period's the same either side, and each moon's where it is at the same moment in both.
 	 */
-	val sphereScale: (PlayBody) -> Double = { 1.0 },
+	val sphereTime: (PlayBody) -> Double = { 1.0 },
 ) {
 	/** A sun's GM: at 1 AU, twice low orbit's speed round Earth, (2 √(g R))² · 1 AU. */
 	val sunPull: Double = 4.0 * surfaceGravity * earthGlobe * blocksPerAu
@@ -190,8 +189,8 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			// (In proportion to its true size, inside a fifth of its distance and a fifth of its gaps.)
 			val radius = maxOf(minOf(scale.earthGlobe * moon.radius, minOf(0.2 * a, 0.2 * gap)), 0.5)
 			val gm = minOf(maxOf(played.gm * moon.mass / planet.mass, played.gm * (PlayScale.MOON_REACH * radius / a).pow(2.5)), PlayScale.MOON_MOST * played.gm)
-			// (Timed by its planet's sphere: PlayScale.sphereScale.)
-			val k = scale.sphereScale(played)
+			// (Timed by its planet's sphere: PlayScale.sphereTime.)
+			val k = scale.sphereTime(played)
 			val orbit = PlayOrbit(a, e, o.i, o.node, o.periapsis, o.meanAnomaly, (played.gm + gm) / (k * k))
 			result[index] = PlayBody(moon.path, moon.name, moon, -1, radius, gm, orbit, played, a * (gm / played.gm).pow(0.4))
 		}

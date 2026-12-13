@@ -26,9 +26,8 @@ import java.util.WeakHashMap
  * chart of the planet's map ([GlobeChart], started at the true place under it as it arrives, as its client's globe is):
  * where it comes down is the map's place under it, what the globe showed. Height over the plane is height over the
  * shell; its motion and look go through the shell's east, north and up there, which are the plane's +x, −z and +y (a
- * player's frame turned so, PlayerOrientation, so it keeps its look and motion as its own). The globe's at its true size
- * and still in its sphere (SphereFrames): a block over it is a block over the ground, and its motion's its motion over
- * the ground either side.
+ * player's frame turned so, PlayerOrientation, so it keeps its look and motion as its own), its motion over the ground
+ * kept ([ground]: the globe turns, the surface level doesn't; a player's told the change, its client keeping its motion).
  * (A player has no patch: one under them made Immersive Portals' chunk loading deadlock the level's generation.) It arrives [PAST] blocks
  * beyond the other side, so nothing flickers back; the far side's loaded ahead as it nears ([WARM]).
  *
@@ -101,6 +100,8 @@ object SurfaceCrossing {
 	private fun down(entity: Entity, level: ServerLevel) {
 		val galaxy = GalaxyWorld.of(level.server)
 		val (system, body) = SphereFrames.body(galaxy, level.dimension()) ?: return
+		val t = SystemBodies.seconds(level)
+		val spin = SphereFrames.spin(system, body, t)
 		val halfHeight = entity.bbHeight / 2.0
 		val centre = entity.position().add(0.0, halfHeight, 0.0)
 		val chart = follow(entity, level) ?: return
@@ -120,11 +121,12 @@ object SurfaceCrossing {
 		val depth = shell - r
 		val y = top(surface) - depth - PAST
 		if (r > shell) {
-			// (Where it'll come out, warmed ahead: the place it'll be over when it gets there (its chart carried on along
-			// its path).)
+			// (Where it'll come out, warmed ahead: the place it'll be over as the planet's turned when it gets there
+			// (its chart carried on along its path, the planet turned on), so it barely moves as it nears: one chunk asked
+			// for, not a new one each tick as the ground turns under it.)
 			val ahead = (r - shell) / inward
 			val at = centre.add(velocity.scale(ahead))
-			val then = chart.copy().also { it.follow(doubleArrayOf(at.x, at.y, at.z), 0.0) }
+			val then = chart.copy().also { it.follow(doubleArrayOf(at.x, at.y, at.z), SphereFrames.spin(system, body, t + ahead / 20.0)) }
 			val there = Vec3(shape.centreX - shape.half + then.u * shape.side, top(surface).toDouble(), shape.centreZ - shape.halfZ + then.v * shape.sideZ)
 			if (level.gameTime % WARM_EVERY == 0L) Throats.warm(surface, there, wait = false)
 			return
@@ -139,11 +141,15 @@ object SurfaceCrossing {
 			}
 		}
 		waiting.remove(entity)
-		val frame = DoubleArray(9).also { chart.frame(0.0, it) }
+		val frame = DoubleArray(9).also { chart.frame(spin, it) }
 		val toSurface = shellToPlane(frame)
-		// (The globe's still in its sphere: its motion over the ground is its motion.)
-		val moved = Throats.send(entity, surface, Vec3(x, y, z), halfHeight, along(toSurface, velocity), along(toSurface, entity.lookAngle))
-		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSurface), surface.dimension())
+		// (Its motion over the ground under it: the ground's turning with the planet taken off.)
+		val spinning = ground(centre, SphereFrames.day(body))
+		val overGround = velocity.subtract(spinning)
+		val moved = Throats.send(entity, surface, Vec3(x, y, z), halfHeight, along(toSurface, overGround), along(toSurface, entity.lookAngle))
+		// (A player keeps its own motion (its client's): the ground's taken off it there.)
+		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSurface), surface.dimension(),
+			along(toSurface, spinning).scale(-1.0))
 		charts.remove(moved)
 	}
 
@@ -161,8 +167,9 @@ object SurfaceCrossing {
 		val shape = GlobeMaps.shapeOf(galaxyBody)
 		val u = (centre.x - (shape.centreX - shape.half)) / shape.side
 		val v = (centre.z - (shape.centreZ - shape.halfZ)) / shape.sideZ
+		val spin = SphereFrames.spin(system, body, SystemBodies.seconds(sphere))
 		val chart = GlobeChart().also { it.startAt(u, v) }
-		val frame = DoubleArray(9).also { chart.frame(0.0, it) }
+		val frame = DoubleArray(9).also { chart.frame(spin, it) }
 		val r = SphereFrames.trueRadius(body) + SHELL + (centre.y - top) + PAST
 		val at = Vec3(frame[0] * r, frame[1] * r, frame[2] * r)
 		if (centre.y < top) {
@@ -170,8 +177,11 @@ object SurfaceCrossing {
 			return
 		}
 		val toSphere = shellToPlane(frame).transpose()
-		val moved = Throats.send(entity, sphere, at, halfHeight, along(toSphere, velocity), along(toSphere, entity.lookAngle))
-		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSphere), sphere.dimension())
+		// (Its motion over the ground, and the ground's turning with the planet put back.)
+		val spinning = ground(at, SphereFrames.day(body))
+		val moving = along(toSphere, velocity).add(spinning)
+		val moved = Throats.send(entity, sphere, at, halfHeight, moving, along(toSphere, entity.lookAngle))
+		if (entity is ServerPlayer) PlayerOrientation.turn(entity, Quaterniond().setFromNormalized(toSphere), sphere.dimension(), spinning)
 		charts[moved] = Tracked(sphere.dimension(), chart)
 	}
 
@@ -181,11 +191,11 @@ object SurfaceCrossing {
 	 */
 	/** In a sphere of influence: [entity]'s chart, carried to where it is now (started there, if it's just come). */
 	private fun follow(entity: Entity, level: ServerLevel): GlobeChart? {
-		SphereFrames.body(GalaxyWorld.of(level.server), level.dimension()) ?: return null
+		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), level.dimension()) ?: return null
 		val centre = entity.position().add(0.0, entity.bbHeight / 2.0, 0.0)
 		val tracked = charts[entity]?.takeIf { it.sphere == level.dimension() }
 			?: Tracked(level.dimension(), GlobeChart()).also { charts[entity] = it }
-		tracked.chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), 0.0)
+		tracked.chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), SphereFrames.spin(system, body, SystemBodies.seconds(level)))
 		return tracked.chart
 	}
 
@@ -206,6 +216,15 @@ object SurfaceCrossing {
 		setRow(0, frame[3], frame[4], frame[5])
 		setRow(1, frame[0], frame[1], frame[2])
 		setRow(2, -frame[6], -frame[7], -frame[8])
+	}
+
+	/**
+	 * How fast the ground turning with its planet moves at [at] (from the planet's centre, the sphere's axes), blocks a
+	 * tick: ω × r, ω north (the planet turns east) at a turn a [day] (seconds).
+	 */
+	fun ground(at: Vec3, day: Double): Vec3 {
+		val omega = 2.0 * Math.PI / day / 20.0
+		return Vec3(omega * at.z, 0.0, -omega * at.x)
 	}
 
 	private fun along(m: Matrix3d, v: Vec3): Vec3 = org.joml.Vector3d(v.x, v.y, v.z).let { m.transform(it); Vec3(it.x, it.y, it.z) }
