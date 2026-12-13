@@ -38,13 +38,14 @@ import java.lang.Long.toHexString
 import kotlin.math.sqrt
 
 /**
- * Local frames (docs/space.md): Sable can't move a ship far from a dimension's origin (its Rapier is 32-bit; a ship
- * there keeps its velocity but stops moving), so ships in space are simulated in frames: small dimensions
- * (`frame/<id>`) centred on them, each falling freely on its own orbit through its [Frame.parent] (a cell's or a
- * system's dimension, at its scale: unscaled), a [Conic] in 64 bits. Inside, Sable runs near the origin as on the
+ * Local frames (docs/space.md): everything physical's at true size, and Sable runs best near a dimension's origin, so
+ * ships (and players) in space are simulated in frames: small dimensions (`frame/<id>`) at true size (Grid: 1) centred
+ * on them, each falling freely on its own orbit through its [Frame.parent] (a cell's or a system's dimension: a map, its
+ * grid coarser), a [Conic] in 64 bits in the parent's blocks. Inside, Sable runs near the origin as on the
  * ground; gravity mostly cancels (the frame falls with its ships; the tide across one is far below anything felt).
  *
- * Each tick, a frame whose ships' centre has wandered past [recentreDistance] is recentred on them: they and everything
+ * Each tick, a frame whose ships' centre (its players', if it has none) has wandered past [recentreDistance] is
+ * recentred on them: they and everything
  * with them shifted back to the origin and to rest on average, the frame's orbit taking the difference. And a frame's
  * orbit crossing a star's system boundary changes its parent between the star's cell and its system (same place, same
  * origin: the star at both's), and its fall between a straight line and one round the star.
@@ -198,10 +199,14 @@ object LocalFrames {
 		DynamicDimensions.remove(server, key(id), delete = true)
 	}
 
-	/** What a frame falling through [parent] falls round: a system's star's pull (GM, blocks³/s²); in a cell, nothing. */
+	/**
+	 * What a frame falling through [parent] falls round: a system's star's pull (GM, blocks³/s²), a sphere of
+	 * influence's body's (a giant's, in its grid); in a cell, nothing.
+	 */
 	fun pull(server: MinecraftServer, parent: ResourceKey<Level>): Double {
-		val star = SystemDimensions.starOf(parent) ?: return 0.0
 		val galaxy = GalaxyWorld.of(server)
+		SphereFrames.body(galaxy, parent)?.let { (_, body) -> return SphereFrames.gm(body) }
+		val star = SystemDimensions.starOf(parent) ?: return 0.0
 		return SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return 0.0)).stars[0].gm
 	}
 
@@ -250,7 +255,6 @@ object LocalFrames {
 	private fun recentre(level: ServerLevel, frame: Frame, t: Double): Boolean {
 		val container = SubLevelContainer.getContainer(level) as? ServerSubLevelContainer ?: return false
 		val ships = container.allSubLevels.filter { !it.isRemoved }.map { it as ServerSubLevel }
-		if (ships.isEmpty()) return false
 		val centre = Vector3d()
 		val velocity = Vector3d()
 		val each = Vector3d()
@@ -261,6 +265,13 @@ object LocalFrames {
 			RigidBodyHandle.of(ship)?.getLinearVelocity(each)?.let { velocity.fma(m, it) }
 			mass += m
 		}
+		// (No ships: its players (on a walk), each alike.)
+		if (mass <= 0.0) for (player in level.players()) {
+			centre.add(player.x, player.y, player.z)
+			val v = SurfaceCrossing.motion(player).scale(20.0)
+			velocity.add(v.x, v.y, v.z)
+			mass += 1.0
+		}
 		if (mass <= 0.0) return false
 		centre.div(mass)
 		velocity.div(mass)
@@ -269,8 +280,10 @@ object LocalFrames {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.at(t, r, v)
-		r[0] += centre.x; r[1] += centre.y; r[2] += centre.z
-		v[0] += velocity.x; v[1] += velocity.y; v[2] += velocity.z
+		// (The frame's at true size; its orbit's in its parent's grid, coarser.)
+		val k = 1.0 / Grid.scale(GalaxyWorld.of(level.server), frame.parent)
+		r[0] += centre.x * k; r[1] += centre.y * k; r[2] += centre.z * k
+		v[0] += velocity.x * k; v[1] += velocity.y * k; v[2] += velocity.z * k
 		frame.fall = Conic(r, v, frame.fall.gm, t)
 		recentres++
 		CreateAstronautics.LOGGER.debug("Frame {}: recentred by {} (velocity {}) at game time {}", frame.id, centre, velocity, level.gameTime)
@@ -298,8 +311,12 @@ object LocalFrames {
 			val y = entity.y - by.y
 			val z = entity.z - by.z
 			entity.deltaMovement = entity.deltaMovement.subtract(Vec3(boost.x, boost.y, boost.z).scale(1.0 / 20.0))
-			if (entity is ServerPlayer) entity.teleportTo(level, x, y, z, entity.yRot, entity.xRot)
-			else entity.teleportTo(x, y, z)
+			if (entity is ServerPlayer) {
+				entity.teleportTo(level, x, y, z, entity.yRot, entity.xRot)
+				// (Its client moves it: told its velocity's down by what the frame's taken.)
+				if (boost.lengthSquared() > 0.0) net.kernelpanicsoft.astronautics.entity.PlayerOrientation.turn(entity, org.joml.Quaterniond(), level.dimension(),
+					Vec3(-boost.x, -boost.y, -boost.z).scale(1.0 / 20.0))
+			} else entity.teleportTo(x, y, z)
 			entity.hurtMarked = true
 		}
 	}

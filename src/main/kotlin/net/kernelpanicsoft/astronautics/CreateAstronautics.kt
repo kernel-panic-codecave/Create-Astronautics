@@ -30,9 +30,18 @@ import net.kernelpanicsoft.astronautics.spacetime.AstronauticsSourceKinds
 import net.kernelpanicsoft.astronautics.portal.SpherePortalShape
 import net.kernelpanicsoft.astronautics.sable.AstronauticsForceGroups
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.sable.FlightPhysics
 import net.kernelpanicsoft.astronautics.sable.SableSpacetimeForces
 import net.kernelpanicsoft.astronautics.sable.ShipWarp
+import net.kernelpanicsoft.astronautics.space.FrameCrossing
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.SphereEdges
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
+import net.kernelpanicsoft.astronautics.space.SurfacePortals
+import net.kernelpanicsoft.astronautics.space.SystemBodies
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
@@ -101,15 +110,16 @@ object CreateAstronautics {
 		GalaxyWorld.init()
 		SpaceDimensions.init()
 		BoundaryPatches.init()
-		net.kernelpanicsoft.astronautics.space.LocalFrames.init()
-		net.kernelpanicsoft.astronautics.network.AstronauticsNetwork.init()
+		LocalFrames.init()
+		AstronauticsNetwork.init()
 		Wormholes.init()
-		net.kernelpanicsoft.astronautics.space.SystemBodies.init()
-		net.kernelpanicsoft.astronautics.space.SphereFrames.init()
-		net.kernelpanicsoft.astronautics.space.SurfaceCrossing.init()
-		net.kernelpanicsoft.astronautics.space.SphereEdges.init()
-		net.kernelpanicsoft.astronautics.space.SurfacePortals.init()
-		net.kernelpanicsoft.astronautics.space.GlobeMaps.init()
+		SystemBodies.init()
+		SphereFrames.init()
+		SurfaceCrossing.init()
+		SphereEdges.init()
+		FrameCrossing.init()
+		SurfacePortals.init()
+		GlobeMaps.init()
 		Throats.init()
 		PlayerOrientation.init()
 		onClient { AstronauticsClient.init() }

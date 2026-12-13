@@ -10,7 +10,6 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SphereFrames
-import net.kernelpanicsoft.astronautics.space.SystemBodies
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.world.phys.Vec3
 import org.lwjgl.opengl.GL15
@@ -143,11 +142,10 @@ class SpaceCrossingClientTest {
 	}
 
 	/**
-	 * Out of Earth's sphere of influence and back (SphereEdges): put [EDGE_INSIDE] blocks inside its edge and flown out
-	 * at [EDGE_OUT] blocks a tick: in home's system, just outside Earth's sphere there (its reach, the grids' ratio
-	 * less), moving with Earth and its own speed over the ratio. Then flown back in at [EDGE_IN] system blocks a tick over
-	 * Earth: in the sphere again, just inside its edge. Space's view areas hold no chunk sections throughout
-	 * (SpaceViewAreaMixin).
+	 * Out of Earth's sphere of influence and back (FrameCrossing): put [EDGE_INSIDE] blocks inside its edge and flown out
+	 * at [EDGE_OUT] blocks a tick: in a frame (true size) in home's system, near its origin. Then flown back at twice
+	 * that: the frame's recentred onto it, its orbit comes in, and it's in the sphere again, just inside its edge, going
+	 * in. Space's view areas hold no chunk sections throughout (SpaceViewAreaMixin).
 	 */
 	@ClientGameTest
 	fun ClientGameTestContext.sphereEdgeCrossing() {
@@ -156,9 +154,10 @@ class SpaceCrossingClientTest {
 			val galaxy = computeOnClient { GalaxyWorld.client!! }
 			val play = SystemDimensions.play(galaxy.system(galaxy.home))
 			val earth = play.bodies.single { it.body?.overworld == true }
-			val ratio = SphereFrames.ratio(play, earth)
-			val edge = earth.reach * ratio
+			val edge = earth.reach * SphereFrames.scale(earth)
 			val sphereKey = SphereFrames.key(galaxy.home.id, earth.path)
+			val before = LocalFrames.recentreDistance
+			LocalFrames.recentreDistance = 64.0
 			command("gamemode spectator @a")
 			command("astronautics planet orbit ${earth.path}")
 			for (i in 0 until 100) {
@@ -179,34 +178,27 @@ class SpaceCrossingClientTest {
 				most = maxOf(most, sections())
 				if (computeOnClient { it.level!!.dimension() } != sphereKey) break
 			}
+			waitTicks(5)
 			val outKey = computeOnClient { it.level!!.dimension() }
-			val (at, moving) = computeOnClient { it.player!!.position() to PlayerOrientation.velocity(it.player!!) }
-			fun earthNow(): Pair<Vec3, Vec3> = computeOnClient { mc ->
-				val r = DoubleArray(3)
-				val v = DoubleArray(3)
-				SphereFrames.origin(galaxy, LocalFrames::clientFrame, sphereKey, SystemBodies.seconds(mc.level!!), r, v)
-				Vec3(r[0], r[1], r[2]) to Vec3(v[0], v[1], v[2]).scale(1.0 / 20.0)
-			}
-			val (earthAt, earthV) = earthNow()
-			CreateAstronautics.LOGGER.info("Sphere edge crossing: out to {} at {} ({} from Earth, its reach {}) moving {} (Earth {})", outKey.location(), at,
-				at.distanceTo(earthAt), earth.reach, moving, earthV)
-			check(SystemDimensions.starOf(outKey) == galaxy.home.id) { "not in home's system: ${outKey.location()}" }
-			check(at.distanceTo(earthAt) in earth.reach..earth.reach + 2.0) { "came out ${at.distanceTo(earthAt)} from Earth, its reach ${earth.reach}" }
-			// (Back in: Earth's motion and a little more toward it, each tick.)
-			for (i in 0 until 200) {
-				val (_, v) = earthNow()
-				runOnClient { PlayerOrientation.setVelocity(it.player!!, v.add(-EDGE_IN, 0.0, 0.0)) }
+			val at = computeOnClient { it.player!!.position() }
+			CreateAstronautics.LOGGER.info("Sphere edge crossing: out to {} at {}", outKey.location(), at)
+			check(LocalFrames.idOf(outKey) != null) { "not in a frame: ${outKey.location()}" }
+			check(at.length() < 4.0 * EDGE_OUT * 5 + 16.0) { "came out ${at.length()} from its frame's origin" }
+			// (Back: twice as fast the other way, each tick.)
+			for (i in 0 until 400) {
+				runOnClient { PlayerOrientation.setVelocity(it.player!!, Vec3(-2.0 * EDGE_OUT, 0.0, 0.0)) }
 				waitTick()
 				most = maxOf(most, sections())
 				if (computeOnClient { it.level!!.dimension() } == sphereKey) break
 			}
 			waitTicks(5)
+			LocalFrames.recentreDistance = before
 			val backKey = computeOnClient { it.level!!.dimension() }
 			val back = computeOnClient { it.player!!.position() }
 			CreateAstronautics.LOGGER.info("Sphere edge crossing: back in {} at {} ({} from Earth, its edge {}); space's chunk sections at most {}", backKey.location(), back,
 				back.length(), edge, most)
 			check(backKey == sphereKey) { "not back in Earth's sphere: ${backKey.location()}" }
-			check(back.length() in edge - 400.0..edge) { "back in ${back.length()} from Earth, its edge $edge" }
+			check(back.length() in edge - 1024.0..edge) { "back in ${back.length()} from Earth, its edge $edge" }
 			check(most == 0) { "$most chunk sections in space's view areas" }
 		}
 	}
@@ -265,7 +257,6 @@ class SpaceCrossingClientTest {
 	private companion object {
 		const val EDGE_INSIDE = 20.0
 		const val EDGE_OUT = 4.0
-		const val EDGE_IN = 0.02
 		const val FAST = 64.0
 		const val FAST_TICKS = 200
 		const val MOST_SECTIONS = 130_000

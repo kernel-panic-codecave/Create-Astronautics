@@ -170,9 +170,9 @@ object SphereFrames {
 	}
 
 	/**
-	 * [pos] in [key] carried out through its frames and spheres (each origin added, each grid's ratio taken: [ratio]) to
-	 * the outermost dimension it's in (a system, a cell; [key] itself if it's in none): that dimension, and the place
-	 * there.
+	 * [pos] in [key] carried out through its frames and spheres (each origin added, each grid's ratio taken: Grid.ratio;
+	 * a ship's frame's at true size in its system's map) to the outermost dimension it's in (a system, a cell; [key]
+	 * itself if it's in none): that dimension, and the place there.
 	 */
 	fun outward(galaxy: Galaxy, frames: (ResourceKey<Level>) -> LocalFrames.Frame?, key: ResourceKey<Level>, t: Double,
 			pos: DoubleArray): Pair<ResourceKey<Level>, DoubleArray> {
@@ -180,8 +180,8 @@ object SphereFrames {
 		val p = pos.copyOf()
 		val r = DoubleArray(3)
 		while (true) {
-			val ratio = body(galaxy, at)?.let { (system, body) -> ratio(system, body) } ?: 1.0
 			val parent = origin(galaxy, frames, at, t, r, null) ?: return at to p
+			val ratio = Grid.ratio(galaxy, at, parent)
 			for (i in 0..2) p[i] = r[i] + p[i] / ratio
 			at = parent
 		}

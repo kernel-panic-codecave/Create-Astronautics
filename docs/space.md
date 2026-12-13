@@ -18,6 +18,29 @@ review: numbers are defaults, tunable in config, and checked by tests once built
 
 ## The system's scale
 
+**Real proportions** (to build; replacing the compressed layout below it). Everything physical's in true-size frames
+(Frames), so a system's own level is only a map: its grid can be as coarse as its farthest orbit needs, and nothing's
+compressed. What's seen of it is drawn at its true direction and size (Globes: in scaled space), wherever the map's.
+
+| Quantity | Rule | Earth / Sol |
+|---|---|---|
+| Grid | A system's map: its farthest orbit (its boundary 1.5 times it) in the ±14·10⁶ room | Sol's ~320 km a block: Earth's globe 20 blocks across, 1 AU ~470 000 |
+| Distances, radii, masses | True | 1 AU 1.5·10¹¹ m; Earth's radius its surface's width over 2π (1 273 000) |
+| Low orbit, ground | Earth's low orbit 1 000 true blocks a second (the rule its pull's set by, its surface's size the game's); others as their true masses and radii | Earth 1 000; Moon ~200 |
+| Planets round their star | As real against low orbit (Earth's 3.8 times) | Earth ~3 800 true blocks a second |
+| Spheres of influence | Laplace's, true: a body's own map (a coarse grid) out to it, holding its moons' | Earth's 145 radii, the Moon (60 out) inside |
+| Near a planet | A true-size sphere round a body with ground, out to the room's ±14·10⁶ (some 11 Earth radii): its surface's crossing (the shell) and low orbit; inside its sphere of influence's map | Earth's out to ~11 radii |
+| Light | Real in space (3·10⁸ true blocks a second); impulse a share of it | 1 AU at a quarter of light: ~33 minutes |
+
+A frame crosses each boundary (cell ↔ system, system ↔ sphere of influence, a sphere's map ↔ its true-size near
+sphere) by its grids' ratio and its body's motion: true size either side of each, nothing scaled but the maps' numbers.
+
+**Cells** (between the stars) are one map for the whole galaxy at true scale: a cell's block is however many metres the
+galaxy's layout gives (some 10¹⁰), the same in every cell, so their faces meet; a system's boundary is its true size in
+it, often a few blocks: reached at warp.
+
+The compressed layout (built, to be replaced):
+
 One physical scale for a whole system, compressed KSP's way. Real ratios are kept where they can be, bent where the
 30 million won't take them.
 

@@ -33,9 +33,10 @@ class SystemShipGameTest {
 	/**
 	 * A ship (a 3 × 3 × 3 block of iron) in a local frame (LocalFrames) falling into home's system from [START] blocks
 	 * outside its boundary at [SPEED] blocks a second: the frame passes from the star's cell into its system, the ship
-	 * still in it at its origin. Then flown outward at twice that relative to the frame till the frame's recentred on it
-	 * (its velocity taken into the frame's orbit), and let coast: the frame goes back out into the cell, the ship again
-	 * near its origin. (A million blocks out: where Sable can't move a ship, but a frame's orbit, 64-bit, can.)
+	 * still in it at its origin. Then flown outward half as fast again relative to the frame (at true size in it: the
+	 * cell's speed times its grid's scale) till the frame's recentred on it (its velocity taken into the frame's orbit),
+	 * and let coast: the frame goes back out into the cell, the ship again near its origin. (A million blocks out: where
+	 * Sable can't move a ship, but a frame's orbit, 64-bit, can.)
 	 */
 	@GameTest(template = SMALL, batch = "relativity_space_ships", timeoutTicks = 800)
 	fun GameTestHelper.frameCarriesShipAcrossSystemBoundary() {
@@ -110,11 +111,12 @@ class SystemShipGameTest {
 					stage = 1
 				}
 				1 -> {
-					// (Flown out till the frame's recentred on it: its fall then outward.)
+					// (Flown out till the frame's recentred on it: its fall then outward. In it at true size: the cell's speed
+					// times its grid's scale, half as fast again as the frame's falling.)
 					val v = DoubleArray(3)
 					frame.at(LocalFrames.now(server), null, v)
 					if (v[0] > 0.0) stage = 2
-					else ships().forEach { fly(it, 2.0 * SPEED) }
+					else ships().forEach { fly(it, 1.5 * SPEED * net.kernelpanicsoft.astronautics.space.Grid.scale(GalaxyWorld.of(server), frame.parent)) }
 				}
 				2 -> if (frame.parent == cellKey) {
 					check("back in the cell")
@@ -466,9 +468,9 @@ class SystemShipGameTest {
 		/** How fast a ship's flown through a planet's shell (blocks a second). */
 		const val SHELL_SPEED = 10.0
 
-		/** How far outside the boundary the ship starts (blocks), and how fast it's flown (blocks a second). */
-		const val START = 48.0
-		const val SPEED = 20.0
+		/** How far outside the boundary the ship starts (the cell's blocks), and how fast its frame falls in (a second). */
+		const val START = 1.0
+		const val SPEED = 0.5
 
 		/** How long a ship's let be, and the speed it's still under (blocks a second). */
 		const val FLOAT_TICKS = 60

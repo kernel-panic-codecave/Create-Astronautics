@@ -122,7 +122,7 @@ object SphereEdges {
 	}
 
 	/** The bodies whose spheres are in [level] (a system's planets; a planet's sphere's moons), and its system. */
-	private fun inside(galaxy: Galaxy, level: ServerLevel): Pair<PlaySystem, List<PlayBody>>? {
+	fun inside(galaxy: Galaxy, level: ServerLevel): Pair<PlaySystem, List<PlayBody>>? {
 		SystemDimensions.starOf(level.dimension())?.let { star ->
 			val system = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null))
 			return system to system.bodies.filter { it.star < 0 && SphereFrames.parentOf(system, it) == null }
@@ -163,12 +163,23 @@ object SphereEdges {
 		}
 	}
 
-	/** [body]'s sphere's edge, between [outer] (the dimension it's in) and its own, made if it isn't yet. */
+	/**
+	 * [body]'s sphere's edge, between [outer] (the dimension it's in) and its own, made if it isn't yet: only where both
+	 * grids are 1 (a moon's sphere in a rocky planet's); where the one outside's coarser, what crosses goes through a
+	 * frame (FrameCrossing), and an edge made there by an older build's taken away.
+	 */
 	private fun make(outer: ServerLevel, system: PlaySystem, body: PlayBody) {
 		val galaxy = GalaxyWorld.of(outer.server)
 		val star = SphereFrames.anchorOf(outer.dimension())?.first ?: SystemDimensions.starOf(outer.dimension()) ?: return
 		val key = SphereFrames.key(star, body.path)
 		val storage = GlobalPortalStorage.get(outer)
+		if (Grid.ratio(galaxy, key, outer.dimension()) != 1.0) {
+			if (storage.data.any { it.portalTag == TAG && it.destDim == key }) {
+				storage.removePortals { it.portalTag == TAG && it.destDim == key }
+				outer.server.getLevel(key)?.let { GlobalPortalStorage.get(it).removePortals { p -> p.portalTag == TAG } }
+			}
+			return
+		}
 		if (storage.data.any { it.portalTag == TAG && it.destDim == key }) return
 		val r = DoubleArray(3)
 		SphereFrames.origin(galaxy, { null }, key, SystemBodies.seconds(outer), r, null) ?: return
