@@ -388,7 +388,58 @@ class SystemShipGameTest {
 		}
 	}
 
+	/**
+	 * A ship put in home's cell 3 000 000 blocks out and set moving at [FAR_SPEED]: two seconds on, it's gone its 8
+	 * blocks. Out there an f32 is a quarter of a block from the next, and a physics step's tenth of a block rounds away:
+	 * the stock physics leaves it where it was (Sable's ships froze past ±500 000: logged, not failed); an f64 build moves
+	 * it (-Dastronautics.physicsLibrary, PhysicsLibraryMixin; tools/ipa-rapier-f64), and is held to it.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_far", timeoutTicks = 200)
+	fun GameTestHelper.shipMovesFarOut() {
+		val server = level.server
+		val made = ArrayList<ResourceKey<Level>>()
+		val forced = ArrayList<ChunkPos>()
+		lateinit var cell: ServerLevel
+		lateinit var start: Vec3
+		var tick = 0
+		onEachTick {
+			tick++
+			if (tick == 1) clearHomeSystem(server)
+			if (tick == 3) {
+				val galaxy = GalaxyWorld.of(server)
+				cell = SpaceDimensions.level(server, galaxy, galaxy.home.id)
+				made += cell.dimension()
+				val x0 = FAR
+				for (x in (x0 shr 4) - 1..(x0 shr 4) + 2) for (z in -1..1) { cell.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				val blocks = ArrayList<BlockPos>()
+				for (dx in 0..2) for (dy in 0..2) for (dz in -1..1) BlockPos(x0 + dx, dy, dz).also { cell.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), 3); blocks += it }
+				SubLevelAssemblyHelper.assembleBlocks(cell, BlockPos(x0 + 1, 1, 0), blocks, BoundingBox3i(blocks.first(), blocks.last()))
+			}
+			if (tick == 8) fly(SubLevelContainer.getContainer(cell)!!.allSubLevels.single(), Vec3(FAR_SPEED, 0.0, 0.0))
+			if (tick == 10) start = IPSableBridge.worldAabb(SubLevelContainer.getContainer(cell)!!.allSubLevels.single()).center
+			if (tick == 50) {
+				val ship = SubLevelContainer.getContainer(cell)?.allSubLevels?.singleOrNull { !it.isRemoved }
+				val at = ship?.let { IPSableBridge.worldAabb(it).center }
+				val v = ship?.let { RigidBodyHandle.of(it)?.getLinearVelocity(Vector3d()) }
+				CreateAstronautics.LOGGER.info("Ship far out: from {} to {} in 2 s, velocity {} (physics library {})", start, at, v, System.getProperty("astronautics.physicsLibrary") ?: "Immersive Portals' own")
+				for (c in forced) cell.setChunkForced(c.x, c.z, false)
+				removeAll(server, made)
+				assertTrue(at != null, "the ship's gone")
+				val moved = at!!.x - start.x
+				// (Held to only with an f64 library: the stock one's f32 leaves it frozen out there, which is why ships
+				// are kept near their level's origin (the planet's surface 1 000 000 across, frames in space).)
+				if (System.getProperty("astronautics.physicsLibrary") != null)
+					assertTrue(moved > 0.75 * FAR_SPEED * 2.0, "the ship went $moved blocks in 2 s at $FAR_SPEED blocks a second (velocity $v), $FAR out")
+				succeed()
+			}
+		}
+	}
+
 	private companion object {
+		/** How far out a ship's put (x), and how fast it's set moving (blocks a second): a step's move under half an f32's spacing there. */
+		const val FAR = 3_000_000
+		const val FAR_SPEED = 4.0
+
 		/** How far down a ship's put in space (y), past Sable's −10 000. */
 		const val DEEP = -20_000.0
 

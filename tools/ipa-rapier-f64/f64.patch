@@ -1,0 +1,758 @@
+diff --git a/natives/Cargo.lock b/natives/Cargo.lock
+index 9ac8b1a..0257242 100644
+--- a/natives/Cargo.lock
++++ b/natives/Cargo.lock
+@@ -360,6 +360,7 @@ dependencies = [
+  "log",
+  "marten",
+  "rapier3d",
++ "rapier3d-f64",
+  "rayon",
+ ]
+ 
+@@ -605,9 +606,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "parry3d"
+-version = "0.26.0"
++version = "0.26.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2e04d21bda5249438b5695e7f08f1655524a6025bcdb186c324b7a66562f2d61"
++checksum = "8598fd0fa548d469b6ca4f9e90b446434fb879c12494a91e41c341d8f0f558d8"
+ dependencies = [
+  "approx",
+  "arrayvec",
+@@ -631,6 +632,33 @@ dependencies = [
+  "thiserror 2.0.18",
+ ]
+ 
++[[package]]
++name = "parry3d-f64"
++version = "0.26.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d6f7e4d41f17de279308ca679ae0e30e7eef68e36088dd5a34e7d7923461cf0d"
++dependencies = [
++ "approx",
++ "arrayvec",
++ "bitflags",
++ "downcast-rs",
++ "either",
++ "ena",
++ "foldhash 0.2.0",
++ "glamx",
++ "hashbrown 0.16.1",
++ "log",
++ "num-derive",
++ "num-traits",
++ "ordered-float",
++ "rstar",
++ "simba",
++ "slab",
++ "smallvec",
++ "spade",
++ "thiserror 2.0.18",
++]
++
+ [[package]]
+ name = "paste"
+ version = "1.0.15"
+@@ -694,6 +722,25 @@ dependencies = [
+  "wide",
+ ]
+ 
++[[package]]
++name = "rapier3d-f64"
++version = "0.32.0"
++dependencies = [
++ "approx",
++ "bitflags",
++ "glamx",
++ "log",
++ "nalgebra",
++ "num-traits",
++ "parry3d-f64",
++ "profiling",
++ "rayon",
++ "serde",
++ "simba",
++ "static_assertions",
++ "thiserror 2.0.18",
++]
++
+ [[package]]
+ name = "rawpointer"
+ version = "0.2.1"
+diff --git a/natives/marten/Cargo.toml b/natives/marten/Cargo.toml
+index 21e9e23..fc7566b 100644
+--- a/natives/marten/Cargo.toml
++++ b/natives/marten/Cargo.toml
+@@ -8,4 +8,6 @@ jni.workspace = true
+ log.workspace = true
+ fern.workspace = true
+ humantime.workspace = true
+-colored.workspace = true
+\ No newline at end of file
++colored.workspace = true
++[features]
++f64 = []
+diff --git a/natives/marten/src/level.rs b/natives/marten/src/level.rs
+index f06c3d1..7ecde85 100644
+--- a/natives/marten/src/level.rs
++++ b/natives/marten/src/level.rs
+@@ -85,15 +85,15 @@ unsafe impl<'local> Desc<'local, JMethodID> for &SableMethodID {
+ pub struct VoxelColliderData {
+     /// Collision boxes within the 0-1 voxel space.
+     /// Formatted [min_x, min_y, min_z, max_x, max_y, max_z]
+-    pub collision_boxes: Vec<(f32, f32, f32, f32, f32, f32)>,
++    pub collision_boxes: Vec<(crate::Real, crate::Real, crate::Real, crate::Real, crate::Real, crate::Real)>,
+ 
+     /// If this should be treated as a fluid for buoyancy
+     pub is_fluid: bool,
+ 
+     /// The friction multiplier
+-    pub friction: f32,
+-    pub volume: f32,
+-    pub restitution: f32,
++    pub friction: crate::Real,
++    pub volume: crate::Real,
++    pub restitution: crate::Real,
+ 
+     /// If this block has special contact behavior
+     pub contact_events: Option<GlobalRef>,
+diff --git a/natives/marten/src/lib.rs b/natives/marten/src/lib.rs
+index ca0393a..9ef979a 100644
+--- a/natives/marten/src/lib.rs
++++ b/natives/marten/src/lib.rs
+@@ -5,4 +5,7 @@
+ pub mod level;
+ pub mod octree;
+ 
++#[cfg(not(feature = "f64"))]
+ pub type Real = f32;
++#[cfg(feature = "f64")]
++pub type Real = f64;
+diff --git a/natives/rapier/Cargo.toml b/natives/rapier/Cargo.toml
+index 3e748e4..bb9502d 100644
+--- a/natives/rapier/Cargo.toml
++++ b/natives/rapier/Cargo.toml
+@@ -18,12 +18,21 @@ humantime.workspace = true
+ rapier3d = { path = "../engine/rapier/crates/rapier3d", features = [
+     "simd-nightly",
+     "parallel",
+-] }
++], optional = true }
++# Double precision (--features f64): the engine's f64 build (no SIMD for f64 in this engine version).
++rapier3d_f64 = { package = "rapier3d-f64", path = "../engine/rapier/crates/rapier3d-f64", features = [
++    "parallel",
++], optional = true }
+ #rapier3d = { version = "0.26.1", features = [ "simd-stable" ] }
+ 
+ rayon = "1.10.0"
+ dashmap = "7.0.0-rc2"
+ 
++[features]
++default = ["f32"]
++f32 = ["dep:rapier3d"]
++f64 = ["dep:rapier3d_f64", "marten/f64"]
++
+ [lib]
+ crate-type = ["cdylib", "lib"]
+ name = "ipa_rapier"
+diff --git a/natives/rapier/src/algo.rs b/natives/rapier/src/algo.rs
+index 2715cbb..ac0e042 100644
+--- a/natives/rapier/src/algo.rs
++++ b/natives/rapier/src/algo.rs
+@@ -3,12 +3,16 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026: scaled images.
+ 
++use crate::real::{Pose3, Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use std::cmp::min;
+ 
+-use marten::Real;
++use rapier3d::math::Real;
+ use marten::level::OCTREE_CHUNK_SHIFT;
+-use rapier3d::glamx::{DVec3, IVec3, Pose3};
+-use rapier3d::math::Vec3;
++use rapier3d::glamx::{DVec3, IVec3};
++
+ use rapier3d::na::SimdComplexField;
+ use rayon::iter::ParallelIterator;
+ use rayon::prelude::{IntoParallelRefIterator, ParallelExtend};
+@@ -91,7 +95,7 @@ pub fn find_collision_pairs(
+             let node_size = 1 << (octree.log_size as u32 - entry.depth);
+ 
+             // Calculate the center and radius for this node
+-            let node_center = entry.min.as_vec3() + node_size as f32 / 2.0;
++            let node_center = entry.min.to_real() + node_size as Real / 2.0;
+             let transformed_center = isometry.rotation.mul_vec3(node_center * rho) + translation;
+             let radius = node_size as Real / 2.0 * 1.7321 * rho + prediction * inv_other;
+ 
+@@ -179,7 +183,7 @@ fn get_overlapping_nodes(
+     let log2 = if blocks_for_leaves && !cancel_early {
+         0
+     } else {
+-        ((dist * 2.0).simd_ln() / 2.0f32.simd_ln()).floor() as i32
++        ((dist * 2.0).simd_ln() / (2.0 as Real).simd_ln()).floor() as i32
+     };
+ 
+     let log2 = if let Some(other_handle) = other_handle {
+diff --git a/natives/rapier/src/boxes.rs b/natives/rapier/src/boxes.rs
+index 8444945..bf68d28 100644
+--- a/natives/rapier/src/boxes.rs
++++ b/natives/rapier/src/boxes.rs
+@@ -3,14 +3,18 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026.
+ 
++use crate::real::{Quat, Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use jni::JNIEnv;
+ use jni::objects::{JClass, JDoubleArray};
+ use jni::sys::{jdouble, jint, jlong};
+-use marten::Real;
++use rapier3d::math::Real;
+ use rapier3d::dynamics::RigidBodyBuilder;
+ use rapier3d::geometry::{ColliderBuilder, SharedShape};
+-use rapier3d::glamx::Quat;
+-use rapier3d::math::Vec3;
++
++
+ 
+ use crate::scene::LevelColliderID;
+ use crate::with_handle;
+diff --git a/natives/rapier/src/buoyancy.rs b/natives/rapier/src/buoyancy.rs
+index 09948a3..9fbfde9 100644
+--- a/natives/rapier/src/buoyancy.rs
++++ b/natives/rapier/src/buoyancy.rs
+@@ -3,16 +3,20 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026.
+ 
++use crate::real::{Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use crate::scene::ChunkAccess;
+ use crate::{
+     algo::{DEFAULT_COLLISION_PARALLEL_CUTOFF, find_collision_pairs},
+     scene::PhysicsScene,
+ };
+-use marten::Real;
++use rapier3d::math::Real;
+ use rapier3d::dynamics::RigidBody;
+ use rapier3d::geometry::Aabb;
+ use rapier3d::glamx::{DVec3, IVec3};
+-use rapier3d::math::Vec3;
++
+ use rapier3d::prelude::RigidBodyVelocity;
+ 
+ /// Computes buoyancy
+@@ -70,7 +74,7 @@ pub fn compute_buoyancy(scene: &PhysicsScene) {
+         let complex = (local_bounds_max - local_bounds_min).element_sum() < 10;
+         for (static_pos, dynamic_pos) in pairs.iter() {
+             let local_pos = dynamic_pos.as_dvec3() + 0.5;
+-            let local_pos = (local_pos - center_of_mass).as_vec3();
++            let local_pos = (local_pos - center_of_mass).to_real();
+ 
+             if complex {
+                 for i in 0..8 {
+@@ -169,7 +173,7 @@ fn do_drag(
+     let point = body.position().transform_point(*point);
+ 
+     let overlap = Aabb::new(point - size, point + size)
+-        .intersection(&Aabb::new(static_pos.as_vec3(), static_pos.as_vec3() + 1.0));
++        .intersection(&Aabb::new(static_pos.to_real(), static_pos.to_real() + 1.0));
+ 
+     if overlap.is_none() {
+         return;
+diff --git a/natives/rapier/src/collider.rs b/natives/rapier/src/collider.rs
+index 748efc0..ab988aa 100644
+--- a/natives/rapier/src/collider.rs
++++ b/natives/rapier/src/collider.rs
+@@ -3,6 +3,10 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026.
+ 
++use crate::real::{ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use crate::ActiveLevelColliderInfo;
+ use crate::scene::{LevelColliderID, SimulationSceneData};
+ use rapier3d::dynamics::MassProperties;
+@@ -10,7 +14,11 @@ use rapier3d::geometry::{Shape, ShapeType, SharedShape, TypedShape};
+ use rapier3d::glamx::{DVec3, IVec3};
+ use rapier3d::parry::bounding_volume::{Aabb, BoundingSphere};
+ use rapier3d::prelude::*;
++use rapier3d::math::Real;
++#[cfg(not(feature = "f64"))]
+ use std::f32::consts::PI;
++#[cfg(feature = "f64")]
++use std::f64::consts::PI;
+ 
+ const WORLD_SIZE: Real = 30_000_000.0;
+ 
+@@ -48,8 +56,8 @@ impl LevelCollider {
+ 
+ pub fn compute_local_aabb_from_bounds(min: IVec3, max: IVec3, com: DVec3) -> Aabb {
+     Aabb::new(
+-        (min.as_dvec3() - com).as_vec3(),
+-        (max.as_dvec3() + 1.0 - com).as_vec3(),
++        (min.as_dvec3() - com).to_real(),
++        (max.as_dvec3() + 1.0 - com).to_real(),
+     )
+ }
+ 
+diff --git a/natives/rapier/src/config.rs b/natives/rapier/src/config.rs
+index 4227e5a..41fd186 100644
+--- a/natives/rapier/src/config.rs
++++ b/natives/rapier/src/config.rs
+@@ -6,7 +6,7 @@
+ use jni::JNIEnv;
+ use jni::objects::JClass;
+ use jni::sys::{jdouble, jint};
+-use marten::Real;
++use rapier3d::math::Real;
+ 
+ use crate::get_physics_state_mut;
+ 
+diff --git a/natives/rapier/src/contraptions.rs b/natives/rapier/src/contraptions.rs
+index cbcc9a4..94afe6f 100644
+--- a/natives/rapier/src/contraptions.rs
++++ b/natives/rapier/src/contraptions.rs
+@@ -3,16 +3,20 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026.
+ 
++use crate::real::{Pose3, Quat, Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use std::collections::HashMap;
+ 
+ use jni::JNIEnv;
+ use jni::objects::{JClass, JDoubleArray, JIntArray};
+ use jni::sys::{jdouble, jint, jlong};
+-use marten::Real;
++use rapier3d::math::Real;
+ use rapier3d::dynamics::RigidBodyBuilder;
+ use rapier3d::geometry::{ColliderBuilder, SharedShape};
+-use rapier3d::glamx::{DVec3, Pose3, Quat};
+-use rapier3d::math::Vec3;
++use rapier3d::glamx::DVec3;
++
+ use rapier3d::pipeline::{ActiveEvents, ActiveHooks};
+ use rapier3d::prelude::{RigidBodyHandle, RigidBodyVelocity};
+ 
+diff --git a/natives/rapier/src/dispatcher.rs b/natives/rapier/src/dispatcher.rs
+index 653b357..7cc326a 100644
+--- a/natives/rapier/src/dispatcher.rs
++++ b/natives/rapier/src/dispatcher.rs
+@@ -6,11 +6,15 @@
+ // parent-frame guard removed (never set); scaled images (`LevelCollider::scale`): blocks are k wide in the
+ // shape's frame, block lookups and interior checks stay in plot units.
+ 
++use crate::real::{Pose3, Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use crate::collider::LevelCollider;
+ use log::info;
+ use rapier3d::geometry::{ContactManifoldData, Shape};
+-use rapier3d::glamx::{DVec3, IVec3, Pose3};
+-use rapier3d::math::Vec3;
++use rapier3d::glamx::{DVec3, IVec3};
++
+ use rapier3d::parry::query::details::{NormalConstraints, contact_manifold_cuboid_cuboid_shapes};
+ use rapier3d::parry::query::{
+     ClosestPoints, Contact, ContactManifold, ContactManifoldsWorkspace, DefaultQueryDispatcher,
+@@ -789,8 +793,8 @@ impl SableDispatcher {
+             let local_bounds_max = body.local_bounds_max.unwrap();
+ 
+             let body_aabb = Aabb::new(
+-                (local_bounds_min.as_dvec3() - center_of_mass).as_vec3() - prediction,
+-                (local_bounds_max.as_dvec3() - center_of_mass).as_vec3() - prediction,
++                (local_bounds_min.as_dvec3() - center_of_mass).to_real() - prediction,
++                (local_bounds_max.as_dvec3() - center_of_mass).to_real() - prediction,
+             );
+ 
+             local_aabb = local_aabb.intersection(&body_aabb).unwrap_or(local_aabb);
+@@ -816,8 +820,8 @@ impl SableDispatcher {
+             return local_aabb;
+         };
+         let body_aabb = Aabb::new(
+-            (min.as_dvec3() - center_of_mass).as_vec3() - prediction,
+-            ((max + IVec3::ONE).as_dvec3() - center_of_mass).as_vec3() + prediction,
++            (min.as_dvec3() - center_of_mass).to_real() - prediction,
++            ((max + IVec3::ONE).as_dvec3() - center_of_mass).to_real() + prediction,
+         );
+         local_aabb.intersection(&body_aabb).unwrap_or(local_aabb)
+     }
+diff --git a/natives/rapier/src/event_handler.rs b/natives/rapier/src/event_handler.rs
+index 5f774eb..baf98f9 100644
+--- a/natives/rapier/src/event_handler.rs
++++ b/natives/rapier/src/event_handler.rs
+@@ -3,6 +3,10 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026: scaled images.
+ 
++use crate::real::{ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use crate::ReportedCollision;
+ use crate::collider::LevelCollider;
+ use crate::scene::{ChartBuffers, SableSceneData};
+diff --git a/natives/rapier/src/hooks.rs b/natives/rapier/src/hooks.rs
+index e9c61ce..e7e85bb 100644
+--- a/natives/rapier/src/hooks.rs
++++ b/natives/rapier/src/hooks.rs
+@@ -4,17 +4,21 @@
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026: scaled images
+ // (plot points and block velocities through `LevelCollider::scale`, ropes not against scaled images).
+ 
++use crate::real::{Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use jni::JavaVM;
+ use jni::objects::{JDoubleArray, JObject, JValue};
+ use jni::signature::ReturnType;
+ use jni::sys::{jboolean, jdouble, jint, jvalue};
+-use marten::Real;
++use rapier3d::math::Real;
+ use marten::level::VoxelColliderData;
+ use rapier3d::geometry::{Collider, SolverContact};
+ use rapier3d::pipeline::PairFilterContext;
+ use rapier3d::prelude::SolverFlags;
+ use rapier3d::glamx::DVec3;
+-use rapier3d::math::{Pose, Vec3};
++use rapier3d::math::Pose;
+ use rapier3d::pipeline::{ContactModificationContext, PhysicsHooks};
+ use std::sync::{Arc, RwLock};
+ 
+diff --git a/natives/rapier/src/ipl_ext.rs b/natives/rapier/src/ipl_ext.rs
+index e425154..a1ec4c2 100644
+--- a/natives/rapier/src/ipl_ext.rs
++++ b/natives/rapier/src/ipl_ext.rs
+@@ -12,15 +12,19 @@
+ //! Exposed under the `ipl.sable.natives.IplRapierNatives` Java class — sable's own JNI
+ //! surface is untouched.
+ 
++use crate::real::{Pose3, Quat, Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use jni::JNIEnv;
+ use jni::objects::{JClass, JDoubleArray};
+ use jni::sys::{jboolean, jdouble, jint, jlong};
+ use std::collections::HashSet;
+-use marten::Real;
++use rapier3d::math::Real;
+ use rapier3d::dynamics::RigidBodyBuilder;
+ use rapier3d::geometry::{ColliderBuilder, Shape, SharedShape};
+-use rapier3d::glamx::{Pose3, Quat};
+-use rapier3d::math::Vec3;
++
++
+ use rapier3d::pipeline::PairFilterContext;
+ use rapier3d::prelude::{ActiveHooks, RigidBodyHandle};
+ 
+diff --git a/natives/rapier/src/joints.rs b/natives/rapier/src/joints.rs
+index 77f3280..fd3bf63 100644
+--- a/natives/rapier/src/joints.rs
++++ b/natives/rapier/src/joints.rs
+@@ -3,18 +3,22 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026.
+ 
++use crate::real::{Quat, Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use crate::config::{JOINT_SPRING_DAMPING_RATIO, JOINT_SPRING_FREQUENCY};
+ use crate::scene::{LevelColliderID, PhysicsScene};
+ use crate::with_handle;
+ use jni::JNIEnv;
+ use jni::objects::{JClass, JDoubleArray};
+ use jni::sys::{jboolean, jbyte, jdouble, jint, jlong};
+-use marten::Real;
++use rapier3d::math::Real;
+ use rapier3d::dynamics::{
+     GenericJointBuilder, JointAxesMask, JointAxis, RevoluteJointBuilder, SpringCoefficients,
+ };
+-use rapier3d::glamx::{DVec3, Quat};
+-use rapier3d::math::Vec3;
++use rapier3d::glamx::DVec3;
++
+ use rapier3d::prelude::{FixedJointBuilder, ImpulseJointHandle};
+ use std::collections::HashMap;
+ 
+@@ -86,7 +90,7 @@ pub fn tick(scene: &PhysicsScene) {
+         };
+         impulse_joint.data.contacts_enabled = joint.contacts_enabled;
+         if !joint.fixed && joint.rotation_a.is_none() {
+-            impulse_joint.data.set_local_axis1(joint.normal_a.as_vec3());
++            impulse_joint.data.set_local_axis1(joint.normal_a.to_real());
+         }
+ 
+         let center_of_mass_1 = if let Some(id_a) = joint.id_a
+@@ -100,9 +104,9 @@ pub fn tick(scene: &PhysicsScene) {
+         let local_anchor_1 = joint.pos_a - center_of_mass_1;
+         impulse_joint
+             .data
+-            .set_local_anchor1(local_anchor_1.as_vec3());
++            .set_local_anchor1(local_anchor_1.to_real());
+         if !joint.fixed && joint.rotation_b.is_none() {
+-            impulse_joint.data.set_local_axis2(joint.normal_b.as_vec3());
++            impulse_joint.data.set_local_axis2(joint.normal_b.to_real());
+         }
+ 
+         let center_of_mass_2 = if let Some(id_b) = joint.id_b
+@@ -116,7 +120,7 @@ pub fn tick(scene: &PhysicsScene) {
+         let local_anchor_2 = joint.pos_b - center_of_mass_2;
+         impulse_joint
+             .data
+-            .set_local_anchor2(local_anchor_2.as_vec3());
++            .set_local_anchor2(local_anchor_2.to_real());
+ 
+         if let Some(rotation_a) = joint.rotation_a {
+             impulse_joint.data.local_frame1.rotation = rotation_a;
+@@ -760,12 +764,12 @@ pub extern "system" fn Java_dev_ryanhcode_sable_physics_impl_rapier_Rapier3D_set
+         if first {
+             impulse_joint
+                 .data
+-                .set_local_anchor1((local_anchor - center_of_mass).as_vec3());
++                .set_local_anchor1((local_anchor - center_of_mass).to_real());
+             impulse_joint.data.local_frame1.rotation = local_rotation;
+         } else {
+             impulse_joint
+                 .data
+-                .set_local_anchor2((local_anchor - center_of_mass).as_vec3());
++                .set_local_anchor2((local_anchor - center_of_mass).to_real());
+             impulse_joint.data.local_frame2.rotation = local_rotation;
+         }
+     })
+diff --git a/natives/rapier/src/lib.rs b/natives/rapier/src/lib.rs
+index 9ed7549..bbd42b7 100644
+--- a/natives/rapier/src/lib.rs
++++ b/natives/rapier/src/lib.rs
+@@ -5,7 +5,11 @@
+ // Sable 2.0.6's log writer merged in, stepChartOnly added (declared in ipaeronautics.rapier.RapierExt),
+ // IPSable's parent-frame tag removed (never set).
+ 
++#[cfg(feature = "f64")]
++extern crate rapier3d_f64 as rapier3d;
++
+ pub mod algo;
++mod real;
+ mod boxes;
+ mod buoyancy;
+ mod collider;
+@@ -22,10 +26,14 @@ mod rope;
+ mod scene;
+ mod voxel_collider;
+ 
++use crate::real::{Quat, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use jni::objects::{JClass, JDoubleArray, JIntArray};
+ use jni::sys::{jboolean, jdouble, jint, jlong};
+ use jni::{JNIEnv, JavaVM};
+-use rapier3d::glamx::{DVec3, Quat};
++use rapier3d::glamx::DVec3;
+ use std::collections::HashMap;
+ use std::io::ErrorKind::BrokenPipe;
+ use std::io::{self, Write};
+@@ -47,7 +55,7 @@ use crate::scene::{
+ };
+ use crate::voxel_collider::VoxelColliderMap;
+ use hooks::SablePhysicsHooks;
+-use marten::Real;
++use rapier3d::math::Real;
+ use marten::level::VoxelPhysicsState::Interior;
+ use marten::level::{
+     ALL_VOXEL_PHYSICS_STATES, BlockState, CHUNK_SHIFT, ChunkSection, OCTREE_CHUNK_SHIFT,
+diff --git a/natives/rapier/src/moving_portals.rs b/natives/rapier/src/moving_portals.rs
+index be6851f..a48289a 100644
+--- a/natives/rapier/src/moving_portals.rs
++++ b/natives/rapier/src/moving_portals.rs
+@@ -19,12 +19,16 @@
+ // `P` is a similarity of scale σ: the image's prefix plus `portal_scale` σ, its shape σ times its body
+ // (`setImageAnchorScaled`, `setImageAnchorBetweenScaled`). At σ = 1 every path is the rigid one.
+ 
++use crate::real::{Pose3, Quat, Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use jni::JNIEnv;
+ use jni::objects::{JClass, JDoubleArray};
+ use jni::sys::{jdouble, jint, jlong};
+ use rapier3d::geometry::PortalFrameVelocity;
+-use rapier3d::glamx::{Pose3, Quat};
+-use rapier3d::math::{Real, Vec3};
++
++use rapier3d::math::Real;
+ use rapier3d::prelude::{ColliderHandle, RigidBodyHandle};
+ 
+ use crate::ipl_ext::{ClipAnchor, IplClipRegion, read_clip_regions};
+diff --git a/natives/rapier/src/real.rs b/natives/rapier/src/real.rs
+new file mode 100644
+index 0000000..542dbed
+--- /dev/null
++++ b/natives/rapier/src/real.rs
+@@ -0,0 +1,47 @@
++//! The engine's math types at its precision: f32 by default, f64 with the `f64` feature (the engine's f64 build). Code
++//! written against these and [`ToReal`] builds either way; Java's doubles are converted only where the engine is f32.
++
++#[cfg(not(feature = "f64"))]
++pub use rapier3d::glamx::{Pose3, Quat, Vec3};
++#[cfg(feature = "f64")]
++pub use rapier3d::glamx::{DPose3 as Pose3, DQuat as Quat, DVec3 as Vec3};
++
++/// A vector into the engine's precision (from Java's doubles, or from a voxel's integer coordinates).
++pub trait ToReal {
++    fn to_real(self) -> Vec3;
++}
++
++impl ToReal for rapier3d::glamx::DVec3 {
++    #[cfg(not(feature = "f64"))]
++    fn to_real(self) -> Vec3 {
++        self.as_vec3()
++    }
++    #[cfg(feature = "f64")]
++    fn to_real(self) -> Vec3 {
++        self
++    }
++}
++
++impl ToReal for rapier3d::glamx::IVec3 {
++    #[cfg(not(feature = "f64"))]
++    fn to_real(self) -> Vec3 {
++        self.as_vec3()
++    }
++    #[cfg(feature = "f64")]
++    fn to_real(self) -> Vec3 {
++        self.as_dvec3()
++    }
++}
++
++/// An engine vector as Java's doubles: already so when the engine's f64 (f32's own `as_dvec3` otherwise).
++#[cfg(feature = "f64")]
++pub trait AsDVec3 {
++    fn as_dvec3(self) -> rapier3d::glamx::DVec3;
++}
++
++#[cfg(feature = "f64")]
++impl AsDVec3 for rapier3d::glamx::DVec3 {
++    fn as_dvec3(self) -> rapier3d::glamx::DVec3 {
++        self
++    }
++}
+diff --git a/natives/rapier/src/rope.rs b/natives/rapier/src/rope.rs
+index 081c78a..ef757f7 100644
+--- a/natives/rapier/src/rope.rs
++++ b/natives/rapier/src/rope.rs
+@@ -4,16 +4,20 @@
+ // this project's changes to it. Rebased on Sable 2.0.6 and modified for Immersive Portals: Aeronautics, 2026:
+ // IPSable's rope portal seams removed (never called).
+ 
++use crate::real::{Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use std::collections::HashMap;
+ 
+ use jni::JNIEnv;
+ use jni::objects::{JClass, JDoubleArray};
+ use jni::sys::{jboolean, jdouble, jint, jlong, jsize};
+-use marten::Real;
++use rapier3d::math::Real;
+ use rapier3d::dynamics::{GenericJointBuilder, JointAxis, RigidBodyBuilder, SpringCoefficients};
+ use rapier3d::geometry::{Collider, ColliderBuilder, SharedShape};
+ use rapier3d::glamx::DVec3;
+-use rapier3d::math::Vec3;
++
+ use rapier3d::prelude::{
+     ImpulseJointHandle, ImpulseJointSet, JointAxesMask, RigidBodyHandle, RopeJointBuilder,
+ };
+@@ -135,7 +139,7 @@ fn attachment_anchor(
+         } else {
+             DVec3::ZERO
+         };
+-    Some(local_anchor.as_vec3())
++    Some(local_anchor.to_real())
+ }
+ 
+ #[unsafe(no_mangle)]
+diff --git a/natives/rapier/src/scene.rs b/natives/rapier/src/scene.rs
+index 7046cbb..ec142b4 100644
+--- a/natives/rapier/src/scene.rs
++++ b/natives/rapier/src/scene.rs
+@@ -3,6 +3,10 @@
+ // Sable's code is licensed under the PolyForm Shield License 1.0.0 (see natives/LICENSE.md), as are
+ // this project's changes to it. Rebased on Sable 2.0.6 for Immersive Portals: Aeronautics, 2026.
+ 
++use crate::real::{Vec3, ToReal};
++#[cfg(feature = "f64")]
++#[allow(unused_imports)]
++use crate::real::AsDVec3;
+ use crate::event_handler::SableEventHandler;
+ use crate::hooks::SablePhysicsHooks;
+ use crate::joints::SableJointSet;
+@@ -10,14 +14,14 @@ use crate::rope::RopeMap;
+ use crate::{ActiveLevelColliderInfo, ReportedCollision};
+ use dashmap::DashMap;
+ use jni::JavaVM;
+-use marten::Real;
++use rapier3d::math::Real;
+ use marten::level::{ChunkSection, OctreeChunkSection};
+ use rapier3d::dynamics::{
+     CCDSolver, ImpulseJointSet, IslandManager, MultibodyJointSet, RigidBodyHandle, RigidBodySet,
+ };
+ use rapier3d::geometry::{ColliderSet, DefaultBroadPhase, NarrowPhase};
+ use rapier3d::glamx::IVec3;
+-use rapier3d::math::Vec3;
++
+ use rapier3d::pipeline::PhysicsPipeline;
+ use std::collections::{HashMap, HashSet};
+ use std::sync::atomic::{AtomicUsize, Ordering};
+diff --git a/natives/rapier/src/voxel_collider.rs b/natives/rapier/src/voxel_collider.rs
+index 3a5d273..62e94d7 100644
+--- a/natives/rapier/src/voxel_collider.rs
++++ b/natives/rapier/src/voxel_collider.rs
+@@ -8,7 +8,7 @@ use std::collections::HashMap;
+ use jni::JNIEnv;
+ use jni::objects::{JClass, JDoubleArray, JObject};
+ use jni::sys::{jboolean, jdouble, jint};
+-use marten::Real;
++use rapier3d::math::Real;
+ use marten::level::{SableMethodID, VoxelColliderData};
+ use rapier3d::glamx::IVec3;
+ 
+@@ -117,12 +117,12 @@ pub extern "system" fn Java_dev_ryanhcode_sable_physics_impl_rapier_Rapier3D_add
+ 
+     if let Some(data) = &mut state.voxel_collider_map.voxel_colliders[index as usize] {
+         data.collision_boxes.push((
+-            bounds[0] as f32,
+-            bounds[1] as f32,
+-            bounds[2] as f32,
+-            bounds[3] as f32,
+-            bounds[4] as f32,
+-            bounds[5] as f32,
++            bounds[0] as Real,
++            bounds[1] as Real,
++            bounds[2] as Real,
++            bounds[3] as Real,
++            bounds[4] as Real,
++            bounds[5] as Real,
+         ));
+     }
+ }

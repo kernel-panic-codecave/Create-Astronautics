@@ -43,6 +43,39 @@ import kotlin.math.abs
  */
 @Suppress("unused")
 class FlightGameTest {
+	/**
+	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], an RCS jet
+	 * pushing each way along each of its axes too.
+	 */
+	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean): ServerSubLevel {
+		val placed = HashMap<BlockPos, BlockState>()
+		fun at(x: Int, y: Int, z: Int) = origin.offset(x, y, z)
+		fun thruster(nozzle: Direction) = AstronauticsBlocks.HYDROGEN_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
+		fun jet(nozzle: Direction) = AstronauticsBlocks.RCS_JET.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
+		for (x in 0..2) for (z in 0..2) placed[at(x, 0, z)] = Blocks.STONE.defaultBlockState()
+		for ((x, z) in listOf(0 to 0, 2 to 0, 0 to 2, 2 to 2)) placed[at(x, 0, z)] = thruster(Direction.DOWN)
+		placed[at(1, 0, 3)] = thruster(Direction.SOUTH)
+		placed[at(1, 0, -1)] = thruster(Direction.NORTH)
+		placed[at(-1, 0, 1)] = thruster(Direction.WEST)
+		placed[at(3, 0, 1)] = thruster(Direction.EAST)
+		placed[at(0, 1, 1)] = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
+		placed[at(1, 1, 1)] = AstronauticsBlocks.CONTROL_SEAT.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
+		if (rcs) {
+			placed[at(2, 1, 0)] = jet(Direction.NORTH); placed[at(2, 1, 2)] = jet(Direction.SOUTH)
+			placed[at(0, 1, 0)] = jet(Direction.WEST); placed[at(2, 1, 1)] = jet(Direction.EAST)
+			placed[at(0, 1, 2)] = jet(Direction.UP); placed[at(1, -1, 1)] = jet(Direction.DOWN)
+		}
+		for ((pos, state) in placed) level.setBlock(pos, state, Block.UPDATE_ALL)
+		val all = placed.keys.toMutableList()
+		for ((pos, state) in placed) (state.block as? MultiblockMain)?.let { main ->
+			main.build(level, pos, state)
+			all += main.spaces(pos, state)
+		}
+		val min = BlockPos(all.minOf { it.x }, all.minOf { it.y }, all.minOf { it.z })
+		val max = BlockPos(all.maxOf { it.x }, all.maxOf { it.y }, all.maxOf { it.z })
+		return SubLevelAssemblyHelper.assembleBlocks(level, at(1, 0, 1), all, BoundingBox3i(min, max))
+	}
+
 	private fun GameTestHelper.buildShip(): ServerSubLevel {
 		keepChunksLoaded()
 		val level = level as ServerLevel
@@ -212,35 +245,76 @@ class FlightGameTest {
 		}
 	}
 
-	/** Dampeners on, kicked sideways and spun: it comes back where it was and to its heading, as if resting on a block. */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_hold", timeoutTicks = 200)
-	fun GameTestHelper.dampenersHoldPosition() {
-		clearHoles()
-		val ship = buildShip()
-		fun centre() = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
-		var start: Vector3d? = null
+	/**
+	 * Dampeners and SAS on, in space (home's cell: no gravity), a ship with an RCS jet pushing each way along each of
+	 * its axes kicked sideways and spun: its RCS jets take out its drift, its gyroscopes its spin, as for docking.
+	 */
+	@GameTest(template = MEDIUM, batch = "relativity_flight_hold", timeoutTicks = 260)
+	fun GameTestHelper.dampenersTakeOutDriftInSpace() {
+		val server = level.server
+		val made = ArrayList<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>>()
+		val forced = ArrayList<net.minecraft.world.level.ChunkPos>()
+		lateinit var cell: ServerLevel
+		lateinit var ship: ServerSubLevel
 		var heading: Quaterniond? = null
 		var tick = 0
 		onEachTick {
 			tick++
-			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d(), true), level.gameTime))
-			if (tick == 20) {
-				start = centre()
-				heading = Quaterniond(ship.logicalPose().orientation())
-				handle(ship).addLinearAndAngularVelocity(Vector3d(3.0, 0.0, -2.0), Vector3d(0.0, 0.6, 0.0))
+			if (tick == 1) clearHomeSystem(server)
+			if (tick == 3) {
+				val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server)
+				cell = net.kernelpanicsoft.astronautics.space.SpaceDimensions.level(server, galaxy, galaxy.home.id)
+				made += cell.dimension()
+				val x0 = kotlin.math.floor(2.0 * net.kernelpanicsoft.astronautics.space.SystemDimensions.boundary(galaxy.system(galaxy.home))).toInt()
+				for (x in (x0 shr 4) - 1..(x0 shr 4) + 1) for (z in -1..1) { cell.setChunkForced(x, z, true); forced += net.minecraft.world.level.ChunkPos(x, z) }
+				ship = buildShipIn(cell, BlockPos(x0, 64, 0), rcs = true)
 			}
-			if (tick == 140) {
-				try {
-					val moved = centre().sub(start!!)
-					val turned = Quaterniond(heading!!).conjugate().mul(ship.logicalPose().orientation()).angle()
-					val v = handle(ship).getLinearVelocity(Vector3d())
-					assertTrue(Vector3d(moved.x, 0.0, moved.z).length() < 0.3) { "Kicked ship ended $moved from where it was" }
-					assertTrue(turned < 0.05) { "Kicked ship ended turned $turned rad from its heading" }
-					assertTrue(v.length() < 0.2) { "Kicked ship still moves at $v" }
-					succeed()
-				} finally {
-					remove(ship)
-				}
+			if (tick < 3) return@onEachTick
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d(), true, sas = true), cell.gameTime))
+			if (tick == 20) {
+				heading = Quaterniond(ship.logicalPose().orientation())
+				handle(ship).addLinearAndAngularVelocity(Vector3d(1.5, 0.0, -1.0), Vector3d(0.0, 0.3, 0.0))
+			}
+			if (tick == 180) {
+				val v = handle(ship).getLinearVelocity(Vector3d())
+				val turned = Quaterniond(heading!!).conjugate().mul(ship.logicalPose().orientation()).angle()
+				for (c in forced) cell.setChunkForced(c.x, c.z, false)
+				removeAll(server, made)
+				assertTrue(v.length() < 0.2) { "Kicked ship in space still drifts at $v" }
+				assertTrue(turned < 0.05) { "Kicked ship in space ended turned $turned rad from its heading" }
+				succeed()
+			}
+		}
+	}
+
+	/**
+	 * An iron block slid at 4 blocks a second along a stone floor: friction slows it (logged, to set one physics build
+	 * against another: Sable's f32 and an f64 one), at a plausible rate.
+	 */
+	@GameTest(template = MEDIUM, batch = "relativity_flight_slide", timeoutTicks = 120)
+	fun GameTestHelper.slidingBlockSlowsDown() {
+		clearHoles()
+		keepChunksLoaded()
+		val level = level as ServerLevel
+		for (x in 1..15) for (z in 6..10) setBlock(BlockPos(x, 2, z), Blocks.STONE.defaultBlockState())
+		setBlock(BlockPos(2, 3, 8), Blocks.IRON_BLOCK.defaultBlockState())
+		val at = absolutePos(BlockPos(2, 3, 8))
+		val block = SubLevelAssemblyHelper.assembleBlocks(level, at, listOf(at), BoundingBox3i(at, at))
+		var tick = 0
+		var startTick = -1
+		onEachTick {
+			tick++
+			if (tick == 10) handle(block).addLinearAndAngularVelocity(Vector3d(4.0, 0.0, 0.0), Vector3d())
+			if (tick == 12) startTick = tick
+			val v = handle(block).getLinearVelocity(Vector3d())
+			if (startTick > 0 && tick > startTick && (v.x < 1.0 || tick == startTick + 80)) {
+				val seconds = (tick - startTick) / 20.0
+				val slowing = (4.0 - v.x) / (seconds + 0.1)
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Sliding block: {} b/s after {} s, slowing about {} b/s² (physics library {})",
+					v.x, seconds, slowing, System.getProperty("astronautics.physicsLibrary") ?: "Immersive Portals' own")
+				remove(block)
+				assertTrue(slowing in 0.5..40.0) { "A block slid on stone slowed at $slowing b/s² (now $v)" }
+				succeed()
 			}
 		}
 	}
@@ -271,15 +345,16 @@ class FlightGameTest {
 		}
 	}
 
-	/** Forward: it speeds up along the cockpit's forward (north, −z), holding its height. */
+	/** Forward: it speeds up along the cockpit's forward (north, −z). */
 	@GameTest(template = MEDIUM, batch = "relativity_flight_forward", timeoutTicks = 120)
 	fun GameTestHelper.fliesForward() {
 		clearHoles()
 		val ship = buildShip()
-		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), true), 40) {
+		// (Read before it can come down on the template: nothing holds it up (its dampeners fire RCS jets, and it has
+		// none), so gravity has it falling meanwhile.)
+		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), true), 15) {
 			val v = handle(ship).getLinearVelocity(Vector3d())
 			assertTrue(v.z < -1.0) { "Ship flying forward (north) has velocity $v" }
-			assertTrue(abs(v.y) < 1.0) { "Ship flying forward sinks or climbs at ${v.y}" }
 		}
 	}
 
