@@ -568,6 +568,28 @@ captures at spheres of influence, staging, entry and landing, holds, waits. One 
 - **One plan, either way:** a ship loaded mid-plan (a player coming near) goes on flying it with its thrusters; one
   left goes on on its rails. ComputerCraft writes and reads plans, not a separate autopilot.
 
+**The guidance computer is a ComputerCraft peripheral** (CC: Tweaked), and its API is extensive: whatever the
+autopilot reads or does, a script can read or do too, so players can write their own guidance, displays and mission
+logic. It's grouped by what it's for, in true blocks and seconds, frames and bodies named, results as tables:
+- **State:** where it is and how it moves (in its frame, against any body), its orbit's elements and what follows from
+  them (apoapsis, periapsis, period, time to each, inclination against the body's equator), the sphere it's in,
+  attitude and turn rates, mass, thrust, Δv per stage, fuel and power, its proper time.
+- **Prediction:** its patched-conic trajectory (each sphere crossed, encounters, where it would hit ground), its orbit
+  at a time to come, closest approach to a target.
+- **Targets:** bodies, ships, beacons, docking ports; their orbits, place and velocity against it, phase angles,
+  transfer windows.
+- **Planning:** the autopilot's solvers on call, returning maneuver nodes without flying them: circularize, Hohmann
+  and Lambert transfers, plane changes, rendezvous, de-orbit and landing burns.
+- **Plans:** read, write, insert and remove steps; run, pause, abort; the step running and how far along it is.
+- **Direct control:** throttle, attitude (hold a mode, a vector, or raw torque), staging, thruster groups; the
+  autopilot handing over while a script steers, taking back when it lets go.
+- **Events** (`os.pullEvent`): a node reached, a stage spent, a sphere crossed, a plan done or failed, fuel low,
+  contact, landed.
+
+A computer runs only while its ship's loaded; with nobody near, its plan flies on rails (Probes) and the script
+picks up from events when the ship loads again. So plans are the bridge: anything meant to happen unwatched is
+written as a plan.
+
 ## Order of work
 
 1. The system's scale (this document's table) in PlaySystem, its tests, and the system dimension's boundary.
