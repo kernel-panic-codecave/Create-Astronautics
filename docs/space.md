@@ -450,8 +450,7 @@ with its volume and strength.
 
 Before impulse, a crewed rocket reaches its own planet's orbit and moons; farther is real days away. An unmanned craft
 doesn't mind: a probe flies a plan made before launch, and nobody waits on it.
-- **Its flight plan:** maneuver nodes (when, which way, how much Δv), its captures at spheres of influence, its entry
-  and landing, set in the flight computer (or by ComputerCraft) before it goes.
+- **Its flight plan:** the autopilot's (flight computer, below), set before it goes and flown with nobody aboard.
 - **On rails, unattended:** with no player near it's data, its orbit closed form, each burn a change of its orbit (its
   Δv spent), each sphere of influence's edge crossed on its rails: no physics, no chunks loaded on the way.
 - **Landing with nobody there:** where its path meets the ground, its descent's reckoned on its rails (aerobraking, a
@@ -460,7 +459,7 @@ doesn't mind: a probe flies a plan made before launch, and nobody waits on it.
 - **Then a ship like any:** its instruments, beacon, link; the first detail of a world (its globe's finer maps).
 The same machinery as any ship far from players (rails, burns on orbits, plans), capital ships' and asteroids' alike.
 
-## Flight computer
+## Flight computer: the autopilot
 
 Not everyone knows orbital mechanics, so a guidance computer (MechJeb's role) flies for them: ascent to orbit,
 circularize, transfers (Hohmann; Lambert's problem in general), rendezvous, velocity matching, docking approach,
@@ -468,6 +467,15 @@ landing (de-orbit, a suicide burn from the ship's mass and thrust), holding an a
 radial, a target). On exact Kepler rails every plan is closed form. It flies as a pilot does (throttling thrusters,
 turning with the ship's torque), planning apart from flying so a player can plan and fly by hand. Tiers unlocked as
 the player progresses; scriptable through ComputerCraft later.
+
+**Flight plans:** what it flies is a plan, a list of steps: maneuver nodes (when, which way, how much Δv), its
+captures at spheres of influence, staging, entry and landing, holds, waits. One autopilot, whoever's aboard:
+- **Crewed,** a player makes a plan (or a step of one: "circularize") and the autopilot flies it, the player free to
+  take over, change it or hand it back; it runs on as long as the ship's loaded.
+- **Uncrewed,** the same plan flies on rails with nobody near (Probes): each burn a change of orbit, each step checked
+  against what's left (Δv, power), the plan stopping where it can't go on.
+- **One plan, either way:** a ship loaded mid-plan (a player coming near) goes on flying it with its thrusters; one
+  left goes on on its rails. ComputerCraft writes and reads plans, not a separate autopilot.
 
 ## Order of work
 
