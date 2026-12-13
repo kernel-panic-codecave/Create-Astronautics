@@ -61,11 +61,14 @@ object SystemDimensions {
 		return parseUnsignedLong(id.path.substringAfter('/'), 16)
 	}
 
-	/** [system] laid out for play (PlaySystem at the default PlayScale, fitted to its [room]), the same on server and client. */
+	/**
+	 * [system] laid out for play (PlaySystem at the default PlayScale, fitted to its [room]; its planets' moons timed by
+	 * their spheres of influence, which are at their true sizes: SphereFrames.scale), the same on server and client.
+	 */
 	fun play(system: StarSystem): PlaySystem {
 		val galaxy = system.galaxy
 		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
-		return ofGalaxy.computeIfAbsent(system.star.id) { PlaySystem(system, PlayScale(room = room(galaxy, it))) }
+		return ofGalaxy.computeIfAbsent(system.star.id) { PlaySystem(system, PlayScale(room = room(galaxy, it), sphereScale = SphereFrames::scale)) }
 	}
 
 	/**
