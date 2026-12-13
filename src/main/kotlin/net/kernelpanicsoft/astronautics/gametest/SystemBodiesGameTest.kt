@@ -61,6 +61,44 @@ class SystemBodiesGameTest {
 	 * planet pulls in it, toward the origin, GM/r² with its sphere's GM (the field's own small corrections aside), the
 	 * star's pull gone.
 	 */
+	/**
+	 * A moon's sphere of influence is inside its planet's (nested: SphereFrames.parentOf), each its own grid: the Moon's
+	 * origin is its offset from Earth in Earth's sphere's blocks (Earth's scale times its offset in the system), and a
+	 * place in it carried out through both (outward, lyAt) is where that place is in the system.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 100)
+	fun GameTestHelper.moonsSphereIsInItsPlanets() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.home))
+		val earth = play.bodies.single { it.body?.overworld == true }
+		val moon = play.bodies.first { it.parent === earth }
+		val sf = net.kernelpanicsoft.astronautics.space.SphereFrames
+		val sphere = sf.level(server, galaxy.home.id, moon.path)
+		try {
+			val t = SystemBodies.seconds(sphere)
+			val r = DoubleArray(3)
+			val parent = sf.origin(sphere, t, r, null)
+			assertTrue(parent == sf.key(galaxy.home.id, earth.path)) { "the Moon's sphere is in $parent, not Earth's" }
+			val m = DoubleArray(3).also { play.position(moon, t, it) }
+			val e = DoubleArray(3).also { play.position(earth, t, it) }
+			val k = sf.scale(earth)
+			assertTrue((0..2).all { kotlin.math.abs(r[it] - (m[it] - e[it]) * k) < 1e-3 * (1.0 + kotlin.math.abs(r[it])) }) {
+				"its origin is ${r.toList()} in Earth's sphere, not ${(0..2).map { (m[it] - e[it]) * k }}" }
+			// (A place in the Moon's sphere, carried out through Earth's to the system: its offset over each grid's ratio.)
+			val at = net.minecraft.world.phys.Vec3(2.0 * sf.trueRadius(moon), 30.0, -40.0)
+			val inSphere = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, sphere, at)!!
+			val ratio = sf.ratio(play, moon)
+			val inEarths = net.minecraft.world.phys.Vec3(r[0] + at.x / ratio, r[1] + at.y / ratio, r[2] + at.z / ratio)
+			val inSystem = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, SystemDimensions.key(galaxy.home.id),
+				inEarths.scale(1.0 / k).add(e[0], e[1], e[2]))!!
+			assertTrue((0..2).all { kotlin.math.abs(inSphere[it] - inSystem[it]) < 1e-12 }) { "in light years ${inSphere.toList()} against ${inSystem.toList()}" }
+		} finally {
+			net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphere.dimension(), delete = true)
+		}
+		succeed()
+	}
+
 	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 100)
 	fun GameTestHelper.sphereOfInfluenceFollowsItsPlanet() {
 		val server = level.server
@@ -195,8 +233,13 @@ class SystemBodiesGameTest {
 			if (at.length() < shell || at.length() > shell + 6.0) problems += "came out ${at.length()} from the centre, not just over the shell ($shell)"
 			// (Straight up from the ground: out, and carried east with the ground it left.)
 			val overGround = arrived.deltaMovement.subtract(net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(at, net.kernelpanicsoft.astronautics.space.SphereFrames.day(earth)))
-			// (Over the ground, read a few ticks on and a few blocks along, where the ground goes some 6 blocks a tick to its 1.)
-			if (overGround.normalize().dot(at.normalize()) < 0.97) problems += "came out moving ${arrived.deltaMovement} ($overGround over the ground), not out"
+			// (Out, and across the way out as the ground: read a few ticks on, an item's drag (2% a tick) having taken a
+			// little off the ground's motion it was given, many times its own.)
+			val out = at.normalize()
+			val ground = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(at, net.kernelpanicsoft.astronautics.space.SphereFrames.day(earth))
+			val across = arrived.deltaMovement.subtract(out.scale(arrived.deltaMovement.dot(out)))
+			if (arrived.deltaMovement.dot(out) <= 0.0) problems += "came out moving ${arrived.deltaMovement}, not out"
+			if (across.distanceTo(ground) > 0.12 * ground.length()) problems += "came out moving ${arrived.deltaMovement}, $across across the way out, not the ground's $ground"
 			arrived.discard()
 			finish()
 		}

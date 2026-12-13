@@ -42,6 +42,27 @@ from the scale (no separate clock): set by Earth's globe, its surface gravity an
 **Relativity in a system.** At 1 AU the Sun's potential is about (v/c)², 7·10⁻⁴: orbits precess a little (Mercury's
 visibly over many laps), clocks near the Sun run slow by 1 part in 20 at its surface. Real, and a light touch.
 
+## Grids: one physics in true units
+
+Every level is a grid over the same world: its **scale** is how many true blocks (metres) one of its blocks spans. A
+planet's surface and a rocky body's sphere of influence are 1 (true size: the crossing between them scales nothing); a
+star system's is one value for the whole system (its compression, some 850); a gas giant's sphere is coarser (its
+true size won't fit the room); space between the stars coarser still. Grid.scale(level) says which.
+- **True units underneath:** a speed is true blocks a second whatever grid it's measured in (a ship going 1 000 in
+  Earth's sphere goes some 1.2 of the system's blocks a second: the same speed, a coarser grid), so a ship leaving a
+  planet is in a solar orbit beside it. The constants are true: light's and sound's speeds, thrust, the gravity rules;
+  a level's own are the true ones over its scale (a thruster's push in the system's grid, its acceleration over its
+  scale: a rocket's Δv the same in any grid).
+- **Boundaries convert through it:** position, velocity and acceleration by the two grids' ratio, and the frame's own
+  motion where it moves (a planet's along its orbit, out of its sphere).
+- **Nested spheres of influence:** a body's sphere is inside its parent's (a moon's in its planet's, a planet's in its
+  system), each its own grid: a full-size moon round a gas giant has a true-size sphere (its surface's crossing 1:1)
+  inside the giant's coarse one, which is inside the system: patched conics, KSP's, level by level.
+- **Sizes from the true ones:** a body's globe in a coarser grid is its true radius over that grid's scale; a sphere's
+  at most some 12 000 000 true blocks across (the room), a planet that would reach farther with a smaller sphere (its
+  moons packed closer), a body too big for its true size at scale 1 a coarser sphere.
+- **Shown in true units:** speeds in metres a second and as a share of light's, heights in metres, whatever grid.
+
 ## Frames: where the physics happens
 
 Everything in space is on Kepler rails, KSP's way: a body's or ship's orbit round whatever's sphere of influence it's in

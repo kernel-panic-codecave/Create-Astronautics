@@ -78,15 +78,11 @@ object Globes {
 			chartsIn = level.dimension()
 		}
 		val t = (level.gameTime + partialTick) / 20.0
-		// (The camera in the system's blocks: in a frame (a ship's, or a planet's sphere of influence), its place added; in a
-		// sphere, which is its planet's true size, its place shrunk to the system's first (SphereFrames.scale).)
-		val origin = DoubleArray(3)
-		val key = SphereFrames.origin(level, t, origin, null) ?: level.dimension()
+		// (The camera in the system's blocks: carried out through its frames and spheres of influence (nested, each its own
+		// grid: SphereFrames.outward).)
+		val (key, cam) = SphereFrames.outward(level, t, doubleArrayOf(camera.position.x, camera.position.y, camera.position.z)) ?: return
 		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return
 		val play = SystemDimensions.play(galaxy.system(star))
-		val anchor = SphereFrames.body(galaxy, level.dimension())?.second
-		val shrink = anchor?.let { 1.0 / SphereFrames.scale(it) } ?: 1.0
-		val cam = doubleArrayOf(camera.position.x * shrink + origin[0], camera.position.y * shrink + origin[1], camera.position.z * shrink + origin[2])
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }

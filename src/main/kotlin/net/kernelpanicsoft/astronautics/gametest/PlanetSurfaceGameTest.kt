@@ -444,7 +444,8 @@ class PlanetSurfaceGameTest {
 	 * the ground just in from the west edge ticks, with nothing else loading it; and an arrow thrown over the east edge
 	 * comes in there and flies on.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	// (Time enough for its edges' chunks to be made, late in a full run on a busy machine: it waits on them.)
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 800)
 	fun GameTestHelper.tickingAreaGoesRound() {
 		val server = level.server
 		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0)

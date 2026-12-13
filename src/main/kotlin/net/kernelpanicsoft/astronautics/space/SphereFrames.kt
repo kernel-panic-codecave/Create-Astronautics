@@ -97,10 +97,20 @@ object SphereFrames {
 		DynamicDimensions.getOrCreate(server, key(star, path)) { DynamicDimensions.voidStem(server, AstronauticsDimensions.SPACE) }
 
 	/**
-	 * Where [key]'s origin is at play time [t], in the dimension it's in (its parent: returned): a sphere's in its star's
-	 * system, its body's place and velocity; a ship's frame (LocalFrames, as [frames] has them: the server's or the
-	 * client's) on its orbit through its cell or system. [r] and [v] (either may be null) filled; null if [key] is
-	 * neither (a dimension of its own: its origin is its own).
+	 * The sphere of influence [body]'s is inside: its parent body's (a moon's, its planet's: nested, each its own grid),
+	 * or null for a planet's (its system's the dimension it's in).
+	 */
+	fun parentOf(system: PlaySystem, body: PlayBody): PlayBody? = body.parent?.takeIf { it.star < 0 }
+
+	/** How many of [body]'s sphere's blocks make one of the dimension it's in (its parent's sphere's, or its system's). */
+	fun ratio(system: PlaySystem, body: PlayBody): Double = scale(body) / (parentOf(system, body)?.let { scale(it) } ?: 1.0)
+
+	/**
+	 * Where [key]'s origin is at play time [t], in the dimension it's in (its parent: returned), in that dimension's
+	 * blocks: a sphere's in its parent's sphere (a moon's, its planet's) or its star's system, its body's place and
+	 * velocity there; a ship's frame (LocalFrames, as [frames] has them: the server's or the client's) on its orbit
+	 * through its cell or system. [r] and [v] (either may be null) filled; null if [key] is neither (a dimension of its
+	 * own: its origin is its own).
 	 */
 	fun origin(galaxy: Galaxy, frames: (ResourceKey<Level>) -> LocalFrames.Frame?, key: ResourceKey<Level>, t: Double,
 			r: DoubleArray?, v: DoubleArray?): ResourceKey<Level>? {
@@ -109,9 +119,43 @@ object SphereFrames {
 			return frame.parent
 		}
 		val (system, body) = body(galaxy, key) ?: return null
+		val star = anchorOf(key)!!.first
+		val parent = parentOf(system, body)
 		r?.let { system.position(body, t, it) }
 		v?.let { system.velocity(body, t, it) }
-		return SystemDimensions.key(anchorOf(key)!!.first)
+		if (parent == null) return SystemDimensions.key(star)
+		// (Its offset from its parent, in its parent's sphere's grid.)
+		val k = scale(parent)
+		r?.let { val p = DoubleArray(3).also { system.position(parent, t, it) }; for (i in 0..2) it[i] = (it[i] - p[i]) * k }
+		v?.let { val p = DoubleArray(3).also { system.velocity(parent, t, it) }; for (i in 0..2) it[i] = (it[i] - p[i]) * k }
+		return key(star, parent.path)
+	}
+
+	/**
+	 * [pos] in [key] carried out through its frames and spheres (each origin added, each grid's ratio taken: [ratio]) to
+	 * the outermost dimension it's in (a system, a cell; [key] itself if it's in none): that dimension, and the place
+	 * there.
+	 */
+	fun outward(galaxy: Galaxy, frames: (ResourceKey<Level>) -> LocalFrames.Frame?, key: ResourceKey<Level>, t: Double,
+			pos: DoubleArray): Pair<ResourceKey<Level>, DoubleArray> {
+		var at = key
+		val p = pos.copyOf()
+		val r = DoubleArray(3)
+		while (true) {
+			val ratio = body(galaxy, at)?.let { (system, body) -> ratio(system, body) } ?: 1.0
+			val parent = origin(galaxy, frames, at, t, r, null) ?: return at to p
+			for (i in 0..2) p[i] = r[i] + p[i] / ratio
+			at = parent
+		}
+	}
+
+	/** [outward] on [level]'s own side (the server's frames and galaxy, or the client's). */
+	fun outward(level: Level, t: Double, pos: DoubleArray): Pair<ResourceKey<Level>, DoubleArray>? {
+		val server = (level as? ServerLevel)?.server
+		val galaxy = server?.let { GalaxyWorld.of(it) } ?: GalaxyWorld.client ?: return null
+		val frames: (ResourceKey<Level>) -> LocalFrames.Frame? =
+			if (server != null) { key -> LocalFrames.frame(server, key) } else LocalFrames::clientFrame
+		return outward(galaxy, frames, level.dimension(), t, pos)
 	}
 
 	/** [level]'s origin as [origin] has it, on its own side (the server's frames and galaxy, or the client's). */
