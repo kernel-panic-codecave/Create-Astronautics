@@ -125,17 +125,6 @@ repositories {
         }
     }
     exclusiveContent {
-        // (Immersive Portals: Aeronautics' releases on GitHub: CurseForge is still reviewing 2.9 and later.)
-        forRepository {
-            ivy("https://github.com/Alex-Guha/immersive-portals-revamped/releases/download/") {
-                name = "Immersive Portals Revamped (GitHub releases)"
-                patternLayout { artifact("v[revision]/[artifact]-[revision].[ext]") }
-                metadataSources { artifact() }
-            }
-        }
-        filter { includeGroup("io.github.alex-guha") }
-    }
-    exclusiveContent {
         forRepository { maven("https://cursemaven.com") { name = "CurseMaven" } }
         filter { includeGroup("curse.maven") }
     }
@@ -207,9 +196,10 @@ dependencies {
     // Immersive Portals: Aeronautics (replaces Immersive Portals: its API, with Create's and Sable's things working
     // through portals; ships straddle them on Sable 2.0.6): several client levels, seamless crossing, planar portals. Its
     // jar carries an empty fabric.mod.json, which Loom can't read: a copy without it.
-    val immersivePortalsVersion = "2.10.4"
-    immersivePortalsRaw("io.github.alex-guha:ip_aeronautics:$immersivePortalsVersion")
-    val immersivePortals = layout.buildDirectory.file("immersive-portals/ip_aeronautics-$immersivePortalsVersion.jar").get().asFile
+    // (From CurseForge: the version, and its file there.)
+    val immersivePortalsVersion = "2.10.5"
+    immersivePortalsRaw("curse.maven:immersive-portals-aeronautics-1735987:10139182")
+    val immersivePortals = layout.buildDirectory.file("immersive-portals/immersive_portals_revamped-$immersivePortalsVersion.jar").get().asFile
     if (!immersivePortals.exists()) {
         immersivePortals.parentFile.mkdirs()
         ZipFile(immersivePortalsRaw.singleFile).use { jar ->
@@ -223,10 +213,10 @@ dependencies {
             }
         }
     }
-    // Bundled (jar-in-jar, Archie's bundleMod: include + modApi): the version our patches are written against
-    // (AstronauticsClient's GL buffer pool switch). PolyForm Shield 1.0.0, parts Apache-2.0: its
-    // LICENSE and NOTICE travel inside its jar.
-    bundleMod(":ip_aeronautics:$immersivePortalsVersion")
+    // Bundled (jar-in-jar, Archie's bundleMod: include + modApi): the version our patches are written against (our
+    // mixins into it, compat/ip_aeronautics; tools/ipa-rapier-f64 builds its physics library from its tag). PolyForm
+    // Shield 1.0.0, parts Apache-2.0: its LICENSE and NOTICE travel inside its jar.
+    bundleMod(":immersive_portals_revamped:$immersivePortalsVersion")
     // Sodium and Iris, to compile our hooks into them against (QuadSubdivision on Sodium's chunk meshing; Iris's shader
     // packs); the hooks apply only when they're loaded (CompatMixinPlugin).
     modCompileOnly("net.caffeinemc:sodium-neoforge-mod:0.8.13+mc$mcVersion") { isTransitive = false }
