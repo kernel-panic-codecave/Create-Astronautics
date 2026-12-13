@@ -177,7 +177,7 @@ class SystemBodiesGameTest {
 		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, earth.path)
 		val overworld = server.overworld()
 		val shape = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(earth)
-		val shell = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(earth) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL
+		val shell = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(earth) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.shellHeight(overworld)
 		val top = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(overworld).toDouble()
 		// (A loose thing, which moves as it's set going (a mob with no AI doesn't move at all), never picked up.)
 		fun pig(level: net.minecraft.server.level.ServerLevel, at: net.minecraft.world.phys.Vec3, motion: net.minecraft.world.phys.Vec3) =

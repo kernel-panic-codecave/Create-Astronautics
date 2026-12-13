@@ -24,20 +24,19 @@ import qouteall.q_misc_util.my_util.DQuaternion
 
 /**
  * The view across a planet's boundary (docs/space.md): from its surface, space and what's in orbit through its
- * **ceiling** (one portal over the whole surface's rectangle at its top plane, facing down); from orbit, the ground
- * through its **shell** (a sphere portal round its globe in its sphere of influence, [SHELL] over it, drawn as a cap
- * under the camera). Both fused (drawn over what's there: the day's sky from the ground, space from orbit; neither side's
- * own sky).
+ * **ceiling** (one portal over the whole surface's rectangle at its top plane, facing down), fused (drawn over the day's
+ * sky, not instead of it). From orbit there's no view through its shell: a sphere's ground is its globe's (and its
+ * LOD's), nothing under the shell loaded or sent while the planet turns under it at hundreds of blocks a second; what's
+ * here for a shell's view ([aim]'s, its cap shape) waits for what's near it (ships under the plane).
  *
- * A plane can't be laid rigidly on a sphere, so each is aimed for its viewer ([aim]): its transform the boundary's map
- * at the place under them (the tangent mapping there: the plane's east, north and up to the shell's; their place to
- * the place over it on the other side). Under the ceiling, by the surface's own map there (a chart started at that
- * place, as a thing coming up is); over the shell, by the viewer's own carried chart (GlobeChart: the poles never near;
- * the one Globes draws by, and SurfaceCrossing carries for each thing). A client aims them for its camera, each frame
- * and tick; the server for each player as it works out what it sends them (ChunkVisibilityMixin). At the true size the
- * plane and the shell agree to a fraction of a block across a render distance.
+ * A plane can't be laid rigidly on a sphere, so a view's aimed for its viewer ([aim]): its transform the boundary's map
+ * at the place under them (the tangent mapping there: the plane's east, north and up to the shell's; their place to the
+ * place over it on the other side): under the ceiling, by the surface's own map there (a chart started at that place,
+ * as a thing coming up is). A client aims it for its camera, each frame and tick; the server for each player as it
+ * works out what it sends them (ChunkVisibilityMixin). At the true size the plane and the shell agree to a fraction of a
+ * block across a render distance.
  *
- * Made as a player comes to a planet with a surface, on it or in its sphere; kept. They don't carry anything yet:
+ * Made as a player comes to a planet with a surface, on it or in its sphere; kept. It doesn't carry anything yet:
  * things cross by SurfaceCrossing, ships by BoundaryPatches.
  */
 object SurfacePortals {
@@ -67,9 +66,10 @@ object SurfacePortals {
 		val level = portal.level()
 		val galaxy = (level as? ServerLevel)?.let { GalaxyWorld.of(it.server) } ?: GalaxyWorld.client ?: return
 		val (system, body) = SphereFrames.body(galaxy, sphereOf(portal)) ?: return
-		val plane = (portal as? SurfacePortal)?.plane ?: return
+		val view = portal as? SurfacePortal ?: return
+		val plane = view.plane
 		val shape = GlobeMaps.shapeOf(body)
-		val shell = SphereFrames.trueRadius(body) + SurfaceCrossing.SHELL
+		val shell = SphereFrames.trueRadius(body) + plane - view.sea
 		val spin = SphereFrames.spin(system, body, SystemBodies.seconds(level))
 		val frame = DoubleArray(9)
 		val turn: Matrix3d
@@ -108,15 +108,19 @@ object SurfacePortals {
 
 	/**
 	 * On the server: the chunks across [player]'s level's views it's sent (as it's aimed them: [aimFor]), round the
-	 * place straight across from it on the boundary, out to its load distance ([MOST_LOADED] at most). (Immersive Portals'
-	 * own, round the place across from it at its own distance, reaches a few chunks: these views are for what's near the
-	 * boundary.)
+	 * place straight across from it on the boundary, out to its load distance ([MOST_LOADED] at most), when it's within
+	 * twice that of the boundary: so what it comes up to is there before it crosses, and sent. (Immersive
+	 * Portals' own, round the place across from it at its own distance, reaches a few chunks: these views are for what's
+	 * near the boundary.)
 	 */
 	@JvmStatic
 	fun loaders(player: ServerPlayer, each: java.util.function.Consumer<qouteall.imm_ptl.core.chunk_loading.ChunkLoader>) {
 		val radius = minOf(qouteall.imm_ptl.core.McHelper.getPlayerLoadDistance(player), MOST_LOADED)
 		for (view in views(player.level())) {
 			val p = player.position()
+			// (Only near the boundary: within twice its load distance. Farther (low orbit, going round at a thousand blocks
+			// a second), the ground under it would be made as fast, for nothing: it's the globe's from there.)
+			if (view.getDistanceToNearestPointInPortal(p) > 2.0 * 16.0 * qouteall.imm_ptl.core.McHelper.getPlayerLoadDistance(player)) continue
 			// (The place on the boundary straight across from it: under the ceiling, over it; over the shell, under it.)
 			val onBoundary = if (isCeiling(view)) Vec3(p.x, (view as SurfacePortal).plane, p.z)
 				else p.normalize().scale(view.width / 2.0)
@@ -156,35 +160,37 @@ object SurfacePortals {
 		}
 	}
 
-	/** Star [star]'s [galaxyBody]'s ceiling and shell, made if it has a surface and they aren't yet. */
+	/**
+	 * Star [star]'s [galaxyBody]'s ceiling, made if it has a surface and it isn't yet (or was at other heights); and no
+	 * view through its shell (a sphere's ground is its globe's and LOD's: what's under a shell isn't sent; any made by
+	 * an older build taken away).
+	 */
 	private fun make(server: MinecraftServer, star: Long, galaxyBody: Body) {
 		if (!galaxyBody.overworld && !galaxyBody.nether && PlanetSurfaces.plan(server, star, galaxyBody) == null) return
 		val surface = PlanetSurfaces.surface(server, star, galaxyBody) ?: return
-		if (GlobalPortalStorage.get(surface).data.any { it.portalTag == TAG }) return
+		val plane = SurfaceCrossing.top(surface).toDouble()
+		val sea = surface.seaLevel.toDouble()
 		val sphere = SphereFrames.level(server, star, galaxyBody.path)
+		if (GlobalPortalStorage.get(sphere).data.any { it.portalTag == TAG }) GlobalPortalStorage.get(sphere).removePortals { it.portalTag == TAG }
+		// (Made already, at these heights: kept. Made at others (before the plane came down, say): made afresh.)
+		val made = GlobalPortalStorage.get(surface).data.filter { it.portalTag == TAG }
+		if (made.isNotEmpty() && made.all { it is SurfacePortal && it.plane == plane && it.sea == sea }) return
+		if (made.isNotEmpty()) GlobalPortalStorage.get(surface).removePortals { it.portalTag == TAG }
 		val (_, body) = SphereFrames.body(GalaxyWorld.of(server), sphere.dimension()) ?: return
 		val shape = GlobeMaps.shapeOf(body)
-		val plane = SurfaceCrossing.top(surface).toDouble()
-		val shell = SphereFrames.trueRadius(body) + SurfaceCrossing.SHELL
-		GlobalPortalStorage.get(sphere).removePortals { it.portalTag == TAG }
-		val ceiling = view(surface, Vec3(shape.centreX.toDouble(), plane, shape.centreZ.toDouble()), plane, sphere.dimension())
+		val ceiling = view(surface, Vec3(shape.centreX.toDouble(), plane, shape.centreZ.toDouble()), plane, sea, sphere.dimension())
 		// (Its plane along x and z, facing down (x × z is −y): seen from under it.)
 		ceiling.setOrientationAndSize(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 0.0, 1.0), shape.side.toDouble(), shape.sideZ.toDouble())
-		val round = view(sphere, Vec3.ZERO, plane, surface.dimension())
-		round.setOrientationAndSize(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), 2.0 * shell, 2.0 * shell)
-		round.portalShape = SpherePortalShape.SHELL
 		aim(ceiling, ceiling.originPos, null)
-		aim(round, Vec3(0.0, shell + 1.0, 0.0), null)
 		GlobalPortalStorage.get(surface).addPortal(ceiling)
-		GlobalPortalStorage.get(sphere).addPortal(round)
-		CreateAstronautics.LOGGER.info("Surface view: {}'s ceiling in {} at {} ({} × {}), its shell in {} ({} round)", body.name,
-			surface.dimension().location(), plane, shape.side, shape.sideZ, sphere.dimension().location(), shell)
+		CreateAstronautics.LOGGER.info("Surface view: {}'s ceiling in {} at {} ({} × {})", body.name, surface.dimension().location(), plane, shape.side, shape.sideZ)
 	}
 
-	private fun view(level: ServerLevel, at: Vec3, plane: Double, to: ResourceKey<Level>): SurfacePortal {
+	private fun view(level: ServerLevel, at: Vec3, plane: Double, sea: Double, to: ResourceKey<Level>): SurfacePortal {
 		val portal = AstronauticsEntities.SURFACE_PORTAL.get().create(level)!!
 		portal.originPos = at
 		portal.plane = plane
+		portal.sea = sea
 		portal.setDestinationDimension(to)
 		portal.setDestination(Vec3.ZERO)
 		portal.portalTag = TAG

@@ -32,7 +32,7 @@ import kotlin.math.sqrt
  * boundary's map takes that place, turned as the map turns things there, each unscaled. Three kinds:
  * - **A star system's boundary** (SystemDimensions), a sphere between its cell and its system: the same place either
  *   side, unturned.
- * - **A planet's shell** (SurfaceCrossing.SHELL over its globe in its sphere of influence): to its surface's top plane,
+ * - **A planet's shell** (SurfaceCrossing.shellHeight over its globe in its sphere of influence): to its surface's top plane,
  *   at the map's place under the ship by its own chart (each ship's carried as a thing's is: SurfaceCrossing), turned so
  *   the shell's east, north and up there are the plane's +x, −z and +y.
  * - **A surface's top plane**, crossed going up: to the shell over the place's own latitude and longitude.
@@ -217,7 +217,7 @@ object BoundaryPatches {
 		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), level.dimension()) ?: return null
 		val galaxyBody = body.body ?: return null
 		if (!galaxyBody.overworld && !galaxyBody.nether && PlanetSurfaces.plan(level.server, star, galaxyBody) == null) return null
-		val shell = SphereFrames.trueRadius(body) + SurfaceCrossing.SHELL
+		val shell = SphereFrames.trueRadius(body) + (SurfaceCrossing.shellHeight(level.dimension()) { PlanetSurfaces.surface(level.server, star, galaxyBody) } ?: return null)
 		return object : SphereBoundary(Vec3.ZERO, shell, true) {
 			override val turns = true
 			override fun map(ship: UUID, at: Vec3, ahead: Double): Crossing? {
@@ -251,7 +251,7 @@ object BoundaryPatches {
 					it.startAt((at.x - (shape.centreX - shape.half)) / shape.side, (at.z - (shape.centreZ - shape.halfZ)) / shape.sideZ)
 				}
 				val frame = DoubleArray(9).also { chart.frame(SphereFrames.spin(system, body, SystemBodies.seconds(sphere) + ahead / 20.0), it) }
-				val r = SphereFrames.trueRadius(body) + SurfaceCrossing.SHELL + (at.y - top)
+				val r = SphereFrames.trueRadius(body) + SurfaceCrossing.shellHeight(level) + (at.y - top)
 				return Crossing(sphere, Vec3(frame[0] * r, frame[1] * r, frame[2] * r),
 					Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(frame).transpose()))
 			}

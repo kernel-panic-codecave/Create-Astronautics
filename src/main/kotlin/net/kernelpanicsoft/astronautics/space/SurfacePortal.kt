@@ -7,12 +7,13 @@ import qouteall.imm_ptl.core.portal.Portal
 
 /**
  * One side of the view across a planet's boundary ([SurfacePortals]): its surface's ceiling, or its shell in its
- * sphere of influence. Its transform's set for whoever looks through it ([SurfacePortals.aim]); it keeps the height of
- * its surface's top plane ([plane]), so either side can aim it without the surface's level at hand.
+ * sphere of influence. Its transform's set for whoever looks through it ([SurfacePortals.aim]); it keeps the heights of
+ * its surface's top plane and sea ([plane], [sea]), so either side can aim it without the surface's level at hand.
  */
 class SurfacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
-	/** Its surface's top plane's height (SurfaceCrossing.top). */
+	/** Its surface's top plane's height (SurfaceCrossing.top), and its sea's (the globe's: SurfaceCrossing.shellHeight). */
 	var plane = 0.0
+	var sea = 0.0
 
 	// (Never Immersive Portals' gravity changing: a frame through a portal is PlayerOrientation's.)
 	override fun getTeleportChangesGravity(): Boolean = false
@@ -31,14 +32,17 @@ class SurfacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	override fun readAdditionalSaveData(tag: CompoundTag) {
 		super.readAdditionalSaveData(tag)
 		plane = tag.getDouble(PLANE)
+		sea = tag.getDouble(SEA)
 	}
 
 	override fun addAdditionalSaveData(tag: CompoundTag) {
 		super.addAdditionalSaveData(tag)
 		tag.putDouble(PLANE, plane)
+		tag.putDouble(SEA, sea)
 	}
 
 	private companion object {
 		const val PLANE = "astronauticsPlane"
+		const val SEA = "astronauticsSea"
 	}
 }

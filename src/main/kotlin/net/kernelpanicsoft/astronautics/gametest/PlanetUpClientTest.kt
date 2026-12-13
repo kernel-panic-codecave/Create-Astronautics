@@ -26,8 +26,13 @@ class PlanetUpClientTest {
 			}
 			check(computeOnClient { it.level?.dimension()?.let(SphereFrames::anchorOf) != null }) { "never reached the sphere of influence" }
 			val problems = ArrayList<String>()
-			val d = 2500.0
-			for (at in listOf(Vec3(0.0, d, 0.0), Vec3(d, 0.0, 0.0), Vec3(0.0, 0.0, -d), Vec3(0.0, -d, 0.0), Vec3(0.0, d, 0.0), Vec3(-1200.0, 1400.0, 1700.0))) {
+			// (Over the shell, as far out every way.)
+			val d = computeOnClient {
+				val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.client!!
+				val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
+				SphereFrames.trueRadius(play.bodies.single { it.body?.overworld == true }) + OVERWORLD_SHELL + 2500.0
+			}
+			for (at in listOf(Vec3(0.0, d, 0.0), Vec3(d, 0.0, 0.0), Vec3(0.0, 0.0, -d), Vec3(0.0, -d, 0.0), Vec3(0.0, d, 0.0), Vec3(-1200.0, 1400.0, 1700.0).normalize().scale(d))) {
 				command("execute as @p at @p run tp @s ${at.x} ${at.y} ${at.z}")
 				waitTicks(40)
 				val (up, centre, why) = computeOnClient { mc ->
@@ -46,12 +51,13 @@ class PlanetUpClientTest {
 			waitTicks(2)
 			val start = computeOnClient { it.player!!.position() }
 			val health = computeOnClient { it.player!!.health }
-			waitTicks(20)
+			// (Its pull's weak this high, under a block a second squared: long enough to fall a few blocks.)
+			waitTicks(50)
 			val end = computeOnClient { it.player!!.position() }
 			val hurt = computeOnClient { health - it.player!!.health }
 			if (hurt > 0f) problems += "hurt by $hurt falling in the sphere"
 			val fell = end.subtract(start)
-			if (fell.length() < 1.0) problems += "didn't fall: moved $fell in a second"
+			if (fell.length() < 1.0) problems += "didn't fall: moved $fell in 2.5 seconds"
 			else if (fell.normalize().dot(Vec3(0.0, 0.0, -1.0)) < 0.95) problems += "fell $fell, not toward the centre (−z)"
 			command("gamemode spectator @a")
 			check(problems.isEmpty()) { problems.joinToString("; ") }
@@ -59,12 +65,11 @@ class PlanetUpClientTest {
 	}
 
 	/**
-	 * The views across Earth's boundary (SurfacePortals), each near it (Immersive Portals draws a view within the render
-	 * distance; the ground's far below both, seen from orbit as the globe): from [NEAR_BOUNDARY] over its shell, looking
-	 * down, a marker (a big glowstone display) [MARKER] under the overworld's top plane where the shell's view of it is,
-	 * seen through the shell; from as far under the plane, looking up, one as far over the shell, kept over the camera as
-	 * the ground turns, through the ceiling (logged only: what's in a sphere isn't sent through it yet). Each shot again with the view hidden: the marker's what differs. And from over the shell the globe's
-	 * drawn below (looking down isn't looking up: it was lost under the near clipping plane so close).
+	 * Earth's boundary seen across (SurfacePortals): from [NEAR_BOUNDARY] over its shell, looking down, no view through
+	 * it (a sphere's ground is its globe's: drawn below, the stars hidden; it was lost under the near clipping plane so
+	 * close); from as far under the overworld's plane, looking up, its ceiling's view, a marker (a big glowstone display)
+	 * [MARKER] over the shell kept over the camera as the ground turns (logged only: what's in a sphere isn't sent
+	 * through it yet). Each shot again with the view hidden, to compare.
 	 */
 	@ClientGameTest
 	fun ClientGameTestContext.viewsAcrossTheBoundary() {
@@ -81,20 +86,15 @@ class PlanetUpClientTest {
 			val shell = computeOnClient {
 				val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.client!!
 				val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
-				SphereFrames.trueRadius(play.bodies.single { it.body?.overworld == true }) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL
+				SphereFrames.trueRadius(play.bodies.single { it.body?.overworld == true }) + OVERWORLD_SHELL
 			}
 			val problems = ArrayList<String>()
 			fun views(shown: Boolean) = runOnClient { mc -> net.kernelpanicsoft.astronautics.space.SurfacePortals.views(mc.level!!).forEach { it.setIsVisible(shown) } }
 			fun view() = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.SurfacePortals.views(mc.level!!).firstOrNull() }
-			fun marker(level: String, at: Vec3) = command("execute in $level run summon minecraft:block_display ${at.x} ${at.y} ${at.z} " +
-				"{Tags:[\"surface_view_marker\"],block_state:{Name:\"minecraft:glowstone\"},transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[-10f,-10f,-10f],scale:[20f,20f,20f]}}")
 			// (Over the north pole: up's the level's +y there, the player's frame unturned, so a pitch of 90 looks straight down.)
 			command("execute as @p at @p run tp @s 0.5 ${shell + NEAR_BOUNDARY} 0.5 0 90")
-			for (i in 0 until 200) {
-				if (view() != null) break
-				waitTick()
-			}
-			waitTicks(40)
+			waitTicks(60)
+			if (view() != null) problems += "a view through the shell: a sphere's ground is its globe's"
 			// (The globe below: looking down against looking up.)
 			val down = takeScreenshot("surface_view_globe_below")
 			runOnClient { it.player!!.xRot = -90f }
@@ -116,19 +116,6 @@ class PlanetUpClientTest {
 			val starsDown = stars(down)
 			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Surface views: from over the shell, stars {} of the picture looking up, {} looking down", starsUp, starsDown)
 			if (starsUp < 1e-5 || starsDown > 0.1 * starsUp) problems += "from over the shell, stars cover $starsDown of the picture looking down ($starsUp looking up): no globe below?"
-			// (Where the shell's view has the place under the camera, there: the marker under the plane.)
-			val under = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.SurfacePortals.views(mc.level!!).first().transformPoint(mc.player!!.eyePosition) }
-			marker("minecraft:overworld", Vec3(under.x, net.kernelpanicsoft.astronautics.space.SurfaceCrossing.PLANE - MARKER, under.z))
-			waitTicks(60)
-			val fromOrbit = takeScreenshot("surface_view_from_orbit")
-			views(false)
-			waitTicks(5)
-			val withoutShell = takeScreenshot("surface_view_from_orbit_hidden")
-			views(true)
-			val orbitDiff = differs(fromOrbit, withoutShell)
-			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Surface views: from over the shell (seeing the overworld at {}), {} of the picture differs with its view", under, orbitDiff)
-			if (orbitDiff < 0.02) problems += "from over the shell, its view changes only $orbitDiff of the picture: the marker under the plane isn't seen"
-			command("kill @e[tag=surface_view_marker]")
 			// (Under the overworld's plane, looking up; the marker over the shell where the ceiling's view has the place over the camera.)
 			command("execute in minecraft:overworld run tp @p 0.5 ${net.kernelpanicsoft.astronautics.space.SurfaceCrossing.PLANE - NEAR_BOUNDARY} 0.5 0 -90")
 			for (i in 0 until 200) {
@@ -227,7 +214,7 @@ class PlanetUpClientTest {
 			val (shell, sphereKey) = computeOnClient { mc ->
 				val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.client!!
 				val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
-				net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(play.bodies.single { it.body?.overworld == true }) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL to mc.level!!.dimension()
+				net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(play.bodies.single { it.body?.overworld == true }) + OVERWORLD_SHELL to mc.level!!.dimension()
 			}
 			val problems = ArrayList<String>()
 			// (On the equator, over +x: down is −x. Looking down at the planet.)
@@ -239,12 +226,18 @@ class PlanetUpClientTest {
 			runOnClient { mc -> mc.player!!.abilities.flying = false; mc.player!!.onUpdateAbilities() }
 			command("execute as @p at @p run tp @s ${shell + 60.0} 0.5 0.5 90 90")
 			var arrived = false
-			for (i in 0 until 200) {
+			// (Its pull's under a block a second squared over the shell: some twelve seconds to fall the sixty blocks.)
+			for (i in 0 until 400) {
 				waitTick()
 				if (computeOnClient { it.level?.dimension() == net.minecraft.world.level.Level.OVERWORLD }) { arrived = true; break }
 			}
 			if (!arrived) problems += "never came down into the overworld: at ${computeOnClient { it.player!!.position() }} in ${computeOnClient { it.level!!.dimension().location() }}"
 			else {
+				// (How long the client's without the ground's chunk it's come down into: its "waiting for chunk".)
+				var waiting = 0
+				while (waiting < 400 && !computeOnClient { mc -> mc.level!!.hasChunkAt(mc.player!!.blockPosition()) }) { waitTick(); waiting++ }
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Fell through the shell: the client waited {} ticks for the chunk it came down into", waiting)
+				if (waiting > 20) problems += "the client waited $waiting ticks for the chunk it came down into"
 				val (at, motion) = computeOnClient { mc -> mc.player!!.position() to PlayerOrientation.toLevel(mc.player!!, mc.player!!.deltaMovement) }
 				val top = computeOnClient { net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(it.level!!).toDouble() }
 				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Fell through the shell: came down at {} moving {}", at, motion)
@@ -264,6 +257,9 @@ class PlanetUpClientTest {
 	private companion object {
 		/** How near the boundary the camera's put (blocks), and how far past it the marker. */
 		const val NEAR_BOUNDARY = 40.0
+
+		/** The overworld's shell's height over Earth's globe: its top plane (its build height's under it) over its sea, 63. */
+		val OVERWORLD_SHELL = (net.kernelpanicsoft.astronautics.space.SurfaceCrossing.PLANE - 63).toDouble()
 		const val MARKER = 20.0
 	}
 }

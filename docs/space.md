@@ -55,13 +55,16 @@ under you; and crossed through it where the portal can carry what crosses (what 
   mapping there (the plane's east, north and up to the shell's; the camera's place to the shell's over it). At the
   true size the plane and the shell agree to a fraction of a block across a render distance; past it, fog, then the
   globe and its LOD. The server's chunk loading for each player through them asks the same, per player.
-- **Built (SurfacePortals), view only so far:** both fused (drawn over what's there: the day's sky from under the
-  ceiling, space from over the shell; neither side's own sky), the shell drawn as a fine cap under the camera; aimed
-  each frame and tick on a client, and for each player as the server works out what to send it (ChunkVisibilityMixin),
-  which also sends what's across near the boundary out to the player's load distance. They're for what's near the
-  boundary: Immersive Portals draws a portal within the render distance, and the ground's some 700 blocks under the
-  plane, so from orbit the ground's the globe's (and its LOD's; with Distant Horizons, perhaps through the views).
-  Known gap: things in a sphere of influence aren't sent to a player seeing them through the ceiling (its chunks are).
+- **Built (SurfacePortals), view only so far: the ceiling.** Fused (drawn over the day's sky), aimed each frame and
+  tick on a client, and for each player as the server works out what to send it (ChunkVisibilityMixin), which also
+  sends what's across near the boundary out to the player's load distance (space: nothing to make). Known gap: things
+  in a sphere of influence aren't sent to a player seeing them through it (its chunks are).
+- **From orbit, the ground's LOD only.** No view through the shell: the planet turns under a sphere (Earth's equator
+  250 blocks a second), so the ground under anything there slides by faster than it can be made, and loading it
+  (Immersive Portals' through a portal, or ours) swamped the server. A sphere's ground is its globe's, and its LOD
+  tiles' (phase 5), made from the surface's own generator; the real chunks start at the shell, the landing place
+  warmed ahead. (A shell's view for what's near it, ships under the plane, may come back: only for one going with the
+  ground.)
 - **Crossing through them:** a player's crossing is its client's (Immersive Portals decides it there, by the transform
   it draws with: the chart under its camera), checked by the server against its own chart for that player
   (SurfaceCrossing keeps them); a loose thing's the server's, the portal answering for its own chart. What a portal
@@ -212,10 +215,12 @@ One kind of boundary, of which a wormhole's throat and a star system's edge are 
 map, things carried across by our own code (Throats' crossing), ships by flat patch portals put under them as they near
 it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
 
-- **The two sides.** In space: a shell round the planet's globe, 64 blocks above it (Earth's globe 1 500 blocks,
-  the shell at 1 564), in its sphere of influence's frame. On the surface: a plane at y 1 024, well over the build
-  height in the empty sky (nothing's built up there; things fly there as anywhere), so the sky has room to fade on the
-  way up: day's blue over the clouds darkening to space's black by the plane, where space's own sky takes over.
+- **The two sides.** On the surface: a plane at y 384 (64 over the build height; higher over a taller level's), in the
+  empty sky (nothing's built up there; things fly there as anywhere), the sky fading on the way up: day's blue over
+  the clouds darkening to space's black by the plane, where space's own sky takes over. In space: a shell round the
+  planet's globe in its sphere of influence, as high over it as the plane over the surface's sea (Earth's: 321 blocks
+  over its globe, whose radius is its surface's width over 2π, at its true size): a height's the same either side,
+  the globe the sea.
 - **The night sky is space's.** At night (and through the fade by day) a planet's sky is the galaxy's own sky as it's
   seen from there: the real stars, the system's star and planets and moons where they are (SpaceSky), not vanilla's.
 - **Crossing.** Up through the plane is out through the shell; in through the shell is down through the plane.
@@ -277,6 +282,13 @@ it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
   heights and colours over an area), each optional: Distant Horizons, Voxy (on NeoForge through Roxy), and our own
   sampling of the generator when neither's there. To find out first: whether each gives a level's LOD data while the
   player's in another (the surface seen from its sphere of influence).
+- **Foveated** (as VR draws where the eye looks finest, the rest coarser): its rings refined as far as each piece's
+  error on screen warrants, and further where the camera looks; toward the edge of the view and behind it, a level or
+  two coarser, made finer over a few frames as the view turns there. Most of a globe seen from low is its horizon,
+  foreshortened: what's spared there is most of it.
+- **Chunks by heading.** Coming down, real chunks are made first where it'll come down (warmed, built) and ahead along
+  its path and where it looks (the client tells the server its view's direction now and then; else its heading), the
+  rest LOD till it's near: generation's spent where it'll be seen up close, never on ground sliding past.
 
 Clouds and weather. One cloud field per planet, the one truth both sides draw: slow large-scale weather over its map
 (noise drifting with play time, seeded by the planet, so server and clients agree unsent), its character its style's

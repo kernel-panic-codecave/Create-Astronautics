@@ -41,12 +41,13 @@ class GlobeChart {
 
 	/**
 	 * Moved to the viewer [toViewer] (from the planet's centre, along the level's axes; any length), the planet turned
-	 * [spin]. The first time, started at the true latitude and longitude under it.
+	 * [spin]. The first time, started at the true latitude and longitude under it; and so again after a jump (a step of
+	 * more than [JUMP] radians: a teleport, not a flight), so two charts that sampled a jump differently agree after it.
 	 */
 	fun follow(toViewer: DoubleArray, spin: Double) {
 		val now = toPlanet(toViewer, spin)
 		if (!normalise(now)) return
-		if (!started) {
+		if (!started || acos(dot(s, now).coerceIn(-1.0, 1.0)) > JUMP) {
 			val lambda = atan2(now[2], now[0])
 			val phi = asin(now[1].coerceIn(-1.0, 1.0))
 			set(now, lambda, -lambda / (2 * PI), 0.5 - phi / PI)
@@ -135,6 +136,12 @@ class GlobeChart {
 	}
 
 	companion object {
+		/**
+		 * A step this long (radians round the planet) is a jump, not a flight: a thousandth, over a kilometre round
+		 * Earth's globe; a tick of low orbit's some fifty blocks.
+		 */
+		const val JUMP = 1e-3
+
 		/** [v] (along the level's axes) in the planet's own frame, the planet turned [spin] east. */
 		fun toPlanet(v: DoubleArray, spin: Double): DoubleArray {
 			val c = cos(spin); val sn = sin(spin)

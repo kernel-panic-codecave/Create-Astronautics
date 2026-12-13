@@ -146,7 +146,7 @@ class SystemShipGameTest {
 		val sphereKey = sphere.dimension()
 		val overworld = server.overworld()
 		val shape = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(earth)
-		val shell = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(earth) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL
+		val shell = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(earth) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.shellHeight(overworld)
 		val top = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(overworld).toDouble()
 		val forced = ArrayList<Pair<ServerLevel, ChunkPos>>()
 		fun force(level: ServerLevel, at: Vec3) {

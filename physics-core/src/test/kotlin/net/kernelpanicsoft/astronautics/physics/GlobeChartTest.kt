@@ -68,7 +68,10 @@ class GlobeChartTest {
 		}
 	}
 
-	/** A winding path over the poles, sampled every frame or every tick: the same chart at its end. */
+	/**
+	 * A winding path over the poles, sampled every frame or every tick (each step under a [GlobeChart.JUMP]: a flight's):
+	 * the same chart at its end.
+	 */
 	@Test
 	fun theSameHoweverFine() {
 		fun path(t: Double): DoubleArray = at(1.4 * sin(2.3 * t), 3.0 * t + 0.8 * sin(5.0 * t))
@@ -77,14 +80,26 @@ class GlobeChartTest {
 			for (i in 0..steps) chart.follow(path(i.toDouble() / steps), 0.1 * i / steps)
 			return chart
 		}
-		val coarse = run(60)
-		val fine = run(6000)
+		val coarse = run(20000)
+		val fine = run(100000)
 		println("Charted coarse (${coarse.u}, ${coarse.v}), fine (${fine.u}, ${fine.v})")
 		assertEquals(0.0, apart(coarse.u, fine.u), 2e-3, "u")
 		assertEquals(0.0, apart(coarse.v, fine.v), 2e-3, "v")
 		for (k in 0..2) assertEquals(fine.e[k], coarse.e[k], 1e-2, "e")
 		assertRightHanded(coarse, "coarse")
 		assertRightHanded(fine, "fine")
+	}
+
+	/** After a jump (a teleport), a chart's started afresh at the true place: carried or not before, it's the same. */
+	@Test
+	fun startsAfreshAfterAJump() {
+		val carried = GlobeChart()
+		for (i in 0..2000) carried.follow(at(1.2 * sin(i / 300.0), i / 400.0), 0.0)
+		carried.follow(at(-0.4, 2.5), 0.0)
+		val fresh = GlobeChart().also { it.follow(at(-0.4, 2.5), 0.0) }
+		assertEquals(0.0, apart(carried.u, fresh.u), 1e-9, "u")
+		assertEquals(0.0, apart(carried.v, fresh.v), 1e-9, "v")
+		for (k in 0..2) assertEquals(fresh.e[k], carried.e[k], 1e-9, "e")
 	}
 
 	/** The planet turns east: a place on it, seen along the level's axes, moves the way longitude falls. */

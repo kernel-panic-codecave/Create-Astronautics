@@ -104,7 +104,10 @@ object PlanetCommands {
 		return land(source, level, shape.centreX, shape.centreZ)
 	}
 
-	/** Into the home system's body's sphere of influence (SphereFrames), [ORBIT] blocks over its globe, looking down. */
+	/**
+	 * Into the home system's body's sphere of influence (SphereFrames), [ORBIT] blocks over its shell (over its globe, if
+	 * it has no surface), looking down.
+	 */
 	private fun orbit(ctx: CommandContext<CommandSourceStack>): Int {
 		val source = ctx.source
 		val server = source.server
@@ -117,11 +120,12 @@ object PlanetCommands {
 		val radius = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(body)
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.orbiting", body.name, "%.0f".format(radius)) }, true)
 		val player = source.player ?: return 1
-		player.teleportTo(sphere, 0.0, radius + ORBIT, 0.0, setOf(), player.yRot, 90f)
+		val shell = body.body?.let { b -> net.kernelpanicsoft.astronautics.space.SurfaceCrossing.shellHeight(sphere.dimension()) { PlanetSurfaces.surface(server, galaxy.home.id, b) } } ?: 0.0
+		player.teleportTo(sphere, 0.0, radius + shell + ORBIT, 0.0, setOf(), player.yRot, 90f)
 		return 1
 	}
 
-	/** How far over its globe `orbit` puts you (blocks). */
+	/** How far over its shell `orbit` puts you (blocks). */
 	private const val ORBIT = 300.0
 
 	private fun tp(ctx: CommandContext<CommandSourceStack>): Int {

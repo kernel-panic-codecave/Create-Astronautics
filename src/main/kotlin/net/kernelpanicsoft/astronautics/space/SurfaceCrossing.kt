@@ -20,9 +20,10 @@ import org.joml.Quaterniond
 import java.util.WeakHashMap
 
 /**
- * The planet ↔ space boundary (docs/space.md) for everything but ships: in through the shell [SHELL] blocks over a
- * planet's globe in its sphere of influence (SphereFrames) is down through its surface's top plane ([PLANE], over its
- * build height in the empty sky), and up through the plane is out through the shell. Each thing in a sphere carries its own
+ * The planet ↔ space boundary (docs/space.md) for everything but ships: in through the shell over a planet's globe in
+ * its sphere of influence (SphereFrames) is down through its surface's top plane ([top]: over its build height in the
+ * empty sky), and up through the plane is out through the shell. The shell's as high over the globe as the plane over
+ * the surface's sea ([shellHeight]): the globe's the sea, a height the same either side. Each thing in a sphere carries its own
  * chart of the planet's map ([GlobeChart], started at the true place under it as it arrives, as its client's globe is):
  * where it comes down is the map's place under it, what the globe showed. Height over the plane is height over the
  * shell; its motion and look go through the shell's east, north and up there, which are the plane's +x, −z and +y (a
@@ -34,17 +35,28 @@ import java.util.WeakHashMap
  * Up from the surface, it comes out over the place's own latitude and longitude, its chart started there.
  */
 object SurfaceCrossing {
-	/** How far over a globe the shell is (blocks). */
-	const val SHELL = 64.0
-
 	/**
-	 * A surface's top plane's height: well over its build height, in the empty sky (nothing needs building up there;
-	 * things fly there as anywhere), so the sky has room to fade from day's blue to space's black as you climb to it.
+	 * A surface's top plane's height: over its build height, in the empty sky (nothing's built up there; things fly there
+	 * as anywhere), the sky fading from day's blue to space's black as you climb to it; near enough the ground that
+	 * what's across is in view from the hills.
 	 */
-	const val PLANE = 1024
+	const val PLANE = 384
+
+	/** How far over [surface]'s globe its shell is (blocks): its top plane over its sea, so a height's the same either side. */
+	fun shellHeight(surface: Level): Double = (top(surface) - surface.seaLevel).toDouble()
+
+	/** Each sphere of influence's shell's height over its globe, once its surface's known ([shellHeight]). */
+	private val shellHeights = java.util.concurrent.ConcurrentHashMap<ResourceKey<Level>, Double>()
+
+	/** [sphere]'s shell's height over its globe, its surface [surface] (looked for once). */
+	fun shellHeight(sphere: ResourceKey<Level>, surface: () -> Level?): Double? =
+		shellHeights[sphere] ?: surface()?.let { shellHeight(it) }?.also { shellHeights[sphere] = it }
 
 	/** How far over its build height a surface's top plane is at least (a level taller than most). */
 	private const val PLANE_OVER_BUILD = 64
+
+	/** How far under the shell a thing's taken to have gone, at most (blocks): a tick's fall, and more. */
+	private const val MOST_DEPTH = 64.0
 
 	/** How far past the other side a thing arrives (blocks). */
 	private const val PAST = 2.0
@@ -105,20 +117,22 @@ object SurfaceCrossing {
 		val halfHeight = entity.bbHeight / 2.0
 		val centre = entity.position().add(0.0, halfHeight, 0.0)
 		val chart = follow(entity, level) ?: return
-		val shell = SphereFrames.trueRadius(body) + SHELL
+		val galaxyBody = body.body ?: return
+		val star = SphereFrames.anchorOf(level.dimension())!!.first
+		val shell = SphereFrames.trueRadius(body) + (shellHeight(level.dimension()) { PlanetSurfaces.surface(level.server, star, galaxyBody) } ?: return)
 		val r = centre.length()
 		val velocity = motion(entity)
 		if (velocity.dot(centre) >= 0.0) return
 		// (How soon it reaches the shell, straight in at its speed inward.)
 		val inward = -velocity.dot(centre) / r
 		if (r > shell && (inward <= 0.0 || (r - shell) / inward > WARM_LEAD_TICKS)) return
-		val galaxyBody = body.body ?: return
-		val star = SphereFrames.anchorOf(level.dimension())!!.first
 		val surface = PlanetSurfaces.surface(level.server, star, galaxyBody) ?: return
 		val shape = GlobeMaps.shapeOf(body)
 		val x = shape.centreX - shape.half + chart.u * shape.side
 		val z = shape.centreZ - shape.halfZ + chart.v * shape.sideZ
-		val depth = shell - r
+		// (As far under the plane as it's gone under the shell; one found deeper than a crossing makes (put there), just
+		// under the plane, not out of the world.)
+		val depth = (shell - r).coerceAtMost(MOST_DEPTH)
 		val y = top(surface) - depth - PAST
 		if (r > shell) {
 			// (Where it'll come out, warmed ahead: the place it'll be over as the planet's turned when it gets there
@@ -170,7 +184,7 @@ object SurfaceCrossing {
 		val spin = SphereFrames.spin(system, body, SystemBodies.seconds(sphere))
 		val chart = GlobeChart().also { it.startAt(u, v) }
 		val frame = DoubleArray(9).also { chart.frame(spin, it) }
-		val r = SphereFrames.trueRadius(body) + SHELL + (centre.y - top) + PAST
+		val r = SphereFrames.trueRadius(body) + shellHeight(level) + (centre.y - top) + PAST
 		val at = Vec3(frame[0] * r, frame[1] * r, frame[2] * r)
 		if (centre.y < top) {
 			Throats.warm(sphere, at, wait = false)
@@ -206,7 +220,7 @@ object SurfaceCrossing {
 	 * [entity]'s motion along its level's axes, blocks a tick: a player's from where it was last tick (its client moves
 	 * it: the server's own velocity and old place for it don't follow).
 	 */
-	private fun motion(entity: Entity): Vec3 {
+	fun motion(entity: Entity): Vec3 {
 		if (entity !is ServerPlayer) return PlayerOrientation.velocity(entity)
 		val (level, then) = lastPlace[entity] ?: return Vec3.ZERO
 		return if (level == entity.level().dimension()) entity.position().subtract(then) else Vec3.ZERO
@@ -231,6 +245,6 @@ object SurfaceCrossing {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener(::cross)
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { charts.clear(); lastPlace.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { charts.clear(); lastPlace.clear(); shellHeights.clear() }
 	}
 }

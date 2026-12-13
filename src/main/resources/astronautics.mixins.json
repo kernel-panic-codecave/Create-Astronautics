@@ -54,6 +54,7 @@
     "SpaceShipHeightMixin",
     "SpaceBelowWorldMixin",
     "SpaceGravityMixin",
+    "SpaceDragMixin",
     "CommonStorageLibInitMixin",
     "EntityThroatMixin",
     "EntityOrientationMixin",
