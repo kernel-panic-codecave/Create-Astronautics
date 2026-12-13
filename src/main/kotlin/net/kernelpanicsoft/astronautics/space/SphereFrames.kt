@@ -21,13 +21,15 @@ import java.lang.Long.toHexString
 
 /**
  * The places round a body (docs/space.md: real proportions, frames), each named by a level's key and its body:
- * - **Its sphere** (`sphere/<star>/<path>`): a real level at true size (grid 1) whose origin is its body's centre
- *   wherever its rails have it, falling with it: its globe at the origin (its surface's shell round it: the planet ↔
- *   space boundary), low orbit near, its body and its moons pulling there, the star's pull gone. Out to its whole sphere
- *   of influence if that fits the room at true size ([sphereReach]); else out to [NEAR], inside its map.
- * - **Its map** (`reach/<star>/<path>`), only where its sphere of influence outgrows the room at true size (Earth's
- *   reaches 145 of its radii, the Moon 60 out inside it): data, no level, its grid as coarse as its reach needs
- *   ([reachScale]); its sphere at its origin, its moons' (theirs, or their maps) round it, frames falling through it.
+ * - **Its sphere** (`sphere/<star>/<path>`), a body with ground's only ([hasSphere]): a real level at true size (grid
+ *   1) whose origin is its body's centre wherever its rails have it, falling with it: its globe at the origin (its
+ *   surface's shell round it: the planet ↔ space boundary), low orbit near, its body and its moons pulling there, the
+ *   star's pull gone. Out to its whole sphere of influence if that fits the room at true size; else inside its map, out
+ *   to [NEAR] or short of the first moon whose orbit would cross that ([sphereReach]), the moons inside it in it.
+ * - **Its map** (`reach/<star>/<path>`), where its sphere of influence outgrows the room at true size (Earth's reaches
+ *   145 of its radii, the Moon 60 out inside it), and a giant's always (it has no ground, and its globe outgrows any
+ *   sphere: low orbit round it's flown in frames, true size wherever they are): data, no level, its grid as coarse as
+ *   its reach needs ([reachScale]); its sphere at its origin, the moons outside that round it, frames falling through.
  * Where each is needs nothing sent: its key names its body, and either side has the galaxy ([origin]). A body's pull's
  * a rule ([gm]: low orbit round Earth at [LOW_ORBIT] true blocks a second, every other in true proportion, its system laid
  * out true: PlayScale.trueLayout), one clock everywhere. It turns, a day ([day]) set by its ground going a
@@ -83,11 +85,49 @@ object SphereFrames {
 	/** How many true blocks one of [body]'s map's blocks spans: as much as its reach needs to fit the room (1: no map). */
 	fun reachScale(body: PlayBody): Double = maxOf(1.0, reachTrue(body) / ROOM)
 
-	/** Whether [body] has a map (its sphere of influence too big for the room at true size). */
-	fun hasMap(body: PlayBody): Boolean = reachScale(body) > 1.0
+	/** Whether [body] has a sphere (a true-size level round it): a body with ground; a giant's only a map. */
+	fun hasSphere(body: PlayBody): Boolean = body.body?.build?.giant == false
 
-	/** How far [body]'s sphere reaches (true blocks: its own): its whole sphere of influence, or [NEAR] inside its map. */
-	fun sphereReach(body: PlayBody): Double = if (hasMap(body)) NEAR else reachTrue(body)
+	/** Whether [body] has a map (a giant, or its sphere of influence too big for the room at true size). */
+	fun hasMap(body: PlayBody): Boolean = !hasSphere(body) || reachScale(body) > 1.0
+
+	/** How far clear of a moon's orbit and reach a sphere's edge keeps (true blocks), inside or out. */
+	private const val MOON_CLEAR = 16_384.0
+
+	private val reaches = java.util.Collections.synchronizedMap(java.util.WeakHashMap<PlayBody, Double>())
+
+	/**
+	 * How far [body]'s sphere reaches (true blocks: its own; 0 if it has none): its whole sphere of influence; or, inside
+	 * its map, [NEAR], drawn in short of each moon whose orbit (and reach, and [MOON_CLEAR]) it would cut, so each moon's
+	 * wholly in the sphere or wholly out in the map.
+	 */
+	fun sphereReach(system: PlaySystem, body: PlayBody): Double {
+		if (!hasSphere(body)) return 0.0
+		if (!hasMap(body)) return reachTrue(body)
+		return reaches.getOrPut(body) {
+			val spans = system.bodies.filter { it.parent === body }.mapNotNull { moon -> span(moon)?.let { (lo, hi) -> lo - MOON_CLEAR to hi + MOON_CLEAR } }
+			var r = NEAR
+			do {
+				val cut = spans.firstOrNull { (lo, hi) -> r > lo && r < hi }
+				if (cut != null) r = cut.first
+			} while (cut != null)
+			maxOf(r, 0.0)
+		}
+	}
+
+	/** How near and far [moon] and its reach come to its planet (true blocks), or null if it's on no orbit. */
+	private fun span(moon: PlayBody): Pair<Double, Double>? {
+		val o = moon.orbit ?: return null
+		val reach = reachTrue(moon)
+		return o.a * (1.0 - o.e) * SYSTEM_GRID - reach to o.a * (1.0 + o.e) * SYSTEM_GRID + reach
+	}
+
+	/** Whether [moon]'s in its planet's sphere (that sphere inside a map, the moon's orbit wholly inside it). */
+	fun inPlanetsSphere(system: PlaySystem, moon: PlayBody): Boolean {
+		val planet = parentOf(system, moon) ?: return false
+		if (!hasSphere(planet) || !hasMap(planet)) return false
+		return (span(moon)?.second ?: return false) < sphereReach(system, planet)
+	}
 
 	/** How many of [body]'s sphere's blocks make one of its system's: its system's grid (its sphere's at true size). */
 	fun scale(@Suppress("UNUSED_PARAMETER") body: PlayBody): Double = SYSTEM_GRID
@@ -133,9 +173,12 @@ object SphereFrames {
 	/** The body [body]'s round (a moon's, its planet), or null for a planet (round its star). */
 	fun parentOf(system: PlaySystem, body: PlayBody): PlayBody? = body.parent?.takeIf { it.star < 0 }
 
-	/** Where [body]'s outermost (its map, or its sphere if it has none) is: its planet's map or sphere, or its system. */
+	/**
+	 * Where [body]'s outermost (its map, or its sphere if it has none) is: its planet's sphere if it's inside that
+	 * ([inPlanetsSphere]), else its planet's outermost; or its system.
+	 */
 	fun containerOf(star: Long, system: PlaySystem, body: PlayBody): ResourceKey<Level> =
-		parentOf(system, body)?.let { outermost(star, it) } ?: SystemDimensions.key(star)
+		parentOf(system, body)?.let { if (inPlanetsSphere(system, body)) key(star, it.path) else outermost(star, it) } ?: SystemDimensions.key(star)
 
 	/** [body]'s outermost: its map, or its sphere if it has none. */
 	fun outermost(star: Long, body: PlayBody): ResourceKey<Level> = if (hasMap(body)) mapKey(star, body.path) else key(star, body.path)

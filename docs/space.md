@@ -18,22 +18,27 @@ review: numbers are defaults, tunable in config, and checked by tests once built
 
 ## The system's scale
 
-**Real proportions** (to build; replacing the compressed layout below it). Everything physical's in true-size frames
-(Frames), so a system's own level is only a map: its grid can be as coarse as its farthest orbit needs, and nothing's
-compressed. What's seen of it is drawn at its true direction and size (Globes: in scaled space), wherever the map's.
+**Real proportions** (built; the compressed layout below it is kept for the record). Everything physical's in true-size
+frames (Frames), so a system's own level is only a map: data, its grid as coarse as wanted, and nothing's compressed. What's seen of it is drawn at its true direction and size (Globes: in scaled space), wherever the map's.
 
 | Quantity | Rule | Earth / Sol |
 |---|---|---|
-| Grid | A system's map: its farthest orbit (its boundary 1.5 times it) in the ±14·10⁶ room | Sol's ~320 km a block: Earth's globe 20 blocks across, 1 AU ~470 000 |
+| Grid | A system's map: 250 000 true blocks a block, the same for every system; a map's data, so a wide system's numbers are only bigger (none compressed) | Earth's globe ~10 blocks across, 1 AU ~120 000 |
 | Distances, radii, masses | True | 1 AU 1.5·10¹¹ m; Earth's radius its surface's width over 2π (1 273 000) |
 | Low orbit, ground | Earth's low orbit 1 000 true blocks a second (the rule its pull's set by, its surface's size the game's); others as their true masses and radii | Earth 1 000; Moon ~200 |
 | Planets round their star | As real against low orbit (Earth's 3.8 times) | Earth ~3 800 true blocks a second |
-| Spheres of influence | Laplace's, true: a body's own map (a coarse grid) out to it, holding its moons' | Earth's 145 radii, the Moon (60 out) inside |
-| Near a planet | A true-size sphere round a body with ground, out to the room's ±14·10⁶ (some 11 Earth radii): its surface's crossing (the shell) and low orbit; inside its sphere of influence's map | Earth's out to ~11 radii |
+| Spheres of influence | Laplace's, true: where one outgrows the ±14·10⁶ room at true size, a body's own map (a coarse grid) out to it, holding its moons'; a giant's always a map | Earth's 145 radii (a map 13 true blocks a block), the Moon (60 out) inside |
+| Near a planet | A true-size sphere round a body with ground (none round a giant: low orbit there's flown in frames), its whole sphere of influence if that fits; else out to 12·10⁶ (some 9 Earth radii), drawn in short of any moon's orbit it would cut: the moons wholly inside it in it (crossed by sphere edges, both grids 1), the rest in the map | Earth's out to ~9 radii |
 | Light | Real in space (3·10⁸ true blocks a second); impulse a share of it | 1 AU at a quarter of light: ~33 minutes |
 
 A frame crosses each boundary (cell ↔ system, system ↔ sphere of influence, a sphere's map ↔ its true-size near
 sphere) by its grids' ratio and its body's motion: true size either side of each, nothing scaled but the maps' numbers.
+
+**Procedural systems** follow the same rules; a survey test (ProceduralPlacesGameTest) lays out a few hundred round home
+and checks every body's places. What the generator makes is held to what's real: a moon's kept only inside half its
+planet's sphere of influence (farther, it'd be the star's), and only if its own reaches three of its radii (nearer, its
+planet's tides would tear it apart, and there'd be no orbiting it). Moons are drawn either way, so the rest of a system
+is the same whether they're kept or not.
 
 **Cells** (between the stars) are one map for the whole galaxy at true scale: a cell's block is however many metres the
 galaxy's layout gives (some 10¹⁰), the same in every cell, so their faces meet; a system's boundary is its true size in

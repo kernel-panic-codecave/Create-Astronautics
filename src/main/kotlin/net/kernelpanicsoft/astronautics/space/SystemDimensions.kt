@@ -68,7 +68,7 @@ object SystemDimensions {
 		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
 		return ofGalaxy.computeIfAbsent(system.star.id) {
 			PlaySystem(system, PlayScale(blocksPerAu = Grid.AU / SphereFrames.SYSTEM_GRID, earthGlobe = Grid.EARTH_RADIUS / SphereFrames.SYSTEM_GRID,
-				surfaceGravity = SphereFrames.SYSTEM_GRAVITY, c = LIGHT / SphereFrames.SYSTEM_GRID, room = SphereFrames.ROOM, helio = SphereFrames.HELIO,
+				surfaceGravity = SphereFrames.SYSTEM_GRAVITY, c = LIGHT / SphereFrames.SYSTEM_GRID, helio = SphereFrames.HELIO,
 				trueLayout = true, grid = SphereFrames.SYSTEM_GRID))
 		}
 	}

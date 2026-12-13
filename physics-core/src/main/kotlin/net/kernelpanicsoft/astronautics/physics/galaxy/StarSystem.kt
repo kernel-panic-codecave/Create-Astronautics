@@ -216,7 +216,7 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val temperature = PlanetClass.equilibrium(light, a)
 				val water = random.nextDouble()
 				val radius = build.radius(mass)
-				val moons = moons(random, path, bodyName, build, mass, radius, light, a)
+				val moons = moons(random, path, bodyName, build, mass, radius, light, a, primary)
 				planets += Body(path, bodyName, build, PlanetClass.of(build, mass, temperature, water), mass, radius, orbit, moons)
 				a *= random.range(1.4, 2.1)
 			}
@@ -237,7 +237,15 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 			return StarSystem(star, name, planets, belts, galaxy)
 		}
 
-		private fun moons(random: SeededRandom, path: String, planetName: String, build: BodyBuild, mass: Double, radius: Double, light: Double, a: Double): List<Body> {
+		/**
+		 * A planet's moons, each farther out than the last; only those kept that stay inside half its sphere of influence
+		 * against its star of [primary] solar masses (Laplace's: farther out, a moon's the star's, not its planet's), and
+		 * whose own reaches at least [MOON_ROOM] of their radii (any nearer, its planet's tides would tear it apart, and
+		 * there'd be no orbiting it). All are drawn, kept or not, so what follows from [random] is the same either way.
+		 */
+		private fun moons(random: SeededRandom, path: String, planetName: String, build: BodyBuild, mass: Double, radius: Double, light: Double, a: Double,
+				primary: Double): List<Body> {
+			val reach = a * (mass * EARTH_MASS / primary).pow(0.4)
 			val count = minOf(random.poisson(build.meanMoons * if (mass < 0.3) 0.3 else 1.0), 12)
 			val moons = ArrayList<Body>()
 			var distance = radius * EARTH_RADIUS * random.range(3.0, 8.0)
@@ -249,12 +257,16 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val water = random.nextDouble()
 				// (A moon's warmth: its planet's distance from the star; a giant's tides warm its inner moons a little.)
 				val temperature = PlanetClass.equilibrium(light, a) + if (build.giant && n < 2) 20.0 else 0.0
-				moons += Body("$path.${n + 1}", "$planetName ${roman(n + 1)}", moonBuild, PlanetClass.of(moonBuild, moonMass, temperature, water),
-					moonMass, moonBuild.radius(moonMass), orbit, emptyList())
+				val own = distance * (1.0 - orbit.e) * (moonMass / mass).pow(0.4)
+				if (distance * (1.0 + orbit.e) <= 0.5 * reach && own >= MOON_ROOM * moonBuild.radius(moonMass) * EARTH_RADIUS) moons += Body("$path.${moons.size + 1}", "$planetName ${roman(moons.size + 1)}", moonBuild,
+					PlanetClass.of(moonBuild, moonMass, temperature, water), moonMass, moonBuild.radius(moonMass), orbit, emptyList())
 				distance *= random.range(1.4, 2.2)
 			}
 			return moons
 		}
+
+		/** How many of its radii a moon's sphere of influence must reach, at least, for it to be kept. */
+		private const val MOON_ROOM = 3.0
 
 		private fun logUniform(random: SeededRandom, from: Double, to: Double): Double = exp(random.range(ln(from), ln(to)))
 

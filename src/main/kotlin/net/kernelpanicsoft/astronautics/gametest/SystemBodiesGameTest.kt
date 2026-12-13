@@ -70,7 +70,7 @@ class SystemBodiesGameTest {
 		for (body in play.bodies.filter { it.star < 0 }) {
 			val giant = body.body?.build?.giant == true
 			val map = sf.reachScale(body)
-			if (sf.sphereReach(body) > sf.ROOM) problems += "${body.name}'s sphere reaches ${sf.sphereReach(body)}, past ${sf.ROOM}"
+			if (sf.sphereReach(play, body) > sf.ROOM) problems += "${body.name}'s sphere reaches ${sf.sphereReach(play, body)}, past ${sf.ROOM}"
 			if (sf.reachTrue(body) / map > sf.ROOM * 1.0001) problems += "${body.name}'s map reaches ${sf.reachTrue(body) / map} of its blocks, past ${sf.ROOM}"
 			if (!giant && kotlin.math.abs(sf.trueRadius(body) - body.radius * sf.SYSTEM_GRID) > 64.0) problems += "${body.name}: true radius ${sf.trueRadius(body)}, not ${body.radius * sf.SYSTEM_GRID}"
 			val lowOrbit = kotlin.math.sqrt(sf.gm(body) / sf.trueRadius(body))

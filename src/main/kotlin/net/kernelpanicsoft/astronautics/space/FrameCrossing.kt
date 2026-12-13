@@ -60,17 +60,13 @@ object FrameCrossing {
 		return outer.takeIf { Grid.ratio(galaxy, sphere, it) != 1.0 }
 	}
 
-	/** [body]'s sphere's reach in its own (true) blocks: its sphere of influence, or short of its map's edge. */
-	private fun reach(@Suppress("UNUSED_PARAMETER") galaxy: Galaxy, body: PlayBody, @Suppress("UNUSED_PARAMETER") sphere: ResourceKey<Level>): Double =
-		SphereFrames.sphereReach(body)
-
 	private fun tick(server: MinecraftServer) {
 		val galaxy = GalaxyWorld.of(server)
 		for (level in server.allLevels.toList()) {
-			val (_, body) = SphereFrames.body(galaxy, level.dimension()) ?: continue
+			val (system, body) = SphereFrames.body(galaxy, level.dimension()) ?: continue
 			val t = SystemBodies.seconds(level)
 			val outer = coarserOutside(galaxy, level.dimension(), t) ?: continue
-			val reach = reach(galaxy, body, level.dimension())
+			val reach = SphereFrames.sphereReach(system, body)
 			val ships = SubLevelContainer.getContainer(level)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
 			for (ship in ships.map { it as ServerSubLevel }) {
 				val p = ship.logicalPose().position()
@@ -181,7 +177,7 @@ object FrameCrossing {
 			var crossed = false
 			SphereFrames.mapOf(frame.parent)?.let { (star, path) ->
 				val (system, body) = SphereFrames.body(galaxy, frame.parent) ?: return@let
-				if (d < SphereFrames.NEAR - IN_MARGIN) {
+				if (SphereFrames.hasSphere(body) && d < SphereFrames.sphereReach(system, body) - IN_MARGIN) {
 					comeIn(server, galaxy, frame, SphereFrames.level(server, star, path), fr.copyOf(), fv.copyOf())
 					crossed = true
 					return@let

@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.astronautics.physics.integrate
 
 import net.kernelpanicsoft.astronautics.physics.compile.FieldSet
+import java.util.Arrays
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -42,7 +44,7 @@ class FieldPhysics(val field: FieldSet) {
 			s.gradC[i] = 2.0 * s.out[1 + i]
 		}
 		for (k in 0..2) {
-			java.util.Arrays.fill(s.unit, 0.0)
+			Arrays.fill(s.unit, 0.0)
 			s.unit[k] = 1.0
 			field.evaluate(x, s.unit, s.out)
 			for (i in 0..2) s.g[i][k] = s.out[4 + i] + s.b[i]
@@ -69,14 +71,14 @@ class FieldPhysics(val field: FieldSet) {
 	 * [out]; false (out zero) where it can't be had (its momentum singular, or dt/dλ = 0).
 	 */
 	fun acceleration(x: DoubleArray, v: DoubleArray, out: DoubleArray): Boolean {
-		java.util.Arrays.fill(out, 0, 3, 0.0)
+		Arrays.fill(out, 0, 3, 0.0)
 		val s = scratch.get()
 		val p = s.p
 		if (!momentum(x, v, p, s, true)) return false
 		val t = s.b[0] * p[0] + s.b[1] * p[1] + s.b[2] * p[2] - s.c[0]
 		// (T = dt/dλ is negative for a body at rest in a push faster than light (a warp bubble's: 1 / (1 − β²)); the
 		// coordinate acceleration doesn't care which way λ runs, only that T isn't 0.)
-		if (!(kotlin.math.abs(t) > 1e-12)) return false
+		if (!(abs(t) > 1e-12)) return false
 		field.evaluate(x, p, s.out)
 		val hx = doubleArrayOf(s.out[1], s.out[2], s.out[3])
 		val u = doubleArrayOf(s.out[4], s.out[5], s.out[6])
@@ -103,7 +105,7 @@ class FieldPhysics(val field: FieldSet) {
 			dt += s.c[0] * dpt + (-time[4] + p[0] * time[5] + p[1] * time[6] + p[2] * time[7]) * t
 		}
 		for (i in 0..2) out[i] = (du[i] / t - u[i] * dt / (t * t)) / t
-		return out.all { it.isFinite() }.also { if (!it) java.util.Arrays.fill(out, 0, 3, 0.0) }
+		return out.all { it.isFinite() }.also { if (!it) Arrays.fill(out, 0, 3, 0.0) }
 	}
 
 	/**
@@ -141,7 +143,7 @@ class FieldPhysics(val field: FieldSet) {
 		val d = m[1][0]; val e = m[1][1]; val f = m[1][2]
 		val g = m[2][0]; val h = m[2][1]; val i = m[2][2]
 		val det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
-		if (!(kotlin.math.abs(det) > 1e-300)) return false
+		if (!(abs(det) > 1e-300)) return false
 		val x0 = rhs[0]; val x1 = rhs[1]; val x2 = rhs[2]
 		out[0] = ((e * i - f * h) * x0 + (c * h - b * i) * x1 + (b * f - c * e) * x2) / det
 		out[1] = ((f * g - d * i) * x0 + (a * i - c * g) * x1 + (c * d - a * f) * x2) / det

@@ -124,7 +124,7 @@ object SphereEdges {
 
 	/**
 	 * The bodies whose outermost places (their maps, or their spheres: SphereFrames.outermost) are in [key] (a system's
-	 * planets; a planet's map's moons, or its sphere's if it has no map), and its system.
+	 * planets; a planet's sphere's moons, those its map has outside it), and its system.
 	 */
 	fun inside(galaxy: Galaxy, key: ResourceKey<Level>): Pair<PlaySystem, List<PlayBody>>? {
 		SystemDimensions.starOf(key)?.let { star ->
@@ -132,9 +132,11 @@ object SphereEdges {
 			return system to system.bodies.filter { it.star < 0 && SphereFrames.parentOf(system, it) == null }
 		}
 		val (system, body) = SphereFrames.body(galaxy, key) ?: return null
-		// (A sphere with a map holds none: its moons are in its map.)
-		if (SphereFrames.anchorOf(key) != null && SphereFrames.hasMap(body)) return system to emptyList()
-		return system to system.bodies.filter { it.star < 0 && it.parent === body }
+		// (A sphere with a map holds the moons wholly inside it; its map the rest.)
+		val moons = system.bodies.filter { it.star < 0 && it.parent === body }
+		if (!SphereFrames.hasMap(body)) return system to moons
+		val sphere = SphereFrames.anchorOf(key) != null
+		return system to moons.filter { SphereFrames.inPlanetsSphere(system, it) == sphere }
 	}
 
 	/**
@@ -148,12 +150,14 @@ object SphereEdges {
 		val galaxy = GalaxyWorld.of(level.server)
 		// (Its own: past [APPROACH_INSIDE] of its reach from its body.)
 		SphereFrames.body(galaxy, level.dimension())?.let { (system, body) ->
-			val reach = SphereFrames.sphereReach(body)
+			val reach = SphereFrames.sphereReach(system, body)
 			if (places.any { it.length() > APPROACH_INSIDE * reach }) {
 				// (Its planet's sphere, made if it isn't yet: an edge's only between two true-size spheres. A planet's own's
 				// crossed through a frame into its system's map: FrameCrossing.)
 				val star = SphereFrames.anchorOf(level.dimension())!!.first
 				val parent = SphereFrames.parentOf(system, body) ?: return@let
+				// (Only if it's in its planet's sphere: else it's in its planet's map, and crossed by frames.)
+				if (SphereFrames.containerOf(star, system, body) != SphereFrames.key(star, parent.path)) return@let
 				make(SphereFrames.level(level.server, star, parent.path), system, body)
 			}
 		}

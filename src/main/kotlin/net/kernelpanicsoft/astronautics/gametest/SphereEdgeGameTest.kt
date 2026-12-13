@@ -42,7 +42,7 @@ class SphereEdgeGameTest {
 		val earth = play.bodies.single { it.body?.overworld == true }
 		val sphereKey = SphereFrames.key(star, earth.path)
 		val mapKey = SphereFrames.mapKey(star, earth.path)
-		val edge = SphereFrames.sphereReach(earth)
+		val edge = SphereFrames.sphereReach(play, earth)
 		val forced = ArrayList<Pair<ServerLevel, ChunkPos>>()
 		val before = LocalFrames.recentreDistance
 		lateinit var sphere: ServerLevel
