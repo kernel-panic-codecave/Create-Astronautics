@@ -20,103 +20,99 @@ import java.lang.Long.parseUnsignedLong
 import java.lang.Long.toHexString
 
 /**
- * A planet's sphere of influence (docs/space.md: a frame anchored on its body): a space dimension
- * (`sphere/<star>/<path>`) whose origin is its body's centre wherever its rails have it, falling with it through its
- * star's system. Its globe's at the origin, what's in low orbit round it near; the body pulls there (and its moons), the
- * star's pull gone (the frame falls with the planet). Where it is needs nothing sent: its key names the body, and
- * either side has the galaxy ([origin]).
- *
- * The planet's surface's boundary (docs/space.md: the planet ↔ space boundary) is a shell round its globe in here.
- *
- * **At its true size.** In here the planet's as big as its surface: its globe's radius the surface's width over 2π (its
- * map's equirectangular, the surface twice as wide as high), so a block over the globe is a block over the ground, and
- * the boundary between them scales nothing. That's [scale] times its globe in its system (the system's compressed to
- * fit its cell): a place here is the scale times its offset from the body there. Its pull's a rule ([gm]: low orbit at
- * [LOW_ORBIT] blocks a second round Earth, others in proportion as in the system; a weak pull at the shell, as light's
- * and sound's speeds are set), and its moons are where they are round it, at the scale, timed to its pull
- * ([timeScale]). It turns, a day ([day]) set by its ground going a [GROUND_SHARE] of low orbit's speed (Earth's some
- * nine hours), and its surface's time of day is that turn's: the same Sun and Moon seen from orbit and from the ground.
+ * The places round a body (docs/space.md: real proportions, frames), each named by a level's key and its body:
+ * - **Its sphere** (`sphere/<star>/<path>`): a real level at true size (grid 1) whose origin is its body's centre
+ *   wherever its rails have it, falling with it: its globe at the origin (its surface's shell round it: the planet ↔
+ *   space boundary), low orbit near, its body and its moons pulling there, the star's pull gone. Out to its whole sphere
+ *   of influence if that fits the room at true size ([sphereReach]); else out to [NEAR], inside its map.
+ * - **Its map** (`reach/<star>/<path>`), only where its sphere of influence outgrows the room at true size (Earth's
+ *   reaches 145 of its radii, the Moon 60 out inside it): data, no level, its grid as coarse as its reach needs
+ *   ([reachScale]); its sphere at its origin, its moons' (theirs, or their maps) round it, frames falling through it.
+ * Where each is needs nothing sent: its key names its body, and either side has the galaxy ([origin]). A body's pull's
+ * a rule ([gm]: low orbit round Earth at [LOW_ORBIT] true blocks a second, every other in true proportion, its system laid
+ * out true: PlayScale.trueLayout), one clock everywhere. It turns, a day ([day]) set by its ground going a
+ * [GROUND_SHARE] of low orbit's speed (Earth's some nine hours): the same Sun and Moon from orbit and from the ground.
  */
 object SphereFrames {
-	/** Body [path] of star [star]'s sphere of influence's dimension. */
+	/** Body [path] of star [star]'s sphere (its true-size level round it). */
 	fun key(star: Long, path: String): ResourceKey<Level> =
 		ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("sphere/${toHexString(star)}/$path"))
 
-	/** The star and body path [key] is the sphere of influence of, or null if it's none's. */
-	fun anchorOf(key: ResourceKey<Level>): Pair<Long, String>? {
+	/** Body [path] of star [star]'s map (its sphere of influence, coarse: a key, no level). */
+	fun mapKey(star: Long, path: String): ResourceKey<Level> =
+		ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("reach/${toHexString(star)}/$path"))
+
+	/** The star and body path [key] is the sphere of, or null if it's none's. */
+	fun anchorOf(key: ResourceKey<Level>): Pair<Long, String>? = parse(key, "sphere/")
+
+	/** The star and body path [key] is the map of, or null if it's none's. */
+	fun mapOf(key: ResourceKey<Level>): Pair<Long, String>? = parse(key, "reach/")
+
+	private fun parse(key: ResourceKey<Level>, prefix: String): Pair<Long, String>? {
 		val id = key.location()
-		if (id.namespace != CreateAstronautics.MOD_ID || !id.path.startsWith("sphere/")) return null
-		val rest = id.path.removePrefix("sphere/")
+		if (id.namespace != CreateAstronautics.MOD_ID || !id.path.startsWith(prefix)) return null
+		val rest = id.path.removePrefix(prefix)
 		val slash = rest.indexOf('/').takeIf { it > 0 } ?: return null
 		return runCatching { parseUnsignedLong(rest.substring(0, slash), 16) }.getOrNull()?.let { it to rest.substring(slash + 1) }
 	}
 
-	/** The body [key]'s anchored on, and its system as laid out for play, in [galaxy]; null if it's no sphere's. */
+	/** The body [key]'s the sphere or the map of, and its system as laid out for play, in [galaxy]; null if neither. */
 	fun body(galaxy: Galaxy, key: ResourceKey<Level>): Pair<PlaySystem, PlayBody>? {
-		val (star, path) = anchorOf(key) ?: return null
+		val (star, path) = anchorOf(key) ?: mapOf(key) ?: return null
 		val system = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null))
 		val body = system.body(path)?.takeIf { it.star < 0 } ?: return null
 		return system to body
 	}
 
 	/**
-	 * A star system's grid's scale: how many true blocks one of its blocks spans, the same for every system (so true
-	 * units are one physics throughout: docs/space.md, grids). Earth's globe there ([PlayScale.EARTH_GLOBE]) is its
-	 * surface's width round ([GlobeMaps.EARTH_SIDE]) at its true size.
+	 * A star system's map's grid: how many true blocks one of its blocks spans, the same for every system, coarse enough
+	 * that one laid out true (its farthest orbit and margin, Sol's Kuiper belt) fits the room: Earth's globe some 5 of its
+	 * blocks.
 	 */
-	val SYSTEM_GRID: Double = GlobeMaps.EARTH_SIDE / (2.0 * Math.PI * PlayScale.EARTH_GLOBE)
+	const val SYSTEM_GRID = 250_000.0
 
-	/** The most a sphere of influence may reach from its centre (its own blocks): inside the ±15 000 000 a world works to. */
+	/** The most a sphere or a map may reach from its centre (its own blocks): inside the ±15 000 000 a world works to. */
 	const val ROOM = 14_000_000.0
 
-	/**
-	 * How many true blocks one of [body]'s sphere's blocks spans: 1 for a body with ground (its true size: the crossing to
-	 * its surface a block for a block; its reach kept inside [ROOM] by PlayScale.rockyReach); a giant's, as much as its
-	 * reach needs to fit the room (it has no surface to match).
-	 */
-	fun gridScale(body: PlayBody): Double =
-		if (body.body?.build?.giant == true) maxOf(1.0, body.reach * SYSTEM_GRID / ROOM) else 1.0
+	/** How far a body's sphere reaches (true blocks) where its sphere of influence outgrows the room: inside it, short of its map's edge. */
+	const val NEAR = 12_000_000.0
 
-	/** How many of [body]'s sphere's blocks make one of its system's: the system's grid's scale over its own. */
-	fun scale(body: PlayBody): Double = SYSTEM_GRID / gridScale(body)
+	/** [body]'s sphere of influence's reach, true blocks. */
+	fun reachTrue(body: PlayBody): Double = body.reach * SYSTEM_GRID
+
+	/** How many true blocks one of [body]'s map's blocks spans: as much as its reach needs to fit the room (1: no map). */
+	fun reachScale(body: PlayBody): Double = maxOf(1.0, reachTrue(body) / ROOM)
+
+	/** Whether [body] has a map (its sphere of influence too big for the room at true size). */
+	fun hasMap(body: PlayBody): Boolean = reachScale(body) > 1.0
+
+	/** How far [body]'s sphere reaches (true blocks: its own): its whole sphere of influence, or [NEAR] inside its map. */
+	fun sphereReach(body: PlayBody): Double = if (hasMap(body)) NEAR else reachTrue(body)
+
+	/** How many of [body]'s sphere's blocks make one of its system's: its system's grid (its sphere's at true size). */
+	fun scale(@Suppress("UNUSED_PARAMETER") body: PlayBody): Double = SYSTEM_GRID
 
 	/**
-	 * [body]'s globe's radius in its sphere's blocks: a body with ground, its surface's width round over 2π (its true
-	 * size, the crossing a block for a block); a giant, its system globe's at its sphere's [scale].
+	 * [body]'s globe's radius in its sphere's (true) blocks: a body with ground, its surface's width round over 2π (the
+	 * crossing a block for a block); a giant, its globe in its system at the system's grid.
 	 */
 	fun trueRadius(body: PlayBody): Double =
-		if (body.body?.build?.giant == false) GlobeMaps.shapeOf(body).side / (2.0 * Math.PI) else body.radius * scale(body)
+		if (body.body?.build?.giant == false) GlobeMaps.shapeOf(body).side / (2.0 * Math.PI) else body.radius * SYSTEM_GRID
 
-	/** Low orbit's speed round Earth in its sphere of influence (blocks a second): the rule its pull's set by. */
+	/** Low orbit's speed round Earth (true blocks a second): the rule its pull's set by. */
 	const val LOW_ORBIT = 1000.0
 
 	/**
 	 * A system's surface gravity at Earth's globe (its blocks a second squared): low orbit there [LOW_ORBIT] true blocks a
-	 * second, its system's blocks that over [SYSTEM_GRID] (true units: docs/space.md, grids).
+	 * second, its system's blocks that over [SYSTEM_GRID], Earth's globe its true radius over it.
 	 */
-	val SYSTEM_GRAVITY: Double = (LOW_ORBIT / SYSTEM_GRID) * (LOW_ORBIT / SYSTEM_GRID) / PlayScale.EARTH_GLOBE
+	val SYSTEM_GRAVITY: Double = (LOW_ORBIT / SYSTEM_GRID) * (LOW_ORBIT / SYSTEM_GRID) / (Grid.EARTH_RADIUS / SYSTEM_GRID)
 
 	/** How an orbit round a sun at 1 AU goes against low orbit round Earth: Earth's own round the Sun, as real. */
 	const val HELIO = 3.8
 
-	/**
-	 * How much faster orbits go in a sphere of influence's blocks than its system's: the system's grid's scale (the same
-	 * motion, in a finer grid), its system in true units.
-	 */
-	val SPEED: Double = SYSTEM_GRID
-
-	/**
-	 * [body]'s pull in its sphere of influence (GM, in its blocks): low orbit as fast in true blocks a second as in its
-	 * system's at [SPEED] times (the rule), in its sphere's grid: its system's times [scale] and [SPEED] squared, over its
-	 * grid's scale squared.
-	 */
-	fun gm(body: PlayBody): Double = body.gm * scale(body) * SPEED * SPEED / (gridScale(body) * gridScale(body))
-
-	/**
-	 * How much longer an orbit round [body] takes in its sphere of influence than the same one in its system: the
-	 * system's grid's scale over [SPEED], whatever its sphere's own grid (an orbit's period the same in any).
-	 */
-	fun timeScale(body: PlayBody): Double = SYSTEM_GRID / SPEED
+	/** [body]'s pull in true units (GM, true blocks³ a second²): its system's, times its grid cubed. */
+	fun gm(body: PlayBody): Double = body.gm * SYSTEM_GRID * SYSTEM_GRID * SYSTEM_GRID
 
 	/** How fast [body]'s ground goes at its equator, as a share of low orbit's speed there: what sets its day. */
 	const val GROUND_SHARE = 0.25
@@ -130,25 +126,25 @@ object SphereFrames {
 	/** How far [body]'s turned (radians, east) at play time [t]: a turn each [day], from where its system has it at 0. */
 	fun spin(system: PlaySystem, body: PlayBody, t: Double): Double = system.spin(body, 0.0) + 2.0 * Math.PI * t / day(body)
 
-	/** Star [star]'s body [path]'s sphere of influence's level, made if it isn't yet. */
+	/** Star [star]'s body [path]'s sphere's level, made if it isn't yet. */
 	fun level(server: MinecraftServer, star: Long, path: String): ServerLevel =
 		DynamicDimensions.getOrCreate(server, key(star, path)) { DynamicDimensions.voidStem(server, AstronauticsDimensions.SPACE) }
 
-	/**
-	 * The sphere of influence [body]'s is inside: its parent body's (a moon's, its planet's: nested, each its own grid),
-	 * or null for a planet's (its system's the dimension it's in).
-	 */
+	/** The body [body]'s round (a moon's, its planet), or null for a planet (round its star). */
 	fun parentOf(system: PlaySystem, body: PlayBody): PlayBody? = body.parent?.takeIf { it.star < 0 }
 
-	/** How many of [body]'s sphere's blocks make one of the dimension it's in (its parent's sphere's, or its system's). */
-	fun ratio(system: PlaySystem, body: PlayBody): Double = scale(body) / (parentOf(system, body)?.let { scale(it) } ?: 1.0)
+	/** Where [body]'s outermost (its map, or its sphere if it has none) is: its planet's map or sphere, or its system. */
+	fun containerOf(star: Long, system: PlaySystem, body: PlayBody): ResourceKey<Level> =
+		parentOf(system, body)?.let { outermost(star, it) } ?: SystemDimensions.key(star)
+
+	/** [body]'s outermost: its map, or its sphere if it has none. */
+	fun outermost(star: Long, body: PlayBody): ResourceKey<Level> = if (hasMap(body)) mapKey(star, body.path) else key(star, body.path)
 
 	/**
-	 * Where [key]'s origin is at play time [t], in the dimension it's in (its parent: returned), in that dimension's
-	 * blocks: a sphere's in its parent's sphere (a moon's, its planet's) or its star's system, its body's place and
-	 * velocity there; a ship's frame (LocalFrames, as [frames] has them: the server's or the client's) on its orbit
-	 * through its cell or system. [r] and [v] (either may be null) filled; null if [key] is neither (a dimension of its
-	 * own: its origin is its own).
+	 * Where [key]'s origin is at play time [t], in the place it's in (returned), in that place's blocks: a sphere with a
+	 * map, at its map's origin, still; a map or a sphere without one, its body's place and velocity in its container (its
+	 * planet's map or sphere, its system); a ship's frame (LocalFrames, as [frames] has them) on its orbit through its
+	 * parent. [r] and [v] (either may be null) filled; null if [key] is none of these.
 	 */
 	fun origin(galaxy: Galaxy, frames: (ResourceKey<Level>) -> LocalFrames.Frame?, key: ResourceKey<Level>, t: Double,
 			r: DoubleArray?, v: DoubleArray?): ResourceKey<Level>? {
@@ -157,22 +153,27 @@ object SphereFrames {
 			return frame.parent
 		}
 		val (system, body) = body(galaxy, key) ?: return null
-		val star = anchorOf(key)!!.first
-		val parent = parentOf(system, body)
+		val star = (anchorOf(key) ?: mapOf(key))!!.first
+		if (anchorOf(key) != null && hasMap(body)) {
+			r?.fill(0.0)
+			v?.fill(0.0)
+			return mapKey(star, body.path)
+		}
+		val container = containerOf(star, system, body)
 		r?.let { system.position(body, t, it) }
 		v?.let { system.velocity(body, t, it) }
-		if (parent == null) return SystemDimensions.key(star)
-		// (Its offset from its parent, in its parent's sphere's grid.)
-		val k = scale(parent)
+		val parent = parentOf(system, body) ?: return container
+		// (Its offset from its planet, in its container's grid.)
+		val k = SYSTEM_GRID / Grid.scale(galaxy, container)
 		r?.let { val p = DoubleArray(3).also { system.position(parent, t, it) }; for (i in 0..2) it[i] = (it[i] - p[i]) * k }
 		v?.let { val p = DoubleArray(3).also { system.velocity(parent, t, it) }; for (i in 0..2) it[i] = (it[i] - p[i]) * k }
-		return key(star, parent.path)
+		return container
 	}
 
 	/**
-	 * [pos] in [key] carried out through its frames and spheres (each origin added, each grid's ratio taken: Grid.ratio;
-	 * a ship's frame's at true size in its system's map) to the outermost dimension it's in (a system, a cell; [key]
-	 * itself if it's in none): that dimension, and the place there.
+	 * [pos] in [key] carried out through its frames, spheres and maps (each origin added, each grid's ratio taken:
+	 * Grid.ratio) to the outermost place it's in (a system, a cell; [key] itself if it's in none): that place, and where
+	 * it is there.
 	 */
 	fun outward(galaxy: Galaxy, frames: (ResourceKey<Level>) -> LocalFrames.Frame?, key: ResourceKey<Level>, t: Double,
 			pos: DoubleArray): Pair<ResourceKey<Level>, DoubleArray> {
@@ -206,17 +207,17 @@ object SphereFrames {
 	}
 
 	fun init() {
-		// (Its body, at its origin, and its moons where they are round it, pulling in it: SystemBodies' sources, moved, and
-		// at its true size ([scale]: places, radii and pulls).)
+		// (Its body, at its origin, and its moons where they are round it, pulling in it: SystemBodies' sources, moved, at
+		// true size (places and radii its system's grid times, pulls its cube).)
 		SpacetimeField.addProvider { level ->
 			val galaxy = if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client
+			if (anchorOf(level.dimension()) == null) return@addProvider emptyList()
 			val (system, body) = galaxy?.let { body(it, level.dimension()) } ?: return@addProvider emptyList()
 			val t = SystemBodies.seconds(level)
 			val c = AstronauticsConfig.speedOfLight(level.dimension())
 			val centre = DoubleArray(3).also { system.position(body, t, it) }
-			val k = scale(body)
-			// (Each as [gm] has its body's: in this sphere's grid.)
-			val pull = k * SPEED * SPEED / (gridScale(body) * gridScale(body))
+			val k = SYSTEM_GRID
+			val pull = k * k * k
 			system.bodies.filter { it === body || it.parent === body }.map { each ->
 				val at = DoubleArray(3).also { system.position(each, t, it) }
 				CelestialBody(each.name, Vector3d(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]).mul(k), each.gm * pull / (c * c), each.radius * k, 0x8090a0).source()

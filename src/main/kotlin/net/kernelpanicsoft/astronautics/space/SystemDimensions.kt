@@ -33,8 +33,6 @@ import java.lang.Long.toHexString
  * names its map; its level's made only where something still asks for one ([level]: tests, for now).
  */
 object SystemDimensions {
-	/** How much of the way to its cell's nearest face a system's boundary may reach. */
-	private const val ROOM_SHARE = 0.8
 
 	/** A system's boundary at least (blocks): room round a star with no planets. */
 	private const val LEAST_BOUNDARY = 20_000.0
@@ -58,31 +56,24 @@ object SystemDimensions {
 		return parseUnsignedLong(id.path.substringAfter('/'), 16)
 	}
 
+	/** Light's speed in space (true blocks a second): real. */
+	const val LIGHT = 3.0e8
+
 	/**
-	 * [system] laid out for play (PlaySystem at the default PlayScale, fitted to its [room]; its planets' moons timed by
-	 * their spheres of influence, which are at their true sizes, their pulls a rule: SphereFrames.timeScale), the same on
-	 * server and client.
+	 * [system] laid out for play, true (PlaySystem: PlayScale.trueLayout; docs/space.md, real proportions) in its map's
+	 * grid (SphereFrames.SYSTEM_GRID), the same on server and client.
 	 */
 	fun play(system: StarSystem): PlaySystem {
 		val galaxy = system.galaxy
 		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
-		return ofGalaxy.computeIfAbsent(system.star.id) { PlaySystem(system, PlayScale(room = room(galaxy, it), sphereTime = SphereFrames::timeScale,
-			rockyReach = SphereFrames.ROOM / SphereFrames.SYSTEM_GRID, surfaceGravity = SphereFrames.SYSTEM_GRAVITY, helio = SphereFrames.HELIO)) }
+		return ofGalaxy.computeIfAbsent(system.star.id) {
+			PlaySystem(system, PlayScale(blocksPerAu = Grid.AU / SphereFrames.SYSTEM_GRID, earthGlobe = Grid.EARTH_RADIUS / SphereFrames.SYSTEM_GRID,
+				surfaceGravity = SphereFrames.SYSTEM_GRAVITY, c = LIGHT / SphereFrames.SYSTEM_GRID, room = SphereFrames.ROOM, helio = SphereFrames.HELIO,
+				trueLayout = true, grid = SphereFrames.SYSTEM_GRID))
+		}
 	}
 
-	/**
-	 * How far from star [id] its system may reach (blocks): [ROOM_SHARE] of the way to its cell's nearest face (the system
-	 * and its cell are at one scale: its boundary an unscaled sphere in the cell).
-	 */
-	fun room(galaxy: Galaxy, id: Long): Double {
-		val cell = galaxy.spaceCells.cell(id) ?: return Double.MAX_VALUE
-		val c = cell.centre
-		val nearest = cell.faces.minOfOrNull { (it.offset - (it.normal[0] * c[0] + it.normal[1] * c[1] + it.normal[2] * c[2])) / sqrt(it.normal[0] * it.normal[0] + it.normal[1] * it.normal[1] + it.normal[2] * it.normal[2]) }
-			?: return Double.MAX_VALUE
-		return ROOM_SHARE * nearest * SpaceDimensions.blocksPerLy(galaxy)
-	}
-
-	/** The boundary's radius (blocks), in the star's cell and in the system's dimension alike: its play layout's. */
+	/** The boundary's radius (its map's blocks): its play layout's (its farthest orbit, with a margin). */
 	fun boundary(system: StarSystem): Double = maxOf(play(system).boundary, LEAST_BOUNDARY)
 
 	/** Star [id]'s system's level, made if it isn't yet. */

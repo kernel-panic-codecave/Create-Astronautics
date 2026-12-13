@@ -60,9 +60,9 @@ object FrameCrossing {
 		return outer.takeIf { Grid.ratio(galaxy, sphere, it) != 1.0 }
 	}
 
-	/** [body]'s sphere's reach in its own blocks. */
-	private fun reach(galaxy: Galaxy, body: PlayBody, sphere: ResourceKey<Level>): Double =
-		body.reach * SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, sphere)
+	/** [body]'s sphere's reach in its own (true) blocks: its sphere of influence, or short of its map's edge. */
+	private fun reach(@Suppress("UNUSED_PARAMETER") galaxy: Galaxy, body: PlayBody, @Suppress("UNUSED_PARAMETER") sphere: ResourceKey<Level>): Double =
+		SphereFrames.sphereReach(body)
 
 	private fun tick(server: MinecraftServer) {
 		val galaxy = GalaxyWorld.of(server)
@@ -162,24 +162,57 @@ object FrameCrossing {
 		if (moved is ServerPlayer) PlayerOrientation.turn(moved, Quaterniond(), level.dimension(), moving.subtract(was).scale(1.0 / 20.0))
 	}
 
-	/** Each frame whose orbit's come into a sphere (in its parent): all in it brought into the sphere, and the frame gone. */
+	/**
+	 * Each frame's crossings between places by its orbit: out of a body's map past its reach (into what it's in), into
+	 * a body's map from what it's in (each a map: the frame's only told where it falls now); into a body's sphere (from
+	 * its map, near enough its body; or from what it's in, a body with no map): all in it brought into the sphere, and
+	 * the frame gone.
+	 */
 	private fun comeIn(server: MinecraftServer, galaxy: Galaxy) {
+		val t = LocalFrames.now(server)
+		val fr = DoubleArray(3)
+		val fv = DoubleArray(3)
+		val br = DoubleArray(3)
+		val bv = DoubleArray(3)
 		for (frame in LocalFrames.frames(server).toList()) {
-			val t = LocalFrames.now(server)
-			val (_, bodies) = SphereEdges.inside(galaxy, frame.parent) ?: continue
-			val fr = DoubleArray(3)
-			val fv = DoubleArray(3)
 			frame.at(t, fr, fv)
-			val star = SphereFrames.anchorOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: continue
-			val br = DoubleArray(3)
-			val bv = DoubleArray(3)
+			val grid = Grid.scale(galaxy, frame.parent)
+			val d = Math.sqrt(fr.sumOf { it * it }) * grid
+			var crossed = false
+			SphereFrames.mapOf(frame.parent)?.let { (star, path) ->
+				val (system, body) = SphereFrames.body(galaxy, frame.parent) ?: return@let
+				if (d < SphereFrames.NEAR - IN_MARGIN) {
+					comeIn(server, galaxy, frame, SphereFrames.level(server, star, path), fr.copyOf(), fv.copyOf())
+					crossed = true
+					return@let
+				}
+				if (d > SphereFrames.reachTrue(body)) {
+					// (Out of its map into what it's in: the body's place and velocity there added.)
+					val outer = SphereFrames.origin(galaxy, { null }, frame.parent, t, br, bv) ?: return@let
+					val k = 1.0 / Grid.ratio(galaxy, frame.parent, outer)
+					LocalFrames.reparent(server, frame, outer, DoubleArray(3) { br[it] + fr[it] * k }, DoubleArray(3) { bv[it] + fv[it] * k })
+					crossed = true
+				}
+			}
+			if (crossed) continue
+			val (_, bodies) = SphereEdges.inside(galaxy, frame.parent) ?: continue
+			val star = (SphereFrames.anchorOf(frame.parent) ?: SphereFrames.mapOf(frame.parent))?.first ?: SystemDimensions.starOf(frame.parent) ?: continue
 			for (body in bodies) {
-				val key = SphereFrames.key(star, body.path)
+				val key = SphereFrames.outermost(star, body)
 				SphereFrames.origin(galaxy, { null }, key, t, br, bv) ?: continue
-				val d = Math.sqrt((0..2).sumOf { (fr[it] - br[it]) * (fr[it] - br[it]) })
-				if (d * Grid.scale(galaxy, frame.parent) > body.reach * SphereFrames.SYSTEM_GRID - IN_MARGIN) continue
-				if (Grid.ratio(galaxy, key, frame.parent) == 1.0) continue
-				comeIn(server, galaxy, frame, SphereFrames.level(server, star, body.path), DoubleArray(3) { fr[it] - br[it] }, DoubleArray(3) { fv[it] - bv[it] })
+				val offset = DoubleArray(3) { fr[it] - br[it] }
+				val relative = DoubleArray(3) { fv[it] - bv[it] }
+				val near = Math.sqrt(offset.sumOf { it * it }) * grid
+				if (SphereFrames.mapOf(key) != null) {
+					if (near > SphereFrames.reachTrue(body)) continue
+					// (Into its map: where it is and how it goes round the body, in the map's grid.)
+					val k = Grid.ratio(galaxy, key, frame.parent)
+					LocalFrames.reparent(server, frame, key, DoubleArray(3) { offset[it] * k }, DoubleArray(3) { relative[it] * k })
+				} else {
+					if (near > SphereFrames.reachTrue(body) - IN_MARGIN) continue
+					if (Grid.ratio(galaxy, key, frame.parent) == 1.0) continue
+					comeIn(server, galaxy, frame, SphereFrames.level(server, star, body.path), offset, relative)
+				}
 				break
 			}
 		}

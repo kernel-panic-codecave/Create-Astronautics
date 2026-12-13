@@ -28,7 +28,8 @@ import java.util.UUID
 /**
  * A sphere of influence's edge (docs/space.md: grids; the view across): a pair of scaled sphere portals
  * ([SphereEdgePortal]), one round the body in the dimension it's in (its system's, or its planet's sphere for a moon's)
- * crossed going in, one round the sphere's origin crossed going out, scaled by the grids' ratio (SphereFrames.ratio).
+ * crossed going in, one round the sphere's origin crossed going out, scaled by the grids' ratio (Grid.ratio: 1, where
+ * they're made).
  * Each follows its body along its rails, each tick, on the server and on each client alike (where it is needs nothing
  * sent: either side has the galaxy).
  *
@@ -121,13 +122,18 @@ object SphereEdges {
 		crossShips(server)
 	}
 
-	/** The bodies whose spheres are in [key] (a system's planets; a planet's sphere's moons), and its system. */
+	/**
+	 * The bodies whose outermost places (their maps, or their spheres: SphereFrames.outermost) are in [key] (a system's
+	 * planets; a planet's map's moons, or its sphere's if it has no map), and its system.
+	 */
 	fun inside(galaxy: Galaxy, key: ResourceKey<Level>): Pair<PlaySystem, List<PlayBody>>? {
 		SystemDimensions.starOf(key)?.let { star ->
 			val system = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null))
 			return system to system.bodies.filter { it.star < 0 && SphereFrames.parentOf(system, it) == null }
 		}
 		val (system, body) = SphereFrames.body(galaxy, key) ?: return null
+		// (A sphere with a map holds none: its moons are in its map.)
+		if (SphereFrames.anchorOf(key) != null && SphereFrames.hasMap(body)) return system to emptyList()
 		return system to system.bodies.filter { it.star < 0 && it.parent === body }
 	}
 
@@ -142,7 +148,7 @@ object SphereEdges {
 		val galaxy = GalaxyWorld.of(level.server)
 		// (Its own: past [APPROACH_INSIDE] of its reach from its body.)
 		SphereFrames.body(galaxy, level.dimension())?.let { (system, body) ->
-			val reach = body.reach * SphereFrames.scale(body)
+			val reach = SphereFrames.sphereReach(body)
 			if (places.any { it.length() > APPROACH_INSIDE * reach }) {
 				// (Its planet's sphere, made if it isn't yet: an edge's only between two true-size spheres. A planet's own's
 				// crossed through a frame into its system's map: FrameCrossing.)
@@ -153,14 +159,14 @@ object SphereEdges {
 		}
 		val (system, bodies) = inside(galaxy, level.dimension()) ?: return
 		// (This dimension's grid against its system's: a sphere's scale, 1 for the system's own.)
-		val here = SphereFrames.body(galaxy, level.dimension())?.let { SphereFrames.scale(it.second) } ?: 1.0
+		val here = Grid.scale(galaxy, level.dimension())
 		val star = SphereFrames.anchorOf(level.dimension())?.first ?: SystemDimensions.starOf(level.dimension())!!
 		val t = SystemBodies.seconds(level)
 		val r = DoubleArray(3)
 		for (body in bodies) {
 			SphereFrames.origin(galaxy, { null }, SphereFrames.key(star, body.path), t, r, null) ?: continue
 			val centre = Vec3(r[0], r[1], r[2])
-			if (places.any { it.distanceTo(centre) < APPROACH * body.reach * here }) make(level, system, body)
+			if (places.any { it.distanceTo(centre) < APPROACH * SphereFrames.reachTrue(body) / here }) make(level, system, body)
 		}
 	}
 
@@ -185,10 +191,9 @@ object SphereEdges {
 		val r = DoubleArray(3)
 		SphereFrames.origin(galaxy, { null }, key, SystemBodies.seconds(outer), r, null) ?: return
 		val centre = Vec3(r[0], r[1], r[2])
-		val here = SphereFrames.body(galaxy, outer.dimension())?.let { SphereFrames.scale(it.second) } ?: 1.0
-		val reach = body.reach * here
+		val reach = SphereFrames.reachTrue(body) / Grid.scale(galaxy, outer.dimension())
 		val sphere = SphereFrames.level(outer.server, star, body.path)
-		val ratio = SphereFrames.ratio(system, body)
+		val ratio = Grid.ratio(galaxy, key, outer.dimension())
 		GlobalPortalStorage.get(sphere).removePortals { it.portalTag == TAG && it.destDim == outer.dimension() }
 		storage.addPortal(edge(outer, centre, reach, key, Vec3.ZERO, ratio, SpherePortalShape.INWARD))
 		GlobalPortalStorage.get(sphere).addPortal(edge(sphere, Vec3.ZERO, reach * ratio, outer.dimension(), centre, 1.0 / ratio, SpherePortalShape.OUTWARD))

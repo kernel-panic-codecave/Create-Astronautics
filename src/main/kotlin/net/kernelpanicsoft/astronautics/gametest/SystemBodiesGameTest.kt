@@ -56,16 +56,10 @@ class SystemBodiesGameTest {
 	}
 
 	/**
-	 * A planet's sphere of influence (SphereFrames): its dimension's origin is the planet's place and velocity on its
-	 * rails; a place in it is its scale times its offset in the system (the planet at its true size in there); and the
-	 * planet pulls in it, toward the origin, GM/r² with its sphere's GM (the field's own small corrections aside), the
-	 * star's pull gone.
-	 */
-	/**
-	 * Every body's sphere of influence in its grid (SphereFrames, docs/space.md: grids): its scale to its system's and its
-	 * own grid's scale make the system's (one true scale for the system); a body with ground at its true size (its grid's
-	 * scale 1, its globe its system's times the system's scale, to its surface's rounding); and every sphere's reach
-	 * inside the room, giants' by a coarser grid.
+	 * Every body's places (SphereFrames, docs/space.md: real proportions): its sphere at true size inside the room; where
+	 * its sphere of influence outgrows the room at true size, a map whose grid's as coarse as its reach needs (Earth's
+	 * reaching some 145 of its radii); a body with ground's globe its system's times the system's grid (to its surface's
+	 * rounding).
 	 */
 	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 20)
 	fun GameTestHelper.spheresInTheirGrids() {
@@ -74,25 +68,27 @@ class SystemBodiesGameTest {
 		val sf = net.kernelpanicsoft.astronautics.space.SphereFrames
 		val problems = ArrayList<String>()
 		for (body in play.bodies.filter { it.star < 0 }) {
-			val g = sf.gridScale(body)
-			val k = sf.scale(body)
 			val giant = body.body?.build?.giant == true
-			if (kotlin.math.abs(k * g - sf.SYSTEM_GRID) > 1e-6 * sf.SYSTEM_GRID) problems += "${body.name}: scale $k by grid $g isn't the system's ${sf.SYSTEM_GRID}"
-			if (!giant && g != 1.0) problems += "${body.name} has ground but its grid's $g"
+			val map = sf.reachScale(body)
+			if (sf.sphereReach(body) > sf.ROOM) problems += "${body.name}'s sphere reaches ${sf.sphereReach(body)}, past ${sf.ROOM}"
+			if (sf.reachTrue(body) / map > sf.ROOM * 1.0001) problems += "${body.name}'s map reaches ${sf.reachTrue(body) / map} of its blocks, past ${sf.ROOM}"
 			if (!giant && kotlin.math.abs(sf.trueRadius(body) - body.radius * sf.SYSTEM_GRID) > 64.0) problems += "${body.name}: true radius ${sf.trueRadius(body)}, not ${body.radius * sf.SYSTEM_GRID}"
-			if (body.reach * k > sf.ROOM * 1.0001) problems += "${body.name} reaches ${body.reach * k} in its sphere, past ${sf.ROOM}"
-			val lowOrbit = kotlin.math.sqrt(sf.gm(body) / sf.trueRadius(body)) * g
-			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Grid: {} ({}) grid {}, globe {} in its sphere, reach {} ({} radii), low orbit {} true blocks a second, a day {} h",
-				body.name, if (giant) "giant" else "ground", g, sf.trueRadius(body), body.reach * k, body.reach / body.radius, lowOrbit, sf.day(body) / 3600.0)
+			val lowOrbit = kotlin.math.sqrt(sf.gm(body) / sf.trueRadius(body))
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Places: {} ({}) globe {}, reach {} radii{}, low orbit {} true blocks a second, a day {} h",
+				body.name, if (giant) "giant" else "ground", sf.trueRadius(body), sf.reachTrue(body) / sf.trueRadius(body),
+				if (sf.hasMap(body)) ", a map at $map" else "", lowOrbit, sf.day(body) / 3600.0)
 		}
+		val earth = play.bodies.single { it.body?.overworld == true }
+		if (!sf.hasMap(earth)) problems += "Earth has no map"
+		if (kotlin.math.abs(sf.reachTrue(earth) / sf.trueRadius(earth) - 145.0) > 15.0) problems += "Earth's reach is ${sf.reachTrue(earth) / sf.trueRadius(earth)} of its radii"
 		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
 		succeed()
 	}
 
 	/**
-	 * A moon's sphere of influence is inside its planet's (nested: SphereFrames.parentOf), each its own grid: the Moon's
-	 * origin is its offset from Earth in Earth's sphere's blocks (Earth's scale times its offset in the system), and a
-	 * place in it carried out through both (outward, lyAt) is where that place is in the system.
+	 * The Moon's sphere (its whole sphere of influence: it fits the room at true size) is in Earth's map (SphereFrames:
+	 * containerOf), its origin its offset from Earth in the map's grid; a place in it carried out through the map
+	 * (outward, lyAt) is where that place is in the system.
 	 */
 	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 100)
 	fun GameTestHelper.moonsSphereIsInItsPlanets() {
@@ -107,19 +103,20 @@ class SystemBodiesGameTest {
 			val t = SystemBodies.seconds(sphere)
 			val r = DoubleArray(3)
 			val parent = sf.origin(sphere, t, r, null)
-			assertTrue(parent == sf.key(galaxy.home.id, earth.path)) { "the Moon's sphere is in $parent, not Earth's" }
+			assertTrue(!sf.hasMap(moon)) { "the Moon has a map" }
+			assertTrue(parent == sf.mapKey(galaxy.home.id, earth.path)) { "the Moon's sphere is in $parent, not Earth's map" }
 			val m = DoubleArray(3).also { play.position(moon, t, it) }
 			val e = DoubleArray(3).also { play.position(earth, t, it) }
-			val k = sf.scale(earth)
+			val k = sf.SYSTEM_GRID / sf.reachScale(earth)
 			assertTrue((0..2).all { kotlin.math.abs(r[it] - (m[it] - e[it]) * k) < 1e-3 * (1.0 + kotlin.math.abs(r[it])) }) {
-				"its origin is ${r.toList()} in Earth's sphere, not ${(0..2).map { (m[it] - e[it]) * k }}" }
-			// (A place in the Moon's sphere, carried out through Earth's to the system: its offset over each grid's ratio.)
+				"its origin is ${r.toList()} in Earth's map, not ${(0..2).map { (m[it] - e[it]) * k }}" }
+			// (A place in the Moon's sphere, carried out through Earth's map to the system: its offset over each grid's ratio.)
 			val at = net.minecraft.world.phys.Vec3(2.0 * sf.trueRadius(moon), 30.0, -40.0)
 			val inSphere = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, sphere, at)!!
-			val ratio = sf.ratio(play, moon)
-			val inEarths = net.minecraft.world.phys.Vec3(r[0] + at.x / ratio, r[1] + at.y / ratio, r[2] + at.z / ratio)
+			val ratio = sf.reachScale(earth)
+			val inMap = net.minecraft.world.phys.Vec3(r[0] + at.x / ratio, r[1] + at.y / ratio, r[2] + at.z / ratio)
 			val inSystem = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, SystemDimensions.key(galaxy.home.id),
-				inEarths.scale(1.0 / k).add(e[0], e[1], e[2]))!!
+				inMap.scale(1.0 / k).add(e[0], e[1], e[2]))!!
 			assertTrue((0..2).all { kotlin.math.abs(inSphere[it] - inSystem[it]) < 1e-12 }) { "in light years ${inSphere.toList()} against ${inSystem.toList()}" }
 		} finally {
 			net.kernelpanicsoft.astronautics.world.DynamicDimensions.remove(server, sphere.dimension(), delete = true)
@@ -127,32 +124,39 @@ class SystemBodiesGameTest {
 		succeed()
 	}
 
+	/**
+	 * Mars's places (SphereFrames): its sphere at its map's origin, its map's on its rails (its place and velocity in the
+	 * system); a place in its sphere carried out is that over the system's grid from it there; and Mars pulls in its
+	 * sphere toward the origin, GM/r² (its true GM; the field's own small corrections aside), the star's pull gone.
+	 */
 	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 100)
 	fun GameTestHelper.sphereOfInfluenceFollowsItsPlanet() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
 		val mars = play.body("4")!!
-		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, "4")
+		val sf = net.kernelpanicsoft.astronautics.space.SphereFrames
+		val sphere = sf.level(server, galaxy.home.id, "4")
 		try {
 			val t = SystemBodies.seconds(sphere)
 			val r = DoubleArray(3)
 			val v = DoubleArray(3)
-			val parent = net.kernelpanicsoft.astronautics.space.SphereFrames.origin(sphere, t, r, v)
+			val inner = sf.origin(sphere, t, r, v)
+			assertTrue(inner == sf.mapKey(galaxy.home.id, "4") && r.all { it == 0.0 } && v.all { it == 0.0 }) { "its sphere's in $inner at ${r.toList()}" }
+			val parent = sf.origin(galaxy, { null }, sf.mapKey(galaxy.home.id, "4"), t, r, v)
 			val place = SystemBodies.place(play, mars, t)
 			val velocity = DoubleArray(3).also { play.velocity(mars, t, it) }
-			assertTrue(parent == SystemDimensions.key(galaxy.home.id)) { "its parent is $parent" }
+			assertTrue(parent == SystemDimensions.key(galaxy.home.id)) { "its map's parent is $parent" }
 			assertTrue(Vector3d(r[0], r[1], r[2]).distance(place) < 1e-6 && (0..2).all { kotlin.math.abs(v[it] - velocity[it]) < 1e-9 }) {
-				"its origin is at ${r.toList()} moving ${v.toList()}; Mars at $place moving ${velocity.toList()}" }
-			val k = net.kernelpanicsoft.astronautics.space.SphereFrames.scale(mars)
-			val at = net.minecraft.world.phys.Vec3(1.5 * net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(mars), 10.0, -20.0)
+				"its map's at ${r.toList()} moving ${v.toList()}; Mars at $place moving ${velocity.toList()}" }
+			val at = net.minecraft.world.phys.Vec3(1.5 * sf.trueRadius(mars), 10.0, -20.0)
 			val inSphere = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, sphere, at)!!
 			val inSystem = net.kernelpanicsoft.astronautics.space.SpaceDimensions.lyAt(galaxy, SystemDimensions.key(galaxy.home.id),
-				at.scale(1.0 / k).add(place.x, place.y, place.z))!!
+				at.scale(1.0 / sf.SYSTEM_GRID).add(place.x, place.y, place.z))!!
 			assertTrue((0..2).all { kotlin.math.abs(inSphere[it] - inSystem[it]) < 1e-12 }) { "in light years ${inSphere.toList()} against ${inSystem.toList()}" }
 			val probe = Vector3d(at.x, at.y, at.z)
 			val pull = SpacetimeField.acceleration(sphere, probe, Vector3d(), Vector3d())
-			val newton = Vector3d(probe).negate().normalize().mul(net.kernelpanicsoft.astronautics.space.SphereFrames.gm(mars) / probe.lengthSquared())
+			val newton = Vector3d(probe).negate().normalize().mul(sf.gm(mars) / probe.lengthSquared())
 			val off = Vector3d(pull).sub(newton).length() / newton.length()
 			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Mars's sphere: origin {}, pull at {} {} (Newton's {}, {}% off)", place, probe, pull, newton, "%.2f".format(100 * off))
 			assertTrue(off < 0.05) { "Mars pulls $pull at $probe in its sphere, Newton's $newton" }

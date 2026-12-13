@@ -191,6 +191,17 @@ object LocalFrames {
 		return frame to level
 	}
 
+	/**
+	 * [frame] moved to fall through [parent] instead (a map it's crossed into: nothing in it moves), at [r] moving [v]
+	 * there now (its blocks, a second), round its pull; clients told.
+	 */
+	fun reparent(server: MinecraftServer, frame: Frame, parent: ResourceKey<Level>, r: DoubleArray, v: DoubleArray) {
+		CreateAstronautics.LOGGER.debug("Frame {}: from {} into {}", frame.id, frame.parent.location(), parent.location())
+		frame.parent = parent
+		frame.fall = Conic(r, v, pull(server, parent), now(server))
+		changed(server)
+	}
+
 	/** Frame [id] removed, and its dimension (files and all). */
 	fun remove(server: MinecraftServer, id: Long) {
 		val data = data(server)
@@ -205,7 +216,8 @@ object LocalFrames {
 	 */
 	fun pull(server: MinecraftServer, parent: ResourceKey<Level>): Double {
 		val galaxy = GalaxyWorld.of(server)
-		SphereFrames.body(galaxy, parent)?.let { (_, body) -> return SphereFrames.gm(body) }
+		// (A body's map's: its true pull in the map's grid.)
+		SphereFrames.body(galaxy, parent)?.let { (_, body) -> return SphereFrames.gm(body) / Math.pow(Grid.scale(galaxy, parent), 3.0) }
 		val star = SystemDimensions.starOf(parent) ?: return 0.0
 		return SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return 0.0)).stars[0].gm
 	}

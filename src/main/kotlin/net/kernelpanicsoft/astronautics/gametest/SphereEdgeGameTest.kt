@@ -27,10 +27,11 @@ import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 @Suppress("unused")
 class SphereEdgeGameTest {
 	/**
-	 * A ship (a 3 × 3 × 3 block of iron) put just inside Earth's sphere of influence's edge and sent out at [OUT] true
-	 * blocks a second: it comes out in a frame in home's system (at true size: near its origin, still in it), the frame
-	 * going as Earth does and [OUT] over the system's grid more. Sent back at twice that, the frame's recentred onto it,
-	 * its orbit comes in, and the ship's back in the sphere going in at [OUT].
+	 * A ship (a 3 × 3 × 3 block of iron) put just inside Earth's sphere's edge (SphereFrames.NEAR: its sphere of
+	 * influence outgrows the room, so its sphere's inside its map) and sent out at [OUT] true blocks a second: it comes
+	 * out in a frame in Earth's map (at true size: near its origin, still in it), the frame going [OUT] over the map's
+	 * grid. Sent back at twice that, the frame's recentred onto it, its orbit comes in, and the ship's back in the sphere
+	 * going in at [OUT].
 	 */
 	@GameTest(template = SMALL, batch = "relativity_sphere_edge", timeoutTicks = 600)
 	fun GameTestHelper.shipOutOfASphereAndBack() {
@@ -40,8 +41,8 @@ class SphereEdgeGameTest {
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
 		val earth = play.bodies.single { it.body?.overworld == true }
 		val sphereKey = SphereFrames.key(star, earth.path)
-		val systemKey = SystemDimensions.key(star)
-		val edge = earth.reach * SphereFrames.scale(earth)
+		val mapKey = SphereFrames.mapKey(star, earth.path)
+		val edge = SphereFrames.sphereReach(earth)
 		val forced = ArrayList<Pair<ServerLevel, ChunkPos>>()
 		val before = LocalFrames.recentreDistance
 		lateinit var sphere: ServerLevel
@@ -67,7 +68,7 @@ class SphereEdgeGameTest {
 			body.addLinearAndAngularVelocity(Vector3d(v.x - now.x, v.y - now.y, v.z - now.z), Vector3d())
 		}
 
-		fun ourFrames() = LocalFrames.frames(server).filter { it.parent == systemKey }
+		fun ourFrames() = LocalFrames.frames(server).filter { it.parent == mapKey }
 
 		fun finish() {
 			LocalFrames.recentreDistance = before
@@ -113,13 +114,13 @@ class SphereEdgeGameTest {
 					if (tick - since > 100) { problems += "the ship never went out: ${ships(sphere).map { it.logicalPose().position() }}"; done() }
 					return@onEachTick
 				}
-				val frame = ourFrames().singleOrNull() ?: run { problems += "${ourFrames().size} frames in the system"; return@onEachTick done() }
+				val frame = ourFrames().singleOrNull() ?: run { problems += "${ourFrames().size} frames in Earth's map (${LocalFrames.frames(server).map { it.parent.location() }})"; return@onEachTick done() }
 				val inFrame = server.getLevel(frame.key)!!
 				val ship = ships(inFrame).singleOrNull() ?: run { problems += "the ship's not in its frame"; return@onEachTick done() }
 				val t = SystemBodies.seconds(inFrame)
 				val fv = DoubleArray(3).also { frame.at(t, null, it) }
 				val ev = DoubleArray(3).also { SphereFrames.origin(galaxy, { null }, sphereKey, t, null, it) }
-				val over = Vec3(fv[0] - ev[0], fv[1] - ev[1], fv[2] - ev[2]).scale(SphereFrames.SYSTEM_GRID)
+				val over = Vec3(fv[0] - ev[0], fv[1] - ev[1], fv[2] - ev[2]).scale(SphereFrames.reachScale(earth))
 				val p = ship.logicalPose().position()
 				val local = velocity(ship)
 				CreateAstronautics.LOGGER.info("Frames test: out in frame {} at {} moving {} in it; the frame over Earth {} true blocks a second", frame.id, p, local, over)
@@ -146,6 +147,7 @@ class SphereEdgeGameTest {
 				if (r > edge || r < edge - 4.0 * RECENTRE) problems += "came back in $r from Earth, its edge $edge"
 				if (v.subtract(-OUT, 0.0, 0.0).length() > 0.05 * OUT) problems += "came back in moving $v, not ${-OUT} along x"
 				if (ourFrames().isNotEmpty()) problems += "its frame's still there"
+				if (!SphereFrames.hasMap(earth)) problems += "Earth has no map"
 				done()
 			}
 		}
