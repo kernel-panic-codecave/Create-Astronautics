@@ -90,58 +90,6 @@ class SpaceCrossingClientTest {
 	}
 
 	/**
-	 * Into a star system and out: entered (home's cell, just outside its boundary, facing the star), flown in: in the
-	 * system's dimension, about the boundary's radius from the star (unscaled: where it crossed); turned round and flown
-	 * out: back in the cell.
-	 */
-	@ClientGameTest
-	fun ClientGameTestContext.systemDropIn() {
-		if (!ClientTestInput.selected("systemDropIn")) return
-		withTestWorld {
-			command("gamemode spectator @a")
-			command("execute as @p at @p run astronautics space enter")
-			for (i in 0 until 100) {
-				if (computeOnClient { it.level?.dimension()?.let(SpaceDimensions::cellOf) != null }) break
-				waitTick()
-			}
-			waitTicks(40)
-			val cell = computeOnClient { it.level!!.dimension() }
-			val galaxy = computeOnClient { GalaxyWorld.client!! }
-			val r = SystemDimensions.boundary(galaxy.system(galaxy.home))
-			val inward = Vec3(-1.0, 0.0, 0.0)
-			// (In at a few blocks a tick: faster, and Immersive Portals' view area builds a new area of chunk sections
-			// every frame.)
-			val speed = 2.0
-			for (i in 0 until 300) {
-				runOnClient { it.player!!.deltaMovement = inward.scale(speed) }
-				waitTick()
-				if (computeOnClient { it.level!!.dimension() } != cell) break
-			}
-			waitTicks(10)
-			val inSystem = computeOnClient { it.level!!.dimension() }
-			val at = computeOnClient { it.player!!.position() }
-			takeScreenshot("system_dropped_in")
-			CreateAstronautics.LOGGER.info("System drop-in: from {} to {} at {} ({} from the star; boundary {})", cell.location(), inSystem.location(),
-				at, at.length(), r)
-			check(SystemDimensions.starOf(inSystem) == galaxy.home.id) { "not in home's system: ${inSystem.location()}" }
-			check(at.length() in r - 20.0..r) { "dropped in ${at.length()} from the star" }
-			// (Out again, from 50 blocks inside the boundary.)
-			command("execute as @p at @p run tp @s ${r - 50.0} 0 0")
-			waitTicks(20)
-			val out = 4.0
-			for (i in 0 until 200) {
-				runOnClient { it.player!!.deltaMovement = inward.scale(-out) }
-				waitTick()
-				if (computeOnClient { it.level!!.dimension() } != inSystem) break
-			}
-			waitTicks(10)
-			val back = computeOnClient { it.level!!.dimension() }
-			CreateAstronautics.LOGGER.info("System drop-in: back out to {}", back.location())
-			check(back == cell) { "not back in the cell: ${back.location()}" }
-		}
-	}
-
-	/**
 	 * Out of Earth's sphere of influence and back (FrameCrossing): put [EDGE_INSIDE] blocks inside its edge and flown out
 	 * at [EDGE_OUT] blocks a tick: in a frame (true size) in home's system, near its origin. Then flown back at twice
 	 * that: the frame's recentred onto it, its orbit comes in, and it's in the sphere again, just inside its edge, going

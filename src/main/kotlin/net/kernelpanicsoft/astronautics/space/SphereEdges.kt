@@ -121,13 +121,13 @@ object SphereEdges {
 		crossShips(server)
 	}
 
-	/** The bodies whose spheres are in [level] (a system's planets; a planet's sphere's moons), and its system. */
-	fun inside(galaxy: Galaxy, level: ServerLevel): Pair<PlaySystem, List<PlayBody>>? {
-		SystemDimensions.starOf(level.dimension())?.let { star ->
+	/** The bodies whose spheres are in [key] (a system's planets; a planet's sphere's moons), and its system. */
+	fun inside(galaxy: Galaxy, key: ResourceKey<Level>): Pair<PlaySystem, List<PlayBody>>? {
+		SystemDimensions.starOf(key)?.let { star ->
 			val system = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null))
 			return system to system.bodies.filter { it.star < 0 && SphereFrames.parentOf(system, it) == null }
 		}
-		val (system, body) = SphereFrames.body(galaxy, level.dimension()) ?: return null
+		val (system, body) = SphereFrames.body(galaxy, key) ?: return null
 		return system to system.bodies.filter { it.star < 0 && it.parent === body }
 	}
 
@@ -144,13 +144,14 @@ object SphereEdges {
 		SphereFrames.body(galaxy, level.dimension())?.let { (system, body) ->
 			val reach = body.reach * SphereFrames.scale(body)
 			if (places.any { it.length() > APPROACH_INSIDE * reach }) {
-				// (The dimension it's in, made if it isn't yet: its system's, or its planet's sphere.)
+				// (Its planet's sphere, made if it isn't yet: an edge's only between two true-size spheres. A planet's own's
+				// crossed through a frame into its system's map: FrameCrossing.)
 				val star = SphereFrames.anchorOf(level.dimension())!!.first
-				val parent = SphereFrames.parentOf(system, body)
-				make(if (parent == null) SystemDimensions.level(level.server, star) else SphereFrames.level(level.server, star, parent.path), system, body)
+				val parent = SphereFrames.parentOf(system, body) ?: return@let
+				make(SphereFrames.level(level.server, star, parent.path), system, body)
 			}
 		}
-		val (system, bodies) = inside(galaxy, level) ?: return
+		val (system, bodies) = inside(galaxy, level.dimension()) ?: return
 		// (This dimension's grid against its system's: a sphere's scale, 1 for the system's own.)
 		val here = SphereFrames.body(galaxy, level.dimension())?.let { SphereFrames.scale(it.second) } ?: 1.0
 		val star = SphereFrames.anchorOf(level.dimension())?.first ?: SystemDimensions.starOf(level.dimension())!!

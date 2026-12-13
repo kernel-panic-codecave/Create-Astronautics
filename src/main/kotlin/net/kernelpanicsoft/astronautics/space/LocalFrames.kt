@@ -229,19 +229,24 @@ object LocalFrames {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.at(t, r, v)
-		val distance = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2])
 		val galaxy = GalaxyWorld.of(server)
+		// (How far from the star, in true blocks: the cell's and the system's maps each their own grid, the star at both's
+		// origin.)
+		val distance = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) * Grid.scale(galaxy, frame.parent)
 		val into: ResourceKey<Level> = SpaceDimensions.cellOf(frame.parent)?.let { id ->
 			if (id == StarId.CORE || galaxy.spaceCells.isInterstellar(id)) return false
 			val star = galaxy.star(id) ?: return false
-			if (distance >= SystemDimensions.boundary(galaxy.system(star))) return false
+			if (distance >= SystemDimensions.boundary(galaxy.system(star)) * Grid.scale(galaxy, SystemDimensions.key(id))) return false
 			SystemDimensions.key(id)
 		} ?: SystemDimensions.starOf(frame.parent)?.let { id ->
 			val star = galaxy.star(id) ?: return false
-			if (distance <= SystemDimensions.boundary(galaxy.system(star))) return false
+			if (distance <= SystemDimensions.boundary(galaxy.system(star)) * Grid.scale(galaxy, frame.parent)) return false
 			SpaceDimensions.key(galaxy, id)
 		} ?: return false
-		CreateAstronautics.LOGGER.debug("Frame {}: from {} into {}, {} blocks from the star", frame.id, frame.parent.location(), into.location(), distance)
+		CreateAstronautics.LOGGER.debug("Frame {}: from {} into {}, {} true blocks from the star", frame.id, frame.parent.location(), into.location(), distance)
+		// (Its place and velocity in the other map's grid.)
+		val k = 1.0 / Grid.ratio(galaxy, frame.parent, into)
+		for (i in 0..2) { r[i] *= k; v[i] *= k }
 		frame.parent = into
 		frame.fall = Conic(r, v, pull(server, into), t)
 		return true

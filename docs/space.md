@@ -160,6 +160,21 @@ nothing physical's ever in it. Its grid's free (1 AU some 1 000 Earth radii, Nep
 Bodies pull only within their sphere of influence (the scale's spheres are sized for that); GR's 1 + 6Φ on orbits comes
 back as their periapses' precession (Schwarzschild's closed form), clocks keep the field's.
 
+## Relativity in frames
+
+A frame falling freely is a local inertial frame (the equivalence principle): inside it physics is plain (Newton's,
+Sable's), gravity gone; what's relativistic is between frames, in their orbits, in true units, where light's real.
+- **A clock each, exact:** a frame's proper time runs √(1 − v²/c² − 2Φ/c²) of its map's, its speed and the potential
+  where it is from its orbit in closed form: dilation over a long coast or an impulse leg integrated exactly, not tick
+  by tick. All aboard keep its time (the clocks: ProperTimeHolder, ReferenceFrame).
+- **Speeds added as they are:** a ship's thrust taken into its frame's orbit at a recentre goes in by relativistic
+  addition, so nothing passes light; inside a frame speeds stay small.
+- **Others seen as they were:** another frame's ships, drawn as stand-ins, where their light left them (LightDelay),
+  aberrated, Doppler-shifted, contracted if they're fast.
+- **Warp a frame's too:** its bubble's inside plain, the frame what goes past light, its clock the metric's.
+At a light of 3·10⁸: orbits (a few thousand a second) are 10⁻⁵ of it, dilation a part in 10¹⁰; impulse at a quarter,
+γ ≈ 1.03 (3% slow aboard: minutes over hours); at 0.9, 2.3.
+
 ## Motion: three regimes
 
 1. **In a frame, near things:** Sable / Rapier, more substeps when something's fast (the configured substeps stay the

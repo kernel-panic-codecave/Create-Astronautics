@@ -165,9 +165,8 @@ object FrameCrossing {
 	/** Each frame whose orbit's come into a sphere (in its parent): all in it brought into the sphere, and the frame gone. */
 	private fun comeIn(server: MinecraftServer, galaxy: Galaxy) {
 		for (frame in LocalFrames.frames(server).toList()) {
-			val outer = server.getLevel(frame.parent) ?: continue
-			val t = SystemBodies.seconds(outer)
-			val (_, bodies) = SphereEdges.inside(galaxy, outer) ?: continue
+			val t = LocalFrames.now(server)
+			val (_, bodies) = SphereEdges.inside(galaxy, frame.parent) ?: continue
 			val fr = DoubleArray(3)
 			val fv = DoubleArray(3)
 			frame.at(t, fr, fv)

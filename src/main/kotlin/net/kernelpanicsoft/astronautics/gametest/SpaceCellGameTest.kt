@@ -2,6 +2,9 @@ package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.Grid
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
@@ -67,48 +70,51 @@ class SpaceCellGameTest {
 	}
 
 	/**
-	 * Home's system: nearing its star in its cell makes its system's dimension and both boundary spheres, unscaled: the
-	 * cell's takes a point on it to the same place in the system, and the system's takes it back. (Home's cell and
-	 * system as an earlier run may have left them are removed first; what's made is removed before anything's judged.)
+	 * Home's system's boundary, crossed by a frame (LocalFrames) by the two maps' grids (Grid): one made in home's cell
+	 * just outside the system's boundary, falling in, is in the system the moment it's crossed, as far from the star and
+	 * as fast in true blocks (a second) as it was in the cell (the star's pull over that moment aside).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_systems", timeoutTicks = 80)
-	fun GameTestHelper.systemBoundary() {
+	@GameTest(template = SMALL, batch = "relativity_space_systems", timeoutTicks = 200)
+	fun GameTestHelper.systemBoundaryByGrids() {
 		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val id = galaxy.home.id
+		val cellKey = SpaceDimensions.key(galaxy, id)
+		val systemKey = SystemDimensions.key(id)
 		var tick = 0
-		val made = ArrayList<ResourceKey<Level>>()
-		val problems = ArrayList<String>()
+		lateinit var frame: LocalFrames.Frame
+		var lastTrue = 0.0 to 0.0
 		onEachTick {
 			tick++
-			if (tick == 1) clearHomeSystem(server)
-			if (tick == 3) {
-				val galaxy = GalaxyWorld.of(server)
-				val id = galaxy.home.id
-				val cell = SpaceDimensions.level(server, galaxy, id)
-				made += cell.dimension()
-				val r = SystemDimensions.boundary(galaxy.system(galaxy.home))
-				SystemDimensions.approach(cell, Vec3(2.0 * r, 0.0, 0.0))
-				val system = server.getLevel(SystemDimensions.key(id))
-				if (system == null) problems += "the system's dimension wasn't made"
-				else {
-					made += system.dimension()
-					val inward = GlobalPortalStorage.get(cell).data.filter { it.destDim == system.dimension() }
-					val outward = GlobalPortalStorage.get(system).data.filter { it.destDim == cell.dimension() }
-					if (inward.size != 1 || outward.size != 1) problems += "boundary spheres: ${inward.size} in the cell, ${outward.size} in the system (not one each)"
-					else {
-						val onSphere = Vec3(0.6, 0.0, 0.8).scale(r)
-						val inside = inward[0].transformPoint(onSphere)
-						if (inside.distanceTo(onSphere) >= 1e-3) problems += "into the system at $inside, not $onSphere"
-						if (inward[0].scale != 1.0 || outward[0].scale != 1.0) problems += "a boundary is scaled"
-						if (outward[0].transformPoint(inside).distanceTo(onSphere) >= 1e-3) problems += "back out at the wrong place"
-					}
-					if (!SpaceDimensions.isSpace(system)) problems += "the system isn't space"
-				}
-				removeAll(server, made)
+			if (tick == 1) {
+				clearHomeSystem(server)
+				for (f in LocalFrames.frames(server).toList()) LocalFrames.remove(server, f.id)
 			}
-			if (tick == 5) {
-				for (key in made) if (server.getLevel(key) != null) problems += "${key.location()} wasn't removed"
-				assertTrue(problems.isEmpty(), problems.joinToString("; "))
+			if (tick == 3) {
+				val cellGrid = Grid.scale(galaxy, cellKey)
+				val edge = SystemDimensions.boundary(galaxy.system(galaxy.home)) * Grid.scale(galaxy, systemKey) / cellGrid
+				// (A hundredth of its radius outside, falling in a fortieth of it a second: across in under a second.)
+				frame = LocalFrames.make(server, cellKey, doubleArrayOf(1.01 * edge, 0.0, 0.0), doubleArrayOf(-edge / 40.0, 0.0, 0.0)).first
+			}
+			if (tick <= 3) return@onEachTick
+			val r = DoubleArray(3)
+			val v = DoubleArray(3)
+			frame.at(LocalFrames.now(server), r, v)
+			val grid = Grid.scale(galaxy, frame.parent)
+			val now = Math.sqrt(r.sumOf { it * it }) * grid to Math.sqrt(v.sumOf { it * it }) * grid
+			if (frame.parent == systemKey) {
+				CreateAstronautics.LOGGER.info("System boundary: a frame crossed at {} true blocks from the star going {} (just before: {} going {})", now.first, now.second, lastTrue.first, lastTrue.second)
+				LocalFrames.remove(server, frame.id)
+				clearHomeSystem(server)
+				// (A tick's motion apart, at most, and its speed the same to a part in a thousand.)
+				assertTrue(Math.abs(now.first - lastTrue.first) <= lastTrue.second / 20.0 * 1.5, "crossed ${now.first} from the star, a tick after ${lastTrue.first}")
+				assertTrue(Math.abs(now.second - lastTrue.second) <= 1e-3 * lastTrue.second, "crossed going ${now.second}, a tick after ${lastTrue.second}")
 				succeed()
+			}
+			lastTrue = now
+			if (tick > 150) {
+				LocalFrames.remove(server, frame.id)
+				fail("the frame never crossed: in ${frame.parent.location()}")
 			}
 		}
 	}

@@ -29,9 +29,8 @@ import kotlin.math.sqrt
  * Ships through boundaries that aren't flat portals: Immersive Portals: Aeronautics straddles and carries ships through
  * flat, unscaled portals only (PlanarShipPortalsMixin). As a ship nears one, a patch is put where its path meets it: a
  * square pair of flat portals, this side's on the boundary (tangent to it, if it's a sphere) and its pair where the
- * boundary's map takes that place, turned as the map turns things there, each unscaled. Three kinds:
- * - **A star system's boundary** (SystemDimensions), a sphere between its cell and its system: the same place either
- *   side, unturned.
+ * boundary's map takes that place, turned as the map turns things there, each unscaled. Two kinds (a star system's
+ * boundary's a frame's, crossed by its orbit: LocalFrames):
  * - **A planet's shell** (SurfaceCrossing.shellHeight over its globe in its sphere of influence): to its surface's top plane,
  *   at the map's place under the ship by its own chart (each ship's carried as a thing's is: SurfaceCrossing), turned so
  *   the shell's east, north and up there are the plane's +x, −z and +y.
@@ -195,17 +194,6 @@ object BoundaryPatches {
 	/** [level]'s boundaries a ship might cross. */
 	private fun boundaries(level: ServerLevel): List<Boundary> {
 		val out = ArrayList<Boundary>(1)
-		if (SpaceDimensions.isSpace(level)) {
-			GlobalPortalStorage.get(level).data.firstOrNull { it.portalTag == SystemDimensions.TAG && it.portalShape is SpherePortalShape }?.let { sphere ->
-				val other = level.server.getLevel(sphere.destDim) ?: return@let
-				// (Crossed from outside in the cell, from inside in the system.)
-				val inCell = sphere.portalShape === SpherePortalShape.INWARD
-				out += object : SphereBoundary(sphere.originPos, sphere.width / 2.0, inCell) {
-					override val shown get() = false
-					override fun map(ship: UUID, at: Vec3, ahead: Double) = Crossing(other, at, Quaterniond())
-				}
-			}
-		}
 		planetShell(level)?.let { out += it }
 		surfaceTop(level)?.let { out += it }
 		return out

@@ -27,13 +27,10 @@ import kotlin.math.sqrt
 import java.lang.Long.toHexString
 
 /**
- * Star systems as dimensions (`system/<star id>`): a system laid out for play ([play]: PlaySystem, docs/space.md;
- * disproportionate, as KSP's: far bigger than its true size at its cell's scale, its planets' globes bigger still), round
- * its star at the centre, fitted inside its cell ([room]). In the star's cell the system's [boundary] is a sphere of the same size round the star, an unscaled portal
- * into the system's dimension: fly into it and you're in the system at the same place and speed; fly out of the
- * system's own sphere and you're back in the cell. (Unscaled: through a scaled one Immersive Portals' view of the far
- * side moves as many times faster as it's scaled, and builds a new area of chunk sections every frame.) Both made (and
- * the system's dimension) when a player nears the star ([APPROACH] boundaries away).
+ * Star systems (`system/<star id>`), laid out for play ([play]: PlaySystem, docs/space.md) round their stars: maps, not
+ * places (docs/space.md: frames): what's in a system's space is in a frame (LocalFrames) falling through it, and a frame
+ * crosses its [boundary] between its star's cell and it by their grids (Grid), its star at both's origin. A system's key
+ * names its map; its level's made only where something still asks for one ([level]: tests, for now).
  */
 object SystemDimensions {
 	/** How much of the way to its cell's nearest face a system's boundary may reach. */
@@ -91,34 +88,4 @@ object SystemDimensions {
 	/** Star [id]'s system's level, made if it isn't yet. */
 	fun level(server: MinecraftServer, id: Long): ServerLevel =
 		DynamicDimensions.getOrCreate(server, key(id)) { DynamicDimensions.voidStem(server, AstronauticsDimensions.SPACE) }
-
-	/** Makes the system boundary of [level]'s cell's star if [pos] (blocks) is near it: the system's dimension and both spheres. */
-	fun approach(level: ServerLevel, pos: Vec3) {
-		val id = SpaceDimensions.cellOf(level.dimension()) ?: return
-		val galaxy = GalaxyWorld.of(level.server)
-		if (id == StarId.CORE || galaxy.spaceCells.isInterstellar(id)) return
-		val star = galaxy.star(id) ?: return
-		val system = galaxy.system(star)
-		val r = boundary(system)
-		// (The star's at the cell's seed: its dimension's origin.)
-		if (pos.length() > APPROACH * r) return
-		val storage = GlobalPortalStorage.get(level)
-		if (storage.data.any { it.portalTag == TAG }) return
-		val inner = level(level.server, id)
-		storage.addPortal(sphere(level, r, key(id), SpherePortalShape.INWARD))
-		GlobalPortalStorage.get(inner).addPortal(sphere(inner, r, level.dimension(), SpherePortalShape.OUTWARD))
-	}
-
-	/** A sphere of [radius] round [level]'s origin leading to [there]'s origin (unscaled), crossed as [shape] is. */
-	private fun sphere(level: ServerLevel, radius: Double, there: ResourceKey<Level>, shape: SpherePortalShape): Portal {
-		val portal = AstronauticsEntities.CELL_FACE_PORTAL.get().create(level)!!
-		portal.originPos = Vec3.ZERO
-		portal.setOrientationAndSize(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), 2.0 * radius, 2.0 * radius)
-		portal.portalShape = shape
-		portal.setDestinationDimension(there)
-		portal.setDestination(Vec3.ZERO)
-		portal.portalTag = TAG
-		portal.isInteractable = false
-		return portal
-	}
 }

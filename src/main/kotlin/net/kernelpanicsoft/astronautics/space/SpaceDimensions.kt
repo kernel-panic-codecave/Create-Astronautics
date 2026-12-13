@@ -75,6 +75,8 @@ object SpaceDimensions {
 			val level = event.level as? ServerLevel ?: return@addListener
 			if (!isSpace(level)) return@addListener
 			val storage = GlobalPortalStorage.get(level)
+			// (A system's boundary's crossed by frames now, by their grids: its spheres from before taken away.)
+			if (storage.data.any { it.portalTag == SystemDimensions.TAG }) storage.removePortals { it.portalTag == SystemDimensions.TAG }
 			val stray = storage.data.filter { it is VerticalConnectingPortal || it is WorldWrappingPortal }
 			if (stray.isEmpty()) return@addListener
 			CreateAstronautics.LOGGER.warn("Space {}: removed {} dimension stacking or world wrapping portals", level.dimension().location(), stray.size)
@@ -93,10 +95,7 @@ object SpaceDimensions {
 			// (A copy: a player nearing a system makes its level, adding to the server's.)
 			for (level in server.allLevels.toList()) {
 				if (cellOf(level.dimension()) == null || level.players().isEmpty()) continue
-				for (player in level.players()) {
-					approach(level, player.position())
-					SystemDimensions.approach(level, player.position())
-				}
+				for (player in level.players()) approach(level, player.position())
 			}
 		}
 	}
@@ -143,8 +142,8 @@ object SpaceDimensions {
 		cellOf(key)?.let { id -> return galaxy.spaceCells.cell(id)?.let { toLy(galaxy, it, pos) } }
 		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return null
 		val centre = galaxy.position(star, 0.0)
-		// (A system's at its cell's scale, round its star at the cell's seed.)
-		val k = blocksPerLy(galaxy)
+		// (A system's map's its own grid, round its star.)
+		val k = Grid.LIGHT_YEAR / Grid.scale(galaxy, key)
 		return doubleArrayOf(centre[0] + pos.x / k, centre[1] + pos.y / k, centre[2] + pos.z / k)
 	}
 
