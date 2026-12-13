@@ -35,11 +35,16 @@ data class Craters(
 
 	/** How far the ground is raised (down, in a crater) at each column of a planet's square. */
 	class Field(val craters: Craters, val shape: PlanetNoise.Shape, val seed: Long) {
-		/** Each size: its cells across the square (a whole number of them, so they wrap), and its biggest radius. */
+		/**
+		 * Each size: its cells east-west and north-south across the rectangle (whole numbers of them, so they wrap), and
+		 * its biggest radius.
+		 */
 		private val sizes = (0 until craters.octaves).map { k ->
-			val cells = max(1, (shape.side / (craters.spacing / Math.pow(3.0, k.toDouble()))).roundToInt())
-			cells to craters.radius / Math.pow(3.0, k.toDouble())
+			val spacing = craters.spacing / Math.pow(3.0, k.toDouble())
+			Size(max(1, (shape.side / spacing).roundToInt()), max(1, (shape.sideZ / spacing).roundToInt()), craters.radius / Math.pow(3.0, k.toDouble()))
 		}
+
+		private class Size(val cells: Int, val cellsZ: Int, val biggest: Double)
 
 		// (A few hundred columns recently asked for, per thread: the gradients ask for the same column many times.)
 		private val cache = ThreadLocal.withInitial { LongArray(512) { Long.MIN_VALUE } to DoubleArray(512) }
@@ -57,25 +62,27 @@ data class Craters(
 
 		private fun compute(x: Int, z: Int): Double {
 			val side = shape.side
+			val sideZ = shape.sideZ
 			val u = Math.floorMod(x - (shape.centreX - shape.half), side).toDouble()
-			val v = Math.floorMod(z - (shape.centreZ - shape.half), side).toDouble()
+			val v = Math.floorMod(z - (shape.centreZ - shape.halfZ), sideZ).toDouble()
 			var h = 0.0
 			for ((octave, size) in sizes.withIndex()) {
-				val (cells, biggest) = size
-				val cell = side.toDouble() / cells
+				val biggest = size.biggest
+				val cell = side.toDouble() / size.cells
+				val cellZ = sideZ.toDouble() / size.cellsZ
 				val ci = (u / cell).toInt()
-				val cj = (v / cell).toInt()
+				val cj = (v / cellZ).toInt()
 				for (di in -2..2) for (dj in -2..2) {
-					val i = Math.floorMod(ci + di, cells)
-					val j = Math.floorMod(cj + dj, cells)
+					val i = Math.floorMod(ci + di, size.cells)
+					val j = Math.floorMod(cj + dj, size.cellsZ)
 					val r = random(octave, i, j)
 					if (unit(r, 0) >= craters.chance) continue
 					val radius = biggest * (0.35 + 0.65 * unit(r, 1))
 					// (Its centre in its cell; the way to it the short way round the square.)
 					val cx = (i + unit(r, 2)) * cell
-					val cz = (j + unit(r, 3)) * cell
+					val cz = (j + unit(r, 3)) * cellZ
 					val dx = wrap(u - cx, side.toDouble())
-					val dz = wrap(v - cz, side.toDouble())
+					val dz = wrap(v - cz, sideZ.toDouble())
 					val d = sqrt(dx * dx + dz * dz) / radius
 					if (d >= 3.0) continue
 					h += radius * profile(d)

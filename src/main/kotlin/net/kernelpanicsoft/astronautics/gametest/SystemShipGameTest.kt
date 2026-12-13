@@ -224,7 +224,7 @@ class SystemShipGameTest {
 					val v = RigidBodyHandle.of(down as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d()
 					val (u, w) = lastUnderAtArrival ?: (0.5 to 0.5)
 					val x = shape.centreX - shape.half + u * shape.side
-					val z = shape.centreZ - shape.half + w * shape.side
+					val z = shape.centreZ - shape.halfZ + w * shape.sideZ
 					CreateAstronautics.LOGGER.info("Ship down through the shell: under ({}, {}), to ({}, {}); came out at {} ({} × {} × {}) moving {}, then {} at {}", u, w, x, z, box.center, box.xsize, box.ysize, box.zsize, arrivedMoving, v, IPSableBridge.worldAabb(down).center)
 					// (Its patch put before it crossed, aimed for when it would: off by the tick it was read before crossing (the
 					// ground turns some 40 blocks a tick here at 100 : 1) and where in the patch it went through.)
@@ -265,7 +265,7 @@ class SystemShipGameTest {
 					val c = IPSableBridge.worldAabb(out).center
 					val v = RigidBodyHandle.of(out as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d()
 					val u = (upFrom.x + 0.5 - (shape.centreX - shape.half)) / shape.side
-					val w = (upFrom.z + 0.5 - (shape.centreZ - shape.half)) / shape.side
+					val w = (upFrom.z + 0.5 - (shape.centreZ - shape.halfZ)) / shape.sideZ
 					val (au, aw) = under(c, leftAt)
 					CreateAstronautics.LOGGER.info("Ship up through the plane: map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}", u, w, c, au, aw, c.length(), v)
 					// (Where it should be, on the shell, the planet as turned when it left: its patch aimed for then, off by where
@@ -421,14 +421,14 @@ class SystemShipGameTest {
 				val ship = SubLevelContainer.getContainer(cell)?.allSubLevels?.singleOrNull { !it.isRemoved }
 				val at = ship?.let { IPSableBridge.worldAabb(it).center }
 				val v = ship?.let { RigidBodyHandle.of(it)?.getLinearVelocity(Vector3d()) }
-				CreateAstronautics.LOGGER.info("Ship far out: from {} to {} in 2 s, velocity {} (physics library {})", start, at, v, System.getProperty("astronautics.physicsLibrary") ?: "Immersive Portals' own")
+				CreateAstronautics.LOGGER.info("Ship far out: from {} to {} in 2 s, velocity {} (physics library {})", start, at, v, System.getProperty("astronautics.physicsLibrary.loaded") ?: "Immersive Portals' own")
 				for (c in forced) cell.setChunkForced(c.x, c.z, false)
 				removeAll(server, made)
 				assertTrue(at != null, "the ship's gone")
 				val moved = at!!.x - start.x
 				// (Held to only with an f64 library: the stock one's f32 leaves it frozen out there, which is why ships
 				// are kept near their level's origin (the planet's surface 1 000 000 across, frames in space).)
-				if (System.getProperty("astronautics.physicsLibrary") != null)
+				if (System.getProperty("astronautics.physicsLibrary.loaded") != null)
 					assertTrue(moved > 0.75 * FAR_SPEED * 2.0, "the ship went $moved blocks in 2 s at $FAR_SPEED blocks a second (velocity $v), $FAR out")
 				succeed()
 			}

@@ -16,7 +16,8 @@ ALL=0
 [ "${1:-}" = --all ] && { ALL=1; shift; }
 VERSION=${1:-$(grep -oP 'val immersivePortalsVersion = "\K[^"]+' "$ROOT/build.gradle.kts")}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/ipa-rapier-f64.XXXXXX")
-trap 'rm -rf "$WORK"' EXIT
+# (The cross-build's containers run as root: what they leave is handed back before it's removed.)
+trap 'docker run --rm -v "$WORK:/w" ipa-build-zigbuild chown -R "$(id -u):$(id -g)" /w >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 
 echo "ipa_rapier $VERSION at f64"
 git clone -q --depth 1 --branch "v$VERSION" https://github.com/Alex-Guha/immersive-portals-revamped.git "$WORK/src"
@@ -37,7 +38,12 @@ if [ $ALL = 1 ]; then
 	mkdir -p "$OUT"
 	# (Immersive Portals' cross-build, of the f64 feature: it builds the crate's default.)
 	sed -i 's/^default = \["f32"\]/default = ["f64"]/' "$WORK/src/natives/rapier/Cargo.toml"
-	"$WORK/src/scripts/build-natives.sh"
+	# (Its images' toolchain by an argument of another name: the Rust base images set RUST_VERSION themselves, and an
+	# ENV beats an ARG of its name, so they got the base's stable Rust, its cross targets on that, while cargo builds
+	# with the pinned nightly, without them. Rebuilt so.)
+	sed -i 's/ARG RUST_VERSION/ARG TOOLCHAIN/; s/\${RUST_VERSION}/${TOOLCHAIN}/g' "$WORK"/src/natives/container/*/Dockerfile
+	sed -i 's/--build-arg "RUST_VERSION=/--build-arg "TOOLCHAIN=/' "$WORK/src/scripts/build-natives.sh"
+	"$WORK/src/scripts/build-natives.sh" --images
 	for f in "$WORK"/src/src/main/resources/natives/ipa_rapier/ipa_rapier_*; do
 		cp "$f" "$OUT/"
 		check "$OUT/$(basename "$f")" "$(basename "$f")"

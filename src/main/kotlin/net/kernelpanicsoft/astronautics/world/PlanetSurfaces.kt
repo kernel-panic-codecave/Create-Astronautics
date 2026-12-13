@@ -68,6 +68,7 @@ object PlanetSurfaces {
 				putInt("CentreX", shape.centreX)
 				putInt("CentreZ", shape.centreZ)
 				putInt("Half", shape.half)
+				putInt("HalfZ", shape.halfZ)
 				putInt("Band", shape.band)
 				putDouble("ClimateScale", shape.climateScale)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
@@ -90,7 +91,9 @@ object PlanetSurfaces {
 					val shape = runCatching {
 						PlanetNoise.Shape(planet.getInt("CentreX"), planet.getInt("CentreZ"), planet.getInt("Half"), planet.getInt("Band"),
 							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE }, shifts,
-							planet.get("Craters")?.let { Craters.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) })
+							planet.get("Craters")?.let { Craters.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
+							// (Square, as a planet made before they were twice as wide as high was.)
+							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -334,25 +337,26 @@ object PlanetSurfaces {
 	const val BORDER_MARGIN = 32
 
 	/**
-	 * [level]'s world border round its [shape]'s square, [BORDER_MARGIN] past its edges: a backstop, should anything not
-	 * be carried round at an edge (its portals do that), so it can't wander off into the ground past it.
+	 * [level]'s world border round its [shape]'s rectangle, [BORDER_MARGIN] past its edges: a backstop, should anything
+	 * not be carried round at an edge (its portals do that), so it can't wander off into the ground past it. (A border's
+	 * square: its longer side's; past its shorter edges, its portals alone.)
 	 */
 	fun border(level: ServerLevel, shape: PlanetNoise.Shape) {
 		level.worldBorder.setCenter(shape.centreX.toDouble(), shape.centreZ.toDouble())
-		level.worldBorder.size = (shape.side + 2 * BORDER_MARGIN).toDouble()
+		level.worldBorder.size = (maxOf(shape.side, shape.sideZ) + 2 * BORDER_MARGIN).toDouble()
 	}
 
 	/** The tag of a planet's edge portals ([edges]). */
 	const val EDGE_TAG = "astronautics:planet_edge"
 
 	/**
-	 * [level]'s edges joined for its [shape]: the square's four edges Immersive Portals portals (StitchedSquare, WRAP)
+	 * [level]'s edges joined for its [shape]: the rectangle's four edges Immersive Portals portals (StitchedSquare, WRAP)
 	 * from the bottom of the level to its top, each showing the far edge and carrying what goes through it there, so
 	 * the planet goes round both ways. Made afresh (any it had let go); kept with the level's portals after that.
 	 */
 	fun edges(level: ServerLevel, shape: PlanetNoise.Shape) {
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
-		StitchedSquare(shape.centreX.toDouble(), shape.centreZ.toDouble(), shape.half.toDouble(), StitchedSquare.Stitch.WRAP)
+		StitchedSquare(shape.centreX.toDouble(), shape.centreZ.toDouble(), shape.half.toDouble(), StitchedSquare.Stitch.WRAP, shape.halfZ.toDouble())
 			.portals(level, level.minBuildHeight.toDouble(), level.maxBuildHeight.toDouble(), EDGE_TAG, teleport = true)
 	}
 

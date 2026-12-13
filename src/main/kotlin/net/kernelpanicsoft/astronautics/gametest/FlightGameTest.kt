@@ -296,7 +296,12 @@ class FlightGameTest {
 		clearHoles()
 		keepChunksLoaded()
 		val level = level as ServerLevel
-		for (x in 1..15) for (z in 6..10) setBlock(BlockPos(x, 2, z), Blocks.STONE.defaultBlockState())
+		// (Its floor and the air over it its own: whatever the ground round the template is (water, as a world's shape
+		// changes), kept out.)
+		for (x in 1..15) for (z in 6..10) {
+			setBlock(BlockPos(x, 2, z), Blocks.STONE.defaultBlockState())
+			for (y in 3..7) setBlock(BlockPos(x, y, z), Blocks.AIR.defaultBlockState())
+		}
 		setBlock(BlockPos(2, 3, 8), Blocks.IRON_BLOCK.defaultBlockState())
 		val at = absolutePos(BlockPos(2, 3, 8))
 		val block = SubLevelAssemblyHelper.assembleBlocks(level, at, listOf(at), BoundingBox3i(at, at))
@@ -311,7 +316,7 @@ class FlightGameTest {
 				val seconds = (tick - startTick) / 20.0
 				val slowing = (4.0 - v.x) / (seconds + 0.1)
 				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Sliding block: {} b/s after {} s, slowing about {} b/s² (physics library {})",
-					v.x, seconds, slowing, System.getProperty("astronautics.physicsLibrary") ?: "Immersive Portals' own")
+					v.x, seconds, slowing, System.getProperty("astronautics.physicsLibrary.loaded") ?: "Immersive Portals' own")
 				remove(block)
 				assertTrue(slowing in 0.5..40.0) { "A block slid on stone slowed at $slowing b/s² (now $v)" }
 				succeed()
@@ -368,12 +373,17 @@ class FlightGameTest {
 		val ship = buildShip()
 		val turn = Quaterniond().rotateY(PI / 2)
 		handle(ship).teleport(Vector3d(ship.logicalPose().position()), turn)
-		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), true), 40) {
+		// (Read before it can come down on the template, its fall taken off: nothing holds it up (no RCS jets for its
+		// dampeners), so gravity has it falling meanwhile.)
+		val ticks = 15
+		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), false, sas = true), ticks) {
 			val v = handle(ship).getLinearVelocity(Vector3d())
+			val centre = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
+			val gained = Vector3d(v).sub(DimensionPhysicsData.getGravity(level, centre, Vector3d()).mul(ticks / 20.0))
 			val forward = ship.logicalPose().transformNormal(Vector3d(0.0, 0.0, -1.0))
-			val along = v.dot(forward)
-			val across = Vector3d(v).sub(Vector3d(forward).mul(along))
-			assertTrue(along > 1.0 && across.length() < 0.3 * along) { "Turned ship flying forward ($forward) has velocity $v" }
+			val along = gained.dot(forward)
+			val across = Vector3d(gained).sub(Vector3d(forward).mul(along))
+			assertTrue(along > 1.0 && across.length() < 0.3 * along) { "Turned ship flying forward ($forward) has velocity $v, $gained with its fall taken off" }
 		}
 	}
 

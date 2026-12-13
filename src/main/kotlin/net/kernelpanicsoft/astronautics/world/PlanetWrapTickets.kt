@@ -61,12 +61,13 @@ object PlanetWrapTickets {
 	 */
 	fun ghosts(shape: PlanetNoise.Shape, centre: Vec3, reach: Double): List<Vec3> {
 		val side = shape.side.toDouble()
+		val sideZ = shape.sideZ.toDouble()
 		val (minX, maxX) = shape.centreX - shape.half.toDouble() to shape.centreX + shape.half.toDouble()
-		val (minZ, maxZ) = shape.centreZ - shape.half.toDouble() to shape.centreZ + shape.half.toDouble()
+		val (minZ, maxZ) = shape.centreZ - shape.halfZ.toDouble() to shape.centreZ + shape.halfZ.toDouble()
 		val out = ArrayList<Vec3>()
 		for (i in -1..1) for (j in -1..1) {
 			if (i == 0 && j == 0) continue
-			val ghost = centre.add(i * side, 0.0, j * side)
+			val ghost = centre.add(i * side, 0.0, j * sideZ)
 			// (Its area reaching in over the square.)
 			if (ghost.x + reach >= minX && ghost.x - reach <= maxX && ghost.z + reach >= minZ && ghost.z - reach <= maxZ) out += ghost
 		}

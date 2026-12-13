@@ -160,7 +160,7 @@ class SystemBodiesGameTest {
 				landed = true
 				val (u, v) = lastUnder ?: (0.0 to 0.0)
 				val x = shape.centreX - shape.half + u * shape.side
-				val z = shape.centreZ - shape.half + v * shape.side
+				val z = shape.centreZ - shape.halfZ + v * shape.sideZ
 				val at = centre(arrived)
 				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Down through the shell: under ({}, {}), to ({}, {}); came out at {} moving {}", u, v, x, z, at, arrived.deltaMovement)
 				// (Read a tick before it crossed: the planet's turned a tick's worth since, 1/24 000 of the way round, 167 blocks.)
@@ -184,7 +184,7 @@ class SystemBodiesGameTest {
 			val arrived = sphere.getEntity(rising.uuid) ?: return@onEachTick
 			val at = centre(arrived)
 			val u = (upFrom.x - (shape.centreX - shape.half)) / shape.side
-			val v = (upFrom.z - (shape.centreZ - shape.half)) / shape.side
+			val v = (upFrom.z - (shape.centreZ - shape.halfZ)) / shape.sideZ
 			// (Where it came out over as the planet was turned when it left: it may be found a few ticks after.)
 			val (au, av) = under(at, leftAt)
 			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Up through the plane: from ({}, {}), map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}",

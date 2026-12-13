@@ -117,7 +117,7 @@ object SurfaceCrossing {
 		val surface = PlanetSurfaces.surface(level.server, star, galaxyBody) ?: return
 		val shape = GlobeMaps.shapeOf(galaxyBody)
 		val x = shape.centreX - shape.half + chart.u * shape.side
-		val z = shape.centreZ - shape.half + chart.v * shape.side
+		val z = shape.centreZ - shape.halfZ + chart.v * shape.sideZ
 		val depth = shell - r
 		val y = top(surface) - depth - PAST
 		if (r > shell) {
@@ -127,7 +127,7 @@ object SurfaceCrossing {
 			val ahead = (r - shell) / inward
 			val at = centre.add(velocity.scale(ahead))
 			val then = chart.copy().also { it.follow(doubleArrayOf(at.x, at.y, at.z), system.spin(body, t + ahead / 20.0)) }
-			val there = Vec3(shape.centreX - shape.half + then.u * shape.side, top(surface).toDouble(), shape.centreZ - shape.half + then.v * shape.side)
+			val there = Vec3(shape.centreX - shape.half + then.u * shape.side, top(surface).toDouble(), shape.centreZ - shape.halfZ + then.v * shape.sideZ)
 			if (level.gameTime % WARM_EVERY == 0L) Throats.warm(surface, there, wait = false)
 			return
 		}
@@ -166,7 +166,7 @@ object SurfaceCrossing {
 		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), sphere.dimension()) ?: return
 		val shape = GlobeMaps.shapeOf(galaxyBody)
 		val u = (centre.x - (shape.centreX - shape.half)) / shape.side
-		val v = (centre.z - (shape.centreZ - shape.half)) / shape.side
+		val v = (centre.z - (shape.centreZ - shape.halfZ)) / shape.sideZ
 		val spin = system.spin(body, SystemBodies.seconds(sphere))
 		val chart = GlobeChart().also { it.startAt(u, v) }
 		val frame = DoubleArray(9).also { chart.frame(spin, it) }

@@ -39,7 +39,9 @@ import kotlin.math.sqrt
  */
 object PlanetNoise {
 	/**
-	 * A planet level's square ([centreX], [centreZ], [half] either way), the band at its far edges that's blended
+	 * A planet level's rectangle ([centreX], [centreZ], [half] east and west, [halfZ] north and south: a planet's twice as
+	 * wide as it's high, as its globe's map is, so its ground's in proportion east-west and north-south alike at its
+	 * equator; a square's the same either way), the band at its far edges that's blended
 	 * across ([band] blocks), how much faster its climate varies ([climateScale]), which noises are climate, and how far
 	 * any of those are moved ([shifts], by noise: its style's, PlanetStyles.Style.shifts; each kept within ±1), and its
 	 * [craters], if it has them (its style's).
@@ -53,16 +55,24 @@ object PlanetNoise {
 		val climateNoises: Set<ResourceLocation> = VANILLA_CLIMATE,
 		val shifts: Map<ResourceLocation, Double> = emptyMap(),
 		val craters: Craters? = null,
+		val halfZ: Int = half,
 	) {
+		/** Its width east-west, and north-south. */
 		val side: Int get() = 2 * half
+		val sideZ: Int get() = 2 * halfZ
 
 		init {
-			// (Positional randoms wrap a whole number of aquifer cells (16 blocks) round: its side must hold them.)
-			require(side % 16 == 0 && (centreX - half) % 16 == 0 && (centreZ - half) % 16 == 0) { "a planet's square must lie on the 16-block grid" }
+			// (Positional randoms wrap a whole number of aquifer cells (16 blocks) round: its sides must hold them.)
+			require(side % 16 == 0 && sideZ % 16 == 0 && (centreX - half) % 16 == 0 && (centreZ - halfZ) % 16 == 0) { "a planet's rectangle must lie on the 16-block grid" }
 		}
 
-		/** How far into the far band a block [offset] from the centre is, smoothed: 0 before it, 1 at the edge. */
-		fun weight(offset: Int): Double {
+		/** How far into the far band a block [offset] from the centre is, east-west, smoothed: 0 before it, 1 at the edge. */
+		fun weight(offset: Int): Double = smooth(offset, half)
+
+		/** The same north-south. */
+		fun weightZ(offset: Int): Double = smooth(offset, halfZ)
+
+		private fun smooth(offset: Int, half: Int): Double {
 			val t = ((offset - (half - band)).toDouble() / band).coerceIn(0.0, 1.0)
 			return t * t * (3.0 - 2.0 * t)
 		}
@@ -73,26 +83,27 @@ object PlanetNoise {
 		 */
 		fun blend(x: Double, z: Double, scale: Double, sample: (Double, Double) -> Double): Double {
 			val wx = weight(kotlin.math.floor(x / scale).toInt() - centreX)
-			val wz = weight(kotlin.math.floor(z / scale).toInt() - centreZ)
+			val wz = weightZ(kotlin.math.floor(z / scale).toInt() - centreZ)
 			if (wx == 0.0 && wz == 0.0) return sample(x, z)
 			var sum = 0.0
 			var squares = 0.0
 			for (a in 0..1) for (b in 0..1) {
 				val w = (if (a == 0) 1.0 - wx else wx) * (if (b == 0) 1.0 - wz else wz)
 				if (w == 0.0) continue
-				sum += w * sample(x - a * scale * side, z - b * scale * side)
+				sum += w * sample(x - a * scale * side, z - b * scale * sideZ)
 				squares += w * w
 			}
 			return sum / sqrt(squares)
 		}
 
-		/** [base] with its x and z wrapped round the square, [cell] blocks a unit: what's past one edge is what's at the other. */
-		fun wrapped(base: PositionalRandomFactory, cell: Int): PositionalRandomFactory = WrappedRandom(base, Math.floorDiv(centreX - half, cell), Math.floorDiv(centreZ - half, cell), side / cell)
+		/** [base] with its x and z wrapped round the rectangle, [cell] blocks a unit: what's past one edge is what's at the other. */
+		fun wrapped(base: PositionalRandomFactory, cell: Int): PositionalRandomFactory =
+			WrappedRandom(base, Math.floorDiv(centreX - half, cell), Math.floorDiv(centreZ - halfZ, cell), side / cell, sideZ / cell)
 
-		/** Whether [box] (inclusive) lies inside the square with [margin] blocks to spare on every side. */
+		/** Whether [box] (inclusive) lies inside the rectangle with [margin] blocks to spare on every side. */
 		fun holds(box: BoundingBox, margin: Int): Boolean =
 			box.minX() - margin >= centreX - half && box.maxX() + margin < centreX + half &&
-				box.minZ() - margin >= centreZ - half && box.maxZ() + margin < centreZ + half
+				box.minZ() - margin >= centreZ - halfZ && box.maxZ() + margin < centreZ + halfZ
 	}
 
 	/** Vanilla's climate noises (Terralith uses them too). */
@@ -175,7 +186,7 @@ object PlanetNoise {
 		override fun compute(context: DensityFunction.FunctionContext): Double {
 			if (context is Across) return inner.compute(context)
 			val wx = weight(context.blockX() - shape.centreX)
-			val wz = weight(context.blockZ() - shape.centreZ)
+			val wz = shape.weightZ(context.blockZ() - shape.centreZ)
 			if (wx == 0.0 && wz == 0.0) return inner.compute(context)
 			var sum = 0.0
 			var squares = 0.0
@@ -184,7 +195,7 @@ object PlanetNoise {
 				if (w == 0.0) continue
 				// (Here, as ever: inside a chunk, its caches answer it as everything else there. A side's width over:
 				// raw, outside any chunk being made, so computed straight.)
-				sum += w * inner.compute(if (a == 0 && b == 0) context else Across(context, -a * shape.side, -b * shape.side))
+				sum += w * inner.compute(if (a == 0 && b == 0) context else Across(context, -a * shape.side, -b * shape.sideZ))
 				squares += w * w
 			}
 			return if (linear) sum else sum / sqrt(squares)
@@ -202,8 +213,8 @@ object PlanetNoise {
 	}
 
 	/** Positional randoms ([base]) whose x and z wrap round [period] units from [minX], [minZ]. */
-	private class WrappedRandom(val base: PositionalRandomFactory, val minX: Int, val minZ: Int, val period: Int) : PositionalRandomFactory {
-		override fun at(x: Int, y: Int, z: Int): RandomSource = base.at(Math.floorMod(x - minX, period) + minX, y, Math.floorMod(z - minZ, period) + minZ)
+	private class WrappedRandom(val base: PositionalRandomFactory, val minX: Int, val minZ: Int, val period: Int, val periodZ: Int) : PositionalRandomFactory {
+		override fun at(x: Int, y: Int, z: Int): RandomSource = base.at(Math.floorMod(x - minX, period) + minX, y, Math.floorMod(z - minZ, periodZ) + minZ)
 		override fun fromHashOf(name: String): RandomSource = base.fromHashOf(name)
 		override fun fromSeed(seed: Long): RandomSource = base.fromSeed(seed)
 		override fun parityConfigString(builder: StringBuilder) = base.parityConfigString(builder)
@@ -221,7 +232,7 @@ object PlanetNoise {
 		class Kind(val keep: Double, val of: (Double) -> Double)
 
 		override fun compute(context: DensityFunction.FunctionContext): Double {
-			val latitude = PI / 2 * (shape.centreZ - context.blockZ()).toDouble() / shape.half
+			val latitude = PI / 2 * (shape.centreZ - context.blockZ()).toDouble() / shape.halfZ
 			return kind.keep * inner.compute(context) + kind.of(latitude)
 		}
 

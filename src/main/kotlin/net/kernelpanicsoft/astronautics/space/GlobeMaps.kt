@@ -56,7 +56,8 @@ object GlobeMaps {
 	const val HIGH = 256
 
 	/**
-	 * An Earth-sized planet's surface level's width (blocks); others in proportion to their radii. Its edges ±500 000
+	 * An Earth-sized planet's surface level's width east-west (blocks; half that north-south: its map's equirectangular,
+	 * so its ground's in proportion both ways at its equator); others in proportion to their radii. Its edges ±500 000
 	 * out: as far as Sable (32-bit) moves ships at flying speeds (docs/space.md: physics precision); wider, most of a
 	 * planet was beyond it, and a ship coming down there froze straddling its patch.
 	 */
@@ -178,17 +179,17 @@ object GlobeMaps {
 	}
 
 	/**
-	 * A planet's surface's shape: its width in proportion to its radius, its climate scaled to fit four continents'
-	 * swings round. Earth's a multiple of 256 blocks; the nether's (Vulkan's) not its radius's but an eighth of Earth's,
-	 * the nether's coordinate scale, so a nether portal on one side of the seam leads to the matching side of the other's
-	 * and the two squares wrap together.
+	 * A planet's surface's shape: twice as wide (east-west) as high (north-south), as its globe's map is; its width in
+	 * proportion to its radius, its climate scaled to fit four continents' swings round. Earth's a multiple of 512
+	 * blocks; the nether's (Vulkan's) not its radius's but an eighth of Earth's, the nether's coordinate scale, so a
+	 * nether portal on one side of the seam leads to the matching side of the other's and the two wrap together.
 	 */
 	fun shapeOf(body: Body): PlanetNoise.Shape {
-		val earth = (EARTH_SIDE / 256.0).roundToInt() * 256
+		val earth = (EARTH_SIDE / 512.0).roundToInt() * 512
 		val side = if (body.nether) earth / NETHER_SCALE
 			else if (body.overworld) earth
-			else ((EARTH_SIDE * body.radius / 32.0).roundToInt() * 32).coerceAtLeast(1024)
-		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side)
+			else ((EARTH_SIDE * body.radius / 64.0).roundToInt() * 64).coerceAtLeast(1024)
+		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4)
 	}
 
 	/** Whether any map's kept or being made (for tests). */
@@ -218,7 +219,7 @@ object GlobeMaps {
 			var guess = generator.seaLevel + 32
 			for (u in 0 until WIDE) {
 				val x = shape.centreX - shape.half + ((u + 0.5) / WIDE * shape.side).toInt()
-				val z = shape.centreZ - shape.half + ((v + 0.5) / HIGH * shape.side).toInt()
+				val z = shape.centreZ - shape.halfZ + ((v + 0.5) / HIGH * shape.sideZ).toInt()
 				var fluid = 0
 				var fluidTop = 0
 				val top = if (density != null) {

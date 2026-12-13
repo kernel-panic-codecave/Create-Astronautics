@@ -235,6 +235,21 @@ Clouds and weather. One cloud field per planet, the one truth both sides draw: s
   under a storm as it's flown under). /weather still sets the whole level's, over the field; sleeping skips the night,
   not the weather.
 
+Day and night by place. A planet's surface is its whole globe, so half of it's in daylight while the other half's in
+the dark: its time of day is each place's, not its level's. **Local solar time** is the level's time and the place's
+longitude: east-west across the surface is a day (east ahead), noon sweeping round westward once a day; its latitude
+how high the Sun climbs (overhead at the equator, along the horizon at the poles; a tilted axis, seasons and polar
+days). In its sphere of influence the globe doesn't turn: the Sun's way goes round it once a surface day (the
+sphere's frame kept inertial and the system's, so patched conics are untouched), so the terminator seen from orbit is
+where dusk is below; from the system, the globe's drawn turning under the true Sun. What vanilla asks the level's
+time for, asked of the place instead (one localTime(level, pos)):
+- **The client's sky** at the camera: its colour, the Sun's and Moon's angle, the stars, the lightmap's sky light.
+- **The server's sky darkening** at a position (getSkyDarken: its brightness there), so hostile mobs spawn, the undead
+  burn, crops grow and daylight detectors read by the local day.
+- **Schedules:** villagers' days, phantoms (by each player's local night), isDay and isNight where they're asked.
+- **Sleeping** skips the sleeper's night: the level's time moved to their morning (the planet turned under them; on a
+  server, everyone's time with it, as vanilla's). Clocks show local time.
+
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
 
