@@ -55,6 +55,11 @@ object AstronauticsClient {
 		PonderIndex.addPlugin(AstronauticsPonderPlugin)
 		NeoForge.EVENT_BUS.addListener(RenderLivingEvent.Pre::class.java, NoodleRenderer::onRenderLiving)
 		NeoForge.EVENT_BUS.addListener(ClientClocks::onClientTick)
+		// (Each sphere of influence's edge where its body is, as on the server: SphereEdges.)
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientTickEvent.Post> {
+			if (!qouteall.imm_ptl.core.ClientWorldLoader.getIsInitialized()) return@addListener
+			for (level in qouteall.imm_ptl.core.ClientWorldLoader.getClientWorlds()) net.kernelpanicsoft.astronautics.space.SphereEdges.follow(level)
+		}
 		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
 			net.kernelpanicsoft.astronautics.space.GlobeMaps.forgetClient()
 		}
@@ -93,6 +98,7 @@ object AstronauticsClient {
 			it.registerEntityRenderer(AstronauticsEntities.BLACK_HOLE.get(), ::NoopRenderer)
 			it.registerEntityRenderer(AstronauticsEntities.WORMHOLE_PORTAL.get(), ::PortalEntityRendererFor)
 			it.registerEntityRenderer(AstronauticsEntities.CELL_FACE_PORTAL.get(), ::PortalEntityRenderer)
+			it.registerEntityRenderer(AstronauticsEntities.SPHERE_EDGE_PORTAL.get(), ::PortalEntityRenderer)
 			// Maglev bogeys as Create's: its renderer, or its Flywheel visual where that's on.
 			val bogey = AstronauticsBlocks.MAGLEV_BOGEY_ENTITY.get()
 			it.registerBlockEntityRenderer(bogey) { context -> BogeyBlockEntityRenderer(context) }

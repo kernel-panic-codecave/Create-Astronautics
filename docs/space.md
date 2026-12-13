@@ -61,10 +61,18 @@ under you; and crossed through it where the portal can carry what crosses (what 
   can't carry is added at the crossing (Immersive Portals' teleport event): the ground's motion (spin), the frame's.
   Ships still cross by their own patches (invisible, where the portal shows across): Aeronautics' straddling takes one
   fixed transform a crossing.
-- **A sphere of influence's edge** is a scaled sphere portal (its two grids' ratio) moving with its body: Immersive
-  Portals carries what crosses, its place and velocity scaled (true units), its body's own velocity taken off going
-  in and put back going out at the crossing. Ships across it in one step, by Aeronautics' one-step crossing (to see:
-  whether a ship may be let take it through a scaled portal without Pym).
+- **A sphere of influence's edge** (built: SphereEdges) is a pair of scaled sphere portals (its two grids' ratio, 849 : 1
+  round Earth) moving with its body, set each tick on the server and each client alike from the rails: Immersive
+  Portals carries what crosses (a player by its client, a loose thing on the server), its place and velocity scaled
+  (true units), uncapped, its body's own velocity taken off going in and put back going out (SphereEdgePortal, along
+  the level's axes, whatever a player's frame). A ship's moved in one step by Aeronautics' own move
+  (IPSableBridge.moveThroughPortal: its riders, glue and contraptions with it), its velocity carried the same way and
+  its path ahead loaded; Aeronautics' straddling never takes a scaled portal. Made as anything nears the edge, either
+  side. Not drawn yet: the globes show what's across.
+- **Space draws no terrain:** nothing's placed in space (ships are Sable's, drawn from their plots), so a space level's
+  view area makes no chunk sections (SpaceViewAreaMixin): a view into space through a scaled portal costs nothing for
+  its camera moving there a ratio's times faster. And space has no air (SpaceGravityMixin): no drag on ships, thrust
+  its vacuum's.
 
 ## Grids: one physics in true units
 

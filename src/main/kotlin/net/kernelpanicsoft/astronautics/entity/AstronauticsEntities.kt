@@ -34,6 +34,11 @@ object AstronauticsEntities {
 		Portal.createPortalEntityType { type, level -> CellFacePortal(type, level) }
 	}
 
+	/** A sphere of influence's edge (SphereEdges): a scaled sphere portal between its grid and the one it's in. */
+	val SPHERE_EDGE_PORTAL: DeferredHolder<EntityType<*>, EntityType<net.kernelpanicsoft.astronautics.space.SphereEdgePortal>> = REGISTER.register("sphere_edge_portal") { ->
+		Portal.createPortalEntityType { type, level -> net.kernelpanicsoft.astronautics.space.SphereEdgePortal(type, level) }
+	}
+
 	fun register() {
 		REGISTER.register(MOD_BUS)
 	}

@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "client.ExperimentalWarningMixin",
+    "client.SpaceViewAreaMixin",
     "client.ponder.PonderUIMixin",
     "client.BlockEntityRenderDispatcherMixin",
     "client.create.AnimationTickHolderMixin",
