@@ -45,6 +45,36 @@ class PlaySystemTest {
 	}
 
 	/**
+	 * The home system laid out true (PlayScale.trueLayout, docs/space.md: real proportions), in Earth radii and true
+	 * units: Earth at 23 481 of its radii from the Sun, its sphere of influence some 145, the Moon 60 out inside it and its
+	 * own reach clear of Earth; Earth against the Sun about 3·10⁻⁶ (low orbit and the year as real against each other);
+	 * Vulkan an eighth of Earth with Earth's surface gravity; nothing compressed.
+	 */
+	@Test
+	fun theHomeSystemTrue() {
+		val earthRadius = 1.0
+		val true_ = PlayScale(blocksPerAu = 23_481.0, earthGlobe = earthRadius, surfaceGravity = 1.0, helio = 3.8, trueLayout = true)
+		val sol = PlaySystem(galaxy.system(galaxy.home), true_)
+		val earth = sol.bodies.single { it.body?.overworld == true }
+		val moon = sol.bodies.single { it.name == "Moon" }
+		val sun = sol.stars[0]
+		val vulkan = sol.bodies.singleOrNull { it.body?.nether == true }
+		println("True: Earth at ${"%.0f".format(earth.orbit!!.a)} radii, reach ${"%.1f".format(earth.reach)}; Moon at ${"%.1f".format(moon.orbit!!.a)}, radius ${"%.3f".format(moon.radius)}, reach ${"%.2f".format(moon.reach)}; " +
+			"Earth/Sun ${earth.gm / sun.gm}; Vulkan ${vulkan?.let { "%.3f radius, low orbit %.3f of Earth's".format(it.radius, sqrt(it.gm / it.radius)) }}; compression ${sol.compression}")
+		assertEquals(23_481.0, earth.orbit!!.a, 0.03 * 23_481.0)
+		assertEquals(145.0, earth.reach, 15.0)
+		assertEquals(60.3, moon.orbit!!.a, 3.0)
+		assertTrue(moon.orbit!!.a + moon.reach < earth.reach, "the Moon's sphere inside Earth's")
+		assertEquals(3.0e-6, earth.gm / sun.gm, 0.3e-6)
+		assertEquals(1.0, sol.compression)
+		vulkan?.let {
+			assertEquals(earthRadius / PlayScale.NETHER_SCALE, it.radius, 1e-9)
+			// (Its surface's gravity Earth's: GM / R² the same.)
+			assertEquals(earth.gm / (earth.radius * earth.radius), it.gm / (it.radius * it.radius), 1e-9)
+		}
+	}
+
+	/**
 	 * Planets turn as both sides reckon it from play time (PlaySystem.spin): Earth once an overworld day, a quarter
 	 * turn a quarter day on, wrapped into one turn however long the world's run; others between 3 and 20 minutes.
 	 */

@@ -44,6 +44,15 @@ class PlayScale(
 	val rockyReach: Double = Double.MAX_VALUE,
 	/** How many times low orbit's speed round Earth an orbit round a sun at 1 AU goes (Earth's own round the Sun: 3.8). */
 	val helio: Double = 2.0,
+	/**
+	 * Whether it's laid out true (docs/space.md: real proportions): planets' and moons' radii, masses and distances in
+	 * true proportion to Earth's, their spheres of influence Laplace's at those, nothing raised to fit; only a system too
+	 * big for its [room] compressed past it. Else the compressed layout (a planet's sphere at least PLANET_REACH globes,
+	 * moons spread by the log of their distances inside half of it).
+	 */
+	val trueLayout: Boolean = false,
+	/** How many true blocks one of its blocks spans (its map's grid; 1 by default). */
+	val grid: Double = 1.0,
 ) {
 	/** A sun's GM: at 1 AU, [helio] times low orbit's speed round Earth, (helio √(g R))² · 1 AU. */
 	val sunPull: Double = helio * helio * surfaceGravity * earthGlobe * blocksPerAu
@@ -153,14 +162,17 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			// (The nether's world (Vulkan) an eighth of Earth's: its ground's an eighth of Earth's, the nether's coordinate
 			// scale, and its globe is its ground's size.)
 			val radius = if (planet.nether) scale.earthGlobe / PlayScale.NETHER_SCALE
+				else if (scale.trueLayout) minOf(scale.earthGlobe * planet.radius, a * (1.0 - o.e) / 40.0)
 				else minOf(scale.earthGlobe * planet.radius, a * (1.0 - o.e) / 40.0, a * PlayScale.PLANET_MOST.pow(0.4) / globes)
-			// (In proportion to its true mass; but enough for that reach; and no more than a twentieth of its star's.)
+			// (In proportion to its true mass; but enough for that reach; and no more than a twentieth of its star's. Laid
+			// out true, its true mass (the nether's: its surface's gravity Earth's, on its globe an eighth of Earth's).)
 			val wanted = globes * radius
-			val gm = minOf(maxOf(scale.earthPull * planet.mass, sunPull * (wanted / a).pow(2.5)), PlayScale.PLANET_MOST * sunPull)
+			val gm = if (scale.trueLayout) (if (planet.nether) scale.earthPull / (PlayScale.NETHER_SCALE * PlayScale.NETHER_SCALE) else scale.earthPull * planet.mass)
+				else minOf(maxOf(scale.earthPull * planet.mass, sunPull * (wanted / a).pow(2.5)), PlayScale.PLANET_MOST * sunPull)
 			val orbit = PlayOrbit(a, o.e, o.i, o.node, o.periapsis, o.meanAnomaly, scale.sunPull * o.primaryMass + gm)
 			val reach = a * (gm / sunPull).pow(0.4)
 			val played = PlayBody(planet.path, planet.name, planet, -1, radius, gm, orbit, list[0],
-				if (planet.build.giant) reach else minOf(reach, scale.rockyReach))
+				if (planet.build.giant || scale.trueLayout) reach else minOf(reach, scale.rockyReach))
 			list += played
 			list += moons(planet, played)
 		}
@@ -178,6 +190,7 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 	 */
 	private fun moons(planet: Body, played: PlayBody): List<PlayBody> {
 		if (planet.moons.isEmpty()) return emptyList()
+		if (scale.trueLayout) return trueMoons(planet, played)
 		val near = 3.0 * played.radius
 		val far = maxOf(0.5 * played.reach, near * PlayScale.MOON_SPACING.pow(maxOf(planet.moons.size - 1, 0).toDouble()))
 		val order = planet.moons.indices.sortedBy { planet.moons[it].orbit.a }
@@ -210,6 +223,19 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 				a * (gm / played.gm).pow(0.4).let { if (moon.build.giant) it else minOf(it, scale.rockyReach / a) })
 		}
 		return result.map { it!! }
+	}
+
+	/**
+	 * [planet]'s moons round [played], laid out true: each where it is (its true distance and shape of orbit), as big
+	 * and heavy as it is against Earth, its sphere of influence Laplace's against its planet.
+	 */
+	private fun trueMoons(planet: Body, played: PlayBody): List<PlayBody> = planet.moons.map { moon ->
+		val o = moon.orbit
+		val a = o.a * scale.blocksPerAu
+		val radius = scale.earthGlobe * moon.radius
+		val gm = scale.earthPull * moon.mass
+		val orbit = PlayOrbit(a, o.e, o.i, o.node, o.periapsis, o.meanAnomaly, played.gm + gm)
+		PlayBody(moon.path, moon.name, moon, -1, radius, gm, orbit, played, a * (gm / played.gm).pow(0.4))
 	}
 
 	/** The body at [path] ("" the primary star), or null. */
