@@ -37,6 +37,11 @@ class PlayScale(
 	 * squared less, so the period's the same either side, and each moon's where it is at the same moment in both.
 	 */
 	val sphereTime: (PlayBody) -> Double = { 1.0 },
+	/**
+	 * The farthest a body with ground (not a giant) may reach (blocks): its sphere of influence's at its true size has to
+	 * fit a world's room (the game's). Unbounded by default.
+	 */
+	val rockyReach: Double = Double.MAX_VALUE,
 ) {
 	/** A sun's GM: at 1 AU, twice low orbit's speed round Earth, (2 √(g R))² · 1 AU. */
 	val sunPull: Double = 4.0 * surfaceGravity * earthGlobe * blocksPerAu
@@ -47,6 +52,9 @@ class PlayScale(
 	companion object {
 		const val BLOCKS_PER_AU = 200_000.0
 		const val EARTH_GLOBE = 1500.0
+
+		/** The nether's coordinate scale: its world (Vulkan) is an eighth of Earth's across. */
+		const val NETHER_SCALE = 8.0
 		const val SURFACE_GRAVITY = 32.0
 
 		/** Earth's day (seconds): the overworld's, 24,000 ticks. */
@@ -140,13 +148,17 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			val globes = maxOf(PlayScale.PLANET_REACH, 6.0 * PlayScale.MOON_SPACING.pow(maxOf(planet.moons.size - 1, 0).toDouble()))
 			// (In proportion to its true size, but inside a fortieth of its nearest approach, so hot giants don't swallow
 			// their stars, and small enough that those globes fit in the most reach it may have, a (PLANET_MOST)^⅖.)
-			val radius = minOf(scale.earthGlobe * planet.radius, a * (1.0 - o.e) / 40.0, a * PlayScale.PLANET_MOST.pow(0.4) / globes)
+			// (The nether's world (Vulkan) an eighth of Earth's: its ground's an eighth of Earth's, the nether's coordinate
+			// scale, and its globe is its ground's size.)
+			val radius = if (planet.nether) scale.earthGlobe / PlayScale.NETHER_SCALE
+				else minOf(scale.earthGlobe * planet.radius, a * (1.0 - o.e) / 40.0, a * PlayScale.PLANET_MOST.pow(0.4) / globes)
 			// (In proportion to its true mass; but enough for that reach; and no more than a twentieth of its star's.)
 			val wanted = globes * radius
 			val gm = minOf(maxOf(scale.earthPull * planet.mass, sunPull * (wanted / a).pow(2.5)), PlayScale.PLANET_MOST * sunPull)
 			val orbit = PlayOrbit(a, o.e, o.i, o.node, o.periapsis, o.meanAnomaly, scale.sunPull * o.primaryMass + gm)
 			val reach = a * (gm / sunPull).pow(0.4)
-			val played = PlayBody(planet.path, planet.name, planet, -1, radius, gm, orbit, list[0], reach)
+			val played = PlayBody(planet.path, planet.name, planet, -1, radius, gm, orbit, list[0],
+				if (planet.build.giant) reach else minOf(reach, scale.rockyReach))
 			list += played
 			list += moons(planet, played)
 		}
@@ -192,7 +204,8 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			// (Timed by its planet's sphere: PlayScale.sphereTime.)
 			val k = scale.sphereTime(played)
 			val orbit = PlayOrbit(a, e, o.i, o.node, o.periapsis, o.meanAnomaly, (played.gm + gm) / (k * k))
-			result[index] = PlayBody(moon.path, moon.name, moon, -1, radius, gm, orbit, played, a * (gm / played.gm).pow(0.4))
+			result[index] = PlayBody(moon.path, moon.name, moon, -1, radius, gm, orbit, played,
+				a * (gm / played.gm).pow(0.4).let { if (moon.build.giant) it else minOf(it, scale.rockyReach / a) })
 		}
 		return result.map { it!! }
 	}

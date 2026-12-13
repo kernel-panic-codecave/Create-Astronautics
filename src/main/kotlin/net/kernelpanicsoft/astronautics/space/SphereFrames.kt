@@ -59,11 +59,33 @@ object SphereFrames {
 		return system to body
 	}
 
-	/** How much bigger [body] is in its sphere of influence than in its system: its true radius over its globe's there. */
-	fun scale(body: PlayBody): Double = trueRadius(body) / body.radius
+	/**
+	 * A star system's grid's scale: how many true blocks one of its blocks spans, the same for every system (so true
+	 * units are one physics throughout: docs/space.md, grids). Earth's globe there ([PlayScale.EARTH_GLOBE]) is its
+	 * surface's width round ([GlobeMaps.EARTH_SIDE]) at its true size.
+	 */
+	val SYSTEM_GRID: Double = GlobeMaps.EARTH_SIDE / (2.0 * Math.PI * PlayScale.EARTH_GLOBE)
 
-	/** [body]'s globe's radius at its true size (its surface's width over 2π; a body without one, its globe's). */
-	fun trueRadius(body: PlayBody): Double = body.body?.let { GlobeMaps.shapeOf(it).side / (2.0 * Math.PI) } ?: body.radius
+	/** The most a sphere of influence may reach from its centre (its own blocks): inside the ±15 000 000 a world works to. */
+	const val ROOM = 14_000_000.0
+
+	/**
+	 * How many true blocks one of [body]'s sphere's blocks spans: 1 for a body with ground (its true size: the crossing to
+	 * its surface a block for a block; its reach kept inside [ROOM] by PlayScale.rockyReach); a giant's, as much as its
+	 * reach needs to fit the room (it has no surface to match).
+	 */
+	fun gridScale(body: PlayBody): Double =
+		if (body.body?.build?.giant == true) maxOf(1.0, body.reach * SYSTEM_GRID / ROOM) else 1.0
+
+	/** How many of [body]'s sphere's blocks make one of its system's: the system's grid's scale over its own. */
+	fun scale(body: PlayBody): Double = SYSTEM_GRID / gridScale(body)
+
+	/**
+	 * [body]'s globe's radius in its sphere's blocks: a body with ground, its surface's width round over 2π (its true
+	 * size, the crossing a block for a block); a giant, its system globe's at its sphere's [scale].
+	 */
+	fun trueRadius(body: PlayBody): Double =
+		if (body.body?.build?.giant == false) GlobeMaps.shapeOf(body).side / (2.0 * Math.PI) else body.radius * scale(body)
 
 	/** Low orbit's speed round Earth in its sphere of influence (blocks a second): the rule its pull's set by. */
 	const val LOW_ORBIT = 1000.0
@@ -72,13 +94,17 @@ object SphereFrames {
 	val SPEED: Double = LOW_ORBIT / Math.sqrt(PlayScale.SURFACE_GRAVITY * PlayScale.EARTH_GLOBE)
 
 	/**
-	 * [body]'s pull in its sphere of influence (GM): its system's times [scale] (so low orbit's as fast as there) and
-	 * [SPEED] squared (as fast as the rule has it).
+	 * [body]'s pull in its sphere of influence (GM, in its blocks): low orbit as fast in true blocks a second as in its
+	 * system's at [SPEED] times (the rule), in its sphere's grid: its system's times [scale] and [SPEED] squared, over its
+	 * grid's scale squared.
 	 */
-	fun gm(body: PlayBody): Double = body.gm * scale(body) * SPEED * SPEED
+	fun gm(body: PlayBody): Double = body.gm * scale(body) * SPEED * SPEED / (gridScale(body) * gridScale(body))
 
-	/** How much longer an orbit takes in [body]'s sphere of influence than the same one in its system: [scale] over [SPEED]. */
-	fun timeScale(body: PlayBody): Double = scale(body) / SPEED
+	/**
+	 * How much longer an orbit round [body] takes in its sphere of influence than the same one in its system: the
+	 * system's grid's scale over [SPEED], whatever its sphere's own grid (an orbit's period the same in any).
+	 */
+	fun timeScale(body: PlayBody): Double = SYSTEM_GRID / SPEED
 
 	/** How fast [body]'s ground goes at its equator, as a share of low orbit's speed there: what sets its day. */
 	const val GROUND_SHARE = 0.25
@@ -177,7 +203,8 @@ object SphereFrames {
 			val c = AstronauticsConfig.speedOfLight(level.dimension())
 			val centre = DoubleArray(3).also { system.position(body, t, it) }
 			val k = scale(body)
-			val pull = k * SPEED * SPEED
+			// (Each as [gm] has its body's: in this sphere's grid.)
+			val pull = k * SPEED * SPEED / (gridScale(body) * gridScale(body))
 			system.bodies.filter { it === body || it.parent === body }.map { each ->
 				val at = DoubleArray(3).also { system.position(each, t, it) }
 				CelestialBody(each.name, Vector3d(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]).mul(k), each.gm * pull / (c * c), each.radius * k, 0x8090a0).source()

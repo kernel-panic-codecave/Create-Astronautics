@@ -180,16 +180,18 @@ object GlobeMaps {
 	}
 
 	/**
-	 * A planet's surface's shape: twice as wide (east-west) as high (north-south), as its globe's map is; its width in
-	 * proportion to its radius, its climate scaled to fit four continents' swings round. Earth's a multiple of 512
-	 * blocks; the nether's (Vulkan's) not its radius's but an eighth of Earth's, the nether's coordinate scale, so a
-	 * nether portal on one side of the seam leads to the matching side of the other's and the two wrap together.
+	 * A planet's surface's shape: twice as wide (east-west) as high (north-south), as its globe's map is; its width round
+	 * its globe at its true size, its system's globe's radius in true blocks (its system's grid: SphereFrames.SYSTEM_GRID;
+	 * Earth's [EARTH_SIDE]), its climate scaled to fit four continents' swings round. Earth's a multiple of 512 blocks;
+	 * the nether's (Vulkan's) not its own but an eighth of Earth's, the nether's coordinate scale, so a nether portal on
+	 * one side of the seam leads to the matching side of the other's and the two wrap together.
 	 */
-	fun shapeOf(body: Body): PlanetNoise.Shape {
+	fun shapeOf(play: net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody): PlanetNoise.Shape {
+		val body = requireNotNull(play.body) { "${play.name} is a star: no surface" }
 		val earth = (EARTH_SIDE / 512.0).roundToInt() * 512
 		val side = if (body.nether) earth / NETHER_SCALE
 			else if (body.overworld) earth
-			else ((EARTH_SIDE * body.radius / 64.0).roundToInt() * 64).coerceAtLeast(1024)
+			else ((2.0 * Math.PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4)
 	}
 

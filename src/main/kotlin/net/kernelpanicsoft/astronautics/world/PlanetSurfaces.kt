@@ -264,7 +264,9 @@ object PlanetSurfaces {
 		val style = PlanetStyles.of(server.registryAccess(), body.planetClass) ?: return null
 		val home = GalaxyWorld.of(server).home.id
 		val name = if (star == home) "home_${body.path}" else "${java.lang.Long.toHexString(star)}_${body.path}"
-		return Plan(name, shaped(GlobeMaps.shapeOf(body), style), style, seedOf(server, star, body.path, body.overworld || body.nether))
+		val galaxy = GalaxyWorld.of(server)
+		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null)).body(body.path) ?: return null
+		return Plan(name, shaped(GlobeMaps.shapeOf(play), style), style, seedOf(server, star, body.path, body.overworld || body.nether))
 	}
 
 	/**

@@ -69,7 +69,8 @@ object SystemDimensions {
 	fun play(system: StarSystem): PlaySystem {
 		val galaxy = system.galaxy
 		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
-		return ofGalaxy.computeIfAbsent(system.star.id) { PlaySystem(system, PlayScale(room = room(galaxy, it), sphereTime = SphereFrames::timeScale)) }
+		return ofGalaxy.computeIfAbsent(system.star.id) { PlaySystem(system, PlayScale(room = room(galaxy, it), sphereTime = SphereFrames::timeScale,
+			rockyReach = SphereFrames.ROOM / SphereFrames.SYSTEM_GRID)) }
 	}
 
 	/**

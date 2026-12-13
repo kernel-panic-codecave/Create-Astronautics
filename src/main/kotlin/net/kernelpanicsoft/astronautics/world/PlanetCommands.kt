@@ -96,7 +96,8 @@ object PlanetCommands {
 		val galaxy = GalaxyWorld.of(server)
 		val level = PlanetSurfaces.surface(server, galaxy.home.id, body)
 			?: return fail(source, "commands.astronautics.planet.no_style", body.planetClass.letter.toString())
-		val shape = PlanetSurfaces.plan(server, galaxy.home.id, body)?.shape ?: GlobeMaps.shapeOf(body)
+		val shape = PlanetSurfaces.plan(server, galaxy.home.id, body)?.shape
+			?: GlobeMaps.shapeOf(net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home)).body(body.path)!!)
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.visiting", body.name, body.planetClass.letter.toString(), shape.side) }, true)
 		// (Earth and Vulkan are the overworld and the nether, as they are: landed near their middles.)
 		if (body.overworld || body.nether) return land(source, level, 0, 0)

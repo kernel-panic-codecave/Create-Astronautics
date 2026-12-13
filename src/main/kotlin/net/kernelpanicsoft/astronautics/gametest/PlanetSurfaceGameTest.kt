@@ -521,9 +521,9 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 20)
 	fun GameTestHelper.vulkanIsAnEighthOfEarth() {
 		val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(level.server)
-		val bodies = galaxy.system(galaxy.home).planets
-		val earth = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.overworld })
-		val vulkan = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.nether })
+		val bodies = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home)).bodies
+		val earth = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.body?.overworld == true })
+		val vulkan = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.body?.nether == true })
 		CreateAstronautics.LOGGER.info("Earth's surface {} across, Vulkan's {}", earth.side, vulkan.side)
 		assertTrue(vulkan.side * 8 == earth.side && earth.side % 256 == 0) { "Earth's ${earth.side} across, Vulkan's ${vulkan.side}" }
 		succeed()

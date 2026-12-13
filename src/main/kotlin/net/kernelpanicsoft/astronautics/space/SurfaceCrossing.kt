@@ -115,7 +115,7 @@ object SurfaceCrossing {
 		val galaxyBody = body.body ?: return
 		val star = SphereFrames.anchorOf(level.dimension())!!.first
 		val surface = PlanetSurfaces.surface(level.server, star, galaxyBody) ?: return
-		val shape = GlobeMaps.shapeOf(galaxyBody)
+		val shape = GlobeMaps.shapeOf(body)
 		val x = shape.centreX - shape.half + chart.u * shape.side
 		val z = shape.centreZ - shape.halfZ + chart.v * shape.sideZ
 		val depth = shell - r
@@ -164,7 +164,7 @@ object SurfaceCrossing {
 		val (star, galaxyBody) = PlanetSurfaces.bodyOf(level.server, level.dimension()) ?: return
 		val sphere = SphereFrames.level(level.server, star, galaxyBody.path)
 		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), sphere.dimension()) ?: return
-		val shape = GlobeMaps.shapeOf(galaxyBody)
+		val shape = GlobeMaps.shapeOf(body)
 		val u = (centre.x - (shape.centreX - shape.half)) / shape.side
 		val v = (centre.z - (shape.centreZ - shape.halfZ)) / shape.sideZ
 		val spin = SphereFrames.spin(system, body, SystemBodies.seconds(sphere))

@@ -227,7 +227,7 @@ object BoundaryPatches {
 				// (The ship's chart, carried on to where it'll cross.)
 				val chart = charts[ship]?.takeIf { it.first == level.dimension() }?.second?.copy() ?: GlobeChart()
 				chart.follow(doubleArrayOf(at.x, at.y, at.z), spin)
-				val shape = GlobeMaps.shapeOf(galaxyBody)
+				val shape = GlobeMaps.shapeOf(body)
 				val frame = DoubleArray(9).also { chart.frame(spin, it) }
 				val height = at.length() - shell
 				val to = Vec3(shape.centreX - shape.half + chart.u * shape.side, SurfaceCrossing.top(surface) + height,
@@ -246,7 +246,7 @@ object BoundaryPatches {
 			override fun map(ship: UUID, at: Vec3, ahead: Double): Crossing? {
 				val sphere = SphereFrames.level(level.server, star, galaxyBody.path)
 				val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), sphere.dimension()) ?: return null
-				val shape = GlobeMaps.shapeOf(galaxyBody)
+				val shape = GlobeMaps.shapeOf(body)
 				val chart = GlobeChart().also {
 					it.startAt((at.x - (shape.centreX - shape.half)) / shape.side, (at.z - (shape.centreZ - shape.halfZ)) / shape.sideZ)
 				}

@@ -62,6 +62,32 @@ class SystemBodiesGameTest {
 	 * star's pull gone.
 	 */
 	/**
+	 * Every body's sphere of influence in its grid (SphereFrames, docs/space.md: grids): its scale to its system's and its
+	 * own grid's scale make the system's (one true scale for the system); a body with ground at its true size (its grid's
+	 * scale 1, its globe its system's times the system's scale, to its surface's rounding); and every sphere's reach
+	 * inside the room, giants' by a coarser grid.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 20)
+	fun GameTestHelper.spheresInTheirGrids() {
+		val galaxy = GalaxyWorld.of(level.server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.home))
+		val sf = net.kernelpanicsoft.astronautics.space.SphereFrames
+		val problems = ArrayList<String>()
+		for (body in play.bodies.filter { it.star < 0 }) {
+			val g = sf.gridScale(body)
+			val k = sf.scale(body)
+			val giant = body.body?.build?.giant == true
+			if (kotlin.math.abs(k * g - sf.SYSTEM_GRID) > 1e-6 * sf.SYSTEM_GRID) problems += "${body.name}: scale $k by grid $g isn't the system's ${sf.SYSTEM_GRID}"
+			if (!giant && g != 1.0) problems += "${body.name} has ground but its grid's $g"
+			if (!giant && kotlin.math.abs(sf.trueRadius(body) - body.radius * sf.SYSTEM_GRID) > 64.0) problems += "${body.name}: true radius ${sf.trueRadius(body)}, not ${body.radius * sf.SYSTEM_GRID}"
+			if (body.reach * k > sf.ROOM * 1.0001) problems += "${body.name} reaches ${body.reach * k} in its sphere, past ${sf.ROOM}"
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Grid: {} ({}) grid {}, globe {} in its sphere, reach {}", body.name, if (giant) "giant" else "ground", g, sf.trueRadius(body), body.reach * k)
+		}
+		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+		succeed()
+	}
+
+	/**
 	 * A moon's sphere of influence is inside its planet's (nested: SphereFrames.parentOf), each its own grid: the Moon's
 	 * origin is its offset from Earth in Earth's sphere's blocks (Earth's scale times its offset in the system), and a
 	 * place in it carried out through both (outward, lyAt) is where that place is in the system.
@@ -148,7 +174,7 @@ class SystemBodiesGameTest {
 		val earth = play.bodies.single { it.body?.overworld == true }
 		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, earth.path)
 		val overworld = server.overworld()
-		val shape = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(earth.body!!)
+		val shape = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(earth)
 		val shell = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(earth) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL
 		val top = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(overworld).toDouble()
 		// (A loose thing, which moves as it's set going (a mob with no AI doesn't move at all), never picked up.)
