@@ -521,6 +521,22 @@ with its volume and strength.
 - **Spin gravity**, a turning ring's, is Newton's own and needs no generator: whether Sable's riders are carried round a
   spinning ship well enough to stand on its rim is to check.
 
+## The map (G)
+
+One map, opened on a key (G by default, rebindable), at the scale of where you are: a system's if you're in one (a
+frame in its space, a sphere of influence, a planet's surface), the galaxy's elsewhere; out of a system's onto the
+galaxy's, and into a star's from it (the galaxy map, built: GalaxyMapScreen).
+- **The system's,** KSP's map view: its star, planets and moons (globes near, markers far; one picked, the view
+  round it), each one's orbit from its rails (an ellipse, a colour each, moons' round their planets).
+- **Your trajectory:** from where you are and how you're going, round whatever's sphere of influence you're in (a
+  frame's own orbit; in a sphere, your place and velocity round its body): patched conics, the next arc where it leaves
+  a sphere or meets another, in that body's frame.
+- **Marked:** periapsis and apoapsis (heights, times), spheres of influence entered and left, closest approach to a
+  target, nodes.
+- **At real proportions** (low orbit to Neptune a billion to one): its origin on what it's round, its zoom by
+  logarithm, true to any.
+- **Later:** maneuver nodes set on it (the autopilot's plans).
+
 ## Probes
 
 Before impulse, a crewed rocket reaches its own planet's orbit and moons; farther is real days away. An unmanned craft
