@@ -446,6 +446,13 @@ push that way. For KSP's flight, by roles:
   (altitude, vertical speed, speed over the ground or the orbit, apoapsis and periapsis, Δv, a tank, an engine's
   thrust), and the flight computer's displays. A big ship's bridge is these, one station each (helm, navigation,
   engineering); a small one's, a controller and a panel beside its seat. (ComputerCraft can drive the same.)
+  - **With Extra Gauges installed** (an optional dependency: nothing of ours needs it): it extends Create's factory
+    gauges to arbitrary logic, so orbital quantities are offered there as gauges too, readable by its logic like any
+    other: altitude, vertical and orbital speed, apoapsis and periapsis and the time to each, period, inclination, the
+    sphere the ship's in and the time to its edge, Δv left, the time to the next node and its burn, a target's
+    distance and closing speed. The same readings as the panel's gauges and the guidance computer's API, from one
+    source. To check when building: Extra Gauges' API for a new gauge kind, and the mod adding gauges for Sable ships
+    (what it already reads, so we add orbital readings rather than repeat its own).
 
 - **Decouplers and staging:** a decoupler is a plate between stages (on a side face, a radial one, for boosters).
   Fired, it's spent (removed, a little debris): Sable's connectivity check splits the ship there, as tides tear one
