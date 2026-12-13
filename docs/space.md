@@ -42,6 +42,30 @@ from the scale (no separate clock): set by Earth's globe, its surface gravity an
 **Relativity in a system.** At 1 AU the Sun's potential is about (v/c)², 7·10⁻⁴: orbits precess a little (Mercury's
 visibly over many laps), clocks near the Sun run slow by 1 part in 20 at its surface. Real, and a light touch.
 
+## The view across the planet ↔ space boundary
+
+What's across a planet's boundary is seen through it: from the ground, space and what's in orbit; from orbit, the ground
+under you; and crossed through it where the portal can carry what crosses (what you see is what you cross). Two portals:
+- **The ceiling:** one rectangular portal over the whole surface (its 2:1 rectangle) at the top plane's height, facing
+  down, meeting the edge portals (which reach up to it: the surface wraps right up to the plane).
+- **The shell:** a sphere portal round the globe in its sphere of influence (SpherePortalShape, seen from outside).
+- **Mapped by where you are:** a plane can't be mapped rigidly onto a sphere, but each client draws only its own view,
+  so each portal's transform is set for the viewer, each frame, by the chart under the camera (GlobeChart: started at
+  the true place, carried as it moves, so the map's poles are never near; the one Globes draws by): the tangent
+  mapping there (the plane's east, north and up to the shell's; the camera's place to the shell's over it). At the
+  true size the plane and the shell agree to a fraction of a block across a render distance; past it, fog, then the
+  globe and its LOD. The server's chunk loading for each player through them asks the same, per player.
+- **Crossing through them:** a player's crossing is its client's (Immersive Portals decides it there, by the transform
+  it draws with: the chart under its camera), checked by the server against its own chart for that player
+  (SurfaceCrossing keeps them); a loose thing's the server's, the portal answering for its own chart. What a portal
+  can't carry is added at the crossing (Immersive Portals' teleport event): the ground's motion (spin), the frame's.
+  Ships still cross by their own patches (invisible, where the portal shows across): Aeronautics' straddling takes one
+  fixed transform a crossing.
+- **A sphere of influence's edge** is a scaled sphere portal (its two grids' ratio) moving with its body: Immersive
+  Portals carries what crosses, its place and velocity scaled (true units), its body's own velocity taken off going
+  in and put back going out at the crossing. Ships across it in one step, by Aeronautics' one-step crossing (to see:
+  whether a ship may be let take it through a scaled portal without Pym).
+
 ## Grids: one physics in true units
 
 Every level is a grid over the same world: its **scale** is how many true blocks (metres) one of its blocks spans. A
@@ -277,7 +301,14 @@ crushing depth.
 Asteroids have no level either: each is a Sable body, a lump of rock from a few blocks across to a small moon's size, so
 a full one is landed on, walked about and drilled like any ship, and a small one is grappled and towed. A system's belts
 are populations of them in its space, not a dimension of their own; the same body carries across into a frame with the
-ships near it.
+ships near it. A belt's thousands are mostly numbers:
+- **On rails, each its own:** a Kepler orbit round its star (or planet), no pull between them: its place at any time
+  closed form, so a belt's are reckoned together, batched (KMath's tensors; one native call, should it ever matter).
+- **Made from a seed:** a belt's its seed and its orbits' spread; an asteroid's orbit, size and shape from the seed and
+  its index, nothing kept till something changes it.
+- **Bodies only near players:** within a player's reach an asteroid's a Sable body (landed on, mined, struck); beyond,
+  a point on its rails (drawn far off as a speck, or by LOD).
+- **Changed, kept:** one mined, pushed or built on is saved as a ship on its own orbit, out of the seed's set.
 
 ## Compact bodies
 
@@ -414,6 +445,20 @@ with its volume and strength.
   pulled as the place pulls: weightless in space (things drift), the planet's own down on one.
 - **Spin gravity**, a turning ring's, is Newton's own and needs no generator: whether Sable's riders are carried round a
   spinning ship well enough to stand on its rim is to check.
+
+## Probes
+
+Before impulse, a crewed rocket reaches its own planet's orbit and moons; farther is real days away. An unmanned craft
+doesn't mind: a probe flies a plan made before launch, and nobody waits on it.
+- **Its flight plan:** maneuver nodes (when, which way, how much Δv), its captures at spheres of influence, its entry
+  and landing, set in the flight computer (or by ComputerCraft) before it goes.
+- **On rails, unattended:** with no player near it's data, its orbit closed form, each burn a change of its orbit (its
+  Δv spent), each sphere of influence's edge crossed on its rails: no physics, no chunks loaded on the way.
+- **Landing with nobody there:** where its path meets the ground, its descent's reckoned on its rails (aerobraking, a
+  parachute, a retro burn) and its place fixed; it's put there as a ship (its chunk loaded a moment to set it down, or
+  when a player first comes). It can fail: too steep, too fast, its Δv spent.
+- **Then a ship like any:** its instruments, beacon, link; the first detail of a world (its globe's finer maps).
+The same machinery as any ship far from players (rails, burns on orbits, plans), capital ships' and asteroids' alike.
 
 ## Flight computer
 

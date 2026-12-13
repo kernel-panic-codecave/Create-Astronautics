@@ -38,7 +38,7 @@ class PlaySystemTest {
 		assertEquals(sqrt(scale.surfaceGravity * scale.earthGlobe), low, 0.05 * low)
 		assertEquals(2.0 * low, sqrt(sun.gm / earth.orbit!!.a), 0.05 * low)
 		// (Low orbit round Earth: under its sphere of influence, above its globe.)
-		assertTrue(earth.reach >= 10.0 * earth.radius - 1e-6)
+		assertTrue(earth.reach >= PlayScale.PLANET_REACH * earth.radius - 1e-6)
 		assertTrue(moon.orbit!!.a > earth.radius + moon.radius && moon.orbit!!.a < earth.reach)
 		// (The Sun well outside its horizon: 2 GM / c².)
 		assertTrue(PlayScale.STAR_COMPACTNESS * 2.0 * sun.gm / (scale.c * scale.c) <= sun.radius + 1e-6)

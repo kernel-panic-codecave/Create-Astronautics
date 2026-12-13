@@ -70,7 +70,7 @@ object SystemDimensions {
 		val galaxy = system.galaxy
 		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
 		return ofGalaxy.computeIfAbsent(system.star.id) { PlaySystem(system, PlayScale(room = room(galaxy, it), sphereTime = SphereFrames::timeScale,
-			rockyReach = SphereFrames.ROOM / SphereFrames.SYSTEM_GRID)) }
+			rockyReach = SphereFrames.ROOM / SphereFrames.SYSTEM_GRID, surfaceGravity = SphereFrames.SYSTEM_GRAVITY, helio = SphereFrames.HELIO)) }
 	}
 
 	/**

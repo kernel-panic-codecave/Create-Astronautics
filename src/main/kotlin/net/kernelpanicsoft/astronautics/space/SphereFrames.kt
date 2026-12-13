@@ -90,8 +90,20 @@ object SphereFrames {
 	/** Low orbit's speed round Earth in its sphere of influence (blocks a second): the rule its pull's set by. */
 	const val LOW_ORBIT = 1000.0
 
-	/** How much faster orbits go in a sphere of influence than in its system (Earth's low orbit there, √(g R)). */
-	val SPEED: Double = LOW_ORBIT / Math.sqrt(PlayScale.SURFACE_GRAVITY * PlayScale.EARTH_GLOBE)
+	/**
+	 * A system's surface gravity at Earth's globe (its blocks a second squared): low orbit there [LOW_ORBIT] true blocks a
+	 * second, its system's blocks that over [SYSTEM_GRID] (true units: docs/space.md, grids).
+	 */
+	val SYSTEM_GRAVITY: Double = (LOW_ORBIT / SYSTEM_GRID) * (LOW_ORBIT / SYSTEM_GRID) / PlayScale.EARTH_GLOBE
+
+	/** How an orbit round a sun at 1 AU goes against low orbit round Earth: Earth's own round the Sun, as real. */
+	const val HELIO = 3.8
+
+	/**
+	 * How much faster orbits go in a sphere of influence's blocks than its system's: the system's grid's scale (the same
+	 * motion, in a finer grid), its system in true units.
+	 */
+	val SPEED: Double = SYSTEM_GRID
 
 	/**
 	 * [body]'s pull in its sphere of influence (GM, in its blocks): low orbit as fast in true blocks a second as in its

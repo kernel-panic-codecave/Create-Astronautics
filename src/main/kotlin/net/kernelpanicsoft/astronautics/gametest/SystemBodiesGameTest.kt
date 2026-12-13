@@ -81,7 +81,9 @@ class SystemBodiesGameTest {
 			if (!giant && g != 1.0) problems += "${body.name} has ground but its grid's $g"
 			if (!giant && kotlin.math.abs(sf.trueRadius(body) - body.radius * sf.SYSTEM_GRID) > 64.0) problems += "${body.name}: true radius ${sf.trueRadius(body)}, not ${body.radius * sf.SYSTEM_GRID}"
 			if (body.reach * k > sf.ROOM * 1.0001) problems += "${body.name} reaches ${body.reach * k} in its sphere, past ${sf.ROOM}"
-			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Grid: {} ({}) grid {}, globe {} in its sphere, reach {}", body.name, if (giant) "giant" else "ground", g, sf.trueRadius(body), body.reach * k)
+			val lowOrbit = kotlin.math.sqrt(sf.gm(body) / sf.trueRadius(body)) * g
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Grid: {} ({}) grid {}, globe {} in its sphere, reach {} ({} radii), low orbit {} true blocks a second, a day {} h",
+				body.name, if (giant) "giant" else "ground", g, sf.trueRadius(body), body.reach * k, body.reach / body.radius, lowOrbit, sf.day(body) / 3600.0)
 		}
 		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
 		succeed()

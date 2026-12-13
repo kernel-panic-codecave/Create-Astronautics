@@ -42,9 +42,11 @@ class PlayScale(
 	 * fit a world's room (the game's). Unbounded by default.
 	 */
 	val rockyReach: Double = Double.MAX_VALUE,
+	/** How many times low orbit's speed round Earth an orbit round a sun at 1 AU goes (Earth's own round the Sun: 3.8). */
+	val helio: Double = 2.0,
 ) {
-	/** A sun's GM: at 1 AU, twice low orbit's speed round Earth, (2 √(g R))² · 1 AU. */
-	val sunPull: Double = 4.0 * surfaceGravity * earthGlobe * blocksPerAu
+	/** A sun's GM: at 1 AU, [helio] times low orbit's speed round Earth, (helio √(g R))² · 1 AU. */
+	val sunPull: Double = helio * helio * surfaceGravity * earthGlobe * blocksPerAu
 
 	/** An Earth mass's GM: g R² at Earth's globe. */
 	val earthPull: Double = surfaceGravity * earthGlobe * earthGlobe
@@ -63,8 +65,8 @@ class PlayScale(
 		/** A system's boundary: its farthest orbit or belt this many times over. */
 		const val MARGIN = 1.5
 
-		/** How far out (globe radii) a planet's sphere of influence reaches at least; a moon's (enough to orbit it). */
-		const val PLANET_REACH = 10.0
+		/** How far out (globe radii) a planet's sphere of influence reaches at least (6: Earth's own at 1 AU, its pull its true one); a moon's (enough to orbit it). */
+		const val PLANET_REACH = 6.0
 		const val MOON_REACH = 2.0
 
 		/** Each moon at least this much farther out than the one inside it (their orbits clear of each other). */
