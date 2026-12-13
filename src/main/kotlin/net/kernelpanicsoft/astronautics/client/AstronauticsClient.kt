@@ -60,6 +60,19 @@ object AstronauticsClient {
 			if (!qouteall.imm_ptl.core.ClientWorldLoader.getIsInitialized()) return@addListener
 			for (level in qouteall.imm_ptl.core.ClientWorldLoader.getClientWorlds()) net.kernelpanicsoft.astronautics.space.SphereEdges.follow(level)
 		}
+		// (The views across a planet's boundary aimed for the camera: each frame, as it's drawn, and each tick.)
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.RenderFrameEvent.Pre> { event ->
+			val mc = net.minecraft.client.Minecraft.getInstance()
+			val level = mc.level ?: return@addListener
+			val player = mc.player ?: return@addListener
+			net.kernelpanicsoft.astronautics.space.SurfacePortals.aimForCamera(level, player.getEyePosition(event.partialTick.getGameTimeDeltaPartialTick(true)))
+		}
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientTickEvent.Pre> {
+			val mc = net.minecraft.client.Minecraft.getInstance()
+			val level = mc.level ?: return@addListener
+			val player = mc.player ?: return@addListener
+			net.kernelpanicsoft.astronautics.space.SurfacePortals.aimForCamera(level, player.eyePosition)
+		}
 		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
 			net.kernelpanicsoft.astronautics.space.GlobeMaps.forgetClient()
 		}
@@ -99,6 +112,7 @@ object AstronauticsClient {
 			it.registerEntityRenderer(AstronauticsEntities.WORMHOLE_PORTAL.get(), ::PortalEntityRendererFor)
 			it.registerEntityRenderer(AstronauticsEntities.CELL_FACE_PORTAL.get(), ::PortalEntityRenderer)
 			it.registerEntityRenderer(AstronauticsEntities.SPHERE_EDGE_PORTAL.get(), ::PortalEntityRenderer)
+			it.registerEntityRenderer(AstronauticsEntities.SURFACE_PORTAL.get(), ::PortalEntityRenderer)
 			// Maglev bogeys as Create's: its renderer, or its Flywheel visual where that's on.
 			val bogey = AstronauticsBlocks.MAGLEV_BOGEY_ENTITY.get()
 			it.registerBlockEntityRenderer(bogey) { context -> BogeyBlockEntityRenderer(context) }

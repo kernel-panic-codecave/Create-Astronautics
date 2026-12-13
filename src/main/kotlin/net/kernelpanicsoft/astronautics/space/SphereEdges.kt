@@ -246,7 +246,9 @@ object SphereEdges {
 		if (speed > 1e-6) {
 			val ahead = minOf(speed * AHEAD_SECONDS, MOST_AHEAD)
 			var d = 16.0
-			while (d <= ahead) { Throats.warm(there, at.add(moving.scale(d / speed)), wait = false); d += 16.0 }
+			// (Its first second's waited for (space's chunks are void: quick to make), so it never comes into one not there
+			// yet; the rest loads meanwhile.)
+			while (d <= ahead) { Throats.warm(there, at.add(moving.scale(d / speed)), wait = d <= speed); d += 16.0 }
 		}
 		val moved = IPSableBridge.moveThroughPortal(ship, level, there, at, null,
 			IPSableBridge.Velocity(Vector3d(moving.x, moving.y, moving.z), angular))

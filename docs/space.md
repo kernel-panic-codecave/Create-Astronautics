@@ -55,6 +55,13 @@ under you; and crossed through it where the portal can carry what crosses (what 
   mapping there (the plane's east, north and up to the shell's; the camera's place to the shell's over it). At the
   true size the plane and the shell agree to a fraction of a block across a render distance; past it, fog, then the
   globe and its LOD. The server's chunk loading for each player through them asks the same, per player.
+- **Built (SurfacePortals), view only so far:** both fused (drawn over what's there: the day's sky from under the
+  ceiling, space from over the shell; neither side's own sky), the shell drawn as a fine cap under the camera; aimed
+  each frame and tick on a client, and for each player as the server works out what to send it (ChunkVisibilityMixin),
+  which also sends what's across near the boundary out to the player's load distance. They're for what's near the
+  boundary: Immersive Portals draws a portal within the render distance, and the ground's some 700 blocks under the
+  plane, so from orbit the ground's the globe's (and its LOD's; with Distant Horizons, perhaps through the views).
+  Known gap: things in a sphere of influence aren't sent to a player seeing them through the ceiling (its chunks are).
 - **Crossing through them:** a player's crossing is its client's (Immersive Portals decides it there, by the transform
   it draws with: the chart under its camera), checked by the server against its own chart for that player
   (SurfaceCrossing keeps them); a loose thing's the server's, the portal answering for its own chart. What a portal

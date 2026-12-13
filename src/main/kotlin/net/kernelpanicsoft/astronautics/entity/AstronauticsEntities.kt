@@ -39,6 +39,11 @@ object AstronauticsEntities {
 		Portal.createPortalEntityType { type, level -> net.kernelpanicsoft.astronautics.space.SphereEdgePortal(type, level) }
 	}
 
+	/** A planet's boundary's view (SurfacePortals): its ceiling, or its shell. */
+	val SURFACE_PORTAL: DeferredHolder<EntityType<*>, EntityType<net.kernelpanicsoft.astronautics.space.SurfacePortal>> = REGISTER.register("surface_portal") { ->
+		Portal.createPortalEntityType { type, level -> net.kernelpanicsoft.astronautics.space.SurfacePortal(type, level) }
+	}
+
 	fun register() {
 		REGISTER.register(MOD_BUS)
 	}

@@ -54,6 +54,13 @@ object Globes {
 	private const val SKY = 90.0
 
 	/**
+	 * How near the camera a globe's nearest point may be put at the least (blocks): past the near clipping plane. From low
+	 * over a globe (a sphere at its true size, the camera a few hundred of its blocks up: a fraction of one of its
+	 * system's) it's put farther than [SKY] to keep it so, as big as it must be.
+	 */
+	private const val NEAREST = 1.0
+
+	/**
 	 * How big a globe must look (its angular radius, radians) for its map to be asked for: twice the full Moon's from
 	 * Earth. Smaller, its painted look shows all there is to see; and a new world's maps are made only as they're needed.
 	 */
@@ -93,8 +100,10 @@ object Globes {
 			val body = play.bodies[i]
 			val at = places[i]
 			val d = distance(at, cam)
-			if (d <= body.radius * 1.001) continue
-			val k = SKY / d
+			// (Not from inside it. Only inside: a sphere's at its true size, a system block hundreds of its own, so a margin
+			// here would hide it from anything in low orbit.)
+			if (d <= body.radius) continue
+			val k = maxOf(SKY / d, NEAREST / (d - body.radius))
 			val centre = DoubleArray(3) { (at[it] - cam[it]) * k }
 			val radius = body.radius * k
 			if (body.star >= 0) {
@@ -108,7 +117,7 @@ object Globes {
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
 			// (Finer the bigger it looks: from a few degrees across, its relief shows.)
-			val across = radius / SKY
+			val across = body.radius / d
 			RenderSystem.setShaderTexture(0, texture(play, body, across > MAP_FROM))
 			val bands = when { across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
 			// (A world mapped from its generator: its map charted round the camera ([GlobeChart]); else as it's painted.)

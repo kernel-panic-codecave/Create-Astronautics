@@ -6,6 +6,7 @@
   "client": [
     "client.ExperimentalWarningMixin",
     "client.SpaceViewAreaMixin",
+    "client.SpaceEntitiesMixin",
     "client.ponder.PonderUIMixin",
     "client.BlockEntityRenderDispatcherMixin",
     "client.create.AnimationTickHolderMixin",
@@ -57,6 +58,7 @@
     "EntityThroatMixin",
     "EntityOrientationMixin",
     "portal.PlanarShipPortalsMixin",
+    "portal.ChunkVisibilityMixin",
     "BoundTickingBlockEntityMixin",
     "LevelMixin",
     "LevelTicksMixin",

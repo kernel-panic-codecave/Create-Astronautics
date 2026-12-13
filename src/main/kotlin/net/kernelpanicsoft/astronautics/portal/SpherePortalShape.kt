@@ -31,6 +31,7 @@ class SpherePortalShape private constructor(
 	private val passMargin: Double,
 	private val outward: Boolean,
 	private val clipsFar: Boolean,
+	private val cap: Boolean = false,
 ) : PortalShape {
 	private fun radius(state: UnilateralPortalState) = state.width() / 2.0
 
@@ -88,6 +89,7 @@ class SpherePortalShape private constructor(
 	override fun renderViewAreaMesh(centre: Vec3, state: UnilateralPortalState, consumer: TriangleConsumer, isGlobal: Boolean) {
 		val c = centre
 		val r = radius(state)
+		if (cap) return capMesh(c, r, consumer)
 		for (t in MESH) {
 			val (p, q) = if (outward) t[2] to t[1] else t[1] to t[2]
 			consumer.accept(
@@ -95,6 +97,38 @@ class SpherePortalShape private constructor(
 				c.x + p.x * r, c.y + p.y * r, c.z + p.z * r,
 				c.x + q.x * r, c.y + q.y * r, c.z + q.z * r,
 			)
+		}
+	}
+
+	/**
+	 * A cap of the sphere under the camera (at the origin; the sphere's centre at [c]), seen from outside: rings out to
+	 * [CAP_REACH] blocks round the point under it (or its horizon, nearer), fine enough that it sags a fraction of a
+	 * block under the sphere (a planet's shell is too big for the whole sphere's mesh: it sags hundreds of blocks).
+	 */
+	private fun capMesh(c: Vec3, r: Double, consumer: TriangleConsumer) {
+		val d = c.scale(-1.0).normalize()
+		val h = c.length() - r
+		val horizon = if (h > 0.0) Math.acos(r / (r + h)) else 0.0
+		val angle = minOf(horizon, CAP_REACH / r).coerceIn(CAP_LEAST / r, Math.PI)
+		val e1 = (if (abs(d.y) < 0.9) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)).cross(d).normalize()
+		val e2 = d.cross(e1)
+		fun at(ring: Int, k: Int): Vec3 {
+			val phi = angle * ring / CAP_RINGS
+			val theta = 2.0 * Math.PI * k / CAP_SEGMENTS
+			val w = d.scale(Math.cos(phi)).add(e1.scale(Math.sin(phi) * Math.cos(theta))).add(e2.scale(Math.sin(phi) * Math.sin(theta)))
+			return c.add(w.scale(r))
+		}
+		// (Each wound outward: seen from outside.)
+		fun tri(a: Vec3, b: Vec3, q: Vec3) {
+			val out = b.subtract(a).cross(q.subtract(a)).dot(a.subtract(c)) > 0.0
+			val (p1, p2) = if (out) b to q else q to b
+			consumer.accept(a.x, a.y, a.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z)
+		}
+		val middle = at(0, 0)
+		for (k in 0 until CAP_SEGMENTS) tri(middle, at(1, k), at(1, k + 1))
+		for (ring in 1 until CAP_RINGS) for (k in 0 until CAP_SEGMENTS) {
+			tri(at(ring, k), at(ring + 1, k), at(ring + 1, k + 1))
+			tri(at(ring, k), at(ring + 1, k + 1), at(ring, k + 1))
 		}
 	}
 
@@ -155,7 +189,20 @@ class SpherePortalShape private constructor(
 		tris
 	}
 
-	private val ALL = listOf(WORMHOLE, INWARD, OUTWARD)
+	/**
+	 * A planet's shell in its sphere of influence (SurfacePortals): crossed going in, drawn as a cap under the camera
+	 * ([capMesh]).
+	 */
+	@JvmField
+	val SHELL = SpherePortalShape("astronautics:sphere_shell", 0.0, outward = false, clipsFar = false, cap = true)
+
+	/** How far round the point under the camera a [cap][capMesh] reaches (blocks): past any render distance. */
+	private const val CAP_REACH = 4096.0
+	private const val CAP_LEAST = 64.0
+	private const val CAP_RINGS = 24
+	private const val CAP_SEGMENTS = 64
+
+	private val ALL = listOf(WORMHOLE, INWARD, OUTWARD, SHELL)
 
 	/**
 	 * Registered with Immersive Portals (portals saved with one read back as it): one serializer for the class (it keys them

@@ -353,13 +353,14 @@ object PlanetSurfaces {
 
 	/**
 	 * [level]'s edges joined for its [shape]: the rectangle's four edges Immersive Portals portals (StitchedSquare, WRAP)
-	 * from the bottom of the level to its top, each showing the far edge and carrying what goes through it there, so
+	 * from the bottom of the level up to its top plane (SurfaceCrossing.top: the sky above its build height wraps too,
+	 * up to where space is), each showing the far edge and carrying what goes through it there, so
 	 * the planet goes round both ways. Made afresh (any it had let go); kept with the level's portals after that.
 	 */
 	fun edges(level: ServerLevel, shape: PlanetNoise.Shape) {
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
 		StitchedSquare(shape.centreX.toDouble(), shape.centreZ.toDouble(), shape.half.toDouble(), StitchedSquare.Stitch.WRAP, shape.halfZ.toDouble())
-			.portals(level, level.minBuildHeight.toDouble(), level.maxBuildHeight.toDouble(), EDGE_TAG, teleport = true)
+			.portals(level, level.minBuildHeight.toDouble(), net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(level).toDouble(), EDGE_TAG, teleport = true)
 	}
 
 	/** Planet [name]'s surface level removed (files and all), its shape forgotten. */
