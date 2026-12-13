@@ -57,11 +57,12 @@ object GlobeMaps {
 
 	/**
 	 * An Earth-sized planet's surface level's width east-west (blocks; half that north-south: its map's equirectangular,
-	 * so its ground's in proportion both ways at its equator); others in proportion to their radii. Its edges ±500 000
-	 * out: as far as Sable (32-bit) moves ships at flying speeds (docs/space.md: physics precision); wider, most of a
-	 * planet was beyond it, and a ship coming down there froze straddling its patch.
+	 * so its ground's in proportion both ways at its equator); others in proportion to their radii. Its edges ±4 000 000
+	 * east-west and ±2 000 000 north-south: ships move there on our f64 physics library (PhysicsLibrary, bundled;
+	 * Immersive Portals' own f32 one freezes them past about ±500 000). Its globe in its sphere of influence is as big
+	 * (SphereFrames: its width over 2π, some 1 270 000 blocks round), so crossing between them scales nothing.
 	 */
-	const val EARTH_SIDE = 1_000_000.0
+	const val EARTH_SIDE = 8_000_000.0
 
 	/** A texel's bytes: its biome, its ground's height, its fluid (0 none, else one past its index), the fluid's top. */
 	const val TEXEL = 4

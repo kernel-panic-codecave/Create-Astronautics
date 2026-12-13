@@ -136,7 +136,9 @@ object SpaceDimensions {
 		// (In a frame, a ship's or a planet's sphere of influence: where it is in its parent, then there.)
 		val r = DoubleArray(3)
 		SphereFrames.origin(level, level.gameTime / 20.0, r, null)?.let { parent ->
-			return lyAt(galaxy, parent, pos.add(r[0], r[1], r[2]))
+			// (A sphere of influence is its planet's true size: its place shrunk to the system's first.)
+			val k = SphereFrames.body(galaxy, level.dimension())?.second?.let { SphereFrames.scale(it) } ?: 1.0
+			return lyAt(galaxy, parent, pos.scale(1.0 / k).add(r[0], r[1], r[2]))
 		}
 		return lyAt(galaxy, level.dimension(), pos)
 	}

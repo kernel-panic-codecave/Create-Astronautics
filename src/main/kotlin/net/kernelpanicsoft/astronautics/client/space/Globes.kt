@@ -78,12 +78,15 @@ object Globes {
 			chartsIn = level.dimension()
 		}
 		val t = (level.gameTime + partialTick) / 20.0
-		// (The camera in the system's blocks: in a frame (a ship's, or a planet's sphere of influence), its place added.)
+		// (The camera in the system's blocks: in a frame (a ship's, or a planet's sphere of influence), its place added; in a
+		// sphere, which is its planet's true size, its place shrunk to the system's first (SphereFrames.scale).)
 		val origin = DoubleArray(3)
 		val key = SphereFrames.origin(level, t, origin, null) ?: level.dimension()
 		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return
 		val play = SystemDimensions.play(galaxy.system(star))
-		val cam = doubleArrayOf(camera.position.x + origin[0], camera.position.y + origin[1], camera.position.z + origin[2])
+		val anchor = SphereFrames.body(galaxy, level.dimension())?.second
+		val shrink = anchor?.let { 1.0 / SphereFrames.scale(it) } ?: 1.0
+		val cam = doubleArrayOf(camera.position.x * shrink + origin[0], camera.position.y * shrink + origin[1], camera.position.z * shrink + origin[2])
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }
@@ -102,9 +105,11 @@ object Globes {
 				drawStar(play, body, centre, radius, modelView, projection)
 				continue
 			}
-			// (Lit from the primary star: its direction from the body.)
-			val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
-			val spin = play.spin(body, t)
+			// (Lit from the primary star: its direction from the body. In its own sphere, a planet's still and the Sun goes
+			// round it (SphereFrames.sun); seen from anywhere else, it turns.)
+			val home = body === anchor
+			val light = if (home) SphereFrames.sun(play, body, t, DoubleArray(3)) else DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
+			val spin = if (home) 0.0 else play.spin(body, t)
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
 			// (Finer the bigger it looks: from a few degrees across, its relief shows.)

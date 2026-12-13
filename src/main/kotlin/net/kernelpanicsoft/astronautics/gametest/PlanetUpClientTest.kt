@@ -76,7 +76,7 @@ class PlanetUpClientTest {
 			val (shell, sphereKey) = computeOnClient { mc ->
 				val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.client!!
 				val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
-				play.bodies.single { it.body?.overworld == true }.radius + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL to mc.level!!.dimension()
+				net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(play.bodies.single { it.body?.overworld == true }) + net.kernelpanicsoft.astronautics.space.SurfaceCrossing.SHELL to mc.level!!.dimension()
 			}
 			val problems = ArrayList<String>()
 			// (On the equator, over +x: down is −x. Looking down at the planet.)

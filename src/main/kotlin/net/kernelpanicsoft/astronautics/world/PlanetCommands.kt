@@ -112,9 +112,11 @@ object PlanetCommands {
 		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
 		val body = play.body(path)?.takeIf { it.star < 0 } ?: return fail(source, "commands.astronautics.planet.no_body", path)
 		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, path)
-		source.sendSuccess({ Component.translatable("commands.astronautics.planet.orbiting", body.name, "%.0f".format(body.radius)) }, true)
+		// (Its globe at its true size in its sphere: SphereFrames.)
+		val radius = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(body)
+		source.sendSuccess({ Component.translatable("commands.astronautics.planet.orbiting", body.name, "%.0f".format(radius)) }, true)
 		val player = source.player ?: return 1
-		player.teleportTo(sphere, 0.0, body.radius + ORBIT, 0.0, setOf(), player.yRot, 90f)
+		player.teleportTo(sphere, 0.0, radius + ORBIT, 0.0, setOf(), player.yRot, 90f)
 		return 1
 	}
 
