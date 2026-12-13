@@ -111,19 +111,29 @@ Everything in space is on Kepler rails, KSP's way: a body's or ship's orbit roun
 (patched conics), kept in 64 bits, its place at any time in closed form. Sable only runs near a dimension's origin, so
 ships are simulated in **local frames**:
 
-- **A frame is a small dimension (unscaled) centred on a group of ships,** falling freely on its own orbit: the rails.
-  Inside it Sable runs as on the ground, at full precision: flying, collisions, docking (a station is just a ship).
-  Gravity mostly cancels (the frame falls with them); what's left, the tide GM·r/a³ across it, the field supplies.
-- **Thrust** moves a ship relative to its frame; once it's far from the origin, the frame's recentred under it (an
-  unscaled shift, its orbit taking the difference, the ships' places relative to each other unchanged).
+- **A frame is a small dimension at true size (grid 1) centred on a group of ships and players,** falling freely on its
+  own orbit through its system (or cell): the rails. Inside it Sable runs as on the ground, at full precision: flying,
+  collisions, docking (a station is just a ship). Gravity mostly cancels (the frame falls with them); what's left, the
+  tide GM·r/a³ across it, the field supplies.
+- **Everything physical's at true size, always.** Nothing's ever in a system's own level: a ship or a player there would
+  be its grid's scale too big (a 500-block capital ship 1 500 km long, longer than Earth's globe there), and shrinking a
+  ship (Pym) past a block breaks it. A capital ship comes into Earth's orbit 500 blocks long beside a planet 1 270 000
+  in radius.
+- **Thrust moves the universe, not the ship** (Farnsworth's engines): a ship stays near its frame's origin; once it's
+  far from it the frame's recentred under it (a shift, its orbit taking the difference, the ships' places relative to
+  each other unchanged), so what moves is the frame's orbit, everything else drawn from it.
 - **Frames merge** when they come within a few thousand blocks of each other (beyond render distance: whatever you can
   see up close is in your frame), and **split** when their ships drift apart.
 - **With no player near, a ship needs no frame:** it's its orbit, data, loaded into a frame when someone comes near.
 - **A planet's sphere of influence is a frame anchored on its body** rather than on ships: its surface, low orbit and
-  moons near its origin. Crossing into or out of a sphere of influence changes both the orbit's reference body and
-  the dimension; so does a system's boundary, done on the orbit, however far out it is.
+  moons near its origin, at true size too. Crossing into or out of one changes both the orbit's reference body and the
+  dimension: a ship's frame and a sphere are both true size, so it's a shift and the body's velocity, nothing scaled
+  (any size of ship). A system's boundary's done on the orbit, however far out it is; a frame leaving its sphere is
+  made as a ship or a player does.
+- **Others far off** (in other frames) are drawn as what's far: points, or stand-ins at scale, as globes are.
 
-The system's own dimension holds the bodies' rails, and draws what's far; nothing's simulated in it far from its star.
+The system's own dimension is a map: it holds the bodies' rails (and frames'), what the sky and globes are drawn from;
+nothing physical's ever in it. Its grid's free (1 AU some 1 000 Earth radii, Neptune's orbit in its room).
 Bodies pull only within their sphere of influence (the scale's spheres are sized for that); GR's 1 + 6Φ on orbits comes
 back as their periapses' precession (Schwarzschild's closed form), clocks keep the field's.
 
