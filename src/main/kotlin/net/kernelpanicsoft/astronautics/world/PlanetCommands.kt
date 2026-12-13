@@ -122,6 +122,8 @@ object PlanetCommands {
 		val player = source.player ?: return 1
 		val shell = body.body?.let { b -> net.kernelpanicsoft.astronautics.space.SurfaceCrossing.shellHeight(sphere.dimension()) { PlanetSurfaces.surface(server, galaxy.home.id, b) } } ?: 0.0
 		player.teleportTo(sphere, 0.0, radius + shell + ORBIT, 0.0, setOf(), player.yRot, 90f)
+		// (Its yaw and pitch the level's, as a command means them: no frame carried from where it was.)
+		net.kernelpanicsoft.astronautics.entity.PlayerOrientation.reset(player, sphere.dimension())
 		return 1
 	}
 
@@ -169,6 +171,7 @@ object PlanetCommands {
 		}
 		val (px, pz) = at
 		player.teleportTo(level, px + 0.5, top(px, pz).toDouble(), pz + 0.5, setOf(), player.yRot, player.xRot)
+		net.kernelpanicsoft.astronautics.entity.PlayerOrientation.reset(player, level.dimension())
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.landed", level.dimension().location().toString(), px, pz) }, false)
 		return 1
 	}

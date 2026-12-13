@@ -166,6 +166,18 @@ object PlayerOrientation {
 		AstronauticsNetwork.toPlayer(player, Turn(level.location(), Quaterniond(by), kick.x, kick.y, kick.z))
 	}
 
+	/**
+	 * On the server: [player]'s frame made upright, in [level] (where it's been put by a command: its yaw and pitch are
+	 * the level's own then, as a command means them); its client told.
+	 */
+	fun reset(player: ServerPlayer, level: ResourceKey<Level>) {
+		val frame = frames[player] ?: return
+		turn(player, Quaterniond(frame).conjugate(), level)
+	}
+
+	/** Players put somewhere by a teleport command, reset ([reset]) as they arrive in another level. */
+	private val commanded = java.util.Collections.newSetFromMap(WeakHashMap<ServerPlayer, Boolean>())
+
 	/** Whether [q]'s parts are all numbers. */
 	fun isFinite(q: Quaterniondc): Boolean = q.x().isFinite() && q.y().isFinite() && q.z().isFinite() && q.w().isFinite()
 
@@ -181,5 +193,13 @@ object PlayerOrientation {
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
+		// (A command's teleport into another level means its yaw and pitch there as that level's: our crossings carry a
+		// frame across, a command doesn't.)
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.EntityTeleportEvent.TeleportCommand> { (it.entity as? ServerPlayer)?.let(commanded::add) }
+		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerChangedDimensionEvent> { event ->
+			val player = event.entity as? ServerPlayer ?: return@addListener
+			if (commanded.remove(player)) reset(player, event.to)
+		}
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.tick.ServerTickEvent.Post> { commanded.clear() }
 	}
 }
