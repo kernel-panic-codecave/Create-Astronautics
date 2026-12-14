@@ -50,6 +50,7 @@ object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
 		net.kernelpanicsoft.astronautics.client.space.LodTerrain.init()
+		net.kernelpanicsoft.astronautics.client.space.VoxelLod.init()
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)

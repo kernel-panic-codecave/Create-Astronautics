@@ -50,12 +50,22 @@ class LodTerrainClientTest {
 			waitTicks(60)
 			CreateAstronautics.LOGGER.info("Far terrain: low, over the chunks at {} after {} ticks", ground + LOW, settled)
 			takeScreenshot("far_terrain_meets_chunks")
+			// (Away west, looking back east at where it was: its chunks gone, what was seen of them drawn in voxels.)
+			command("execute in minecraft:overworld run tp @p ${-AWAY} ${ground + LOW + 40} 0.5 -90 12")
+			var away = 0
+			while (away < WAIT_TICKS && computeOnClient { mc -> mc.level!!.chunkSource.hasChunk(0, 0) }) { waitTicks(20); away += 20 }
+			waitTicks(100)
+			val (voxels, sections) = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.drawnLast to net.kernelpanicsoft.astronautics.client.space.VoxelLod.kept }
+			CreateAstronautics.LOGGER.info("Far terrain: away {} ticks; {} voxel sections drawn of {} kept", away, voxels, sections)
+			takeScreenshot("far_terrain_seen_in_voxels")
+			check(voxels > 0) { "no voxel sections drawn of $sections kept" }
 		}
 	}
 
 	private companion object {
 		const val HIGH = 2000.0
 		const val LOW = 60
+		const val AWAY = 600
 		const val WAIT_TICKS = 3600
 	}
 }

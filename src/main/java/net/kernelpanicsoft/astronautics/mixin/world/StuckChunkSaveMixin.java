@@ -31,8 +31,9 @@ public abstract class StuckChunkSaveMixin {
 	@Final
 	private LevelHeightAccessor levelHeightAccessor;
 
+	/** The levels a part-made chunk's been saved in as they closed (one warning each). */
 	@Unique
-	private boolean astronautics$warned;
+	private static final java.util.Set<ServerLevel> astronautics$warned = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
 	@Inject(method = "isReadyForSaving", at = @At("RETURN"), cancellable = true)
 	private void astronautics$saveStuck(CallbackInfoReturnable<Boolean> cir) {
@@ -40,11 +41,10 @@ public abstract class StuckChunkSaveMixin {
 		if (!(levelHeightAccessor instanceof ServerLevel level) || level.getServer().isRunning()) return;
 		ChunkHolder self = (ChunkHolder) (Object) this;
 		if (self.getTicketLevel() <= ChunkLevel.MAX_LEVEL || !saveSync.isDone()) return;
-		if (!astronautics$warned) {
-			astronautics$warned = true;
-			CreateAstronautics.INSTANCE.getLOGGER().warn("Closing: chunk {} in {} saved part-made ({}), its making ({} tasks) never to come",
-				self.getPos(), level.dimension().location(), self.getLatestStatus(), self.getGenerationRefCount());
-		}
+		boolean first;
+		synchronized (astronautics$warned) { first = astronautics$warned.add(level); }
+		if (first) CreateAstronautics.INSTANCE.getLOGGER().warn("Closing: chunks in {} saved as they stand, their making never to come (the first {}, {}, {} tasks)",
+			level.dimension().location(), self.getPos(), self.getLatestStatus(), self.getGenerationRefCount());
 		cir.setReturnValue(true);
 	}
 }
