@@ -223,10 +223,23 @@ as you cross the boundary):
 - **Far: a heightfield in voxels** (built: LodTiles, LodTerrain): tiles of columns, a cell a block at the finest level
   and doubling each up, out to the horizon; each column flat-topped at its ground's top (or its fluid's), walls down to
   its lower neighbours, one colour (its biome's) lit by facing as blocks are.
-- **Near: voxel sections, Voxy's way** (to build, our own code): 32³ voxels a section over five levels (a voxel 1 to 16
-  blocks), each its block, biome and light, a coarser one the most opaque of its eight; taken from real chunks as
-  they're seen (builds show), filled where none's been from the generator (its density's shape, a block by biome and
-  depth); greedy-meshed, textured from the blocks' own models.
+- **Near: voxel sections, Voxy's way** (built in part: VoxelLod; our own code): 32³ voxels a section over five levels
+  (a voxel 1 to 16 blocks), each its block, biome and light, a coarser one the most opaque of its eight (Voxy's mip);
+  taken from real chunks as they're seen (builds show; built), filled where none's been from the generator (its
+  density's shape, a block by biome and depth; to build); greedy-meshed (built, map colours for now), textured from the
+  blocks' own models (to build).
+- **Kept as Voxy keeps it** (built: lod/ VoxyFormat, VoxyMapper, VoxyBackend, VoxyStore; written from a description of
+  its format, none of its code): its voxel longs, section names, sections written (table and indices, zstd or LZ4), id
+  table (gzipped NBT), child masks; where it keeps them (a world's `voxy/`, `.voxy/saves/<server>/`; a folder a level,
+  its seed and name hashed), in LMDB (made so, the config.json written, where there's none: LWJGL's LMDB, bundled) or
+  RocksDB (where Voxy's made one: bundled, some 25 MB). So Voxy, installed later, opens what we've kept, and we its; never
+  while it runs (its store's its own then).
+- **Drawn Voxy's way** (to build): our renderer remade on its design (its node tree walked from level 4 down by child
+  masks, its geometry, culling and draw path), written from a description, not its code; our vertex stage keeps the
+  sphere's mapping.
+- **The globe from the same voxels** (to build): from orbit, the planet drawn from these sections' coarser levels laid
+  on the sphere (what's been seen, builds and all; the generator's fill elsewhere), so the globe is the terrain you've
+  been through, and the hand-over at the boundary is the same voxels either side.
 - **Shader packs: Voxy's contract** (to build): a pack's `voxy.json` and its `voxy_opaque`/`voxy_translucent`
   fragment code, compiled with our vertex shader (the sphere's mapping stays ours), its `VOXY` define, `vx*` uniforms
   and depth samplers, through Iris (packs that support Voxy on 1.21.1, Complementary among them, work unchanged);
@@ -237,6 +250,11 @@ as you cross the boundary):
 - **With Voxy installed, Voxy's:** we defer to it and reuse it where it is: its near sections (from loaded chunks) and
   its own Iris hookup stand in for ours; ours (or handed to it, if its internals allow) where it has nothing (never
   seen, past its reach), with the planet's curve and the boundary's hand-over ours.
+  - **Through IP:A's Voxy support**: IP:A (bundled) already gives each dimension its own Voxy renderer (one per level
+    renderer it makes) and draws them in portal views (a viewport each, stencilled, Iris pipelines per dimension); we
+    ride that: a level's Voxy renderer drawn under our own transform (a viewport of our own, as IP:A's portals have),
+    our generated sections handed to its engine through Voxy's own way in (its section ingest), gated as IP:A gates
+    (mod loaded, at mixin time). The sphere's curve isn't a matrix: Voxy's vertex stage patched for it (later).
 
 **Day and night are local** (to build). A surface is a whole planet, so the Sun's where it is over the place you
 stand: the surface's x and z are a longitude and latitude (its map's), and the planet's turned by its spin, so each
