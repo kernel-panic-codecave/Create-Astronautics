@@ -4,6 +4,7 @@
   "package": "net.kernelpanicsoft.astronautics.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "client.HighPlayerTicksMixin",
     "client.ExperimentalWarningMixin",
     "client.SpaceViewAreaMixin",
     "client.SpaceEntitiesMixin",
@@ -48,6 +49,8 @@
     "defaultRequire": 1
   },
   "mixins": [
+    "HighShipChunksMixin",
+    "world.HighPlayerChunksMixin",
     "BlockEntityMixin",
     "GameTestServerMixin",
     "SpaceChunkSaveMixin",

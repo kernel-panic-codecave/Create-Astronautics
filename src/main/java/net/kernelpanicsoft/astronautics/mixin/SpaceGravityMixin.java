@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Every read of them goes through here; its per-dimension data (datapack JSON, by dimension key) can't name space's,
  * made as they're reached.
  * On a planet's surface, its gravity's the planet's own (PlanetGravity: Earth's real, less with height), its orbit's
- * lift as a ship goes round it PlanetOrbitForces'.
+ * lift as a ship goes round it PlanetOrbitForces'; its air its own, up to its orbit boundary.
  * (Curved spacetime's pull, black holes' and the rest, is SableSpacetimeForces', not this.)
  */
 @Mixin(value = DimensionPhysicsData.class, remap = false)
@@ -38,7 +38,13 @@ public class SpaceGravityMixin {
 
 	@Inject(method = "getAirPressure", at = @At("HEAD"), cancellable = true)
 	private static void astronautics$noAirInSpace(Level level, Vector3dc pos, CallbackInfoReturnable<Double> cir) {
-		if (SpaceDimensions.isSpace(level)) cir.setReturnValue(0.0);
+		if (SpaceDimensions.isSpace(level)) {
+			cir.setReturnValue(0.0);
+			return;
+		}
+		// (On a planet's surface, its own air: its class's at its sea, thinning to nothing by its orbit boundary.)
+		PlanetGravity.Planet planet = PlanetGravity.of(level);
+		if (planet != null) cir.setReturnValue(planet.pressure(pos.y()));
 	}
 
 	@Inject(method = "getUniversalDrag", at = @At("HEAD"), cancellable = true)

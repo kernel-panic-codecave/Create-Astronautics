@@ -24,22 +24,23 @@ class BodyBuild(val id: String, val description: String, val giant: Boolean, val
 }
 
 /**
- * A body's conditions, by letter (as the starship-era survey classes): what it's like to be there. Chosen from its
+ * A body's conditions, by letter (as the starship-era survey classes): what it's like to be there, and its air's
+ * [pressure] at its sea (Earth's atmospheres; none for an airless one or a giant, which has no ground). Chosen from its
  * equilibrium temperature, mass and water ([of]).
  */
-class PlanetClass(val letter: Char, val name: String, val description: String, val habitable: Boolean) {
+class PlanetClass(val letter: Char, val name: String, val description: String, val habitable: Boolean, val pressure: Double = 0.0) {
 	companion object {
 		val D = PlanetClass('D', "planetoid", "airless rock or ice, too small to hold air", false)
-		val H = PlanetClass('H', "desert", "hot and dry, a thin atmosphere, little water", false)
+		val H = PlanetClass('H', "desert", "hot and dry, a thin atmosphere, little water", false, 0.1)
 		val J = PlanetClass('J', "gas giant", "a giant of gas or ice, no surface", false)
-		val K = PlanetClass('K', "adaptable", "cold, with thin air; livable in domes", false)
-		val L = PlanetClass('L', "marginal", "cool or dry, barely livable: hardy plants, no animals", true)
-		val M = PlanetClass('M', "Earth-like", "air to breathe, liquid water, life", true)
-		val N = PlanetClass('N', "greenhouse", "a crushing, scalding atmosphere", false)
-		val O = PlanetClass('O', "ocean", "almost all ocean, warm and wet", true)
-		val P = PlanetClass('P', "glacial", "frozen over, ice to the horizon", false)
+		val K = PlanetClass('K', "adaptable", "cold, with thin air; livable in domes", false, 0.05)
+		val L = PlanetClass('L', "marginal", "cool or dry, barely livable: hardy plants, no animals", true, 0.8)
+		val M = PlanetClass('M', "Earth-like", "air to breathe, liquid water, life", true, 1.0)
+		val N = PlanetClass('N', "greenhouse", "a crushing, scalding atmosphere", false, 90.0)
+		val O = PlanetClass('O', "ocean", "almost all ocean, warm and wet", true, 1.2)
+		val P = PlanetClass('P', "glacial", "frozen over, ice to the horizon", false, 0.6)
 		val T = PlanetClass('T', "gas supergiant", "a giant near the size of a small star", false)
-		val Y = PlanetClass('Y', "demon", "toxic air, savage heat and radiation", false)
+		val Y = PlanetClass('Y', "demon", "toxic air, savage heat and radiation", false, 3.0)
 
 		val ALL = listOf(D, H, J, K, L, M, N, O, P, T, Y)
 

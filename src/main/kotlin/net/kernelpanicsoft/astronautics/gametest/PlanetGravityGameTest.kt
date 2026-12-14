@@ -40,6 +40,12 @@ class PlanetGravityGameTest {
 		CreateAstronautics.LOGGER.info("Planet gravity: {} at sea, {} at its top plane {} ({} over its sea); orbit there {} blocks a second (ground {}), its lift {}, at rest {}",
 			atSea.y, high.y, top, top - sea, orbital, ground, lift, atRest)
 		val problems = ArrayList<String>()
+		// (Its air: Earth's at its sea, e⁻¹⁹ of it at the boundary.)
+		val seaAir = DimensionPhysicsData.getAirPressure(overworld, Vector3d(0.0, sea, 0.0))
+		val topAir = DimensionPhysicsData.getAirPressure(overworld, Vector3d(0.0, top, 0.0))
+		CreateAstronautics.LOGGER.info("Planet gravity: air {} at sea, {} at the top plane", seaAir, topAir)
+		if (abs(seaAir - 1.0) > 1e-9) problems += "air at sea $seaAir"
+		if (abs(topAir - Math.exp(-PlanetGravity.SCALE_HEIGHTS)) > 1e-3 * Math.exp(-PlanetGravity.SCALE_HEIGHTS)) problems += "air at the top plane $topAir"
 		if (abs(-atSea.y - SphereFrames.EARTH_GRAVITY) > 0.01 * SphereFrames.EARTH_GRAVITY) problems += "gravity at sea ${atSea.y}, not −${SphereFrames.EARTH_GRAVITY}"
 		if (abs(-high.y - planet.gm / (r * r)) > 1e-9) problems += "gravity at the top plane ${high.y}, not −${planet.gm / (r * r)}"
 		if (abs((top - sea) - PlanetGravity.BOUNDARY_SHARE * planet.radius) > 1.0) problems += "its top plane ${top - sea} over its sea"
@@ -47,5 +53,63 @@ class PlanetGravityGameTest {
 		if (atRest > 0.01 * -high.y) problems += "at rest, a lift of $atRest"
 		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
 		succeed()
+	}
+
+	/**
+	 * A ship (a 3 × 3 × 3 block of iron) high over the overworld's ground (PlanetGravity.HIGH over its build height),
+	 * far out over ground nothing's loaded ([FAR]), set going east at [SPEED]: some [TICKS] ticks on it's there still,
+	 * moved on as it went (Sable keeps it whatever's under it: HighShipChunksMixin), and nothing's been loaded under it.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet_high_ship", timeoutTicks = 200)
+	fun GameTestHelper.shipHighIsKept() {
+		val overworld = level.server.overworld()
+		val high = overworld.maxBuildHeight + PlanetGravity.HIGH + 400.0
+		val base = absolutePos(net.minecraft.core.BlockPos(1, 2, 1))
+		val blocks = ArrayList<net.minecraft.core.BlockPos>()
+		for (dx in 0..2) for (dy in 0..2) for (dz in 0..2) base.offset(dx, dy, dz).also { overworld.setBlock(it, net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState(), 3); blocks += it }
+		dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(overworld, base.offset(1, 1, 1), blocks, dev.ryanhcode.sable.companion.math.BoundingBox3i(blocks.first(), blocks.last()))
+		var ship: dev.ryanhcode.sable.sublevel.ServerSubLevel? = null
+		var since = 0
+		var tick = 0
+		onEachTick {
+			tick++
+			val container = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(overworld)!!
+			if (ship == null) {
+				if (tick < 3) return@onEachTick
+				val made = container.allSubLevels.firstOrNull { !it.isRemoved && it.logicalPose().position().distance(base.x + 1.5, base.y + 1.5, base.z + 1.5) < 4.0 } as? dev.ryanhcode.sable.sublevel.ServerSubLevel
+					?: return@onEachTick
+				val handle = dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(made)!!
+				handle.teleport(Vector3d(FAR, high, 0.5), org.joml.Quaterniond())
+				// (Its last pose with it: a jump, not a sweep for what it passed.)
+				made.updateLastPose()
+				handle.addLinearAndAngularVelocity(Vector3d(SPEED, 0.0, 0.0), Vector3d())
+				ship = made
+				since = tick
+				return@onEachTick
+			}
+			if (tick - since < TICKS) return@onEachTick
+			val s = ship!!
+			val at = s.logicalPose().position()
+			CreateAstronautics.LOGGER.info("Planet gravity: high ship after {} ticks: removed {}, at {}", TICKS, s.isRemoved, at)
+			val problems = ArrayList<String>()
+			if (s.isRemoved || container.allSubLevels.none { it === s }) problems += "the ship was put away"
+			else {
+				if (at.x() < FAR + 0.5 * SPEED * TICKS / 20.0) problems += "it didn't go on: at $at"
+				if (at.y() < overworld.maxBuildHeight + PlanetGravity.HIGH) problems += "it fell to ${at.y()}"
+			}
+			if (overworld.chunkSource.hasChunk(ChunkPosX(at.x()), 0)) problems += "the ground under it's loaded"
+			container.allSubLevels.filter { it === s }.forEach { container.removeSubLevel(it as dev.ryanhcode.sable.sublevel.ServerSubLevel, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED) }
+			assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+			succeed()
+		}
+	}
+
+	private fun ChunkPosX(x: Double): Int = kotlin.math.floor(x).toInt() shr 4
+
+	companion object {
+		/** How far out over unloaded ground the high ship's put (blocks), how fast it goes, and for how long (ticks). */
+		const val FAR = 100_000.0
+		const val SPEED = 200.0
+		const val TICKS = 40
 	}
 }

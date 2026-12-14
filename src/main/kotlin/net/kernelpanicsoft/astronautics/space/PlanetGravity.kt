@@ -20,6 +20,19 @@ object PlanetGravity {
 	/** How high a body's lowest stable orbit is over its sea, as a share of its radius: Earth's, as real. */
 	const val BOUNDARY_SHARE = 0.025
 
+	/** How many of its air's scale heights its lowest stable orbit is over its sea: Earth's (8.5 km, 160 km), as real. */
+	const val SCALE_HEIGHTS = 19.0
+
+	/**
+	 * How far over a planet's build height (blocks) it's high: nothing loaded round a player there (nothing's built: the
+	 * ground's drawn far off), a ship there kept whatever's under it.
+	 */
+	const val HIGH = 256
+
+	/** Whether [y] in [level] is high over a planet's ground ([HIGH] over its build height). */
+	@JvmStatic
+	fun isHigh(level: Level, y: Double): Boolean = y > level.maxBuildHeight + HIGH && of(level) != null
+
 	/** A surface's planet: its [body], its globe's [radius] and pull ([gm], true units), its [day], its [sea] and map's [shape]. */
 	class Planet(val star: Long, val body: PlayBody, val radius: Double, val gm: Double, val day: Double, val sea: Int, val shape: PlanetNoise.Shape) {
 		/** How high its air reaches over its sea (blocks): its lowest stable orbit's height. */
@@ -29,6 +42,16 @@ object PlanetGravity {
 		fun gravity(y: Double): Double {
 			val r = radius + (y - sea)
 			return gm / (r * r)
+		}
+
+		/**
+		 * Its air's pressure (Earth's sea's, 1) at height [y] in its surface level: its class's at its sea, falling by e
+		 * each scale height ([SCALE_HEIGHTS] of them to its orbit boundary), at most half again its sea's under it.
+		 */
+		fun pressure(y: Double): Double {
+			val sea = body.body?.planetClass?.pressure ?: 0.0
+			if (sea <= 0.0) return 0.0
+			return sea * minOf(Math.exp(-(y - this.sea) * SCALE_HEIGHTS / boundary), 1.5)
 		}
 
 		/** The latitude (radians, north) at [z] in its surface level: its map's rows from pole to pole. */
