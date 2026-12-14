@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.LodGpu
+import net.kernelpanicsoft.astronautics.client.lod.LodGpuWalk
 import net.kernelpanicsoft.astronautics.client.lod.LodKey as Key
 import net.kernelpanicsoft.astronautics.client.lod.LodMesher
 import net.kernelpanicsoft.astronautics.client.lod.LodTree
@@ -143,6 +144,7 @@ object VoxelLod {
 	private var frame = 0L
 	/** The GPU's side (render thread): its buffers, and a tree a level. */
 	private var gpu: LodGpu? = null
+	private var walk: LodGpuWalk? = null
 	private val trees = HashMap<String, LodTree>()
 
 	/** How many sections are kept and were drawn last frame (for tests). */
@@ -158,7 +160,7 @@ object VoxelLod {
 		private set
 
 	/** What the tree's drawing (for tests): drawn by level, nodes, asks out. */
-	fun treeStats(level: ClientLevel): String = trees[level.dimension().location().toString()]?.let { "drawn by level ${it.drawnByLevel.toList()}, ${it.size} nodes, ${it.asksOut} asks out" } ?: "no tree"
+	fun treeStats(level: ClientLevel): String = trees[level.dimension().location().toString()]?.let { "drawn ${it.drawn} (by level, the CPU's walk: ${it.drawnByLevel.toList()}), ${it.size} nodes, ${it.asksOut} asks out" } ?: "no tree"
 
 	/** Whether a level's store's open (for tests): its folder. */
 	fun storeOf(level: ClientLevel): Path? = places[level.dimension().location().toString()]?.store?.dir
@@ -410,8 +412,9 @@ object VoxelLod {
 		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
 		val gpu = gpu ?: LodGpu().also { gpu = it }
+		if (walk == null && LodGpu.gpuDriven) walk = LodGpuWalk(gpu).also { CreateAstronautics.LOGGER.info("Voxel LOD: chosen and drawn on the GPU") }
 		gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
-		val tree = trees.getOrPut(name) { LodTree(name, gpu, source, workers) }
+		val tree = trees.getOrPut(name) { LodTree(name, gpu, source, workers, walk) }
 		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze)
 		val window = Minecraft.getInstance().window
 		val focal = projection.m11() * window.height / 2.0

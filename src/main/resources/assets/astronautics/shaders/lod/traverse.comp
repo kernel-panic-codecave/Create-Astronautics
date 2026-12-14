@@ -1,0 +1,121 @@
+#version 430
+
+// One step of the voxel LOD's tree walked on the GPU (LodGpuWalk; Voxy's design, our own code): each node queued, at one
+// level, tested and its children queued for the next step, or itself put in the render list. A node's skipped if it's
+// past the roots' reach across the ground, out of the view (its box let down by how far the sphere's curved away), or
+// hidden behind what's drawn (the depth pyramid: the farthest depth over its box on screen nearer than its nearest
+// corner); split into its children if it's more than Split pixels across and has them (asked for, once, if it hasn't
+// yet: drawn meanwhile); else drawn, unless it has no mesh or the game's drawing its blocks itself.
+//
+// A node: eight uints: its place in sections of its level (x, y, z), its level (low byte) and flags (next byte: 1 asked
+// for its children, 2 the game's drawing it itself), its mesh's slot (all ones none), its first child's node (all ones
+// none), how many children, its child mask.
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) buffer Nodes { uint nodes[]; };
+layout(std430, binding = 1) readonly buffer QueueIn { uint queueIn[]; };
+layout(std430, binding = 2) writeonly buffer QueueOut { uint queueOut[]; };
+layout(std430, binding = 3) buffer Counters { uint counts[16]; };
+layout(std430, binding = 4) writeonly buffer RenderList { uint renderList[]; };
+layout(std430, binding = 5) writeonly buffer Requests { uint requests[]; };
+layout(std430, binding = 6) writeonly buffer LastSeen { uint lastSeen[]; };
+
+uniform sampler2D HiZ;
+uniform ivec2 HiZSize;
+uniform int HiZLevels;
+
+uniform int InSlot;
+uniform uint Frame;
+uniform ivec3 CamBlock;
+uniform vec3 CamFrac;
+uniform vec4 Planes[5];
+uniform mat4 ViewProj;
+uniform float Focal;
+uniform float Split;
+uniform float Reach;
+uniform float Radius;
+uniform uint QueueRoom;
+uniform uint ListRoom;
+uniform uint MaxRequests;
+
+const uint NONE = 0xFFFFFFFFu;
+
+// Whether the box [lo, hi] (from the camera) is hidden behind the depth pyramid's farthest over it on screen.
+bool hidden(vec3 lo, vec3 hi) {
+	vec2 smin = vec2(1.0);
+	vec2 smax = vec2(0.0);
+	float near = 1.0;
+	for (int i = 0; i < 8; i++) {
+		vec3 c = vec3((i & 1) != 0 ? hi.x : lo.x, (i & 2) != 0 ? hi.y : lo.y, (i & 4) != 0 ? hi.z : lo.z);
+		vec4 p = ViewProj * vec4(c, 1.0);
+		// (A corner behind the camera: not tested.)
+		if (p.w <= 0.0) return false;
+		vec3 n = p.xyz / p.w;
+		vec2 s = n.xy * 0.5 + 0.5;
+		smin = min(smin, s);
+		smax = max(smax, s);
+		near = min(near, n.z * 0.5 + 0.5);
+	}
+	smin = clamp(smin, 0.0, 1.0);
+	smax = clamp(smax, 0.0, 1.0);
+	vec2 extent = (smax - smin) * vec2(HiZSize);
+	int level = clamp(int(ceil(log2(max(max(extent.x, extent.y), 1.0)))), 0, HiZLevels - 1);
+	ivec2 size = max(HiZSize >> level, ivec2(1));
+	ivec2 a = clamp(ivec2(smin * vec2(size)), ivec2(0), size - 1);
+	ivec2 b = clamp(ivec2(smax * vec2(size)), ivec2(0), size - 1);
+	float far = 0.0;
+	for (int y = a.y; y <= min(b.y, a.y + 2); y++)
+		for (int x = a.x; x <= min(b.x, a.x + 2); x++)
+			far = max(far, texelFetch(HiZ, ivec2(x, y), level).r);
+	// (Wider than the texels read: not tested.)
+	if (b.x > a.x + 2 || b.y > a.y + 2) return false;
+	return far < near;
+}
+
+void main() {
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= counts[InSlot]) return;
+	uint id = queueIn[i];
+	uint base = id * 8u;
+	ivec3 s = ivec3(int(nodes[base]), int(nodes[base + 1u]), int(nodes[base + 2u]));
+	uint word = nodes[base + 3u];
+	int level = int(word & 255u);
+	uint flags = (word >> 8) & 255u;
+	uint mesh = nodes[base + 4u];
+	uint first = nodes[base + 5u];
+	uint children = nodes[base + 6u];
+	uint mask = nodes[base + 7u];
+	float span = float(32 << level);
+	vec3 lo = vec3((s << (5 + level)) - CamBlock) - CamFrac;
+	vec3 hi = lo + span;
+	vec2 dxz = max(vec2(0.0), max(lo.xz, -hi.xz));
+	if (length(dxz) > Reach) return;
+	lastSeen[id] = Frame;
+	float dy = max(0.0, max(lo.y, -hi.y));
+	float d = length(vec3(dxz.x, dy, dxz.y));
+	vec2 farXZ = dxz + span;
+	lo.y -= dot(farXZ, farXZ) / (2.0 * Radius);
+	for (int p = 0; p < 5; p++) {
+		vec3 corner = vec3(Planes[p].x > 0.0 ? hi.x : lo.x, Planes[p].y > 0.0 ? hi.y : lo.y, Planes[p].z > 0.0 ? hi.z : lo.z);
+		if (dot(Planes[p].xyz, corner) + Planes[p].w < 0.0) return;
+	}
+	if (hidden(lo, hi)) return;
+	if (level > 0 && span * Focal > Split * max(d, 1e-3)) {
+		if (first != NONE && children > 0u) {
+			uint at = atomicAdd(counts[1 - InSlot], children);
+			for (uint k = 0u; k < children; k++) if (at + k < QueueRoom) queueOut[at + k] = first + k;
+			return;
+		}
+		if (mask != 0u && (flags & 1u) == 0u) {
+			uint r = atomicAdd(counts[3], 1u);
+			if (r < MaxRequests) {
+				requests[r] = id;
+				atomicOr(nodes[base + 3u], 1u << 8);
+			}
+		}
+	}
+	if ((flags & 2u) != 0u || mesh == NONE) return;
+	uint at = atomicAdd(counts[2], 1u);
+	if (at < ListRoom) renderList[at] = mesh;
+}

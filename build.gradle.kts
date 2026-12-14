@@ -46,7 +46,7 @@ loom {
             // Only ours: other mods on the dev runtime ship gametests whose structures aren't here.
             property("neoforge.enabledGameTestNamespaces", modId)
             // (Switches passed on from Gradle's own, every relativity.* one: `./gradlew runGametest -Drelativity.compiledPhysics=false`.)
-            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") }.forEach { property(it, System.getProperty(it)) }
+            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") || it.startsWith("astronautics.") }.forEach { property(it, System.getProperty(it)) }
         }
         create("gametestClient") {
             client()
@@ -55,7 +55,7 @@ loom {
             property("archie.gametest.side", "client")
             // (Lens switches passed on from Gradle's own, every relativity.* one:
             // `./gradlew runGametestClient -Drelativity.imageStage=true`.)
-            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") }.forEach { property(it, System.getProperty(it)) }
+            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") || it.startsWith("astronautics.") }.forEach { property(it, System.getProperty(it)) }
             // (RenderDoc preloaded, for frame captures from the tests: `-Drelativity.renderdoc`, after
             // `./gradlew downloadRenderDoc extractRenderDoc`; captured with RenderDoc's own key, F12.)
             if (System.getProperty("relativity.renderdoc") != null) {

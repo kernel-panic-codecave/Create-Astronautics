@@ -1,0 +1,62 @@
+#version 430
+
+// The voxel LOD's draw commands from its render list (LodGpuWalk; Voxy's design, our own code): each section drawn, its
+// buckets that can face the camera (its place against the camera's at its level; the see-through and both-sided always),
+// those next to each other in one command; again into the newly-seen list if it wasn't drawn last frame.
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 3) buffer Counters { uint counts[16]; };
+layout(std430, binding = 4) readonly buffer RenderList { uint renderList[]; };
+layout(std430, binding = 7) writeonly buffer Commands { uint commands[]; };
+layout(std430, binding = 8) writeonly buffer Fresh { uint fresh[]; };
+layout(std430, binding = 9) buffer Visible { uint visible[]; };
+layout(std430, binding = 10) readonly buffer Meshes { uint meshes[]; };
+layout(std430, binding = 11) readonly buffer Sections { int sections[]; };
+
+uniform uint Frame;
+uniform ivec3 CamBlock;
+uniform uint CommandRoom;
+uniform uint FreshRoom;
+
+void put(bool again, uint first, uint n) {
+	uint k = atomicAdd(counts[8], 1u);
+	if (k < CommandRoom) {
+		commands[k * 5u] = n * 6u; commands[k * 5u + 1u] = 1u; commands[k * 5u + 2u] = 0u;
+		commands[k * 5u + 3u] = first * 4u; commands[k * 5u + 4u] = 0u;
+	}
+	if (again) {
+		uint f = atomicAdd(counts[9], 1u);
+		if (f < FreshRoom) {
+			fresh[f * 5u] = n * 6u; fresh[f * 5u + 1u] = 1u; fresh[f * 5u + 2u] = 0u;
+			fresh[f * 5u + 3u] = first * 4u; fresh[f * 5u + 4u] = 0u;
+		}
+	}
+}
+
+void main() {
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= min(counts[2], uint(renderList.length()))) return;
+	uint slot = renderList[i];
+	ivec4 s = ivec4(sections[slot * 4u], sections[slot * 4u + 1u], sections[slot * 4u + 2u], sections[slot * 4u + 3u]);
+	ivec3 rel = s.xyz - (CamBlock >> (5 + s.w));
+	bool again = visible[slot] + 1u != Frame && visible[slot] != Frame;
+	visible[slot] = Frame;
+	uint at = meshes[slot * 8u];
+	uint runStart = at;
+	uint runSize = 0u;
+	for (int b = 0; b < 8; b++) {
+		uint word = meshes[slot * 8u + 1u + uint(b >> 1)];
+		uint n = (b & 1) == 0 ? (word & 0xFFFFu) : (word >> 16);
+		bool facing = true;
+		if (b == 2) facing = rel.y >= 0; else if (b == 3) facing = rel.y <= 0;
+		else if (b == 4) facing = rel.z >= 0; else if (b == 5) facing = rel.z <= 0;
+		else if (b == 6) facing = rel.x >= 0; else if (b == 7) facing = rel.x <= 0;
+		if (n > 0u && facing) {
+			if (runSize > 0u && runStart + runSize == at) runSize += n;
+			else { if (runSize > 0u) put(again, runStart, runSize); runStart = at; runSize = n; }
+		}
+		at += n;
+	}
+	if (runSize > 0u) put(again, runStart, runSize);
+}

@@ -1,0 +1,24 @@
+#version 430
+
+// A level of the voxel LOD's depth pyramid (LodGpuWalk): each texel the farthest depth of those it covers in the level
+// below (or the depth buffer, for the first).
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+uniform sampler2D Source;
+uniform int SourceLevel;
+uniform ivec2 SourceSize;
+layout(r32f, binding = 0) uniform writeonly image2D Target;
+
+void main() {
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(Target);
+	if (p.x >= size.x || p.y >= size.y) return;
+	ivec2 a = p * SourceSize / size;
+	ivec2 b = min(max(a + 1, ((p + 1) * SourceSize + size - 1) / size), a + 3);
+	float far = 0.0;
+	for (int y = a.y; y < b.y; y++)
+		for (int x = a.x; x < b.x; x++)
+			far = max(far, texelFetch(Source, min(ivec2(x, y), SourceSize - 1), SourceLevel).r);
+	imageStore(Target, p, vec4(far));
+}

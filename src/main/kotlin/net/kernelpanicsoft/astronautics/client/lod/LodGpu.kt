@@ -11,16 +11,20 @@ import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30
 import org.lwjgl.opengl.GL31
 import org.lwjgl.opengl.GL32
+import org.lwjgl.opengl.GL40
+import org.lwjgl.opengl.GL46
+import org.lwjgl.opengl.ARBIndirectParameters
 import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
 import java.util.TreeMap
 
 /**
- * The voxel LOD on the GPU (Voxy's design, our own code; GL 3.2, so it's the fallback too): every section's quads in one
- * buffer (read by the shader as a texture buffer, a quad two uints), handed out in blocks of [BLOCK] quads; each block's
- * section ([owners]: a slot in [sections], its place and level); each block id's colour ([colours]). Drawn by one
- * multi-draw of a shared index buffer, each draw's base vertex its first quad's: the vertex shader makes a quad's corners
- * from its number (and its section from its block's), lays them on the sphere as the far terrain is, from the camera.
+ * The voxel LOD on the GPU (Voxy's design, our own code): every section's quads in one buffer (read by the shader as a
+ * texture buffer, a quad two uints), handed out in blocks of [BLOCK] quads; each block's section ([owners]: a slot in
+ * [sections], its place and level); each slot's mesh ([meshes]: its first quad, its buckets' sizes); each block id's
+ * colour ([colours]). Drawn by multi-draws of a shared index buffer, each draw's base vertex its first quad's (runs from
+ * the CPU's choice, or commands the GPU's made): the vertex shader makes a quad's corners from its number (and its
+ * section from its block's), lays them on the sphere as the far terrain is, from the camera.
  *
  * Render thread only.
  */
@@ -34,20 +38,14 @@ class LodGpu : AutoCloseable {
 	/** Free runs of blocks: start → length. */
 	private val free = TreeMap<Int, Int>()
 
-	private val ownerBuffer = GL15.glGenBuffers()
-	private val ownerTexture = GL11.glGenTextures()
-	private var owners = IntArray(0)
-
-	private val sectionBuffer = GL15.glGenBuffers()
-	private val sectionTexture = GL11.glGenTextures()
-	private var sectionTable = IntArray(0)
+	val owners = GpuTable(1, GL30.GL_R32I)
+	val sections = GpuTable(4, GL30.GL_RGBA32I)
+	/** A slot's mesh: its first quad, then its eight buckets' sizes two to an int (the lower the first). */
+	val meshes = GpuTable(8)
+	private val colours = GpuTable(1, GL11.GL_RGBA8)
 	private val freeSlots = ArrayDeque<Int>()
-	private var slotCount = 0
-	private var sectionsDirty = false
-
-	private val colourBuffer = GL15.glGenBuffers()
-	private val colourTexture = GL11.glGenTextures()
-	private var colourTable = IntArray(0)
+	var slotCount = 0
+		private set
 	private var coloursKnown = 0
 
 	private val indexBuffer = GL15.glGenBuffers()
@@ -71,7 +69,10 @@ class LodGpu : AutoCloseable {
 		GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, indices, GL15.GL_STATIC_DRAW)
 		GL30.glBindVertexArray(0)
 		MemoryUtil.memFree(indices)
-		program = compile()
+		program = compileProgram(mapOf(GL20.GL_VERTEX_SHADER to "voxels.vsh", GL20.GL_FRAGMENT_SHADER to "voxels.fsh"))
+		GlStateManager._glUseProgram(program)
+		for ((i, name) in listOf("Quads", "Owners", "Sections", "Colours").withIndex()) GL20.glUniform1i(GL20.glGetUniformLocation(program, name), UNIT + i)
+		GlStateManager._glUseProgram(0)
 	}
 
 	/** Room for [count] quads (null if it can't be had), the blocks' section [slot]. */
@@ -86,8 +87,7 @@ class LodGpu : AutoCloseable {
 		}
 		val len = free.remove(start)!!
 		if (len > blocks) free[start + blocks] = len - blocks
-		for (b in start until start + blocks) owners[b] = slot
-		uploadOwners(start, blocks)
+		for (b in start until start + blocks) owners[b, 0] = slot
 		used += blocks * BLOCK
 		return Span(start * BLOCK, blocks * BLOCK)
 	}
@@ -115,58 +115,72 @@ class LodGpu : AutoCloseable {
 	/** A section's slot: its place (in sections of its level) and level. */
 	fun slot(x: Int, y: Int, z: Int, level: Int): Int {
 		val s = freeSlots.removeFirstOrNull() ?: slotCount++
-		if (s * 4 + 4 > sectionTable.size) sectionTable = sectionTable.copyOf(maxOf(1024, sectionTable.size * 2))
-		sectionTable[s * 4] = x; sectionTable[s * 4 + 1] = y; sectionTable[s * 4 + 2] = z; sectionTable[s * 4 + 3] = level
-		sectionsDirty = true
+		sections[s, 0] = x; sections[s, 1] = y; sections[s, 2] = z; sections[s, 3] = level
 		return s
 	}
 
-	fun releaseSlot(s: Int) { freeSlots.addLast(s) }
+	/** Slot [s]'s mesh: from [first], its buckets' sizes [counts]. */
+	fun mesh(s: Int, first: Int, counts: IntArray) {
+		meshes[s, 0] = first
+		for (i in 0 until 4) meshes[s, 1 + i] = (counts[2 * i] and 0xFFFF) or (counts[2 * i + 1] shl 16)
+	}
+
+	fun releaseSlot(s: Int) {
+		mesh(s, 0, IntArray(8))
+		freeSlots.addLast(s)
+	}
 
 	/** Block ids' colours (ARGB), from [colourOf] for those not yet known up to [count]. */
 	fun colours(count: Int, colourOf: (Int) -> Int) {
 		if (count <= coloursKnown) return
-		if (count > colourTable.size) colourTable = colourTable.copyOf(maxOf(256, Integer.highestOneBit(count) * 2))
 		for (id in coloursKnown until count) {
 			val c = colourOf(id)
 			// (As the texture buffer's RGBA8 reads it: red the lowest byte.)
-			colourTable[id] = (0xFF shl 24) or ((c and 0xFF) shl 16) or (c and 0xFF00) or ((c shr 16) and 0xFF)
+			colours[id, 0] = (0xFF shl 24) or ((c and 0xFF) shl 16) or (c and 0xFF00) or ((c shr 16) and 0xFF)
 		}
 		coloursKnown = count
-		fill(colourBuffer, colourTexture, GL30.GL_RGBA8, colourTable)
 	}
 
-	/** Where the camera is, how it's seen, and the planet it's on: for [draw]. */
+	/** Where the camera is, how it's seen, and the planet it's on. */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
-		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray)
+		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray) {
+		val bx = Math.floor(cx).toInt()
+		val by = Math.floor(cy).toInt()
+		val bz = Math.floor(cz).toInt()
+	}
 
-	/**
-	 * Draws [count] runs of quads: [firsts] each's first quad, [sizes] how many; [view] where from. GL's state left as
-	 * the game had it (but for depth, which it writes).
-	 */
-	fun draw(view: View, firsts: IntArray, sizes: IntArray, count: Int) {
-		if (count == 0) return
-		if (sectionsDirty) { fill(sectionBuffer, sectionTexture, GL30.GL_RGBA32I, sectionTable); sectionsDirty = false }
-		val bx = Math.floor(view.cx).toInt(); val by = Math.floor(view.cy).toInt(); val bz = Math.floor(view.cz).toInt()
+	/** What's changed onto the GPU. */
+	fun flush() {
+		owners.flush(); sections.flush(); meshes.flush(); colours.flush()
+	}
+
+	/** Our shader bound and set for [view], our texture buffers bound, our index buffer's vertex array: for draws. */
+	fun begin(view: LodGpu.View) {
+		flush()
 		GlStateManager._glUseProgram(program)
 		MemoryStack.stackPush().use { stack ->
 			val m = stack.mallocFloat(16)
 			GL20.glUniformMatrix4fv(u("ModelViewMat"), false, view.modelView.get(m))
 			GL20.glUniformMatrix4fv(u("ProjMat"), false, view.projection.get(m))
 		}
-		GL20.glUniform3i(u("CamBlock"), bx, by, bz)
-		GL20.glUniform3f(u("CamFrac"), (view.cx - bx).toFloat(), (view.cy - by).toFloat(), (view.cz - bz).toFloat())
+		GL20.glUniform3i(u("CamBlock"), view.bx, view.by, view.bz)
+		GL20.glUniform3f(u("CamFrac"), (view.cx - view.bx).toFloat(), (view.cy - view.by).toFloat(), (view.cz - view.bz).toFloat())
 		GL20.glUniform1f(u("CameraHeight"), (view.cy - view.sea).toFloat())
 		GL20.glUniform1f(u("Radius"), view.radius)
 		GL20.glUniform4f(u("HazeColor"), view.haze[0], view.haze[1], view.haze[2], 1f)
 		GL20.glUniform1f(u("HazeStart"), view.hazeStart)
 		GL20.glUniform1f(u("HazeEnd"), view.hazeEnd)
-		val textures = intArrayOf(quadTexture, ownerTexture, sectionTexture, colourTexture)
-		for ((i, t) in textures.withIndex()) {
+		for ((i, t) in intArrayOf(quadTexture, owners.texture, sections.texture, colours.texture).withIndex()) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, t)
 		}
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GL30.glBindVertexArray(vao)
+	}
+
+	/** [count] runs of quads: [firsts] each's first quad, [sizes] how many. Between [begin] and [end]. */
+	fun drawRuns(firsts: IntArray, sizes: IntArray, count: Int) {
+		if (count == 0) return
 		MemoryStack.stackPush().use { stack ->
 			val counts = stack.mallocInt(count)
 			val offsets = stack.mallocPointer(count)
@@ -174,8 +188,25 @@ class LodGpu : AutoCloseable {
 			for (i in 0 until count) { counts.put(i, sizes[i] * 6); offsets.put(i, 0L); bases.put(i, firsts[i] * 4) }
 			GL32.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, counts, GL11.GL_UNSIGNED_INT, offsets, bases)
 		}
+	}
+
+	/**
+	 * The GPU's own commands (indexed, five uints each) in [commands], as many as the uint at [countAt] in [counts] says,
+	 * at most [most]. Between [begin] and [end].
+	 */
+	fun drawIndirect(commands: Int, counts: Int, countAt: Long, most: Int) {
+		GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, commands)
+		GL15.glBindBuffer(GL46.GL_PARAMETER_BUFFER, counts)
+		if (core46) GL46.glMultiDrawElementsIndirectCount(GL11.GL_TRIANGLES, GL11.GL_UNSIGNED_INT, 0L, countAt, most, 20)
+		else ARBIndirectParameters.glMultiDrawElementsIndirectCountARB(GL11.GL_TRIANGLES, GL11.GL_UNSIGNED_INT, 0L, countAt, most, 20)
+		GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0)
+		GL15.glBindBuffer(GL46.GL_PARAMETER_BUFFER, 0)
+	}
+
+	/** GL's state put back as the game had it. */
+	fun end() {
 		GL30.glBindVertexArray(0)
-		for (i in textures.indices) {
+		for (i in 0 until 4) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
 		}
@@ -210,60 +241,15 @@ class LodGpu : AutoCloseable {
 		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, quadTexture)
 		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RG32UI, quadBuffer)
 		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
-		owners = owners.copyOf(newBlocks)
-		fill(ownerBuffer, ownerTexture, GL30.GL_R32I, owners)
+		owners.ensure(newBlocks)
 		CreateAstronautics.LOGGER.debug("Voxel LOD: room for {} quads", quads)
-	}
-
-	private fun uploadOwners(start: Int, blocks: Int) {
-		val data = MemoryUtil.memAllocInt(blocks)
-		for (b in start until start + blocks) data.put(owners[b])
-		data.flip()
-		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, ownerBuffer)
-		GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, start * 4L, data)
-		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, 0)
-		MemoryUtil.memFree(data)
-	}
-
-	/** [table] into [buffer], read through [texture] as [format]. */
-	private fun fill(buffer: Int, texture: Int, format: Int, table: IntArray) {
-		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, buffer)
-		GL15.glBufferData(GL31.GL_TEXTURE_BUFFER, table, GL15.GL_DYNAMIC_DRAW)
-		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, 0)
-		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, texture)
-		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, format, buffer)
-		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
-	}
-
-	/** Our voxels' shader (assets/astronautics/shaders/lod/voxels.{vsh,fsh}), its texture buffers' units set. */
-	private fun compile(): Int {
-		val resources = Minecraft.getInstance().resourceManager
-		fun source(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
-		fun stage(type: Int, name: String): Int {
-			val s = GL20.glCreateShader(type)
-			GL20.glShaderSource(s, source(name))
-			GL20.glCompileShader(s)
-			if (GL20.glGetShaderi(s, GL20.GL_COMPILE_STATUS) == 0) error("voxel LOD shader $name: ${GL20.glGetShaderInfoLog(s)}")
-			return s
-		}
-		val v = stage(GL20.GL_VERTEX_SHADER, "voxels.vsh")
-		val f = stage(GL20.GL_FRAGMENT_SHADER, "voxels.fsh")
-		val p = GL20.glCreateProgram()
-		GL20.glAttachShader(p, v); GL20.glAttachShader(p, f)
-		GL30.glBindFragDataLocation(p, 0, "fragColor")
-		GL20.glLinkProgram(p)
-		if (GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) == 0) error("voxel LOD shader: ${GL20.glGetProgramInfoLog(p)}")
-		GL20.glDeleteShader(v); GL20.glDeleteShader(f)
-		GlStateManager._glUseProgram(p)
-		for ((i, name) in listOf("Quads", "Owners", "Sections", "Colours").withIndex()) GL20.glUniform1i(GL20.glGetUniformLocation(p, name), UNIT + i)
-		GlStateManager._glUseProgram(0)
-		return p
 	}
 
 	override fun close() {
 		RenderSystem.assertOnRenderThread()
-		GL15.glDeleteBuffers(intArrayOf(quadBuffer, ownerBuffer, sectionBuffer, colourBuffer, indexBuffer))
-		GL11.glDeleteTextures(intArrayOf(quadTexture, ownerTexture, sectionTexture, colourTexture))
+		GL15.glDeleteBuffers(intArrayOf(quadBuffer, indexBuffer))
+		GL11.glDeleteTextures(quadTexture)
+		listOf(owners, sections, meshes, colours).forEach { it.close() }
 		GL30.glDeleteVertexArrays(vao)
 		GL20.glDeleteProgram(program)
 	}
@@ -277,5 +263,37 @@ class LodGpu : AutoCloseable {
 
 		/** The first texture unit ours are bound to (past those the game uses). */
 		private const val UNIT = 8
+
+		/** Whether this GL has multi-draws counted on the GPU in its core (4.6), not only by the ARB's extension. */
+		private val core46: Boolean get() = org.lwjgl.opengl.GL.getCapabilities().OpenGL46
+
+		/**
+		 * Whether the LOD can be chosen and drawn on the GPU here: compute shaders (GL 4.3) and multi-draws counted on the
+		 * GPU (GL 4.6, or the ARB's extension); not if `-Dastronautics.lod.cpu=true` asks for the CPU's way.
+		 */
+		val gpuDriven: Boolean by lazy {
+			val caps = org.lwjgl.opengl.GL.getCapabilities()
+			!java.lang.Boolean.getBoolean("astronautics.lod.cpu") && caps.OpenGL43 && (caps.OpenGL46 || caps.GL_ARB_indirect_parameters)
+		}
+
+		/** A program of our shaders (assets/astronautics/shaders/lod/), by stage. */
+		fun compileProgram(stages: Map<Int, String>): Int {
+			val resources = Minecraft.getInstance().resourceManager
+			fun source(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
+			val shaders = stages.map { (type, name) ->
+				val s = GL20.glCreateShader(type)
+				GL20.glShaderSource(s, source(name))
+				GL20.glCompileShader(s)
+				if (GL20.glGetShaderi(s, GL20.GL_COMPILE_STATUS) == 0) error("voxel LOD shader $name: ${GL20.glGetShaderInfoLog(s)}")
+				s
+			}
+			val p = GL20.glCreateProgram()
+			shaders.forEach { GL20.glAttachShader(p, it) }
+			if (GL20.GL_FRAGMENT_SHADER in stages) GL30.glBindFragDataLocation(p, 0, "fragColor")
+			GL20.glLinkProgram(p)
+			if (GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) == 0) error("voxel LOD shader ${stages.values}: ${GL20.glGetProgramInfoLog(p)}")
+			shaders.forEach { GL20.glDeleteShader(it) }
+			return p
+		}
 	}
 }
