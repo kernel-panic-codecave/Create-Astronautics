@@ -220,7 +220,7 @@ went (the ground's turning added); coming down past it puts you over the matchin
 own generator, never generated as chunks, as voxels like the near world's blocks, laid on the sphere as the globes chart
 it round the camera (so it's the flat level near you, the true sphere far off, and the globe from orbit is where it was
 as you cross the boundary):
-- **Far: a heightfield in voxels** (built: LodTiles, LodTerrain): tiles of columns, a cell 16 blocks at the finest level
+- **Far: a heightfield in voxels** (built: LodTiles, LodTerrain): tiles of columns, a cell a block at the finest level
   and doubling each up, out to the horizon; each column flat-topped at its ground's top (or its fluid's), walls down to
   its lower neighbours, one colour (its biome's) lit by facing as blocks are.
 - **Near: voxel sections, Voxy's way** (to build, our own code): 32³ voxels a section over five levels (a voxel 1 to 16
@@ -231,6 +231,9 @@ as you cross the boundary):
   fragment code, compiled with our vertex shader (the sphere's mapping stays ours), its `VOXY` define, `vx*` uniforms
   and depth samplers, through Iris (packs that support Voxy on 1.21.1, Complementary among them, work unchanged);
   Distant Horizons' (`dh_terrain`...) maybe later. Our own shader without a pack.
+- **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its
+  own little voxel world: its blocks in sections, mipped by distance, meshed and lit as the terrain's, drawn at its
+  pose (from its frame's orbit) through the same shaders (a pack's too); taken again as it changes.
 - **With Voxy installed, Voxy's:** we defer to it and reuse it where it is: its near sections (from loaded chunks) and
   its own Iris hookup stand in for ours; ours (or handed to it, if its internals allow) where it has nothing (never
   seen, past its reach), with the planet's curve and the boundary's hand-over ours.

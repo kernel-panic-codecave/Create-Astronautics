@@ -21,7 +21,7 @@ import java.util.zip.Inflater
 /**
  * A planet's far terrain (docs/space.md: from orbit, LOD; the planet ↔ space boundary: no chunks raced high up), in a
  * pyramid of tiles: each [CELLS] cells square, sampled at its corners ([SAMPLES] a side: neighbours share their edges),
- * a cell [BASE] blocks at level 0 and twice as big each level up. Each sample its ground's height, the fluid on it and
+ * a cell [BASE] block at level 0 and twice as big each level up. Each sample its ground's height, the fluid on it and
  * how high (if any), and its biome: read from the surface level's own generator without making a chunk
  * (ColumnSampler), on low-priority threads, kept in the world's folder, and sent to a client that asks for it (one in
  * that level: LodTerrain draws them). Sampled where the planet wraps, round it: a tile past its edge is the far side's.
@@ -31,14 +31,14 @@ object LodTiles {
 	const val CELLS = 32
 	const val SAMPLES = CELLS + 1
 
-	/** A cell's side at level 0 (blocks): a chunk. */
-	const val BASE = 16
+	/** A cell's side at level 0 (blocks): a block, next to the loaded chunks. */
+	const val BASE = 1
 
 	/** The highest level (a tile some 33 million blocks across: past any planet's surface). */
-	const val TOP = 16
+	const val TOP = 20
 
-	/** How the kept tiles are laid out (one kept in an older one is made again). */
-	private const val FORMAT = 1
+	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell). */
+	private const val FORMAT = 2
 
 	/** A tile's side (blocks) at [level]. */
 	fun span(level: Int): Long = CELLS.toLong() * BASE shl level

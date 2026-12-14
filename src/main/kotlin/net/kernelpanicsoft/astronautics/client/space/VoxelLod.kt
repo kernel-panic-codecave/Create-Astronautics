@@ -288,8 +288,9 @@ object VoxelLod {
 		return Made(version, if (any) builder.build() else null, memory)
 	}
 
-	/** A block's colour as maps draw it (its map colour), water and leaves as their own. */
+	/** A block's colour as maps draw it (its map colour); water as the far terrain's (vanilla water's own blue, not the map's). */
 	private fun colourOf(s: BlockState): Int {
+		if (s.fluidState.`is`(net.minecraft.tags.FluidTags.WATER)) return 0x3463BE
 		val c = s.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col
 		return if (c == 0) 0x7F7F7F else c
 	}
