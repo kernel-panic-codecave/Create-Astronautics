@@ -6,9 +6,8 @@ import net.minecraft.world.level.Level
 import qouteall.imm_ptl.core.portal.Portal
 
 /**
- * One side of the view across a planet's boundary ([SurfacePortals]): its surface's ceiling, or its shell in its
- * sphere of influence. Its transform's set for whoever looks through it ([SurfacePortals.aim]); it keeps the heights of
- * its surface's top plane and sea ([plane], [sea]), so either side can aim it without the surface's level at hand.
+ * One side of an old view across a planet's boundary (gone: SurfacePortals). Kept registered so old worlds' load, with
+ * the heights it kept of its surface's top plane and sea ([plane], [sea]).
  */
 class SurfacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	/** Its surface's top plane's height (SurfaceCrossing.top), and its sea's (the globe's: SurfaceCrossing.shellHeight). */

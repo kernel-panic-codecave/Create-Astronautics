@@ -27,7 +27,6 @@ object Grid {
 
 	/** How many true blocks one of [key]'s blocks spans, by [galaxy] (a sphere of influence's body's). */
 	fun scale(galaxy: Galaxy, key: ResourceKey<Level>): Double {
-		if (SphereFrames.anchorOf(key) != null) return 1.0
 		if (SphereFrames.mapOf(key) != null) return SphereFrames.body(galaxy, key)?.let { SphereFrames.reachScale(it.second) } ?: 1.0
 		if (SystemDimensions.starOf(key) != null) return SphereFrames.SYSTEM_GRID
 		if (SpaceDimensions.cellOf(key) != null) return LIGHT_YEAR / SpaceDimensions.blocksPerLy(galaxy)

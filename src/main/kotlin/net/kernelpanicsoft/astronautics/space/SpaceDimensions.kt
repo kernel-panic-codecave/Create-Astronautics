@@ -61,8 +61,7 @@ object SpaceDimensions {
 	/** Whether [level] is space: a cell's or a star system's (SystemDimensions). */
 	@JvmStatic
 	fun isSpace(level: Level): Boolean =
-		cellOf(level.dimension()) != null || SystemDimensions.starOf(level.dimension()) != null || LocalFrames.idOf(level.dimension()) != null ||
-			SphereFrames.anchorOf(level.dimension()) != null
+		cellOf(level.dimension()) != null || SystemDimensions.starOf(level.dimension()) != null || LocalFrames.idOf(level.dimension()) != null
 
 	/** Whether [level]'s chunk at [pos] is saved: always, but in space only a Sable plot's. */
 	@JvmStatic
@@ -137,8 +136,15 @@ object SpaceDimensions {
 		return lyAt(galaxy, key, Vec3(at[0], at[1], at[2]))
 	}
 
-	/** Where [pos] in dimension [key] is in light years: in a cell's by its scale, in a system's round its star; else null. */
-	fun lyAt(galaxy: Galaxy, key: ResourceKey<Level>, pos: Vec3): DoubleArray? {
+	/**
+	 * Where [pos] in dimension [key] is in light years: in a cell's by its scale, in a system's round its star, in a
+	 * body's map carried out to its system at play time [t]; else null.
+	 */
+	fun lyAt(galaxy: Galaxy, key: ResourceKey<Level>, pos: Vec3, t: Double = 0.0): DoubleArray? {
+		if (SphereFrames.mapOf(key) != null) {
+			val (outer, at) = SphereFrames.outward(galaxy, { null }, key, t, doubleArrayOf(pos.x, pos.y, pos.z))
+			return if (outer == key) null else lyAt(galaxy, outer, Vec3(at[0], at[1], at[2]), t)
+		}
 		cellOf(key)?.let { id -> return galaxy.spaceCells.cell(id)?.let { toLy(galaxy, it, pos) } }
 		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return null
 		val centre = galaxy.position(star, 0.0)

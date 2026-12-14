@@ -37,7 +37,6 @@ import net.kernelpanicsoft.astronautics.sable.ShipWarp
 import net.kernelpanicsoft.astronautics.space.FrameCrossing
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
-import net.kernelpanicsoft.astronautics.space.SphereEdges
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SurfacePortals
@@ -116,7 +115,6 @@ object CreateAstronautics {
 		SystemBodies.init()
 		SphereFrames.init()
 		SurfaceCrossing.init()
-		SphereEdges.init()
 		FrameCrossing.init()
 		SurfacePortals.init()
 		GlobeMaps.init()

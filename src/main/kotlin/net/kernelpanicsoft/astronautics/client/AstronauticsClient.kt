@@ -55,24 +55,6 @@ object AstronauticsClient {
 		PonderIndex.addPlugin(AstronauticsPonderPlugin)
 		NeoForge.EVENT_BUS.addListener(RenderLivingEvent.Pre::class.java, NoodleRenderer::onRenderLiving)
 		NeoForge.EVENT_BUS.addListener(ClientClocks::onClientTick)
-		// (Each sphere of influence's edge where its body is, as on the server: SphereEdges.)
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientTickEvent.Post> {
-			if (!qouteall.imm_ptl.core.ClientWorldLoader.getIsInitialized()) return@addListener
-			for (level in qouteall.imm_ptl.core.ClientWorldLoader.getClientWorlds()) net.kernelpanicsoft.astronautics.space.SphereEdges.follow(level)
-		}
-		// (The views across a planet's boundary aimed for the camera: each frame, as it's drawn, and each tick.)
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.RenderFrameEvent.Pre> { event ->
-			val mc = net.minecraft.client.Minecraft.getInstance()
-			val level = mc.level ?: return@addListener
-			val player = mc.player ?: return@addListener
-			net.kernelpanicsoft.astronautics.space.SurfacePortals.aimForCamera(level, player.getEyePosition(event.partialTick.getGameTimeDeltaPartialTick(true)))
-		}
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientTickEvent.Pre> {
-			val mc = net.minecraft.client.Minecraft.getInstance()
-			val level = mc.level ?: return@addListener
-			val player = mc.player ?: return@addListener
-			net.kernelpanicsoft.astronautics.space.SurfacePortals.aimForCamera(level, player.eyePosition)
-		}
 		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
 			net.kernelpanicsoft.astronautics.space.GlobeMaps.forgetClient()
 		}

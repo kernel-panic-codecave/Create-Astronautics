@@ -60,7 +60,6 @@
     "EntityThroatMixin",
     "EntityOrientationMixin",
     "portal.PlanarShipPortalsMixin",
-    "portal.ChunkVisibilityMixin",
     "BoundTickingBlockEntityMixin",
     "LevelMixin",
     "LevelTicksMixin",

@@ -105,8 +105,8 @@ object PlanetCommands {
 	}
 
 	/**
-	 * Into the home system's body's sphere of influence (SphereFrames), [ORBIT] blocks over its shell (over its globe, if
-	 * it has no surface), looking down.
+	 * Into a circular orbit round the home system's body, [ORBIT] blocks over its shell (over its globe, if it has no
+	 * surface), over its equator: in a frame falling through its map (LocalFrames), at the frame's origin, looking down.
 	 */
 	private fun orbit(ctx: CommandContext<CommandSourceStack>): Int {
 		val source = ctx.source
@@ -115,20 +115,25 @@ object PlanetCommands {
 		val galaxy = GalaxyWorld.of(server)
 		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
 		val body = play.body(path)?.takeIf { it.star < 0 } ?: return fail(source, "commands.astronautics.planet.no_body", path)
-		val sphere = net.kernelpanicsoft.astronautics.space.SphereFrames.level(server, galaxy.home.id, path)
-		// (Its globe at its true size in its sphere: SphereFrames.)
-		val radius = net.kernelpanicsoft.astronautics.space.SphereFrames.trueRadius(body)
+		val sf = net.kernelpanicsoft.astronautics.space.SphereFrames
+		val radius = sf.trueRadius(body)
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.orbiting", body.name, "%.0f".format(radius)) }, true)
 		val player = source.player ?: return 1
-		val shell = body.body?.let { b -> net.kernelpanicsoft.astronautics.space.SurfaceCrossing.shellHeight(sphere.dimension()) { PlanetSurfaces.surface(server, galaxy.home.id, b) } } ?: 0.0
-		player.teleportTo(sphere, 0.0, radius + shell + ORBIT, 0.0, setOf(), player.yRot, 90f)
+		val map = sf.mapKey(galaxy.home.id, path)
+		val grid = net.kernelpanicsoft.astronautics.space.Grid.scale(galaxy, map)
+		val r = (sf.shell(server, galaxy.home.id, body) ?: radius) + ORBIT
+		// (Over the equator on +x, going east as the ground does there (−z), at circular speed.)
+		val speed = Math.sqrt(sf.gm(body) / r)
+		val (_, level) = net.kernelpanicsoft.astronautics.space.LocalFrames.make(server, map, doubleArrayOf(r / grid, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -speed / grid))
+		// (Looking down: toward the planet, −x.)
+		player.teleportTo(level, 0.0, 0.0, 0.0, setOf(), 90f, 0f)
 		// (Its yaw and pitch the level's, as a command means them: no frame carried from where it was.)
-		net.kernelpanicsoft.astronautics.entity.PlayerOrientation.reset(player, sphere.dimension())
+		net.kernelpanicsoft.astronautics.entity.PlayerOrientation.reset(player, level.dimension())
 		return 1
 	}
 
-	/** How far over its shell `orbit` puts you (blocks). */
-	private const val ORBIT = 300.0
+	/** How far over its shell `orbit` puts you (true blocks): well clear of the ground, on a circular orbit. */
+	private const val ORBIT = 20_000.0
 
 	private fun tp(ctx: CommandContext<CommandSourceStack>): Int {
 		val source = ctx.source

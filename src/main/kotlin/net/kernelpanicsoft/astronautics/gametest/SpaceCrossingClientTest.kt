@@ -90,68 +90,6 @@ class SpaceCrossingClientTest {
 	}
 
 	/**
-	 * Out of Earth's sphere of influence and back (FrameCrossing): put [EDGE_INSIDE] blocks inside its edge and flown out
-	 * at [EDGE_OUT] blocks a tick: in a frame (true size) in home's system, near its origin. Then flown back at twice
-	 * that: the frame's recentred onto it, its orbit comes in, and it's in the sphere again, just inside its edge, going
-	 * in. Space's view areas hold no chunk sections throughout (SpaceViewAreaMixin).
-	 */
-	@ClientGameTest
-	fun ClientGameTestContext.sphereEdgeCrossing() {
-		if (!ClientTestInput.selected("sphereEdgeCrossing")) return
-		withTestWorld {
-			val galaxy = computeOnClient { GalaxyWorld.client!! }
-			val play = SystemDimensions.play(galaxy.system(galaxy.home))
-			val earth = play.bodies.single { it.body?.overworld == true }
-			val edge = earth.reach * SphereFrames.scale(earth)
-			val sphereKey = SphereFrames.key(galaxy.home.id, earth.path)
-			val before = LocalFrames.recentreDistance
-			LocalFrames.recentreDistance = 64.0
-			command("gamemode spectator @a")
-			command("astronautics planet orbit ${earth.path}")
-			for (i in 0 until 100) {
-				if (computeOnClient { it.level?.dimension() } == sphereKey) break
-				waitTick()
-			}
-			command("execute in ${sphereKey.location()} run tp @p ${edge - EDGE_INSIDE} 0 0")
-			waitTicks(40)
-			fun sections(): Int = computeOnClient {
-				ClientWorldLoader.getClientWorlds().filter { SpaceDimensions.isSpace(it) }.sumOf { level ->
-					((ClientWorldLoader.getWorldRenderer(level.dimension()) as? IEWorldRenderer)?.ip_getBuiltChunkStorage() as? ImmPtlViewArea)?.managedSectionNum ?: 0
-				}
-			}
-			var most = sections()
-			for (i in 0 until 200) {
-				runOnClient { PlayerOrientation.setVelocity(it.player!!, Vec3(EDGE_OUT, 0.0, 0.0)) }
-				waitTick()
-				most = maxOf(most, sections())
-				if (computeOnClient { it.level!!.dimension() } != sphereKey) break
-			}
-			waitTicks(5)
-			val outKey = computeOnClient { it.level!!.dimension() }
-			val at = computeOnClient { it.player!!.position() }
-			CreateAstronautics.LOGGER.info("Sphere edge crossing: out to {} at {}", outKey.location(), at)
-			check(LocalFrames.idOf(outKey) != null) { "not in a frame: ${outKey.location()}" }
-			check(at.length() < 4.0 * EDGE_OUT * 5 + 16.0) { "came out ${at.length()} from its frame's origin" }
-			// (Back: twice as fast the other way, each tick.)
-			for (i in 0 until 400) {
-				runOnClient { PlayerOrientation.setVelocity(it.player!!, Vec3(-2.0 * EDGE_OUT, 0.0, 0.0)) }
-				waitTick()
-				most = maxOf(most, sections())
-				if (computeOnClient { it.level!!.dimension() } == sphereKey) break
-			}
-			waitTicks(5)
-			LocalFrames.recentreDistance = before
-			val backKey = computeOnClient { it.level!!.dimension() }
-			val back = computeOnClient { it.player!!.position() }
-			CreateAstronautics.LOGGER.info("Sphere edge crossing: back in {} at {} ({} from Earth, its edge {}); space's chunk sections at most {}", backKey.location(), back,
-				back.length(), edge, most)
-			check(backKey == sphereKey) { "not back in Earth's sphere: ${backKey.location()}" }
-			check(back.length() in edge - 1024.0..edge) { "back in ${back.length()} from Earth, its edge $edge" }
-			check(most == 0) { "$most chunk sections in space's view areas" }
-		}
-	}
-
-	/**
 	 * Fast flight (a fast ship's, a warp's: [FAST] blocks a tick, a new chunk every tick) through space for [FAST_TICKS]:
 	 * Immersive Portals' view areas (every level's, ImmPtlViewArea) hold at most [MOST_SECTIONS] chunk sections between
 	 * them (ViewAreaChurnMixin: its limit, and a grid's more made before they're purged), not a new view distance's grid

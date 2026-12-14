@@ -1,146 +1,62 @@
 package net.kernelpanicsoft.astronautics.space
 
-import dev.ryanhcode.sable.Sable
-import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
-import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
-import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
-import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
-import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
-import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.server.level.ServerPlayer
-import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.tick.ServerTickEvent
-import org.joml.Quaterniond
-import org.joml.Vector3d
-import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
+import kotlin.math.sqrt
 
 /**
- * Out of a sphere of influence into a coarser grid, and back (docs/space.md: frames): everything physical's at true size,
- * so what leaves a planet's sphere (into its system's map) or a moon's round a giant (into the giant's coarse sphere)
- * goes into a ship's frame there (LocalFrames: true size, its orbit through that map), never into the map itself: where
- * it'd be there, moving as it'd move there (its place and velocity in the map's grid, its body's added), a nearby frame
- * joined ([JOIN]) so a ship and its crew stay together. A frame whose orbit comes into a sphere brings everything in it
- * there (its place and velocity in the sphere's grid, its body's taken off), and goes. Both sides true size: nothing's
- * scaled, whatever its size (a capital ship comes into orbit as big as it is).
- *
- * (Where both grids are 1, a moon's sphere in a rocky planet's, SphereEdges' portals carry what crosses.)
+ * Frames between maps (docs/space.md: frames): every sphere of influence is a map (SphereFrames), so crossing one's
+ * edge is a frame's orbit changing the map it falls through, nothing in it moving. Each tick, a frame past its body's
+ * reach goes out into what its map's in (a planet's map, its system), its body's place and velocity there added; one
+ * within a body's reach in what it's in comes into the body's map, its place and velocity taken off. And what comes
+ * into a map from a level that isn't one (up off a surface) goes into a frame there: one near ([JOIN]), or a new one
+ * ([frameFor]).
  */
 object FrameCrossing {
-	/** How near a frame (true blocks) something leaving a sphere joins it instead of making its own. */
-	private const val JOIN = 4096.0
+	/** How near a frame (true blocks) something coming into a map joins it instead of making its own. */
+	const val JOIN = 4096.0
 
-	/** How far inside its body's reach a frame's orbit has to come before it's brought into the sphere (true blocks). */
-	private const val IN_MARGIN = 64.0
-
-	/** How many things have gone out into a frame, and frames come in (since the game started): for tests. */
+	/** How many frames have changed maps (since the game started): for tests. */
 	@Volatile
-	var outs = 0
-		private set
-
-	@Volatile
-	var ins = 0
+	var crossings = 0
 		private set
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
 	}
 
-	/** Whether [sphere]'s grid differs from the one it's in (its edge crossed through a frame, not a portal), and that one. */
-	fun coarserOutside(galaxy: Galaxy, sphere: ResourceKey<Level>, t: Double): ResourceKey<Level>? {
-		val outer = SphereFrames.origin(galaxy, { null }, sphere, t, null, null) ?: return null
-		return outer.takeIf { Grid.ratio(galaxy, sphere, it) != 1.0 }
-	}
-
-	private fun tick(server: MinecraftServer) {
+	/**
+	 * A frame in [map] for a place [r] moving [v] there now (its blocks, a second): one with something in it whose
+	 * origin's within [JOIN] of it (an empty one's left be: it may have fallen far from where it was left), or a new one
+	 * made there; and its level.
+	 */
+	fun frameFor(server: MinecraftServer, map: ResourceKey<Level>, r: DoubleArray, v: DoubleArray): Pair<LocalFrames.Frame, ServerLevel> {
 		val galaxy = GalaxyWorld.of(server)
-		for (level in server.allLevels.toList()) {
-			val (system, body) = SphereFrames.body(galaxy, level.dimension()) ?: continue
-			val t = SystemBodies.seconds(level)
-			val outer = coarserOutside(galaxy, level.dimension(), t) ?: continue
-			val reach = SphereFrames.sphereReach(system, body)
-			val ships = SubLevelContainer.getContainer(level)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
-			for (ship in ships.map { it as ServerSubLevel }) {
-				val p = ship.logicalPose().position()
-				if (Vec3(p.x(), p.y(), p.z()).length() > reach) out(level, outer, ship)
-			}
-			for (entity in level.allEntities.toList()) {
-				if (entity.isRemoved || entity.isPassenger || entity is qouteall.imm_ptl.core.portal.Portal) continue
-				if (Sable.HELPER.getContaining(level, entity.x, entity.z) != null) continue
-				if (entity.position().length() > reach) out(level, outer, entity)
-			}
-		}
-		comeIn(server, galaxy)
-	}
-
-	/** A place and velocity ([r], [v]: [grid]'s blocks, a second) in [outer], to a frame there: one near, or a new one. */
-	private fun frameFor(server: MinecraftServer, galaxy: Galaxy, outer: ResourceKey<Level>, r: DoubleArray, v: DoubleArray, t: Double): LocalFrames.Frame {
-		val grid = Grid.scale(galaxy, outer)
+		val grid = Grid.scale(galaxy, map)
+		val t = LocalFrames.now(server)
 		val at = DoubleArray(3)
-		LocalFrames.frames(server).filter { it.parent == outer }.firstOrNull { frame ->
+		for (frame in LocalFrames.frames(server).filter { it.parent == map }) {
 			frame.at(t, at, null)
-			Math.sqrt((0..2).sumOf { (at[it] - r[it]) * (at[it] - r[it]) }) * grid < JOIN
-		}?.let { return it }
-		return LocalFrames.make(server, outer, r, v).first
+			if (sqrt((0..2).sumOf { (at[it] - r[it]) * (at[it] - r[it]) }) * grid >= JOIN) continue
+			val level = server.getLevel(frame.key) ?: continue
+			if (LocalFrames.ships(level).isNotEmpty() || LocalFrames.loose(level).isNotEmpty()) return frame to level
+		}
+		return LocalFrames.make(server, map, r, v)
 	}
 
-	/** Where [inner]'s [pos] moving [vel] (a second) is in [outer], and how it moves there: its body's place and velocity added. */
-	private fun outward(galaxy: Galaxy, inner: ResourceKey<Level>, outer: ResourceKey<Level>, t: Double, pos: Vec3, vel: Vec3): Pair<DoubleArray, DoubleArray> {
-		val r = DoubleArray(3)
-		val v = DoubleArray(3)
-		SphereFrames.origin(galaxy, { null }, inner, t, r, v)
-		val k = 1.0 / Grid.ratio(galaxy, inner, outer)
-		return DoubleArray(3) { r[it] + pos[it] * k } to DoubleArray(3) { v[it] + vel[it] * k }
-	}
-
-	private operator fun Vec3.get(i: Int) = when (i) { 0 -> x; 1 -> y; else -> z }
-
-	/** [ship] out of [level] (a sphere) into a frame in [outer]. */
-	private fun out(level: ServerLevel, outer: ResourceKey<Level>, ship: ServerSubLevel) {
-		val server = level.server
-		val galaxy = GalaxyWorld.of(server)
-		val t = SystemBodies.seconds(level)
-		val body = RigidBodyHandle.of(ship) ?: return
-		val p = ship.logicalPose().position()
-		val linear = body.getLinearVelocity(Vector3d())
-		val (r, v) = outward(galaxy, level.dimension(), outer, t, Vec3(p.x(), p.y(), p.z()), Vec3(linear.x, linear.y, linear.z))
-		val frame = frameFor(server, galaxy, outer, r, v, t)
-		val (at, moving) = local(galaxy, frame, r, v, t)
-		val there = server.getLevel(frame.key) ?: return
-		Throats.warm(there, at)
-		val moved = IPSableBridge.moveThroughPortal(ship, level, there, at, null,
-			IPSableBridge.Velocity(Vector3d(moving.x, moving.y, moving.z), body.getAngularVelocity(Vector3d())))
-		if (moved == null) return CreateAstronautics.LOGGER.warn("Frames: ship {} couldn't be moved out of {}", ship.uniqueId, level.dimension().location())
-		outs++
-		CreateAstronautics.LOGGER.info("Frames: ship {} out of {} into frame {} at {} moving {}", ship.uniqueId, level.dimension().location(), frame.id, at, moving)
-	}
-
-	/** [entity] out of [level] (a sphere) into a frame in [outer]. */
-	private fun out(level: ServerLevel, outer: ResourceKey<Level>, entity: Entity) {
-		val server = level.server
-		val galaxy = GalaxyWorld.of(server)
-		val t = SystemBodies.seconds(level)
-		val half = entity.bbHeight / 2.0
-		val velocity = SurfaceCrossing.motion(entity).scale(20.0)
-		val (r, v) = outward(galaxy, level.dimension(), outer, t, entity.position().add(0.0, half, 0.0), velocity)
-		val frame = frameFor(server, galaxy, outer, r, v, t)
-		val (at, moving) = local(galaxy, frame, r, v, t)
-		val there = server.getLevel(frame.key) ?: return
-		LocalFrames.send(entity, there, at, half, moving, velocity)
-		outs++
-		CreateAstronautics.LOGGER.info("Frames: {} out of {} into frame {} at {}", entity.name.string, level.dimension().location(), frame.id, at)
-	}
-
-	/** A place and velocity in [frame]'s parent ([r], [v]) in [frame] (true blocks, a second): its own taken off. */
-	private fun local(galaxy: Galaxy, frame: LocalFrames.Frame, r: DoubleArray, v: DoubleArray, t: Double): Pair<Vec3, Vec3> {
+	/**
+	 * A place [r] moving [v] (a second) in [map] (its blocks) in [frame] (true blocks, from its origin): its own taken
+	 * off.
+	 */
+	fun local(galaxy: Galaxy, frame: LocalFrames.Frame, r: DoubleArray, v: DoubleArray, t: Double): Pair<Vec3, Vec3> {
 		val fr = DoubleArray(3)
 		val fv = DoubleArray(3)
 		frame.at(t, fr, fv)
@@ -149,13 +65,8 @@ object FrameCrossing {
 			Vec3((v[0] - fv[0]) * grid, (v[1] - fv[1]) * grid, (v[2] - fv[2]) * grid)
 	}
 
-	/**
-	 * Each frame's crossings between places by its orbit: out of a body's map past its reach (into what it's in), into
-	 * a body's map from what it's in (each a map: the frame's only told where it falls now); into a body's sphere (from
-	 * its map, near enough its body; or from what it's in, a body with no map): all in it brought into the sphere, and
-	 * the frame gone.
-	 */
-	private fun comeIn(server: MinecraftServer, galaxy: Galaxy) {
+	private fun tick(server: MinecraftServer) {
+		val galaxy = GalaxyWorld.of(server)
 		val t = LocalFrames.now(server)
 		val fr = DoubleArray(3)
 		val fv = DoubleArray(3)
@@ -164,56 +75,34 @@ object FrameCrossing {
 		for (frame in LocalFrames.frames(server).toList()) {
 			frame.at(t, fr, fv)
 			val grid = Grid.scale(galaxy, frame.parent)
-			val d = Math.sqrt(fr.sumOf { it * it }) * grid
-			var crossed = false
-			SphereFrames.mapOf(frame.parent)?.let { (star, path) ->
-				val (system, body) = SphereFrames.body(galaxy, frame.parent) ?: return@let
-				if (SphereFrames.hasSphere(body) && d < SphereFrames.sphereReach(system, body) - IN_MARGIN) {
-					comeIn(server, galaxy, frame, SphereFrames.level(server, star, path), fr.copyOf(), fv.copyOf())
-					crossed = true
-					return@let
-				}
-				if (d > SphereFrames.reachTrue(body)) {
-					// (Out of its map into what it's in: the body's place and velocity there added.)
-					val outer = SphereFrames.origin(galaxy, { null }, frame.parent, t, br, bv) ?: return@let
-					val k = 1.0 / Grid.ratio(galaxy, frame.parent, outer)
-					LocalFrames.reparent(server, frame, outer, DoubleArray(3) { br[it] + fr[it] * k }, DoubleArray(3) { bv[it] + fv[it] * k })
-					crossed = true
-				}
-			}
-			if (crossed) continue
-			val (_, bodies) = SphereEdges.inside(galaxy, frame.parent) ?: continue
-			val star = (SphereFrames.anchorOf(frame.parent) ?: SphereFrames.mapOf(frame.parent))?.first ?: SystemDimensions.starOf(frame.parent) ?: continue
+			// (Out of its body's map, past its reach, into what that's in: the body's place and velocity there added. Only
+			// one crossing a tick: the next from where it is then.)
+			val out = SphereFrames.body(galaxy, frame.parent)?.let { (_, body) ->
+				if (sqrt(fr.sumOf { it * it }) * grid <= 1.01 * SphereFrames.reachTrue(body)) return@let false
+				val outer = SphereFrames.origin(galaxy, { null }, frame.parent, t, br, bv) ?: return@let false
+				val k = 1.0 / Grid.ratio(galaxy, frame.parent, outer)
+				reparent(server, frame, outer, DoubleArray(3) { br[it] + fr[it] * k }, DoubleArray(3) { bv[it] + fv[it] * k })
+				true
+			} ?: false
+			if (out) continue
+			// (Into the map of a body it's come within the reach of: where it is and how it goes round the body there.)
+			val (_, bodies) = SphereFrames.inside(galaxy, frame.parent) ?: continue
+			val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: continue
 			for (body in bodies) {
-				val key = SphereFrames.outermost(star, body)
+				val key = SphereFrames.mapKey(star, body.path)
 				SphereFrames.origin(galaxy, { null }, key, t, br, bv) ?: continue
 				val offset = DoubleArray(3) { fr[it] - br[it] }
-				val relative = DoubleArray(3) { fv[it] - bv[it] }
-				val near = Math.sqrt(offset.sumOf { it * it }) * grid
-				if (SphereFrames.mapOf(key) != null) {
-					if (near > SphereFrames.reachTrue(body)) continue
-					// (Into its map: where it is and how it goes round the body, in the map's grid.)
-					val k = Grid.ratio(galaxy, key, frame.parent)
-					LocalFrames.reparent(server, frame, key, DoubleArray(3) { offset[it] * k }, DoubleArray(3) { relative[it] * k })
-				} else {
-					if (near > SphereFrames.reachTrue(body) - IN_MARGIN) continue
-					if (Grid.ratio(galaxy, key, frame.parent) == 1.0) continue
-					comeIn(server, galaxy, frame, SphereFrames.level(server, star, body.path), offset, relative)
-				}
+				if (sqrt(offset.sumOf { it * it }) * grid > SphereFrames.reachTrue(body)) continue
+				val k = Grid.ratio(galaxy, key, frame.parent)
+				reparent(server, frame, key, DoubleArray(3) { offset[it] * k }, DoubleArray(3) { (fv[it] - bv[it]) * k })
 				break
 			}
 		}
 	}
 
-	/** Everything in [frame] into [sphere], the frame at [offset] moving [relative] from its body (the frame's parent's grid). */
-	private fun comeIn(server: MinecraftServer, galaxy: Galaxy, frame: LocalFrames.Frame, sphere: ServerLevel, offset: DoubleArray, relative: DoubleArray) {
-		val level = server.getLevel(frame.key)
-		val k = Grid.ratio(galaxy, sphere.dimension(), frame.parent)
-		val origin = Vec3(offset[0] * k, offset[1] * k, offset[2] * k)
-		val boost = Vec3(relative[0] * k, relative[1] * k, relative[2] * k)
-		if (level != null) LocalFrames.carry(level, sphere, LocalFrames.ships(level), LocalFrames.loose(level), origin, boost)
-		LocalFrames.remove(server, frame.id)
-		ins++
-		CreateAstronautics.LOGGER.info("Frames: frame {} into {} at {} moving {}", frame.id, sphere.dimension().location(), origin, boost)
+	private fun reparent(server: MinecraftServer, frame: LocalFrames.Frame, into: ResourceKey<Level>, r: DoubleArray, v: DoubleArray) {
+		CreateAstronautics.LOGGER.info("Frames: frame {} from {} into {}", frame.id, frame.parent.location(), into.location())
+		LocalFrames.reparent(server, frame, into, r, v)
+		crossings++
 	}
 }

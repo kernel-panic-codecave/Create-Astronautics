@@ -4,7 +4,6 @@ import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
-import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarSystem
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -20,9 +19,8 @@ class ProceduralPlacesGameTest {
 	/**
 	 * Every system with planets in the cells round home's (up to [SYSTEMS]), laid out as play has it, and each body's
 	 * places (SphereFrames) checked against what the scheme needs: the system uncompressed in its map; a surface that fits
-	 * a world; a globe and its shell inside its sphere; a moon's orbit and reach inside its planet's reach, and outside
-	 * its planet's true-size sphere if that's inside a map (else it'd be in two places). What breaks is counted by kind,
-	 * with the worst case of each logged.
+	 * a world; room to orbit inside its reach; a moon's orbit and reach inside its planet's reach, clear of its globe.
+	 * What breaks is counted by kind, with the worst case of each logged.
 	 */
 	@GameTest(template = SMALL, batch = "relativity_procedural_places", timeoutTicks = 200)
 	fun GameTestHelper.proceduralSystemsFit() {
@@ -48,7 +46,6 @@ class ProceduralPlacesGameTest {
 		var bodies = 0
 		var maps = 0
 		var nested = 0
-		var moonsInSpheres = 0
 		for (system in systems) {
 			val play = SystemDimensions.play(system)
 			val name = system.name
@@ -58,7 +55,7 @@ class ProceduralPlacesGameTest {
 				val giant = body.body?.build?.giant == true
 				val radius = SphereFrames.trueRadius(body)
 				val parent = SphereFrames.parentOf(play, body)
-				if (SphereFrames.hasMap(body)) {
+				if (SphereFrames.reachScale(body) > 1.0) {
 					maps++
 					if (parent != null) nested++
 				}
@@ -66,25 +63,23 @@ class ProceduralPlacesGameTest {
 					val half = GlobeMaps.shapeOf(body).half.toDouble()
 					if (half > WORLD) flag("surface too wide", half, "${body.name} in $name: half its surface $half blocks (radius ${body.radius} of Earth's)")
 				}
-				// (A body with ground's globe and shell inside its sphere, with room for low orbit; a giant's none, only a map.)
-				if (giant != !SphereFrames.hasSphere(body) || giant && !SphereFrames.hasMap(body)) flag("giant with a sphere, or ground without", 1.0, "${body.name} in $name")
+				// (Room to orbit it inside its reach: half its radius over its globe and shell, at least.)
 				val top = 1.5 * radius + (SurfaceCrossing.PLANE + 64).toDouble()
-				if (!giant && top >= SphereFrames.sphereReach(play, body)) flag("globe outgrows its sphere",
-					top / SphereFrames.sphereReach(play, body), "${body.name} in $name: globe $radius, sphere ${SphereFrames.sphereReach(play, body)}")
-				if (parent != null && SphereFrames.inPlanetsSphere(play, body)) moonsInSpheres++
-				if (parent != null) moonChecks(play, body, parent, name, ::flag)
+				if (top >= SphereFrames.reachTrue(body)) flag("no room to orbit in its reach", top / SphereFrames.reachTrue(body),
+					"${body.name} in $name: globe $radius, reach ${SphereFrames.reachTrue(body)}")
+				if (parent != null) moonChecks(body, parent, name, ::flag)
 			}
 		}
 		val summary = counts.entries.joinToString("; ") { (kind, n) -> "$kind ×$n (worst: ${worst[kind]!!.second})" }
-		CreateAstronautics.LOGGER.info("Procedural places: {} systems, {} bodies, {} with maps ({} moons'), {} moons in their planets' spheres; {}", systems.size, bodies, maps, nested, moonsInSpheres,
+		CreateAstronautics.LOGGER.info("Procedural places: {} systems, {} bodies, {} with maps coarser than true ({} moons'); {}", systems.size, bodies, maps, nested,
 			summary.ifEmpty { "nothing breaks" })
 		assertTrue(systems.size >= 50) { "only ${systems.size} systems with planets found" }
 		assertTrue(counts.isEmpty()) { summary }
 		succeed()
 	}
 
-	/** [moon]'s orbit round [planet] against [planet]'s places (true blocks): inside its reach, and wholly in or out of its sphere if that's in a map. */
-	private fun moonChecks(play: PlaySystem, moon: PlayBody, planet: PlayBody, name: String, flag: (String, Double, String) -> Unit) {
+	/** [moon]'s orbit round [planet] (true blocks): inside its reach, and clear of its globe. */
+	private fun moonChecks(moon: PlayBody, planet: PlayBody, name: String, flag: (String, Double, String) -> Unit) {
 		val o = moon.orbit ?: return
 		val grid = SphereFrames.SYSTEM_GRID
 		val apo = o.a * (1.0 + o.e) * grid
@@ -92,9 +87,6 @@ class ProceduralPlacesGameTest {
 		val reach = SphereFrames.reachTrue(moon)
 		if (apo + reach > SphereFrames.reachTrue(planet)) flag("moon outside its planet's reach", (apo + reach) / SphereFrames.reachTrue(planet),
 			"${moon.name} in $name: out to ${apo + reach}, ${planet.name}'s reach ${SphereFrames.reachTrue(planet)}")
-		val sphere = SphereFrames.sphereReach(play, planet)
-		if (SphereFrames.hasSphere(planet) && SphereFrames.hasMap(planet) && peri - reach < sphere && apo + reach > sphere) flag("moon across its planet's sphere's edge",
-			1.0, "${moon.name} in $name: ${peri - reach} to ${apo + reach}, ${planet.name}'s sphere $sphere")
 		if (peri < SphereFrames.trueRadius(planet) + SphereFrames.trueRadius(moon)) flag("moon grazes its planet", SphereFrames.trueRadius(planet) / peri,
 			"${moon.name} in $name: periapsis $peri, ${planet.name}'s globe ${SphereFrames.trueRadius(planet)}")
 	}
