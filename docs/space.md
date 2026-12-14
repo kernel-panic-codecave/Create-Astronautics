@@ -84,6 +84,8 @@ under you; and crossed through it where the portal can carry what crosses (what 
   mapping there (the plane's east, north and up to the shell's; the camera's place to the shell's over it). At the
   true size the plane and the shell agree to a fraction of a block across a render distance; past it, fog, then the
   globe and its LOD. The server's chunk loading for each player through them asks the same, per player.
+- **To go (spheres are maps: Frames):** the ceiling's view into a sphere level gives way to stand-ins of the frames
+  over it, and its loader with it; sphere edges' portals go (frames change maps instead).
 - **Built (SurfacePortals), view only so far: the ceiling.** Fused (drawn over the day's sky), aimed each frame and
   tick on a client, and for each player as the server works out what to send it (ChunkVisibilityMixin), which also
   sends what's across near the boundary out to the player's load distance (space: nothing to make). Known gap: things
@@ -154,12 +156,21 @@ ships are simulated in **local frames**:
 - **Frames merge** when they come within a few thousand blocks of each other (beyond render distance: whatever you can
   see up close is in your frame), and **split** when their ships drift apart.
 - **With no player near, a ship needs no frame:** it's its orbit, data, loaded into a frame when someone comes near.
-- **A planet's sphere of influence is a frame anchored on its body** rather than on ships: its surface, low orbit and
-  moons near its origin, at true size too. Crossing into or out of one changes both the orbit's reference body and the
-  dimension: a ship's frame and a sphere are both true size, so it's a shift and the body's velocity, nothing scaled
-  (any size of ship). A system's boundary's done on the orbit, however far out it is; a frame leaving its sphere is
-  made as a ship or a player does.
-- **Others far off** (in other frames) are drawn as what's far: points, or stand-ins at scale, as globes are.
+- **A body's sphere of influence is a map, not a level** (decided; replacing the true-size sphere levels): its
+  origin on its body, its pull, its reach, the moons in it, like a system's or a cell's map. The only real levels are
+  **surfaces and frames**. Anything over a planet's shell, hovering, climbing or in low orbit, is in a frame falling
+  through its body's map, recentred as it goes: nothing physical ever crosses a level's chunks at the ground's 250 or
+  low orbit's 1 000 blocks a second (which no chunk making keeps up with: a player over the shell in a sphere level
+  waited for chunks, and chunks begun and dropped under a sliding view were left part-made, blocking the world from
+  closing). Crossing into or out of a sphere of influence is the frame's orbit changing its map (reparented: its place
+  and velocity, the body's added or taken off), nothing in it moving. A system's boundary's done the same way,
+  however far out it is.
+- **The shell is crossed between a surface and a frame:** up through the ceiling into a frame (one near, or a new one)
+  over the place left, going as the ground went; down, a frame under the shell lands what's in it on the surface
+  (BoundaryPatches for a ship straddling it as it lands).
+- **Others** (in other frames) are drawn as stand-ins: points far off, at scale near, as globes are; never through a
+  portal. From the ground the same: the ceiling shows the sky and the frames over it as stand-ins, nothing loaded
+  across it.
 
 The system's own dimension is a map: it holds the bodies' rails (and frames'), what the sky and globes are drawn from;
 nothing physical's ever in it. Its grid's free (1 AU some 1 000 Earth radii, Neptune's orbit in its room).
@@ -607,7 +618,9 @@ written as a plan.
 
 1. The system's scale (this document's table) in PlaySystem, its tests, and the system dimension's boundary.
 2. Orbits for ships (patched conics, 64-bit), local frames (made, recentred, merged, split; ships with nobody near as
-   orbits only), boundaries crossed on the orbit; spheres of influence as frames anchored on bodies.
+   orbits only), boundaries crossed on the orbit; spheres of influence as maps (only surfaces and frames are levels):
+   frames merged and split, the shell crossed surface ↔ frame, sphere levels and their edges retired, the ceiling's
+   view stand-ins.
 3. Globes (Flare cube-sphere meshes in scaled space; the atmosphere a post stage before the lens).
 4. Black holes in systems and cells; compact bodies' lensing.
 5. The system screen.
