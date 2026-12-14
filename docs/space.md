@@ -218,6 +218,18 @@ velocity unchanged (a 220 blocks/s orbit is 220 blocks/s either side); descendin
 the matching spot of the surface. Position scales across it, speed doesn't, so it's not a portal: you're moved, at an
 altitude where there's nothing near to see across it.
 
+**Day and night are local** (to build). A surface is a whole planet, so the Sun's where it is over the place you
+stand: the surface's x and z are a longitude and latitude (its map's), and the planet's turned by its spin, so each
+place has its own hour (noon on one side of the map, midnight on the other; the poles' long days and nights with an
+axial tilt, later), the same Sun the globe and orbit show.
+- **The sky** (the client's): the Sun, Moon and stars drawn from the camera's place on the planet (its chart, as the
+  globe's), not the level's one clock.
+- **Light and what goes by it** (the server's, per place): vanilla's sky darkness is one for the level (from its
+  day time); here it's the local Sun's height wherever it's asked (light, mob spawning, daylight detectors, crops,
+  phantoms, undead burning), and a client's own by its camera's place.
+- **Sleep:** one clock for everyone can't be skipped to someone's morning. A bed sets your spawn; skipping the night
+  (turning the planet on) only where everyone's asleep, singleplayer in practice, and it turns everyone's day.
+
 **Worldgen, compatible with terrain mods** (Terralith: data only, the overworld's noise settings, density functions
 and biome placement; Tectonic: its own density functions and noise router): the overworld's settings are never
 replaced, only what goes into them is transformed. The wrap: every density function and noise sampled at wrapped
@@ -294,8 +306,9 @@ above the air, where it no longer matters, is anything in a frame. So:
   (Complementary first, then BSL, Photon...), as data: clouds at our heights, the pack's sky faded into ours with
   height, our uniforms (altitude, the Sun's and the planet's places) given it; a pack with no patch has its clouds off
   high up. With no pack, our own clouds.
-- **Open:** how high the boundary is: scaled with the planet (Earth's lowest stable orbit some 2.5 % of its radius:
-  ~32 000 blocks here), or as real (~160 000).
+- **How high:** scaled with the planet (decided): its lowest stable orbit as Earth's against its radius, some 2.5 %
+  (Earth's ~32 000 blocks over its sea here); later from each body's own atmosphere. Complementary's the first pack
+  patched.
 
 The plane at 384 as built:
 
