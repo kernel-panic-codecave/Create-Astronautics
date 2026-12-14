@@ -114,6 +114,7 @@ object CreateAstronautics {
 		SurfaceCrossing.init()
 		FrameCrossing.init()
 		GlobeMaps.init()
+		net.kernelpanicsoft.astronautics.space.LodTiles.init()
 		Throats.init()
 		PlayerOrientation.init()
 		onClient { AstronauticsClient.init() }

@@ -1,0 +1,61 @@
+package net.kernelpanicsoft.astronautics.gametest
+
+import net.kernelpanicsoft.archie.gametest.ClientGameTest
+import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.space.LodTerrain
+
+/** A planet's far terrain (LodTerrain, LodTiles) seen from high over its ground. */
+@Suppress("unused")
+class LodTerrainClientTest {
+	/**
+	 * Over the overworld at [HIGH] blocks (over the build height: nothing loaded round you), its far terrain arrives
+	 * tile by tile and is drawn out to the horizon: within [WAIT_TICKS], every tile wanted is here (none drawn by a
+	 * coarser one over it), and more than a few are drawn. Shot looking down and out to the horizon.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.farTerrainFromHigh() {
+		if (!ClientTestInput.selected("farTerrainFromHigh")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			// (No clouds: vanilla's sheet at y 192 would hide all of it, seen from over it.)
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			command("execute in minecraft:overworld run tp @p 0.5 $HIGH 0.5 0 60")
+			var ticks = 0
+			var arrived = false
+			while (ticks < WAIT_TICKS) {
+				waitTicks(20)
+				ticks += 20
+				val (here, wanted, kept) = computeOnClient { Triple(LodTerrain.wantedHere, LodTerrain.wantedLast, LodTerrain.kept) }
+				if (ticks % 200 == 0) CreateAstronautics.LOGGER.info("Far terrain: after {} ticks {} of {} wanted here, {} kept", ticks, here, wanted, kept)
+				if (wanted > 8 && here == wanted) { arrived = true; break }
+			}
+			val (here, wanted, kept) = computeOnClient { Triple(LodTerrain.wantedHere, LodTerrain.wantedLast, LodTerrain.kept) }
+			CreateAstronautics.LOGGER.info("Far terrain: {} after {} ticks: {} of {} wanted here, {} kept", if (arrived) "all here" else "still coming", ticks, here, wanted, kept)
+			takeScreenshot("far_terrain_down")
+			command("execute in minecraft:overworld run tp @p 0.5 $HIGH 0.5 0 5")
+			waitTicks(40)
+			takeScreenshot("far_terrain_horizon")
+			check(arrived) { "after $ticks ticks, $here of $wanted tiles wanted here" }
+			// (Low down, over the ground's real chunks: where they end the far terrain goes on, at the same heights.)
+			var ground = 64
+			onServer { ground = it.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, 0, 0) }
+			command("execute in minecraft:overworld run tp @p 0.5 ${ground + LOW} 0.5 0 8")
+			var settled = 0
+			while (settled < WAIT_TICKS && (computeOnClient { LodTerrain.wantedHere < LodTerrain.wantedLast } || !computeOnClient { mc ->
+					val p = mc.player!!.blockPosition(); (-6..6).all { dx -> (-6..6).all { dz -> mc.level!!.hasChunk((p.x shr 4) + dx, (p.z shr 4) + dz) } } })) {
+				waitTicks(20)
+				settled += 20
+			}
+			waitTicks(60)
+			CreateAstronautics.LOGGER.info("Far terrain: low, over the chunks at {} after {} ticks", ground + LOW, settled)
+			takeScreenshot("far_terrain_meets_chunks")
+		}
+	}
+
+	private companion object {
+		const val HIGH = 2000.0
+		const val LOW = 60
+		const val WAIT_TICKS = 3600
+	}
+}

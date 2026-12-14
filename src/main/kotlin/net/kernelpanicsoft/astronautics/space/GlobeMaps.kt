@@ -204,65 +204,23 @@ object GlobeMaps {
 		val texels = ByteArray(WIDE * HIGH * TEXEL)
 		val fluids = ConcurrentHashMap<String, Int>()
 		fun fluid(state: BlockState): Int = 1 + fluids.computeIfAbsent(BuiltInRegistries.BLOCK.getKey(state.block).toString()) { synchronized(fluids) { fluids.size } }
-		// (A noise generator's fluids where nothing else is (its aquifers near the ground leave it so, as
-		// NoiseBasedChunkGenerator's own picker has it): its default fluid up to the sea, lava deep down. A world
-		// whose default fluid is air has no seas, and its basins are dry.)
-		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value()
-		val minY = generator.minY
-		val maxY = minY + generator.genDepth - 1
+		val columns = ColumnSampler(generator, state)
+		val minY = columns.minY
 		val step = (generator.genDepth + 255) / 256
-		val heights = LevelHeightAccessor.create(minY, generator.genDepth)
-		val density = (generator as? NoiseBasedChunkGenerator)?.let { state.router().finalDensity() }
-		val sampler = state.sampler()
-		val biomes = generator.biomeSource
-		val netherAug = generator.genDepth == 256 && generator.seaLevel == 144
 		// (Row by row on its own threads ([rows]); each row first checks its server's still running ([generation]).)
 		val all = (0 until HIGH).map { v -> CompletableFuture.runAsync({
 			if (generation.get() != mine) return@runAsync
-			var guess = generator.seaLevel + 32
+			val guess = intArrayOf(generator.seaLevel + 32)
 			for (u in 0 until WIDE) {
 				val x = shape.centreX - shape.half + ((u + 0.5) / WIDE * shape.side).toInt()
 				val z = shape.centreZ - shape.halfZ + ((v + 0.5) / HIGH * shape.sideZ).toInt()
-				var fluid = 0
-				var fluidTop = 0
-				val top = if (density != null) {
-					// (The ground: from air above the last column's (up in long strides while it's solid: past any cave),
-					// down to the first solid, then to the block. Down from the air, a cave can't be met before the ground.)
-					fun solid(y: Int) = density.compute(DensityFunction.SinglePointContext(x, y, z)) > 0.0
-					var y = guess + 40
-					while (y < maxY && solid(y)) y += 40
-					while (y > minY && !solid(y)) y -= 8
-					var top = y
-					for (k in 1..7) if (solid(y + k)) top = y + k
-					guess = top
-					val sea = if (netherAug) {
-						if (top >= 127) Blocks.LAVA.defaultBlockState() to 144 else Blocks.LAVA.defaultBlockState() to -54
-					} else {
-						val lavaLevel = minOf(-54, generator.seaLevel)
-						if (top + 1 < lavaLevel) Blocks.LAVA.defaultBlockState() to lavaLevel else settings!!.defaultFluid() to generator.seaLevel
-					}
-					if (top + 1 < sea.second && !sea.first.isAir) { fluid = fluid(sea.first); fluidTop = sea.second - 1 }
-					top
-				} else {
-					// (Any other generator: its column as it would make it, down from the top: through a fluid to the ground.)
-					val column = generator.getBaseColumn(x, z, heights, state)
-					var y = maxY
-					while (y > minY && column.getBlock(y).isAir) y--
-					val surface = column.getBlock(y)
-					if (!surface.fluidState.isEmpty) {
-						fluid = fluid(surface); fluidTop = y
-						while (y > minY && (!column.getBlock(y).fluidState.isEmpty || column.getBlock(y).isAir)) y--
-					}
-					y
-				}
-				val biome = biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(maxOf(top, generator.seaLevel)), QuartPos.fromBlock(z), sampler)
-					.unwrapKey().map { it.location().toString() }.orElse("minecraft:plains")
-				val index = palette.computeIfAbsent(biome) { synchronized(palette) { palette.size } }
+				val column = columns.sample(x, z, guess)
+				val index = palette.computeIfAbsent(column.biome) { synchronized(palette) { palette.size } }
 				val t = (v * WIDE + u) * TEXEL
 				texels[t] = index.toByte()
-				texels[t + 1] = ((top - minY) / step).coerceIn(0, 255).toByte()
-				texels[t + 2] = fluid.toByte()
-				texels[t + 3] = ((fluidTop - minY) / step).coerceIn(0, 255).toByte()
+				texels[t + 1] = ((column.top - minY) / step).coerceIn(0, 255).toByte()
+				texels[t + 2] = (column.fluid?.let { fluid(it) } ?: 0).toByte()
+				texels[t + 3] = ((column.fluidTop - minY) / step).coerceIn(0, 255).toByte()
 			}
 		}, rows) }
 		CompletableFuture.allOf(*all.toTypedArray()).join()

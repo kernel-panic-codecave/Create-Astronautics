@@ -49,6 +49,7 @@ import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
+		net.kernelpanicsoft.astronautics.client.space.LodTerrain.init()
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)
@@ -78,6 +79,7 @@ object AstronauticsClient {
 		ShipSounds.init()
 		Lens.init()
 		MOD_BUS.addListener(RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
+		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.LodTerrain::registerShaders)
 		// (Space's sky: SpaceSky, the space dimension type's effects.)
 		// (A throat's: ThroatSky, none, the lens draws what's past it.)
 		MOD_BUS.addListener(RegisterDimensionSpecialEffectsEvent::class.java) {
