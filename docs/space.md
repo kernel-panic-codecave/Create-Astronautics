@@ -35,10 +35,11 @@ A frame crosses each boundary (cell ↔ system, system ↔ sphere of influence, 
 sphere) by its grids' ratio and its body's motion: true size either side of each, nothing scaled but the maps' numbers.
 
 **Procedural systems** follow the same rules; a survey test (ProceduralPlacesGameTest) lays out a few hundred round home
-and checks every body's places. What the generator makes is held to what's real: a moon's kept only inside half its
-planet's sphere of influence (farther, it'd be the star's), and only if its own reaches three of its radii (nearer, its
-planet's tides would tear it apart, and there'd be no orbiting it). Moons are drawn either way, so the rest of a system
-is the same whether they're kept or not.
+and checks every body's places. What the generator makes is held to what's real: a moon too near its planet (its own
+sphere of influence under three of its radii: tides would tear it apart, and there'd be no orbiting it) is put out just
+far enough, those after it going on out from there; and a moon's kept only inside half its planet's sphere of
+influence (farther, it'd be the star's). Every draw's made in the same order whatever's kept, so the rest of a system
+is the same either way.
 
 **Cells** (between the stars) are one map for the whole galaxy at true scale: a cell's block is however many metres the
 galaxy's layout gives (some 10¹⁰), the same in every cell, so their faces meet; a system's boundary is its true size in

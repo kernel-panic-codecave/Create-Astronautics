@@ -238,10 +238,12 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 		}
 
 		/**
-		 * A planet's moons, each farther out than the last; only those kept that stay inside half its sphere of influence
-		 * against its star of [primary] solar masses (Laplace's: farther out, a moon's the star's, not its planet's), and
-		 * whose own reaches at least [MOON_ROOM] of their radii (any nearer, its planet's tides would tear it apart, and
-		 * there'd be no orbiting it). All are drawn, kept or not, so what follows from [random] is the same either way.
+		 * A planet's moons, each farther out than the last. One that would be too near (its own sphere of influence
+		 * reaching less than [MOON_ROOM] of its radii: its planet's tides would tear it apart, and there'd be no orbiting
+		 * it) is put out just far enough, those after it going on out from there; only those kept that stay inside half
+		 * the planet's sphere of influence against its star of [primary] solar masses (Laplace's: farther out, a moon's the
+		 * star's, not its planet's). Every draw's made in the same order whatever's kept, so what follows from [random]
+		 * is the same either way.
 		 */
 		private fun moons(random: SeededRandom, path: String, planetName: String, build: BodyBuild, mass: Double, radius: Double, light: Double, a: Double,
 				primary: Double): List<Body> {
@@ -252,20 +254,23 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 			for (n in 0 until count) {
 				val moonMass = if (build.giant) logUniform(random, 1e-4, 0.03) else logUniform(random, 1e-4, 0.015)
 				val moonBuild = if (moonMass < 0.002) BodyBuild.DWARF else BodyBuild.ROCKY
-				val orbit = KeplerOrbit(distance, minOf(abs(random.gaussian()) * 0.02, 0.1), random.gaussian() * 0.05, random.range(0.0, 2 * PI),
+				val moonRadius = moonBuild.radius(moonMass)
+				val e = minOf(abs(random.gaussian()) * 0.02, 0.1)
+				// (Out far enough that its own reach, at its nearest, is MOON_ROOM of its radii.)
+				distance = maxOf(distance, MOON_ROOM * moonRadius * EARTH_RADIUS / ((1.0 - e) * (moonMass / mass).pow(0.4)))
+				val orbit = KeplerOrbit(distance, e, random.gaussian() * 0.05, random.range(0.0, 2 * PI),
 					random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), mass * EARTH_MASS, moonMass * EARTH_MASS)
 				val water = random.nextDouble()
 				// (A moon's warmth: its planet's distance from the star; a giant's tides warm its inner moons a little.)
 				val temperature = PlanetClass.equilibrium(light, a) + if (build.giant && n < 2) 20.0 else 0.0
-				val own = distance * (1.0 - orbit.e) * (moonMass / mass).pow(0.4)
-				if (distance * (1.0 + orbit.e) <= 0.5 * reach && own >= MOON_ROOM * moonBuild.radius(moonMass) * EARTH_RADIUS) moons += Body("$path.${moons.size + 1}", "$planetName ${roman(moons.size + 1)}", moonBuild,
-					PlanetClass.of(moonBuild, moonMass, temperature, water), moonMass, moonBuild.radius(moonMass), orbit, emptyList())
+				if (distance * (1.0 + e) <= 0.5 * reach) moons += Body("$path.${moons.size + 1}", "$planetName ${roman(moons.size + 1)}", moonBuild,
+					PlanetClass.of(moonBuild, moonMass, temperature, water), moonMass, moonRadius, orbit, emptyList())
 				distance *= random.range(1.4, 2.2)
 			}
 			return moons
 		}
 
-		/** How many of its radii a moon's sphere of influence must reach, at least, for it to be kept. */
+		/** How many of its radii a moon's sphere of influence reaches, at least (nearer, it's put out). */
 		private const val MOON_ROOM = 3.0
 
 		private fun logUniform(random: SeededRandom, from: Double, to: Double): Double = exp(random.range(ln(from), ln(to)))
