@@ -170,7 +170,6 @@ object VoxelLod {
 		take()
 		val name = level.dimension().location().toString()
 		var count = 0
-		val chunks = level.chunkSource
 		RenderSystem.setShaderTexture(0, white())
 		for (lvl in 0 until LEVELS) {
 			val span = SIZE shl lvl
@@ -186,9 +185,9 @@ object VoxelLod {
 				val d = sqrt(dx * dx + dz * dz)
 				// (Its band of distance: nearer's a finer level's, farther a coarser's.)
 				if (d < inner || d >= outer) continue
-				// (Its chunks all loaded: the real ones are there.)
-				if (lvl == 0 && chunks.hasChunk(key.x * 2, key.z * 2) && chunks.hasChunk(key.x * 2 + 1, key.z * 2) &&
-					chunks.hasChunk(key.x * 2, key.z * 2 + 1) && chunks.hasChunk(key.x * 2 + 1, key.z * 2 + 1)) continue
+				// (Its chunks all drawn (not only loaded: meshed, their sections compiled), the real ones are there; till
+				// then, it stands in for them.)
+				if (lvl == 0 && shownReal(key)) continue
 				val d0 = drawn[key]
 				if ((d0 == null || d0.version != section.version) && meshing.add(key)) {
 					val version = section.version
@@ -206,6 +205,16 @@ object VoxelLod {
 		VertexBuffer.unbind()
 		drawnLast = count
 		trim()
+	}
+
+	/** Whether the game's drawing [key]'s blocks itself: each of its chunks' sections there compiled to draw. */
+	private fun shownReal(key: Key): Boolean {
+		val renderer = Minecraft.getInstance().levelRenderer
+		for (dx in 0..1) for (dz in 0..1) for (dy in 0..1) {
+			val at = BlockPos((key.x * 2 + dx) * 16 + 8, (key.y * 2 + dy) * 16 + 8, (key.z * 2 + dz) * 16 + 8)
+			if (!renderer.isSectionCompiled(at)) return false
+		}
+		return true
 	}
 
 	/** Meshes made since, onto the GPU (a few a frame). */
