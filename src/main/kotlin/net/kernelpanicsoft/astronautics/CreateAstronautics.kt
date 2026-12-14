@@ -93,6 +93,7 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		AstronauticsForceGroups.register()
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onPrePhysicsTick)
+		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces::onPrePhysicsTick)
 		NeoForge.EVENT_BUS.addListener(FlightPhysics::onPrePhysicsTick)
 		ShipWarp.init()
 		NeoForge.EVENT_BUS.addListener(ShipWarp::onPrePhysicsTick)

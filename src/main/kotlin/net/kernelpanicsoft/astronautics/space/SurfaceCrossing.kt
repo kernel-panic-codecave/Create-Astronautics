@@ -24,9 +24,9 @@ import java.util.WeakHashMap
 
 /**
  * The planet ↔ space boundary (docs/space.md): over a planet's globe, its shell ([shellHeight] over it: its surface's
- * top plane over its sea, so a height's the same either side) is its surface's top plane ([top]: over its build
- * height in the empty sky). Over the shell everything's in a frame (LocalFrames) falling through the body's map; under
- * the plane, on the surface. Going down, a thing or a ship in a frame whose place from the body's centre (the frame's
+ * top plane over its sea, so a height's the same either side) is its surface's top plane ([top]: its lowest stable
+ * orbit, far over its build height: launch, flight and entry are the surface's, only orbit's in a frame). Over the
+ * shell everything's in a frame (LocalFrames) falling through the body's map; under the plane, on the surface. Going down, a thing or a ship in a frame whose place from the body's centre (the frame's
  * origin's, in true blocks, and its own in it) has gone in through the shell comes out under the plane at the map's
  * place under it; going up through the plane, it comes out in a frame over the shell there (one near, or a new one:
  * FrameCrossing.frameFor). Each thing over a planet carries its own chart of the planet's map ([GlobeChart], started at
@@ -39,11 +39,7 @@ import java.util.WeakHashMap
  * the empty sky: nothing there to meet as it jumps).
  */
 object SurfaceCrossing {
-	/**
-	 * A surface's top plane's height: over its build height, in the empty sky (nothing's built up there; things fly there
-	 * as anywhere), the sky fading from day's blue to space's black as you climb to it; near enough the ground that
-	 * what's across is in view from the hills.
-	 */
+	/** A top plane's height where the level's no planet's (whose own is its orbit boundary: [top]), over its build height. */
 	const val PLANE = 384
 
 	/** How far over [surface]'s globe its shell is (blocks): its top plane over its sea, so a height's the same either side. */
@@ -93,8 +89,13 @@ object SurfaceCrossing {
 	private const val WARM_LEAD_TICKS = 100.0
 	private const val WARM_EVERY = 5L
 
-	/** A surface's top plane's height ([PLANE], or [PLANE_OVER_BUILD] over a taller level's build height). */
-	fun top(level: Level): Int = maxOf(PLANE, level.maxBuildHeight + PLANE_OVER_BUILD)
+	/**
+	 * A surface's top plane's height: a planet's, its lowest stable orbit over its sea (PlanetGravity.boundary: under it,
+	 * flight's on the surface, over it in a frame); any other's, [PLANE] (or [PLANE_OVER_BUILD] over a taller level's
+	 * build height).
+	 */
+	fun top(level: Level): Int = PlanetGravity.of(level)?.let { it.sea + Math.round(it.boundary).toInt() }
+		?: maxOf(PLANE, level.maxBuildHeight + PLANE_OVER_BUILD)
 
 	/**
 	 * A frame over a body with ground: the frame, its body and its system, its map's grid, the shell's radius (true

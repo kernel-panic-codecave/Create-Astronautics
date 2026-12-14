@@ -1,0 +1,60 @@
+package net.kernelpanicsoft.astronautics.space
+
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.Level
+import java.util.Collections
+import java.util.Optional
+import java.util.WeakHashMap
+
+/**
+ * A planet's surface as a place under its sky (docs/space.md: the planet ↔ space boundary): which body it is, its pull
+ * there (its own: Earth's real, [SphereFrames.EARTH_GRAVITY]; less with height, GM / r²), and how high its air reaches
+ * before orbit ([boundary]: its lowest stable orbit, scaled with it as Earth's is with Earth). Everything under that
+ * flies on the surface level; over it, in a frame. Either side's ([of]: by its galaxy).
+ */
+object PlanetGravity {
+	/** How high a body's lowest stable orbit is over its sea, as a share of its radius: Earth's, as real. */
+	const val BOUNDARY_SHARE = 0.025
+
+	/** A surface's planet: its [body], its globe's [radius] and pull ([gm], true units), its [day], its [sea] and map's [shape]. */
+	class Planet(val star: Long, val body: PlayBody, val radius: Double, val gm: Double, val day: Double, val sea: Int, val shape: PlanetNoise.Shape) {
+		/** How high its air reaches over its sea (blocks): its lowest stable orbit's height. */
+		val boundary: Double get() = BOUNDARY_SHARE * radius
+
+		/** Its pull (blocks a second squared) at height [y] in its surface level: GM / r², r its radius and the height over its sea. */
+		fun gravity(y: Double): Double {
+			val r = radius + (y - sea)
+			return gm / (r * r)
+		}
+
+		/** The latitude (radians, north) at [z] in its surface level: its map's rows from pole to pole. */
+		fun latitude(z: Double): Double = Math.PI / 2.0 - Math.PI * (z - (shape.centreZ - shape.halfZ)) / shape.sideZ
+	}
+
+	private val planets = Collections.synchronizedMap(WeakHashMap<Level, Optional<Planet>>())
+
+	/** [level]'s planet, if it's a planet's surface (worked out once its side has its galaxy). */
+	@JvmStatic
+	fun of(level: Level): Planet? {
+		planets[level]?.let { return it.orElse(null) }
+		// (Asked as a level's still being made (Sable's physics set up in its constructor): no server, nor galaxy, yet;
+		// nothing kept till there is.)
+		val galaxy = if (level is ServerLevel) {
+			val server: net.minecraft.server.MinecraftServer? = runCatching { level.server }.getOrNull()
+			if (server == null || server.overworld() == null) return null
+			GalaxyWorld.of(server)
+		} else GalaxyWorld.client ?: return null
+		val planet = run {
+			val (star, body) = PlanetSurfaces.bodyOf(galaxy, level.dimension()) ?: return@run null
+			val play = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return@run null)).body(body.path) ?: return@run null
+			if (play.body?.build?.giant != false) return@run null
+			Planet(star, play, SphereFrames.trueRadius(play), SphereFrames.gm(play), SphereFrames.day(play), level.seaLevel, GlobeMaps.shapeOf(play))
+		}
+		planets[level] = Optional.ofNullable(planet)
+		return planet
+	}
+}

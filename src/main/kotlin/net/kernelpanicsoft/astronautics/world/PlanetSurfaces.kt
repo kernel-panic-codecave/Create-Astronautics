@@ -284,8 +284,10 @@ object PlanetSurfaces {
 	 * The star and body [key] is the surface of: the overworld Earth, the nether Vulkan (in the home system), a planet's
 	 * own level the body its [plan] named it for; null for any other level.
 	 */
-	fun bodyOf(server: MinecraftServer, key: ResourceKey<Level>): Pair<Long, Body>? {
-		val galaxy = GalaxyWorld.of(server)
+	fun bodyOf(server: MinecraftServer, key: ResourceKey<Level>): Pair<Long, Body>? = bodyOf(GalaxyWorld.of(server), key)
+
+	/** [bodyOf] by [galaxy] (either side's). */
+	fun bodyOf(galaxy: net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy, key: ResourceKey<Level>): Pair<Long, Body>? {
 		val home = galaxy.home
 		when (key) {
 			Level.OVERWORLD -> return galaxy.system(home).bodies.firstOrNull { it.overworld }?.let { home.id to it }

@@ -25,7 +25,7 @@ frames (Frames), so a system's own level is only a map: data, its grid as coarse
 |---|---|---|
 | Grid | A system's map: 250 000 true blocks a block, the same for every system; a map's data, so a wide system's numbers are only bigger (none compressed) | Earth's globe ~10 blocks across, 1 AU ~120 000 |
 | Distances, radii, masses | True | 1 AU 1.5·10¹¹ m; Earth's radius its surface's width over 2π (1 273 000) |
-| Low orbit, ground | Earth's low orbit 1 000 true blocks a second (the rule its pull's set by, its surface's size the game's); others as their true masses and radii | Earth 1 000; Moon ~200 |
+| Low orbit, ground | Earth's surface gravity real, 9.81 (the rule its pull's set by, its surface's size the game's): low orbit √(g R); others as their true masses and radii; Earth's ground 250 blocks a second at its equator (its day) | Earth ~3 500; Moon ~750 |
 | Planets round their star | As real against low orbit (Earth's 3.8 times) | Earth ~3 800 true blocks a second |
 | Spheres of influence | Laplace's, true: where one outgrows the ±14·10⁶ room at true size, a body's own map (a coarse grid) out to it, holding its moons'; a giant's always a map | Earth's 145 radii (a map 13 true blocks a block), the Moon (60 out) inside |
 | Near a planet | A true-size sphere round a body with ground (none round a giant: low orbit there's flown in frames), its whole sphere of influence if that fits; else out to 12·10⁶ (some 9 Earth radii), drawn in short of any moon's orbit it would cut: the moons wholly inside it in it (crossed by sphere edges, both grids 1), the rest in the map | Earth's out to ~9 radii |
@@ -160,7 +160,7 @@ ships are simulated in **local frames**:
   origin on its body, its pull, its reach, the moons in it, like a system's or a cell's map. The only real levels are
   **surfaces and frames**. Anything over a planet's shell, hovering, climbing or in low orbit, is in a frame falling
   through its body's map, recentred as it goes: nothing physical ever crosses a level's chunks at the ground's 250 or
-  low orbit's 1 000 blocks a second (which no chunk making keeps up with: a player over the shell in a sphere level
+  low orbit's 3 500 blocks a second (which no chunk making keeps up with: a player over the shell in a sphere level
   waited for chunks, and chunks begun and dropped under a sliding view were left part-made, blocking the world from
   closing). Crossing into or out of a sphere of influence is the frame's orbit changing its map (reparented: its place
   and velocity, the body's added or taken off), nothing in it moving. A system's boundary's done the same way,
@@ -212,11 +212,9 @@ crosses on foot, and small enough that going elsewhere pays. It isn't the globe 
 generator (heights, biomes, colours), and seen from orbit it's mapped with the poles pinned to the top and bottom of the
 planet as the camera sees it, so the torus's distortion is at the limb and the seam behind.
 
-Between them, a handover high in the air: climbing past the surface level's atmosphere puts you in the sphere of
-influence's dimension above the globe at the matching latitude and longitude (the surface's x, z over its width),
-velocity unchanged (a 220 blocks/s orbit is 220 blocks/s either side); descending into the globe's air puts you over
-the matching spot of the surface. Position scales across it, speed doesn't, so it's not a portal: you're moved, at an
-altitude where there's nothing near to see across it.
+Between them, a handover at the lowest stable orbit (the planet ↔ space boundary, below): climbing past it puts you
+in a frame over the globe at the matching latitude and longitude (the surface's x, z over its width), going as you
+went (the ground's turning added); coming down past it puts you over the matching spot of the surface.
 
 **Day and night are local** (to build). A surface is a whole planet, so the Sun's where it is over the place you
 stand: the surface's x and z are a longitude and latitude (its map's), and the planet's turned by its spin, so each

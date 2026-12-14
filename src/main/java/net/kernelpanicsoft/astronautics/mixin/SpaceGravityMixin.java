@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.mixin;
 
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
+import net.kernelpanicsoft.astronautics.space.PlanetGravity;
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -17,6 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * step, floating blocks), and so are its air pressure and its drag (a ship coasts; thrust is what it is in vacuum).
  * Every read of them goes through here; its per-dimension data (datapack JSON, by dimension key) can't name space's,
  * made as they're reached.
+ * On a planet's surface, its gravity's the planet's own (PlanetGravity: Earth's real, less with height), its orbit's
+ * lift as a ship goes round it PlanetOrbitForces'.
  * (Curved spacetime's pull, black holes' and the rest, is SableSpacetimeForces', not this.)
  */
 @Mixin(value = DimensionPhysicsData.class, remap = false)
@@ -24,7 +27,13 @@ public class SpaceGravityMixin {
 	@Inject(method = "getGravity(Lnet/minecraft/world/level/Level;Lorg/joml/Vector3dc;Lorg/joml/Vector3d;)Lorg/joml/Vector3d;",
 		at = @At("HEAD"), cancellable = true)
 	private static void astronautics$noneInSpace(Level level, Vector3dc pos, Vector3d dest, CallbackInfoReturnable<Vector3d> cir) {
-		if (SpaceDimensions.isSpace(level)) cir.setReturnValue(dest.zero());
+		if (SpaceDimensions.isSpace(level)) {
+			cir.setReturnValue(dest.zero());
+			return;
+		}
+		// (On a planet's surface, its own pull: GM / r², less with height.)
+		PlanetGravity.Planet planet = PlanetGravity.of(level);
+		if (planet != null) cir.setReturnValue(dest.set(0.0, -planet.gravity(pos.y()), 0.0));
 	}
 
 	@Inject(method = "getAirPressure", at = @At("HEAD"), cancellable = true)

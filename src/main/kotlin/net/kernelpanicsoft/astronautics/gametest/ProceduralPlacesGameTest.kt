@@ -63,8 +63,8 @@ class ProceduralPlacesGameTest {
 					val half = GlobeMaps.shapeOf(body).half.toDouble()
 					if (half > WORLD) flag("surface too wide", half, "${body.name} in $name: half its surface $half blocks (radius ${body.radius} of Earth's)")
 				}
-				// (Room to orbit it inside its reach: half its radius over its globe and shell, at least.)
-				val top = 1.5 * radius + (SurfaceCrossing.PLANE + 64).toDouble()
+				// (Room to orbit it inside its reach: half its radius over its orbit boundary, at least.)
+				val top = (1.5 + net.kernelpanicsoft.astronautics.space.PlanetGravity.BOUNDARY_SHARE) * radius
 				if (top >= SphereFrames.reachTrue(body)) flag("no room to orbit in its reach", top / SphereFrames.reachTrue(body),
 					"${body.name} in $name: globe $radius, reach ${SphereFrames.reachTrue(body)}")
 				if (parent != null) moonChecks(body, parent, name, ::flag)

@@ -20,10 +20,11 @@ import java.lang.Long.toHexString
  * it, its grid as coarse as its reach needs to fit the room ([reachScale]), its moons' maps in it, and frames falling
  * through it. Nothing physical's
  * ever in a map; the only real levels are surfaces and frames. Where a map is needs nothing sent: its key names its
- * body, and either side has the galaxy ([origin]). A body's pull's a rule ([gm]: low orbit round Earth at [LOW_ORBIT]
- * true blocks a second, every other in true proportion, its system laid out true: PlayScale.trueLayout), one clock
- * everywhere. It turns, a day ([day]) set by its ground going a [GROUND_SHARE] of low orbit's speed (Earth's some nine
- * hours): the same Sun and Moon from orbit and from the ground.
+ * body, and either side has the galaxy ([origin]). A body's pull's a rule ([gm]: Earth's surface gravity real,
+ * [EARTH_GRAVITY], so low orbit round it [LOW_ORBIT] true blocks a second; every other in true proportion, its system
+ * laid out true: PlayScale.trueLayout), one clock everywhere. It turns, a day ([day]) set by its ground going a
+ * [GROUND_SHARE] of low orbit's speed (Earth's ground [EARTH_GROUND] blocks a second: some nine hours): the same Sun and
+ * Moon from orbit and from the ground.
  */
 object SphereFrames {
 	/** Body [path] of star [star]'s map (its sphere of influence: a key, no level). */
@@ -84,8 +85,11 @@ object SphereFrames {
 		return trueRadius(body) + (SurfaceCrossing.shellHeight(mapKey(star, body.path)) { PlanetSurfaces.surface(server, star, b) } ?: return null)
 	}
 
-	/** Low orbit's speed round Earth (true blocks a second): the rule its pull's set by. */
-	const val LOW_ORBIT = 1000.0
+	/** Earth's surface gravity (true blocks a second squared): real, the rule every body's pull's set by. */
+	const val EARTH_GRAVITY = 9.81
+
+	/** Low orbit's speed round Earth (true blocks a second): its gravity's at its globe, √(g R) (some 3 500). */
+	val LOW_ORBIT: Double = Math.sqrt(EARTH_GRAVITY * Grid.EARTH_RADIUS)
 
 	/**
 	 * A system's surface gravity at Earth's globe (its blocks a second squared): low orbit there [LOW_ORBIT] true blocks a
@@ -99,8 +103,11 @@ object SphereFrames {
 	/** [body]'s pull in true units (GM, true blocks³ a second²): its system's, times its grid cubed. */
 	fun gm(body: PlayBody): Double = body.gm * SYSTEM_GRID * SYSTEM_GRID * SYSTEM_GRID
 
-	/** How fast [body]'s ground goes at its equator, as a share of low orbit's speed there: what sets its day. */
-	const val GROUND_SHARE = 0.25
+	/** How fast Earth's ground goes at its equator (true blocks a second): what sets its day, some nine hours. */
+	const val EARTH_GROUND = 250.0
+
+	/** How fast [body]'s ground goes at its equator, as a share of low orbit's speed there (Earth's): what sets its day. */
+	val GROUND_SHARE: Double = EARTH_GROUND / LOW_ORBIT
 
 	/** How long [body] takes to turn once (seconds): its ground at its equator going [GROUND_SHARE] of low orbit's speed. */
 	fun day(body: PlayBody): Double {

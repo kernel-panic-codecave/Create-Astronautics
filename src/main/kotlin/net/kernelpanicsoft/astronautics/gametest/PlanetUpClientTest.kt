@@ -82,7 +82,8 @@ class PlanetUpClientTest {
 			// (Under the ceiling, its view loading what's across, as a player looking up for a while.)
 			waitTicks(300)
 			val problems = ArrayList<String>()
-			var y = 100.0
+			// (From a hundred under the top plane: the orbit boundary, far over the build height.)
+			var y = computeOnClient { net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(it.level!!).toDouble() } - 100.0
 			var arrived = false
 			// (Ten blocks each quarter second; the longest the client took over one, logged: a hitch as what's across arrives.)
 			var longest = 0L
@@ -133,12 +134,4 @@ class PlanetUpClientTest {
 		level.chunkSource.chunkMap.getChunks().filter { it.generationRefCount > 0 && it.ticketLevel > net.minecraft.server.level.ChunkLevel.MAX_LEVEL }
 			.map { "${it.pos} (${it.latestStatus?.name}, ${it.generationRefCount} owed, level ${it.ticketLevel})" }
 
-	private companion object {
-		/** How near the boundary the camera's put (blocks), and how far past it the marker. */
-		const val NEAR_BOUNDARY = 40.0
-
-		/** The overworld's shell's height over Earth's globe: its top plane (its build height's under it) over its sea, 63. */
-		val OVERWORLD_SHELL = (net.kernelpanicsoft.astronautics.space.SurfaceCrossing.PLANE - 63).toDouble()
-		const val MARKER = 20.0
-	}
 }
