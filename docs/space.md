@@ -216,6 +216,25 @@ Between them, a handover at the lowest stable orbit (the planet ↔ space bounda
 in a frame over the globe at the matching latitude and longitude (the surface's x, z over its width), going as you
 went (the ground's turning added); coming down past it puts you over the matching spot of the surface.
 
+**Far terrain (LOD)** (built in part: the far heightfield). What's past the loaded chunks is drawn from the planet's
+own generator, never generated as chunks, as voxels like the near world's blocks, laid on the sphere as the globes chart
+it round the camera (so it's the flat level near you, the true sphere far off, and the globe from orbit is where it was
+as you cross the boundary):
+- **Far: a heightfield in voxels** (built: LodTiles, LodTerrain): tiles of columns, a cell 16 blocks at the finest level
+  and doubling each up, out to the horizon; each column flat-topped at its ground's top (or its fluid's), walls down to
+  its lower neighbours, one colour (its biome's) lit by facing as blocks are.
+- **Near: voxel sections, Voxy's way** (to build, our own code): 32³ voxels a section over five levels (a voxel 1 to 16
+  blocks), each its block, biome and light, a coarser one the most opaque of its eight; taken from real chunks as
+  they're seen (builds show), filled where none's been from the generator (its density's shape, a block by biome and
+  depth); greedy-meshed, textured from the blocks' own models.
+- **Shader packs: Voxy's contract** (to build): a pack's `voxy.json` and its `voxy_opaque`/`voxy_translucent`
+  fragment code, compiled with our vertex shader (the sphere's mapping stays ours), its `VOXY` define, `vx*` uniforms
+  and depth samplers, through Iris (packs that support Voxy on 1.21.1, Complementary among them, work unchanged);
+  Distant Horizons' (`dh_terrain`...) maybe later. Our own shader without a pack.
+- **With Voxy installed, Voxy's:** we defer to it and reuse it where it is: its near sections (from loaded chunks) and
+  its own Iris hookup stand in for ours; ours (or handed to it, if its internals allow) where it has nothing (never
+  seen, past its reach), with the planet's curve and the boundary's hand-over ours.
+
 **Day and night are local** (to build). A surface is a whole planet, so the Sun's where it is over the place you
 stand: the surface's x and z are a longitude and latitude (its map's), and the planet's turned by its spin, so each
 place has its own hour (noon on one side of the map, midnight on the other; the poles' long days and nights with an

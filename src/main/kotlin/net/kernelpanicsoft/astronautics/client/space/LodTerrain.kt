@@ -231,11 +231,11 @@ object LodTerrain {
 	}
 
 	/**
-	 * [tile]'s mesh: a quad a cell, each corner its ground (or the fluid over it) round the tile's middle, bowed by the
-	 * planet's curve there, shaded by its slope; and a skirt down round its edges, so a coarser neighbour's never seen
-	 * through. Coloured by its texture: each sample's colour by its biome (or the fluid on it) a texel, scaled up with its
-	 * edges smoothed as the globes' maps are (EdgeScaler), its own edge samples repeated round it first so nothing's
-	 * smoothed toward the far side.
+	 * [tile]'s mesh, in voxels: each sample a column a cell wide round its place (from the tile's middle), flat-topped at
+	 * its ground's top (or the fluid's over it), and between it and a neighbour standing lower, a wall down to that one's
+	 * top; round the tile's edges, walls down a skirt's depth, so a coarser neighbour's never seen through. Each column one
+	 * colour (its biome's, or its fluid's: a texel of its texture), lit as a block's faces are: its top full, its walls
+	 * less by which way they face.
 	 */
 	private fun mesh(level: ClientLevel, tile: LodTiles.Tile): Pair<VertexBuffer, ResourceLocation> {
 		val s = tile.samples()
@@ -260,38 +260,33 @@ object LodTerrain {
 			} else ground(biome, ground + 1.0 - sea)
 		}
 		val texture = texture(tile, colours, n)
-		val scale = EdgeScaler.SCALE
-		val side = (n * scale).toFloat()
 		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
-		fun light(i: Int, j: Int): Double {
-			val e = ys[j * n + min(i + 1, n - 1)]; val w = ys[j * n + max(i - 1, 0)]
-			val so = ys[min(j + 1, n - 1) * n + i]; val no = ys[max(j - 1, 0) * n + i]
-			val gx = (e - w) / (2 * cell); val gz = (so - no) / (2 * cell)
-			// (Its slope's way up against a light from over the south-west, half of it ambient.)
-			val l = sqrt(gx * gx + 1 + gz * gz)
-			return 0.55 + 0.45 * ((-gx * 0.3 + 1.0 + -gz * 0.2) / (l * sqrt(1.13))).coerceIn(0.0, 1.0)
-		}
-		fun vertex(i: Int, j: Int, drop: Double = 0.0) {
-			// (Its column's middle, from the tile's middle.)
-			val x = i * cell + 0.5 - half
-			val z = j * cell + 0.5 - half
-			val k = j * n + i
-			val y = ys[k] - drop
-			val l = (light(i, j) * (if (drop > 0.0) 0.6 else 1.0)).toFloat()
-			// (Its texel's middle.)
+		val c = cell / 2.0
+		fun corner(x: Double, y: Double, z: Double, k: Int, light: Float) {
 			builder.addVertex(x.toFloat(), y.toFloat(), z.toFloat())
-				.setUv((i * scale + scale / 2f) / side, (j * scale + scale / 2f) / side).setColor(l, l, l, 1f)
+				.setUv(((k % n) + 0.5f) / n, ((k / n) + 0.5f) / n).setColor(light, light, light, 1f)
 		}
-		for (j in 0 until n - 1) for (i in 0 until n - 1) {
-			vertex(i, j); vertex(i, j + 1); vertex(i + 1, j + 1); vertex(i + 1, j)
-		}
-		// (Skirts: each edge's samples, and as far again down as a cell, a quad between each pair.)
+		// (Its column's middle, from the tile's middle.)
+		fun mx(i: Int) = i * cell + 0.5 - half
 		val skirt = cell * 2.0
-		for (t in 0 until n - 1) {
-			vertex(t, 0); vertex(t + 1, 0); vertex(t + 1, 0, skirt); vertex(t, 0, skirt)
-			vertex(t, n - 1); vertex(t, n - 1, skirt); vertex(t + 1, n - 1, skirt); vertex(t + 1, n - 1)
-			vertex(0, t); vertex(0, t, skirt); vertex(0, t + 1, skirt); vertex(0, t + 1)
-			vertex(n - 1, t); vertex(n - 1, t + 1); vertex(n - 1, t + 1, skirt); vertex(n - 1, t, skirt)
+		for (j in 0 until n) for (i in 0 until n) {
+			val k = j * n + i
+			val x = mx(i); val z = mx(j); val y = ys[k]
+			corner(x - c, y, z - c, k, TOP); corner(x - c, y, z + c, k, TOP); corner(x + c, y, z + c, k, TOP); corner(x + c, y, z - c, k, TOP)
+			// (East and south: a wall from the higher column down to the lower; past the tile's edge, a skirt. West and
+			// north only at the edge: inside, the neighbour's east and south are these.)
+			val east = if (i < n - 1) ys[k + 1] else y - skirt
+			val south = if (j < n - 1) ys[k + n] else y - skirt
+			if (east != y) {
+				val top = max(y, east); val bottom = min(y, east); val by = if (east < y) k else k + 1
+				corner(x + c, top, z - c, by, SIDE_X); corner(x + c, top, z + c, by, SIDE_X); corner(x + c, bottom, z + c, by, SIDE_X); corner(x + c, bottom, z - c, by, SIDE_X)
+			}
+			if (south != y) {
+				val top = max(y, south); val bottom = min(y, south); val by = if (south < y) k else k + n
+				corner(x - c, top, z + c, by, SIDE_Z); corner(x + c, top, z + c, by, SIDE_Z); corner(x + c, bottom, z + c, by, SIDE_Z); corner(x - c, bottom, z + c, by, SIDE_Z)
+			}
+			if (i == 0) { corner(x - c, y, z - c, k, SIDE_X); corner(x - c, y, z + c, k, SIDE_X); corner(x - c, y - skirt, z + c, k, SIDE_X); corner(x - c, y - skirt, z - c, k, SIDE_X) }
+			if (j == 0) { corner(x - c, y, z - c, k, SIDE_Z); corner(x + c, y, z - c, k, SIDE_Z); corner(x + c, y - skirt, z - c, k, SIDE_Z); corner(x - c, y - skirt, z - c, k, SIDE_Z) }
 		}
 		val buffer = VertexBuffer(VertexBuffer.Usage.STATIC)
 		buffer.bind()
@@ -300,17 +295,16 @@ object LodTerrain {
 		return buffer to texture
 	}
 
-	/** A tile's texture: its samples' [colours] ([n] a side) scaled up by EdgeScaler, padded a sample round by its edges' own. */
+	/** How a voxel's faces are lit: its top full, its east and west faces less, its north and south less again (as blocks are). */
+	private const val TOP = 1.0f
+	private const val SIDE_X = 0.8f
+	private const val SIDE_Z = 0.65f
+
+	/** A tile's texture: its samples' [colours] ([n] a side), a texel each. */
 	private fun texture(tile: LodTiles.Tile, colours: IntArray, n: Int): ResourceLocation {
-		val p = n + 2
-		val padded = IntArray(p * p) { k -> colours[(k / p - 1).coerceIn(0, n - 1) * n + (k % p - 1).coerceIn(0, n - 1)] }
-		val big = EdgeScaler.scale(padded, p, p)
-		val scale = EdgeScaler.SCALE
-		val bw = p * scale
-		val side = n * scale
-		val image = NativeImage(side, side, false)
-		for (y in 0 until side) for (x in 0 until side) {
-			val rgb = big[(y + scale) * bw + x + scale]
+		val image = NativeImage(n, n, false)
+		for (y in 0 until n) for (x in 0 until n) {
+			val rgb = colours[y * n + x]
 			image.setPixelRGBA(x, y, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
 		}
 		val world = tile.dimension.replace(Regex("[^a-z0-9/._-]"), "_")
