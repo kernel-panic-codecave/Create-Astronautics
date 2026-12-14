@@ -1,0 +1,281 @@
+package net.kernelpanicsoft.astronautics.client.lod
+
+import com.mojang.blaze3d.platform.GlStateManager
+import com.mojang.blaze3d.systems.RenderSystem
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.minecraft.client.Minecraft
+import org.joml.Matrix4f
+import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL15
+import org.lwjgl.opengl.GL20
+import org.lwjgl.opengl.GL30
+import org.lwjgl.opengl.GL31
+import org.lwjgl.opengl.GL32
+import org.lwjgl.system.MemoryStack
+import org.lwjgl.system.MemoryUtil
+import java.util.TreeMap
+
+/**
+ * The voxel LOD on the GPU (Voxy's design, our own code; GL 3.2, so it's the fallback too): every section's quads in one
+ * buffer (read by the shader as a texture buffer, a quad two uints), handed out in blocks of [BLOCK] quads; each block's
+ * section ([owners]: a slot in [sections], its place and level); each block id's colour ([colours]). Drawn by one
+ * multi-draw of a shared index buffer, each draw's base vertex its first quad's: the vertex shader makes a quad's corners
+ * from its number (and its section from its block's), lays them on the sphere as the far terrain is, from the camera.
+ *
+ * Render thread only.
+ */
+class LodGpu : AutoCloseable {
+	/** An allocation: its first quad and how many it has room for. */
+	class Span(val first: Int, val room: Int)
+
+	private var quadBuffer = 0
+	private var quadTexture = 0
+	private var capacity = 0
+	/** Free runs of blocks: start → length. */
+	private val free = TreeMap<Int, Int>()
+
+	private val ownerBuffer = GL15.glGenBuffers()
+	private val ownerTexture = GL11.glGenTextures()
+	private var owners = IntArray(0)
+
+	private val sectionBuffer = GL15.glGenBuffers()
+	private val sectionTexture = GL11.glGenTextures()
+	private var sectionTable = IntArray(0)
+	private val freeSlots = ArrayDeque<Int>()
+	private var slotCount = 0
+	private var sectionsDirty = false
+
+	private val colourBuffer = GL15.glGenBuffers()
+	private val colourTexture = GL11.glGenTextures()
+	private var colourTable = IntArray(0)
+	private var coloursKnown = 0
+
+	private val indexBuffer = GL15.glGenBuffers()
+	private val vao = GL30.glGenVertexArrays()
+	private var program = 0
+	private val uniforms = HashMap<String, Int>()
+
+	/** Quads in use (for budgets). */
+	var used = 0
+		private set
+
+	init {
+		grow(1 shl 20)
+		// (A quad's two triangles, for as many as a bucket can have: a section's every face.)
+		val quads = 32 * 32 * 32
+		val indices = MemoryUtil.memAllocInt(quads * 6)
+		for (q in 0 until quads) { val v = q * 4; indices.put(v).put(v + 1).put(v + 2).put(v).put(v + 2).put(v + 3) }
+		indices.flip()
+		GL30.glBindVertexArray(vao)
+		GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexBuffer)
+		GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, indices, GL15.GL_STATIC_DRAW)
+		GL30.glBindVertexArray(0)
+		MemoryUtil.memFree(indices)
+		program = compile()
+	}
+
+	/** Room for [count] quads (null if it can't be had), the blocks' section [slot]. */
+	fun allocate(count: Int, slot: Int): Span? {
+		val blocks = (count + BLOCK - 1) / BLOCK
+		if (blocks == 0) return Span(0, 0)
+		var start = free.entries.firstOrNull { it.value >= blocks }?.key
+		if (start == null) {
+			if (capacity * 2L * 8 > MAX_BYTES) return null
+			grow(capacity * 2)
+			start = free.entries.first { it.value >= blocks }.key
+		}
+		val len = free.remove(start)!!
+		if (len > blocks) free[start + blocks] = len - blocks
+		for (b in start until start + blocks) owners[b] = slot
+		uploadOwners(start, blocks)
+		used += blocks * BLOCK
+		return Span(start * BLOCK, blocks * BLOCK)
+	}
+
+	fun release(span: Span) {
+		if (span.room == 0) return
+		var start = span.first / BLOCK
+		var len = span.room / BLOCK
+		used -= span.room
+		free.floorEntry(start - 1)?.let { if (it.key + it.value == start) { free.remove(it.key); start = it.key; len += it.value } }
+		free[start + len]?.let { free.remove(start + len); len += it }
+		free[start] = len
+	}
+
+	/** [quads] into [span]. */
+	fun upload(span: Span, quads: LongArray) {
+		if (quads.isEmpty()) return
+		val data = MemoryUtil.memAllocLong(quads.size).put(quads).flip()
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, quadBuffer)
+		GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, span.first * 8L, data)
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, 0)
+		MemoryUtil.memFree(data)
+	}
+
+	/** A section's slot: its place (in sections of its level) and level. */
+	fun slot(x: Int, y: Int, z: Int, level: Int): Int {
+		val s = freeSlots.removeFirstOrNull() ?: slotCount++
+		if (s * 4 + 4 > sectionTable.size) sectionTable = sectionTable.copyOf(maxOf(1024, sectionTable.size * 2))
+		sectionTable[s * 4] = x; sectionTable[s * 4 + 1] = y; sectionTable[s * 4 + 2] = z; sectionTable[s * 4 + 3] = level
+		sectionsDirty = true
+		return s
+	}
+
+	fun releaseSlot(s: Int) { freeSlots.addLast(s) }
+
+	/** Block ids' colours (ARGB), from [colourOf] for those not yet known up to [count]. */
+	fun colours(count: Int, colourOf: (Int) -> Int) {
+		if (count <= coloursKnown) return
+		if (count > colourTable.size) colourTable = colourTable.copyOf(maxOf(256, Integer.highestOneBit(count) * 2))
+		for (id in coloursKnown until count) {
+			val c = colourOf(id)
+			// (As the texture buffer's RGBA8 reads it: red the lowest byte.)
+			colourTable[id] = (0xFF shl 24) or ((c and 0xFF) shl 16) or (c and 0xFF00) or ((c shr 16) and 0xFF)
+		}
+		coloursKnown = count
+		fill(colourBuffer, colourTexture, GL30.GL_RGBA8, colourTable)
+	}
+
+	/** Where the camera is, how it's seen, and the planet it's on: for [draw]. */
+	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
+		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray)
+
+	/**
+	 * Draws [count] runs of quads: [firsts] each's first quad, [sizes] how many; [view] where from. GL's state left as
+	 * the game had it (but for depth, which it writes).
+	 */
+	fun draw(view: View, firsts: IntArray, sizes: IntArray, count: Int) {
+		if (count == 0) return
+		if (sectionsDirty) { fill(sectionBuffer, sectionTexture, GL30.GL_RGBA32I, sectionTable); sectionsDirty = false }
+		val bx = Math.floor(view.cx).toInt(); val by = Math.floor(view.cy).toInt(); val bz = Math.floor(view.cz).toInt()
+		GlStateManager._glUseProgram(program)
+		MemoryStack.stackPush().use { stack ->
+			val m = stack.mallocFloat(16)
+			GL20.glUniformMatrix4fv(u("ModelViewMat"), false, view.modelView.get(m))
+			GL20.glUniformMatrix4fv(u("ProjMat"), false, view.projection.get(m))
+		}
+		GL20.glUniform3i(u("CamBlock"), bx, by, bz)
+		GL20.glUniform3f(u("CamFrac"), (view.cx - bx).toFloat(), (view.cy - by).toFloat(), (view.cz - bz).toFloat())
+		GL20.glUniform1f(u("CameraHeight"), (view.cy - view.sea).toFloat())
+		GL20.glUniform1f(u("Radius"), view.radius)
+		GL20.glUniform4f(u("HazeColor"), view.haze[0], view.haze[1], view.haze[2], 1f)
+		GL20.glUniform1f(u("HazeStart"), view.hazeStart)
+		GL20.glUniform1f(u("HazeEnd"), view.hazeEnd)
+		val textures = intArrayOf(quadTexture, ownerTexture, sectionTexture, colourTexture)
+		for ((i, t) in textures.withIndex()) {
+			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
+			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, t)
+		}
+		GL30.glBindVertexArray(vao)
+		MemoryStack.stackPush().use { stack ->
+			val counts = stack.mallocInt(count)
+			val offsets = stack.mallocPointer(count)
+			val bases = stack.mallocInt(count)
+			for (i in 0 until count) { counts.put(i, sizes[i] * 6); offsets.put(i, 0L); bases.put(i, firsts[i] * 4) }
+			GL32.glMultiDrawElementsBaseVertex(GL11.GL_TRIANGLES, counts, GL11.GL_UNSIGNED_INT, offsets, bases)
+		}
+		GL30.glBindVertexArray(0)
+		for (i in textures.indices) {
+			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
+			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
+		}
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
+		GlStateManager._glUseProgram(0)
+		com.mojang.blaze3d.vertex.BufferUploader.invalidate()
+	}
+
+	private fun u(name: String): Int = uniforms.getOrPut(name) { GL20.glGetUniformLocation(program, name) }
+
+	/** The quad buffer [quads] quads big (what's in it kept). */
+	private fun grow(quads: Int) {
+		val buffer = GL15.glGenBuffers()
+		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, buffer)
+		GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, quads * 8L, GL15.GL_DYNAMIC_DRAW)
+		if (quadBuffer != 0) {
+			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, quadBuffer)
+			GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, capacity * 8L)
+			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0)
+			GL15.glDeleteBuffers(quadBuffer)
+		}
+		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0)
+		val oldBlocks = capacity / BLOCK
+		val newBlocks = quads / BLOCK
+		// (The new room free, joined to a free run at the old end.)
+		val last = free.lastEntry()
+		if (last != null && last.key + last.value == oldBlocks) free[last.key] = last.value + newBlocks - oldBlocks
+		else free[oldBlocks] = newBlocks - oldBlocks
+		quadBuffer = buffer
+		capacity = quads
+		if (quadTexture == 0) quadTexture = GL11.glGenTextures()
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, quadTexture)
+		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RG32UI, quadBuffer)
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
+		owners = owners.copyOf(newBlocks)
+		fill(ownerBuffer, ownerTexture, GL30.GL_R32I, owners)
+		CreateAstronautics.LOGGER.debug("Voxel LOD: room for {} quads", quads)
+	}
+
+	private fun uploadOwners(start: Int, blocks: Int) {
+		val data = MemoryUtil.memAllocInt(blocks)
+		for (b in start until start + blocks) data.put(owners[b])
+		data.flip()
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, ownerBuffer)
+		GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, start * 4L, data)
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, 0)
+		MemoryUtil.memFree(data)
+	}
+
+	/** [table] into [buffer], read through [texture] as [format]. */
+	private fun fill(buffer: Int, texture: Int, format: Int, table: IntArray) {
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, buffer)
+		GL15.glBufferData(GL31.GL_TEXTURE_BUFFER, table, GL15.GL_DYNAMIC_DRAW)
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, 0)
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, texture)
+		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, format, buffer)
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
+	}
+
+	/** Our voxels' shader (assets/astronautics/shaders/lod/voxels.{vsh,fsh}), its texture buffers' units set. */
+	private fun compile(): Int {
+		val resources = Minecraft.getInstance().resourceManager
+		fun source(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
+		fun stage(type: Int, name: String): Int {
+			val s = GL20.glCreateShader(type)
+			GL20.glShaderSource(s, source(name))
+			GL20.glCompileShader(s)
+			if (GL20.glGetShaderi(s, GL20.GL_COMPILE_STATUS) == 0) error("voxel LOD shader $name: ${GL20.glGetShaderInfoLog(s)}")
+			return s
+		}
+		val v = stage(GL20.GL_VERTEX_SHADER, "voxels.vsh")
+		val f = stage(GL20.GL_FRAGMENT_SHADER, "voxels.fsh")
+		val p = GL20.glCreateProgram()
+		GL20.glAttachShader(p, v); GL20.glAttachShader(p, f)
+		GL30.glBindFragDataLocation(p, 0, "fragColor")
+		GL20.glLinkProgram(p)
+		if (GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) == 0) error("voxel LOD shader: ${GL20.glGetProgramInfoLog(p)}")
+		GL20.glDeleteShader(v); GL20.glDeleteShader(f)
+		GlStateManager._glUseProgram(p)
+		for ((i, name) in listOf("Quads", "Owners", "Sections", "Colours").withIndex()) GL20.glUniform1i(GL20.glGetUniformLocation(p, name), UNIT + i)
+		GlStateManager._glUseProgram(0)
+		return p
+	}
+
+	override fun close() {
+		RenderSystem.assertOnRenderThread()
+		GL15.glDeleteBuffers(intArrayOf(quadBuffer, ownerBuffer, sectionBuffer, colourBuffer, indexBuffer))
+		GL11.glDeleteTextures(intArrayOf(quadTexture, ownerTexture, sectionTexture, colourTexture))
+		GL30.glDeleteVertexArrays(vao)
+		GL20.glDeleteProgram(program)
+	}
+
+	companion object {
+		/** Quads a block (Voxy's 128: 1 KB). */
+		const val BLOCK = 128
+
+		/** The most the quad buffer's let grow to (bytes). */
+		const val MAX_BYTES = 768L shl 20
+
+		/** The first texture unit ours are bound to (past those the game uses). */
+		private const val UNIT = 8
+	}
+}

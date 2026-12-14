@@ -58,6 +58,10 @@ class LodTerrainClientTest {
 			val (voxels, sections) = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.drawnLast to net.kernelpanicsoft.astronautics.client.space.VoxelLod.kept }
 			CreateAstronautics.LOGGER.info("Far terrain: away {} ticks; {} voxel sections drawn of {} kept", away, voxels, sections)
 			takeScreenshot("far_terrain_seen_in_voxels")
+			CreateAstronautics.LOGGER.info("Far terrain: voxels {}", computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.treeStats(mc.level!!) })
+			waitTicks(300)
+			CreateAstronautics.LOGGER.info("Far terrain: voxels 300 ticks on {}", computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.treeStats(mc.level!!) })
+			takeScreenshot("far_terrain_seen_in_voxels_later")
 			check(voxels > 0) { "no voxel sections drawn of $sections kept" }
 			// (Kept on disk, in Voxy's store in the world's voxy/: all let go, it's read back in, and drawn as it was.)
 			val store = computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.storeOf(mc.level!!) }

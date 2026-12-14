@@ -1,11 +1,12 @@
 package net.kernelpanicsoft.astronautics.client.space
 
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.VertexBuffer
-import com.mojang.blaze3d.vertex.VertexFormat
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lod.LodGpu
+import net.kernelpanicsoft.astronautics.client.lod.LodKey as Key
+import net.kernelpanicsoft.astronautics.client.lod.LodMesher
+import net.kernelpanicsoft.astronautics.client.lod.LodTree
 import net.kernelpanicsoft.astronautics.lod.VoxyFormat
 import net.kernelpanicsoft.astronautics.lod.VoxyFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.VoxyFormat.VOLUME
@@ -34,7 +35,6 @@ import net.neoforged.neoforge.event.level.ChunkEvent
 import org.joml.Matrix4f
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import kotlin.math.floor
 import kotlin.math.max
@@ -57,19 +57,11 @@ import kotlin.math.sqrt
 object VoxelLod {
 	const val LEVELS = VoxyFormat.LEVELS
 
-	/** How far (blocks) each level's drawn to: level 0 out to [NEAR_REACH], each next twice as far. */
-	private const val NEAR_REACH = 384.0
-
-	/** How many sections are kept in memory (each some 64 KB), and meshed a frame onto the GPU. */
+	/** How many sections are kept in memory (each some 64 KB). */
 	private const val KEPT = 4000
-	private const val UPLOADED_A_FRAME = 16
 
 	/** How often (frames) changed sections are written. */
 	private const val WRITE_EVERY = 120
-
-	private data class Key(val dimension: String, val level: Int, val x: Int, val y: Int, val z: Int) {
-		val id: Long get() = VoxyFormat.sectionId(level, x, y, z)
-	}
 
 	/**
 	 * A section's voxels: a table of the voxels it has and an index into it per voxel (or the first for all), and which
@@ -84,6 +76,8 @@ object VoxelLod {
 		@Volatile var version = 0
 		var changed = false
 		var dropped = false
+		/** When it was last asked for (frames): the longest unasked let go first. */
+		@Volatile var touched = 0L
 
 		@Synchronized
 		fun get(i: Int): Long = table[indices?.get(i)?.toInt()?.and(0xFFFF) ?: 0]
@@ -133,11 +127,6 @@ object VoxelLod {
 	/** A level's own: its ids, and its store (null if none: Voxy's running, or one couldn't be opened). */
 	private class Place(val mapper: VoxyMapper, val store: VoxyStore?)
 
-	private class Drawn(val buffer: VertexBuffer, val version: Int, var used: Long)
-
-	/** A mesh made off the render thread: its data and the memory it's in (freed once it's on the GPU). */
-	private class Made(val version: Int, val data: com.mojang.blaze3d.vertex.MeshData?, val memory: com.mojang.blaze3d.vertex.ByteBufferBuilder)
-
 	/** A changed section on its way to the store (read from here till it's there). */
 	private class Writing(val mask: Int, val voxels: LongArray)
 
@@ -147,15 +136,14 @@ object VoxelLod {
 	private val writing = ConcurrentHashMap<Key, Writing>()
 	/** Sections looked for in the store and not there (not looked for again). */
 	private val absent = ConcurrentHashMap.newKeySet<Key>()
-	private val drawn = HashMap<Key, Drawn>()
-	private val meshing = ConcurrentHashMap.newKeySet<Key>()
-	private val meshed = ConcurrentLinkedQueue<Pair<Key, Made>>()
-	private val workers = Executors.newFixedThreadPool(2) { Thread(it, "Astronautics voxel LOD").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+	private val workers = Executors.newFixedThreadPool(3) { Thread(it, "Astronautics voxel LOD").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
 	/** The stores' own thread: writes, and reads for what's come near. */
 	private val io = Executors.newSingleThreadExecutor { Thread(it, "Astronautics voxel LOD store").apply { isDaemon = true } }
+	@Volatile
 	private var frame = 0L
-	/** Where the sections round the camera were last looked for (its level-0 section column). */
-	private var lookedFrom: Key? = null
+	/** The GPU's side (render thread): its buffers, and a tree a level. */
+	private var gpu: LodGpu? = null
+	private val trees = HashMap<String, LodTree>()
 
 	/** How many sections are kept and were drawn last frame (for tests). */
 	val kept: Int get() = sections.size
@@ -168,6 +156,9 @@ object VoxelLod {
 	@Volatile
 	var readIn = 0
 		private set
+
+	/** What the tree's drawing (for tests): drawn by level, nodes, asks out. */
+	fun treeStats(level: ClientLevel): String = trees[level.dimension().location().toString()]?.let { "drawn by level ${it.drawnByLevel.toList()}, ${it.size} nodes, ${it.asksOut} asks out" } ?: "no tree"
 
 	/** Whether a level's store's open (for tests): its folder. */
 	fun storeOf(level: ClientLevel): Path? = places[level.dimension().location().toString()]?.store?.dir
@@ -193,11 +184,9 @@ object VoxelLod {
 		places.clear()
 		io.submit { closing.forEach { runCatching { it.close() }.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: a store not closed", e) } } }.get()
 		sections.clear(); changed.clear(); absent.clear()
-		lookedFrom = null
 		RenderSystem.recordRenderCall {
-			drawn.values.forEach { it.buffer.close() }
-			drawn.clear()
-			meshed.clear()
+			trees.values.forEach { it.close() }
+			trees.clear()
 		}
 	}
 
@@ -324,6 +313,7 @@ object VoxelLod {
 				s.changed = true
 				s.version++
 				changed += key
+				trees[key.dimension]?.changed(key)
 				return
 			}
 		}
@@ -341,6 +331,7 @@ object VoxelLod {
 	private fun read(key: Key, place: Place): Section? {
 		writing[key]?.let { w -> return Section().apply { synchronized(this) { fill(w.voxels); childMask = w.mask } } }
 		val r = runCatching { place.store?.read(key.id) }.getOrNull() ?: return null
+		readIn++
 		return Section().apply { synchronized(this) { fill(r.voxels); childMask = r.childMask } }
 	}
 
@@ -362,88 +353,70 @@ object VoxelLod {
 		}
 	}
 
-	/**
-	 * The sections round the camera (each level's, out to its reach) not in memory looked for in [place]'s store, read
-	 * in off the thread; when the camera's come to another section (level 0's), or seldom.
-	 */
-	private fun lookAround(name: String, place: Place, level: ClientLevel, cx: Double, cz: Double) {
-		val store = place.store ?: return
-		val here = Key(name, 0, floor(cx / SIZE).toInt(), 0, floor(cz / SIZE).toInt())
-		if (here == lookedFrom && frame % 600 != 0L) return
-		lookedFrom = here
-		val wanted = ArrayList<Key>()
-		for (lvl in 0 until LEVELS) {
-			val span = SIZE shl lvl
-			val r = (NEAR_REACH * (1 shl lvl) / span).toInt() + 1
-			val sx0 = floor(cx / span).toInt(); val sz0 = floor(cz / span).toInt()
-			val y0 = Math.floorDiv(level.minBuildHeight, span); val y1 = Math.floorDiv(level.maxBuildHeight - 1, span)
-			for (sx in sx0 - r..sx0 + r) for (sz in sz0 - r..sz0 + r) for (sy in y0..y1) {
-				val key = Key(name, lvl, sx, sy, sz)
-				if (!sections.containsKey(key) && key !in absent) wanted += key
+	/** The tree's sections: from memory or the store (kept in memory as they're asked for). */
+	private val source = object : LodTree.Source {
+		override fun section(key: Key): Pair<LongArray, Int>? {
+			val place = places[key.dimension] ?: return null
+			val s = load(key, place) ?: return null
+			return s.voxels() to s.childMask
+		}
+
+		override fun border(key: Key, face: Int): LongArray? {
+			val place = places[key.dimension] ?: return null
+			// (The neighbour past [face], and its slice against this one.)
+			val axis = intArrayOf(1, 1, 2, 2, 0, 0)[face]
+			val side = if (face % 2 == 0) -1 else 1
+			val n = Key(key.dimension, key.level, key.x + if (axis == 0) side else 0, key.y + if (axis == 1) side else 0, key.z + if (axis == 2) side else 0)
+			val s = load(n, place) ?: return null
+			val slice = if (side > 0) 0 else SIZE - 1
+			val p = IntArray(3)
+			return synchronized(s) {
+				LongArray(SIZE * SIZE) { i -> LodMesher.place(axis, slice, i % SIZE, i / SIZE, p); s.get(VoxyFormat.index(p[0], p[1], p[2])) }
 			}
 		}
-		if (wanted.isEmpty()) return
-		io.execute {
-			for (key in wanted) {
-				if (sections.containsKey(key)) continue
-				val r = runCatching { store.read(key.id) }.getOrNull()
-				if (r == null) { absent += key; continue }
-				readIn++
-				val s = Section().apply { synchronized(this) { fill(r.voxels); childMask = r.childMask } }
-				sections.putIfAbsent(key, s)
-			}
+
+		override fun kind(dimension: String, block: Int): LodMesher.Kind {
+			val state = places[dimension]?.mapper?.state(block) ?: return LodMesher.Kind.AIR
+			return kindOf(state)
 		}
 	}
 
-	/** How solid a block is, for a face against it: seen if it's air, or see-through. */
-	private fun open(s: BlockState): Boolean = s.isAir || !s.canOcclude()
+	/** Section [key] in memory, or read in from its store; null if there's none. */
+	private fun load(key: Key, place: Place): Section? {
+		sections[key]?.let { it.touched = frame; return it }
+		if (key in absent) return null
+		val s = read(key, place) ?: run { absent += key; return null }
+		s.touched = frame
+		return sections.putIfAbsent(key, s) ?: s
+	}
+
+	/** How a block hides and is hidden, to the mesher. */
+	private fun kindOf(state: BlockState): LodMesher.Kind = when {
+		state.isAir -> LodMesher.Kind.AIR
+		state.block is net.minecraft.world.level.block.LiquidBlock -> LodMesher.Kind.FLUID
+		state.block is net.minecraft.world.level.block.LeavesBlock || state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) -> LodMesher.Kind.OPAQUE
+		net.minecraft.client.renderer.ItemBlockRenderTypes.getChunkRenderType(state) == net.minecraft.client.renderer.RenderType.translucent() -> LodMesher.Kind.CLEAR
+		else -> LodMesher.Kind.SEE_THROUGH
+	}
 
 	/**
-	 * Draws the sections round the camera on [level]'s planet (its chunks not drawn), each at the level its distance
-	 * asks for, through LodTerrain's shader (its uniforms set but for TileOffset); called inside LodTerrain's draw.
+	 * Draws [level]'s voxel LOD round the camera at [cx], [cy], [cz] (its tree's choice), laid on its planet's sphere
+	 * ([radius]), hazed as the far terrain is; called inside LodTerrain's draw, before the real chunks.
 	 */
-	fun draw(level: ClientLevel, shader: net.minecraft.client.renderer.ShaderInstance, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, sea: Int) {
+	fun draw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, radius: Double,
+			hazeStart: Float, hazeEnd: Float, haze: FloatArray) {
 		frame++
-		take()
-		val name = level.dimension().location().toString()
 		val place = placeOf(level)
-		lookAround(name, place, level, cx, cz)
+		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
-		var count = 0
-		RenderSystem.setShaderTexture(0, white())
-		for (lvl in 0 until LEVELS) {
-			val span = SIZE shl lvl
-			val inner = if (lvl == 0) 0.0 else NEAR_REACH * (1 shl (lvl - 1))
-			val outer = NEAR_REACH * (1 shl lvl)
-			val r = (outer / span).toInt() + 1
-			val sx0 = floor(cx / span).toInt(); val sz0 = floor(cz / span).toInt()
-			for ((key, section) in sections) {
-				if (key.level != lvl || key.dimension != name) continue
-				if (kotlin.math.abs(key.x - sx0) > r || kotlin.math.abs(key.z - sz0) > r) continue
-				val x0 = key.x.toDouble() * span; val z0 = key.z.toDouble() * span
-				val dx = max(0.0, max(x0 - cx, cx - (x0 + span))); val dz = max(0.0, max(z0 - cz, cz - (z0 + span)))
-				val d = sqrt(dx * dx + dz * dz)
-				// (Its band of distance: nearer's a finer level's, farther a coarser's.)
-				if (d < inner || d >= outer) continue
-				// (Its chunks all drawn (not only loaded: meshed, their sections compiled), the real ones are there; till
-				// then, it stands in for them.)
-				if (lvl == 0 && shownReal(key)) continue
-				val d0 = drawn[key]
-				if ((d0 == null || d0.version != section.version) && meshing.add(key)) {
-					val version = section.version
-					workers.execute { meshed += key to mesh(section, version, lvl, key, sea, place.mapper); meshing.remove(key) }
-				}
-				val dd = drawn[key] ?: continue
-				dd.used = frame
-				// (Its middle from the camera, on the map.)
-				shader.safeGetUniform("TileOffset").set((x0 + span / 2.0 - cx).toFloat(), (z0 + span / 2.0 - cz).toFloat())
-				dd.buffer.bind()
-				dd.buffer.drawWithShader(modelView, projection, shader)
-				count++
-			}
-		}
-		VertexBuffer.unbind()
-		drawnLast = count
+		val gpu = gpu ?: LodGpu().also { gpu = it }
+		gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
+		val tree = trees.getOrPut(name) { LodTree(name, gpu, source, workers) }
+		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze)
+		val window = Minecraft.getInstance().window
+		val focal = projection.m11() * window.height / 2.0
+		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, ::shownReal)
+		drawnLast = tree.drawn
 		trim()
 	}
 
@@ -457,101 +430,19 @@ object VoxelLod {
 		return true
 	}
 
-	/** Meshes made since, onto the GPU (a few a frame). */
-	private fun take() {
-		repeat(UPLOADED_A_FRAME) {
-			val (key, made) = meshed.poll() ?: return
-			drawn.remove(key)?.buffer?.close()
-			val data = made.data
-			if (data == null) { made.memory.close(); return@repeat }
-			val buffer = VertexBuffer(VertexBuffer.Usage.STATIC)
-			buffer.bind()
-			buffer.upload(data)
-			VertexBuffer.unbind()
-			made.memory.close()
-			drawn[key] = Drawn(buffer, made.version, frame)
-		}
-	}
-
-	/** Past [KEPT], the longest undrawn let go (those changed written first, let go after). */
+	/** Past [KEPT], the longest unasked let go (those changed written first, let go after). */
 	private fun trim() {
 		if (sections.size <= KEPT) return
-		val old = sections.keys.sortedBy { drawn[it]?.used ?: 0L }.take(sections.size - KEPT)
+		val old = sections.entries.sortedBy { it.value.touched }.take(sections.size - KEPT)
 		var toWrite = false
-		for (k in old) {
-			val s = sections[k] ?: continue
+		for ((k, s) in old) {
 			synchronized(s) {
 				if (s.changed) { toWrite = true; return@synchronized }
 				s.dropped = true
 				sections.remove(k)
 			}
-			drawn.remove(k)?.buffer?.close()
 		}
 		if (toWrite) writeChanged(256)
-	}
-
-	/**
-	 * [section] at [lvl] ([key]) meshed: each voxel's faces against air or a see-through neighbour (outside the section,
-	 * taken as open), merged greedily per slice into rectangles of one colour; places from the section's middle (x, z) and
-	 * over the sea ([sea]: y). Null if it has none.
-	 */
-	private fun mesh(section: Section, version: Int, lvl: Int, key: Key, sea: Int, mapper: VoxyMapper): Made {
-		val v = (1 shl lvl).toFloat()
-		val half = SIZE * v / 2f
-		val y0 = key.y * SIZE * v - sea
-		val memory = com.mojang.blaze3d.vertex.ByteBufferBuilder(16384)
-		val builder = com.mojang.blaze3d.vertex.BufferBuilder(memory, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
-		var any = false
-		val voxels = section.voxels()
-		val blocks = IntArray(VOLUME) { VoxyFormat.block(voxels[it]) }
-		// (Per block id: its colour, and whether it's open to see past.)
-		val colours = HashMap<Int, Int>()
-		val opens = HashMap<Int, Boolean>()
-		fun at(x: Int, y: Int, z: Int): Int =
-			if (x < 0 || y < 0 || z < 0 || x >= SIZE || y >= SIZE || z >= SIZE) 0 else blocks[VoxyFormat.index(x, y, z)]
-		fun isOpen(b: Int) = b == 0 || opens.getOrPut(b) { open(mapper.state(b)) }
-		val colour = IntArray(SIZE * SIZE)
-		val done = BooleanArray(SIZE * SIZE)
-		// (Each of the six ways: its axis, its sign, and the two axes across it.)
-		for (face in 0 until 6) {
-			val axis = face / 2; val sign = if (face % 2 == 0) -1 else 1
-			val u = (axis + 1) % 3; val w = (axis + 2) % 3
-			val light = when (axis) { 1 -> if (sign > 0) 1.0f else 0.5f; 0 -> 0.8f; else -> 0.65f }
-			val p = IntArray(3)
-			for (slice in 0 until SIZE) {
-				// (Which voxels in this slice show this face, and their colours: 0 none.)
-				for (a in 0 until SIZE) for (b in 0 until SIZE) {
-					p[axis] = slice; p[u] = a; p[w] = b
-					val s = at(p[0], p[1], p[2])
-					p[axis] += sign
-					val n = at(p[0], p[1], p[2])
-					colour[a * SIZE + b] = if (s == 0 || !isOpen(n) || s == n) 0 else (colours.getOrPut(s) { colourOf(mapper.state(s)) } or 0x1000000)
-					done[a * SIZE + b] = false
-				}
-				for (a in 0 until SIZE) for (b in 0 until SIZE) {
-					val c = colour[a * SIZE + b]
-					if (c == 0 || done[a * SIZE + b]) continue
-					// (As far along b as it's the same, then along a as each whole row is.)
-					var bl = 1
-					while (b + bl < SIZE && colour[a * SIZE + b + bl] == c && !done[a * SIZE + b + bl]) bl++
-					var al = 1
-					grow@ while (a + al < SIZE) {
-						for (k in 0 until bl) if (colour[(a + al) * SIZE + b + k] != c || done[(a + al) * SIZE + b + k]) break@grow
-						al++
-					}
-					for (i in 0 until al) for (k in 0 until bl) done[(a + i) * SIZE + b + k] = true
-					any = true
-					val r = ((c shr 16) and 0xFF) / 255f * light; val g = ((c shr 8) and 0xFF) / 255f * light; val bb = (c and 0xFF) / 255f * light
-					val plane = (slice + if (sign > 0) 1 else 0) * v
-					fun corner(da: Int, db: Int) {
-						val q = FloatArray(3); q[axis] = plane; q[u] = (a + da) * v; q[w] = (b + db) * v
-						builder.addVertex(q[0] - half, q[1] + y0, q[2] - half).setUv(0.5f, 0.5f).setColor(r, g, bb, 1f)
-					}
-					corner(0, 0); corner(al, 0); corner(al, bl); corner(0, bl)
-				}
-			}
-		}
-		return Made(version, if (any) builder.build() else null, memory)
 	}
 
 	/** A block's colour as maps draw it (its map colour); water as the far terrain's (vanilla water's own blue, not the map's). */
@@ -561,12 +452,5 @@ object VoxelLod {
 		return if (c == 0) 0x7F7F7F else c
 	}
 
-	private var whiteId: net.minecraft.resources.ResourceLocation? = null
 
-	private fun white(): net.minecraft.resources.ResourceLocation = whiteId ?: net.kernelpanicsoft.astronautics.CreateAstronautics.id("voxel_lod/white").also { id ->
-		val image = com.mojang.blaze3d.platform.NativeImage(1, 1, false)
-		image.setPixelRGBA(0, 0, -1)
-		Minecraft.getInstance().textureManager.register(id, net.minecraft.client.renderer.texture.DynamicTexture(image))
-		whiteId = id
-	}
 }

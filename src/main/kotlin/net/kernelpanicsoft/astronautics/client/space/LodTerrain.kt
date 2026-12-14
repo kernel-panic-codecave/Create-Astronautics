@@ -248,7 +248,7 @@ object LodTerrain {
 		}
 		VertexBuffer.unbind()
 		// (What's been seen near, in voxels, over the far terrain: where it's there, it's nearer the truth.)
-		Minecraft.getInstance().level?.let { VoxelLod.draw(it, shader, modelView, far, cx, height, cz, it.seaLevel) }
+		Minecraft.getInstance().level?.let { VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), floatArrayOf(fog[0], fog[1], fog[2])) }
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
