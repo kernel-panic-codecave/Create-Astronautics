@@ -254,6 +254,71 @@ class PlanetUpClientTest {
 		}
 	}
 
+	/**
+	 * A player on the ground under the overworld's ceiling (its view of Earth's sphere loading what's across: SurfacePortals
+	 * loaders) for a while, then flying up through it: in Earth's sphere, over the shell, the client has the chunk it's
+	 * come up into within a second (not "waiting for chunk"), and every chunk the sphere's begun making near it is made.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.flyUpThroughTheCeiling() {
+		if (!ClientTestInput.selected("flyUpThroughTheCeiling")) return
+		withTestWorld {
+			command("gamemode creative @a")
+			command("execute in minecraft:overworld run tp @p 0.5 100 0.5 0 -90")
+			// (Under the ceiling, its view loading what's across, as a player looking up for a while.)
+			waitTicks(300)
+			val problems = ArrayList<String>()
+			var y = 100.0
+			var arrived = false
+			// (Ten blocks each quarter second; the longest the client took over one, logged: a hitch as what's across arrives.)
+			var longest = 0L
+			for (i in 0 until 120) {
+				if (computeOnClient { it.level?.dimension()?.let(SphereFrames::anchorOf) != null }) { arrived = true; break }
+				y += 10.0
+				command("execute in minecraft:overworld as @p run tp @s ~ $y ~")
+				val start = System.nanoTime()
+				waitTicks(5)
+				longest = maxOf(longest, (System.nanoTime() - start) / 1_000_000)
+			}
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Flew up through the ceiling: five ticks took at most {} ms on the way up", longest)
+			if (!arrived) problems += "never came up into Earth's sphere: at ${computeOnClient { it.player!!.position() }} in ${computeOnClient { it.level!!.dimension().location() }}"
+			else {
+				var waiting = 0
+				while (waiting < 400 && !computeOnClient { mc -> mc.level!!.hasChunkAt(mc.player!!.blockPosition()) }) { waitTick(); waiting++ }
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Flew up through the ceiling: at {}, the client waited {} ticks for its chunk",
+					computeOnClient { it.player!!.position() }, waiting)
+				if (waiting > 20) problems += "the client waited $waiting ticks for the chunk it came up into"
+				// (Then five seconds over the shell, as a player looking round: how far it drifts in the sphere, and how many
+				// ticks its client's without the chunk it's in.)
+				val from = computeOnClient { it.player!!.position() }
+				var missing = 0
+				for (i in 0 until 100) {
+					waitTick()
+					if (!computeOnClient { mc -> mc.level!!.hasChunkAt(mc.player!!.blockPosition()) }) missing++
+				}
+				val to = computeOnClient { it.player!!.position() }
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Flew up through the ceiling: over five seconds drifted from {} to {} ({} blocks), {} ticks without its chunk",
+					from, to, to.distanceTo(from), missing)
+				if (missing > 10) problems += "over five seconds in the sphere, $missing ticks without the chunk it's in (drifted ${to.distanceTo(from)} blocks)"
+				// (Every chunk in the sphere begun is made, or let go: none left part-made with its making still owed.)
+				var stuck = emptyList<String>()
+				onServer { server -> server.allLevels.firstOrNull { SphereFrames.anchorOf(it.dimension()) != null }?.let { stuck = partMade(it) } }
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Flew up through the ceiling: {} chunks part-made: {}", stuck.size, stuck.take(20))
+				if (stuck.isNotEmpty()) problems += "${stuck.size} chunks in the sphere part-made with their making owed: ${stuck.take(5)}"
+			}
+			command("gamemode spectator @a")
+			check(problems.isEmpty()) { problems.joinToString("; ") }
+		}
+	}
+
+	/**
+	 * [level]'s chunks whose making's still owed (generation tasks open on them) though nothing holds them (their ticket
+	 * level past loaded): they can't be unloaded or saved, and never will be made.
+	 */
+	private fun partMade(level: net.minecraft.server.level.ServerLevel): List<String> =
+		level.chunkSource.chunkMap.getChunks().filter { it.generationRefCount > 0 && it.ticketLevel > net.minecraft.server.level.ChunkLevel.MAX_LEVEL }
+			.map { "${it.pos} (${it.latestStatus?.name}, ${it.generationRefCount} owed, level ${it.ticketLevel})" }
+
 	private companion object {
 		/** How near the boundary the camera's put (blocks), and how far past it the marker. */
 		const val NEAR_BOUNDARY = 40.0
