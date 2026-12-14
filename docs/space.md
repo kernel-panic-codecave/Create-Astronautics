@@ -234,6 +234,13 @@ as you cross the boundary):
   its seed and name hashed), in LMDB (made so, the config.json written, where there's none: LWJGL's LMDB, bundled) or
   RocksDB (where Voxy's made one: bundled, some 25 MB). So Voxy, installed later, opens what we've kept, and we its; never
   while it runs (its store's its own then).
+- **Voxels all the way out: distant generation** (to build): the voxel sections, not the heightfield, out to the
+  horizon: where nothing's been seen, sections made from the planet's generator (its density's shape, blocks by biome
+  and depth; surface features as the generator places them where cheap), on the server, sent as the far tiles are now,
+  kept on the client in the same store. Past Voxy's top level (4: a voxel 16 blocks, a section 512) more levels up as
+  the reach needs (a voxel 32, 64, … blocks), named the same way (the level's four bits allow 15); those kept apart from
+  Voxy's own levels (a store of our own beside it) so Voxy never meets a level it doesn't know. The heightfield tiles
+  stand in only till the voxels have come.
 - **Drawn Voxy's way** (to build): our renderer remade on its design (its node tree walked from level 4 down by child
   masks, its geometry, culling and draw path), written from a description, not its code; our vertex stage keeps the
   sphere's mapping.
