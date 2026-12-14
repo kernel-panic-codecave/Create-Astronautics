@@ -21,7 +21,6 @@ import net.kernelpanicsoft.astronautics.entity.EntitySpacetime
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
-import net.kernelpanicsoft.astronautics.space.BoundaryPatches
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.gametest.AstronauticsGameTest
 import net.kernelpanicsoft.astronautics.spacetime.AstronauticsFieldTypes
@@ -39,7 +38,6 @@ import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
-import net.kernelpanicsoft.astronautics.space.SurfacePortals
 import net.kernelpanicsoft.astronautics.space.SystemBodies
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
@@ -108,15 +106,12 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(AstronauticsCommands::register)
 		GalaxyWorld.init()
 		SpaceDimensions.init()
-		BoundaryPatches.init()
 		LocalFrames.init()
 		AstronauticsNetwork.init()
 		Wormholes.init()
 		SystemBodies.init()
-		SphereFrames.init()
 		SurfaceCrossing.init()
 		FrameCrossing.init()
-		SurfacePortals.init()
 		GlobeMaps.init()
 		Throats.init()
 		PlayerOrientation.init()

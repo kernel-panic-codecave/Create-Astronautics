@@ -93,8 +93,6 @@ object AstronauticsClient {
 			it.registerEntityRenderer(AstronauticsEntities.BLACK_HOLE.get(), ::NoopRenderer)
 			it.registerEntityRenderer(AstronauticsEntities.WORMHOLE_PORTAL.get(), ::PortalEntityRendererFor)
 			it.registerEntityRenderer(AstronauticsEntities.CELL_FACE_PORTAL.get(), ::PortalEntityRenderer)
-			it.registerEntityRenderer(AstronauticsEntities.SPHERE_EDGE_PORTAL.get(), ::PortalEntityRenderer)
-			it.registerEntityRenderer(AstronauticsEntities.SURFACE_PORTAL.get(), ::PortalEntityRenderer)
 			// Maglev bogeys as Create's: its renderer, or its Flywheel visual where that's on.
 			val bogey = AstronauticsBlocks.MAGLEV_BOGEY_ENTITY.get()
 			it.registerBlockEntityRenderer(bogey) { context -> BogeyBlockEntityRenderer(context) }

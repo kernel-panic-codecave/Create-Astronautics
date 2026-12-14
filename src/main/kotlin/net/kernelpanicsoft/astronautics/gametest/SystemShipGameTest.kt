@@ -27,7 +27,7 @@ import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import kotlin.math.floor
 import kotlin.math.sqrt
 
-/** Sable ships in space: weightless (SpaceGravityMixin), and through a star system's boundary (SystemDimensions) by its tangent patches (BoundaryPatches). */
+/** Sable ships in space: weightless (SpaceGravityMixin), carried by their frames across a star system's boundary, and across a planet's shell whole. */
 @Suppress("unused")
 class SystemShipGameTest {
 	/**
@@ -191,7 +191,7 @@ class SystemShipGameTest {
 		val upFrom = BlockPos(64, (top - 8.0).toInt(), 64)
 		var raised = false
 		// (When it was first found through, and how it was moving then: its motion over the ground read some ticks on,
-		// once its crossing's kick (BoundaryPatches, a few ticks after the handover) has been given and stepped.)
+		// once it's settled from its crossing.)
 		var arrivedAt = -1
 		var arrivedMoving = Vector3d()
 		for (dx in -1..1) for (dz in -1..1) force(overworld, Vec3(64.0 + 16 * dx, 0.0, 64.0 + 16 * dz))

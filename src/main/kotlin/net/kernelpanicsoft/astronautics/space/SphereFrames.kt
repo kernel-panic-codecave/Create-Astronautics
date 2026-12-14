@@ -6,14 +6,11 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
-import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
-import net.neoforged.neoforge.common.NeoForge
-import net.neoforged.neoforge.event.server.ServerStartedEvent
 import java.lang.Long.parseUnsignedLong
 import java.lang.Long.toHexString
 
@@ -29,16 +26,9 @@ import java.lang.Long.toHexString
  * hours): the same Sun and Moon from orbit and from the ground.
  */
 object SphereFrames {
-	/** Body [path] of star [star]'s old sphere level (gone: spheres are maps; kept to clear old worlds' away). */
-	fun key(star: Long, path: String): ResourceKey<Level> =
-		ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("sphere/${toHexString(star)}/$path"))
-
 	/** Body [path] of star [star]'s map (its sphere of influence: a key, no level). */
 	fun mapKey(star: Long, path: String): ResourceKey<Level> =
 		ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("reach/${toHexString(star)}/$path"))
-
-	/** The star and body path [key] is an old sphere level of, or null if it's none's. */
-	fun anchorOf(key: ResourceKey<Level>): Pair<Long, String>? = parse(key, "sphere/")
 
 	/** The star and body path [key] is the map of, or null if it's none's. */
 	fun mapOf(key: ResourceKey<Level>): Pair<Long, String>? = parse(key, "reach/")
@@ -196,12 +186,5 @@ object SphereFrames {
 		val frames: (ResourceKey<Level>) -> LocalFrames.Frame? =
 			if (server != null) { key -> LocalFrames.frame(server, key) } else LocalFrames::clientFrame
 		return origin(galaxy, frames, level.dimension(), t, r, v)
-	}
-
-	fun init() {
-		// (Old worlds' sphere levels gone: spheres are maps now.)
-		NeoForge.EVENT_BUS.addListener<ServerStartedEvent> { event ->
-			for (key in event.server.levelKeys().filter { anchorOf(it) != null }) DynamicDimensions.remove(event.server, key, delete = true)
-		}
 	}
 }

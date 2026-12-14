@@ -15,23 +15,17 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * A sphere as an Immersive Portals portal shape, centred on the portal's position, its radius half the portal's width;
- * crossed going in ([outward] false: seen and crossed from outside) or going out ([outward]: from inside), at
- * [passMargin] of its radius beyond it. Three of them ([WORMHOLE], [INWARD], [OUTWARD]):
- * - a wormhole mouth (WormholePortal): seen from outside, the far mouth's surroundings from the camera moved by the
- *   portal's transform (a shift, B − A), clipped at the far mouth's centre square to the view ([clipsFar]: what lies
- *   between the moved camera and the far mouth isn't seen through it); what crosses its [passing radius][passRadius]
- *   heading in is carried across (WormholePortal.crossing);
- * - a star system's boundary (SystemDimensions): in its star's cell a sphere round the star going in, into the system's
- *   dimension; there, the same sphere going out.
- * It stops nothing.
+ * A sphere as an Immersive Portals portal shape, centred on the portal's position, its radius half the portal's width,
+ * seen and crossed from outside, at [passMargin] of its radius beyond it: a wormhole mouth ([WORMHOLE], WormholePortal),
+ * the far mouth's surroundings from the camera moved by the portal's transform (a shift, B − A), clipped at the far
+ * mouth's centre square to the view ([clipsFar]: what lies between the moved camera and the far mouth isn't seen
+ * through it); what crosses its passing radius heading in is carried across (WormholePortal.crossing). It stops
+ * nothing.
  */
 class SpherePortalShape private constructor(
 	private val id: String,
 	private val passMargin: Double,
-	private val outward: Boolean,
 	private val clipsFar: Boolean,
-	private val cap: Boolean = false,
 ) : PortalShape {
 	private fun radius(state: UnilateralPortalState) = state.width() / 2.0
 
@@ -46,7 +40,7 @@ class SpherePortalShape private constructor(
 
 	/**
 	 * Where [from] → [to] crosses the sphere at [passMargin] beyond it (in the portal's local frame: its centre at 0), the
-	 * way it's crossed: going in (from outside), or, [outward], going out (from inside).
+	 * way it's crossed: going in (from outside).
 	 */
 	override fun raytracePortalShapeByLocalPos(state: UnilateralPortalState, from: Vec3, to: Vec3, leeway: Double): RayTraceResult? {
 		val r = radius(state) * (1.0 + passMargin) + leeway
@@ -57,8 +51,8 @@ class SpherePortalShape private constructor(
 		val c = from.lengthSqr() - r * r
 		val disc = b * b - a * c
 		if (disc < 0.0) return null
-		if (outward != (from.lengthSqr() < r * r)) return null
-		val t = if (outward) (-b + sqrt(disc)) / a else (-b - sqrt(disc)) / a
+		if (from.lengthSqr() < r * r) return null
+		val t = (-b - sqrt(disc)) / a
 		if (t !in 0.0..1.0) return null
 		val hit = from.add(d.scale(t))
 		return RayTraceResult(t, hit, hit.normalize())
@@ -76,59 +70,26 @@ class SpherePortalShape private constructor(
 
 	override fun getFlipped(): PortalShape = this
 
-	// (A wormhole's twin is a wormhole mouth; a boundary's, the other side's boundary, crossed the other way.)
-	override fun getReverse(): PortalShape = if (this === WORMHOLE) this else if (outward) INWARD else OUTWARD
+	// (A wormhole's twin is a wormhole mouth.)
+	override fun getReverse(): PortalShape = this
 
 	override fun roughTestVisibility(state: UnilateralPortalState, camera: Vec3, isGlobal: Boolean): Boolean =
-		(camera.distanceTo(state.position()) > radius(state)) != outward
+		camera.distanceTo(state.position()) > radius(state)
 
 	/**
-	 * An icosphere round the centre, its faces toward the side it's seen from (outward from outside, inward from inside),
-	 * round [centre]: the portal's place relative to the camera (as Immersive Portals passes it).
+	 * An icosphere round the centre, its faces outward (it's seen from outside), round [centre]: the portal's place relative to the camera (as Immersive Portals passes it).
 	 */
 	override fun renderViewAreaMesh(centre: Vec3, state: UnilateralPortalState, consumer: TriangleConsumer, isGlobal: Boolean) {
 		val c = centre
 		val r = radius(state)
-		if (cap) return capMesh(c, r, consumer)
 		for (t in MESH) {
-			val (p, q) = if (outward) t[2] to t[1] else t[1] to t[2]
+			val p = t[1]
+			val q = t[2]
 			consumer.accept(
 				c.x + t[0].x * r, c.y + t[0].y * r, c.z + t[0].z * r,
 				c.x + p.x * r, c.y + p.y * r, c.z + p.z * r,
 				c.x + q.x * r, c.y + q.y * r, c.z + q.z * r,
 			)
-		}
-	}
-
-	/**
-	 * A cap of the sphere under the camera (at the origin; the sphere's centre at [c]), seen from outside: rings out to
-	 * [CAP_REACH] blocks round the point under it (or its horizon, nearer), fine enough that it sags a fraction of a
-	 * block under the sphere (a planet's shell is too big for the whole sphere's mesh: it sags hundreds of blocks).
-	 */
-	private fun capMesh(c: Vec3, r: Double, consumer: TriangleConsumer) {
-		val d = c.scale(-1.0).normalize()
-		val h = c.length() - r
-		val horizon = if (h > 0.0) Math.acos(r / (r + h)) else 0.0
-		val angle = minOf(horizon, CAP_REACH / r).coerceIn(CAP_LEAST / r, Math.PI)
-		val e1 = (if (abs(d.y) < 0.9) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)).cross(d).normalize()
-		val e2 = d.cross(e1)
-		fun at(ring: Int, k: Int): Vec3 {
-			val phi = angle * ring / CAP_RINGS
-			val theta = 2.0 * Math.PI * k / CAP_SEGMENTS
-			val w = d.scale(Math.cos(phi)).add(e1.scale(Math.sin(phi) * Math.cos(theta))).add(e2.scale(Math.sin(phi) * Math.sin(theta)))
-			return c.add(w.scale(r))
-		}
-		// (Each wound outward: seen from outside.)
-		fun tri(a: Vec3, b: Vec3, q: Vec3) {
-			val out = b.subtract(a).cross(q.subtract(a)).dot(a.subtract(c)) > 0.0
-			val (p1, p2) = if (out) b to q else q to b
-			consumer.accept(a.x, a.y, a.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z)
-		}
-		val middle = at(0, 0)
-		for (k in 0 until CAP_SEGMENTS) tri(middle, at(1, k), at(1, k + 1))
-		for (ring in 1 until CAP_RINGS) for (k in 0 until CAP_SEGMENTS) {
-			tri(at(ring, k), at(ring + 1, k), at(ring + 1, k + 1))
-			tri(at(ring, k), at(ring + 1, k + 1), at(ring, k + 1))
 		}
 	}
 
@@ -153,15 +114,7 @@ class SpherePortalShape private constructor(
 	 * throat, and anything crawls there, as the lens's light: lens_fields/wormhole.glsl's fieldPortalMargin).
 	 */
 	@JvmField
-	val WORMHOLE = SpherePortalShape("astronautics:sphere", 0.05, outward = false, clipsFar = true)
-
-	/** A star system's boundary in its cell: crossed going in. */
-	@JvmField
-	val INWARD = SpherePortalShape("astronautics:sphere_in", 0.0, outward = false, clipsFar = false)
-
-	/** A star system's boundary in its own dimension: crossed going out. */
-	@JvmField
-	val OUTWARD = SpherePortalShape("astronautics:sphere_out", 0.0, outward = true, clipsFar = false)
+	val WORMHOLE = SpherePortalShape("astronautics:sphere", 0.05, clipsFar = true)
 
 	/** The unit icosphere's triangles (an icosahedron split three times), each wound outward. */
 	private val MESH: List<Array<Vec3>> = run {
@@ -189,20 +142,7 @@ class SpherePortalShape private constructor(
 		tris
 	}
 
-	/**
-	 * A planet's shell in its sphere of influence (SurfacePortals): crossed going in, drawn as a cap under the camera
-	 * ([capMesh]).
-	 */
-	@JvmField
-	val SHELL = SpherePortalShape("astronautics:sphere_shell", 0.0, outward = false, clipsFar = false, cap = true)
-
-	/** How far round the point under the camera a [cap][capMesh] reaches (blocks): past any render distance. */
-	private const val CAP_REACH = 4096.0
-	private const val CAP_LEAST = 64.0
-	private const val CAP_RINGS = 24
-	private const val CAP_SEGMENTS = 64
-
-	private val ALL = listOf(WORMHOLE, INWARD, OUTWARD, SHELL)
+	private val ALL = listOf(WORMHOLE)
 
 	/**
 	 * Registered with Immersive Portals (portals saved with one read back as it): one serializer for the class (it keys them

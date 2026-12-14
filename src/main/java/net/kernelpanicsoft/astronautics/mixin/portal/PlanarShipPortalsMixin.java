@@ -10,8 +10,7 @@ import qouteall.imm_ptl.core.portal.Portal;
  * Immersive Portals: Aeronautics' ship systems (straddling, its crossing and cut, whole-hull traversal, lasers, the
  * physics staff) work on flat portals only: an origin, two axes, a width and height. Each picks its portals by their
  * scale (1 only); a portal that isn't flat (a star system's boundary, a wormhole mouth: SpherePortalShape) reads as
- * scaled to them, so none takes it for a flat one through its centre. (A ship crosses a system's boundary through
- * flat patches tangent to it instead: BoundaryPatches.)
+ * scaled to them, so none takes it for a flat one through its centre.
  */
 @Mixin(targets = {
 	"qouteall.imm_ptl.core.compat.sable_straddle.IPStraddleController",

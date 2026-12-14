@@ -25,11 +25,6 @@ class CellFacePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 
 	override fun isTeleportChangesScale(): Boolean = false
 
-	// (A system's boundary carries nothing over a patch (BoundaryPatches): there the patch does, so Aeronautics hands a
-	// ship's riders over with it.)
-	override fun canTeleportEntity(entity: Entity): Boolean =
-		super.canTeleportEntity(entity)
-
 	override fun isPortalValid(): Boolean {
 		val there = dimensionTo ?: return false
 		if (width == 0.0 || height == 0.0 || axisW == null || axisH == null || destPos == null) return false
