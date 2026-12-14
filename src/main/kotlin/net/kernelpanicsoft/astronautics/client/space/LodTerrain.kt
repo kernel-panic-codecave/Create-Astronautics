@@ -91,9 +91,14 @@ object LodTerrain {
 
 	val kept: Int get() = drawn.size
 
+	/** How far the far terrain reached last frame (blocks; 0 if it wasn't drawn): the haze's, the chunks' fog's too. */
+	@Volatile
+	private var reachLast = 0.0
+
 	fun init() {
 		LodTiles.received = { arrived += it }
 		NeoForge.EVENT_BUS.addListener(::render)
+		NeoForge.EVENT_BUS.addListener(::fog)
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { forget() }
 	}
 
@@ -107,13 +112,29 @@ object LodTerrain {
 		}
 	}
 
+	/**
+	 * On a planet's surface, with the far terrain drawn, the real chunks' fog is its haze (as far out, as thick): they
+	 * don't fade out at the render distance, where the far terrain goes on at the same heights, but haze as it does with
+	 * distance. (Not under a fluid, nor for the sky's own fog.)
+	 */
+	private fun fog(event: net.neoforged.neoforge.client.event.ViewportEvent.RenderFog) {
+		val reach = reachLast
+		if (reach <= 0.0 || event.mode != net.minecraft.client.renderer.FogRenderer.FogMode.FOG_TERRAIN) return
+		if (event.camera.fluidInCamera != net.minecraft.world.level.material.FogType.NONE) return
+		val level = Minecraft.getInstance().level ?: return
+		if (PlanetGravity.of(level) == null) return
+		event.nearPlaneDistance = (0.3 * reach).toFloat()
+		event.farPlaneDistance = reach.toFloat()
+		event.isCanceled = true
+	}
+
 	private fun render(event: RenderLevelStageEvent) {
 		if (event.stage != RenderLevelStageEvent.Stage.AFTER_SKY) return
 		// (Not in a portal's view: only the camera's own.)
 		if (qouteall.imm_ptl.core.render.context_management.PortalRendering.isRendering()) return
 		val mc = Minecraft.getInstance()
 		val level = mc.level ?: return
-		val planet = PlanetGravity.of(level) ?: return
+		val planet = PlanetGravity.of(level) ?: run { reachLast = 0.0; return }
 		frame++
 		take(level)
 		val camera = event.camera.position
@@ -121,6 +142,7 @@ object LodTerrain {
 		val height = max(camera.y - planet.sea, 1.0)
 		// (As far as the ground can be seen: the horizon at your height, and mountains past it.)
 		val reach = min(sqrt(2.0 * radius * (height + 200.0)) + sqrt(2.0 * radius * PEAKS), 0.5 * radius)
+		reachLast = reach
 		// (Low down, the real chunks round you: the tiles wholly among them left out.)
 		val hole = if (PlanetGravity.isHigh(level, camera.y)) 0.0 else max(0.0, (mc.options.renderDistance().get() - 2) * 16.0)
 		val name = level.dimension().location().toString()
