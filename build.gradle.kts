@@ -140,6 +140,8 @@ repositories {
 
 // (Immersive Portals' jar as published, before the copy Loom reads: below.)
 val immersivePortalsRaw: Configuration by configurations.creating { isTransitive = false }
+// (LWJGL's LMDB natives, every platform's: unpacked into our jar, natives/, where VoxyStore loads them from.)
+val lmdbNatives: Configuration by configurations.creating { isTransitive = false }
 
 dependencies {
     "minecraft"("com.mojang:minecraft:$mcVersion")
@@ -178,6 +180,14 @@ dependencies {
     bundleRuntimeLibrary("space.kscience:kmath-core-jvm:0.6.0") { isTransitive = false }
     bundleRuntimeLibrary("space.kscience:attributes-kt-jvm:0.4.0") { isTransitive = false }
     bundleRuntimeLibrary("space.kscience:kmath-memory-jvm:0.6.0") { isTransitive = false }
+    // The voxel LOD store, in Voxy's format (VoxyStore): LMDB through LWJGL (Minecraft's own LWJGL version; BSD-3, and
+    // LMDB's OpenLDAP licence), RocksDB (Apache-2.0) for a world Voxy keeps that way, zstd in pure Java (aircompressor,
+    // Apache-2.0).
+    bundleRuntimeLibrary("org.lwjgl:lwjgl-lmdb:3.3.3") { isTransitive = false }
+    for (platform in listOf("linux", "linux-arm64", "windows", "windows-arm64", "macos", "macos-arm64"))
+        lmdbNatives("org.lwjgl:lwjgl-lmdb:3.3.3:natives-$platform")
+    bundleRuntimeLibrary("org.rocksdb:rocksdbjni:10.2.1") { isTransitive = false }
+    bundleRuntimeLibrary("io.airlift:aircompressor:0.27") { isTransitive = false }
 
     // Create
     modImplementation("com.simibubi.create:create-$mcVersion:${property("create_version")}:slim") { isTransitive = false }
@@ -303,3 +313,15 @@ tasks.check { dependsOn(checkShaders) }
 
 // Datagen's output (AstronauticsDatagen): the language file, generated from src/main/lang and the Ponder scenes.
 sourceSets.main.get().resources.srcDir("src/main/generated")
+
+// LMDB's natives in our jar (one jar's worth for every platform: JarJar keeps one jar per artifact, whatever its
+// classifier, so they can't come as jars of their own).
+tasks.named<ProcessResources>("processResources") {
+    from({ lmdbNatives.map { zipTree(it) } }) {
+        // (<os>/<arch>/org/lwjgl/lmdb/<library> in theirs: natives/lmdb/<os>/<arch>/<library> in ours.)
+        include("*/*/org/lwjgl/lmdb/*")
+        exclude("META-INF/**", "**/*.sha1", "**/*.git")
+        eachFile { val parts = relativePath.segments; relativePath = RelativePath(true, "natives", "lmdb", parts[0], parts[1], parts.last()) }
+        includeEmptyDirs = false
+    }
+}
