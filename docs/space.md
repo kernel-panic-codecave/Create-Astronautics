@@ -274,11 +274,30 @@ They're made with the level (PlanetSurfaces.edges) and kept with its portals. So
 loaded is lost (Immersive Portals' crossing); a player near an edge has the far side loaded through it, so in play only
 what crosses with no player near (a force-loaded machine on a seam) would be.
 
-### The planet ↔ space boundary (partly built: crossing on foot and loose things)
+### The planet ↔ space boundary (built: crossing on foot, loose things and ships, at the plane; to move up)
 
-One kind of boundary, of which a wormhole's throat and a star system's edge are already cases: two levels joined by a
-map, things carried across by our own code (Throats' crossing), ships by flat patch portals put under them as they near
-it (BoundaryPatches), the far side loaded ahead (warm, players' chunk loaders).
+Two levels joined by a map: a planet's surface and the frames over it (Frames), things carried across by our own code
+(SurfaceCrossing), ships moved whole with their riders, the far side loaded ahead.
+
+**To build: the boundary at the lowest stable orbit** (decided). Everything under orbit happens on the surface level:
+launch, ascent, flight, entry, landing; air (drag, heating, lift), wind and weather with the ground under them. Only
+above the air, where it no longer matters, is anything in a frame. So:
+- **The plane goes up** from 384 to the planet's orbit boundary over its sea (its shell as far over its globe). Things
+  and ships fly far over the build height (nothing's built there; the level needn't be taller).
+- **Orbit in a flat level:** the surface is flat, so its gravity there is the planet's less the curvature's v²/r, v
+  the speed round the planet's centre (the ground's turning added): the speed that holds you up there is orbital
+  speed, and crossing at the boundary you're already in orbit.
+- **No chunks raced:** over a height (a kilometre or two) a player loads no chunks round it; the ground's drawn as LOD
+  (the tile pyramid), and the globe higher up, curved as the chart under the camera has it.
+- **The sky** redone with the atmosphere's rendering: day's sky fading to space's with height.
+- **Clouds with shader packs:** a patcher hooking Iris where it loads a pack's GLSL, with patches for each pack
+  (Complementary first, then BSL, Photon...), as data: clouds at our heights, the pack's sky faded into ours with
+  height, our uniforms (altitude, the Sun's and the planet's places) given it; a pack with no patch has its clouds off
+  high up. With no pack, our own clouds.
+- **Open:** how high the boundary is: scaled with the planet (Earth's lowest stable orbit some 2.5 % of its radius:
+  ~32 000 blocks here), or as real (~160 000).
+
+The plane at 384 as built:
 
 - **The two sides.** On the surface: a plane at y 384 (64 over the build height; higher over a taller level's), in the
   empty sky (nothing's built up there; things fly there as anywhere), the sky fading on the way up: day's blue over
