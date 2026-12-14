@@ -35,3 +35,6 @@ __pycache__/
 
 # The music's soundfont (tools/music/compose.py fetches it)
 tools/music/*.sf2
+
+# Built natives (tools/ipa-rapier-f64 builds them into place)
+/src/main/resources/natives/ipa_rapier_f64/
