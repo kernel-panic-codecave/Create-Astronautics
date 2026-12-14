@@ -43,6 +43,8 @@ class LodGpu : AutoCloseable {
 	/** A slot's mesh: its first quad, then its eight buckets' sizes two to an int (the lower the first). */
 	val meshes = GpuTable(8)
 	private val colours = GpuTable(1, GL11.GL_RGBA8)
+	/** How blocks look (their faces' pictures and data), as they're drawn: set before the first draw. */
+	lateinit var models: LodModels
 	private val freeSlots = ArrayDeque<Int>()
 	var slotCount = 0
 		private set
@@ -71,7 +73,7 @@ class LodGpu : AutoCloseable {
 		MemoryUtil.memFree(indices)
 		program = compileProgram(mapOf(GL20.GL_VERTEX_SHADER to "voxels.vsh", GL20.GL_FRAGMENT_SHADER to "voxels.fsh"))
 		GlStateManager._glUseProgram(program)
-		for ((i, name) in listOf("Quads", "Owners", "Sections", "Colours").withIndex()) GL20.glUniform1i(GL20.glGetUniformLocation(program, name), UNIT + i)
+		for ((i, name) in SAMPLERS.withIndex()) GL20.glUniform1i(GL20.glGetUniformLocation(program, name), UNIT + i)
 		GlStateManager._glUseProgram(0)
 	}
 
@@ -143,7 +145,7 @@ class LodGpu : AutoCloseable {
 
 	/** Where the camera is, how it's seen, and the planet it's on. */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
-		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray) {
+		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray) {
 		val bx = Math.floor(cx).toInt()
 		val by = Math.floor(cy).toInt()
 		val bz = Math.floor(cz).toInt()
@@ -170,10 +172,15 @@ class LodGpu : AutoCloseable {
 		GL20.glUniform4f(u("HazeColor"), view.haze[0], view.haze[1], view.haze[2], 1f)
 		GL20.glUniform1f(u("HazeStart"), view.hazeStart)
 		GL20.glUniform1f(u("HazeEnd"), view.hazeEnd)
-		for ((i, t) in intArrayOf(quadTexture, owners.texture, sections.texture, colours.texture).withIndex()) {
+		GL20.glUniform1fv(u("Shade"), view.shade)
+		for ((i, t) in intArrayOf(quadTexture, owners.texture, sections.texture, colours.texture, models.table.texture, models.lut.texture).withIndex()) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, t)
 		}
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 6)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, models.atlas)
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 7)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightmap())
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GL30.glBindVertexArray(vao)
 	}
@@ -206,13 +213,24 @@ class LodGpu : AutoCloseable {
 	/** GL's state put back as the game had it. */
 	fun end() {
 		GL30.glBindVertexArray(0)
-		for (i in 0 until 4) {
+		for (i in 0 until 6) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
 		}
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 6)
+		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0)
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 7)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GlStateManager._glUseProgram(0)
 		com.mojang.blaze3d.vertex.BufferUploader.invalidate()
+	}
+
+	/** The game's lightmap's texture (block light across, sky light up). */
+	private fun lightmap(): Int {
+		val mc = Minecraft.getInstance()
+		val location = (mc.gameRenderer.lightTexture() as net.kernelpanicsoft.astronautics.mixin.client.LightTextureAccessor).`astronautics$location`()
+		return mc.textureManager.getTexture(location).id
 	}
 
 	private fun u(name: String): Int = uniforms.getOrPut(name) { GL20.glGetUniformLocation(program, name) }
@@ -250,6 +268,7 @@ class LodGpu : AutoCloseable {
 		GL15.glDeleteBuffers(intArrayOf(quadBuffer, indexBuffer))
 		GL11.glDeleteTextures(quadTexture)
 		listOf(owners, sections, meshes, colours).forEach { it.close() }
+		if (::models.isInitialized) models.close()
 		GL30.glDeleteVertexArrays(vao)
 		GL20.glDeleteProgram(program)
 	}
@@ -263,6 +282,9 @@ class LodGpu : AutoCloseable {
 
 		/** The first texture unit ours are bound to (past those the game uses). */
 		private const val UNIT = 8
+
+		/** Our shader's samplers, bound from [UNIT] on. */
+		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Atlas", "Lightmap")
 
 		/** Whether this GL has multi-draws counted on the GPU in its core (4.6), not only by the ARB's extension. */
 		private val core46: Boolean get() = org.lwjgl.opengl.GL.getCapabilities().OpenGL46

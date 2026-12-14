@@ -1,14 +1,18 @@
 #version 150
 
-// The voxel LOD's quads (LodGpu, LodMesher): a quad its number's (gl_VertexID / 4, the draw's base vertex its run's
-// first), pulled from the quad buffer; its section from its block's owner (each 128 quads one section's): its place in
-// sections of its level, so the corner's place from the camera is whole numbers but for the camera's own fraction, and
-// laid on the planet's sphere as the far terrain is (far_terrain.vsh).
+// The voxel LOD's quads (LodGpu, LodMesher, LodModels): a quad its number's (gl_VertexID / 4, the draw's base vertex
+// its run's first), pulled from the quad buffer; its section from its block's owner (each 128 quads one section's): its
+// place in sections of its level, so the corner's place from the camera is whole numbers but for the camera's own
+// fraction, and laid on the planet's sphere as the far terrain is (far_terrain.vsh). Its block's face (LodModels' table)
+// shapes it: the face's bounds across it, how far it's set in; a face that isn't there not drawn. Its texture place,
+// tint (its biome's, if its block's tinted by biome), light and shade handed on to the fragment.
 
 uniform usamplerBuffer Quads;
 uniform isamplerBuffer Owners;
 uniform isamplerBuffer Sections;
 uniform samplerBuffer Colours;
+uniform isamplerBuffer Models;
+uniform samplerBuffer Lut;
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
@@ -16,12 +20,17 @@ uniform ivec3 CamBlock;
 uniform vec3 CamFrac;
 uniform float CameraHeight;
 uniform float Radius;
+uniform float Shade[6];
 
-flat out vec4 colour;
+flat out int faceWord;
+flat out int flags;
+flat out vec4 fallback;
+flat out vec3 tint;
+flat out ivec2 light;
+flat out float shade;
+flat out vec3 cell;
+out vec2 tileUv;
 out float vertexDistance;
-
-// A face's light, by its way: up full, down half, north-south 0.8, east-west 0.6 (as blocks are).
-const float SHADE[6] = float[6](0.5, 1.0, 0.8, 0.8, 0.6, 0.6);
 
 void main() {
 	int q = gl_VertexID >> 2;
@@ -35,18 +44,40 @@ void main() {
 	int h = int((d.x >> 7) & 15u) + 1;
 	ivec3 v = ivec3(int((d.x >> 21) & 31u), int((d.x >> 16) & 31u), int((d.x >> 11) & 31u));
 	int block = int(d.x >> 26) | (int(d.y & 1023u) << 6);
-	int light = int((d.y >> 23) & 255u);
+	int biome = int((d.y >> 14) & 511u);
+	int lightByte = int((d.y >> 23) & 255u);
 	int side = face & 1;
-	// (Corners round the face: 0 (0, 0), 1 (w, 0), 2 (w, h), 3 (0, h) across it.)
-	int ca = (corner == 1 || corner == 2) ? w : 0;
-	int cb = corner >= 2 ? h : 0;
-	ivec3 p = v;
-	if (face < 2) { p.y += side; p.x += ca; p.z += cb; }
-	else if (face < 4) { p.z += side; p.x += ca; p.y += cb; }
-	else { p.x += side; p.z += ca; p.y += cb; }
+	int axis = face >> 1;
+
+	ivec4 m0 = texelFetch(Models, block * 4);
+	ivec4 m1 = texelFetch(Models, block * 4 + 1);
+	flags = m1.z;
+	int word = face < 4 ? m0[face] : m1[face - 4];
+	bool baked = (flags & 1) != 0;
+	if (!baked) word = 0xF0F0;
+	faceWord = word;
+	// (A face that isn't there: all its corners one point, nothing drawn.)
+	if (baked && word == -1) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+	float minU = float(word & 15) / 16.0;
+	float maxU = float(((word >> 4) & 15) + 1) / 16.0;
+	float minV = float((word >> 8) & 15) / 16.0;
+	float maxV = float(((word >> 12) & 15) + 1) / 16.0;
+	int inset64 = (word >> 16) & 63;
+	float inset = (inset64 == 63 ? 64.0 : float(inset64)) / 64.0;
+
+	// (Its corner across the face, from its first voxel's: 0 (0, 0), 1 (w, 0), 2 (w, h), 3 (0, h), shaped by its bounds.)
+	float ua = (corner == 1 || corner == 2) ? float(w - 1) + maxU : minU;
+	float vb = corner >= 2 ? float(h - 1) + maxV : minV;
+	float along = side == 1 ? 1.0 - inset : inset;
+	vec3 p = vec3(v);
+	if (axis == 0) { p.y += along; p.x += ua; p.z += vb; }
+	else if (axis == 1) { p.z += along; p.x += ua; p.y += vb; }
+	else { p.x += along; p.z += ua; p.y += vb; }
+	tileUv = vec2(ua, vb);
+
 	// (From the camera, in blocks: the section's corner's whole, its voxels', less the camera's fraction.)
 	ivec3 origin = (s.xyz << (5 + level)) - CamBlock;
-	vec3 rel = vec3(origin) + vec3(p << level) - CamFrac;
+	vec3 rel = vec3(origin) + p * float(1 << level) - CamFrac;
 	// (On the sphere: the camera's place its equator and meridian; as far_terrain.vsh.)
 	float lambda = rel.x / Radius;
 	float phi = -rel.z / Radius;
@@ -57,7 +88,13 @@ void main() {
 	vec3 at = vec3(r * cos(phi) * sin(lambda), rel.y - drop, -r * sin(phi));
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
 	vertexDistance = length(at);
-	// (Lit as a block is: its face's shade, and the more of sky or block light it has, the brighter.)
-	float lit = 0.35 + 0.65 * float(max(light >> 4, light & 15)) / 15.0;
-	colour = vec4(texelFetch(Colours, block).rgb * SHADE[face] * lit, 1.0);
+
+	int cellIndex = block % 2048;
+	cell = vec3(float((cellIndex % 64) * 48 + axis * 16), float((cellIndex / 64) * 32 + side * 16), float(block / 2048));
+	fallback = texelFetch(Colours, block);
+	if ((flags & 2) != 0) tint = texelFetch(Lut, m1.w + biome).rgb;
+	else if ((flags & 4) != 0) tint = vec3(float(m1.w & 255), float((m1.w >> 8) & 255), float((m1.w >> 16) & 255)) / 255.0;
+	else tint = vec3(1.0);
+	light = ivec2(lightByte >> 4, lightByte & 15);
+	shade = Shade[face];
 }

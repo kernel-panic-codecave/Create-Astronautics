@@ -62,6 +62,10 @@ class LodTerrainClientTest {
 			waitTicks(300)
 			CreateAstronautics.LOGGER.info("Far terrain: voxels 300 ticks on {}", computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.treeStats(mc.level!!) })
 			takeScreenshot("far_terrain_seen_in_voxels_later")
+			// (Nearer, the spawn's trees a few hundred blocks off past the loaded chunks, looked at from just over them.)
+			command("execute in minecraft:overworld run tp @p ${-AWAY / 2} ${ground + LOW / 2} 0.5 -90 8")
+			waitTicks(200)
+			takeScreenshot("far_terrain_voxels_close")
 			check(voxels > 0) { "no voxel sections drawn of $sections kept" }
 			// (Kept on disk, in Voxy's store in the world's voxy/: all let go, it's read back in, and drawn as it was.)
 			val store = computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.storeOf(mc.level!!) }

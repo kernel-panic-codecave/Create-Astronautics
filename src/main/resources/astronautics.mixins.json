@@ -30,6 +30,7 @@
     "client.GameRendererPickMixin",
     "client.flywheel.LightDataCollectorMixin",
     "client.LightTextureAccessor",
+    "client.SpriteContentsAccessor",
     "client.MouseHandlerMixin",
     "client.EntityTurnMixin",
     "client.CameraOrientationMixin",

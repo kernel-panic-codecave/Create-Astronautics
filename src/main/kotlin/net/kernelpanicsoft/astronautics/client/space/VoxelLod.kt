@@ -7,6 +7,7 @@ import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.client.lod.LodGpuWalk
 import net.kernelpanicsoft.astronautics.client.lod.LodKey as Key
 import net.kernelpanicsoft.astronautics.client.lod.LodMesher
+import net.kernelpanicsoft.astronautics.client.lod.LodModels
 import net.kernelpanicsoft.astronautics.client.lod.LodTree
 import net.kernelpanicsoft.astronautics.lod.VoxyFormat
 import net.kernelpanicsoft.astronautics.lod.VoxyFormat.SIZE
@@ -28,7 +29,6 @@ import net.minecraft.world.level.chunk.DataLayer
 import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.chunk.PalettedContainer
 import net.minecraft.world.level.chunk.PalettedContainerRO
-import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.level.storage.LevelResource
 import net.neoforged.fml.ModList
 import net.neoforged.neoforge.common.NeoForge
@@ -57,6 +57,10 @@ import kotlin.math.sqrt
  */
 object VoxelLod {
 	const val LEVELS = VoxyFormat.LEVELS
+
+	/** The faces as the LOD numbers them: down, up, north, south, west, east. */
+	private val FACES = arrayOf(net.minecraft.core.Direction.DOWN, net.minecraft.core.Direction.UP, net.minecraft.core.Direction.NORTH,
+		net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST, net.minecraft.core.Direction.EAST)
 
 	/** How many sections are kept in memory (each some 64 KB). */
 	private const val KEPT = 4000
@@ -160,7 +164,7 @@ object VoxelLod {
 		private set
 
 	/** What the tree's drawing (for tests): drawn by level, nodes, asks out. */
-	fun treeStats(level: ClientLevel): String = trees[level.dimension().location().toString()]?.let { "drawn ${it.drawn} (by level, the CPU's walk: ${it.drawnByLevel.toList()}), ${it.size} nodes, ${it.asksOut} asks out" } ?: "no tree"
+	fun treeStats(level: ClientLevel): String = trees[level.dimension().location().toString()]?.let { "drawn ${it.drawn} (by level, the CPU's walk: ${it.drawnByLevel.toList()}), ${it.size} nodes, ${it.asksOut} asks out, ${gpu?.models?.count} blocks drawn" } ?: "no tree"
 
 	/** Whether a level's store's open (for tests): its folder. */
 	fun storeOf(level: ClientLevel): Path? = places[level.dimension().location().toString()]?.store?.dir
@@ -225,24 +229,33 @@ object VoxelLod {
 		val name = level.dimension().location().toString()
 		val pos = chunk.pos
 		val light = level.lightEngine
-		val heights = IntArray(256) { chunk.getHeight(Heightmap.Types.WORLD_SURFACE, it and 15, it shr 4) }
 		class Copy(val sy: Int, val states: PalettedContainer<BlockState>, val biomes: PalettedContainerRO<Holder<Biome>>, val sky: DataLayer?, val block: DataLayer?)
 		val copies = chunk.sections.mapIndexedNotNull { i, s ->
 			val sy = chunk.getSectionYFromSectionIndex(i)
-			if (s.hasOnlyAir()) null else Copy(sy, s.states.copy(), s.biomes.recreate(),
+			if (s.hasOnlyAir()) null else Copy(sy, s.states.copy(), (s.biomes as PalettedContainer<Holder<Biome>>).copy(),
 				light.getLayerListener(LightLayer.SKY).getDataLayerData(SectionPos.of(pos, sy))?.copy(),
 				light.getLayerListener(LightLayer.BLOCK).getDataLayerData(SectionPos.of(pos, sy))?.copy())
 		}
 		val airSections = chunk.sections.indices.filter { chunk.sections[it].hasOnlyAir() }.map { chunk.getSectionYFromSectionIndex(it) }
 		workers.execute {
 			val biomeIds = HashMap<Holder<Biome>, Int>()
-			for (c in copies) {
+			// (Sky light straight down each column, from the top: less by what each block stops (leaves and water a
+			// little, opaque all), as the game's does at least: the light to fall back on.)
+			val column = IntArray(256) { 15 }
+			for (c in copies.sortedByDescending { it.sy }) {
 				val ox = (pos.x and 1) * 16; val oy = (c.sy and 1) * 16; val oz = (pos.z and 1) * 16
 				val voxels = LongArray(16 * 16 * 16)
+				val straight = IntArray(16 * 16 * 16)
+				for (y in 15 downTo 0) for (i in 0 until 256) {
+					straight[y * 256 + i] = column[i]
+					val dims = c.states.get(i and 15, y, i shr 4).getLightBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
+					column[i] = maxOf(0, column[i] - dims)
+				}
 				for (y in 0 until 16) for (z in 0 until 16) for (x in 0 until 16) {
 					val state = c.states.get(x, y, z)
-					// (Sky light as it's lit; not yet (a chunk just come), open sky over the ground, none under it.)
-					val sky = c.sky?.get(x, y, z) ?: if (c.sy * 16 + y >= heights[z * 16 + x]) 15 else 0
+					// (Sky light at least what falls straight down to it (a chunk's light isn't there yet as it comes, and is
+					// gone as it goes: its layers there, but empty), more where it's been lit.)
+					val sky = maxOf(straight[y * 256 + z * 16 + x], c.sky?.get(x, y, z) ?: 0)
 					val blockLight = c.block?.get(x, y, z) ?: 0
 					val id = place.mapper.block(state)
 					val biome = if (id == 0) 0 else biomeIds.getOrPut(c.biomes.get(x shr 2, y shr 2, z shr 2)) {
@@ -411,11 +424,13 @@ object VoxelLod {
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
-		val gpu = gpu ?: LodGpu().also { gpu = it }
+		val gpu = gpu ?: LodGpu().also { gpu = it; it.models = LodModels(workers) }
+		gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
 		if (walk == null && LodGpu.gpuDriven) walk = LodGpuWalk(gpu).also { CreateAstronautics.LOGGER.info("Voxel LOD: chosen and drawn on the GPU") }
 		gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
 		val tree = trees.getOrPut(name) { LodTree(name, gpu, source, workers, walk) }
-		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze)
+		val shade = FloatArray(6) { level.getShade(FACES[it], true) }
+		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade)
 		val window = Minecraft.getInstance().window
 		val focal = projection.m11() * window.height / 2.0
 		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, ::shownReal)
