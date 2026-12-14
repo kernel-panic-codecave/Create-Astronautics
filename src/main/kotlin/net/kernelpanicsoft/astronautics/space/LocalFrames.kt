@@ -25,6 +25,7 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.phys.Vec3
@@ -45,15 +46,33 @@ import kotlin.math.sqrt
  * ground; gravity mostly cancels (the frame falls with its ships; the tide across one is far below anything felt).
  *
  * Each tick, a frame whose ships' centre (its players', if it has none) has wandered past [recentreDistance] is
- * recentred on them: they and everything
- * with them shifted back to the origin and to rest on average, the frame's orbit taking the difference. And a frame's
- * orbit crossing a star's system boundary changes its parent between the star's cell and its system (same place, same
- * origin: the star at both's), and its fall between a straight line and one round the star.
+ * recentred on them: they and everything with them shifted back to the origin and to rest on average, the frame's orbit
+ * taking the difference. A frame's orbit crossing a star's system boundary changes its parent between the star's cell
+ * and its system (same place, same origin: the star at both's), and its fall between a straight line and one round the
+ * star. And ships near each other share a frame (docs/space.md: frames): two frames in one map whose origins come
+ * within [mergeDistance] are merged ([merge]), and a frame whose ships and players have drifted into groups more than
+ * [splitDistance] apart is split ([split]), each group but the heaviest given its own; the gap between the two keeps a
+ * pair from going back and forth.
  */
 object LocalFrames {
 	/** How far from its frame's origin its ships' centre may wander (blocks) before it's recentred on them. */
 	@Volatile
 	var recentreDistance = 2048.0
+
+	/** How near two frames' origins come (true blocks) before they're merged into one. */
+	@Volatile
+	var mergeDistance = 4096.0
+
+	/** How far apart (true blocks) a frame's groups of ships and players are before it's split, one frame each. */
+	@Volatile
+	var splitDistance = 8192.0
+
+	/** How many times frames have been merged, and split (since the game started): for tests to wait on. */
+	@Volatile
+	var merges = 0
+
+	@Volatile
+	var splits = 0
 
 	/** How many times any frame's been recentred (since the game started): for tests to wait on. */
 	@Volatile
@@ -232,8 +251,149 @@ object LocalFrames {
 			val level = server.getLevel(frame.key) ?: continue
 			if (recentre(level, frame, t)) moved = true
 		}
+		if (merge(server, t) || split(server, t)) moved = true
 		if (moved) changed(server)
+	}
 
+	/**
+	 * Merges the first pair of frames found in one map whose origins are within [mergeDistance]: everything in the
+	 * lighter carried into the heavier (where it is and how it moves there: the frames' difference added), and the
+	 * lighter gone. Whether it did.
+	 */
+	private fun merge(server: MinecraftServer, t: Double): Boolean {
+		val galaxy = GalaxyWorld.of(server)
+		val frames = data(server).frames.values.toList()
+		val ri = DoubleArray(3)
+		val vi = DoubleArray(3)
+		val rj = DoubleArray(3)
+		val vj = DoubleArray(3)
+		for ((n, a) in frames.withIndex()) for (b in frames.subList(n + 1, frames.size)) {
+			if (a.parent != b.parent) continue
+			val grid = Grid.scale(galaxy, a.parent)
+			a.at(t, ri, vi)
+			b.at(t, rj, vj)
+			if (sqrt((0..2).sumOf { (ri[it] - rj[it]) * (ri[it] - rj[it]) }) * grid >= mergeDistance) continue
+			val la = server.getLevel(a.key) ?: continue
+			val lb = server.getLevel(b.key) ?: continue
+			val (keep, gone, from) = if (weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
+			val to = if (keep === a) la else lb
+			val (rk, vk, rg, vg) = if (keep === a) listOf(ri, vi, rj, vj) else listOf(rj, vj, ri, vi)
+			val origin = Vec3((rg[0] - rk[0]) * grid, (rg[1] - rk[1]) * grid, (rg[2] - rk[2]) * grid)
+			val boost = Vec3((vg[0] - vk[0]) * grid, (vg[1] - vk[1]) * grid, (vg[2] - vk[2]) * grid)
+			carry(from, to, ships(from), loose(from), origin, boost)
+			remove(server, gone.id)
+			merges++
+			CreateAstronautics.LOGGER.info("Frames: {} merged into {} ({} apart, {} relative)", gone.id, keep.id, origin, boost)
+			return true
+		}
+		return false
+	}
+
+	/** Something in a frame that groups: a ship (its mass), or a player not aboard one (a block's mass, so ships lead). */
+	private class Member(val at: Vector3d, val velocity: Vector3d, val mass: Double, val ship: ServerSubLevel?, val entity: Entity?)
+
+	/**
+	 * Splits the first frame found whose ships and players fall into groups (each within [splitDistance] of another in
+	 * it) more than one: the heaviest stays; each other's carried into a frame of its own made at its centre and moving
+	 * as it does on average, with the loose entities (not ships' riders) nearest it. Whether it did.
+	 */
+	private fun split(server: MinecraftServer, t: Double): Boolean {
+		val galaxy = GalaxyWorld.of(server)
+		for (frame in data(server).frames.values.toList()) {
+			val level = server.getLevel(frame.key) ?: continue
+			val members = ArrayList<Member>()
+			for (ship in ships(level)) {
+				val m = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: continue
+				members += Member(Vector3d(ship.logicalPose().position()), RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: Vector3d(), m, ship, null)
+			}
+			val loose = loose(level)
+			for (player in loose.filterIsInstance<ServerPlayer>()) {
+				val v = SurfaceCrossing.motion(player).scale(20.0)
+				members += Member(Vector3d(player.x, player.y, player.z), Vector3d(v.x, v.y, v.z), 1.0, null, player)
+			}
+			val groups = groups(members)
+			if (groups.size < 2) continue
+			val heaviest = groups.maxBy { g -> g.sumOf { it.mass } }
+			val r = DoubleArray(3)
+			val v = DoubleArray(3)
+			frame.at(t, r, v)
+			val k = 1.0 / Grid.scale(galaxy, frame.parent)
+			// (Each loose entity not a member with the group nearest it.)
+			val others = loose.filter { e -> members.none { it.entity === e } }
+			val nearest = others.groupBy { e -> groups.minBy { g -> g.minOf { it.at.distanceSquared(e.x, e.y, e.z) } } }
+			for (group in groups) {
+				if (group === heaviest) continue
+				val mass = group.sumOf { it.mass }
+				val centre = Vector3d()
+				val velocity = Vector3d()
+				for (m in group) { centre.fma(m.mass, m.at); velocity.fma(m.mass, m.velocity) }
+				centre.div(mass)
+				velocity.div(mass)
+				val (made, there) = make(server, frame.parent, DoubleArray(3) { r[it] + centre[it] * k }, DoubleArray(3) { v[it] + velocity[it] * k })
+				carry(level, there, group.mapNotNull { it.ship }, group.mapNotNull { it.entity } + nearest[group].orEmpty(),
+					Vec3(-centre.x, -centre.y, -centre.z), Vec3(-velocity.x, -velocity.y, -velocity.z))
+				splits++
+				CreateAstronautics.LOGGER.info("Frames: {} split from {} at {} moving {}", made.id, frame.id, centre, velocity)
+			}
+			return true
+		}
+		return false
+	}
+
+	/** [members] in groups: each within [splitDistance] of another in its group (single linkage). */
+	private fun groups(members: List<Member>): List<List<Member>> {
+		val parent = IntArray(members.size) { it }
+		fun find(i: Int): Int { var x = i; while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x] }; return x }
+		val d2 = splitDistance * splitDistance
+		for (i in members.indices) for (j in i + 1 until members.size)
+			if (members[i].at.distanceSquared(members[j].at) <= d2) parent[find(i)] = find(j)
+		return members.indices.groupBy { find(it) }.values.map { g -> g.map { members[it] } }
+	}
+
+	/** [level]'s ships, not removed. */
+	fun ships(level: ServerLevel): List<ServerSubLevel> =
+		SubLevelContainer.getContainer(level)?.allSubLevels?.filter { !it.isRemoved }.orEmpty().map { it as ServerSubLevel }
+
+	/** [level]'s entities that move by themselves: not riding, not in a ship's plot (those go with it), not portals. */
+	fun loose(level: ServerLevel): List<Entity> = level.allEntities.filter {
+		!it.isRemoved && !it.isPassenger && it !is qouteall.imm_ptl.core.portal.Portal && Sable.HELPER.getContaining(level, it.x, it.z) == null
+	}
+
+	/** How much [level] holds (its ships' mass, its players a block's each): which of two frames is kept. */
+	private fun weight(level: ServerLevel): Double =
+		ships(level).sumOf { it.massTracker.takeUnless { m -> m.isInvalid }?.mass ?: 0.0 } + level.players().size
+
+	/**
+	 * [ships] and [entities] from [from] into [to]: each where it was plus [origin], moving as it was plus [boost]
+	 * (true blocks, a second), riders and what's aboard with them; a player told the change (its client moves it).
+	 */
+	fun carry(from: ServerLevel, to: ServerLevel, ships: List<ServerSubLevel>, entities: List<Entity>, origin: Vec3, boost: Vec3) {
+		for (ship in ships) {
+			val body = RigidBodyHandle.of(ship) ?: continue
+			val p = ship.logicalPose().position()
+			val at = origin.add(p.x(), p.y(), p.z())
+			val linear = body.getLinearVelocity(Vector3d())
+			net.kernelpanicsoft.astronautics.throat.Throats.warm(to, at)
+			qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.moveThroughPortal(ship, from, to, at, null,
+				qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z),
+					body.getAngularVelocity(Vector3d())))
+		}
+		for (entity in entities) {
+			if (entity.isRemoved) continue
+			val half = entity.bbHeight / 2.0
+			val velocity = SurfaceCrossing.motion(entity).scale(20.0)
+			send(entity, to, origin.add(entity.position()).add(0.0, half, 0.0), half, velocity.add(boost), velocity)
+		}
+	}
+
+	/**
+	 * [entity] to [centre] in [level] moving [moving] (blocks a second, that level's), from moving [was] (a second, its
+	 * own level's): a player's told the change (its client moves it), anything else set going.
+	 */
+	fun send(entity: Entity, level: ServerLevel, centre: Vec3, half: Double, moving: Vec3, was: Vec3) {
+		val moved = net.kernelpanicsoft.astronautics.throat.Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), entity.lookAngle)
+		if (moved is ServerPlayer) net.kernelpanicsoft.astronautics.entity.PlayerOrientation.turn(moved, org.joml.Quaterniond(), level.dimension(),
+			moving.subtract(was).scale(1.0 / 20.0))
 	}
 
 	/** Moves [frame] between a star's cell and its system as its orbit crosses the boundary; whether it did. */

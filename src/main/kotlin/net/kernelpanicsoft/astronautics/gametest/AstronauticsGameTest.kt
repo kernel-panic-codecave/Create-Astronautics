@@ -51,6 +51,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<PlanetSurfaceGameTest>(only)) register<PlanetSurfaceGameTest>()
 			if (wants<NetherSurfaceGameTest>(only)) register<NetherSurfaceGameTest>()
 			if (wants<ProceduralPlacesGameTest>(only)) register<ProceduralPlacesGameTest>()
+			if (wants<FrameGroupsGameTest>(only)) register<FrameGroupsGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()

@@ -134,7 +134,7 @@ object FrameCrossing {
 		val frame = frameFor(server, galaxy, outer, r, v, t)
 		val (at, moving) = local(galaxy, frame, r, v, t)
 		val there = server.getLevel(frame.key) ?: return
-		send(entity, there, at, half, moving, velocity)
+		LocalFrames.send(entity, there, at, half, moving, velocity)
 		outs++
 		CreateAstronautics.LOGGER.info("Frames: {} out of {} into frame {} at {}", entity.name.string, level.dimension().location(), frame.id, at)
 	}
@@ -147,15 +147,6 @@ object FrameCrossing {
 		val grid = Grid.scale(galaxy, frame.parent)
 		return Vec3((r[0] - fr[0]) * grid, (r[1] - fr[1]) * grid, (r[2] - fr[2]) * grid) to
 			Vec3((v[0] - fv[0]) * grid, (v[1] - fv[1]) * grid, (v[2] - fv[2]) * grid)
-	}
-
-	/**
-	 * [entity] to [centre] in [level] moving [moving] (blocks a second, that level's), from moving [was] (a second, its
-	 * own level's): a player's told the change (its client moves it), anything else set going.
-	 */
-	private fun send(entity: Entity, level: ServerLevel, centre: Vec3, half: Double, moving: Vec3, was: Vec3) {
-		val moved = Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), entity.lookAngle)
-		if (moved is ServerPlayer) PlayerOrientation.turn(moved, Quaterniond(), level.dimension(), moving.subtract(was).scale(1.0 / 20.0))
 	}
 
 	/**
@@ -220,24 +211,7 @@ object FrameCrossing {
 		val k = Grid.ratio(galaxy, sphere.dimension(), frame.parent)
 		val origin = Vec3(offset[0] * k, offset[1] * k, offset[2] * k)
 		val boost = Vec3(relative[0] * k, relative[1] * k, relative[2] * k)
-		if (level != null) {
-			for (ship in SubLevelContainer.getContainer(level)?.allSubLevels?.filter { !it.isRemoved }.orEmpty().map { it as ServerSubLevel }) {
-				val body = RigidBodyHandle.of(ship) ?: continue
-				val p = ship.logicalPose().position()
-				val at = origin.add(p.x(), p.y(), p.z())
-				val linear = body.getLinearVelocity(Vector3d())
-				Throats.warm(sphere, at)
-				IPSableBridge.moveThroughPortal(ship, level, sphere, at, null,
-					IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z), body.getAngularVelocity(Vector3d())))
-			}
-			for (entity in level.allEntities.toList()) {
-				if (entity.isRemoved || entity.isPassenger || entity is qouteall.imm_ptl.core.portal.Portal) continue
-				if (Sable.HELPER.getContaining(level, entity.x, entity.z) != null) continue
-				val half = entity.bbHeight / 2.0
-				val velocity = SurfaceCrossing.motion(entity).scale(20.0)
-				send(entity, sphere, origin.add(entity.position()).add(0.0, half, 0.0), half, velocity.add(boost), velocity)
-			}
-		}
+		if (level != null) LocalFrames.carry(level, sphere, LocalFrames.ships(level), LocalFrames.loose(level), origin, boost)
 		LocalFrames.remove(server, frame.id)
 		ins++
 		CreateAstronautics.LOGGER.info("Frames: frame {} into {} at {} moving {}", frame.id, sphere.dimension().location(), origin, boost)
