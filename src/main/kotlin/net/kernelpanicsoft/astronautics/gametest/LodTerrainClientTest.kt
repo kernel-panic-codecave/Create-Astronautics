@@ -65,9 +65,10 @@ class LodTerrainClientTest {
 			waitTicks(300)
 			CreateAstronautics.LOGGER.info("Far terrain: voxels 300 ticks on {}", computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.treeStats(mc.level!!) })
 			takeScreenshot("far_terrain_seen_in_voxels_later")
-			for ((x, z) in listOf(-350 to 100, -350 to -100)) {
+			for ((x, z) in listOf(-440 to 40, -350 to 100, -300 to 0, -260 to -60)) {
 				val y = groundAt(x)
 				CreateAstronautics.LOGGER.info("Far terrain: tree over {}, {}, {}: {}", x, y, z, computeOnClient { mc -> VoxelLod.describe(mc.level!!, x, y, z) })
+				CreateAstronautics.LOGGER.info("Far terrain: sections over {}, {}, {}: {}", x, y, z, computeOnClient { mc -> VoxelLod.inspect(mc.level!!, x, y, z) })
 			}
 			// (Nearer, the spawn's trees a few hundred blocks off past the loaded chunks, looked at from just over them.)
 			command("execute in minecraft:overworld run tp @p ${-AWAY / 2} ${groundAt(-AWAY / 2) + LOW / 2} 0.5 -90 8")

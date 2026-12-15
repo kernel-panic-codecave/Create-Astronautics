@@ -45,6 +45,7 @@ const uint NONE = 0xFFFFFFFFu;
 
 // Whether the box [lo, hi] (from the camera) is hidden behind the depth pyramid's farthest over it on screen.
 bool hidden(vec3 lo, vec3 hi) {
+	if (HiZLevels == 0) return false;
 	vec2 smin = vec2(1.0);
 	vec2 smax = vec2(0.0);
 	float near = 1.0;
@@ -118,8 +119,8 @@ void main() {
 				atomicOr(nodes[base + 3u], 1u << 8);
 			}
 		}
-		// (Standing in for its children while they come only if it's not far coarser than wanted.)
-		if (span * Focal > split * StandIn * max(d, 1e-3)) return;
+		// (Standing in for its children while they come only if its voxels aren't too big on screen: StandIn pixels.)
+		if (span / 32.0 * Focal > StandIn * max(d, 1e-3)) return;
 	}
 	if ((flags & 2u) != 0u || mesh == NONE) return;
 	uint at = atomicAdd(counts[2], 1u);

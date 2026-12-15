@@ -113,7 +113,9 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		GL30.glUniform1ui(u(traverse, "ListRoom"), LIST)
 		GL30.glUniform1ui(u(traverse, "MaxRequests"), REQUESTS)
 		GL20.glUniform2i(u(traverse, "HiZSize"), hizWidth, hizHeight)
-		GL20.glUniform1i(u(traverse, "HiZLevels"), hizLevels)
+		// (No levels: no occlusion test. Off unless -Dastronautics.lod.hiZ=true: as it stands it hides sections that are
+		// in view (a band past the loaded chunks, on one side), to be found out.)
+		GL20.glUniform1i(u(traverse, "HiZLevels"), if (java.lang.Boolean.getBoolean("astronautics.lod.hiZ")) hizLevels else 0)
 		GL20.glUniform1i(u(traverse, "HiZ"), HIZ_UNIT)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + HIZ_UNIT)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, hizTexture)
@@ -186,6 +188,19 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		val n = minOf(data.get(3), REQUESTS)
 		for (i in 0 until n) requested(data.get(16 + i))
 		MemoryUtil.memFree(data)
+	}
+
+	/** The mesh slots in the last frame's render list (read back at once: for tests). */
+	fun listedSlots(): IntArray {
+		val n = minOf(listed, LIST)
+		if (n <= 0) return IntArray(0)
+		val data = MemoryUtil.memAllocInt(n)
+		GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, renderList)
+		GL15.glGetBufferSubData(GL31.GL_COPY_READ_BUFFER, 0L, data)
+		GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0)
+		val out = IntArray(n).also { data.get(it) }
+		MemoryUtil.memFree(data)
+		return out
 	}
 
 	/** When each node was last reached (frames), [count] of them (read back at once: seldom). */

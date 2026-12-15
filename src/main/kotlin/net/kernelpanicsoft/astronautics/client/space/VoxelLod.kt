@@ -63,6 +63,9 @@ object VoxelLod {
 	private val FACES = arrayOf(net.minecraft.core.Direction.DOWN, net.minecraft.core.Direction.UP, net.minecraft.core.Direction.NORTH,
 		net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST, net.minecraft.core.Direction.EAST)
 
+	/** Where in a chunk (block offsets) its ground's looked for, for [chunksShown]: its middle and its four corners. */
+	private val GROUND_AT = listOf(8 to 8, 0 to 0, 15 to 0, 0 to 15, 15 to 15)
+
 	/** How many sections are kept in memory (each some 64 KB). */
 	private const val KEPT = 4000
 
@@ -142,7 +145,18 @@ object VoxelLod {
 	private val writing = ConcurrentHashMap<Key, Writing>()
 	/** Sections looked for in the store and not there (not looked for again). */
 	private val absent = ConcurrentHashMap.newKeySet<Key>()
-	private val workers = Executors.newFixedThreadPool(3) { Thread(it, "Astronautics voxel LOD").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+	/** Where sections are taken in, meshed and blocks drawn: as many threads as the client's config says (resized as it's changed). */
+	private val workers = java.util.concurrent.ThreadPoolExecutor(3, 3, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) {
+		Thread(it, "Astronautics voxel LOD").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+	}
+
+	/** [workers] sized as the config has it now (growing, the most first; shrinking, the core first). */
+	private fun resizeWorkers() {
+		val n = runCatching { net.kernelpanicsoft.astronautics.config.AstronauticsConfig.Client.Render.lodThreads }.getOrDefault(3).coerceAtLeast(1)
+		if (n == workers.maximumPoolSize) return
+		if (n > workers.maximumPoolSize) { workers.maximumPoolSize = n; workers.corePoolSize = n }
+		else { workers.corePoolSize = n; workers.maximumPoolSize = n }
+	}
 	/** The stores' own thread: writes, and reads for what's come near. */
 	private val io = Executors.newSingleThreadExecutor { Thread(it, "Astronautics voxel LOD store").apply { isDaemon = true } }
 	@Volatile
@@ -176,6 +190,24 @@ object VoxelLod {
 		val tree = trees[name]
 		val gen = generated[name]
 		return Triple(tree?.drawn ?: 0, (tree?.asksOut ?: 0) + (tree?.waiting ?: 0) + (gen?.pending ?: 0), gen?.count ?: 0)
+	}
+
+	/**
+	 * What's in the sections over block ([x], [y], [z]) of [level] at levels 0 to 4 (for tests): voxels that are
+	 * something in what's been seen and in what's made, and how many of its columns the seen's taken over.
+	 */
+	fun inspect(level: ClientLevel, x: Int, y: Int, z: Int): String {
+		val name = level.dimension().location().toString()
+		val place = places[name] ?: return "no place"
+		return (0 until VoxyFormat.LEVELS).joinToString("; ") { l ->
+			val key = Key(name, l, x shr (5 + l), y shr (5 + l), z shr (5 + l))
+			val seen = load(key, place)?.voxels()
+			val made = generatedOf(name).section(key, place.mapper, ask = false)?.first
+			fun count(v: LongArray?) = v?.count { VoxyFormat.block(it) != 0 } ?: -1
+			var columns = 0
+			if (seen != null) for (cz in 0 until SIZE) for (cx in 0 until SIZE) if ((0 until SIZE).any { VoxyFormat.block(seen[VoxyFormat.index(cx, it, cz)]) != 0 }) columns++
+			"$l (${key.x}, ${key.y}, ${key.z}): seen ${count(seen)}, made ${count(made)} (tile ${generatedOf(name).state(key)}), seen columns $columns"
+		}
 	}
 
 	/** What the LOD's tree has over block ([x], [y], [z]) of [level], level by level (for tests). */
@@ -453,6 +485,7 @@ object VoxelLod {
 	fun draw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, radius: Double,
 			hazeStart: Float, hazeEnd: Float, haze: FloatArray) {
 		frame++
+		if (frame % 20 == 0L) resizeWorkers()
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
@@ -481,24 +514,38 @@ object VoxelLod {
 	}
 
 	/**
-	 * The chunks round the camera (its chunk at [cx], [cz]) the game's drawing itself: within the render distance (past
-	 * it the game's sections are a grid that wraps round, so asking there answers for another), loaded, the section at
-	 * its ground (its middle column's) compiled to draw. (The LOD's left out over them, a chunk at a time: LodGpu's chunk
-	 * mask.)
+	 * The chunks round the camera (its chunk at [cx], [cz]) the game's drawing itself: those whose ground (the sections
+	 * it's in, at the chunk's middle and corners) is in its list of what it's drawing this frame, compiled. Not those only
+	 * loaded, nor only compiled (it may not draw them), nor those with only a cave of theirs drawn (the occlusion graph
+	 * lets through what's below as well). (The LOD's left out over them, a chunk at a time: LodGpu's chunk mask.)
+	 * Vanilla's list: with Sodium (which draws its own way) it's empty, and the LOD's drawn over its chunks; Sodium's
+	 * own's to come.
 	 */
 	private fun chunksShown(level: ClientLevel, cx: Double, cz: Double): LodGpu.ChunkMask {
-		val distance = Minecraft.getInstance().options.renderDistance().get()
-		val r = distance + 1
+		val r = Minecraft.getInstance().options.renderDistance().get() + 1
 		val n = 2 * r + 1
 		val ox = Math.floorDiv(Math.floor(cx).toInt(), 16) - r
 		val oz = Math.floorDiv(Math.floor(cz).toInt(), 16) - r
 		val renderer = Minecraft.getInstance().levelRenderer
+		val drawn = it.unimi.dsi.fastutil.longs.LongOpenHashSet()
+		val visible = (renderer as net.kernelpanicsoft.astronautics.mixin.client.VisibleSectionsAccessor).`astronautics$visibleSections`()
+		for (section in visible) {
+			if (section.compiled.get() === net.minecraft.client.renderer.chunk.SectionRenderDispatcher.CompiledSection.UNCOMPILED) continue
+			drawn.add(net.minecraft.core.SectionPos.asLong(section.origin))
+		}
 		val shown = ByteArray(n * n)
+		// (-Dastronautics.lod.mask=false: none, the LOD drawn over everything; for telling what the mask hides.)
+		if (drawn.isEmpty() || System.getProperty("astronautics.lod.mask") == "false") return LodGpu.ChunkMask(ox, oz, n, shown)
+		val surface = net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE
 		for (j in 0 until n) for (i in 0 until n) {
-			if ((i - r) * (i - r) + (j - r) * (j - r) > distance * distance) continue
-			val chunk = level.chunkSource.getChunk(ox + i, oz + j, false) ?: continue
-			val y = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, 8, 8)
-			if (renderer.isSectionCompiled(BlockPos((ox + i) * 16 + 8, y, (oz + j) * 16 + 8))) shown[j * n + i] = -1
+			val bx = (ox + i) * 16; val bz = (oz + j) * 16
+			var all = true
+			for ((dx, dz) in GROUND_AT) {
+				val x = bx + dx; val z = bz + dz
+				val y = level.getHeight(surface, x, z) - 1
+				if (y < level.minBuildHeight || !drawn.contains(net.minecraft.core.SectionPos.asLong(x shr 4, y shr 4, z shr 4))) { all = false; break }
+			}
+			if (all) shown[j * n + i] = -1
 		}
 		return LodGpu.ChunkMask(ox, oz, n, shown)
 	}

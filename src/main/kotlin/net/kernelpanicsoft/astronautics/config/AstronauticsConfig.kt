@@ -58,6 +58,14 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 			)
 		}
 
+		object FarTerrain : CategorySpec(Component.translatable("config.astronautics.far_terrain"), "far_terrain") {
+			val tileThreads by intSlider(
+				title = Component.translatable("config.astronautics.far_terrain.tile_threads"),
+				comment = Component.translatable("config.astronautics.far_terrain.tile_threads.comment"),
+				min = 1, max = Runtime.getRuntime().availableProcessors(), default = maxOf(1, Runtime.getRuntime().availableProcessors() / 4),
+			)
+		}
+
 		object BlackHoles : CategorySpec(Component.translatable("config.astronautics.black_holes"), "black_holes") {
 			val eatBudget by intSlider(
 				title = Component.translatable("config.astronautics.black_holes.eat_budget"),
@@ -220,6 +228,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.render.disk_scheme.comment"),
 				kclass = DiskScheme::class,
 				default = DiskScheme.REALISTIC,
+			)
+			val lodThreads by intSlider(
+				title = Component.translatable("config.astronautics.render.lod_threads"),
+				comment = Component.translatable("config.astronautics.render.lod_threads.comment"),
+				min = 1, max = Runtime.getRuntime().availableProcessors(), default = minOf(3, maxOf(1, Runtime.getRuntime().availableProcessors() / 4)),
 			)
 			val diskGradient by gradient(
 				title = Component.translatable("config.astronautics.render.disk_gradient"),

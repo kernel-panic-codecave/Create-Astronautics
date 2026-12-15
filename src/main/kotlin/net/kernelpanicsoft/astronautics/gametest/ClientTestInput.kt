@@ -15,10 +15,12 @@ object ClientTestInput {
 	private var pausedOnFocusLoss = true
 
 	/**
-	 * Whether to run the test named [name]: all of them, unless `gametest-only.txt` in the game directory (run/) lists
-	 * some (one name per line; for iterating on one test without the whole suite).
+	 * Whether to run the test named [name]: all of them, unless `-Drelativity.clientTestsOnly=a,b` names some (that
+	 * first: a run chosen so leaves the file be), or `gametest-only.txt` in the game directory (run/) lists some (one name
+	 * per line; for iterating on one test without the whole suite).
 	 */
 	fun selected(name: String): Boolean {
+		System.getProperty("relativity.clientTestsOnly")?.let { only -> return name in only.split(',').map { it.trim() } }
 		val file = java.nio.file.Path.of("gametest-only.txt")
 		if (!java.nio.file.Files.exists(file)) return true
 		val names = java.nio.file.Files.readAllLines(file).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }

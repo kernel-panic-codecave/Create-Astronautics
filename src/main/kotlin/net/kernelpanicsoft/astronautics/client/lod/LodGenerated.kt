@@ -11,7 +11,6 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -35,13 +34,15 @@ class LodGenerated(private val dimension: String) {
 	private class Columns(val top: IntArray, val fluidTop: IntArray, val fluid: IntArray, val biome: IntArray, val blocks: Array<IntArray>, val lowest: IntArray)
 
 	private val tiles = ConcurrentHashMap<TileKey, Gen>()
-	private val wanted = java.util.concurrent.ConcurrentLinkedDeque<TileKey>()
+	/** Tiles wanted, not yet asked for: asked for the biggest on screen first (see [tick]), not as they came. */
+	private val wanted = ConcurrentHashMap.newKeySet<TileKey>()
 	private val asked = ConcurrentHashMap.newKeySet<TileKey>()
-	/** What's in [wanted] (each once). */
-	private val queued = ConcurrentHashMap.newKeySet<TileKey>()
 	private val inFlight = AtomicInteger()
 	@Volatile private var clock = 0L
 	private var lastHere: Pair<Long, Long>? = null
+	/** Where the camera was at the last [tick] (blocks), what's wanted's ranked from. */
+	private var camX = 0.0
+	private var camZ = 0.0
 
 	/** How many tiles are here, and wanted or on their way (for tests). */
 	val count: Int get() = tiles.size
@@ -55,12 +56,15 @@ class LodGenerated(private val dimension: String) {
 	}
 
 	/**
-	 * Tiles wanted asked for (render thread), a few at a time; the least lately used let go past [KEPT]. Those under
-	 * the camera (at [cx], [cz]) at every level up to [top] (and round it at the finest) asked for first, before the tree
+	 * Tiles wanted asked for (render thread), a few at a time, the nearest for their size first (from the camera at
+	 * [cx], [cz]: what's biggest on screen, so the ground by the player isn't left behind those far off asked for
+	 * before); the least lately used let go past [KEPT]. Those under the camera at every level up to [top] (and round
+	 * it, up to level 4) wanted at once, before the tree
 	 * comes down to them: its walk down is a tile a level, and this way they're there as it comes.
 	 */
 	fun tick(cx: Double, cz: Double, top: Int) {
 		clock++
+		camX = cx; camZ = cz
 		val here = Math.floorDiv(cx.toLong(), SIZE.toLong()) to Math.floorDiv(cz.toLong(), SIZE.toLong())
 		if (here != lastHere) {
 			lastHere = here
@@ -70,16 +74,18 @@ class LodGenerated(private val dimension: String) {
 				val r = if (level <= 4) 1 else 0
 				for (dx in -r..r) for (dz in -r..r) {
 					val k = TileKey(level, tx + dx, tz + dz)
-					if (!tiles.containsKey(k) && k !in asked) { if (!queued.add(k)) wanted.remove(k); wanted.addFirst(k) }
+					if (!tiles.containsKey(k) && k !in asked) wanted += k
 				}
 			}
 		}
-		while (inFlight.get() < IN_FLIGHT) {
-			val key = wanted.poll() ?: break
-			queued -= key
-			if (tiles.containsKey(key) || !asked.add(key)) continue
-			inFlight.incrementAndGet()
-			AstronauticsNetwork.toServer(LodTiles.Ask(dimension, key.level, key.tx.toLong(), key.tz.toLong()))
+		val room = IN_FLIGHT - inFlight.get()
+		if (room > 0 && wanted.isNotEmpty()) {
+			for (key in wanted.sortedBy(::rank).take(room)) {
+				wanted -= key
+				if (tiles.containsKey(key) || !asked.add(key)) continue
+				inFlight.incrementAndGet()
+				AstronauticsNetwork.toServer(LodTiles.Ask(dimension, key.level, key.tx.toLong(), key.tz.toLong()))
+			}
 		}
 		if (tiles.size > KEPT) {
 			// (When each was last used, as it stands now: they're used on other threads while this sorts.)
@@ -88,13 +94,32 @@ class LodGenerated(private val dimension: String) {
 		}
 	}
 
+	/** Where [key]'s tile is (for tests): here, asked for, wanted (how many wanted are asked for before it, of how many), or none of these. */
+	fun state(key: LodKey): String {
+		val tk = TileKey(key.level, key.x, key.z)
+		return when {
+			tiles.containsKey(tk) -> "here"
+			tk in asked -> "asked (${inFlight.get()} out)"
+			tk in wanted -> "wanted, ${wanted.count { rank(it) < rank(tk) }} before it of ${wanted.size}"
+			else -> "not asked"
+		}
+	}
+
+	/** How far [key]'s tile is from the camera for its size (across the ground, to its nearest edge, in its own spans): least first. */
+	private fun rank(key: TileKey): Double {
+		val span = (SIZE.toLong() shl key.level).toDouble()
+		val dx = maxOf(0.0, key.tx * span - camX, camX - (key.tx + 1) * span)
+		val dz = maxOf(0.0, key.tz * span - camZ, camZ - (key.tz + 1) * span)
+		return Math.sqrt(dx * dx + dz * dz) / span
+	}
+
 	/** Whether [key]'s tile's here (asked for if it isn't). */
 	fun ready(key: LodKey): Boolean = gen(key, true) != null
 
 	private fun gen(key: LodKey, ask: Boolean): Gen? {
 		val tk = TileKey(key.level, key.x, key.z)
 		val g = tiles[tk]
-		if (g == null) { if (ask && tk !in asked && queued.add(tk)) wanted += tk; return null }
+		if (g == null) { if (ask && tk !in asked) wanted += tk; return null }
 		g.used = clock
 		return g
 	}

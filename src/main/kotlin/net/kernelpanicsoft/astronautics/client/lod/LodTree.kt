@@ -104,11 +104,20 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	 * What the tree has over block ([x], [y], [z]), level by level from the top (for tests): each node there, meshed or
 	 * not, its quads, child mask, children, whether it's seen, asking or waiting.
 	 */
-	fun describe(x: Int, y: Int, z: Int): String = (TOP downTo 0).joinToString("; ") { level ->
-		val key = LodKey(dimension, level, x shr (5 + level), y shr (5 + level), z shr (5 + level))
-		val n = nodes[key] ?: return@joinToString "$level: none"
-		"$level: ${if (n.meshed) "meshed" else "not meshed"} ${n.mesh?.span?.room ?: 0}q mask ${Integer.toBinaryString(n.childMask)} " +
-			"children ${n.children?.size ?: "-"}${if (n.known) " seen" else ""}${if (n.asking) " asking" else ""}${if (n in retryMesh || n in retryChildren) " waiting" else ""} seenAt ${frame - n.seen}"
+	fun describe(x: Int, y: Int, z: Int): String {
+		// (On the GPU's walk: when it last reached each node, and what it listed to draw, read back.)
+		val walk = walk
+		val reached = walk?.lastSeen(nextId)
+		val listed = walk?.listedSlots()?.toHashSet()
+		return (TOP downTo 0).joinToString("; ") { level ->
+			val key = LodKey(dimension, level, x shr (5 + level), y shr (5 + level), z shr (5 + level))
+			val n = nodes[key] ?: return@joinToString "$level: none"
+			val gpu = if (reached == null || listed == null) "" else
+				" reached ${if (n.id < reached.size) frame - reached[n.id].toLong() else -1} ago${if (n.mesh?.let { it.slot in listed } == true) " listed" else ""}"
+			"$level: ${if (n.meshed) "meshed" else "not meshed"} ${n.mesh?.span?.room ?: 0}q mask ${Integer.toBinaryString(n.childMask)} " +
+				"children ${n.children?.size ?: "-"}${if (n.known) " seen" else ""}${if (n.asking) " asking" else ""}${if (n in retryMesh || n in retryChildren) " waiting" else ""}" +
+				if (walk == null) " seenAt ${frame - n.seen}" else gpu
+		}
 	}
 
 	/** [key] changed (any thread): it and its neighbours meshed again. */
@@ -178,8 +187,8 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 				val children = node.children
 				if (children != null) { stack.addAll(children); continue }
 				if (node.childMask != 0) askChildren(node)
-				// (Standing in for its children while they come only if it's not far coarser than wanted.)
-				if (span * focal > split * STAND_IN * max(d, 1e-3)) continue
+				// (Standing in for its children while they come only if its voxels aren't too big on screen.)
+				if (span / VoxyFormat.SIZE * focal > STAND_IN * max(d, 1e-3)) continue
 			}
 			emit(node, view.bx.toLong(), view.by.toLong(), view.bz.toLong())
 		}
@@ -458,10 +467,10 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		const val SPLIT_MADE = 128.0
 
 		/**
-		 * How much bigger on screen than [SPLIT] a section waiting on its children may be and still stand in for them
-		 * (eight: three levels): past it, nothing's drawn there till they come, not a block far coarser than the ground.
+		 * How big on screen (pixels) a section's voxels may be for it to stand in for its children while they come: past
+		 * it, nothing's drawn there till they do, not a block far coarser than the ground round it.
 		 */
-		const val STAND_IN = 8.0
+		const val STAND_IN = 32.0
 
 		/** Quads made on the GPU a frame, and the most kept before folding. */
 		const val UPLOAD_A_FRAME = 300_000

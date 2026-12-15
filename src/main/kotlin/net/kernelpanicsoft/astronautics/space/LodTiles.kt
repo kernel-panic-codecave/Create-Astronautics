@@ -94,9 +94,23 @@ object LodTiles {
 		}
 	}
 
-	/** Where tiles are made: half the cores, at low priority (the server and the game come first). */
-	private val workers = Executors.newFixedThreadPool(maxOf(1, Runtime.getRuntime().availableProcessors() / 2)) {
+	/**
+	 * Where tiles are made: as many threads as the server's config says (a quarter of the cores at first), at low
+	 * priority (the server and the game come first); resized as it's changed.
+	 */
+	private val workers = java.util.concurrent.ThreadPoolExecutor(1, 1, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) {
 		Thread(it, "Astronautics far terrain").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+	}
+
+	/** [workers] sized as the config has it now. */
+	private fun sized(): java.util.concurrent.ThreadPoolExecutor {
+		val n = runCatching { net.kernelpanicsoft.astronautics.config.AstronauticsConfig.Server.FarTerrain.tileThreads }.getOrDefault(1).coerceAtLeast(1)
+		if (n != workers.maximumPoolSize) {
+			// (Growing, the most first; shrinking, the core first: never the core past the most.)
+			if (n > workers.maximumPoolSize) { workers.maximumPoolSize = n; workers.corePoolSize = n }
+			else { workers.corePoolSize = n; workers.maximumPoolSize = n }
+		}
+		return workers
 	}
 
 	/** Each surface's sampler (made on the server thread: its generator and noise as its level has them). */
@@ -127,7 +141,7 @@ object LodTiles {
 		val file = surface.server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
 		val planet = PlanetGravity.of(surface)
 		val biomes = surface.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
-		workers.execute {
+		sized().execute {
 			val tile = runCatching {
 				read(file, name, level, tx, tz) ?: run {
 					val start = System.nanoTime()
