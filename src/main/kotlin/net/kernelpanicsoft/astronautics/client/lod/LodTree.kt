@@ -31,11 +31,22 @@ data class LodKey(val dimension: String, val level: Int, val x: Int, val y: Int,
  */
 class LodTree(private val dimension: String, private val gpu: LodGpu, private val source: Source, private val workers: ExecutorService,
 		private val walk: LodGpuWalk?) {
-	/** Where sections come from: their voxels and child masks (null if there's none), their neighbours' borders, how blocks hide. */
+	/**
+	 * Where sections come from: their voxels and child masks ([Got.NONE] if there's none, [Got.WAITING] if it's to come:
+	 * asked again later), how blocks hide.
+	 */
 	interface Source {
-		fun section(key: LodKey): Pair<LongArray, Int>?
-		fun border(key: LodKey, face: Int): LongArray?
+		/** [key]'s section; [ask]ing for what it's made of if it isn't here (else [Got.WAITING] without asking). */
+		fun section(key: LodKey, ask: Boolean = true): Got
 		fun kind(dimension: String, block: Int): LodMesher.Kind
+	}
+
+	/** A section from its source: its voxels and child mask, and whether any of it's been seen (not only made); or none; or not yet. */
+	class Got(val voxels: LongArray?, val mask: Int, val waiting: Boolean = false, val seen: Boolean = false) {
+		companion object {
+			val NONE = Got(null, 0)
+			val WAITING = Got(null, 0, true)
+		}
 	}
 
 	private class Placed(val span: LodGpu.Span, val slot: Int, val counts: IntArray)
@@ -49,17 +60,22 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		var asking = false
 		var stale = false
 		var hidden = false
+		/** Whether any of it's been seen (split at [SPLIT]; one only made from the generator at [SPLIT_MADE]). */
+		var known = false
 		var seen = 0L
 	}
 
-	/** A section meshed: its quads (null if there's no section) and child mask. */
-	private class Built(val key: LodKey, val mesh: LodMesher.Mesh?, val childMask: Int)
+	/** A section meshed: its quads (null if there's no section) and child mask; or not yet ([waiting]). */
+	private class Built(val key: LodKey, val mesh: LodMesher.Mesh?, val childMask: Int, val waiting: Boolean = false, val seen: Boolean = false)
 
 	private val nodes = HashMap<LodKey, Node>()
 	private val byId = HashMap<Int, Node>()
 	private val roots = HashMap<LodKey, Node>()
 	private val level0 = HashSet<Node>()
 	private val stale = HashSet<Node>()
+	/** Nodes waiting on their sections (their mesh, or their children's), and the frame they're asked again. */
+	private val retryMesh = HashMap<Node, Long>()
+	private val retryChildren = HashMap<Node, Long>()
 	private val meshesIn = ConcurrentLinkedQueue<Built>()
 	private val childrenIn = ConcurrentLinkedQueue<Pair<LodKey, List<Built>>>()
 	private val changes = ConcurrentLinkedQueue<LodKey>()
@@ -78,10 +94,12 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	/** Sections drawn last frame (for tests), and by level (the CPU's walk); nodes in the tree, and asks out. */
 	var drawn = 0
 		private set
-	val drawnByLevel = IntArray(VoxyFormat.LEVELS)
+	val drawnByLevel = IntArray(TOP + 1)
 	val size: Int get() = nodes.size
 	private val asking = AtomicInteger()
 	val asksOut: Int get() = asking.get()
+	/** Nodes waiting on what they're made of (their tiles), to be asked again. */
+	val waiting: Int get() = retryMesh.size + retryChildren.size
 
 	/** [key] changed (any thread): it and its neighbours meshed again. */
 	fun changed(key: LodKey) { changes += key }
@@ -90,15 +108,17 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	 * Chooses and draws round the camera ([view]: its place; [focal] pixels a unit at a distance of one); [shownReal]
 	 * whether a level-0 section's drawn by the game itself; [minY], [maxY] the level's.
 	 */
-	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, shownReal: (LodKey) -> Boolean) {
+	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, reach: Double, shownReal: (LodKey) -> Boolean) {
 		frame++
+		this.reach = minOf(reach, ROOTS * (VoxyFormat.SIZE.toDouble() * (1 shl TOP)))
 		applyChanges()
+		retry()
 		take()
 		recentre(view.cx, view.cz, minY, maxY)
 		val walk = walk
 		if (walk != null) {
 			if (frame % 4 == 0L) markShown(view, shownReal)
-			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), (ROOTS * (VoxyFormat.SIZE shl TOP)).toFloat()) { id ->
+			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), SPLIT_MADE.toFloat(), STAND_IN.toFloat(), this.reach.toFloat(), TOP + 1) { id ->
 				val n = byId[id] ?: return@frame
 				if (n.children == null && n.childMask != 0) askChildren(n)
 				write(n)
@@ -106,6 +126,21 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 			drawn = walk.listed
 		} else walkCpu(view, focal, shownReal)
 		if (frame % 60 == 0L && gpu.used > BUDGET) fold()
+	}
+
+	/** How far across the ground sections are drawn: the horizon's (and peaks past it), within the roots' ring. */
+	private var reach = 0.0
+
+	/** Those waiting on their sections asked again, once it's time. */
+	private fun retry() {
+		if (retryMesh.isNotEmpty()) {
+			val due = retryMesh.filterValues { it <= frame }.keys
+			for (n in due) { retryMesh.remove(n); if (n.key in nodes) ask(n) }
+		}
+		if (retryChildren.isNotEmpty()) {
+			val due = retryChildren.filterValues { it <= frame }.keys
+			for (n in due) { retryChildren.remove(n); if (n.key in nodes) { n.asking = false; write(n) } }
+		}
 	}
 
 	/** The CPU's walk (the fallback): the nodes to draw chosen here, their facing buckets drawn in runs. */
@@ -123,15 +158,19 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 			val span = key.span.toDouble()
 			val x0 = key.x * span - view.cx; val y0 = key.y * span - view.cy; val z0 = key.z * span - view.cz
 			val dx = max(0.0, max(x0, -(x0 + span))); val dy = max(0.0, max(y0, -(y0 + span))); val dz = max(0.0, max(z0, -(z0 + span)))
+			if (dx * dx + dz * dz > reach * reach) continue
 			val d = sqrt(dx * dx + dy * dy + dz * dz)
 			// (Its box in view, let down by how far the sphere's curved away at its far side.)
 			val far = sqrt((dx + span) * (dx + span) + (dz + span) * (dz + span))
 			val sag = far * far / (2.0 * view.radius)
 			if (!frustum.testAab(x0.toFloat(), (y0 - sag).toFloat(), z0.toFloat(), (x0 + span).toFloat(), (y0 + span).toFloat(), (z0 + span).toFloat())) continue
-			if (key.level > 0 && span * focal > SPLIT * max(d, 1e-3)) {
+			val split = if (node.known) SPLIT else SPLIT_MADE
+			if (key.level > 0 && span * focal > split * max(d, 1e-3)) {
 				val children = node.children
 				if (children != null) { stack.addAll(children); continue }
 				if (node.childMask != 0) askChildren(node)
+				// (Standing in for its children while they come only if it's not far coarser than wanted.)
+				if (span * focal > split * STAND_IN * max(d, 1e-3)) continue
 			}
 			if (key.level == 0 && shownReal(key)) continue
 			emit(node, view.bx.toLong(), view.by.toLong(), view.bz.toLong())
@@ -213,7 +252,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	private fun write(n: Node) {
 		val k = n.key
 		nodeTable[n.id, 0] = k.x; nodeTable[n.id, 1] = k.y; nodeTable[n.id, 2] = k.z
-		nodeTable[n.id, 3] = k.level or ((if (n.asking) 1 else 0) or (if (n.hidden) 2 else 0) shl 8)
+		nodeTable[n.id, 3] = k.level or ((if (n.asking) 1 else 0) or (if (n.hidden) 2 else 0) or (if (n.known) 4 else 0) shl 8)
 		nodeTable[n.id, 4] = n.mesh?.slot ?: -1
 		val c = n.children
 		nodeTable[n.id, 5] = if (c.isNullOrEmpty()) -1 else c[0].id
@@ -254,11 +293,46 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	}
 
 	private fun build(key: LodKey): Built {
-		val (voxels, mask) = source.section(key) ?: return Built(key, null, 0)
-		val borders = arrayOfNulls<LongArray>(6)
-		for (f in 0 until 6) borders[f] = source.border(key, f)
-		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it) }) { face, a, b -> borders[face]?.get(b * VoxyFormat.SIZE + a) ?: VoxyFormat.OPEN_AIR }
-		return Built(key, mesh, if (key.level == 0) 0 else mask)
+		val got = source.section(key)
+		if (got.waiting) return Built(key, null, 0, waiting = true)
+		val voxels = got.voxels ?: return Built(key, null, 0)
+		// (Each neighbour's slice against it; one that isn't there, its own edge's (nothing's walled off where it's not
+		// known). Round its sides, a skirt besides: where its edge's voxel is its column's top (air over it), its side's face
+		// made whatever's past it, so where a neighbour's drawn finer or coarser (its ground lower or higher) there's no
+		// gap between them, and nothing's walled off below the ground.)
+		val borders = Array(6) { f ->
+			val past = border(key, f) ?: slice(voxels, f, own = true)
+			if (f >= 2) {
+				val edge = slice(voxels, f, own = true)
+				val n = VoxyFormat.SIZE
+				for (b in 0 until n - 1) for (a in 0 until n) {
+					val i = b * n + a
+					if (VoxyFormat.block(edge[i]) != 0 && VoxyFormat.block(edge[i + n]) == 0) past[i] = VoxyFormat.OPEN_AIR
+				}
+			}
+			past
+		}
+		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it) }) { face, a, b -> borders[face][b * VoxyFormat.SIZE + a] }
+		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
+	}
+
+	/** The slice of [key]'s neighbour past [face] against it, if it's there. */
+	private fun border(key: LodKey, face: Int): LongArray? {
+		val axis = AXES[face]
+		val side = if (face % 2 == 0) -1 else 1
+		val n = LodKey(key.dimension, key.level, key.x + if (axis == 0) side else 0, key.y + if (axis == 1) side else 0, key.z + if (axis == 2) side else 0)
+		// (Not asked for: a neighbour's only wanted for its edge; when it comes, this is meshed again.)
+		val got = source.section(n, ask = false)
+		return got.voxels?.let { slice(it, face, own = false) }
+	}
+
+	/** [voxels]' slice at [face]: its own edge there ([own]), or (a neighbour's) its edge against the face. */
+	private fun slice(voxels: LongArray, face: Int, own: Boolean): LongArray {
+		val axis = AXES[face]
+		val positive = face % 2 == 1
+		val at = if (positive == own) VoxyFormat.SIZE - 1 else 0
+		val p = IntArray(3)
+		return LongArray(VoxyFormat.SIZE * VoxyFormat.SIZE) { i -> LodMesher.place(axis, at, i % VoxyFormat.SIZE, i / VoxyFormat.SIZE, p); voxels[VoxyFormat.index(p[0], p[1], p[2])] }
 	}
 
 	/** Meshes come in onto the GPU, and children swapped in (a budget of quads a frame). */
@@ -268,12 +342,15 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 			val b = meshesIn.poll() ?: break
 			val node = nodes[b.key] ?: continue
 			node.meshing = false
+			if (b.waiting) { retryMesh[node] = frame + RETRY; continue }
 			budget -= place(node, b)
 			write(node)
 		}
 		while (budget > 0) {
 			val (parentKey, built) = childrenIn.poll() ?: break
 			val parent = nodes[parentKey] ?: continue
+			// (Not all of them here yet: asked again later, the parent drawn meanwhile.)
+			if (built.any { it.waiting }) { retryChildren[parent] = frame + RETRY; continue }
 			parent.asking = false
 			if (parent.children == null) {
 				val first = takeRun(built.size)
@@ -288,13 +365,14 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		node.mesh?.let { release(it) }
 		node.mesh = null
 		node.meshed = true
+		node.known = b.seen
 		if (node.childMask != b.childMask) dropChildren(node)
 		node.childMask = b.childMask
 		val mesh = b.mesh ?: return 0
 		if (mesh.size == 0) return 0
 		val slot = gpu.slot(b.key.x, b.key.y, b.key.z, b.key.level)
 		val span = gpu.allocate(mesh.size, slot) ?: run { gpu.releaseSlot(slot); return 0 }
-		gpu.upload(span, mesh.quads)
+		gpu.upload(span, mesh.quads, mesh.shade)
 		gpu.mesh(slot, span.first, mesh.counts)
 		node.mesh = Placed(span, slot, mesh.counts)
 		return mesh.size
@@ -317,6 +395,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		node.mesh = null
 		nodes.remove(node.key)
 		byId.remove(node.id)
+		retryMesh.remove(node); retryChildren.remove(node)
 		level0 -= node
 		dropChildren(node)
 		// (Nothing for the GPU to follow here, should it still be pointed at.)
@@ -355,15 +434,34 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	}
 
 	companion object {
-		/** The roots' level (Voxy's top: a section 512 blocks). */
-		const val TOP = VoxyFormat.LEVELS - 1
+		/**
+		 * The roots' level: 15 (a section some million blocks across), the most a section's name has room for: a few
+		 * cover a planet's whole map. (Voxy's own stop at 4; levels past that are made, never kept in its store.)
+		 */
+		const val TOP = 15
 
-		/** How far out the roots go (top-level columns, 512 blocks each), and how far the camera goes before they're moved. */
-		const val ROOTS = 12
-		const val RECENTRE = 128.0
+		/** How far out the roots go (top-level columns), and how far the camera goes before they're moved. */
+		const val ROOTS = 2
+		const val RECENTRE = 4096.0
 
-		/** How many pixels across a section is drawn at before it's split (Voxy's 64: some two a voxel). */
+		/** Frames before a section that's to come is asked for again. */
+		const val RETRY = 20L
+
+		/** Each face's axis (as a place's index: 0 x, 1 y, 2 z). */
+		private val AXES = intArrayOf(1, 1, 2, 2, 0, 0)
+
+		/**
+		 * How many pixels across a section is drawn at before it's split: one with anything seen in it, Voxy's 64 (some two
+		 * a voxel); one only made from the generator, 128 (some four: a quarter of the tiles to make for a view).
+		 */
 		const val SPLIT = 64.0
+		const val SPLIT_MADE = 128.0
+
+		/**
+		 * How much bigger on screen than [SPLIT] a section waiting on its children may be and still stand in for them
+		 * (eight: three levels): past it, nothing's drawn there till they come, not a block far coarser than the ground.
+		 */
+		const val STAND_IN = 8.0
 
 		/** Quads made on the GPU a frame, and the most kept before folding. */
 		const val UPLOAD_A_FRAME = 300_000

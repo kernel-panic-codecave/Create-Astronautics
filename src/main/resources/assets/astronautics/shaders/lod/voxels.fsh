@@ -3,8 +3,8 @@
 // The voxel LOD's colour (LodModels' atlas, Voxy's way): its texel in its block's face's picture, the tile it's in
 // across a merged quad repeated, read at the mip its size on screen asks for (from the whole quad's place, so no seam
 // where tiles meet); where the face doesn't reach (between a merged quad's tiles) or it's cut out (by its first mip),
-// nothing; tinted (all of it, or only its grey texels); lit by the game's lightmap (block and sky light) and its face's
-// shade; hazed toward the sky with distance. A block not drawn yet: its map colour.
+// nothing; tinted (all of it, or only its grey texels); lit by the game's lightmap (block and sky light), its face's
+// shade and its corners' (their occlusion, spread across it); hazed toward the sky with distance. A block not drawn yet: its map colour.
 
 uniform sampler2DArray Atlas;
 uniform sampler2D Lightmap;
@@ -20,6 +20,7 @@ flat in ivec2 light;
 flat in float shade;
 flat in vec3 cell;
 in vec2 tileUv;
+in float occlusion;
 in float vertexDistance;
 
 out vec4 fragColor;
@@ -41,7 +42,7 @@ void main() {
 		bool grey = abs(first.r - first.g) < 0.02 && abs(first.g - first.b) < 0.02;
 		if (tintMode == 2 || (tintMode == 1 && grey)) colour.rgb *= tint;
 	}
-	vec3 lit = texelFetch(Lightmap, light, 0).rgb * shade;
+	vec3 lit = texelFetch(Lightmap, light, 0).rgb * shade * occlusion;
 	float haze = smoothstep(HazeStart, HazeEnd, vertexDistance);
 	fragColor = vec4(mix(colour.rgb * lit, HazeColor.rgb, haze), 1.0);
 }

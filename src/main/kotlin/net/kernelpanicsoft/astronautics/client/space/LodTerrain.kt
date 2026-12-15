@@ -53,6 +53,12 @@ object LodTerrain {
 	/** The highest ground a horizon's reckoned to show over (blocks over the sea): mountains beyond it. */
 	private const val PEAKS = 1500.0
 
+	/**
+	 * Whether the heightfield's drawn: no, the voxel LOD's made from the same tiles all the way out (VoxelLod,
+	 * LodGenerated); this pass sets up its view (projection to the horizon, haze) and draws it.
+	 */
+	private const val HEIGHTFIELD = false
+
 	private data class Key(val dimension: String, val level: Int, val tx: Long, val tz: Long)
 
 	private class Drawn(val buffer: VertexBuffer, val texture: ResourceLocation, var used: Long) {
@@ -96,7 +102,7 @@ object LodTerrain {
 	private var reachLast = 0.0
 
 	fun init() {
-		LodTiles.received = { arrived += it }
+		LodTiles.received = { if (HEIGHTFIELD) arrived += it; VoxelLod.tileArrived(it) }
 		NeoForge.EVENT_BUS.addListener(::render)
 		NeoForge.EVENT_BUS.addListener(::fog)
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { forget() }
@@ -147,6 +153,11 @@ object LodTerrain {
 		val hole = if (PlanetGravity.isHigh(level, camera.y)) 0.0 else max(0.0, (mc.options.renderDistance().get() - 2) * 16.0)
 		val name = level.dimension().location().toString()
 		val wanted = ArrayList<Key>()
+		if (!HEIGHTFIELD) {
+			// (The voxels go all the way out now: only the view's set up for them.)
+			draw(emptyList(), event.modelViewMatrix, event.projectionMatrix, camera.x, camera.y - planet.sea, camera.z, radius, reach, hole)
+			return
+		}
 		var top = 0
 		while (top < LodTiles.TOP && LodTiles.span(top) < reach) top++
 		val span = LodTiles.span(top).toDouble()

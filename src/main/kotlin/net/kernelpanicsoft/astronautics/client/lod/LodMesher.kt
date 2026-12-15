@@ -16,12 +16,18 @@ import net.kernelpanicsoft.astronautics.lod.VoxyFormat.SIZE
  * face (3–6 along its first axis, 7–10 its second: for y faces x then z; z faces x then y; x faces z then y), its
  * voxel's place (z 11–15, y 16–20, x 21–25), its block's look (26–41: the store's block id), biome (46–54), light
  * (55–62: block light the high four bits, sky light the low).
+ *
+ * Each quad's corners shaded too (our own, not Voxy's: its look is screen-space AO), as the game's smooth lighting
+ * shades a block's: at each corner of an opaque face, the two voxels beside it and the one across from it in the layer
+ * in front (0 to 3 that hide light, 3 if both beside do), two bits a corner in a byte a quad ([Mesh.shade]: corners
+ * (0, 0), (1, 0), (1, 1), (0, 1) across the face). Faces merge only where they're shaded alike, all four corners the
+ * same (else each its own quad: shading's spread over a quad, not repeated in its tiles).
  */
 object LodMesher {
 	/** What a block id is to the mesher: how it hides and is hidden. */
 	enum class Kind { AIR, OPAQUE, FLUID, CLEAR, SEE_THROUGH }
 
-	class Mesh(val quads: LongArray, val counts: IntArray) {
+	class Mesh(val quads: LongArray, val shade: ByteArray, val counts: IntArray) {
 		val size: Int get() = quads.size
 	}
 
@@ -37,6 +43,7 @@ object LodMesher {
 		val kinds = HashMap<Int, Kind>()
 		fun kindOf(v: Long): Kind { val b = VoxyFormat.block(v); return if (b == 0) Kind.AIR else kinds.getOrPut(b) { kind(b) } }
 		val buckets = Array(8) { LongArrayList() }
+		val shades = Array(8) { ByteList() }
 		val payload = LongArray(SIZE * SIZE)
 		val p = IntArray(3)
 		for (face in 0 until 6) {
@@ -58,25 +65,60 @@ object LodMesher {
 						Kind.CLEAR, Kind.SEE_THROUGH -> nk != Kind.OPAQUE && VoxyFormat.block(n) != VoxyFormat.block(v)
 					}
 					if (!shown) { payload[b * SIZE + a] = 0; continue }
+					val ao = if (k == Kind.OPAQUE) shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p) else 0
 					// (Lit by what it looks into; a see-through block by its own cell.)
 					val lit = if (k == Kind.OPAQUE || k == Kind.FLUID) n else v
 					val light = ((VoxyFormat.light(lit) shl 4) or VoxyFormat.sky(lit)).toLong()
+					// (Its shading in bits 1–8; shaded unevenly, its place too (bits 9–18), so it's merged with none.)
+					val uneven = ao != 0 && (ao and 3) * 0x55 != ao
 					payload[b * SIZE + a] = (VoxyFormat.block(v).toLong() shl 26) or ((VoxyFormat.biome(v).toLong() and 0x1FF) shl 46) or
-						(light shl 55) or (if (k == Kind.CLEAR) 1L shl 63 else 0L) or 1L
+						(light shl 55) or (if (k == Kind.CLEAR) 1L shl 63 else 0L) or 1L or (ao.toLong() shl 1) or
+						(if (uneven) ((b * SIZE + a).toLong() shl 9) else 0L)
 					any = true
 				}
-				if (any) merge(payload, face, axis, slice, buckets, bucket)
+				if (any) merge(payload, face, axis, slice, buckets, shades, bucket)
 			}
 		}
 		val counts = IntArray(8) { buckets[it].size }
 		val out = LongArray(counts.sum())
+		val shade = ByteArray(out.size)
 		var at = 0
-		for (bk in buckets) { System.arraycopy(bk.data, 0, out, at, bk.size); at += bk.size }
-		return Mesh(out, counts)
+		for ((i, bk) in buckets.withIndex()) {
+			System.arraycopy(bk.data, 0, out, at, bk.size)
+			System.arraycopy(shades[i].data, 0, shade, at, bk.size)
+			at += bk.size
+		}
+		return Mesh(out, shade, counts)
 	}
 
+	/**
+	 * The shading of face [face]'s corners at (a, b) of [slice]: each corner's occluders in the layer in front (beside it
+	 * along a, along b, and across), from the section or (past its border) the neighbour's slice; none known past the
+	 * section's sides.
+	 */
+	private fun shadeOf(voxels: LongArray, kindOf: (Long) -> Kind, neighbour: (Int, Int, Int) -> Long, face: Int, axis: Int, side: Int,
+			slice: Int, a: Int, b: Int, p: IntArray): Int {
+		val front = slice + side
+		fun hides(da: Int, db: Int): Boolean {
+			val ca = a + da; val cb = b + db
+			if (ca !in 0 until SIZE || cb !in 0 until SIZE) return false
+			val v = if (front in 0 until SIZE) { place(axis, front, ca, cb, p); voxels[VoxyFormat.index(p[0], p[1], p[2])] } else neighbour(face, ca, cb)
+			return kindOf(v) == Kind.OPAQUE
+		}
+		var out = 0
+		for ((corner, d) in CORNERS.withIndex()) {
+			val s1 = hides(d.first, 0); val s2 = hides(0, d.second); val across = hides(d.first, d.second)
+			val n = if (s1 && s2) 3 else (if (s1) 1 else 0) + (if (s2) 1 else 0) + (if (across) 1 else 0)
+			out = out or (n shl (corner * 2))
+		}
+		return out
+	}
+
+	/** The corners round a face, as the shader numbers them: which way each is along a and b. */
+	private val CORNERS = arrayOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)
+
 	/** A slice's shown faces ([payload], by b then a) merged greedily into rectangles of one kind, at most 16 a side. */
-	private fun merge(payload: LongArray, face: Int, axis: Int, slice: Int, buckets: Array<LongArrayList>, bucket: Int) {
+	private fun merge(payload: LongArray, face: Int, axis: Int, slice: Int, buckets: Array<LongArrayList>, shades: Array<ByteList>, bucket: Int) {
 		val p = IntArray(3)
 		for (b in 0 until SIZE) {
 			var a = 0
@@ -95,7 +137,9 @@ object LodMesher {
 				val q = face.toLong() or ((w - 1).toLong() shl 3) or ((h - 1).toLong() shl 7) or
 					(p[2].toLong() shl 11) or (p[1].toLong() shl 16) or (p[0].toLong() shl 21) or (c and 0x7FFF_FFFF_FC00_0000L)
 				// (See-through ones (the mark's top bit) into their own bucket.)
-				buckets[if (c < 0) 0 else bucket].add(q)
+				val into = if (c < 0) 0 else bucket
+				buckets[into].add(q)
+				shades[into].add(((c ushr 1) and 0xFF).toByte())
 				a += w
 			}
 		}
@@ -111,6 +155,13 @@ object LodMesher {
 			2 -> { p[0] = a; p[1] = b; p[2] = slice }
 			else -> { p[0] = slice; p[1] = b; p[2] = a }
 		}
+	}
+
+	/** A growable list of bytes. */
+	private class ByteList {
+		var data = ByteArray(64)
+		var size = 0
+		fun add(v: Byte) { if (size == data.size) data = data.copyOf(size * 2); data[size++] = v }
 	}
 
 	/** A growable list of longs. */

@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.client.lod.LodGpuWalk
+import net.kernelpanicsoft.astronautics.client.lod.LodGenerated
 import net.kernelpanicsoft.astronautics.client.lod.LodKey as Key
 import net.kernelpanicsoft.astronautics.client.lod.LodMesher
 import net.kernelpanicsoft.astronautics.client.lod.LodModels
@@ -166,6 +167,17 @@ object VoxelLod {
 	/** What the tree's drawing (for tests): drawn by level, nodes, asks out. */
 	fun treeStats(level: ClientLevel): String = trees[level.dimension().location().toString()]?.let { "drawn ${it.drawn} (by level, the CPU's walk: ${it.drawnByLevel.toList()}), ${it.size} nodes, ${it.asksOut} asks out, ${gpu?.models?.count} blocks drawn" } ?: "no tree"
 
+	/**
+	 * How the LOD's coming along (for tests): sections drawn; what's still to come (meshes being made, sections waiting
+	 * on their tiles, tiles wanted or on their way); tiles here.
+	 */
+	fun progress(level: ClientLevel): Triple<Int, Int, Int> {
+		val name = level.dimension().location().toString()
+		val tree = trees[name]
+		val gen = generated[name]
+		return Triple(tree?.drawn ?: 0, (tree?.asksOut ?: 0) + (tree?.waiting ?: 0) + (gen?.pending ?: 0), gen?.count ?: 0)
+	}
+
 	/** Whether a level's store's open (for tests): its folder. */
 	fun storeOf(level: ClientLevel): Path? = places[level.dimension().location().toString()]?.store?.dir
 
@@ -185,11 +197,12 @@ object VoxelLod {
 	 * open), the GPU's meshes freed.
 	 */
 	fun forget() {
+		drawnLast = 0
 		writeChanged(Int.MAX_VALUE)
 		val closing = places.values.mapNotNull { it.store }
 		places.clear()
 		io.submit { closing.forEach { runCatching { it.close() }.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: a store not closed", e) } } }.get()
-		sections.clear(); changed.clear(); absent.clear()
+		sections.clear(); changed.clear(); absent.clear(); generated.clear(); tilesIn.clear()
 		RenderSystem.recordRenderCall {
 			trees.values.forEach { it.close() }
 			trees.clear()
@@ -353,6 +366,8 @@ object VoxelLod {
 	/** Up to [most] changed sections on their way to their stores. */
 	private fun writeChanged(most: Int) {
 		var n = 0
+		// (A store's together: one transaction (one sync) for them all.)
+		val batches = HashMap<VoxyStore, MutableList<Pair<Key, Writing>>>()
 		for (key in changed.toList()) {
 			if (n++ >= most) break
 			changed -= key
@@ -361,39 +376,53 @@ object VoxelLod {
 			val s = sections[key] ?: continue
 			val w = synchronized(s) { if (!s.changed) return@synchronized null; s.changed = false; Writing(s.childMask, s.voxels()) } ?: continue
 			writing[key] = w
-			io.execute {
-				runCatching { store.write(key.id, w.mask, w.voxels) }.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: a section not written", e) }
-				writing.remove(key, w)
-			}
+			batches.getOrPut(store) { ArrayList() } += key to w
+		}
+		for ((store, batch) in batches) io.execute {
+			runCatching { store.writeAll(batch.map { (key, w) -> Triple(key.id, w.mask, w.voxels) }) }
+				.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: {} sections not written", batch.size, e) }
+			for ((key, w) in batch) writing.remove(key, w)
 		}
 	}
 
 	/** The tree's sections: from memory or the store (kept in memory as they're asked for). */
 	private val source = object : LodTree.Source {
-		override fun section(key: Key): Pair<LongArray, Int>? {
-			val place = places[key.dimension] ?: return null
-			val s = load(key, place) ?: return null
-			return s.voxels() to s.childMask
-		}
-
-		override fun border(key: Key, face: Int): LongArray? {
-			val place = places[key.dimension] ?: return null
-			// (The neighbour past [face], and its slice against this one.)
-			val axis = intArrayOf(1, 1, 2, 2, 0, 0)[face]
-			val side = if (face % 2 == 0) -1 else 1
-			val n = Key(key.dimension, key.level, key.x + if (axis == 0) side else 0, key.y + if (axis == 1) side else 0, key.z + if (axis == 2) side else 0)
-			val s = load(n, place) ?: return null
-			val slice = if (side > 0) 0 else SIZE - 1
-			val p = IntArray(3)
-			return synchronized(s) {
-				LongArray(SIZE * SIZE) { i -> LodMesher.place(axis, slice, i % SIZE, i / SIZE, p); s.get(VoxyFormat.index(p[0], p[1], p[2])) }
+		override fun section(key: Key, ask: Boolean): LodTree.Got {
+			val place = places[key.dimension] ?: return LodTree.Got.NONE
+			// (What's been seen (levels Voxy keeps), over what the generator makes: a column that's anything in what's been
+			// seen is as it was seen.)
+			val seen = if (key.level < VoxyFormat.LEVELS) load(key, place) else null
+			val made = generatedOf(key.dimension).section(key, place.mapper, ask)
+			if (made == null) return if (seen != null) LodTree.Got(seen.voxels(), seen.childMask, seen = true) else LodTree.Got.WAITING
+			if (seen == null) return LodTree.Got(made.first, made.second)
+			val was = seen.voxels()
+			val out = made.first
+			for (z in 0 until SIZE) for (x in 0 until SIZE) {
+				var any = false
+				for (y in 0 until SIZE) if (VoxyFormat.block(was[VoxyFormat.index(x, y, z)]) != 0) { any = true; break }
+				if (any) for (y in 0 until SIZE) out[VoxyFormat.index(x, y, z)] = was[VoxyFormat.index(x, y, z)]
 			}
+			return LodTree.Got(out, made.second or seen.childMask, seen = true)
 		}
 
 		override fun kind(dimension: String, block: Int): LodMesher.Kind {
 			val state = places[dimension]?.mapper?.state(block) ?: return LodMesher.Kind.AIR
 			return kindOf(state)
 		}
+	}
+
+	/** Each level's sections made from its generator (far-terrain tiles). */
+	private val generated = ConcurrentHashMap<String, LodGenerated>()
+
+	private fun generatedOf(dimension: String) = generated.computeIfAbsent(dimension) { LodGenerated(it) }
+
+	/** Tiles come from the server, to be taken on the render thread. */
+	private val tilesIn = java.util.concurrent.ConcurrentLinkedQueue<net.kernelpanicsoft.astronautics.space.LodTiles.Tile>()
+
+	/** A far-terrain tile come (any thread): what's made from it, and the sections over it made again. */
+	fun tileArrived(tile: net.kernelpanicsoft.astronautics.space.LodTiles.Tile) {
+		generatedOf(tile.dimension).arrived(tile)
+		tilesIn += tile
 	}
 
 	/** Section [key] in memory, or read in from its store; null if there's none. */
@@ -424,16 +453,25 @@ object VoxelLod {
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
+		generatedOf(name).tick(cx, cz, LodTree.TOP)
 		val gpu = gpu ?: LodGpu().also { gpu = it; it.models = LodModels(workers) }
 		gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
 		if (walk == null && LodGpu.gpuDriven) walk = LodGpuWalk(gpu).also { CreateAstronautics.LOGGER.info("Voxel LOD: chosen and drawn on the GPU") }
 		gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
 		val tree = trees.getOrPut(name) { LodTree(name, gpu, source, workers, walk) }
+		// (Sections over tiles just come made again: they're more than what was seen of them now.)
+		while (true) {
+			val t = tilesIn.poll() ?: break
+			if (t.dimension != name) continue
+			val span = VoxyFormat.SIZE.toLong() shl t.level
+			for (y in Math.floorDiv(level.minBuildHeight.toLong(), span)..Math.floorDiv(level.maxBuildHeight - 1L, span))
+				tree.changed(Key(name, t.level, t.tx.toInt(), y.toInt(), t.tz.toInt()))
+		}
 		val shade = FloatArray(6) { level.getShade(FACES[it], true) }
 		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade)
 		val window = Minecraft.getInstance().window
 		val focal = projection.m11() * window.height / 2.0
-		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, ::shownReal)
+		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, hazeEnd.toDouble(), ::shownReal)
 		drawnLast = tree.drawn
 		trim()
 	}

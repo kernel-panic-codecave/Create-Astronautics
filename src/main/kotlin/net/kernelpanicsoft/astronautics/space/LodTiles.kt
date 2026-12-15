@@ -22,7 +22,7 @@ import java.util.zip.Inflater
  * A planet's far terrain (docs/space.md: from orbit, LOD; the planet ↔ space boundary: no chunks raced high up), in a
  * pyramid of tiles: each [CELLS] cells square, sampled at its corners ([SAMPLES] a side: neighbours share their edges),
  * a cell [BASE] block at level 0 and twice as big each level up. Each sample its ground's height, the fluid on it and
- * how high (if any), and its biome: read from the surface level's own generator without making a chunk
+ * how high (if any), its biome, and the blocks its surface rules put there (top, filler, below: SurfaceProbe): read from the surface level's own generator without making a chunk
  * (ColumnSampler), on low-priority threads, kept in the world's folder, and sent to a client that asks for it (one in
  * that level: LodTerrain draws them). Sampled where the planet wraps, round it: a tile past its edge is the far side's.
  */
@@ -37,8 +37,8 @@ object LodTiles {
 	/** The highest level (a tile some 33 million blocks across: past any planet's surface). */
 	const val TOP = 20
 
-	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell). */
-	private const val FORMAT = 2
+	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks). */
+	private const val FORMAT = 3
 
 	/** A tile's side (blocks) at [level]. */
 	fun span(level: Int): Long = CELLS.toLong() * BASE shl level
@@ -48,12 +48,14 @@ object LodTiles {
 
 	/**
 	 * A tile as sent: its level ([dimension]), its [level] and place ([tx], [tz]: its lowest corner at tx, tz times its
-	 * span); its biomes' names ([palette]) and fluids' ([fluids]); and its samples, deflated, [SAMPLES] squared of them row
-	 * by row (z, then x), each its ground's height and its fluid's top (two bytes each), its biome and its fluid (one past
-	 * its index; 0 none).
+	 * span); its biomes' names ([palette]), fluids' ([fluids]) and surface blocks' state ids ([blocks]); and its samples,
+	 * deflated, [SAMPLES] squared of them row by row (z, then x), each its ground's height and its fluid's top (two bytes
+	 * each), its biome, its fluid (one past its index; 0 none), its top, filler and lower blocks (one past theirs; 0 none
+	 * known).
 	 */
 	@Serializable
-	data class Tile(val dimension: String, val level: Int, val tx: Long, val tz: Long, val palette: List<String>, val fluids: List<String>, val data: ByteArray) : ClientboundPacket {
+	data class Tile(val dimension: String, val level: Int, val tx: Long, val tz: Long, val palette: List<String>, val fluids: List<String>,
+			val blocks: List<Int>, val data: ByteArray) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) {
 			received(this)
 		}
@@ -61,18 +63,20 @@ object LodTiles {
 		/** Its samples inflated: heights, fluid tops, biomes, fluids. */
 		fun samples(): Samples {
 			val n = SAMPLES * SAMPLES
-			val out = ByteArray(n * 6)
+			val out = ByteArray(n * 9)
 			Inflater().also { it.setInput(data); it.inflate(out); it.end() }
 			val b = ByteBuffer.wrap(out)
 			val heights = ShortArray(n) { b.getShort() }
 			val tops = ShortArray(n) { b.getShort() }
 			val biomes = ByteArray(n) { b.get() }
 			val fluid = ByteArray(n) { b.get() }
-			return Samples(heights, tops, biomes, fluid)
+			val surface = Array(3) { ByteArray(n) { b.get() } }
+			return Samples(heights, tops, biomes, fluid, surface)
 		}
 	}
 
-	class Samples(val heights: ShortArray, val fluidTops: ShortArray, val biomes: ByteArray, val fluids: ByteArray)
+	/** A tile's samples: heights, fluid tops, biomes, fluids, and its surface blocks (top, filler, below: indices one past [Tile.blocks]'). */
+	class Samples(val heights: ShortArray, val fluidTops: ShortArray, val biomes: ByteArray, val fluids: ByteArray, val surface: Array<ByteArray>)
 
 	/** What the client's been sent, as LodTerrain takes it. */
 	@Volatile
@@ -90,8 +94,8 @@ object LodTiles {
 		}
 	}
 
-	/** Where tiles are made: a quarter of the cores, at low priority (the server and the game come first). */
-	private val workers = Executors.newFixedThreadPool(maxOf(1, Runtime.getRuntime().availableProcessors() / 4)) {
+	/** Where tiles are made: half the cores, at low priority (the server and the game come first). */
+	private val workers = Executors.newFixedThreadPool(maxOf(1, Runtime.getRuntime().availableProcessors() / 2)) {
 		Thread(it, "Astronautics far terrain").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
 	}
 
@@ -122,15 +126,34 @@ object LodTiles {
 		val sampler = samplers.getOrPut(surface) { ColumnSampler(surface.chunkSource.generator, surface.chunkSource.randomState()) }
 		val file = surface.server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
 		val planet = PlanetGravity.of(surface)
+		val biomes = surface.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
 		workers.execute {
-			val tile = runCatching { read(file, name, level, tx, tz) ?: make(sampler, planet, name, level, tx, tz).also { write(file, it) } }
+			val tile = runCatching {
+				read(file, name, level, tx, tz) ?: run {
+					val start = System.nanoTime()
+					make(sampler, planet, name, level, tx, tz, biomes).also { write(file, it); timed(System.nanoTime() - start) }
+				}
+			}
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: couldn't make {}", key, it) }.getOrNull()
 			val all = synchronized(making) { making.remove(key) } ?: waiting
 			if (tile != null) for (each in all) each(tile)
 		}
 	}
 
-	private fun make(sampler: ColumnSampler, planet: PlanetGravity.Planet?, name: String, level: Int, tx: Long, tz: Long): Tile {
+	/** Tiles made, and how long they took (nanoseconds; logged every hundred). */
+	private val madeCount = java.util.concurrent.atomic.AtomicLong()
+	private val madeTime = java.util.concurrent.atomic.AtomicLong()
+	private val probeTime = java.util.concurrent.atomic.AtomicLong()
+
+	private fun timed(nanos: Long) {
+		val n = madeCount.incrementAndGet()
+		val total = madeTime.addAndGet(nanos)
+		if (n % 100 == 0L) CreateAstronautics.LOGGER.info("Far terrain: {} tiles made, {} ms each ({} of it the surface rules)",
+			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000)
+	}
+
+	private fun make(sampler: ColumnSampler, planet: PlanetGravity.Planet?, name: String, level: Int, tx: Long, tz: Long,
+			biomeRegistry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>): Tile {
 		val n = SAMPLES * SAMPLES
 		val heights = ShortArray(n)
 		val tops = ShortArray(n)
@@ -146,20 +169,44 @@ object LodTiles {
 		fun wrapX(x: Long): Int = shape?.let { (Math.floorMod(x - (it.centreX - it.half), it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
 		fun wrapZ(z: Long): Int = shape?.let { (Math.floorMod(z - (it.centreZ - it.halfZ), it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 		val guess = intArrayOf(sampler.generator.seaLevel + 32)
+		// (Fine tiles (cells within worldgen's lattice) from its lattice, as worldgen makes them; coarser, column by column.)
+		val grid = if (cell <= 4) sampler.sampleGrid(x0, z0, cell.toInt(), SAMPLES, ::wrapX, ::wrapZ) else null
 		for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
-			val column = sampler.sample(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), guess)
+			val column = grid?.get(j * SAMPLES + i) ?: sampler.sample(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), guess)
 			val k = j * SAMPLES + i
 			heights[k] = column.top.toShort()
 			tops[k] = column.fluidTop.toShort()
 			biomes[k] = palette.getOrPut(column.biome) { palette.size }.toByte()
 			fluids[k] = (column.fluid?.let { 1 + fluidNames.getOrPut(BuiltInRegistries.BLOCK.getKey(it.block).toString()) { fluidNames.size } } ?: 0).toByte()
 		}
-		val raw = ByteBuffer.allocate(n * 6)
+		// (The surface rules' blocks at each sample, its slope from its neighbours: a block a block.)
+		val surface = Array(3) { ByteArray(n) }
+		val blocks = LinkedHashMap<Int, Int>()
+		val probing = System.nanoTime()
+		SurfaceProbe.of(sampler, biomeRegistry)?.let { probe ->
+			for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
+				val k = j * SAMPLES + i
+				val east = heights[j * SAMPLES + minOf(i + 1, SAMPLES - 1)] - heights[j * SAMPLES + maxOf(i - 1, 0)]
+				val south = heights[minOf(j + 1, SAMPLES - 1) * SAMPLES + i] - heights[maxOf(j - 1, 0) * SAMPLES + i]
+				val span = 2.0 * cell
+				val layers = runCatching {
+					probe.layers(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), heights[k].toInt(), fluids[k] != 0.toByte(), tops[k].toInt(), east / span, south / span)
+				}.getOrNull() ?: continue
+				for ((l, state) in listOf(layers.top, layers.under, layers.deep).withIndex()) {
+					val id = net.minecraft.world.level.block.Block.getId(state)
+					val at = blocks.getOrPut(id) { blocks.size }
+					surface[l][k] = if (at < 255) (at + 1).toByte() else 0
+				}
+			}
+		}
+		probeTime.addAndGet(System.nanoTime() - probing)
+		val raw = ByteBuffer.allocate(n * 9)
 		heights.forEach { raw.putShort(it) }
 		tops.forEach { raw.putShort(it) }
 		raw.put(biomes)
 		raw.put(fluids)
-		return Tile(name, level, tx, tz, palette.keys.toList(), fluidNames.keys.toList(), deflate(raw.array()))
+		surface.forEach { raw.put(it) }
+		return Tile(name, level, tx, tz, palette.keys.toList(), fluidNames.keys.toList(), blocks.keys.toList(), deflate(raw.array()))
 	}
 
 	private fun deflate(bytes: ByteArray): ByteArray {
@@ -181,6 +228,7 @@ object LodTiles {
 				o.writeInt(FORMAT)
 				o.writeInt(tile.palette.size); tile.palette.forEach(o::writeUTF)
 				o.writeInt(tile.fluids.size); tile.fluids.forEach(o::writeUTF)
+				o.writeInt(tile.blocks.size); tile.blocks.forEach(o::writeInt)
 				o.writeInt(tile.data.size); o.write(tile.data)
 			}
 			Files.write(file, out.toByteArray())
@@ -196,8 +244,9 @@ object LodTiles {
 				check(i.readInt() == FORMAT)
 				val palette = List(i.readInt()) { i.readUTF() }
 				val fluids = List(i.readInt()) { i.readUTF() }
+				val blocks = List(i.readInt()) { i.readInt() }
 				val data = ByteArray(i.readInt()).also { i.readFully(it) }
-				Tile(name, level, tx, tz, palette, fluids, data)
+				Tile(name, level, tx, tz, palette, fluids, blocks, data)
 			}
 		} catch (e: Exception) {
 			null

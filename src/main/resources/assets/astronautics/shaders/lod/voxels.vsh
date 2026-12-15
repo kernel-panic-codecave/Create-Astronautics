@@ -13,6 +13,7 @@ uniform isamplerBuffer Sections;
 uniform samplerBuffer Colours;
 uniform isamplerBuffer Models;
 uniform samplerBuffer Lut;
+uniform usamplerBuffer Shades;
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
@@ -30,6 +31,7 @@ flat out ivec2 light;
 flat out float shade;
 flat out vec3 cell;
 out vec2 tileUv;
+out float occlusion;
 out float vertexDistance;
 
 void main() {
@@ -74,6 +76,9 @@ void main() {
 	else if (axis == 1) { p.z += along; p.x += ua; p.y += vb; }
 	else { p.x += along; p.z += ua; p.y += vb; }
 	tileUv = vec2(ua, vb);
+	// (Its corner's shading: 0 to 3 voxels hiding its light, each a fifth darker.)
+	int occluders = int((texelFetch(Shades, q).r >> uint(corner * 2)) & 3u);
+	occlusion = 1.0 - 0.2 * float(occluders);
 
 	// (From the camera, in blocks: the section's corner's whole, its voxels', less the camera's fraction.)
 	ivec3 origin = (s.xyz << (5 + level)) - CamBlock;

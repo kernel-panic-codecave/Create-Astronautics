@@ -19,7 +19,7 @@ import org.lwjgl.system.MemoryUtil
 /**
  * The voxel LOD's tree walked and drawn on the GPU (Voxy's design, our own code; GL 4.3 and multi-draws counted on the
  * GPU): each frame, what was drawn last frame drawn first (with this frame's view); a depth pyramid made of what's then
- * drawn (the farthest depth a texel); the tree walked a level a step ([STEPS] steps of traverse.comp, each sized by the
+ * drawn (the farthest depth a texel); the tree walked a level a step (a step of traverse.comp a level, each sized by the
  * last's queue), each node tested against the roots' reach, the view and the pyramid, split or drawn by its size on
  * screen; its render list made into draw commands (commands.comp); those newly seen drawn at once. Nodes it wants split
  * ([requests]) read back a frame or two later, for the tree to ask for their children.
@@ -66,7 +66,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 	 * ago, to [requested].
 	 */
 	fun frame(nodes: GpuTable, nodeCount: Int, roots: GpuTable, rootCount: Int, frame: Long, view: LodGpu.View, focal: Float,
-			split: Float, reach: Float, requested: (Int) -> Unit) {
+			split: Float, splitMade: Float, standIn: Float, reach: Float, steps: Int, requested: (Int) -> Unit) {
 		readRequests(requested)
 		nodes.flush(); roots.flush()
 		gpu.flush()
@@ -105,6 +105,8 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		}
 		GL20.glUniform1f(u(traverse, "Focal"), focal)
 		GL20.glUniform1f(u(traverse, "Split"), split)
+		GL20.glUniform1f(u(traverse, "SplitMade"), splitMade)
+		GL20.glUniform1f(u(traverse, "StandIn"), standIn)
 		GL20.glUniform1f(u(traverse, "Reach"), reach)
 		GL20.glUniform1f(u(traverse, "Radius"), view.radius)
 		GL30.glUniform1ui(u(traverse, "QueueRoom"), QUEUE)
@@ -116,7 +118,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + HIZ_UNIT)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, hizTexture)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
-		for (step in 0 until STEPS) {
+		for (step in 0 until steps) {
 			val inSlot = step and 1
 			GlStateManager._glUseProgram(prep)
 			GL20.glUniform1i(u(prep, "InSlot"), inSlot)
@@ -270,9 +272,6 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 	}
 
 	companion object {
-		/** Steps of the walk: a level each, from the roots' (level 4) down. */
-		const val STEPS = 5
-
 		const val QUEUE = 262_144
 		const val LIST = 200_000
 		const val REQUESTS = 64

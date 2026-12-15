@@ -40,20 +40,19 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 		val top = if (density != null) {
 			// (The ground: from air above the last column's (up in long strides while it's solid: past any cave), down to
 			// the first solid, then to the block.)
-			fun solid(y: Int) = density.compute(DensityFunction.SinglePointContext(x, y, z)) > 0.0
-			var y = guess[0] + 40
-			while (y < maxY && solid(y)) y += 40
-			while (y > minY && !solid(y)) y -= 8
-			var top = y
-			for (k in 1..7) if (solid(y + k)) top = y + k
+			fun at(y: Int) = density.compute(DensityFunction.SinglePointContext(x, y, z))
+			// (On worldgen's lattice (8 blocks up): from just over the last column's ground, up while it's solid, then down to
+			// the first solid; the block where it turns between that and the air over it, as worldgen interpolates.)
+			var y = Math.floorDiv(guess[0], 8) * 8 + 8
+			var d = at(y)
+			while (y < maxY && d > 0.0) { y += 16; d = at(y) }
+			var over = d
+			y -= 8
+			d = at(y)
+			while (y > minY && d <= 0.0) { over = d; y -= 8; d = at(y) }
+			val top = if (d <= 0.0) y else y + minOf(7, (8 * d / (d - over)).toInt())
 			guess[0] = top
-			val sea = if (netherAug) {
-				if (top >= 127) Blocks.LAVA.defaultBlockState() to 144 else Blocks.LAVA.defaultBlockState() to -54
-			} else {
-				val lavaLevel = minOf(-54, generator.seaLevel)
-				if (top + 1 < lavaLevel) Blocks.LAVA.defaultBlockState() to lavaLevel else settings!!.defaultFluid() to generator.seaLevel
-			}
-			if (top + 1 < sea.second && !sea.first.isAir) { fluid = sea.first; fluidTop = sea.second - 1 }
+			fluidOver(top)?.let { fluid = it.first; fluidTop = it.second }
 			top
 		} else {
 			// (Any other generator: its column as it would make it, down from the top: through a fluid to the ground.)
@@ -67,8 +66,81 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 			}
 			y
 		}
-		val biome = biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(maxOf(top, generator.seaLevel)), QuartPos.fromBlock(z), sampler)
+		return Column(top, fluid, fluidTop, biomeAt(x, top, z))
+	}
+
+	/** The fluid its picker lays over ground topped at [top], and its top (null for none). */
+	private fun fluidOver(top: Int): Pair<BlockState, Int>? {
+		val sea = if (netherAug) {
+			if (top >= 127) Blocks.LAVA.defaultBlockState() to 144 else Blocks.LAVA.defaultBlockState() to -54
+		} else {
+			val lavaLevel = minOf(-54, generator.seaLevel)
+			if (top + 1 < lavaLevel) Blocks.LAVA.defaultBlockState() to lavaLevel else settings!!.defaultFluid() to generator.seaLevel
+		}
+		return if (top + 1 < sea.second && !sea.first.isAir) sea.first to sea.second - 1 else null
+	}
+
+	private fun biomeAt(x: Int, top: Int, z: Int): String =
+		biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(maxOf(top, generator.seaLevel)), QuartPos.fromBlock(z), sampler)
 			.unwrapKey().map { it.location().toString() }.orElse("minecraft:plains")
-		return Column(top, fluid, fluidTop, biome)
+
+	/**
+	 * A grid of columns [n] a side from ([x0], [z0]), [step] blocks apart (at most a cell of worldgen's lattice: 4), as
+	 * worldgen makes them: its density at its lattice's corners (4 blocks across, 8 up), each column's between them
+	 * interpolated, its ground where that turns solid from above. The lattice's corners each worked out once ([wrapX],
+	 * [wrapZ]: where a place really is, round a planet). Null for a generator with no density (sample those).
+	 */
+	fun sampleGrid(x0: Long, z0: Long, step: Int, n: Int, wrapX: (Long) -> Int, wrapZ: (Long) -> Int): Array<Column>? {
+		val density = density ?: return null
+		val values = HashMap<Long, Double>()
+		fun at(lx: Long, ly: Int, lz: Long): Double = values.getOrPut((lx shl 40) xor (lz shl 12) xor (ly.toLong() and 0xFFF)) {
+			density.compute(DensityFunction.SinglePointContext(wrapX(lx * 4), ly * 8, wrapZ(lz * 4)))
+		}
+		val lowest = Math.floorDiv(minY, 8)
+		val highest = Math.floorDiv(maxY, 8)
+		// (Each lattice column's highest solid corner, found down from over its neighbour's.)
+		val tops = HashMap<Long, Int>()
+		var guess = Math.floorDiv(generator.seaLevel, 8) + 2
+		fun latticeTop(lx: Long, lz: Long): Int = tops.getOrPut((lx shl 32) xor (lz and 0xFFFFFFFFL)) {
+			var ly = minOf(guess + 1, highest)
+			while (ly < highest && at(lx, ly, lz) > 0.0) ly += 2
+			while (ly > lowest && at(lx, ly, lz) <= 0.0) ly--
+			guess = ly
+			ly
+		}
+		val biomeCache = HashMap<Long, String>()
+		return Array(n * n) { k ->
+			val x = x0 + (k % n) * step
+			val z = z0 + (k / n) * step
+			val lx = Math.floorDiv(x, 4L); val lz = Math.floorDiv(z, 4L)
+			val fx = (x - lx * 4) / 4.0; val fz = (z - lz * 4) / 4.0
+			fun lerp2(ly: Int): Double {
+				val a = at(lx, ly, lz) + (at(lx + 1, ly, lz) - at(lx, ly, lz)) * fx
+				val b = at(lx, ly, lz + 1) + (at(lx + 1, ly, lz + 1) - at(lx, ly, lz + 1)) * fx
+				return a + (b - a) * fz
+			}
+			// (Down from over the highest of its corners' columns, cell by cell, to where it turns solid.)
+			var ly = maxOf(latticeTop(lx, lz), latticeTop(lx + 1, lz), latticeTop(lx, lz + 1), latticeTop(lx + 1, lz + 1)) + 1
+			var upper = lerp2(minOf(ly, highest))
+			var top = minY
+			while (ly > lowest) {
+				val lower = lerp2(ly - 1)
+				if (lower > 0.0 || upper > 0.0) {
+					var yy = ly * 8
+					while (yy >= (ly - 1) * 8) {
+						val t = (yy - (ly - 1) * 8) / 8.0
+						if (lower + (upper - lower) * t > 0.0) { top = yy; break }
+						yy--
+					}
+					if (top > minY) break
+				}
+				upper = lower
+				ly--
+			}
+			val wx = wrapX(x); val wz = wrapZ(z)
+			val fluid = fluidOver(top)
+			val biome = biomeCache.getOrPut((Math.floorDiv(x, 4L) shl 32) xor (Math.floorDiv(z, 4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) }
+			Column(top, fluid?.first, fluid?.second ?: 0, biome)
+		}
 	}
 }

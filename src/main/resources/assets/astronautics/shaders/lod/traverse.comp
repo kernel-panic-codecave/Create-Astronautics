@@ -5,10 +5,10 @@
 // past the roots' reach across the ground, out of the view (its box let down by how far the sphere's curved away), or
 // hidden behind what's drawn (the depth pyramid: the farthest depth over its box on screen nearer than its nearest
 // corner); split into its children if it's more than Split pixels across and has them (asked for, once, if it hasn't
-// yet: drawn meanwhile); else drawn, unless it has no mesh or the game's drawing its blocks itself.
+// yet: drawn meanwhile, unless it's more than StandIn times that); else drawn, unless it has no mesh or the game's drawing its blocks itself.
 //
 // A node: eight uints: its place in sections of its level (x, y, z), its level (low byte) and flags (next byte: 1 asked
-// for its children, 2 the game's drawing it itself), its mesh's slot (all ones none), its first child's node (all ones
+// for its children, 2 the game's drawing it itself, 4 any of it seen), its mesh's slot (all ones none), its first child's node (all ones
 // none), how many children, its child mask.
 
 layout(local_size_x = 64) in;
@@ -33,6 +33,8 @@ uniform vec4 Planes[5];
 uniform mat4 ViewProj;
 uniform float Focal;
 uniform float Split;
+uniform float SplitMade;
+uniform float StandIn;
 uniform float Reach;
 uniform float Radius;
 uniform uint QueueRoom;
@@ -101,7 +103,9 @@ void main() {
 		if (dot(Planes[p].xyz, corner) + Planes[p].w < 0.0) return;
 	}
 	if (hidden(lo, hi)) return;
-	if (level > 0 && span * Focal > Split * max(d, 1e-3)) {
+	// (Split at Split pixels across if any of it's been seen (flag 4), at SplitMade if it's only made from the generator.)
+	float split = (flags & 4u) != 0u ? Split : SplitMade;
+	if (level > 0 && span * Focal > split * max(d, 1e-3)) {
 		if (first != NONE && children > 0u) {
 			uint at = atomicAdd(counts[1 - InSlot], children);
 			for (uint k = 0u; k < children; k++) if (at + k < QueueRoom) queueOut[at + k] = first + k;
@@ -114,6 +118,8 @@ void main() {
 				atomicOr(nodes[base + 3u], 1u << 8);
 			}
 		}
+		// (Standing in for its children while they come only if it's not far coarser than wanted.)
+		if (span * Focal > split * StandIn * max(d, 1e-3)) return;
 	}
 	if ((flags & 2u) != 0u || mesh == NONE) return;
 	uint at = atomicAdd(counts[2], 1u);

@@ -25,6 +25,8 @@ import java.nio.file.StandardCopyOption
 sealed interface VoxyBackend : AutoCloseable {
 	fun get(id: Long): ByteArray?
 	fun put(id: Long, value: ByteArray)
+	/** Sections (name, stored bytes) written together: one transaction. */
+	fun putAll(sections: List<Pair<Long, ByteArray>>)
 	fun mappings(): List<Pair<Int, ByteArray>>
 	fun putMapping(key: Int, value: ByteArray)
 	fun flush()
@@ -68,8 +70,12 @@ sealed interface VoxyBackend : AutoCloseable {
 			}
 		}
 
+		/** Whether it's been closed: from then on, nothing's read (null) and nothing's written (its memory's gone). */
+		@Volatile
+		private var closed = false
+
 		@Synchronized
-		override fun get(id: Long): ByteArray? = MemoryStack.stackPush().use { stack ->
+		override fun get(id: Long): ByteArray? = if (closed) null else MemoryStack.stackPush().use { stack ->
 			val key = MDBVal.malloc(stack).mv_data(stack.malloc(8).order(ByteOrder.nativeOrder()).putLong(0, id))
 			val data = MDBVal.malloc(stack)
 			val txn = stack.mallocPointer(1)
@@ -86,13 +92,50 @@ sealed interface VoxyBackend : AutoCloseable {
 		}
 
 		@Synchronized
-		override fun put(id: Long, value: ByteArray) = MemoryStack.stackPush().use { stack ->
+		override fun put(id: Long, value: ByteArray) = if (closed) Unit else MemoryStack.stackPush().use { stack ->
 			write(sections, stack.malloc(8).order(ByteOrder.nativeOrder()).putLong(0, id), value)
 		}
 
 		@Synchronized
-		override fun putMapping(key: Int, value: ByteArray) = MemoryStack.stackPush().use { stack ->
+		override fun putMapping(key: Int, value: ByteArray) = if (closed) Unit else MemoryStack.stackPush().use { stack ->
 			write(ids, stack.malloc(4).order(ByteOrder.nativeOrder()).putInt(0, key), value)
+		}
+
+		@Synchronized
+		override fun putAll(sections: List<Pair<Long, ByteArray>>) {
+			if (closed || sections.isEmpty()) return
+			while (true) {
+				MemoryStack.stackPush().use { stack ->
+					val txn = stack.mallocPointer(1)
+					ok(mdb_txn_begin(env, MemoryUtil.NULL, 0, txn), "begin a write")
+					val key = MDBVal.malloc(stack)
+					val v = MDBVal.malloc(stack)
+					val keyBytes = stack.malloc(8).order(ByteOrder.nativeOrder())
+					var full = false
+					for ((id, value) in sections) {
+						val data = MemoryUtil.memAlloc(value.size).put(value).flip()
+						try {
+							key.mv_data(keyBytes.putLong(0, id))
+							v.mv_data(data)
+							val r = mdb_put(txn.get(0), this.sections, key, v, 0)
+							if (r == MDB_MAP_FULL) { full = true; break }
+							if (r != MDB_SUCCESS) { mdb_txn_abort(txn.get(0)); ok(r, "write") }
+						} finally {
+							MemoryUtil.memFree(data)
+						}
+					}
+					if (full) {
+						mdb_txn_abort(txn.get(0))
+						mapSize += maxOf(GROWTH, sections.sumOf { it.second.size.toLong() } * 2)
+						ok(mdb_env_set_mapsize(env, mapSize), "grow it")
+						return@use
+					}
+					val c = mdb_txn_commit(txn.get(0))
+					if (c == MDB_MAP_FULL) { mapSize += GROWTH; ok(mdb_env_set_mapsize(env, mapSize), "grow it"); return@use }
+					ok(c, "commit a write")
+					return
+				}
+			}
 		}
 
 		/** [value] under [keyBytes] in [dbi] (the map grown and tried again while it's full). */
@@ -126,7 +169,7 @@ sealed interface VoxyBackend : AutoCloseable {
 		}
 
 		@Synchronized
-		override fun mappings(): List<Pair<Int, ByteArray>> = MemoryStack.stackPush().use { stack ->
+		override fun mappings(): List<Pair<Int, ByteArray>> = if (closed) emptyList() else MemoryStack.stackPush().use { stack ->
 			val out = ArrayList<Pair<Int, ByteArray>>()
 			val txn = stack.mallocPointer(1)
 			ok(mdb_txn_begin(env, MemoryUtil.NULL, MDB_RDONLY, txn), "begin a read")
@@ -148,10 +191,12 @@ sealed interface VoxyBackend : AutoCloseable {
 		}
 
 		@Synchronized
-		override fun flush() { mdb_env_sync(env, true) }
+		override fun flush() { if (!closed) mdb_env_sync(env, true) }
 
 		@Synchronized
 		override fun close() {
+			if (closed) return
+			closed = true
 			mdb_env_sync(env, true)
 			mdb_env_close(env)
 		}
@@ -232,27 +277,43 @@ sealed interface VoxyBackend : AutoCloseable {
 
 		private fun key(id: Long) = ByteBuffer.allocate(8).putLong(id).array()
 
-		@Synchronized
-		override fun get(id: Long): ByteArray? = db.get(handles[1], key(id))
+		/** Whether it's been closed: from then on, nothing's read (null) and nothing's written. */
+		@Volatile
+		private var closed = false
 
 		@Synchronized
-		override fun put(id: Long, value: ByteArray) = db.put(handles[1], key(id), value)
+		override fun get(id: Long): ByteArray? = if (closed) null else db.get(handles[1], key(id))
 
 		@Synchronized
-		override fun putMapping(key: Int, value: ByteArray) = db.put(handles[2], ByteBuffer.allocate(4).putInt(key).array(), value)
+		override fun put(id: Long, value: ByteArray) { if (!closed) db.put(handles[1], key(id), value) }
+
+		@Synchronized
+		override fun putMapping(key: Int, value: ByteArray) { if (!closed) db.put(handles[2], ByteBuffer.allocate(4).putInt(key).array(), value) }
+
+		@Synchronized
+		override fun putAll(sections: List<Pair<Long, ByteArray>>) {
+			if (closed) return
+			org.rocksdb.WriteBatch().use { batch ->
+				for ((id, value) in sections) batch.put(handles[1], key(id), value)
+				org.rocksdb.WriteOptions().use { db.write(it, batch) }
+			}
+		}
 
 		@Synchronized
 		override fun mappings(): List<Pair<Int, ByteArray>> {
+			if (closed) return emptyList()
 			val out = ArrayList<Pair<Int, ByteArray>>()
 			db.newIterator(handles[2]).use { it.seekToFirst(); while (it.isValid) { out += ByteBuffer.wrap(it.key()).getInt() to it.value(); it.next() } }
 			return out
 		}
 
 		@Synchronized
-		override fun flush() = db.flushWal(true)
+		override fun flush() { if (!closed) db.flushWal(true) }
 
 		@Synchronized
 		override fun close() {
+			if (closed) return
+			closed = true
 			runCatching { db.flushWal(true) }.onFailure { CreateAstronautics.LOGGER.warn("Voxel LOD: RocksDB's log not flushed", it) }
 			handles.forEach { it.close() }
 			db.close()

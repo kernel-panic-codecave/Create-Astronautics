@@ -32,6 +32,10 @@ class VoxyStore private constructor(val backend: VoxyBackend, val codec: VoxyFor
 
 	fun write(id: Long, childMask: Int, voxels: LongArray) = backend.put(id, codec.compress(VoxyFormat.serialize(id, childMask, voxels)))
 
+	/** Sections (name, child mask, voxels) written together (one transaction). */
+	fun writeAll(sections: List<Triple<Long, Int, LongArray>>) =
+		backend.putAll(sections.map { (id, mask, voxels) -> id to codec.compress(VoxyFormat.serialize(id, mask, voxels)) })
+
 	fun flush() = backend.flush()
 
 	override fun close() = backend.close()
