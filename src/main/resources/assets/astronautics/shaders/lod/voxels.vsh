@@ -22,6 +22,7 @@ uniform vec3 CamFrac;
 uniform float CameraHeight;
 uniform float Radius;
 uniform float Shade[6];
+uniform ivec2 MaskOrigin;
 
 flat out int faceWord;
 flat out int flags;
@@ -32,6 +33,7 @@ flat out float shade;
 flat out vec3 cell;
 out vec2 tileUv;
 out float occlusion;
+out vec2 maskPlace;
 out float vertexDistance;
 
 void main() {
@@ -83,6 +85,8 @@ void main() {
 	// (From the camera, in blocks: the section's corner's whole, its voxels', less the camera's fraction.)
 	ivec3 origin = (s.xyz << (5 + level)) - CamBlock;
 	vec3 rel = vec3(origin) + p * float(1 << level) - CamFrac;
+	// (Its place on the map from the chunk mask's corner, in blocks: which chunk it's over, for the fragment.)
+	maskPlace = vec2(origin.xz - MaskOrigin) + p.xz * float(1 << level);
 	// (On the sphere: the camera's place its equator and meridian; as far_terrain.vsh.)
 	float lambda = rel.x / Radius;
 	float phi = -rel.z / Radius;

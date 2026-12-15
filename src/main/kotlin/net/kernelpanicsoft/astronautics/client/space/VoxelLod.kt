@@ -471,19 +471,30 @@ object VoxelLod {
 		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade)
 		val window = Minecraft.getInstance().window
 		val focal = projection.m11() * window.height / 2.0
-		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, hazeEnd.toDouble(), ::shownReal)
+		gpu.chunkMask(chunksShown(level, cx, cz))
+		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, hazeEnd.toDouble())
 		drawnLast = tree.drawn
 		trim()
 	}
 
-	/** Whether the game's drawing [key]'s blocks itself: each of its chunks' sections there compiled to draw. */
-	private fun shownReal(key: Key): Boolean {
+	/**
+	 * The chunks round the camera (its chunk at [cx], [cz], out past the render distance) the game's drawing itself:
+	 * loaded, the section at its ground (its middle column's) compiled to draw. (The LOD's left out over them, a chunk at
+	 * a time: LodGpu's chunk mask.)
+	 */
+	private fun chunksShown(level: ClientLevel, cx: Double, cz: Double): LodGpu.ChunkMask {
+		val r = Minecraft.getInstance().options.renderDistance().get() + 2
+		val n = 2 * r + 1
+		val ox = Math.floorDiv(Math.floor(cx).toInt(), 16) - r
+		val oz = Math.floorDiv(Math.floor(cz).toInt(), 16) - r
 		val renderer = Minecraft.getInstance().levelRenderer
-		for (dx in 0..1) for (dz in 0..1) for (dy in 0..1) {
-			val at = BlockPos((key.x * 2 + dx) * 16 + 8, (key.y * 2 + dy) * 16 + 8, (key.z * 2 + dz) * 16 + 8)
-			if (!renderer.isSectionCompiled(at)) return false
+		val shown = ByteArray(n * n)
+		for (j in 0 until n) for (i in 0 until n) {
+			val chunk = level.chunkSource.getChunk(ox + i, oz + j, false) ?: continue
+			val y = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, 8, 8)
+			if (renderer.isSectionCompiled(BlockPos((ox + i) * 16 + 8, y, (oz + j) * 16 + 8))) shown[j * n + i] = -1
 		}
-		return true
+		return LodGpu.ChunkMask(ox, oz, n, shown)
 	}
 
 	/** Past [KEPT], the longest unasked let go (those changed written first, let go after). */

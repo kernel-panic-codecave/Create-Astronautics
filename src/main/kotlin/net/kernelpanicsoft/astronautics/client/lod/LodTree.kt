@@ -59,7 +59,6 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		var meshing = false
 		var asking = false
 		var stale = false
-		var hidden = false
 		/** Whether any of it's been seen (split at [SPLIT]; one only made from the generator at [SPLIT_MADE]). */
 		var known = false
 		var seen = 0L
@@ -105,10 +104,10 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	fun changed(key: LodKey) { changes += key }
 
 	/**
-	 * Chooses and draws round the camera ([view]: its place; [focal] pixels a unit at a distance of one); [shownReal]
-	 * whether a level-0 section's drawn by the game itself; [minY], [maxY] the level's.
+	 * Chooses and draws round the camera ([view]: its place; [focal] pixels a unit at a distance of one); [minY], [maxY]
+	 * the level's. (Where the game's drawing its own chunks, the shader leaves them be: LodGpu's chunk mask.)
 	 */
-	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, reach: Double, shownReal: (LodKey) -> Boolean) {
+	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, reach: Double) {
 		frame++
 		this.reach = minOf(reach, ROOTS * (VoxyFormat.SIZE.toDouble() * (1 shl TOP)))
 		applyChanges()
@@ -117,14 +116,13 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		recentre(view.cx, view.cz, minY, maxY)
 		val walk = walk
 		if (walk != null) {
-			if (frame % 4 == 0L) markShown(view, shownReal)
 			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), SPLIT_MADE.toFloat(), STAND_IN.toFloat(), this.reach.toFloat(), TOP + 1) { id ->
 				val n = byId[id] ?: return@frame
 				if (n.children == null && n.childMask != 0) askChildren(n)
 				write(n)
 			}
 			drawn = walk.listed
-		} else walkCpu(view, focal, shownReal)
+		} else walkCpu(view, focal)
 		if (frame % 60 == 0L && gpu.used > BUDGET) fold()
 	}
 
@@ -144,7 +142,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	}
 
 	/** The CPU's walk (the fallback): the nodes to draw chosen here, their facing buckets drawn in runs. */
-	private fun walkCpu(view: LodGpu.View, focal: Double, shownReal: (LodKey) -> Boolean) {
+	private fun walkCpu(view: LodGpu.View, focal: Double) {
 		val frustum = FrustumIntersection(Matrix4f(view.projection).mul(view.modelView))
 		runs = 0
 		drawn = 0
@@ -172,23 +170,11 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 				// (Standing in for its children while they come only if it's not far coarser than wanted.)
 				if (span * focal > split * STAND_IN * max(d, 1e-3)) continue
 			}
-			if (key.level == 0 && shownReal(key)) continue
 			emit(node, view.bx.toLong(), view.by.toLong(), view.bz.toLong())
 		}
 		gpu.begin(view)
 		gpu.drawRuns(firsts, sizes, runs)
 		gpu.end()
-	}
-
-	/** Level-0 nodes near the camera marked as the game's drawing their blocks itself, or not (for the GPU's walk). */
-	private fun markShown(view: LodGpu.View, shownReal: (LodKey) -> Boolean) {
-		val near = (net.minecraft.client.Minecraft.getInstance().options.renderDistance().get() + 2) * 16.0 + 32.0
-		for (n in level0) {
-			val k = n.key
-			val dx = k.x * 32.0 + 16 - view.cx; val dz = k.z * 32.0 + 16 - view.cz
-			val hidden = dx * dx + dz * dz < near * near && shownReal(k)
-			if (hidden != n.hidden) { n.hidden = hidden; write(n) }
-		}
 	}
 
 	/** [node]'s buckets that can face the camera (at its section's place against the camera's at its level) to be drawn. */
@@ -252,7 +238,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	private fun write(n: Node) {
 		val k = n.key
 		nodeTable[n.id, 0] = k.x; nodeTable[n.id, 1] = k.y; nodeTable[n.id, 2] = k.z
-		nodeTable[n.id, 3] = k.level or ((if (n.asking) 1 else 0) or (if (n.hidden) 2 else 0) or (if (n.known) 4 else 0) shl 8)
+		nodeTable[n.id, 3] = k.level or ((if (n.asking) 1 else 0) or (if (n.known) 4 else 0) shl 8)
 		nodeTable[n.id, 4] = n.mesh?.slot ?: -1
 		val c = n.children
 		nodeTable[n.id, 5] = if (c.isNullOrEmpty()) -1 else c[0].id

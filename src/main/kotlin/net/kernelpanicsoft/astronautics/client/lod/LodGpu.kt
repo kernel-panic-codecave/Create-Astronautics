@@ -150,6 +150,26 @@ class LodGpu : AutoCloseable {
 		coloursKnown = count
 	}
 
+	/** The chunks the game's drawing itself, round the camera: [size] a side from chunk ([x], [z]), a byte each (non-zero: its). */
+	class ChunkMask(val x: Int, val z: Int, val size: Int, val shown: ByteArray)
+
+	private val maskTexture = GL11.glGenTextures()
+	private var mask: ChunkMask? = null
+
+	/** [m] as the chunks the LOD leaves be this frame (the shader discards over them). */
+	fun chunkMask(m: ChunkMask) {
+		mask = m
+		val data = MemoryUtil.memAlloc(m.shown.size).put(m.shown).flip()
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTexture)
+		GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1)
+		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R8, m.size, m.size, 0, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, data)
+		GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4)
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST)
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		MemoryUtil.memFree(data)
+	}
+
 	/** Where the camera is, how it's seen, and the planet it's on. */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
 		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray) {
@@ -188,6 +208,12 @@ class LodGpu : AutoCloseable {
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, models.atlas)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 8)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightmap())
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 9)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTexture)
+		val m = mask
+		// (The mask's first chunk's corner from the camera's block, and its size: none, 0.)
+		GL20.glUniform2i(u("MaskOrigin"), (m?.x ?: 0) * 16 - view.bx, (m?.z ?: 0) * 16 - view.bz)
+		GL20.glUniform1i(u("MaskSize"), m?.size ?: 0)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GL30.glBindVertexArray(vao)
 	}
@@ -227,6 +253,8 @@ class LodGpu : AutoCloseable {
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 7)
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 8)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 9)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GlStateManager._glUseProgram(0)
@@ -288,7 +316,7 @@ class LodGpu : AutoCloseable {
 	override fun close() {
 		RenderSystem.assertOnRenderThread()
 		GL15.glDeleteBuffers(intArrayOf(quadBuffer, shadeBuffer, indexBuffer))
-		GL11.glDeleteTextures(intArrayOf(quadTexture, shadeTexture))
+		GL11.glDeleteTextures(intArrayOf(quadTexture, shadeTexture, maskTexture))
 		listOf(owners, sections, meshes, colours).forEach { it.close() }
 		if (::models.isInitialized) models.close()
 		GL30.glDeleteVertexArrays(vao)
@@ -306,7 +334,7 @@ class LodGpu : AutoCloseable {
 		private const val UNIT = 8
 
 		/** Our shader's samplers, bound from [UNIT] on. */
-		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap")
+		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask")
 
 		/** Whether this GL has multi-draws counted on the GPU in its core (4.6), not only by the ARB's extension. */
 		private val core46: Boolean get() = org.lwjgl.opengl.GL.getCapabilities().OpenGL46

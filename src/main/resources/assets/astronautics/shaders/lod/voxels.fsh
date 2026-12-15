@@ -8,6 +8,8 @@
 
 uniform sampler2DArray Atlas;
 uniform sampler2D Lightmap;
+uniform sampler2D ChunkMask;
+uniform int MaskSize;
 uniform vec4 HazeColor;
 uniform float HazeStart;
 uniform float HazeEnd;
@@ -21,6 +23,7 @@ flat in float shade;
 flat in vec3 cell;
 in vec2 tileUv;
 in float occlusion;
+in vec2 maskPlace;
 in float vertexDistance;
 
 out vec4 fragColor;
@@ -28,6 +31,9 @@ out vec4 fragColor;
 const vec2 ATLAS = vec2(3072.0, 1024.0);
 
 void main() {
+	// (Over a chunk the game's drawing itself: left to it.)
+	ivec2 chunk = ivec2(floor(maskPlace / 16.0));
+	if (chunk.x >= 0 && chunk.y >= 0 && chunk.x < MaskSize && chunk.y < MaskSize && texelFetch(ChunkMask, chunk, 0).r > 0.5) discard;
 	vec4 colour;
 	if ((flags & 1) == 0) colour = fallback;
 	else {
