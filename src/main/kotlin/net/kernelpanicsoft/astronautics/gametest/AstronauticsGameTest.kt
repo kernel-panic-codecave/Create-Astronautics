@@ -53,7 +53,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<ProceduralPlacesGameTest>(only)) register<ProceduralPlacesGameTest>()
 			if (wants<FrameGroupsGameTest>(only)) register<FrameGroupsGameTest>()
 			if (wants<PlanetGravityGameTest>(only)) register<PlanetGravityGameTest>()
-			if (wants<VoxyStoreGameTest>(only)) register<VoxyStoreGameTest>()
+			if (wants<LodStoreGameTest>(only)) register<LodStoreGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()

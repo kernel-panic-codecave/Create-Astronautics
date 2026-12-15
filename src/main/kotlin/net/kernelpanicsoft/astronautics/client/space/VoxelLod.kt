@@ -10,11 +10,11 @@ import net.kernelpanicsoft.astronautics.client.lod.LodKey as Key
 import net.kernelpanicsoft.astronautics.client.lod.LodMesher
 import net.kernelpanicsoft.astronautics.client.lod.LodModels
 import net.kernelpanicsoft.astronautics.client.lod.LodTree
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat.SIZE
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat.VOLUME
-import net.kernelpanicsoft.astronautics.lod.VoxyMapper
-import net.kernelpanicsoft.astronautics.lod.VoxyStore
+import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
+import net.kernelpanicsoft.astronautics.lod.LodFormat.VOLUME
+import net.kernelpanicsoft.astronautics.lod.LodMapper
+import net.kernelpanicsoft.astronautics.lod.LodStore
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -31,7 +31,6 @@ import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.chunk.PalettedContainer
 import net.minecraft.world.level.chunk.PalettedContainerRO
 import net.minecraft.world.level.storage.LevelResource
-import net.neoforged.fml.ModList
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.level.ChunkEvent
 import org.joml.Matrix4f
@@ -44,20 +43,18 @@ import kotlin.math.sqrt
 
 /**
  * The near world past the loaded chunks, in voxels (docs/space.md: far terrain, near voxel sections; Voxy's way, our own
- * code): what the client's seen of a planet's surface kept as it was (builds and all), in Voxy's own voxels and sections
- * ([VoxyFormat]: [SIZE]³ voxels over [VoxyFormat.LEVELS] levels, a voxel 1 block at level 0 and twice as wide each up,
- * a coarser one Voxy's mip of its eight), and on disk where and as Voxy keeps them ([VoxyStore]: a level's store opened as
- * it's first seen, sections written as they change and read as they're come near), so each opens the other's.
+ * code): what the client's seen of a planet's surface kept as it was (builds and all), in voxels and sections
+ * ([LodFormat]: [SIZE]³ voxels over [LodFormat.LEVELS] levels, a voxel 1 block at level 0 and twice as wide each up,
+ * a coarser one the mip of its eight), and on disk our own way ([LodStore]: a level's store opened as it's first seen,
+ * sections written as they change and read as they're come near).
  *
  * Taken from each chunk as it loads and as it unloads (its blocks as they were left, their biomes and light); meshed off
  * the render thread, each face against air or a see-through neighbour a quad, merged greedily into rectangles of one
  * colour (its block's map colour), lit by facing as blocks are; drawn where its chunks aren't drawn, the level by
  * distance, laid on the sphere as the far terrain is (LodTerrain's shader), over it.
- *
- * With Voxy itself loaded, nothing's kept on disk (Voxy's store is its own while it runs): ours in memory only.
  */
 object VoxelLod {
-	const val LEVELS = VoxyFormat.LEVELS
+	const val LEVELS = LodFormat.LEVELS
 
 	/** The faces as the LOD numbers them: down, up, north, south, west, east. */
 	private val FACES = arrayOf(net.minecraft.core.Direction.DOWN, net.minecraft.core.Direction.UP, net.minecraft.core.Direction.NORTH,
@@ -77,9 +74,9 @@ object VoxelLod {
 	 * of its children aren't empty. Changed only under its lock, by [edit] (which marks it changed, to be written).
 	 */
 	private class Section {
-		private var table = LongArray(8).also { it[0] = VoxyFormat.OPEN_AIR }
+		private var table = LongArray(8).also { it[0] = LodFormat.OPEN_AIR }
 		private var tableSize = 1
-		private val lookup = Long2IntOpenHashMap().apply { defaultReturnValue(-1); put(VoxyFormat.OPEN_AIR, 0) }
+		private val lookup = Long2IntOpenHashMap().apply { defaultReturnValue(-1); put(LodFormat.OPEN_AIR, 0) }
 		private var indices: ShortArray? = null
 		var childMask = 0
 		@Volatile var version = 0
@@ -126,15 +123,15 @@ object VoxelLod {
 		/** Whether any voxel's something (not air). */
 		@Synchronized
 		fun nonEmpty(): Boolean {
-			val idx = indices ?: return VoxyFormat.block(table[0]) != 0
-			val solid = BooleanArray(tableSize) { VoxyFormat.block(table[it]) != 0 }
+			val idx = indices ?: return LodFormat.block(table[0]) != 0
+			val solid = BooleanArray(tableSize) { LodFormat.block(table[it]) != 0 }
 			for (i in 0 until VOLUME) if (solid[idx[i].toInt() and 0xFFFF]) return true
 			return false
 		}
 	}
 
-	/** A level's own: its ids, and its store (null if none: Voxy's running, or one couldn't be opened). */
-	private class Place(val mapper: VoxyMapper, val store: VoxyStore?)
+	/** A level's own: its ids, and its store (null if none: one couldn't be opened, or it's of a newer format). */
+	private class Place(val mapper: LodMapper, val store: LodStore?)
 
 	/** A changed section on its way to the store (read from here till it's there). */
 	private class Writing(val mask: Int, val voxels: LongArray)
@@ -199,13 +196,13 @@ object VoxelLod {
 	fun inspect(level: ClientLevel, x: Int, y: Int, z: Int): String {
 		val name = level.dimension().location().toString()
 		val place = places[name] ?: return "no place"
-		return (0 until VoxyFormat.LEVELS).joinToString("; ") { l ->
+		return (0 until LodFormat.LEVELS).joinToString("; ") { l ->
 			val key = Key(name, l, x shr (5 + l), y shr (5 + l), z shr (5 + l))
 			val seen = load(key, place)?.voxels()
 			val made = generatedOf(name).section(key, place.mapper, ask = false)?.first
-			fun count(v: LongArray?) = v?.count { VoxyFormat.block(it) != 0 } ?: -1
+			fun count(v: LongArray?) = v?.count { LodFormat.block(it) != 0 } ?: -1
 			var columns = 0
-			if (seen != null) for (cz in 0 until SIZE) for (cx in 0 until SIZE) if ((0 until SIZE).any { VoxyFormat.block(seen[VoxyFormat.index(cx, it, cz)]) != 0 }) columns++
+			if (seen != null) for (cz in 0 until SIZE) for (cx in 0 until SIZE) if ((0 until SIZE).any { LodFormat.block(seen[LodFormat.index(cx, it, cz)]) != 0 }) columns++
 			"$l (${key.x}, ${key.y}, ${key.z}): seen ${count(seen)}, made ${count(made)} (tile ${generatedOf(name).state(key)}), seen columns $columns"
 		}
 	}
@@ -244,28 +241,33 @@ object VoxelLod {
 		}
 	}
 
-	/** [level]'s place (opened as it's first needed: its store, unless Voxy's running). */
+	/** [level]'s place (opened as it's first needed: its store). */
 	private fun placeOf(level: ClientLevel): Place = places.computeIfAbsent(level.dimension().location().toString()) {
-		val store = if (ModList.get().isLoaded("voxy")) null else runCatching { VoxyStore.open(storeBase(), VoxyStore.worldId(biomeSeed(level), level.dimension().toString())) }
+		val name = level.dimension().location().toString().replace(':', '_').replace('/', '_')
+		val singleplayer = Minecraft.getInstance().singleplayerServer != null
+		val store = runCatching { LodStore.open(storeBase().resolve(name), biomeSeed(level), cache = !singleplayer) }
 			.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: no store for {}; kept in memory only", level.dimension().location(), e) }.getOrNull()
 		if (store != null) CreateAstronautics.LOGGER.info("Voxel LOD: {} kept in {}", level.dimension().location(), store.dir)
-		Place(store?.mapper ?: VoxyMapper { _, _ -> }, store)
+		Place(store?.mapper ?: LodMapper { _, _ -> }, store)
 	}
 
-	/** Where this game's stores are (Voxy's choice): its world's `voxy/`, or `.voxy/saves/<server>/` (its address's colons underscores). */
+	/**
+	 * Where this game's stores are, a folder a level under it: its world's `data/astronautics/lod/`, or for a server's,
+	 * `.astronautics/lod/<server>/` in the game's folder (its address's colons underscores).
+	 */
 	private fun storeBase(): Path {
 		val mc = Minecraft.getInstance()
-		mc.singleplayerServer?.let { return it.getWorldPath(LevelResource.ROOT).resolve("voxy").normalize().toAbsolutePath() }
+		mc.singleplayerServer?.let { return it.getWorldPath(LevelResource.ROOT).resolve("data").resolve("astronautics").resolve("lod").normalize().toAbsolutePath() }
 		val server = mc.currentServer
 		val name = when {
 			server == null -> "UNKNOWN"
 			server.isRealm -> "realms"
 			else -> server.ip.replace(':', '_')
 		}
-		return mc.gameDirectory.toPath().resolve(".voxy").resolve("saves").resolve(name).normalize().toAbsolutePath()
+		return mc.gameDirectory.toPath().resolve(".astronautics").resolve("lod").resolve(name).normalize().toAbsolutePath()
 	}
 
-	/** The (hashed) seed [level]'s biomes are zoomed with, as the server sent it: a level's store's named by it. */
+	/** The (hashed) seed [level]'s biomes are zoomed with, as the server sent it: which world a store's of. */
 	private fun biomeSeed(level: ClientLevel): Long =
 		BiomeManager::class.java.getDeclaredField("biomeZoomSeed").apply { isAccessible = true }.getLong(level.biomeManager)
 
@@ -309,7 +311,7 @@ object VoxelLod {
 					val biome = if (id == 0) 0 else biomeIds.getOrPut(c.biomes.get(x shr 2, y shr 2, z shr 2)) {
 						c.biomes.get(x shr 2, y shr 2, z shr 2).unwrapKey().map { place.mapper.biome(it.location().toString()) }.orElse(0)
 					}
-					voxels[(y * 16 + z) * 16 + x] = VoxyFormat.voxel(id, biome, sky, blockLight)
+					voxels[(y * 16 + z) * 16 + x] = LodFormat.voxel(id, biome, sky, blockLight)
 				}
 				put(name, pos.x shr 1, c.sy shr 1, pos.z shr 1, ox, oy, oz, voxels, place)
 			}
@@ -318,7 +320,7 @@ object VoxelLod {
 				val key = Key(name, 0, pos.x shr 1, sy shr 1, pos.z shr 1)
 				if (!sections.containsKey(key) && (key in absent || read(key, place) == null)) continue
 				val ox = (pos.x and 1) * 16; val oy = (sy and 1) * 16; val oz = (pos.z and 1) * 16
-				put(name, key.x, key.y, key.z, ox, oy, oz, LongArray(16 * 16 * 16) { VoxyFormat.OPEN_AIR }, place)
+				put(name, key.x, key.y, key.z, ox, oy, oz, LongArray(16 * 16 * 16) { LodFormat.OPEN_AIR }, place)
 			}
 		}
 	}
@@ -329,7 +331,7 @@ object VoxelLod {
 		var region: LongArray? = null
 		edit(key, place) { s ->
 			for (vy in 0 until 16) for (vz in 0 until 16) for (vx in 0 until 16)
-				s.set(VoxyFormat.index(ox + vx, oy + vy, oz + vz), voxels[(vy * 16 + vz) * 16 + vx])
+				s.set(LodFormat.index(ox + vx, oy + vy, oz + vz), voxels[(vy * 16 + vz) * 16 + vx])
 			s.childMask = if (s.nonEmpty()) 0xFF else 0
 			region = voxels
 		}
@@ -338,7 +340,7 @@ object VoxelLod {
 
 	/**
 	 * The region [n] voxels a side at ([ox], [oy], [oz]) of section [key] (its voxels [region], n³ by y, z, x) carried up
-	 * the levels, each parent's voxels Voxy's mip of their eight; and the parent's child mask kept: whether this child's
+	 * the levels, each parent's voxels the mip of their eight; and the parent's child mask kept: whether this child's
 	 * anything.
 	 */
 	private fun mipUp(key: Key, ox: Int, oy: Int, oz: Int, n: Int, region: LongArray, place: Place) {
@@ -353,14 +355,14 @@ object VoxelLod {
 		for (vy in 0 until m) for (vz in 0 until m) for (vx in 0 until m) {
 			for (dx in 0..1) for (dy in 0..1) for (dz in 0..1) {
 				val cx = vx * 2 + dx; val cy = vy * 2 + dy; val cz = vz * 2 + dz
-				eight[dx * 4 + dy * 2 + dz] = if (cx < n && cy < n && cz < n) region[(cy * n + cz) * n + cx] else VoxyFormat.OPEN_AIR
+				eight[dx * 4 + dy * 2 + dz] = if (cx < n && cy < n && cz < n) region[(cy * n + cz) * n + cx] else LodFormat.OPEN_AIR
 			}
-			up[(vy * m + vz) * m + vx] = VoxyFormat.mip(eight, place.mapper::opacity)
+			up[(vy * m + vz) * m + vx] = LodFormat.mip(eight, place.mapper::opacity)
 		}
-		val slot = VoxyFormat.childSlot(key.x, key.y, key.z)
+		val slot = LodFormat.childSlot(key.x, key.y, key.z)
 		edit(parentKey, place) { p ->
 			for (vy in 0 until m) for (vz in 0 until m) for (vx in 0 until m)
-				p.set(VoxyFormat.index(bx + vx, by + vy, bz + vz), up[(vy * m + vz) * m + vx])
+				p.set(LodFormat.index(bx + vx, by + vy, bz + vz), up[(vy * m + vz) * m + vx])
 			p.childMask = if (childMask != 0) p.childMask or (1 shl slot) else p.childMask and (1 shl slot).inv()
 		}
 		mipUp(parentKey, bx, by, bz, m, up, place)
@@ -402,7 +404,7 @@ object VoxelLod {
 	private fun writeChanged(most: Int) {
 		var n = 0
 		// (A store's together: one transaction (one sync) for them all.)
-		val batches = HashMap<VoxyStore, MutableList<Pair<Key, Writing>>>()
+		val batches = HashMap<LodStore, MutableList<Pair<Key, Writing>>>()
 		for (key in changed.toList()) {
 			if (n++ >= most) break
 			changed -= key
@@ -424,9 +426,9 @@ object VoxelLod {
 	private val source = object : LodTree.Source {
 		override fun section(key: Key, ask: Boolean): LodTree.Got {
 			val place = places[key.dimension] ?: return LodTree.Got.NONE
-			// (What's been seen (levels Voxy keeps), over what the generator makes: a column that's anything in what's been
+			// (What's been seen (the levels kept of it), over what the generator makes: a column that's anything in what's been
 			// seen is as it was seen.)
-			val seen = if (key.level < VoxyFormat.LEVELS) load(key, place) else null
+			val seen = if (key.level < LodFormat.LEVELS) load(key, place) else null
 			val made = generatedOf(key.dimension).section(key, place.mapper, ask)
 			if (made == null) return if (seen != null) LodTree.Got(seen.voxels(), seen.childMask, seen = true) else LodTree.Got.WAITING
 			if (seen == null) return LodTree.Got(made.first, made.second)
@@ -434,8 +436,8 @@ object VoxelLod {
 			val out = made.first
 			for (z in 0 until SIZE) for (x in 0 until SIZE) {
 				var any = false
-				for (y in 0 until SIZE) if (VoxyFormat.block(was[VoxyFormat.index(x, y, z)]) != 0) { any = true; break }
-				if (any) for (y in 0 until SIZE) out[VoxyFormat.index(x, y, z)] = was[VoxyFormat.index(x, y, z)]
+				for (y in 0 until SIZE) if (LodFormat.block(was[LodFormat.index(x, y, z)]) != 0) { any = true; break }
+				if (any) for (y in 0 until SIZE) out[LodFormat.index(x, y, z)] = was[LodFormat.index(x, y, z)]
 			}
 			return LodTree.Got(out, made.second or seen.childMask, seen = true)
 		}
@@ -499,7 +501,7 @@ object VoxelLod {
 		while (true) {
 			val t = tilesIn.poll() ?: break
 			if (t.dimension != name) continue
-			val span = VoxyFormat.SIZE.toLong() shl t.level
+			val span = LodFormat.SIZE.toLong() shl t.level
 			for (y in Math.floorDiv(level.minBuildHeight.toLong(), span)..Math.floorDiv(level.maxBuildHeight - 1L, span))
 				tree.changed(Key(name, t.level, t.tx.toInt(), y.toInt(), t.tz.toInt()))
 		}

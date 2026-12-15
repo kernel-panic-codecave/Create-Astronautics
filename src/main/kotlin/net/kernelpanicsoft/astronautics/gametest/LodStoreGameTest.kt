@@ -1,0 +1,114 @@
+package net.kernelpanicsoft.astronautics.gametest
+
+import net.kernelpanicsoft.archie.gametest.assertTrue
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.kernelpanicsoft.astronautics.lod.LodStore
+import net.minecraft.gametest.framework.GameTest
+import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.SlabBlock
+import net.minecraft.world.level.block.state.properties.SlabType
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** The voxel LOD's own format and store (lod/: LodFormat, LodMapper, LodStore). */
+@Suppress("unused")
+class LodStoreGameTest {
+	/**
+	 * The format on its own: section names (negative places too) read back; a section written and read back is the same
+	 * (fill heights too), and one of a newer format, or not ours, isn't read; the mip keeps the most opaque of eight (the
+	 * last of equals), or for all air their light (block light the mean down, sky light up).
+	 */
+	@GameTest(template = SMALL, batch = "lod_store_format", timeoutTicks = 20)
+	fun GameTestHelper.formatReadsBack() {
+		val problems = ArrayList<String>()
+		for ((l, x, y, z) in listOf(listOf(0, 0, 0, 0), listOf(4, -1, -2, -3), listOf(2, 123456, 127, -8388608), listOf(1, -77, -128, 5))) {
+			val id = LodFormat.sectionId(l, x, y, z)
+			val back = listOf(LodFormat.levelOf(id), LodFormat.xOf(id), LodFormat.yOf(id), LodFormat.zOf(id))
+			if (back != listOf(l, x, y, z)) problems += "section ($l, $x, $y, $z) read back $back"
+		}
+		val voxels = LongArray(LodFormat.VOLUME) { i ->
+			if (i % 7 == 0) LodFormat.withFill(LodFormat.voxel(1 + i % 5, i % 3, 15, i % 4), i % 32) else LodFormat.OPEN_AIR
+		}
+		if (LodFormat.fill(voxels[7 * 9]) != 63 % 32 || LodFormat.block(voxels[7 * 9]) != 1 + 63 % 5) problems += "fill not kept beside the block"
+		val id = LodFormat.sectionId(1, -3, 2, 9)
+		val written = LodFormat.serialize(id, 0xA5, voxels)
+		val read = LodFormat.deserialize(LodFormat.decompress(LodFormat.compress(written)))
+		if (read == null || read.id != id || read.childMask != 0xA5 || !read.voxels.contentEquals(voxels)) problems += "a section not read back"
+		val newer = written.copyOf().also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putShort(4, (LodFormat.VERSION + 1).toShort()) }
+		if (LodFormat.deserialize(newer) != null) problems += "a newer format's section read"
+		val other = written.copyOf().also { it[0] = 0 }
+		if (LodFormat.deserialize(other) != null) problems += "a section not ours read"
+		// (Of eight: two opaque (opacity 15) at 2 and 5, glass-like (0) at 7: the last opaque, 5.)
+		val opacity = { b: Int -> if (b == 9) 0 else 15 }
+		val eight = LongArray(8) { LodFormat.voxel(0, 0, it, it) }
+		eight[2] = LodFormat.voxel(3, 1, 10, 0); eight[5] = LodFormat.voxel(4, 2, 11, 1); eight[7] = LodFormat.voxel(9, 0, 15, 0)
+		if (LodFormat.mip(eight, opacity) != eight[5]) problems += "mip kept ${LodFormat.block(LodFormat.mip(eight, opacity))}, not 4"
+		val air = LongArray(8) { LodFormat.voxel(0, 0, it, it) }
+		val a = LodFormat.mip(air, opacity)
+		// (0..7: mean 3.5, sky up to 4, block light down to 3.)
+		if (LodFormat.block(a) != 0 || LodFormat.sky(a) != 4 || LodFormat.light(a) != 3) problems += "air mipped to sky ${LodFormat.sky(a)}, light ${LodFormat.light(a)}"
+		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+		succeed()
+	}
+
+	/**
+	 * A store made and opened again: block states and biomes given ids from 1 and 0, sections at each level written;
+	 * closed, opened again, the ids and sections the same. Opened for another seed: a world's kept as it is, a server's
+	 * (a cache) emptied.
+	 */
+	@GameTest(template = SMALL, batch = "lod_store_reopens", timeoutTicks = 200)
+	fun GameTestHelper.storeReopens() {
+		val dir = level.server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("lod-test")
+		val problems = ArrayList<String>()
+		wipe(dir)
+		val states = listOf(Blocks.STONE.defaultBlockState(), Blocks.OAK_LOG.defaultBlockState(), Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP), Blocks.WATER.defaultBlockState())
+		val written = HashMap<Long, LongArray>()
+		LodStore.open(dir, 42, cache = false)?.use { store ->
+			val ids = states.map { store.mapper.block(it) }
+			if (ids != listOf(1, 2, 3, 4)) problems += "block ids $ids"
+			if (store.mapper.block(Blocks.CAVE_AIR.defaultBlockState()) != 0) problems += "cave air not 0"
+			val plains = store.mapper.biome("minecraft:plains"); val ocean = store.mapper.biome("minecraft:ocean")
+			if (plains != 0 || ocean != 1) problems += "biome ids $plains, $ocean"
+			for (l in 0 until LodFormat.LEVELS) {
+				val id = LodFormat.sectionId(l, -l, l - 2, 3 * l)
+				val voxels = LongArray(LodFormat.VOLUME) { i -> if ((i + l) % 3 == 0) LodFormat.voxel(1 + (i + l) % 4, i % 2, 15, 0) else LodFormat.OPEN_AIR }
+				store.write(id, if (l == 0) 0xFF else 1 shl l, voxels)
+				written[id] = voxels
+			}
+		} ?: run { problems += "not opened" }
+		// (The same seed, then another as a world's own: kept either way.)
+		for (seed in listOf(42L, 7L)) {
+			val again = LodStore.open(dir, seed, cache = false)
+			if (again == null) { problems += "not opened again (seed $seed)"; continue }
+			again.use {
+				if (states.any { s -> it.mapper.state(it.mapper.block(s)) != s } || it.mapper.blockCount != 4) problems += "seed $seed: block ids not kept (${it.mapper.blockCount})"
+				if (it.mapper.biomeName(1) != "minecraft:ocean") problems += "seed $seed: biome 1 ${it.mapper.biomeName(1)}"
+				for ((id, voxels) in written) {
+					val read = it.read(id)
+					val l = LodFormat.levelOf(id)
+					if (read == null || !read.voxels.contentEquals(voxels) || read.childMask != (if (l == 0) 0xFF else 1 shl l)) problems += "seed $seed: section at level $l not kept"
+				}
+				if (it.read(LodFormat.sectionId(0, 99, 0, 99)) != null) problems += "seed $seed: a section never written read"
+			}
+		}
+		// (Kept as seed 7's now; as a server's cache for seed 9, emptied.)
+		LodStore.open(dir, 9, cache = true)?.use {
+			if (written.keys.any { id -> it.read(id) != null } || it.mapper.blockCount != 0) problems += "another world's cache not emptied"
+		} ?: run { problems += "the cache not opened" }
+		val files = Files.list(dir).use { s -> s.map { it.fileName.toString() }.toList() }
+		CreateAstronautics.LOGGER.info("LOD store: kept as {}", files)
+		if ("data.mdb" !in files) problems += "kept as $files"
+		wipe(dir)
+		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+		succeed()
+	}
+
+	private fun wipe(dir: Path) {
+		if (!Files.exists(dir)) return
+		Files.walk(dir).use { s -> s.sorted(Comparator.reverseOrder()).forEach { Files.delete(it) } }
+	}
+}

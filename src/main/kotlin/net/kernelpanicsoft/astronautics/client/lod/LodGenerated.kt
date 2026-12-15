@@ -1,8 +1,8 @@
 package net.kernelpanicsoft.astronautics.client.lod
 
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat.SIZE
-import net.kernelpanicsoft.astronautics.lod.VoxyMapper
+import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
+import net.kernelpanicsoft.astronautics.lod.LodMapper
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.minecraft.core.registries.BuiltInRegistries
@@ -125,15 +125,15 @@ class LodGenerated(private val dimension: String) {
 	}
 
 	/** [key]'s generated voxels and child mask, in [mapper]'s ids; null if its tile isn't here yet (asked for, if [ask]). */
-	fun section(key: LodKey, mapper: VoxyMapper, ask: Boolean = true): Pair<LongArray, Int>? {
+	fun section(key: LodKey, mapper: LodMapper, ask: Boolean = true): Pair<LongArray, Int>? {
 		val g = gen(key, ask) ?: return null
 		val c = columns(g, mapper, key.level)
 		val v = 1 shl key.level
 		val y0 = key.y.toLong() * SIZE * v
-		val voxels = LongArray(VoxyFormat.VOLUME)
+		val voxels = LongArray(LodFormat.VOLUME)
 		for (j in 0 until SIZE) for (i in 0 until SIZE) {
 			val n = j * SIZE + i
-			for (k in 0 until SIZE) voxels[VoxyFormat.index(i, k, j)] = voxel(c, n, y0 + k.toLong() * v, v)
+			for (k in 0 until SIZE) voxels[LodFormat.index(i, k, j)] = voxel(c, n, y0 + k.toLong() * v, v)
 		}
 		return voxels to mask(c, key.level, y0, v)
 	}
@@ -149,7 +149,7 @@ class LodGenerated(private val dimension: String) {
 		val yt = yb + v - 1
 		val ground = (minOf(top.toLong(), yt) - yb + 1).coerceAtLeast(0)
 		val wet = if (c.fluid[n] == 0) 0L else (minOf(c.fluidTop[n].toLong(), yt) - maxOf(top + 1L, yb) + 1).coerceAtLeast(0)
-		if (v >= 4 && (ground + wet) * 2 < v) return VoxyFormat.OPEN_AIR
+		if (v >= 4 && (ground + wet) * 2 < v) return LodFormat.OPEN_AIR
 		return when {
 			ground > 0 && ground >= wet -> {
 				// (Its column's surface block if it's the column's top voxel (none solid over it, by the same rule), its
@@ -161,10 +161,10 @@ class LodGenerated(private val dimension: String) {
 					over < (if (v >= 4) v / 2 else 0) + 3 -> c.blocks[1][n]
 					else -> c.blocks[2][n]
 				}
-				VoxyFormat.voxel(block, c.biome[n], 0, 0)
+				LodFormat.voxel(block, c.biome[n], 0, 0)
 			}
-			wet > 0 -> VoxyFormat.voxel(c.fluid[n], c.biome[n], maxOf(0, 15 - (c.fluidTop[n] - yt).toInt()), 0)
-			else -> VoxyFormat.OPEN_AIR
+			wet > 0 -> LodFormat.voxel(c.fluid[n], c.biome[n], maxOf(0, 15 - (c.fluidTop[n] - yt).toInt()), 0)
+			else -> LodFormat.OPEN_AIR
 		}
 	}
 
@@ -200,7 +200,7 @@ class LodGenerated(private val dimension: String) {
 	 * (cells of a block or two: as Voxy's mip keeps the most solid), their mean further up (so coasts stay where they
 	 * are, the land not spreading over the sea level by level).
 	 */
-	private fun columns(g: Gen, mapper: VoxyMapper, level: Int): Columns {
+	private fun columns(g: Gen, mapper: LodMapper, level: Int): Columns {
 		g.columns?.let { return it }
 		val s = g.samples
 		val t = g.tile

@@ -75,10 +75,10 @@ class LodTerrainClientTest {
 			waitTicks(200)
 			takeScreenshot("far_terrain_voxels_close")
 			check(voxels > 0) { "no voxel sections drawn of $sections kept" }
-			// (Kept on disk, in Voxy's store in the world's voxy/: all let go, it's read back in, and drawn as it was.)
+			// (Kept on disk, in its store in the world's data/astronautics/lod/: all let go, it's read back in, and drawn as it was.)
 			val store = computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.storeOf(mc.level!!) }
 			CreateAstronautics.LOGGER.info("Far terrain: voxels kept in {}", store)
-			check(store != null && store.toString().contains("voxy")) { "no store: $store" }
+			check(store != null && store.toString().replace('\\', '/').contains("astronautics/lod")) { "no store: $store" }
 			val readBefore = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.forget(); net.kernelpanicsoft.astronautics.client.space.VoxelLod.readIn }
 			// (Made again from the top: its tiles come again, then what's seen's read in under them.)
 			var again = 0

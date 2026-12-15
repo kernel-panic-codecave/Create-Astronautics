@@ -1,7 +1,7 @@
 package net.kernelpanicsoft.astronautics.client.lod
 
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat.SIZE
+import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 
 /**
  * A voxel section made into quads, Voxy's way (written from a description of its design, none of its code): each face of
@@ -42,12 +42,12 @@ object LodMesher {
 
 	/**
 	 * [voxels] (Voxy's longs) made into quads. [kind] of each block id; [neighbour]: for a face (0–5), the voxel past the
-	 * section's border at the in-plane place (a, b) (as [faceUV] lays them), or [VoxyFormat.OPEN_AIR] if none's known.
+	 * section's border at the in-plane place (a, b) (as [faceUV] lays them), or [LodFormat.OPEN_AIR] if none's known.
 	 */
 	fun mesh(voxels: LongArray, kind: (Int) -> Kind, tint: (block: Int, biome: Int) -> Int, blend: Int,
 			neighbour: (face: Int, a: Int, b: Int) -> Long): Mesh {
 		val kinds = HashMap<Int, Kind>()
-		fun kindOf(v: Long): Kind { val b = VoxyFormat.block(v); return if (b == 0) Kind.AIR else kinds.getOrPut(b) { kind(b) } }
+		fun kindOf(v: Long): Kind { val b = LodFormat.block(v); return if (b == 0) Kind.AIR else kinds.getOrPut(b) { kind(b) } }
 		val buckets = Array(8) { LongArrayList() }
 		val extras = Array(8) { IntList() }
 		val payload = LongArray(SIZE * SIZE)
@@ -55,7 +55,7 @@ object LodMesher {
 		// (Each column's biome: its top's in the section, what's seen of it.)
 		val columnBiome = IntArray(SIZE * SIZE) { n ->
 			var biome = -1
-			for (y in SIZE - 1 downTo 0) { val v = voxels[VoxyFormat.index(n % SIZE, y, n / SIZE)]; if (VoxyFormat.block(v) != 0) { biome = VoxyFormat.biome(v); break } }
+			for (y in SIZE - 1 downTo 0) { val v = voxels[LodFormat.index(n % SIZE, y, n / SIZE)]; if (LodFormat.block(v) != 0) { biome = LodFormat.biome(v); break } }
 			biome
 		}
 		val blended = HashMap<Long, Int>()
@@ -80,27 +80,27 @@ object LodMesher {
 				var any = false
 				for (b in 0 until SIZE) for (a in 0 until SIZE) {
 					place(axis, slice, a, b, p)
-					val v = voxels[VoxyFormat.index(p[0], p[1], p[2])]
+					val v = voxels[LodFormat.index(p[0], p[1], p[2])]
 					val k = kindOf(v)
 					val inside = slice + side in 0 until SIZE
-					val n = if (inside) { p[axis] += side; voxels[VoxyFormat.index(p[0], p[1], p[2])] } else neighbour(face, a, b)
+					val n = if (inside) { p[axis] += side; voxels[LodFormat.index(p[0], p[1], p[2])] } else neighbour(face, a, b)
 					val nk = kindOf(n)
 					val shown = when (k) {
 						Kind.AIR -> false
 						Kind.OPAQUE -> nk != Kind.OPAQUE
 						Kind.FLUID -> nk != Kind.OPAQUE && nk != Kind.FLUID
-						Kind.CLEAR, Kind.SEE_THROUGH -> nk != Kind.OPAQUE && VoxyFormat.block(n) != VoxyFormat.block(v)
+						Kind.CLEAR, Kind.SEE_THROUGH -> nk != Kind.OPAQUE && LodFormat.block(n) != LodFormat.block(v)
 					}
 					if (!shown) { payload[b * SIZE + a] = 0; continue }
 					place(axis, slice, a, b, p)
-					tints[b * SIZE + a] = blendedTint(VoxyFormat.block(v), p[0], p[2], VoxyFormat.biome(v))
+					tints[b * SIZE + a] = blendedTint(LodFormat.block(v), p[0], p[2], LodFormat.biome(v))
 					val ao = if (k == Kind.OPAQUE) shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p) else 0
 					// (Lit by what it looks into; a see-through block by its own cell.)
 					val lit = if (k == Kind.OPAQUE || k == Kind.FLUID) n else v
-					val light = ((VoxyFormat.light(lit) shl 4) or VoxyFormat.sky(lit)).toLong()
+					val light = ((LodFormat.light(lit) shl 4) or LodFormat.sky(lit)).toLong()
 					// (Its shading in bits 1–8; shaded unevenly, its place too (bits 9–18), so it's merged with none.)
 					val uneven = ao != 0 && (ao and 3) * 0x55 != ao
-					payload[b * SIZE + a] = (VoxyFormat.block(v).toLong() shl 26) or ((VoxyFormat.biome(v).toLong() and 0x1FF) shl 46) or
+					payload[b * SIZE + a] = (LodFormat.block(v).toLong() shl 26) or ((LodFormat.biome(v).toLong() and 0x1FF) shl 46) or
 						(light shl 55) or (if (k == Kind.CLEAR) 1L shl 63 else 0L) or 1L or (ao.toLong() shl 1) or
 						(if (uneven) ((b * SIZE + a).toLong() shl 9) else 0L)
 					any = true
@@ -131,7 +131,7 @@ object LodMesher {
 		fun hides(da: Int, db: Int): Boolean {
 			val ca = a + da; val cb = b + db
 			if (ca !in 0 until SIZE || cb !in 0 until SIZE) return false
-			val v = if (front in 0 until SIZE) { place(axis, front, ca, cb, p); voxels[VoxyFormat.index(p[0], p[1], p[2])] } else neighbour(face, ca, cb)
+			val v = if (front in 0 until SIZE) { place(axis, front, ca, cb, p); voxels[LodFormat.index(p[0], p[1], p[2])] } else neighbour(face, ca, cb)
 			return kindOf(v) == Kind.OPAQUE
 		}
 		var out = 0

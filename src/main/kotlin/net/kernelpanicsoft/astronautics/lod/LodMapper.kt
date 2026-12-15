@@ -14,13 +14,13 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 /**
- * A store's ids for block states and biomes (Voxy's, as it keeps them): block states numbered from 1 in the order first
+ * A store's ids for block states and biomes: block states numbered from 1 in the order first
  * met (0 is air, every kind of it, never written), biomes from 0; each entry kept under its id tagged by kind (block
  * states with bit 30 set, biomes bit 31) as gzipped NBT: the id, and the block state (as the game writes one) or the
  * biome's name. Entries are only added, written as they are; ones this game can't read (blocks it hasn't got) keep their
  * ids, drawn as air.
  */
-class VoxyMapper(private val write: (key: Int, value: ByteArray) -> Unit) {
+class LodMapper(private val write: (key: Int, value: ByteArray) -> Unit) {
 	private val states = ArrayList<BlockState>().apply { add(AIR) }
 	private val opacities = ArrayList<Int>().apply { add(0) }
 	private val stateIds = HashMap<BlockState, Int>()

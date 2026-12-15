@@ -1,29 +1,36 @@
 package net.kernelpanicsoft.astronautics.lod
 
-import io.airlift.compress.lz4.Lz4Compressor
-import io.airlift.compress.lz4.Lz4Decompressor
 import io.airlift.compress.zstd.ZstdCompressor
 import io.airlift.compress.zstd.ZstdDecompressor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Voxy's LOD data as it keeps it (written from a description of the format, for a store Voxy can open; none of its
- * code): a voxel a long, a section [SIZE]³ of them at a level (a voxel 2^level blocks a side), named by a long, written
- * as a table of the voxels it has and an index into it per voxel, then compressed.
+ * The voxel LOD's data, our own format (its voxels laid out as Voxy lays its, so its renderer's design and shader
+ * packs' expectations carry over; kept our own way, [LodStore]): a voxel a long, a section [SIZE]³ of them at a level
+ * (a voxel 2^level blocks a side), named by a long, written as a header, a table of the voxels it has and an index
+ * into it per voxel, then compressed (zstd).
  *
  * A voxel: block light (top 4 bits), sky light (4), biome (9 bits from bit 47), block state (20 bits from bit 27; 0 is
- * air, which carries its light alone), the rest 0; ids are the store's own ([VoxyMapper]).
+ * air, which carries its light alone); below them, ours: how high a top voxel's filled (5 bits from bit 0, in 32nds of
+ * the voxel, 0 the whole of it: [fill]), flags (3 bits from bit 5), the rest kept 0 for what's to come. Ids are the
+ * store's own ([LodMapper]).
  *
  * A section's name: its level (top 4 bits), y (8 bits from 52), z and x (24 bits each, from 28 and 4), each in sections
  * of its level (its blocks' coordinates shifted down by 5 + level), two's complement cut to its width.
  */
-object VoxyFormat {
+object LodFormat {
 	const val SIZE = 32
 	const val VOLUME = SIZE * SIZE * SIZE
 
-	/** The levels kept (Voxy's five: a voxel 1 to 16 blocks). */
+	/** The levels kept of what's been seen (a voxel 1 to 16 blocks; past them, made from the generator). */
 	const val LEVELS = 5
+
+	/** The format sections are written in (in each's header, and the store's meta): newer than this, not read. */
+	const val VERSION = 1
+
+	/** The start of each section written: "ALOD" (little-endian). */
+	private const val MAGIC = 0x444F4C41
 
 	/** A voxel no section's been written for: air, in full daylight. */
 	const val OPEN_AIR = 0x0F00_0000_0000_0000L
@@ -38,6 +45,15 @@ object VoxyFormat {
 	fun biome(v: Long): Int = (v ushr 47).toInt() and 0x1FF
 	fun sky(v: Long): Int = (v ushr 56).toInt() and 15
 	fun light(v: Long): Int = (v ushr 60).toInt() and 15
+
+	/** How high [v]'s filled, in 32nds of it from its bottom: 0 the whole of it (as every voxel is but a column's top). */
+	fun fill(v: Long): Int = v.toInt() and 31
+
+	/** [v] filled [fill] 32nds high (0 the whole of it). */
+	fun withFill(v: Long, fill: Int): Long = (v and 31L.inv()) or (fill.toLong() and 31)
+
+	/** [v]'s flags (3 bits; none used yet). */
+	fun flags(v: Long): Int = (v.toInt() ushr 5) and 7
 
 	/** A voxel's place in its section: y, then z, then x (x the fastest). */
 	fun index(x: Int, y: Int, z: Int): Int = (y * SIZE + z) * SIZE + x
@@ -79,9 +95,9 @@ object VoxyFormat {
 	// --- Sections written ---
 
 	/**
-	 * A section as Voxy writes it (before compression; little-endian): its name, a long of its table's length (low 16
-	 * bits) and which of its children aren't empty (the next 8), an index into the table per voxel (16 bits), then the
-	 * table. [voxels] by [index]; the table's in the order they're first met.
+	 * A section written (before compression; little-endian): [MAGIC], the [VERSION] (16 bits) and 16 spare, its name,
+	 * which of its children aren't empty (32 bits: the low 8), its table's length (32), an index into the table per
+	 * voxel (16 bits), then the table. [voxels] by [index]; the table's in the order they're first met.
 	 */
 	fun serialize(id: Long, childMask: Int, voxels: LongArray): ByteArray {
 		val table = it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap().apply { defaultReturnValue(-1) }
@@ -94,30 +110,38 @@ object VoxyFormat {
 			indices[i] = at.toShort()
 		}
 		val n = table.size
-		val out = ByteBuffer.allocate(16 + VOLUME * 2 + n * 8).order(ByteOrder.LITTLE_ENDIAN)
+		val out = ByteBuffer.allocate(HEADER + VOLUME * 2 + n * 8).order(ByteOrder.LITTLE_ENDIAN)
+		out.putInt(MAGIC)
+		out.putShort(VERSION.toShort())
+		out.putShort(0)
 		out.putLong(id)
-		out.putLong(n.toLong() or ((childMask.toLong() and 0xFF) shl 16))
+		out.putInt(childMask and 0xFF)
+		out.putInt(n)
 		for (s in indices) out.putShort(s)
 		for (i in 0 until n) out.putLong(entries[i])
 		return out.array()
 	}
 
-	/** A section read back: its name, child mask and voxels; null if it isn't one (too short, or its table's off). */
+	/** A section read back: its name, child mask and voxels. */
 	class Read(val id: Long, val childMask: Int, val voxels: LongArray)
 
+	/** A section as [serialize] wrote it; null if it isn't one (too short, not ours, a newer format, or its table's off). */
 	fun deserialize(bytes: ByteArray): Read? {
-		if (bytes.size < 16 + VOLUME * 2) return null
+		if (bytes.size < HEADER + VOLUME * 2) return null
 		val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+		if (b.getInt() != MAGIC) return null
+		val version = b.getShort().toInt() and 0xFFFF
+		if (version > VERSION) return null
+		b.getShort()
 		val id = b.getLong()
-		val meta = b.getLong()
-		val n = (meta and 0xFFFF).toInt()
-		val mask = ((meta ushr 16) and 0xFF).toInt()
-		val tableAt = 16 + VOLUME * 2
-		if (bytes.size < tableAt + n * 8) return null
+		val mask = b.getInt() and 0xFF
+		val n = b.getInt()
+		val tableAt = HEADER + VOLUME * 2
+		if (n !in 0..VOLUME || bytes.size < tableAt + n * 8) return null
 		val entries = LongArray(n) { b.getLong(tableAt + it * 8) }
 		val voxels = LongArray(VOLUME)
 		for (i in 0 until VOLUME) {
-			val at = b.getShort(16 + i * 2).toInt() and 0xFFFF
+			val at = b.getShort(HEADER + i * 2).toInt() and 0xFFFF
 			if (at >= n) return null
 			voxels[i] = entries[at]
 		}
@@ -126,42 +150,23 @@ object VoxyFormat {
 
 	// --- Compression ---
 
-	/** How sections are compressed in a store (its config's choice): a zstd frame, or an LZ4 block after its length. */
-	enum class Codec {
-		ZSTD {
-			override fun compress(raw: ByteArray): ByteArray {
-				val c = ZstdCompressor()
-				val out = ByteArray(c.maxCompressedLength(raw.size))
-				return out.copyOf(c.compress(raw, 0, raw.size, out, 0, out.size))
-			}
-
-			override fun decompress(stored: ByteArray): ByteArray {
-				val size = ZstdDecompressor.getDecompressedSize(stored, 0, stored.size)
-				val out = ByteArray(if (size in 1..MAX_RAW) size.toInt() else MAX_RAW)
-				return out.copyOf(ZstdDecompressor().decompress(stored, 0, stored.size, out, 0, out.size))
-			}
-		},
-		LZ4 {
-			override fun compress(raw: ByteArray): ByteArray {
-				val c = Lz4Compressor()
-				val out = ByteArray(4 + c.maxCompressedLength(raw.size))
-				ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).putInt(0, raw.size)
-				return out.copyOf(4 + c.compress(raw, 0, raw.size, out, 4, out.size - 4))
-			}
-
-			override fun decompress(stored: ByteArray): ByteArray {
-				val size = ByteBuffer.wrap(stored).order(ByteOrder.LITTLE_ENDIAN).getInt(0)
-				require(size in 0..MAX_RAW) { "an LZ4 section of $size bytes" }
-				val out = ByteArray(size)
-				Lz4Decompressor().decompress(stored, 4, stored.size - 4, out, 0, size)
-				return out
-			}
-		};
-
-		abstract fun compress(raw: ByteArray): ByteArray
-		abstract fun decompress(stored: ByteArray): ByteArray
+	/** [raw] as a zstd frame. */
+	fun compress(raw: ByteArray): ByteArray {
+		val c = ZstdCompressor()
+		val out = ByteArray(c.maxCompressedLength(raw.size))
+		return out.copyOf(c.compress(raw, 0, raw.size, out, 0, out.size))
 	}
 
+	/** A zstd frame [compress] made, back. */
+	fun decompress(stored: ByteArray): ByteArray {
+		val size = ZstdDecompressor.getDecompressedSize(stored, 0, stored.size)
+		val out = ByteArray(if (size in 1..MAX_RAW) size.toInt() else MAX_RAW)
+		return out.copyOf(ZstdDecompressor().decompress(stored, 0, stored.size, out, 0, out.size))
+	}
+
+	/** A section's header's length: magic, version and spare, name, child mask, table's length. */
+	private const val HEADER = 4 + 4 + 8 + 4 + 4
+
 	/** The most a section takes written (every voxel its own). */
-	private const val MAX_RAW = 16 + VOLUME * 2 + VOLUME * 8
+	private const val MAX_RAW = HEADER + VOLUME * 2 + VOLUME * 8
 }

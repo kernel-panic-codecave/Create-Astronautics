@@ -1,6 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.lod
 
-import net.kernelpanicsoft.astronautics.lod.VoxyFormat
+import net.kernelpanicsoft.astronautics.lod.LodFormat
 import org.joml.FrustumIntersection
 import org.joml.Matrix4f
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -12,8 +12,8 @@ import kotlin.math.sqrt
 
 /** A voxel section's name: its level, its place in sections of its level, the level (dimension) it's of. */
 data class LodKey(val dimension: String, val level: Int, val x: Int, val y: Int, val z: Int) {
-	val id: Long get() = VoxyFormat.sectionId(level, x, y, z)
-	val span: Int get() = VoxyFormat.SIZE shl level
+	val id: Long get() = LodFormat.sectionId(level, x, y, z)
+	val span: Int get() = LodFormat.SIZE shl level
 	fun parent() = LodKey(dimension, level + 1, x shr 1, y shr 1, z shr 1)
 	fun child(slot: Int) = LodKey(dimension, level - 1, 2 * x + (slot and 1), 2 * y + ((slot shr 2) and 1), 2 * z + ((slot shr 1) and 1))
 }
@@ -129,7 +129,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	 */
 	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, reach: Double) {
 		frame++
-		this.reach = minOf(reach, ROOTS * (VoxyFormat.SIZE.toDouble() * (1 shl TOP)))
+		this.reach = minOf(reach, ROOTS * (LodFormat.SIZE.toDouble() * (1 shl TOP)))
 		applyChanges()
 		retry()
 		take()
@@ -188,7 +188,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 				if (children != null) { stack.addAll(children); continue }
 				if (node.childMask != 0) askChildren(node)
 				// (Standing in for its children while they come only if its voxels aren't too big on screen.)
-				if (span / VoxyFormat.SIZE * focal > STAND_IN * max(d, 1e-3)) continue
+				if (span / LodFormat.SIZE * focal > STAND_IN * max(d, 1e-3)) continue
 			}
 			emit(node, view.bx.toLong(), view.by.toLong(), view.bz.toLong())
 		}
@@ -229,7 +229,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		val c = centre
 		if (c != null && (c.first - cx) * (c.first - cx) + (c.second - cz) * (c.second - cz) < RECENTRE * RECENTRE) return
 		centre = cx to cz
-		val span = VoxyFormat.SIZE shl TOP
+		val span = LodFormat.SIZE shl TOP
 		val sx = floor(cx / span).toInt(); val sz = floor(cz / span).toInt()
 		val wanted = HashSet<LodKey>()
 		for (x in sx - ROOTS..sx + ROOTS) for (z in sz - ROOTS..sz + ROOTS) {
@@ -310,10 +310,10 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 			val past = border(key, f) ?: slice(voxels, f, own = true)
 			if (f >= 2) {
 				val edge = slice(voxels, f, own = true)
-				val n = VoxyFormat.SIZE
+				val n = LodFormat.SIZE
 				for (b in 0 until n - 1) for (a in 0 until n) {
 					val i = b * n + a
-					if (VoxyFormat.block(edge[i]) != 0 && VoxyFormat.block(edge[i + n]) == 0) past[i] = VoxyFormat.OPEN_AIR
+					if (LodFormat.block(edge[i]) != 0 && LodFormat.block(edge[i + n]) == 0) past[i] = LodFormat.OPEN_AIR
 				}
 			}
 			past
@@ -321,7 +321,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		// (Tints blended as the game's setting has them at level 0; coarser, a voxel either way (a voxel's already as wide).)
 		val setting = net.minecraft.client.Minecraft.getInstance().options.biomeBlendRadius().get()
 		val blend = if (key.level == 0) setting else minOf(setting, 1)
-		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it) }, gpu.models::tintOf, blend) { face, a, b -> borders[face][b * VoxyFormat.SIZE + a] }
+		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it) }, gpu.models::tintOf, blend) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
 		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
 	}
 
@@ -339,9 +339,9 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	private fun slice(voxels: LongArray, face: Int, own: Boolean): LongArray {
 		val axis = AXES[face]
 		val positive = face % 2 == 1
-		val at = if (positive == own) VoxyFormat.SIZE - 1 else 0
+		val at = if (positive == own) LodFormat.SIZE - 1 else 0
 		val p = IntArray(3)
-		return LongArray(VoxyFormat.SIZE * VoxyFormat.SIZE) { i -> LodMesher.place(axis, at, i % VoxyFormat.SIZE, i / VoxyFormat.SIZE, p); voxels[VoxyFormat.index(p[0], p[1], p[2])] }
+		return LongArray(LodFormat.SIZE * LodFormat.SIZE) { i -> LodMesher.place(axis, at, i % LodFormat.SIZE, i / LodFormat.SIZE, p); voxels[LodFormat.index(p[0], p[1], p[2])] }
 	}
 
 	/** Meshes come in onto the GPU, and children swapped in (a budget of quads a frame). */

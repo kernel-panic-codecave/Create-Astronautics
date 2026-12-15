@@ -180,13 +180,11 @@ dependencies {
     bundleRuntimeLibrary("space.kscience:kmath-core-jvm:0.6.0") { isTransitive = false }
     bundleRuntimeLibrary("space.kscience:attributes-kt-jvm:0.4.0") { isTransitive = false }
     bundleRuntimeLibrary("space.kscience:kmath-memory-jvm:0.6.0") { isTransitive = false }
-    // The voxel LOD store, in Voxy's format (VoxyStore): LMDB through LWJGL (Minecraft's own LWJGL version; BSD-3, and
-    // LMDB's OpenLDAP licence), RocksDB (Apache-2.0) for a world Voxy keeps that way, zstd in pure Java (aircompressor,
-    // Apache-2.0).
+    // The voxel LOD store, our own format (LodStore): LMDB through LWJGL (Minecraft's own LWJGL version; BSD-3, and
+    // LMDB's OpenLDAP licence), zstd in pure Java (aircompressor, Apache-2.0).
     bundleRuntimeLibrary("org.lwjgl:lwjgl-lmdb:3.3.3") { isTransitive = false }
     for (platform in listOf("linux", "linux-arm64", "windows", "windows-arm64", "macos", "macos-arm64"))
         lmdbNatives("org.lwjgl:lwjgl-lmdb:3.3.3:natives-$platform")
-    bundleRuntimeLibrary("org.rocksdb:rocksdbjni:10.2.1") { isTransitive = false }
     bundleRuntimeLibrary("io.airlift:aircompressor:0.27") { isTransitive = false }
 
     // Create

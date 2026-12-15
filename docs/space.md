@@ -228,19 +228,19 @@ as you cross the boundary):
   taken from real chunks as they're seen (builds show; built), filled where none's been from the generator (its
   density's shape, a block by biome and depth; to build); greedy-meshed (built, map colours for now), textured from the
   blocks' own models (to build).
-- **Kept as Voxy keeps it** (built: lod/ VoxyFormat, VoxyMapper, VoxyBackend, VoxyStore; written from a description of
-  its format, none of its code): its voxel longs, section names, sections written (table and indices, zstd or LZ4), id
-  table (gzipped NBT), child masks; where it keeps them (a world's `voxy/`, `.voxy/saves/<server>/`; a folder a level,
-  its seed and name hashed), in LMDB (made so, the config.json written, where there's none: LWJGL's LMDB, bundled) or
-  RocksDB (where Voxy's made one: bundled, some 25 MB). So Voxy, installed later, opens what we've kept, and we its; never
-  while it runs (its store's its own then).
+- **Kept our own way** (built: lod/ LodFormat, LodMapper, LodStore): voxels laid out as Voxy's are (a long each:
+  light, biome, block state), so its renderer's design and shader packs' expectations carry over, with the low bits
+  ours (a top voxel's fill height, in 32nds, and flags: for tops at their true heights); sections named as Voxy names
+  them (level, y, z, x), written with a header of our own (magic, format version, name, child mask) before the voxel
+  table and indices, zstd-compressed; the id table as gzipped NBT. In LMDB (LWJGL's, bundled): a world's
+  `data/astronautics/lod/<dimension>/`, or for a server's, `.astronautics/lod/<server>/<dimension>/` in the game's folder
+  (a cache: emptied if the server's world is replaced, by its seed); a store of a newer format is left be.
 - **Voxels all the way out: distant generation** (to build): the voxel sections, not the heightfield, out to the
   horizon: where nothing's been seen, sections made from the planet's generator (its density's shape, blocks by biome
   and depth; surface features as the generator places them where cheap), on the server, sent as the far tiles are now,
-  kept on the client in the same store. Past Voxy's top level (4: a voxel 16 blocks, a section 512) more levels up as
-  the reach needs (a voxel 32, 64, … blocks), named the same way (the level's four bits allow 15); those kept apart from
-  Voxy's own levels (a store of our own beside it) so Voxy never meets a level it doesn't know. The heightfield tiles
-  stand in only till the voxels have come.
+  kept on the client in the same store. Past level 4 (a voxel 16 blocks, a section 512) more levels up as the reach
+  needs (a voxel 32, 64, … blocks), named the same way (the level's four bits allow 15). The heightfield tiles stand in
+  only till the voxels have come.
 - **Drawn Voxy's way** (to build): our renderer remade on its design (its node tree walked from level 4 down by child
   masks, its geometry, culling and draw path), written from a description, not its code; our vertex stage keeps the
   sphere's mapping.
