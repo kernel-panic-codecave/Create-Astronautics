@@ -22,12 +22,17 @@ import net.kernelpanicsoft.astronautics.lod.VoxyFormat.SIZE
  * in front (0 to 3 that hide light, 3 if both beside do), two bits a corner in a byte a quad ([Mesh.shade]: corners
  * (0, 0), (1, 0), (1, 1), (0, 1) across the face). Faces merge only where they're shaded alike, all four corners the
  * same (else each its own quad: shading's spread over a quad, not repeated in its tiles).
+ *
+ * A face of a block tinted by biome its tint blended as the game blends it: the mean of its block's colour in the biomes
+ * round it ([blend] columns either way, each column's its top's in the section), beside its shading ([Mesh.extra]: the
+ * shading the low byte, the tint's red, green and blue the next three; none, 0). Faces merge only where they're tinted
+ * alike too.
  */
 object LodMesher {
 	/** What a block id is to the mesher: how it hides and is hidden. */
 	enum class Kind { AIR, OPAQUE, FLUID, CLEAR, SEE_THROUGH }
 
-	class Mesh(val quads: LongArray, val shade: ByteArray, val counts: IntArray) {
+	class Mesh(val quads: LongArray, val extra: IntArray, val counts: IntArray) {
 		val size: Int get() = quads.size
 	}
 
@@ -39,12 +44,34 @@ object LodMesher {
 	 * [voxels] (Voxy's longs) made into quads. [kind] of each block id; [neighbour]: for a face (0–5), the voxel past the
 	 * section's border at the in-plane place (a, b) (as [faceUV] lays them), or [VoxyFormat.OPEN_AIR] if none's known.
 	 */
-	fun mesh(voxels: LongArray, kind: (Int) -> Kind, neighbour: (face: Int, a: Int, b: Int) -> Long): Mesh {
+	fun mesh(voxels: LongArray, kind: (Int) -> Kind, tint: (block: Int, biome: Int) -> Int, blend: Int,
+			neighbour: (face: Int, a: Int, b: Int) -> Long): Mesh {
 		val kinds = HashMap<Int, Kind>()
 		fun kindOf(v: Long): Kind { val b = VoxyFormat.block(v); return if (b == 0) Kind.AIR else kinds.getOrPut(b) { kind(b) } }
 		val buckets = Array(8) { LongArrayList() }
-		val shades = Array(8) { ByteList() }
+		val extras = Array(8) { IntList() }
 		val payload = LongArray(SIZE * SIZE)
+		val tints = IntArray(SIZE * SIZE)
+		// (Each column's biome: its top's in the section, what's seen of it.)
+		val columnBiome = IntArray(SIZE * SIZE) { n ->
+			var biome = -1
+			for (y in SIZE - 1 downTo 0) { val v = voxels[VoxyFormat.index(n % SIZE, y, n / SIZE)]; if (VoxyFormat.block(v) != 0) { biome = VoxyFormat.biome(v); break } }
+			biome
+		}
+		val blended = HashMap<Long, Int>()
+		/** [block]'s tint at column (x, z), blended (0: not tinted by biome). */
+		fun blendedTint(block: Int, x: Int, z: Int, own: Int): Int = blended.getOrPut((block.toLong() shl 10) or (z * SIZE + x).toLong()) {
+			if (tint(block, own) == -1) return@getOrPut 0
+			var r = 0; var g = 0; var bl = 0; var n = 0
+			for (dz in -blend..blend) for (dx in -blend..blend) {
+				val cx = (x + dx).coerceIn(0, SIZE - 1); val cz = (z + dz).coerceIn(0, SIZE - 1)
+				val biome = columnBiome[cz * SIZE + cx].let { if (it < 0) own else it }
+				val c = tint(block, biome)
+				if (c == -1) continue
+				r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; bl += c and 0xFF; n++
+			}
+			if (n == 0) 0 else (((r / n) shl 8) or ((g / n) shl 16) or (((bl / n) or 1) shl 24))
+		}
 		val p = IntArray(3)
 		for (face in 0 until 6) {
 			val axis = AXIS[face]; val side = SIDE[face]
@@ -65,6 +92,8 @@ object LodMesher {
 						Kind.CLEAR, Kind.SEE_THROUGH -> nk != Kind.OPAQUE && VoxyFormat.block(n) != VoxyFormat.block(v)
 					}
 					if (!shown) { payload[b * SIZE + a] = 0; continue }
+					place(axis, slice, a, b, p)
+					tints[b * SIZE + a] = blendedTint(VoxyFormat.block(v), p[0], p[2], VoxyFormat.biome(v))
 					val ao = if (k == Kind.OPAQUE) shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p) else 0
 					// (Lit by what it looks into; a see-through block by its own cell.)
 					val lit = if (k == Kind.OPAQUE || k == Kind.FLUID) n else v
@@ -76,19 +105,19 @@ object LodMesher {
 						(if (uneven) ((b * SIZE + a).toLong() shl 9) else 0L)
 					any = true
 				}
-				if (any) merge(payload, face, axis, slice, buckets, shades, bucket)
+				if (any) merge(payload, tints, face, axis, slice, buckets, extras, bucket)
 			}
 		}
 		val counts = IntArray(8) { buckets[it].size }
 		val out = LongArray(counts.sum())
-		val shade = ByteArray(out.size)
+		val extra = IntArray(out.size)
 		var at = 0
 		for ((i, bk) in buckets.withIndex()) {
 			System.arraycopy(bk.data, 0, out, at, bk.size)
-			System.arraycopy(shades[i].data, 0, shade, at, bk.size)
+			System.arraycopy(extras[i].data, 0, extra, at, bk.size)
 			at += bk.size
 		}
-		return Mesh(out, shade, counts)
+		return Mesh(out, extra, counts)
 	}
 
 	/**
@@ -118,18 +147,19 @@ object LodMesher {
 	private val CORNERS = arrayOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)
 
 	/** A slice's shown faces ([payload], by b then a) merged greedily into rectangles of one kind, at most 16 a side. */
-	private fun merge(payload: LongArray, face: Int, axis: Int, slice: Int, buckets: Array<LongArrayList>, shades: Array<ByteList>, bucket: Int) {
+	private fun merge(payload: LongArray, tints: IntArray, face: Int, axis: Int, slice: Int, buckets: Array<LongArrayList>, extras: Array<IntList>, bucket: Int) {
 		val p = IntArray(3)
 		for (b in 0 until SIZE) {
 			var a = 0
 			while (a < SIZE) {
 				val c = payload[b * SIZE + a]
 				if (c == 0L) { a++; continue }
+				val t = tints[b * SIZE + a]
 				var w = 1
-				while (a + w < SIZE && w < 16 && payload[b * SIZE + a + w] == c) w++
+				while (a + w < SIZE && w < 16 && payload[b * SIZE + a + w] == c && tints[b * SIZE + a + w] == t) w++
 				var h = 1
 				grow@ while (b + h < SIZE && h < 16) {
-					for (k in 0 until w) if (payload[(b + h) * SIZE + a + k] != c) break@grow
+					for (k in 0 until w) if (payload[(b + h) * SIZE + a + k] != c || tints[(b + h) * SIZE + a + k] != t) break@grow
 					h++
 				}
 				for (i in 0 until h) for (k in 0 until w) payload[(b + i) * SIZE + a + k] = 0
@@ -139,7 +169,7 @@ object LodMesher {
 				// (See-through ones (the mark's top bit) into their own bucket.)
 				val into = if (c < 0) 0 else bucket
 				buckets[into].add(q)
-				shades[into].add(((c ushr 1) and 0xFF).toByte())
+				extras[into].add(((c ushr 1) and 0xFF).toInt() or t)
 				a += w
 			}
 		}
@@ -157,11 +187,11 @@ object LodMesher {
 		}
 	}
 
-	/** A growable list of bytes. */
-	private class ByteList {
-		var data = ByteArray(64)
+	/** A growable list of ints. */
+	private class IntList {
+		var data = IntArray(64)
 		var size = 0
-		fun add(v: Byte) { if (size == data.size) data = data.copyOf(size * 2); data[size++] = v }
+		fun add(v: Int) { if (size == data.size) data = data.copyOf(size * 2); data[size++] = v }
 	}
 
 	/** A growable list of longs. */

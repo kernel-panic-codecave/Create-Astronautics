@@ -63,6 +63,21 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 	private val tintedByBiome = HashMap<Int, IntArray>()
 	private var lutUsed = 0
 
+	/**
+	 * [block]'s colour in [biome] if it's tinted by biome (RGB; -1 if it isn't, or that biome's colour isn't known
+	 * yet), for blending (any thread: read as it stands).
+	 */
+	fun tintOf(block: Int, biome: Int): Int {
+		val t = table.data
+		if (block * 16 + 7 >= t.size || (t[block * 16 + 6] and BIOME_TINT) == 0) return -1
+		val at = t[block * 16 + 7] + biome
+		val l = lut.data
+		if (at !in l.indices || l[at] == 0) return -1
+		val c = l[at]
+		// (Its table's ABGR as RGB.)
+		return ((c and 0xFF) shl 16) or (c and 0xFF00) or ((c shr 16) and 0xFF)
+	}
+
 	/** How many blocks are drawn (for tests). */
 	var count = 0
 		private set

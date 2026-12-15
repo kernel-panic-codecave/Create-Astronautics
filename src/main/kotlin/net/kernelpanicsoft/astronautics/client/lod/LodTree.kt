@@ -100,6 +100,17 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	/** Nodes waiting on what they're made of (their tiles), to be asked again. */
 	val waiting: Int get() = retryMesh.size + retryChildren.size
 
+	/**
+	 * What the tree has over block ([x], [y], [z]), level by level from the top (for tests): each node there, meshed or
+	 * not, its quads, child mask, children, whether it's seen, asking or waiting.
+	 */
+	fun describe(x: Int, y: Int, z: Int): String = (TOP downTo 0).joinToString("; ") { level ->
+		val key = LodKey(dimension, level, x shr (5 + level), y shr (5 + level), z shr (5 + level))
+		val n = nodes[key] ?: return@joinToString "$level: none"
+		"$level: ${if (n.meshed) "meshed" else "not meshed"} ${n.mesh?.span?.room ?: 0}q mask ${Integer.toBinaryString(n.childMask)} " +
+			"children ${n.children?.size ?: "-"}${if (n.known) " seen" else ""}${if (n.asking) " asking" else ""}${if (n in retryMesh || n in retryChildren) " waiting" else ""} seenAt ${frame - n.seen}"
+	}
+
 	/** [key] changed (any thread): it and its neighbours meshed again. */
 	fun changed(key: LodKey) { changes += key }
 
@@ -298,7 +309,10 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 			}
 			past
 		}
-		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it) }) { face, a, b -> borders[face][b * VoxyFormat.SIZE + a] }
+		// (Tints blended as the game's setting has them at level 0; coarser, a voxel either way (a voxel's already as wide).)
+		val setting = net.minecraft.client.Minecraft.getInstance().options.biomeBlendRadius().get()
+		val blend = if (key.level == 0) setting else minOf(setting, 1)
+		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it) }, gpu.models::tintOf, blend) { face, a, b -> borders[face][b * VoxyFormat.SIZE + a] }
 		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
 	}
 
@@ -358,7 +372,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		if (mesh.size == 0) return 0
 		val slot = gpu.slot(b.key.x, b.key.y, b.key.z, b.key.level)
 		val span = gpu.allocate(mesh.size, slot) ?: run { gpu.releaseSlot(slot); return 0 }
-		gpu.upload(span, mesh.quads, mesh.shade)
+		gpu.upload(span, mesh.quads, mesh.extra)
 		gpu.mesh(slot, span.first, mesh.counts)
 		node.mesh = Placed(span, slot, mesh.counts)
 		return mesh.size

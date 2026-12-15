@@ -34,7 +34,7 @@ class LodGpu : AutoCloseable {
 
 	private var quadBuffer = 0
 	private var quadTexture = 0
-	/** Each quad's corners' shading, a byte a quad beside the quads (LodMesher.Mesh.shade). */
+	/** Each quad's corners' shading and blended tint, an int a quad beside the quads (LodMesher.Mesh.extra). */
 	private var shadeBuffer = 0
 	private var shadeTexture = 0
 	private var capacity = 0
@@ -107,18 +107,18 @@ class LodGpu : AutoCloseable {
 		free[start] = len
 	}
 
-	/** [quads] and their [shade] into [span]. */
-	fun upload(span: Span, quads: LongArray, shade: ByteArray) {
+	/** [quads] and their [extra] (shading and tint) into [span]. */
+	fun upload(span: Span, quads: LongArray, extra: IntArray) {
 		if (quads.isEmpty()) return
 		val data = MemoryUtil.memAllocLong(quads.size).put(quads).flip()
 		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, quadBuffer)
 		GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, span.first * 8L, data)
 		MemoryUtil.memFree(data)
-		val bytes = MemoryUtil.memAlloc(shade.size).put(shade).flip()
+		val ints = MemoryUtil.memAllocInt(extra.size).put(extra).flip()
 		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, shadeBuffer)
-		GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, span.first.toLong(), bytes)
+		GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, span.first * 4L, ints)
 		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, 0)
-		MemoryUtil.memFree(bytes)
+		MemoryUtil.memFree(ints)
 	}
 
 	/** A section's slot: its place (in sections of its level) and level. */
@@ -160,6 +160,8 @@ class LodGpu : AutoCloseable {
 	fun chunkMask(m: ChunkMask) {
 		mask = m
 		val data = MemoryUtil.memAlloc(m.shown.size).put(m.shown).flip()
+		// (On its own unit, past those the game keeps a record of: no texture of the game's unbound behind its back.)
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 9)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTexture)
 		GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1)
 		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R8, m.size, m.size, 0, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, data)
@@ -167,6 +169,7 @@ class LodGpu : AutoCloseable {
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST)
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		MemoryUtil.memFree(data)
 	}
 
@@ -291,10 +294,10 @@ class LodGpu : AutoCloseable {
 		// (The shading beside them, grown alike.)
 		val shades = GL15.glGenBuffers()
 		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, shades)
-		GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, quads.toLong(), GL15.GL_DYNAMIC_DRAW)
+		GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, quads * 4L, GL15.GL_DYNAMIC_DRAW)
 		if (shadeBuffer != 0) {
 			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, shadeBuffer)
-			GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, capacity.toLong())
+			GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, capacity * 4L)
 			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0)
 			GL15.glDeleteBuffers(shadeBuffer)
 		}
@@ -307,7 +310,7 @@ class LodGpu : AutoCloseable {
 		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RG32UI, quadBuffer)
 		if (shadeTexture == 0) shadeTexture = GL11.glGenTextures()
 		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, shadeTexture)
-		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_R8UI, shadeBuffer)
+		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_R32UI, shadeBuffer)
 		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
 		owners.ensure(newBlocks)
 		CreateAstronautics.LOGGER.debug("Voxel LOD: room for {} quads", quads)

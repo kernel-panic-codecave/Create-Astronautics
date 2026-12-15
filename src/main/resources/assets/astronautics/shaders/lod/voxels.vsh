@@ -79,7 +79,8 @@ void main() {
 	else { p.x += along; p.z += ua; p.y += vb; }
 	tileUv = vec2(ua, vb);
 	// (Its corner's shading: 0 to 3 voxels hiding its light, each a fifth darker.)
-	int occluders = int((texelFetch(Shades, q).r >> uint(corner * 2)) & 3u);
+	uint extra = texelFetch(Shades, q).r;
+	int occluders = int((extra >> uint(corner * 2)) & 3u);
 	occlusion = 1.0 - 0.2 * float(occluders);
 
 	// (From the camera, in blocks: the section's corner's whole, its voxels', less the camera's fraction.)
@@ -101,7 +102,9 @@ void main() {
 	int cellIndex = block % 2048;
 	cell = vec3(float((cellIndex % 64) * 48 + axis * 16), float((cellIndex / 64) * 32 + side * 16), float(block / 2048));
 	fallback = texelFetch(Colours, block);
-	if ((flags & 2) != 0) tint = texelFetch(Lut, m1.w + biome).rgb;
+	// (Tinted by biome: its blended tint, where the mesher blended it (as the game blends biomes' colours), else its own biome's.)
+	if ((flags & 2) != 0) tint = (extra >> 8) != 0u ? vec3(float((extra >> 8) & 255u), float((extra >> 16) & 255u), float((extra >> 24) & 255u)) / 255.0
+		: texelFetch(Lut, m1.w + biome).rgb;
 	else if ((flags & 4) != 0) tint = vec3(float(m1.w & 255), float((m1.w >> 8) & 255), float((m1.w >> 16) & 255)) / 255.0;
 	else tint = vec3(1.0);
 	light = ivec2(lightByte >> 4, lightByte & 15);
