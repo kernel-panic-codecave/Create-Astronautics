@@ -59,25 +59,51 @@ object LodFormat {
 	fun index(x: Int, y: Int, z: Int): Int = (y * SIZE + z) * SIZE + x
 
 	/**
-	 * The voxel a coarser one is made of eight finer ([eight] by `dx·4 + dy·2 + dz`, each 0 or 1): the most opaque that
-	 * isn't air ([opacity] of its block; of equals, the last), whole; or, all air, air lit by their light (block light the
-	 * mean down, sky light the mean up).
+	 * The voxel a coarser one is made of eight finer ([eight] by `dx·4 + dy·2 + dz`, each 0 or 1), as it's seen from above:
+	 * of its four columns, each's top (its upper voxel if it's something, else its lower), the block that tops the most
+	 * of them (so the sea over its floor stays the sea, a coast where it is); of as many, the lower's (as the generator
+	 * has it: hills and coasts don't grow level by level), then the most opaque ([opacity] of its block), then the last.
+	 * Filled as high as those columns of it are, at most ([fill]: half a finer voxel's, over a whole one if it's the
+	 * upper). All air: air lit by their light (block light the mean down, sky light the mean up).
 	 */
 	fun mip(eight: LongArray, opacity: (Int) -> Int): Long {
-		var best = -1
-		var most = -1
-		for (i in 0 until 8) {
-			val b = block(eight[i])
-			if (b == 0) continue
-			val o = opacity(b)
-			if (o >= most) { most = o; best = i }
+		val tops = LongArray(4)
+		val heights = IntArray(4)
+		var any = false
+		for (c in 0 until 4) {
+			val dx = c shr 1; val dz = c and 1
+			val upper = eight[dx * 4 + 2 + dz]; val lower = eight[dx * 4 + dz]
+			when {
+				block(upper) != 0 -> { tops[c] = upper; heights[c] = 16 + (filled(upper) + 1) / 2; any = true }
+				block(lower) != 0 -> { tops[c] = lower; heights[c] = (filled(lower) + 1) / 2; any = true }
+				else -> { tops[c] = 0; heights[c] = 0 }
+			}
 		}
-		if (best >= 0) return eight[best]
+		if (any) {
+			var best = -1
+			var bestCount = 0; var bestLow = 0; var bestOpacity = 0
+			for (c in 0 until 4) {
+				val b = block(tops[c])
+				if (b == 0) continue
+				var count = 0; var low = 32
+				for (o in 0 until 4) if (block(tops[o]) == b) { count++; low = minOf(low, heights[o]) }
+				val op = opacity(b)
+				val better = best < 0 || count > bestCount || (count == bestCount && (low < bestLow || (low == bestLow && op >= bestOpacity)))
+				if (better) { best = c; bestCount = count; bestLow = low; bestOpacity = op }
+			}
+			val b = block(tops[best])
+			var height = 0
+			for (c in 0 until 4) if (block(tops[c]) == b) height = maxOf(height, heights[c])
+			return withFill(tops[best], if (height >= 32) 0 else height)
+		}
 		var sky = 0
 		var light = 0
 		for (v in eight) { sky += sky(v); light += light(v) }
 		return voxel(0, 0, (sky + 7) / 8, light / 8)
 	}
+
+	/** How high [v]'s filled, in 32nds (a whole voxel 32). */
+	private fun filled(v: Long): Int = fill(v).let { if (it == 0) 32 else it }
 
 	/** Which child of its parent a section is (by its own coordinates' low bits): `dx | dz·2 | dy·4`. */
 	fun childSlot(x: Int, y: Int, z: Int): Int = (x and 1) or ((z and 1) shl 1) or ((y and 1) shl 2)

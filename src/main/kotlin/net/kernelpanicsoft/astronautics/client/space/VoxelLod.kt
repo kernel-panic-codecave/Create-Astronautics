@@ -491,12 +491,13 @@ object VoxelLod {
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
-		generatedOf(name).tick(cx, cz, LodTree.TOP)
+		val top = PlanetGravity.of(level)?.let { LodTree.capFor(it.shape.side) } ?: LodTree.TOP
+		generatedOf(name).tick(cx, cz, top)
 		val gpu = gpu ?: LodGpu().also { gpu = it; it.models = LodModels(workers) }
 		gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
 		if (walk == null && LodGpu.gpuDriven) walk = LodGpuWalk(gpu).also { CreateAstronautics.LOGGER.info("Voxel LOD: chosen and drawn on the GPU") }
 		gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
-		val tree = trees.getOrPut(name) { LodTree(name, gpu, source, workers, walk) }
+		val tree = trees.getOrPut(name) { LodTree(name, top, gpu, source, workers, walk) }
 		// (Sections over tiles just come made again: they're more than what was seen of them now.)
 		while (true) {
 			val t = tilesIn.poll() ?: break

@@ -19,8 +19,8 @@ import java.nio.file.Path
 class LodStoreGameTest {
 	/**
 	 * The format on its own: section names (negative places too) read back; a section written and read back is the same
-	 * (fill heights too), and one of a newer format, or not ours, isn't read; the mip keeps the most opaque of eight (the
-	 * last of equals), or for all air their light (block light the mean down, sky light up).
+	 * (fill heights too), and one of a newer format, or not ours, isn't read; the mip keeps what tops most of its columns
+	 * (the sea over its floor), as high as they're filled, or for all air their light (block light the mean down, sky light up).
 	 */
 	@GameTest(template = SMALL, batch = "lod_store_format", timeoutTicks = 20)
 	fun GameTestHelper.formatReadsBack() {
@@ -42,11 +42,20 @@ class LodStoreGameTest {
 		if (LodFormat.deserialize(newer) != null) problems += "a newer format's section read"
 		val other = written.copyOf().also { it[0] = 0 }
 		if (LodFormat.deserialize(other) != null) problems += "a section not ours read"
-		// (Of eight: two opaque (opacity 15) at 2 and 5, glass-like (0) at 7: the last opaque, 5.)
+		// (Of eight (dx·4 + dy·2 + dz): opaque 3 over the column (0, 0), opaque 4 under glass-like 9 in (1, 1): the
+		// columns' tops 3 and 9, one each, at the same height: the more opaque, 3, whole.)
 		val opacity = { b: Int -> if (b == 9) 0 else 15 }
 		val eight = LongArray(8) { LodFormat.voxel(0, 0, it, it) }
 		eight[2] = LodFormat.voxel(3, 1, 10, 0); eight[5] = LodFormat.voxel(4, 2, 11, 1); eight[7] = LodFormat.voxel(9, 0, 15, 0)
-		if (LodFormat.mip(eight, opacity) != eight[5]) problems += "mip kept ${LodFormat.block(LodFormat.mip(eight, opacity))}, not 4"
+		if (LodFormat.mip(eight, opacity) != eight[2]) problems += "mip kept ${LodFormat.block(LodFormat.mip(eight, opacity))}, not 3"
+		// (The sea over its floor: water (5) atop three columns, half full, over sand (6); the fourth sand only, a quarter
+		// up: the water's, half full (16 + 8 of 32: 24 32nds).)
+		val sea = LongArray(8) { LodFormat.OPEN_AIR }
+		for (c in 0 until 4) { val dx = c shr 1; val dz = c and 1; sea[dx * 4 + dz] = LodFormat.voxel(6, 0, 0, 0) }
+		for (c in 0 until 3) { val dx = c shr 1; val dz = c and 1; sea[dx * 4 + 2 + dz] = LodFormat.withFill(LodFormat.voxel(5, 0, 15, 0), 16) }
+		sea[1 * 4 + 1] = LodFormat.withFill(LodFormat.voxel(6, 0, 0, 0), 16)
+		val m = LodFormat.mip(sea, opacity)
+		if (LodFormat.block(m) != 5 || LodFormat.fill(m) != 24) problems += "the sea mipped to block ${LodFormat.block(m)}, fill ${LodFormat.fill(m)}"
 		val air = LongArray(8) { LodFormat.voxel(0, 0, it, it) }
 		val a = LodFormat.mip(air, opacity)
 		// (0..7: mean 3.5, sky up to 4, block light down to 3.)

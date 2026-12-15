@@ -25,8 +25,13 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
  *
  * A face of a block tinted by biome its tint blended as the game blends it: the mean of its block's colour in the biomes
  * round it ([blend] columns either way, each column's its top's in the section), beside its shading ([Mesh.extra]: the
- * shading the low byte, the tint's red, green and blue the next three; none, 0). Faces merge only where they're tinted
- * alike too.
+ * shading the low byte, the tint's red, green and blue six bits each from bit 8; none, 0). Faces merge only where
+ * they're tinted alike too.
+ *
+ * A voxel filled only so high ([LodFormat.fill]: a column's top, at its true height) has its top face there and its
+ * side faces up to there (bits 26–30 of [Mesh.extra], in 32nds; 0 the whole voxel); a side face's shown where its
+ * neighbour's lower than it, even if that's solid (below the neighbour's top it's inside it, never seen, so drawn from
+ * the voxel's bottom). Faces merge only at one height; a side face short of its voxel's top, never upward.
  */
 object LodMesher {
 	/** What a block id is to the mesher: how it hides and is hidden. */
@@ -70,7 +75,7 @@ object LodMesher {
 				if (c == -1) continue
 				r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; bl += c and 0xFF; n++
 			}
-			if (n == 0) 0 else (((r / n) shl 8) or ((g / n) shl 16) or (((bl / n) or 1) shl 24))
+			if (n == 0) 0 else (((r / n) shr 2) shl 8) or (((g / n) shr 2) shl 14) or ((((bl / n) shr 2) or 1) shl 20)
 		}
 		val p = IntArray(3)
 		for (face in 0 until 6) {
@@ -85,18 +90,37 @@ object LodMesher {
 					val inside = slice + side in 0 until SIZE
 					val n = if (inside) { p[axis] += side; voxels[LodFormat.index(p[0], p[1], p[2])] } else neighbour(face, a, b)
 					val nk = kindOf(n)
-					val shown = when (k) {
+					var shown = when (k) {
 						Kind.AIR -> false
 						Kind.OPAQUE -> nk != Kind.OPAQUE
 						Kind.FLUID -> nk != Kind.OPAQUE && nk != Kind.FLUID
 						Kind.CLEAR, Kind.SEE_THROUGH -> nk != Kind.OPAQUE && LodFormat.block(n) != LodFormat.block(v)
 					}
+					val fill = LodFormat.fill(v)
+					// (Beside a neighbour that would hide it but is lower; or its top short of the voxel's.)
+					var byHeight = false
+					if (!shown && k != Kind.AIR && nk != Kind.AIR) {
+						if (axis != 1) shown = height(n) < height(v)
+						else if (side > 0) shown = fill != 0
+						byHeight = shown
+					}
 					if (!shown) { payload[b * SIZE + a] = 0; continue }
 					place(axis, slice, a, b, p)
-					tints[b * SIZE + a] = blendedTint(LodFormat.block(v), p[0], p[2], LodFormat.biome(v))
-					val ao = if (k == Kind.OPAQUE) shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p) else 0
-					// (Lit by what it looks into; a see-through block by its own cell.)
-					val lit = if (k == Kind.OPAQUE || k == Kind.FLUID) n else v
+					tints[b * SIZE + a] = blendedTint(LodFormat.block(v), p[0], p[2], LodFormat.biome(v)) or
+						(if (axis == 1 && side < 0) 0 else fill shl FILL_SHIFT)
+					// (Shown over a lower neighbour: what it looks into is that neighbour's solid, dark and hiding every corner;
+					// lit by the air over the neighbour instead (where it's seen from), full daylight if that's past the
+					// section or not air, and unshaded.)
+					val lit = when {
+						byHeight -> {
+							val ox = p[0] + if (axis == 0) side else 0; val oz = p[2] + if (axis == 2) side else 0; val oy = p[1] + 1
+							val over = if (ox in 0 until SIZE && oz in 0 until SIZE && oy < SIZE) voxels[LodFormat.index(ox, oy, oz)] else LodFormat.OPEN_AIR
+							if (LodFormat.block(over) == 0) over else LodFormat.OPEN_AIR
+						}
+						k == Kind.OPAQUE || k == Kind.FLUID -> n
+						else -> v
+					}
+					val ao = if (k == Kind.OPAQUE && !byHeight) shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p) else 0
 					val light = ((LodFormat.light(lit) shl 4) or LodFormat.sky(lit)).toLong()
 					// (Its shading in bits 1–8; shaded unevenly, its place too (bits 9–18), so it's merged with none.)
 					val uneven = ao != 0 && (ao and 3) * 0x55 != ao
@@ -143,6 +167,12 @@ object LodMesher {
 		return out
 	}
 
+	/** Where a quad's height is in [Mesh.extra] (5 bits: 32nds of its voxel, 0 the whole of it). */
+	private const val FILL_SHIFT = 26
+
+	/** How high [v]'s filled, in 32nds (a whole voxel, or nothing there, 32). */
+	private fun height(v: Long): Int = LodFormat.fill(v).let { if (it == 0) 32 else it }
+
 	/** The corners round a face, as the shader numbers them: which way each is along a and b. */
 	private val CORNERS = arrayOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)
 
@@ -158,7 +188,9 @@ object LodMesher {
 				var w = 1
 				while (a + w < SIZE && w < 16 && payload[b * SIZE + a + w] == c && tints[b * SIZE + a + w] == t) w++
 				var h = 1
-				grow@ while (b + h < SIZE && h < 16) {
+				// (A side face short of its voxel's top never merged upward: its top's at its own voxel's height.)
+				val short = axis != 1 && ((t ushr FILL_SHIFT) and 31) != 0
+				grow@ while (!short && b + h < SIZE && h < 16) {
 					for (k in 0 until w) if (payload[(b + h) * SIZE + a + k] != c || tints[(b + h) * SIZE + a + k] != t) break@grow
 					h++
 				}

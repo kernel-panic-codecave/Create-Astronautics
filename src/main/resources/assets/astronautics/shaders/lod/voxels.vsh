@@ -4,7 +4,9 @@
 // its run's first), pulled from the quad buffer; its section from its block's owner (each 128 quads one section's): its
 // place in sections of its level, so the corner's place from the camera is whole numbers but for the camera's own
 // fraction, and laid on the planet's sphere as the far terrain is (far_terrain.vsh). Its block's face (LodModels' table)
-// shapes it: the face's bounds across it, how far it's set in; a face that isn't there not drawn. Its texture place,
+// shapes it: the face's bounds across it, how far it's set in; a face that isn't there not drawn. A voxel filled only so
+// high (a column's top at its true height: its quad's height, 32nds) has its top face there, its side faces up to there
+// (their pictures' tops at their tops, as a grass block's edge is). Its texture place,
 // tint (its biome's, if its block's tinted by biome), light and shade handed on to the fragment.
 
 uniform usamplerBuffer Quads;
@@ -69,17 +71,23 @@ void main() {
 	int inset64 = (word >> 16) & 63;
 	float inset = (inset64 == 63 ? 64.0 : float(inset64)) / 64.0;
 
+	uint extra = texelFetch(Shades, q).r;
+	int fill = int((extra >> 26) & 31u);
+	float filled = fill == 0 ? 1.0 : float(fill) / 32.0;
+	// (Across a side face, its height: so high; across a top or bottom face, nothing cut.)
+	float upTo = axis != 0 ? filled : 1.0;
 	// (Its corner across the face, from its first voxel's: 0 (0, 0), 1 (w, 0), 2 (w, h), 3 (0, h), shaped by its bounds.)
 	float ua = (corner == 1 || corner == 2) ? float(w - 1) + maxU : minU;
-	float vb = corner >= 2 ? float(h - 1) + maxV : minV;
+	float vb = corner >= 2 ? float(h - 1) + min(maxV, upTo) : min(minV, upTo);
 	float along = side == 1 ? 1.0 - inset : inset;
+	if (axis == 0 && side == 1) along = min(along, filled);
 	vec3 p = vec3(v);
 	if (axis == 0) { p.y += along; p.x += ua; p.z += vb; }
 	else if (axis == 1) { p.z += along; p.x += ua; p.y += vb; }
 	else { p.x += along; p.z += ua; p.y += vb; }
-	tileUv = vec2(ua, vb);
+	// (A side face short of its voxel's top: its picture's top part, so its top edge is the picture's.)
+	tileUv = vec2(ua, vb + (1.0 - upTo));
 	// (Its corner's shading: 0 to 3 voxels hiding its light, each a fifth darker.)
-	uint extra = texelFetch(Shades, q).r;
 	int occluders = int((extra >> uint(corner * 2)) & 3u);
 	occlusion = 1.0 - 0.2 * float(occluders);
 
@@ -103,7 +111,7 @@ void main() {
 	cell = vec3(float((cellIndex % 64) * 48 + axis * 16), float((cellIndex / 64) * 32 + side * 16), float(block / 2048));
 	fallback = texelFetch(Colours, block);
 	// (Tinted by biome: its blended tint, where the mesher blended it (as the game blends biomes' colours), else its own biome's.)
-	if ((flags & 2) != 0) tint = (extra >> 8) != 0u ? vec3(float((extra >> 8) & 255u), float((extra >> 16) & 255u), float((extra >> 24) & 255u)) / 255.0
+	if ((flags & 2) != 0) tint = ((extra >> 8) & 0x3FFFFu) != 0u ? vec3(float((extra >> 8) & 63u), float((extra >> 14) & 63u), float((extra >> 20) & 63u)) / 63.0
 		: texelFetch(Lut, m1.w + biome).rgb;
 	else if ((flags & 4) != 0) tint = vec3(float(m1.w & 255), float((m1.w >> 8) & 255), float((m1.w >> 16) & 255)) / 255.0;
 	else tint = vec3(1.0);

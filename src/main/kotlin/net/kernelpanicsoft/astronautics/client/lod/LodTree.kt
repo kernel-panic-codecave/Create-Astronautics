@@ -6,6 +6,7 @@ import org.joml.Matrix4f
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -19,8 +20,9 @@ data class LodKey(val dimension: String, val level: Int, val x: Int, val y: Int,
 }
 
 /**
- * A level's voxel LOD as a tree of sections, chosen each frame Voxy's way (its design, our own code): roots the top
- * level's sections in a ring round the camera ([ROOTS] columns out, moved as the camera goes [RECENTRE] blocks); a
+ * A level's voxel LOD as a tree of sections, chosen each frame Voxy's way (its design, our own code): roots the [top]
+ * level's sections (its planet's cap: [capFor]) in a ring round the camera as far as it sees (moved as the camera goes
+ * [RECENTRE] blocks, or sees further or nearer by a section), none coarser however far; a
  * section split into its children (those its child mask says are something) once it's more than [SPLIT] pixels across
  * on screen; children asked for together and swapped in together only once every one's meshed, the parent drawn till
  * then; out of view or too far, skipped; meshes made off the render thread from the sections ([Source]), and made again
@@ -29,7 +31,7 @@ data class LodKey(val dimension: String, val level: Int, val x: Int, val y: Int,
  * Walked on the GPU where it can be ([walk]: the tree mirrored there, a node eight ints, children in runs side by side),
  * else on the CPU (the fallback).
  */
-class LodTree(private val dimension: String, private val gpu: LodGpu, private val source: Source, private val workers: ExecutorService,
+class LodTree(private val dimension: String, val top: Int, private val gpu: LodGpu, private val source: Source, private val workers: ExecutorService,
 		private val walk: LodGpuWalk?) {
 	/**
 	 * Where sections come from: their voxels and child masks ([Got.NONE] if there's none, [Got.WAITING] if it's to come:
@@ -109,7 +111,7 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		val walk = walk
 		val reached = walk?.lastSeen(nextId)
 		val listed = walk?.listedSlots()?.toHashSet()
-		return (TOP downTo 0).joinToString("; ") { level ->
+		return (top downTo 0).joinToString("; ") { level ->
 			val key = LodKey(dimension, level, x shr (5 + level), y shr (5 + level), z shr (5 + level))
 			val n = nodes[key] ?: return@joinToString "$level: none"
 			val gpu = if (reached == null || listed == null) "" else
@@ -129,14 +131,14 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 	 */
 	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, reach: Double) {
 		frame++
-		this.reach = minOf(reach, ROOTS * (LodFormat.SIZE.toDouble() * (1 shl TOP)))
+		this.reach = reach
 		applyChanges()
 		retry()
 		take()
 		recentre(view.cx, view.cz, minY, maxY)
 		val walk = walk
 		if (walk != null) {
-			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), SPLIT_MADE.toFloat(), STAND_IN.toFloat(), this.reach.toFloat(), TOP + 1) { id ->
+			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), SPLIT_MADE.toFloat(), STAND_IN.toFloat(), this.reach.toFloat(), top + 1) { id ->
 				val n = byId[id] ?: return@frame
 				if (n.children == null && n.childMask != 0) askChildren(n)
 				write(n)
@@ -224,17 +226,22 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		drawnByLevel[key.level]++
 	}
 
-	/** The roots: the top level's sections in a ring round the camera, as it's moved far enough. */
+	/**
+	 * The roots: the [top] level's sections in a ring round the camera out past what it sees ([reach], and a section
+	 * more), as it's moved far enough or sees a section further or nearer.
+	 */
 	private fun recentre(cx: Double, cz: Double, minY: Int, maxY: Int) {
+		val span = LodFormat.SIZE.toLong() shl top
+		val ring = ceil(reach / span).toInt() + 1
 		val c = centre
-		if (c != null && (c.first - cx) * (c.first - cx) + (c.second - cz) * (c.second - cz) < RECENTRE * RECENTRE) return
+		if (c != null && ring == ringLast && (c.first - cx) * (c.first - cx) + (c.second - cz) * (c.second - cz) < RECENTRE * RECENTRE) return
 		centre = cx to cz
-		val span = LodFormat.SIZE shl TOP
+		ringLast = ring
 		val sx = floor(cx / span).toInt(); val sz = floor(cz / span).toInt()
 		val wanted = HashSet<LodKey>()
-		for (x in sx - ROOTS..sx + ROOTS) for (z in sz - ROOTS..sz + ROOTS) {
-			if ((x - sx) * (x - sx) + (z - sz) * (z - sz) > ROOTS * ROOTS) continue
-			for (y in Math.floorDiv(minY, span)..Math.floorDiv(maxY - 1, span)) wanted += LodKey(dimension, TOP, x, y, z)
+		for (x in sx - ring..sx + ring) for (z in sz - ring..sz + ring) {
+			if ((x - sx) * (x - sx) + (z - sz) * (z - sz) > ring * ring) continue
+			for (y in Math.floorDiv(minY.toLong(), span)..Math.floorDiv(maxY - 1L, span)) wanted += LodKey(dimension, top, x, y.toInt(), z)
 		}
 		for (key in roots.keys - wanted) roots.remove(key)?.let { drop(it); freeRun(it.id, 1) }
 		for (key in wanted) if (key !in roots) {
@@ -442,15 +449,24 @@ class LodTree(private val dimension: String, private val gpu: LodGpu, private va
 		nodeTable.close(); rootTable.close()
 	}
 
+	/** The roots' ring last made: how many sections out. */
+	private var ringLast = -1
+
 	companion object {
-		/**
-		 * The roots' level: 15 (a section some million blocks across), the most a section's name has room for: a few
-		 * cover a planet's whole map. (Voxy's own stop at 4; levels past that are made, never kept in its store.)
-		 */
+		/** The most levels go to: 15 (a section some million blocks across), the most a section's name has room for. */
 		const val TOP = 15
 
-		/** How far out the roots go (top-level columns), and how far the camera goes before they're moved. */
-		const val ROOTS = 2
+		/**
+		 * How many voxels round its equator a planet's coarsest level has: about a voxel a pixel with the globe seen
+		 * whole from orbit (finer reads no better there; coarser, blocky), and a planet of any size the same tiles to make
+		 * (some two thousand) for all of it.
+		 */
+		const val AROUND = 2048.0
+
+		/** The level a planet [side] blocks round (its map's width) is capped at: [AROUND] voxels round it. */
+		fun capFor(side: Int): Int = Math.round(kotlin.math.log2(side / AROUND)).toInt().coerceIn(0, TOP)
+
+		/** How far the camera goes before the roots are moved. */
 		const val RECENTRE = 4096.0
 
 		/** Frames before a section that's to come is asked for again. */
