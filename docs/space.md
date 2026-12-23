@@ -472,7 +472,7 @@ The plane at 384 as built:
   its path and where it looks (the client tells the server its view's direction now and then; else its heading), the
   rest LOD till it's near: generation's spent where it'll be seen up close, never on ground sliding past.
 
-Day and night by place (in the making: SpaceClock, LocalTime). A planet's surface is its whole globe, so half of it's in
+Day and night by place (built: SpaceClock, LocalTime, SleepWarp). A planet's surface is its whole globe, so half of it's in
 daylight while the other half's in the dark: its time of day is each place's, not its level's. **The day is the
 planet's own turn** (decided: Earth's some nine hours, its ground 250 blocks a second at its equator; the game's 20
 minutes would have it turn past orbital speed, the Sun moved apart from it would have ground and orbit disagree): the
@@ -774,16 +774,19 @@ written as a plan.
    view stand-ins.
 3. Globes (their atmosphere: 4.3).
 4. A planet's sky and weather, in this order, each its own commit (Planets' surfaces, above):
-   1. Local time: the space clock and each place's time (written, not yet built or tested); sleeping's warp; /time,
-      phantoms, a new world's morning; tidal locking.
-   2. Weather by region.
+   1. Local time: the space clock and each place's time; sleeping's warp; /time,
+      phantoms, a new world's morning; tidal locking (built; beds with players in them, phantoms and the look of the
+      sky still to be seen in game).
+   2. Biomes bigger, in two scales: broad climate regions, some hundreds of thousands of blocks, over biomes a few times
+      the game's (sizes to be picked by eye, from globes' maps); new worlds only. Then weather by region.
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it.
    4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
 8. Stars' lives and supernovae.
-9. The flight computer.
+9. The flight computer, and with it the controls' rework (Ships: engines, RCS and reaction wheels; Dampeners and orbital
+   mechanics).
 10. Time warp for coasting (sleeping's clock, 4.1, run by choice); aerodynamics, Mach effects and sound; planets' surfaces.
 
 **To do besides:**

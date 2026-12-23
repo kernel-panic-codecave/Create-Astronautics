@@ -48,7 +48,7 @@ class GlobeClientTest {
 			/** To three of [target]'s radii off it on its sunward side (where it'll be a second on), facing it (or the Sun). */
 			fun visit(target: PlayBody, name: String, faceSun: Boolean = false, radii: Double = 3.0): Double {
 				var seconds = 0.0
-				onServer { server -> seconds = server.overworld().gameTime / 20.0 + 1.0 }
+				onServer { server -> seconds = LocalFrames.now(server) + 1.0 }
 				val at = DoubleArray(3).also { play.position(target, seconds, it) }
 				val sun = DoubleArray(3).also { play.position(play.stars[0], seconds, it) }
 				val toSun = DoubleArray(3) { sun[it] - at[it] }.let { v -> val l = sqrt(v.sumOf { it * it }); DoubleArray(3) { v[it] / l } }

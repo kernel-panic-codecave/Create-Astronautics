@@ -239,15 +239,16 @@ class PlaySystemTest {
 		println("circular: ${circular.ends} round ${circular.reference} in ${circular.points.size} points, back within ${"%.2f".format(closes)} blocks; e ${"%.3f".format(circular.state.e)}")
 		assertEquals(earth, circular.reference)
 		assertEquals(OrbitPrediction.End.LAP, circular.ends)
-		// (Not quite closed: the Moon's and Sun's pulls, and GR's 1 + 6Φ against a speed set by Newton's.)
-		assertTrue(closes < 0.2 * height)
+		// (Not quite closed: the Moon's and Sun's pulls, and GR's 1 + 6Φ against a speed set by Newton's:
+		// 0.05 to 0.28 of its height, by where round Earth it starts, either way round.)
+		assertTrue(closes < 0.3 * height)
 		assertTrue(circular.points.size < 2000, "${circular.points.size} steps for a lap")
 		// (Too slow: down onto Earth.)
 		val falling = from(0.3 * sqrt(earth.gm / height))
 		assertEquals(OrbitPrediction.End.HIT, falling.ends)
 		assertEquals(earth, falling.hit)
-		// (Past escape: unbound round Earth, off till the time's out.)
-		val escaping = from(2.0 * sqrt(2.0 * earth.gm / height))
+		// (Past escape: unbound round Earth, off till the time's out; west, the other way being into the Sun just then.)
+		val escaping = from(-2.0 * sqrt(2.0 * earth.gm / height))
 		assertTrue(escaping.state.e > 1.0 && escaping.ends == OrbitPrediction.End.TIME)
 	}
 }

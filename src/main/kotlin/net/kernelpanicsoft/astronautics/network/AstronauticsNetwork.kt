@@ -24,6 +24,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			GalaxyWorld.Made::class,
 			DynamicDimensions.Changed::class,
 			LocalFrames.Synced::class,
+			net.kernelpanicsoft.astronautics.space.SpaceClock.Told::class,
 			Throats.Records::class,
 			PlayerOrientation.Turn::class,
 			SpacetimeSync.Payload::class,

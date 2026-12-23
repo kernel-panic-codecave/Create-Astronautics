@@ -86,7 +86,31 @@ class Body(
 	val overworld: Boolean = false,
 	/** Whether this body is the nether (the home system's Vulkan, its surface above the nether's crust). */
 	val nether: Boolean = false,
+	/** How many times it turns (against the stars, east) for each time round its orbit, where that's known for it; null: by [locked]. */
+	val turning: Double? = null,
 ) {
+	/**
+	 * How many times it turns for each time round its orbit, held so by its tides: once, one face kept to what it's round;
+	 * three times in two on an orbit stretched past [STRETCHED] (as Mercury); null if its turning's its own still. By how long
+	 * tides take to slow it (6 a⁶ R μ / (m M²) · 10¹⁰ years, metres and kilograms, μ rock's 3 · 10¹⁰), against [AGE].
+	 */
+	val locked: Double? by lazy {
+		if (overworld) return@lazy null
+		val a = orbit.a * 1.496e11
+		val m = orbit.bodyMass * 1.989e30
+		val primary = orbit.primaryMass * 1.989e30
+		val years = 6.0 * Math.pow(a, 6.0) * (radius * 6.371e6) * 3e10 / (m * primary * primary) * 1e10
+		if (!(years < AGE)) null else if (orbit.e > STRETCHED) 1.5 else 1.0
+	}
+
+	companion object {
+		/** How long (years) a body's had for its tides to take hold: under half the solar system's age (Earth's would take some 5 billion). */
+		const val AGE = 2e9
+
+		/** How stretched an orbit holds a body at three turns in two. */
+		const val STRETCHED = 0.12
+	}
+
 	override fun toString(): String = "$name (class ${planetClass.letter}, ${build.id})"
 }
 

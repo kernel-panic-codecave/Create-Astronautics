@@ -86,7 +86,7 @@ object SpaceMusic {
 				return@addListener
 			}
 			if (!SpaceDimensions.isSpace(level)) return@addListener
-			val key = SphereFrames.outward(level, level.gameTime / 20.0, DoubleArray(3))?.first ?: level.dimension()
+			val key = SphereFrames.outward(level, net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level), DoubleArray(3))?.first ?: level.dimension()
 			val cell = SpaceDimensions.cellOf(key)
 			val galaxy = GalaxyWorld.client
 			val deep = cell != null && (cell == StarId.CORE || galaxy?.spaceCells?.isInterstellar(cell) == true)
@@ -104,7 +104,7 @@ object SpaceMusic {
 			}
 		}
 		// (In a system round a dead star's remnant, or a frame falling through one.)
-		val key = SphereFrames.outward(level, level.gameTime / 20.0, DoubleArray(3))?.first ?: level.dimension()
+		val key = SphereFrames.outward(level, net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level), DoubleArray(3))?.first ?: level.dimension()
 		val star = SystemDimensions.starOf(key)?.let { GalaxyWorld.client?.star(it) } ?: return null
 		return when (star.kind) {
 			StellarKind.BLACK_HOLE -> Anomaly.BLACK_HOLE

@@ -193,8 +193,8 @@ object LocalFrames {
 	/** Every frame. */
 	fun frames(server: MinecraftServer): Collection<Frame> = data(server).frames.values
 
-	/** Play time now (seconds): the game's time, as the bodies' rails (SystemBodies.seconds). */
-	fun now(server: MinecraftServer): Double = server.overworld().gameTime / 20.0
+	/** Play time now (seconds), as the bodies' rails go by ([SpaceClock]). */
+	fun now(server: MinecraftServer): Double = SpaceClock.now(server)
 
 	/**
 	 * A new frame in [parent] (a cell's or a system's dimension), its origin at [r] moving at [v] there now (blocks,

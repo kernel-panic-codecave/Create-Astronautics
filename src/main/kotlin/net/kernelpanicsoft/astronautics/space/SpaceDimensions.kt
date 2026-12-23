@@ -132,7 +132,7 @@ object SpaceDimensions {
 	 */
 	fun lyAt(galaxy: Galaxy, level: Level, pos: Vec3): DoubleArray? {
 		// (In a frame or a sphere of influence (nested, each its own grid): where it is out in the system or cell they're in.)
-		val (key, at) = SphereFrames.outward(level, level.gameTime / 20.0, doubleArrayOf(pos.x, pos.y, pos.z)) ?: return lyAt(galaxy, level.dimension(), pos)
+		val (key, at) = SphereFrames.outward(level, SpaceClock.seconds(level), doubleArrayOf(pos.x, pos.y, pos.z)) ?: return lyAt(galaxy, level.dimension(), pos)
 		return lyAt(galaxy, key, Vec3(at[0], at[1], at[2]))
 	}
 

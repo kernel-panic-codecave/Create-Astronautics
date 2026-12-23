@@ -57,7 +57,8 @@ class KeplerOrbit(
 
 		/**
 		 * A point ([xp], [zp]) in an orbit's own plane (periapsis along x') turned into the system's (x-z, y north) by its
-		 * argument of periapsis [periapsis], inclination [i] and ascending node [node], into [out].
+		 * argument of periapsis [periapsis], inclination [i] and ascending node [node], into [out]: going round east, as
+		 * planets turn (anticlockwise seen from over the north; so from x toward −z).
 		 */
 		fun orient(xp: Double, zp: Double, i: Double, node: Double, periapsis: Double, out: DoubleArray) {
 			val cw = cos(periapsis); val sw = sin(periapsis)
@@ -70,7 +71,7 @@ class KeplerOrbit(
 			val z2 = z1 * ci
 			out[0] = cn * x1 - sn * z2
 			out[1] = y2
-			out[2] = sn * x1 + cn * z2
+			out[2] = -(sn * x1 + cn * z2)
 		}
 
 		/** The true anomaly at eccentric anomaly [big]. */

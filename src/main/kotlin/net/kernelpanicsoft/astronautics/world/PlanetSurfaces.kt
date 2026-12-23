@@ -466,6 +466,7 @@ object PlanetSurfaces {
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
 		StitchedSquare(shape.centreX.toDouble(), shape.centreZ.toDouble(), shape.half.toDouble(), StitchedSquare.Stitch.WRAP, shape.halfZ.toDouble())
 			.portals(level, level.minBuildHeight.toDouble(), net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(level).toDouble(), EDGE_TAG, teleport = true)
+		net.kernelpanicsoft.astronautics.space.LocalTime.forget(level)
 	}
 
 	/** How far past a planet's edges its chunks are ever made (blocks: as far as anyone sees, 32 chunks, and over; ships' plots lie much further). */

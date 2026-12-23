@@ -90,7 +90,7 @@ object Globes {
 			charts.clear()
 			chartsIn = level.dimension()
 		}
-		val t = (level.gameTime + partialTick) / 20.0
+		val t = net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level, partialTick)
 		// (The camera in the system's blocks: carried out through its frames and spheres of influence (nested, each its own
 		// grid: SphereFrames.outward).)
 		val (key, cam) = SphereFrames.outward(level, t, doubleArrayOf(camera.position.x, camera.position.y, camera.position.z)) ?: return
@@ -198,7 +198,7 @@ object Globes {
 	fun sunOver(level: ClientLevel, planet: net.kernelpanicsoft.astronautics.space.PlanetGravity.Planet, x: Double, z: Double, partialTick: Float, much: Float): FloatArray {
 		val galaxy = GalaxyWorld.client ?: return floatArrayOf(0f, 1f, 0f, 0f)
 		val play = SystemDimensions.play(galaxy.system(galaxy.star(planet.star) ?: return floatArrayOf(0f, 1f, 0f, 0f)))
-		val t = (level.gameTime + partialTick) / 20.0
+		val t = net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level, partialTick)
 		val at = DoubleArray(3).also { play.position(planet.body, t, it) }
 		val sun = DoubleArray(3).also { play.position(play.bodies[0], t, it) }
 		val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }

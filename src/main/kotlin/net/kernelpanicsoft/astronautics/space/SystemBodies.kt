@@ -65,8 +65,8 @@ object SystemBodies {
 		return SystemDimensions.play(galaxy.system(galaxy.star(id) ?: return null))
 	}
 
-	/** [level]'s play time (seconds): its game time. */
-	fun seconds(level: Level, partialTick: Float = 0f): Double = (level.gameTime + partialTick) / 20.0
+	/** [level]'s play time (seconds): the clock everything in space goes by ([SpaceClock]). */
+	fun seconds(level: Level, partialTick: Float = 0f): Double = SpaceClock.seconds(level, partialTick)
 
 	/** [body]'s place in [system] at play time [t] (blocks, its dimension's). */
 	fun place(system: PlaySystem, body: PlayBody, t: Double): Vector3d {

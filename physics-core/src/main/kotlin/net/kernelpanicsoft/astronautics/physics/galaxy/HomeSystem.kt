@@ -33,7 +33,8 @@ object HomeSystem {
 			// planets keep theirs.)
 			Body("0", "Vulkan", rocky, PlanetClass.Y, 2.2, 1.25, orbit(0.2, 0.03, 4.0, 25.0, 60.0, 15.0, 2.2), emptyList(), nether = true),
 			Body("1", "Mercury", rocky, PlanetClass.D, 0.0553, 0.383, orbit(0.387, 0.2056, 7.0, 48.3, 77.46, 252.25, 0.0553), emptyList()),
-			Body("2", "Venus", rocky, PlanetClass.N, 0.815, 0.949, orbit(0.723, 0.0068, 3.39, 76.68, 131.6, 181.98, 0.815), emptyList()),
+			// (Turning slowly backwards, 243 days a turn: why isn't known.)
+			Body("2", "Venus", rocky, PlanetClass.N, 0.815, 0.949, orbit(0.723, 0.0068, 3.39, 76.68, 131.6, 181.98, 0.815), emptyList(), turning = -224.7 / 243.0),
 			Body("3", "Earth", rocky, PlanetClass.M, 1.0, 1.0, orbit(1.0, 0.0167, 0.0, 0.0, 102.94, 100.46, 1.0), listOf(
 				moon("3.1", "Moon", rocky, PlanetClass.D, 0.00257, 0.0549, 5.1, 0.0123, 0.273, 1.0, 0.0),
 			), overworld = true),

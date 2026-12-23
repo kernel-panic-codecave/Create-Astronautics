@@ -406,8 +406,8 @@ class OrbitState(r: DoubleArray, v: DoubleArray, val gm: Double) {
 		val vh = doubleArrayOf(v[1] * h[2] - v[2] * h[1], v[2] * h[0] - v[0] * h[2], v[0] * h[1] - v[1] * h[0])
 		val ev = DoubleArray(3) { vh[it] / gm - r[it] / distance }
 		e = sqrt(ev[0] * ev[0] + ev[1] * ev[1] + ev[2] * ev[2])
-		// (The plane's north is y: the system's turning's sense; h along −y is prograde as the planets go.)
-		inclination = if (hl < 1e-12) 0.0 else acos((-h[1] / hl).coerceIn(-1.0, 1.0))
+		// (The plane's north is y: h along it is prograde, as the planets go and turn.)
+		inclination = if (hl < 1e-12) 0.0 else acos((h[1] / hl).coerceIn(-1.0, 1.0))
 		val p = hl * hl / gm
 		periapsis = p / (1.0 + e)
 		apoapsis = if (e < 1.0) p / (1.0 - e) else Double.POSITIVE_INFINITY

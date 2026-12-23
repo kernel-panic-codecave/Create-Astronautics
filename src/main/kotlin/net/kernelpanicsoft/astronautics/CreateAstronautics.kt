@@ -107,6 +107,8 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(AstronauticsCommands::register)
 		GalaxyWorld.init()
 		SpaceDimensions.init()
+		net.kernelpanicsoft.astronautics.space.SpaceClock.init()
+		net.kernelpanicsoft.astronautics.space.SleepWarp.init()
 		LocalFrames.init()
 		AstronauticsNetwork.init()
 		Wormholes.init()

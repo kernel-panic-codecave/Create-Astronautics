@@ -109,14 +109,37 @@ object SphereFrames {
 	/** How fast [body]'s ground goes at its equator, as a share of low orbit's speed there (Earth's): what sets its day. */
 	val GROUND_SHARE: Double = EARTH_GROUND / LOW_ORBIT
 
-	/** How long [body] takes to turn once (seconds): its ground at its equator going [GROUND_SHARE] of low orbit's speed. */
+	/** How many times [body] turns for each time round its orbit, where the two are tied (Body.turning, Body.locked), or null. */
+	private fun tied(body: PlayBody): Double? = body.body?.let { it.turning ?: it.locked }
+
+	/**
+	 * How long [body] takes to turn once against the stars (seconds; less than none: it turns west): one tied to its orbit
+	 * ([tied]), as that has it; any other, its ground at its equator going [GROUND_SHARE] of low orbit's speed. */
 	fun day(body: PlayBody): Double {
+		tied(body)?.let { return body.orbit!!.period / it }
 		val r = trueRadius(body)
 		return 2.0 * Math.PI * r / (GROUND_SHARE * Math.sqrt(gm(body) / r))
 	}
 
-	/** How far [body]'s turned (radians, east) at play time [t]: a turn each [day], from where its system has it at 0. */
-	fun spin(system: PlaySystem, body: PlayBody, t: Double): Double = system.spin(body, 0.0) + 2.0 * Math.PI * t / day(body)
+	/**
+	 * How far [body]'s turned (radians, east) at play time [t]: a turn each [day], from where its system has it at 0; one
+	 * tied to its orbit, so that its map's middle faces what it's round as it's nearest it.
+	 */
+	fun spin(system: PlaySystem, body: PlayBody, t: Double): Double {
+		val turned = 2.0 * Math.PI * t / day(body)
+		if (tied(body) == null) return system.spin(body, 0.0) + turned
+		val orbit = body.orbit!!
+		val nearest = -orbit.meanAnomaly / orbit.motion
+		val r = DoubleArray(3).also { orbit.position(nearest, it) }
+		return Math.atan2(-r[2], r[0]) + turned - 2.0 * Math.PI * nearest / day(body)
+	}
+
+	/** How long [body]'s star takes from noon to noon over it (seconds; less than none: it goes east), or infinite where it stands still. */
+	fun solarDay(body: PlayBody): Double {
+		// (Round the star with its planet, if it's a moon.)
+		val year = (body.parent?.takeIf { it.star < 0 } ?: body).orbit?.period ?: return day(body)
+		return 1.0 / (1.0 / day(body) - 1.0 / year).let { if (Math.abs(it) < 1e-12) 0.0 else it }
+	}
 
 	/** The body [body]'s round (a moon's, its planet), or null for a planet (round its star). */
 	fun parentOf(system: PlaySystem, body: PlayBody): PlayBody? = body.parent?.takeIf { it.star < 0 }
