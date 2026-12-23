@@ -703,7 +703,34 @@ class PlanetSurfaceGameTest {
 		const val TICKING = "ticking_wrap_test"
 		const val BORDER = "border_test"
 		const val HALF = 512
+		const val REMOVED = "gametest_removed"
 		const val BAND = 256
+	}
+
+	/**
+	 * A point of interest a chunk left for a planet's level, come to once the level's removed, is passed over: it isn't
+	 * waited for from storage that's closed (on a thread of its own here, as the server's would never come back).
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 4000)
+	fun GameTestHelper.removedPlanetTakesNoMore() {
+		val server = level.server
+		val planet = PlanetSurfaces.level(server, REMOVED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val key = planet.dimension()
+		PlanetSurfaces.remove(server, REMOVED)
+		var late: java.util.concurrent.CompletableFuture<Void>? = null
+		var since = 0L
+		onEachTick {
+			if (server.getLevel(key) != null) return@onEachTick
+			val adding = late ?: java.util.concurrent.CompletableFuture<Void>().also { done ->
+				late = done
+				since = System.nanoTime()
+				val bed = net.minecraft.world.entity.ai.village.poi.PoiTypes.forState(Blocks.RED_BED.defaultBlockState()
+					.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD)).get()
+				Thread { planet.poiManager.add(BlockPos(5, 70, 5), bed); done.complete(null) }.apply { isDaemon = true }.start()
+			}
+			if (adding.isDone) succeed()
+			else assertTrue(System.nanoTime() - since < 10_000_000_000L) { "a removed level's still waiting to add a bed after 10 s" }
+		}
 	}
 
 	/**

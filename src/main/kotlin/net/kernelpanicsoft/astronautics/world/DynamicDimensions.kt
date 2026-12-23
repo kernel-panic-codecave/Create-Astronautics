@@ -203,6 +203,17 @@ object DynamicDimensions {
 	@JvmStatic
 	fun deleting(level: Level): Boolean = level.dimension() in deleting
 
+	/** The points of interest of levels closed while the server goes on. */
+	private val closed = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap<net.minecraft.world.entity.ai.village.poi.PoiManager, Boolean>()))
+
+	/**
+	 * Whether [points] are of a level that's been closed. (Chunks made on other threads leave the server to add theirs,
+	 * and it may come to it after the level's closed: they'd be read from storage that never answers, and the server
+	 * would wait for good. PoiManagerMixin passes them over.)
+	 */
+	@JvmStatic
+	fun closed(points: net.minecraft.world.entity.ai.village.poi.PoiManager): Boolean = points in closed
+
 	private fun unload(server: MinecraftServer, key: ResourceKey<Level>, delete: Boolean) {
 		val level = server.getLevel(key) ?: return
 		val overworld = server.overworld()
@@ -223,6 +234,7 @@ object DynamicDimensions {
 		server.markWorldsDirty()
 		NeoForge.EVENT_BUS.post(LevelEvent.Unload(level))
 		if (delete) deleting += key
+		closed += level.poiManager
 		try {
 			level.close()
 		} catch (e: Exception) {
