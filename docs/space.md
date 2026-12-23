@@ -287,17 +287,8 @@ as you cross the boundary):
     our generated sections handed to its engine through Voxy's own way in (its section ingest), gated as IP:A gates
     (mod loaded, at mixin time). The sphere's curve isn't a matrix: Voxy's vertex stage patched for it (later).
 
-**Day and night are local** (to build). A surface is a whole planet, so the Sun's where it is over the place you
-stand: the surface's x and z are a longitude and latitude (its map's), and the planet's turned by its spin, so each
-place has its own hour (noon on one side of the map, midnight on the other; the poles' long days and nights with an
-axial tilt, later), the same Sun the globe and orbit show.
-- **The sky** (the client's): the Sun, Moon and stars drawn from the camera's place on the planet (its chart, as the
-  globe's), not the level's one clock.
-- **Light and what goes by it** (the server's, per place): vanilla's sky darkness is one for the level (from its
-  day time); here it's the local Sun's height wherever it's asked (light, mob spawning, daylight detectors, crops,
-  phantoms, undead burning), and a client's own by its camera's place.
-- **Sleep:** one clock for everyone can't be skipped to someone's morning. A bed sets your spawn; skipping the night
-  (turning the planet on) only where everyone's asleep, singleplayer in practice, and it turns everyone's day.
+**Day and night are local:** each place on the surface has its own hour, the same Sun the globe and orbit show (Day and
+night by place, below).
 
 **Worldgen, compatible with terrain mods** (PlanetNoise; Terralith: data only, the overworld's noise settings, density
 functions and biome placement; Tectonic: its own density functions and noise router): neither the overworld's settings nor
@@ -396,11 +387,9 @@ above the air, where it no longer matters, is anything in a frame. So:
   speed, and crossing at the boundary you're already in orbit.
 - **No chunks raced:** over a height (a kilometre or two) a player loads no chunks round it; the ground's drawn as LOD
   (the tile pyramid), and the globe higher up, curved as the chart under the camera has it.
-- **The sky** redone with the atmosphere's rendering: day's sky fading to space's with height.
-- **Clouds with shader packs:** a patcher hooking Iris where it loads a pack's GLSL, with patches for each pack
-  (Complementary first, then BSL, Photon...), as data: clouds at our heights, the pack's sky faded into ours with
-  height, our uniforms (altitude, the Sun's and the planet's places) given it; a pack with no patch has its clouds off
-  high up. With no pack, our own clouds.
+- **The sky** redone with the atmosphere's rendering: the real space view behind the air, which thins with height (The
+  sky, below).
+- **Clouds** our own at every height, with a shader pack or none (Clouds, below).
 - **How high:** scaled with the planet (decided): its lowest stable orbit as Earth's against its radius, some 2.5 %
   (Earth's ~32 000 blocks over its sea here); later from each body's own atmosphere. Complementary's the first pack
   patched.
@@ -483,37 +472,71 @@ The plane at 384 as built:
   its path and where it looks (the client tells the server its view's direction now and then; else its heading), the
   rest LOD till it's near: generation's spent where it'll be seen up close, never on ground sliding past.
 
-Clouds and weather. One cloud field per planet, the one truth both sides draw: slow large-scale weather over its map
-(noise drifting with play time, seeded by the planet, so server and clients agree unsent), its character its style's
-(Earth patchy, Venus overcast, Mars thin dust, an airless world none).
-- **On the surface,** vanilla's clouds, masked in the geometry vanilla builds (its tiles skipped where the field's
-  clear): their height and look kept, and a shader pack shading vanilla's clouds (Iris's gbuffers_clouds) shades only
-  what's left, so the mask holds there too (a pack drawing its own volumetric clouds ignores it: likely Complementary's own styles, which would need the field
-  handed to its shaders, Iris having no general way for a mod to: a compat project, to look into). The top plane's
-  above them: coming down from orbit is coming down through them.
-- **On the globe,** a translucent shell just over it, the same field through the same chart: the clouds seen from
-  orbit are those flown through below (vanilla's own pattern tiles every 3 072 blocks, 15 on the globe: from orbit an
-  obvious grid; the field's systems aren't).
-- **Weather by region.** It rains (or snows, by biome) where the cloud's thick, not over the whole level: the server's
-  isRainingAt from the field (fires, cauldrons, lightning, mobs, farmland, as vanilla asks it); the client's rain and
-  thunder levels the field's at the camera (the sky darkening, the sound, and a shader pack's rain, which reads them,
-  under a storm as it's flown under). /weather still sets the whole level's, over the field; sleeping skips the night,
-  not the weather.
+Day and night by place (in the making: SpaceClock, LocalTime). A planet's surface is its whole globe, so half of it's in
+daylight while the other half's in the dark: its time of day is each place's, not its level's. **The day is the
+planet's own turn** (decided: Earth's some nine hours, its ground 250 blocks a second at its equator; the game's 20
+minutes would have it turn past orbital speed, the Sun moved apart from it would have ground and orbit disagree): the
+star's true way against the place's own up, so noon sweeps round westward, the Sun's lower toward the poles, and the
+terminator seen from orbit is where dusk is below. A world whose overworld doesn't go round keeps the game's day.
+- **One clock** for all that's in space (SpaceClock): the game's time and what's been warped past it, kept with the
+  world, clients told; planets' turning, moons, orbits on rails, the weather. Blocks and creatures keep the game's.
+- **Asked of the place that asks** (LocalTime): whatever's ticking (a creature, a machine, a block, a chunk, its
+  spawning) is told its own place's time where it asks its level's, another mod's too; a ship's blocks by where the
+  ship is; a client's sky by its camera. So mobs spawn, the undead burn, daylight detectors read and villagers keep
+  their day by the local hour. Phantoms by each player's own night.
+- **Sleeping warps time,** not jumps it: with enough in bed (playersSleepingPercentage) the clock runs some 1 000 times
+  as fast, eased in and out, and stops at the first sleeper's morning. One may lie down at any hour while another
+  sleeps, so two on opposite sides of a planet help each other through their nights in turn. It ends early if a sleeper's
+  hurt or gets up, or before a coasting ship meets an air or crosses a sphere's edge. Where the night's too long, or
+  never ends (below), a bed gives its rest and sets the spawn, and nothing's warped.
+- **/time** turns the planet on to that hour where it's asked; a new world starts in its spawn's morning.
+- **Tidal locking:** a body near enough what it goes round keeps one face to it, by one rule from masses, distance, age
+  and how stretched its orbit is, for the home system and made ones alike. The Moon (Earth all but still in its sky,
+  never seen from its far side; a day some 12 real days), giants' near moons, Vulkan, and planets close to small red
+  stars: a day side, a night side, a lasting dusk between. A stretched orbit holds one at three turns in two orbits
+  instead (Mercury: a day some 78 real days). Venus's own: slow, backwards.
 
-Day and night by place. A planet's surface is its whole globe, so half of it's in daylight while the other half's in
-the dark: its time of day is each place's, not its level's. **Local solar time** is the level's time and the place's
-longitude: east-west across the surface is a day (east ahead), noon sweeping round westward once a day; its latitude
-how high the Sun climbs (overhead at the equator, along the horizon at the poles; a tilted axis, seasons and polar
-days). In its sphere of influence the globe doesn't turn: the Sun's way goes round it once a surface day (the
-sphere's frame kept inertial and the system's, so patched conics are untouched), so the terminator seen from orbit is
-where dusk is below; from the system, the globe's drawn turning under the true Sun. What vanilla asks the level's
-time for, asked of the place instead (one localTime(level, pos)):
-- **The client's sky** at the camera: its colour, the Sun's and Moon's angle, the stars, the lightmap's sky light.
-- **The server's sky darkening** at a position (getSkyDarken: its brightness there), so hostile mobs spawn, the undead
-  burn, crops grow and daylight detectors read by the local day.
-- **Schedules:** villagers' days, phantoms (by each player's local night), isDay and isNight where they're asked.
-- **Sleeping** skips the sleeper's night: the level's time moved to their morning (the planet turned under them; on a
-  server, everyone's time with it, as vanilla's). Clocks show local time.
+Weather by region (to build). One field per planet, the one truth both sides read: moisture, warmth and rising air,
+large and slow over its map (seeded by the planet, drifting by the space clock, so server and clients agree unsent),
+its character its style's (Earth patchy, Venus overcast, Mars thin dust, an airless world none). What clouds are where,
+how thick and how high, comes of it.
+- **It rains** (or snows, by biome) only under cloud thick enough: the server's isRainingAt from the field (fires,
+  cauldrons, lightning, mobs, farmland, as the game asks it); the client's rain and thunder levels the field's at the
+  camera (the sky darkening, the sound, and a shader pack's rain, which reads them).
+- **/weather** still sets the whole level's, over the field.
+
+The sky (to build). The game's skybox goes: on a surface the sky is the space view itself, behind the air. One sky from
+the ground to orbit, so nothing changes at the crossing (now it goes from blue to black at once).
+- **Behind,** what's really there: SpaceSky's stars and the galaxy's band, the star, moons and planets as their globes
+  where they are and in their phases, turned with the ground. So from the Moon the Earth's there with its own lands and
+  night side, some four times as wide as the Moon from Earth. The Sun and Moon round, as they are (square ones
+  thought of and dropped).
+- **In front,** the air: the star's light scattered by it (Rayleigh's, its blue days and red dusks; Mie's for dust and
+  haze, as Mars's), from the star's height over the place, its density falling with height (the planet's pressure and
+  scale height, as flight has them). Stars are outshone by day, not hidden; an airless world has them always. The same
+  sum from orbit is the globe's bright rim and its soft terminator. Reckoned ahead into small tables.
+- **The biome's sky tint** over it: how its sky colour differs from the plains', blended between biomes, fading out with
+  height, so other mods' biome skies still show.
+- **One light** for all of it: the fog, the ground far off and the clouds take theirs from this sky, or the horizon has
+  a seam.
+
+Clouds (to build). The game's are replaced altogether, by our own, drawn by us so that they can be seen from orbit too:
+the weather's field on the surface, on the climb and as a shell round the globe, the same clouds from either side.
+- **Layers and kinds,** their thickness real: low (fog, flat grey sheets, fair-weather heaps), middle (ripples, grey
+  veils), high (wisps of ice), and storms rising through all of them, spreading at the top. Their shadows on the ground.
+- **Three styles,** a client's choice, all drawing the same clouds: **vanilla** (the game's flat blocks, in layers, taller
+  where it's thicker; the default, and cheapest), **stylized** (soft and rounded, clean shapes, after the manner of
+  Complementary's, our own work) and **realistic** (fine wisps, light scattered through). The last two at a reduced
+  resolution, with a quality setting.
+- **With a shader pack:** its own clouds are turned off, by setting its option as Iris loads it (the player's saved
+  settings left alone; Iris has no way to tell a pack there are none), and ours take its light and fog near the ground
+  through its gbuffers_clouds. Their shape, place and reach are never the pack's; from orbit they're ours alone.
+  Complementary's set to its "Vanilla" clouds: at any other setting its gbuffers_clouds draws nothing.
+- **The patcher:** edits a pack's GLSL in memory as Iris loads it, its files untouched. One general patch (our colour,
+  density and depth put through gbuffers_clouds), and small ones for packs by name and version, as data: the options to
+  set, what to find and put in its place (Complementary first: its clouds' fading out 375 blocks off; then BSL,
+  Photon...). Each edit has to match just as often as it says, or the patch is left out whole and that's logged; one
+  that won't compile, the pack's loaded without it. Our uniforms (altitude, the Sun's and the planet's places) given it.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
@@ -749,10 +772,25 @@ written as a plan.
    orbits only), boundaries crossed on the orbit; spheres of influence as maps (only surfaces and frames are levels):
    frames merged and split, the shell crossed surface ↔ frame, sphere levels and their edges retired, the ceiling's
    view stand-ins.
-3. Globes (Flare cube-sphere meshes in scaled space; the atmosphere a post stage before the lens).
+3. Globes (their atmosphere: 10.3).
 4. Black holes in systems and cells; compact bodies' lensing.
 5. The system screen.
 6. Gas and dust (galaxy model, map, sky).
 7. Stars' lives and supernovae.
 8. The flight computer.
-9. Time warp; aerodynamics, Mach effects and sound; planets' surfaces.
+9. Time warp for coasting (sleeping's clock, 10.1, run by choice); aerodynamics, Mach effects and sound; planets' surfaces.
+10. A planet's sky and weather, in this order, each its own commit (Planets' surfaces, above):
+    1. Local time: the space clock and each place's time (written, not yet built or tested); sleeping's warp; /time,
+       phantoms, a new world's morning; tidal locking.
+    2. Weather by region.
+    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it.
+    4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
+
+**To do besides:**
+- Strongholds round the spawn, not the map's middle (a spawn moved to land can be hundreds of thousands of blocks off).
+- flyUpThroughTheCeiling (client test) fails: some 40 ticks without the chunk underfoot, 10 allowed; from before the
+  voxel globes.
+- A few black specks left in the voxel LOD.
+- What's been built seen from orbit (globes are drawn from the generator's ground).
+- Perhaps: Vulkan's ground by its locked sides (lava and basalt under the Sun, soul sand and warped forest in the dark);
+  earthshine; eclipses with the air's red ring; tilted axes, with seasons and the poles' long days.
