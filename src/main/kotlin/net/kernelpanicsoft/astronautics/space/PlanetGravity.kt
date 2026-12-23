@@ -4,6 +4,7 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import java.util.Collections
@@ -67,8 +68,8 @@ object PlanetGravity {
 		// (Asked as a level's still being made (Sable's physics set up in its constructor): no server, nor galaxy, yet;
 		// nothing kept till there is.)
 		val galaxy = if (level is ServerLevel) {
-			val server: net.minecraft.server.MinecraftServer? = runCatching { level.server }.getOrNull()
-			if (server == null || server.overworld() == null) return null
+			val server: MinecraftServer? = runCatching { level.server }.getOrNull()
+			if (server?.overworld() == null) return null
 			GalaxyWorld.of(server)
 		} else GalaxyWorld.client ?: return null
 		val planet = run {

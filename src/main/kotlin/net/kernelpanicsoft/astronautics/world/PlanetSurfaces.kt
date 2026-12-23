@@ -33,6 +33,7 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.server.ServerStartingEvent
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import java.util.Collections
 import java.util.WeakHashMap
@@ -371,7 +372,7 @@ object PlanetSurfaces {
 	fun bodyOf(server: MinecraftServer, key: ResourceKey<Level>): Pair<Long, Body>? = bodyOf(GalaxyWorld.of(server), key)
 
 	/** [bodyOf] by [galaxy] (either side's). */
-	fun bodyOf(galaxy: net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy, key: ResourceKey<Level>): Pair<Long, Body>? {
+	fun bodyOf(galaxy: Galaxy, key: ResourceKey<Level>): Pair<Long, Body>? {
 		val home = galaxy.home
 		when (key) {
 			Level.OVERWORLD -> return galaxy.system(home).bodies.firstOrNull { it.overworld }?.let { home.id to it }
