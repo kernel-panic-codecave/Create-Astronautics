@@ -148,6 +148,18 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		if (frame % 60 == 0L && gpu.used > BUDGET) fold()
 	}
 
+	/**
+	 * What [draw] chose this frame drawn again for [view] (another view of the same frame, as through a portal):
+	 * nothing chosen, asked for or moved.
+	 */
+	fun redraw(view: LodGpu.View) {
+		val walk = walk
+		if (walk != null) { walk.redraw(view); return }
+		gpu.begin(view)
+		gpu.drawRuns(firsts, sizes, runs)
+		gpu.end()
+	}
+
 	/** How far across the ground sections are drawn: the horizon's (and peaks past it), within the roots' ring. */
 	private var reach = 0.0
 

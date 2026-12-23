@@ -190,6 +190,17 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		MemoryUtil.memFree(data)
 	}
 
+	/**
+	 * This frame's choice drawn again for [view] (another view of the same frame, as through a portal: its commands
+	 * as the walk left them, nothing walked again).
+	 */
+	fun redraw(view: LodGpu.View) {
+		if (!drewBefore) return
+		gpu.begin(view)
+		gpu.drawIndirect(commandBuffer, counters, 32L, COMMANDS)
+		gpu.end()
+	}
+
 	/** The mesh slots in the last frame's render list (read back at once: for tests). */
 	fun listedSlots(): IntArray {
 		val n = minOf(listed, LIST)

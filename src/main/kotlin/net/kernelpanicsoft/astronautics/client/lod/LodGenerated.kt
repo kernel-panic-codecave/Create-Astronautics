@@ -40,6 +40,13 @@ class LodGenerated(private val dimension: String) {
 	private val inFlight = AtomicInteger()
 	@Volatile private var clock = 0L
 	private var lastHere: Pair<Long, Long>? = null
+	/**
+	 * The planet's map ([tick]'s; none, not a planet): it wraps both ways at its edges, so a section past one (or across
+	 * it) is made of the map's own tiles, a column at a time, each from where it wraps to. Only the map's tiles are made.
+	 */
+	@Volatile
+	var shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape? = null
+
 	/** Where the camera was at the last [tick] (blocks), what's wanted's ranked from. */
 	private var camX = 0.0
 	private var camZ = 0.0
@@ -74,7 +81,7 @@ class LodGenerated(private val dimension: String) {
 				val r = if (level <= 4) 1 else 0
 				for (dx in -r..r) for (dz in -r..r) {
 					val k = TileKey(level, tx + dx, tz + dz)
-					if (!tiles.containsKey(k) && k !in asked) wanted += k
+					if (!tiles.containsKey(k) && k !in asked && onMap(k)) wanted += k
 				}
 			}
 		}
@@ -105,6 +112,15 @@ class LodGenerated(private val dimension: String) {
 		}
 	}
 
+	/** What the level-[level] far terrain has at block column ([x], [z]) (for tests): its biome, surface block and ground's top; null if its tile isn't here. */
+	fun columnAt(level: Int, x: Int, z: Int, mapper: LodMapper): String? {
+		val span = SIZE shl level
+		val key = LodKey(dimension, level, Math.floorDiv(x, span), 0, Math.floorDiv(z, span))
+		val c = columnsOf(key, mapper, false) ?: return null
+		val n = (Math.floorMod(z, span) shr level) * SIZE + (Math.floorMod(x, span) shr level)
+		return "${mapper.biomeName(c.biome[n])}, ${mapper.state(c.blocks[0][n])}, top ${c.top[n]}${if (c.fluid[n] != 0) ", fluid to ${c.fluidTop[n]}" else ""}"
+	}
+
 	/** How far [key]'s tile is from the camera for its size (across the ground, to its nearest edge, in its own spans): least first. */
 	private fun rank(key: TileKey): Double {
 		val span = (SIZE.toLong() shl key.level).toDouble()
@@ -113,11 +129,25 @@ class LodGenerated(private val dimension: String) {
 		return Math.sqrt(dx * dx + dz * dz) / span
 	}
 
-	/** Whether [key]'s tile's here (asked for if it isn't). */
-	fun ready(key: LodKey): Boolean = gen(key, true) != null
+	/** Whether tile [k] has any of the map in it (all of it, not a planet). */
+	private fun onMap(k: TileKey): Boolean {
+		val m = shape ?: return true
+		val span = SIZE.toLong() shl k.level
+		val x0 = (m.centreX - m.half).toLong(); val z0 = (m.centreZ - m.halfZ).toLong()
+		return k.tx * span < x0 + m.side && (k.tx + 1) * span > x0 && k.tz * span < z0 + m.sideZ && (k.tz + 1) * span > z0
+	}
 
-	private fun gen(key: LodKey, ask: Boolean): Gen? {
-		val tk = TileKey(key.level, key.x, key.z)
+	/** Whether tile [k] is wholly on the map (all of it, not a planet): its columns all its own. */
+	private fun withinMap(k: TileKey): Boolean {
+		val m = shape ?: return true
+		val span = SIZE.toLong() shl k.level
+		val x0 = (m.centreX - m.half).toLong(); val z0 = (m.centreZ - m.halfZ).toLong()
+		return k.tx * span >= x0 && (k.tx + 1) * span <= x0 + m.side && k.tz * span >= z0 && (k.tz + 1) * span <= z0 + m.sideZ
+	}
+
+	private fun gen(key: LodKey, ask: Boolean): Gen? = gen(TileKey(key.level, key.x, key.z), ask)
+
+	private fun gen(tk: TileKey, ask: Boolean): Gen? {
 		val g = tiles[tk]
 		if (g == null) { if (ask && tk !in asked) wanted += tk; return null }
 		g.used = clock
@@ -126,8 +156,7 @@ class LodGenerated(private val dimension: String) {
 
 	/** [key]'s generated voxels and child mask, in [mapper]'s ids; null if its tile isn't here yet (asked for, if [ask]). */
 	fun section(key: LodKey, mapper: LodMapper, ask: Boolean = true): Pair<LongArray, Int>? {
-		val g = gen(key, ask) ?: return null
-		val c = columns(g, mapper, key.level)
+		val c = columnsOf(key, mapper, ask) ?: return null
 		val v = 1 shl key.level
 		val y0 = key.y.toLong() * SIZE * v
 		val voxels = LongArray(LodFormat.VOLUME)
@@ -136,6 +165,37 @@ class LodGenerated(private val dimension: String) {
 			for (k in 0 until SIZE) voxels[LodFormat.index(i, k, j)] = voxel(c, n, y0 + k.toLong() * v, v)
 		}
 		return voxels to mask(c, key.level, y0, v)
+	}
+
+	/**
+	 * [key]'s columns: its tile's, if it's wholly on the map; else (past an edge, or across one) each column the one it
+	 * wraps round to, from the map's own tiles (the nearest column, where the map's width isn't a whole number of
+	 * them). Null if any tile's not here yet (asked for, if [ask]).
+	 */
+	private fun columnsOf(key: LodKey, mapper: LodMapper, ask: Boolean): Columns? {
+		val own = TileKey(key.level, key.x, key.z)
+		val m = shape
+		if (m == null || withinMap(own)) return gen(own, ask)?.let { columns(it, mapper, key.level) }
+		val span = SIZE.toLong() shl key.level
+		val v = 1L shl key.level
+		val x0 = (m.centreX - m.half).toLong(); val z0 = (m.centreZ - m.halfZ).toLong()
+		val from = HashMap<TileKey, Columns?>()
+		val top = IntArray(SIZE * SIZE); val fluidTop = IntArray(SIZE * SIZE); val fluid = IntArray(SIZE * SIZE)
+		val biome = IntArray(SIZE * SIZE); val blocks = Array(3) { IntArray(SIZE * SIZE) }
+		var missing = false
+		for (j in 0 until SIZE) for (i in 0 until SIZE) {
+			val wx = Math.floorMod(key.x * span + i * v - x0, m.side.toLong()) + x0
+			val wz = Math.floorMod(key.z * span + j * v - z0, m.sideZ.toLong()) + z0
+			val tk = TileKey(key.level, Math.floorDiv(wx, span).toInt(), Math.floorDiv(wz, span).toInt())
+			val c = from.getOrPut(tk) { gen(tk, ask)?.let { columns(it, mapper, key.level) } }
+			if (c == null) { missing = true; continue }
+			val at = ((wz - tk.tz * span) / v).toInt() * SIZE + ((wx - tk.tx * span) / v).toInt()
+			val k = j * SIZE + i
+			top[k] = c.top[at]; fluidTop[k] = c.fluidTop[at]; fluid[k] = c.fluid[at]; biome[k] = c.biome[at]
+			for (l in 0 until 3) blocks[l][k] = c.blocks[l][at]
+		}
+		if (missing) return null
+		return Columns(top, fluidTop, fluid, biome, blocks, lowestOf(top, fluid))
 	}
 
 	/**
@@ -234,7 +294,12 @@ class LodGenerated(private val dimension: String) {
 				blocks[l][k] = id(if (at != 0) states[at - 1] else fallback(l, wet))
 			}
 		}
-		val lowest = IntArray(SIZE * SIZE) { k ->
+		return Columns(top, fluidTop, fluid, biome, blocks, lowestOf(top, fluid)).also { g.columns = it }
+	}
+
+	/** Each column's least ground, of its own and its four neighbours' (under a fluid, its own). */
+	private fun lowestOf(top: IntArray, fluid: IntArray): IntArray =
+		IntArray(SIZE * SIZE) { k ->
 			val i = k % SIZE; val j = k / SIZE
 			var m = top[k]
 			if (i > 0) m = minOf(m, top[k - 1]); if (i < SIZE - 1) m = minOf(m, top[k + 1])
@@ -243,8 +308,6 @@ class LodGenerated(private val dimension: String) {
 			if (fluid[k] != 0) m = minOf(m, top[k])
 			m
 		}
-		return Columns(top, fluidTop, fluid, biome, blocks, lowest).also { g.columns = it }
-	}
 
 	/** Where the surface rules weren't asked (another generator): grass (sand under a fluid), dirt, stone. */
 	private fun fallback(layer: Int, wet: Boolean): BlockState = when (layer) {

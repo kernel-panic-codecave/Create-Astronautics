@@ -71,6 +71,8 @@ object PlanetSurfaces {
 				putInt("HalfZ", shape.halfZ)
 				putInt("Band", shape.band)
 				putDouble("ClimateScale", shape.climateScale)
+				putDouble("BiomeScale", shape.biomeScale)
+				putBoolean("Split", shape.split)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
@@ -93,7 +95,10 @@ object PlanetSurfaces {
 							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE }, shifts,
 							planet.get("Craters")?.let { Craters.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
 							// (Square, as a planet made before they were twice as wide as high was.)
-							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"))
+							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"),
+							// (As it was made: one before continents were split, its climate all at one scale.)
+							biomeScale = planet.getDouble(if (planet.contains("BiomeScale")) "BiomeScale" else "ClimateScale"),
+							split = planet.getBoolean("Split"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -120,10 +125,12 @@ object PlanetSurfaces {
 	fun seedOf(server: MinecraftServer, star: Long, path: String, own: Boolean = false): Long =
 		if (own) server.overworld().seed else server.overworld().seed xor (star * 31 + path.hashCode())
 
-	/** The saved planets' shapes and seeds, known again (before their levels are made, as the server starts). */
+	/**
+	 * The saved planets' shapes and seeds, known again (before their levels are made, as the server starts). Added to
+	 * what's there: the world's own levels are loaded, and shaped ([shapeOwn]), before this. The last world's are
+	 * forgotten as its server stops.
+	 */
 	private fun onServerStarting(event: ServerStartingEvent) {
-		shapes.clear()
-		seeds.clear()
 		for ((name, planet) in data(event.server).planets) {
 			shapes[key(name)] = planet.first
 			seeds[key(name)] = planet.second
@@ -134,10 +141,77 @@ object PlanetSurfaces {
 	fun init() {
 		// (Ahead of DynamicDimensions', which makes the planets' levels again.)
 		NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, ::onServerStarting)
-		// (A level's border isn't saved, but the overworld's: a planet's set again as its level's made.)
+		// (A level's border isn't saved, but the overworld's: a planet's set again as its level's made. The world's own
+		// levels, Earth's and Vulkan's, shaped first, if the world goes round.)
 		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.level.LevelEvent.Load> { event ->
 			val level = event.level as? ServerLevel ?: return@addListener
+			if (level.dimension() == Level.OVERWORLD || level.dimension() == Level.NETHER) shapeOwn(level)
 			shapes[level.dimension()]?.let { border(level, it) }
+		}
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppedEvent> { event ->
+			shapes.clear()
+			seeds.clear()
+			ownWrapsKept -= event.server
+			DynamicDimensions.ownBorder -= setOf(Level.OVERWORLD, Level.NETHER)
+		}
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> { event ->
+			if (event.level is ServerLevel && strayPastEdge(event.entity, event.level as ServerLevel)) event.isCanceled = true
+		}
+		// (Their edges once the portals' storage is up.)
+		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStartedEvent> { event ->
+			for (key in listOf(Level.OVERWORLD, Level.NETHER)) {
+				val shape = shapes[key] ?: continue
+				event.server.getLevel(key)?.let {
+					edges(it, shape)
+					CreateAstronautics.LOGGER.info("Planets: {}'s edges joined: {} portals", key.location(), GlobalPortalStorage.get(it).data.count { p -> p.portalTag == EDGE_TAG })
+				}
+			}
+		}
+	}
+
+	/**
+	 * The world's own level [level] (the overworld, Earth's surface; the nether, Vulkan's) made a planet's as the others
+	 * are, if the world goes round ([ownWraps]): its body's shape and seed, its generator shaped before any chunk's made
+	 * (so its ground meets itself at the edges, its climate the planet's scale, as its globe has it), its own border;
+	 * its edges once the server's up.
+	 */
+	private fun shapeOwn(level: ServerLevel) {
+		val server = level.server
+		if (!ownWraps(server)) return
+		val found = runCatching { bodyOf(server, level.dimension()) }
+		val (star, body) = found.getOrNull() ?: run {
+			CreateAstronautics.LOGGER.warn("Planets: {} not shaped: no body for it ({})", level.dimension().location(), found.exceptionOrNull()?.toString() ?: "none")
+			return
+		}
+		val plan = plan(server, star, body) ?: run { CreateAstronautics.LOGGER.warn("Planets: {} not shaped: no plan for {}", level.dimension().location(), body.path); return }
+		CreateAstronautics.LOGGER.info("Planets: {} shaped as {}'s surface ({} by {})", level.dimension().location(), body.path, plan.shape.side, plan.shape.sideZ)
+		val key = level.dimension()
+		shapes[key] = plan.shape
+		seeds[key] = plan.seed
+		DynamicDimensions.ownBorder += key
+		val state = level.chunkSource.randomState()
+		if (state !in shaped) shape(state, key)
+	}
+
+	/** Whether this world's own levels go round, as decided once (by [ownWraps]) and kept. */
+	private val ownWrapsKept = ConcurrentHashMap<MinecraftServer, Boolean>()
+
+	/**
+	 * Whether the world's own levels (the overworld and the nether) go round as planets do: decided the first time it's
+	 * asked and kept with the world (`data/astronautics_wraps.txt`): yes for a world new then (no overworld region file
+	 * yet), no for one made before (its ground's generated as it was, and new chunks must meet it).
+	 */
+	fun ownWraps(server: MinecraftServer): Boolean = ownWrapsKept.computeIfAbsent(server) {
+		val root = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+		val file = root.resolve("data").resolve("astronautics_wraps.txt")
+		runCatching { java.nio.file.Files.readString(file).trim().toBooleanStrictOrNull() }.getOrNull() ?: run {
+			val region = root.resolve("region")
+			val made = java.nio.file.Files.isDirectory(region) && java.nio.file.Files.list(region).use { s -> s.anyMatch { it.fileName.toString().endsWith(".mca") } }
+			val wraps = !made
+			runCatching { java.nio.file.Files.createDirectories(file.parent); java.nio.file.Files.writeString(file, wraps.toString()) }
+				.onFailure { CreateAstronautics.LOGGER.warn("Planets: whether the world goes round not kept", it) }
+			CreateAstronautics.LOGGER.info("Planets: the overworld and nether {}", if (wraps) "go round (a new world)" else "don't go round (a world made before they did)")
+			wraps
 		}
 	}
 
@@ -155,6 +229,10 @@ object PlanetSurfaces {
 
 	/** [key]'s planet shape, if it's a planet's surface. */
 	fun shape(key: ResourceKey<Level>): PlanetNoise.Shape? = shapes[key]
+
+	/** The planet [state] was made for ([shape]), if one. */
+	@JvmStatic
+	fun shapeOf(state: RandomState): PlanetNoise.Shape? = shaped[state]
 
 	/** [state], made for [key]'s planet if it's one (its router and climate sampler remapped); else as it was. */
 	@JvmStatic
@@ -266,7 +344,10 @@ object PlanetSurfaces {
 		val name = if (star == home) "home_${body.path}" else "${java.lang.Long.toHexString(star)}_${body.path}"
 		val galaxy = GalaxyWorld.of(server)
 		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null)).body(body.path) ?: return null
-		return Plan(name, shaped(GlobeMaps.shapeOf(play), style), style, seedOf(server, star, body.path, body.overworld || body.nether))
+		// (One made already keeps its continents and scale: its new chunks must meet its old.)
+		val made = data(server).planets[name]?.first
+		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split) }
+		return Plan(name, shape, style, seedOf(server, star, body.path, body.overworld || body.nether))
 	}
 
 	/**
@@ -350,6 +431,12 @@ object PlanetSurfaces {
 		level.worldBorder.size = (maxOf(shape.side, shape.sideZ) + 2 * BORDER_MARGIN).toDouble()
 	}
 
+	/**
+	 * Whether [level] goes round at its square's edges: it has its edge portals ([edges]; a planet's own level, and the
+	 * overworld and nether in a world that goes round: [ownWraps]). Either side's (the portals are synced).
+	 */
+	fun wraps(level: Level): Boolean = GlobalPortalStorage.getGlobalPortals(level).any { it.portalTag == EDGE_TAG }
+
 	/** The tag of a planet's edge portals ([edges]). */
 	const val EDGE_TAG = "astronautics:planet_edge"
 
@@ -363,6 +450,21 @@ object PlanetSurfaces {
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
 		StitchedSquare(shape.centreX.toDouble(), shape.centreZ.toDouble(), shape.half.toDouble(), StitchedSquare.Stitch.WRAP, shape.halfZ.toDouble())
 			.portals(level, level.minBuildHeight.toDouble(), net.kernelpanicsoft.astronautics.space.SurfaceCrossing.top(level).toDouble(), EDGE_TAG, teleport = true)
+	}
+
+	/** How far past a planet's edges its chunks are ever made (blocks: as far as anyone sees, 32 chunks, and over; ships' plots lie much further). */
+	private const val PAST_EDGE = 1024.0
+
+	/**
+	 * Whether [entity], joining [level], is the double of one on the far side: just past one of a planet's edges, where
+	 * nothing ticks. A player near an edge has a few chunks past it made too, and what's made with them (loose items,
+	 * animals) is there for good: the edge's portal carries only what has ticked, and tries each, every tick.
+	 */
+	private fun strayPastEdge(entity: net.minecraft.world.entity.Entity, level: ServerLevel): Boolean {
+		val shape = shapes[level.dimension()] ?: return false
+		if (entity is net.minecraft.world.entity.player.Player || entity is qouteall.imm_ptl.core.portal.Portal) return false
+		val past = maxOf(kotlin.math.abs(entity.x - shape.centreX) - shape.half, kotlin.math.abs(entity.z - shape.centreZ) - shape.halfZ)
+		return past > 0.0 && past < PAST_EDGE && !level.isPositionEntityTicking(entity.blockPosition())
 	}
 
 	/** Planet [name]'s surface level removed (files and all), its shape forgotten. */

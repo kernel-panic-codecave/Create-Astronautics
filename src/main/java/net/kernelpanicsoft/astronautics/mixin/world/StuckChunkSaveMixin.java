@@ -21,6 +21,11 @@ import java.util.concurrent.CompletableFuture;
  * can be left with generation tasks counted on it that never finish, and vanilla saves a chunk only once none are, so
  * the world would never close. As the server stops, such a chunk (past loaded, nothing holding it) is saved as it
  * stands, part-made: it's made on from there when it's next wanted. Only then, and logged.
+ *
+ * One let go of and then held again (still being made) keeps the world from closing too: its unloading, asked for
+ * before, asks itself again till the chunk's ready, and a closing server does nothing else till no unloading's left: not
+ * let go of what holds it, nor make it. That unloading's of no use any more (the chunk isn't to be unloaded): said to be
+ * ready, it ends without a thing saved, and the chunk's closing goes on as any other's.
  */
 @Mixin(ChunkHolder.class)
 public abstract class StuckChunkSaveMixin {
@@ -40,7 +45,11 @@ public abstract class StuckChunkSaveMixin {
 		if (cir.getReturnValueZ()) return;
 		if (!(levelHeightAccessor instanceof ServerLevel level) || level.getServer().isRunning()) return;
 		ChunkHolder self = (ChunkHolder) (Object) this;
-		if (self.getTicketLevel() <= ChunkLevel.MAX_LEVEL || !saveSync.isDone()) return;
+		if (!saveSync.isDone()) return;
+		if (self.getTicketLevel() <= ChunkLevel.MAX_LEVEL) {
+			cir.setReturnValue(true);
+			return;
+		}
 		boolean first;
 		synchronized (astronautics$warned) { first = astronautics$warned.add(level); }
 		if (first) CreateAstronautics.INSTANCE.getLOGGER().warn("Closing: chunks in {} saved as they stand, their making never to come (the first {}, {}, {} tasks)",

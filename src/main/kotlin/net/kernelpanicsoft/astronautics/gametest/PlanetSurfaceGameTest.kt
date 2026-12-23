@@ -288,6 +288,115 @@ class PlanetSurfaceGameTest {
 	}
 
 	/**
+	 * An Earth-sized planet has seas between its continents (PlanetNoise.Sampled.continents), in its ground as in its
+	 * climate (land where its biomes have it, sea floor where they're ocean), and its noise router the pack's own functions
+	 * still: of the classes they were.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 200)
+	fun GameTestHelper.continentsHaveSeasBetween() {
+		val access = level.server.registryAccess()
+		val settings = access.registryOrThrow(net.minecraft.core.registries.Registries.NOISE_SETTINGS)
+			.getOrThrow(net.minecraft.world.level.levelgen.NoiseGeneratorSettings.OVERWORLD)
+		val side = 8_000_000
+		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true)
+		fun classes(router: net.minecraft.world.level.levelgen.NoiseRouter): Map<String, Int> {
+			val found = java.util.TreeMap<String, Int>()
+			router.mapAll { f -> found.merge(f.javaClass.name, 1, Int::plus); f }
+			return found
+		}
+		val wide = 192
+		val high = 96
+		val oceans = ArrayList<Double>()
+		val largest = ArrayList<Double>()
+		var same = true
+		var asClimate = 0
+		var looked = 0
+		for (seed in 1L..6L) {
+			val state = net.minecraft.world.level.levelgen.RandomState.create(settings, access.lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), seed)
+			val before = classes(state.router())
+			PlanetSurfaces.shape(state, shape, seed)
+			same = same && classes(state.router()) == before
+			val continents = state.router().continents()
+			val land = BooleanArray(wide * high) {
+				val x = -side / 2 + ((it % wide + 0.5) / wide * side).toInt()
+				val z = -side / 4 + ((it / wide + 0.5) / high * side / 2).toInt()
+				continents.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 0, z)) > -0.15
+			}
+			// (The ground: solid, or not, at sea level, a cell's height above it for land; where the climate's well either side of a coast.)
+			val density = state.router().finalDensity()
+			val climate = state.sampler().continentalness()
+			for (i in land.indices step 23) {
+				val x = -side / 2 + ((i % wide + 0.5) / wide * side).toInt()
+				val z = -side / 4 + ((i / wide + 0.5) / high * side / 2).toInt()
+				val c = climate.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 0, z))
+				if (c in -0.3..0.1) continue
+				looked++
+				val solid = density.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 60, z)) > 0.0
+				if (solid == c > 0.0) asClimate++
+			}
+			val total = land.count { it }
+			var most = 0
+			for (from in land.indices) {
+				if (!land[from]) continue
+				val stack = ArrayDeque(listOf(from))
+				land[from] = false
+				var size = 0
+				while (stack.isNotEmpty()) {
+					val at = stack.removeLast()
+					size++
+					val u = at % wide
+					val v = at / wide
+					for ((a, b) in listOf(u + 1 to v, u - 1 to v, u to v + 1, u to v - 1)) {
+						val next = b * wide + Math.floorMod(a, wide)
+						if (b in 0 until high && land[next]) { land[next] = false; stack += next }
+					}
+				}
+				most = maxOf(most, size)
+			}
+			oceans += 1.0 - total / land.size.toDouble()
+			largest += most / total.toDouble()
+		}
+		CreateAstronautics.LOGGER.info("Planet continents: ocean {}, the largest's share of the land {}, functions as they were {}; the ground as the climate has it at {} of {}",
+			oceans.map { "%.2f".format(it) }, largest.map { "%.2f".format(it) }, same, asClimate, looked)
+		assertTrue(same) { "the router's functions were replaced" }
+		// (Not all: rivers and valleys inland, caves.)
+		assertTrue(asClimate > 0.85 * looked) { "the ground is as the climate has it at only $asClimate of $looked" }
+		assertTrue(oceans.average() in 0.45..0.85) { "ocean $oceans" }
+		assertTrue(largest.average() < 0.7) { "one landmass: $largest" }
+		succeed()
+	}
+
+	/**
+	 * A planet's chunks have the biomes its generator answers with (its globe's and far terrain's), from pole to pole
+	 * and across its edges: made from the noise router, those from the climate sampler, its latitudes in both.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	fun GameTestHelper.chunksHaveTheirLatitudesBiomes() {
+		val server = level.server
+		val planet = PlanetSurfaces.level(server, LATITUDES, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val source = planet.chunkSource
+		var asked = 0
+		val found = HashSet<String>()
+		val differ = ArrayList<String>()
+		for (x in listOf(-HALF, 0, HALF - 16)) for (z in -HALF until HALF step HALF / 8) {
+			val chunk = planet.getChunk(x shr 4, z shr 4, ChunkStatus.BIOMES)
+			for (y in listOf(-40, 64, 120)) {
+				val at = Triple(QuartPos.fromBlock(x + 8), QuartPos.fromBlock(y), QuartPos.fromBlock(z + 8))
+				val made = chunk.getNoiseBiome(at.first, at.second, at.third).registeredName
+				val answered = source.generator.biomeSource.getNoiseBiome(at.first, at.second, at.third, source.randomState().sampler()).registeredName
+				asked++
+				found += made
+				if (made != answered) differ += "$x $y $z: $made, not $answered"
+			}
+		}
+		PlanetSurfaces.remove(server, LATITUDES)
+		CreateAstronautics.LOGGER.info("Planet latitudes: {} of {} places differ; biomes {}", differ.size, asked, found)
+		assertTrue(found.size > 1) { "one biome everywhere: $found" }
+		assertTrue(differ.isEmpty()) { "${differ.size} of $asked places' biomes aren't the generator's: ${differ.take(5)}" }
+		succeed()
+	}
+
+	/**
 	 * A planet goes round (PlanetSurfaces.edges): its square's four edges are teleporting portals, and an arrow flying
 	 * out over the east edge comes in at the west one, still flying east, the same height and as far north.
 	 */
@@ -563,6 +672,7 @@ class PlanetSurfaceGameTest {
 		const val STRUCTURES = "structure_test"
 		const val NAME = "seam_test"
 		const val WRAP = "wrap_test"
+		const val LATITUDES = "latitudes_test"
 		const val SHIP_WRAP = "ship_wrap_test"
 		const val TICKING = "ticking_wrap_test"
 		const val BORDER = "border_test"

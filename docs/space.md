@@ -275,15 +275,25 @@ axial tilt, later), the same Sun the globe and orbit show.
 - **Sleep:** one clock for everyone can't be skipped to someone's morning. A bed sets your spawn; skipping the night
   (turning the planet on) only where everyone's asleep, singleplayer in practice, and it turns everyone's day.
 
-**Worldgen, compatible with terrain mods** (Terralith: data only, the overworld's noise settings, density functions
-and biome placement; Tectonic: its own density functions and noise router): the overworld's settings are never
-replaced, only what goes into them is transformed. The wrap: every density function and noise sampled at wrapped
-coordinates (at the noise router / random state), seamless by blending across a band at the seam (x and x − W, faded):
-twice the cost only there, whatever functions a pack brings. The smaller climate: the coordinates into the router's
-climate inputs scaled, so a pack's biome layout and continents are kept, compressed to the planet. The biome source
-samples the same router, so biomes follow. Structures aren't periodic (their own placement grid): filtered or mirrored
-near the seam; features (trees, ores) differ either side, harmlessly. A game test generates across the seam with
-Terralith and Tectonic loaded: heights and biomes match either side. Distant Horizons uses the same generator.
+**Worldgen, compatible with terrain mods** (PlanetNoise; Terralith: data only, the overworld's noise settings, density
+functions and biome placement; Tectonic: its own density functions and noise router): neither the overworld's settings nor
+its functions are replaced. A planet's noise state keeps the pack's own, its noises tagged with the planet, and what's
+sampled of them is redirected where the game samples it (mixins in mixin.world):
+- **The wrap:** across a band at the far edges (x and x − W, faded), so twice the cost only there. The terrain (what a
+  chunk interpolates) is blended as a whole; all else (climate, aquifers, veins) noise by noise. The biome source samples
+  the same noises, so biomes follow.
+- **Biomes at their own scale**, mountains and rivers too, as anywhere (a planet too small to hold them has them faster),
+  weighted by latitude in the climate sampler itself, a level's and each chunk's.
+- **Continents to the planet's size**, sea between them: how far the continents' noise is from zero, either way, is how
+  far inland, so every line where it's zero is a sea (Tectonic's idea; about two thirds ocean), its own scale's detail
+  added for coasts and islands. Which noises are continents is a tag (`astronautics:continents`, a noise tag: a pack adds
+  its own); a pack that shapes its continents itself keeps its shapes, at the planet's size.
+- A planet saved before these keeps the continents and scale it was made with; its new chunks have the latitudes.
+
+Structures aren't periodic (their own placement grid): turned away near the seam; features (trees, ores) differ either
+side, harmlessly. Game tests hold the ground, water and biomes to matching across the seam, the chunks' biomes to the
+level's, and the ground to its continents. To test: Terralith and Tectonic loaded; a mod that compiles density functions
+to code of its own (C2ME can) would go round the redirects.
 
 **Styles, as data:** each kind of planet's surface is a style,
 `data/<pack>/astronautics/planet_style/<id>.json`: the classes it's for, the world whose generator it takes (the
@@ -313,14 +323,16 @@ begin (some 25 blocks below the climate's surface), so its caves and ores stay.
 **Going round:** a planet's level wraps both ways at its square's edges: four Immersive Portals global portals
 (StitchedSquare, WRAP), from the bottom of the level to its top, each showing the far edge and carrying through it what
 crosses, players and all, so walking or flying off one edge comes in at the opposite one as if nothing were there.
+The far side's chunks load through them as far off as chunks do anywhere (EdgePortalLoadingMixin).
 A planet's world border is its own (PlanetSurfaces.border), two chunks past its square's edges (a backstop, should
 anything not be carried round), not the overworld's as other levels' are, and it's the one sent to players there
 (vanilla sends the overworld's whatever the level). Its edges are on chunk borders (the square on the 16-block grid,
-whole aquifer cells round). Earth's surface is 1 000 000 blocks across (999 936, whole 256-block cells): its edges
-±500 000 out, as far as Sable moves a ship at flying speeds (physics precision, above), so ships fly over all of it,
-if slow ones (docking, landing) can stick in its outer half. (It was 2 000 000: most descents then came down where a
-ship froze, and it stuck straddling its patch.) Vulkan's is an eighth of Earth's across, the nether's
-coordinate scale, so once both wrap, nether portals near one's seam lead near the other's.
+whole aquifer cells round). Earth's surface is 8 000 000 blocks round (GlobeMaps.EARTH_SIDE) by 4 000 000 pole to
+pole: its edges ±4 000 000 and ±2 000 000 out, within vanilla's ±30 000 000. (It was 1 000 000, as far as Sable moved
+a ship precisely with single-precision physics; the bundled double-precision Rapier lifts that.) Vulkan's is an eighth
+of Earth's across, the nether's coordinate scale, so as both wrap, nether portals near one's seam lead near the
+other's. The overworld and the nether go round as planets' levels do in a world made since they could
+(PlanetSurfaces.ownWraps: kept with the world); one made before keeps its ground as it was, unwrapped.
 A player's ticking area goes round too (PlanetWrapTickets): near an edge, the same area (its simulation distance) is
 held round the player's ghosts, a side's width over across that edge, so the far side's ground ticks as the player's
 own does: what's there moves, and what crosses near a player comes into ticking ground. (With no player near, nothing

@@ -1,0 +1,7 @@
+{
+  "values": [
+    "minecraft:continentalness",
+    "minecraft:continentalness_large",
+    { "id": "tectonic:parameter/continentalness", "required": false }
+  ]
+}

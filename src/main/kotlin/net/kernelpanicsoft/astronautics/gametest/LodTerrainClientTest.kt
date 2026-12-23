@@ -92,6 +92,62 @@ class LodTerrainClientTest {
 		}
 	}
 
+	/**
+	 * At the overworld's east edge (its map's: Earth's, 8,000,000 blocks round), looking east across it. [EDGE_BACK]
+	 * blocks short of it, past where Immersive Portals draws its portals (the render distance), the far side's far
+	 * terrain goes on past it in the camera's own view. [EDGE_NEAR] short of it, low and then high, through its portals,
+	 * the far side's real chunks and then its far terrain, drawn again there from this frame's choice. Shot each way.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.farTerrainAcrossEdge() {
+		if (!ClientTestInput.selected("farTerrainAcrossEdge")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			val edge = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.PlanetGravity.of(mc.level!!)?.shape?.let { it.centreX + it.half } }
+			check(edge != null) { "the overworld's no planet here" }
+			for ((name, back, up, pitch) in listOf(EdgeShot("far", EDGE_BACK, LOW, 8), EdgeShot("low", EDGE_NEAR, LOW, 8), EdgeShot("high", EDGE_NEAR, 400, 20))) {
+				val x = edge - back
+				var ground = 64
+				onServer { ground = it.overworld().getChunk(x shr 4, 0).getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x and 15, 0) + 1 }
+				val y = ground + up
+				val acrossBefore = computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn }
+				command("execute in minecraft:overworld run tp @p $x $y 0.5 -90 $pitch")
+				var ticks = 0
+				while (ticks < WAIT_TICKS && computeOnClient { mc -> VoxelLod.progress(mc.level!!).second > 0 || !mc.level!!.hasChunk((x shr 4) + 4, 0) }) { waitTicks(20); ticks += 20 }
+				// (The far side's chunk just past the edge, loaded through its portal.)
+				fun farSide() = computeOnClient { mc -> mc.level!!.hasChunk(-edge shr 4, 0) }
+				while (back == EDGE_NEAR && ticks < WAIT_TICKS && !farSide()) { waitTicks(20); ticks += 20 }
+				waitTicks(100)
+				if (back == EDGE_NEAR) check(farSide()) { "the far side's chunks never came ($name)" }
+				val (drawn, asking, tiles) = computeOnClient { mc -> VoxelLod.progress(mc.level!!) }
+				val across = computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn } - acrossBefore
+				CreateAstronautics.LOGGER.info("Far terrain: at the edge: {} portal views, the last {}; edge portals here {}", computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.portalViews },
+					computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.lastPortalShift },
+					computeOnClient { mc -> qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.getGlobalPortals(mc.level!!).filter { it.portalTag == net.kernelpanicsoft.astronautics.world.PlanetSurfaces.EDGE_TAG }.map { "${it.originPos} -> ${it.destPos}" } })
+				CreateAstronautics.LOGGER.info("Far terrain: at the edge ({}, {} after {} ticks): {} sections drawn, {} asked for, {} tiles; drawn across it {} times",
+					name, x, ticks, drawn, asking, tiles, across)
+				takeScreenshot("far_terrain_across_edge_$name")
+				check(computeOnClient { mc -> net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(mc.level!!) }) { "no edge portals here" }
+				if (back == EDGE_NEAR) check(across > 0) { "the far terrain never drawn across the edge ($name)" }
+				// (Just past the loaded chunks, ahead: what the far terrain has there, and what the server's generator does.)
+				for (ahead in listOf(160, 250)) {
+					val ax = x + ahead
+					var truth = ""
+					onServer { s ->
+						val o = s.overworld()
+						val gen = o.chunkSource.generator
+						val biome = gen.biomeSource.getNoiseBiome(ax shr 2, 64 shr 2, 0, o.chunkSource.randomState().sampler())
+						val top = gen.getBaseHeight(ax, 0, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, o, o.chunkSource.randomState())
+						truth = "${biome.unwrapKey().map { it.location().toString() }.orElse("?")}, top ${top - 1}"
+					}
+					CreateAstronautics.LOGGER.info("Far terrain: at the edge, {} ahead: generator {}; far terrain {}", ahead, truth,
+						computeOnClient { mc -> VoxelLod.columnAt(mc.level!!, ax, 0) })
+				}
+			}
+		}
+	}
+
 	/** The ground's top at [x], 0 in the overworld (its chunk made if it isn't). */
 	private fun TestSingleplayerContext.groundAt(x: Int): Int {
 		var y = 64
@@ -99,10 +155,15 @@ class LodTerrainClientTest {
 		return y
 	}
 
+	/** A shot across the map's edge: [back] blocks short of it, [up] over the ground, looking down [pitch] degrees. */
+	private data class EdgeShot(val name: String, val back: Int, val up: Int, val pitch: Int)
+
 	private companion object {
 		const val HIGH = 2000.0
 		const val LOW = 60
 		const val AWAY = 600
 		const val WAIT_TICKS = 3600
+		const val EDGE_BACK = 300
+		const val EDGE_NEAR = 80
 	}
 }

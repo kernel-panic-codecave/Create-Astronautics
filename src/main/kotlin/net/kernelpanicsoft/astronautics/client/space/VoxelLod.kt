@@ -207,6 +207,13 @@ object VoxelLod {
 		}
 	}
 
+	/** What the far terrain has at block column ([x], [z]) of [level] at levels 0 to 4 (for tests): biome, surface block, height. */
+	fun columnAt(level: ClientLevel, x: Int, z: Int): String {
+		val name = level.dimension().location().toString()
+		val place = places[name] ?: return "no place"
+		return (0..4).joinToString("; ") { l -> "$l: ${generatedOf(name).columnAt(l, x, z, place.mapper) ?: "-"}" }
+	}
+
 	/** What the LOD's tree has over block ([x], [y], [z]) of [level], level by level (for tests). */
 	fun describe(level: ClientLevel, x: Int, y: Int, z: Int): String = trees[level.dimension().location().toString()]?.describe(x, y, z) ?: "no tree"
 
@@ -422,13 +429,29 @@ object VoxelLod {
 		}
 	}
 
+	/**
+	 * [key] as it's kept, for one past its planet's map's edge (seen ground's only on the map): the section it wraps
+	 * round to, where a whole number of its level's sections spans the map that way (finer levels), else itself.
+	 */
+	private fun wrapped(key: Key): Key {
+		val m = generated[key.dimension]?.shape ?: return key
+		val span = LodFormat.SIZE.toLong() shl key.level
+		fun wrap(at: Int, origin: Int, side: Int): Int {
+			if (side % span != 0L || origin % span != 0L) return at
+			val first = Math.floorDiv(origin.toLong(), span); val n = side / span
+			return (Math.floorMod(at - first, n) + first).toInt()
+		}
+		val x = wrap(key.x, m.centreX - m.half, m.side); val z = wrap(key.z, m.centreZ - m.halfZ, m.sideZ)
+		return if (x == key.x && z == key.z) key else Key(key.dimension, key.level, x, key.y, z)
+	}
+
 	/** The tree's sections: from memory or the store (kept in memory as they're asked for). */
 	private val source = object : LodTree.Source {
 		override fun section(key: Key, ask: Boolean): LodTree.Got {
 			val place = places[key.dimension] ?: return LodTree.Got.NONE
 			// (What's been seen (the levels kept of it), over what the generator makes: a column that's anything in what's been
 			// seen is as it was seen.)
-			val seen = if (key.level < LodFormat.LEVELS) load(key, place) else null
+			val seen = if (key.level < LodFormat.LEVELS) load(wrapped(key), place) else null
 			val made = generatedOf(key.dimension).section(key, place.mapper, ask)
 			if (made == null) return if (seen != null) LodTree.Got(seen.voxels(), seen.childMask, seen = true) else LodTree.Got.WAITING
 			if (seen == null) return LodTree.Got(made.first, made.second)
@@ -491,7 +514,9 @@ object VoxelLod {
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
-		val top = PlanetGravity.of(level)?.let { LodTree.capFor(it.shape.side) } ?: LodTree.TOP
+		val planet = PlanetGravity.of(level)
+		val top = planet?.let { LodTree.capFor(it.shape.side) } ?: LodTree.TOP
+		generatedOf(name).shape = planet?.shape?.takeIf { net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level) }
 		generatedOf(name).tick(cx, cz, top)
 		val gpu = gpu ?: LodGpu().also { gpu = it; it.models = LodModels(workers) }
 		gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
@@ -514,6 +539,22 @@ object VoxelLod {
 		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, hazeEnd.toDouble())
 		drawnLast = tree.drawn
 		trim()
+	}
+
+	/**
+	 * What [draw] chose this frame drawn again, from the same camera ([cx], [cy], [cz]), in a view through one of the
+	 * planet's edge portals ([modelView], [projection] its; its camera [shiftX], [shiftZ] from ours, a whole map's width
+	 * or height: what's past the edge, the far side's). Over the far side's real chunks drawn there (the game's list of
+	 * them this pass, moved by the shift back to where they're seen), it's left out, as over ours.
+	 */
+	fun redraw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, radius: Double,
+			hazeStart: Float, hazeEnd: Float, haze: FloatArray, shiftX: Long, shiftZ: Long) {
+		val tree = trees[level.dimension().location().toString()] ?: return
+		val gpu = gpu ?: return
+		val shown = chunksShown(level, cx + shiftX, cz + shiftZ)
+		gpu.chunkMask(LodGpu.ChunkMask(shown.x - (shiftX / 16).toInt(), shown.z - (shiftZ / 16).toInt(), shown.size, shown.shown))
+		val shade = FloatArray(6) { level.getShade(FACES[it], true) }
+		tree.redraw(LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade))
 	}
 
 	/**

@@ -45,7 +45,8 @@
     "client.ViewAreaChurnMixin",
     "client.CaptureProjectionMixin",
     "client.CaptureCameraMixin",
-    "client.NetherFogMixin"
+    "client.NetherFogMixin",
+    "portal.VastPortalAreaMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -65,6 +66,7 @@
     "CommonStorageLibInitMixin",
     "EntityThroatMixin",
     "EntityOrientationMixin",
+    "portal.EdgePortalLoadingMixin",
     "portal.PlanarShipPortalsMixin",
     "BoundTickingBlockEntityMixin",
     "LevelMixin",
@@ -94,6 +96,15 @@
     "world.NetherSurfaceBiomeMixin",
     "world.NetherCarverMixin",
     "world.NetherNoiseChunkMixin",
-    "world.PlayerLevelBorderMixin"
+    "world.PlayerLevelBorderMixin",
+    "world.NormalNoiseMixin",
+    "world.BlendedNoiseMixin",
+    "world.ClimateSamplerMixin",
+    "world.DensityMarkerMixin",
+    "world.NoiseChunkPlanetMixin",
+    "world.NoiseFunctionMixin",
+    "world.ShiftedNoiseFunctionMixin",
+    "world.ShiftFunctionsMixin",
+    "world.WeirdScaledSamplerMixin"
   ]
 }

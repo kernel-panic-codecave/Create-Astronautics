@@ -140,12 +140,13 @@ object LodTiles {
 		val sampler = samplers.getOrPut(surface) { ColumnSampler(surface.chunkSource.generator, surface.chunkSource.randomState()) }
 		val file = surface.server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
 		val planet = PlanetGravity.of(surface)
+		val wraps = net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(surface)
 		val biomes = surface.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
 		sized().execute {
 			val tile = runCatching {
 				read(file, name, level, tx, tz) ?: run {
 					val start = System.nanoTime()
-					make(sampler, planet, name, level, tx, tz, biomes).also { write(file, it); timed(System.nanoTime() - start) }
+					make(sampler, planet, wraps, name, level, tx, tz, biomes).also { write(file, it); timed(System.nanoTime() - start) }
 				}
 			}
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: couldn't make {}", key, it) }.getOrNull()
@@ -166,7 +167,7 @@ object LodTiles {
 			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000)
 	}
 
-	private fun make(sampler: ColumnSampler, planet: PlanetGravity.Planet?, name: String, level: Int, tx: Long, tz: Long,
+	private fun make(sampler: ColumnSampler, planet: PlanetGravity.Planet?, wraps: Boolean, name: String, level: Int, tx: Long, tz: Long,
 			biomeRegistry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>): Tile {
 		val n = SAMPLES * SAMPLES
 		val heights = ShortArray(n)
@@ -178,8 +179,8 @@ object LodTiles {
 		val cell = cell(level)
 		val x0 = tx * span(level)
 		val z0 = tz * span(level)
-		// (Round the planet: its surface wraps both ways.)
-		val shape = planet?.shape
+		// (Round the planet, where its level goes round: its surface wraps both ways.)
+		val shape = planet?.shape?.takeIf { wraps }
 		fun wrapX(x: Long): Int = shape?.let { (Math.floorMod(x - (it.centreX - it.half), it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
 		fun wrapZ(z: Long): Int = shape?.let { (Math.floorMod(z - (it.centreZ - it.halfZ), it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 		val guess = intArrayOf(sampler.generator.seaLevel + 32)

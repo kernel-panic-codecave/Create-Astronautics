@@ -24,6 +24,7 @@ import net.neoforged.neoforge.common.Tags
 import org.joml.Matrix4f
 import org.lwjgl.opengl.GL11
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -136,14 +137,15 @@ object LodTerrain {
 
 	private fun render(event: RenderLevelStageEvent) {
 		if (event.stage != RenderLevelStageEvent.Stage.AFTER_SKY) return
-		// (Not in a portal's view: only the camera's own.)
-		if (qouteall.imm_ptl.core.render.context_management.PortalRendering.isRendering()) return
+		// (In a portal's view, only across the planet's edges: there what's past them, as from the camera's own.)
+		if (qouteall.imm_ptl.core.render.context_management.PortalRendering.isRendering()) { acrossEdge(event); return }
 		val mc = Minecraft.getInstance()
 		val level = mc.level ?: return
-		val planet = PlanetGravity.of(level) ?: run { reachLast = 0.0; return }
+		val planet = PlanetGravity.of(level) ?: run { reachLast = 0.0; mainCamera = null; return }
 		frame++
 		take(level)
 		val camera = event.camera.position
+		mainCamera = camera
 		val radius = planet.radius
 		val height = max(camera.y - planet.sea, 1.0)
 		// (As far as the ground can be seen: the horizon at your height, and mountains past it.)
@@ -178,6 +180,43 @@ object LodTerrain {
 		if (shown.isEmpty()) return
 		draw(shown, event.modelViewMatrix, event.projectionMatrix, camera.x, camera.y - planet.sea, camera.z, radius, reach, hole)
 		trim()
+	}
+
+	/** How many times the voxels have been drawn again across an edge, in its portals' views (for tests). */
+	@Volatile
+	var acrossDrawn = 0L
+		private set
+
+	/** Portals' views seen at all (for tests), and the last one's camera from ours. */
+	@Volatile
+	var portalViews = 0L
+		private set
+	@Volatile
+	var lastPortalShift = ""
+		private set
+
+	/** Where the camera's own view was drawn from this frame (null: not over a planet). */
+	private var mainCamera: net.minecraft.world.phys.Vec3? = null
+
+	/**
+	 * In the view through one of the planet's edge portals (its camera a whole map's width or height from ours, the
+	 * far side's edge): the voxel LOD this frame chose drawn again, from our camera, so past the edge the far side goes
+	 * on in it as it does in the real chunks there. Other portals' views (elsewhere, other levels) left be.
+	 */
+	private fun acrossEdge(event: RenderLevelStageEvent) {
+		portalViews++
+		mainCamera?.let { m -> val c = event.camera.position; lastPortalShift = "${c.x - m.x}, ${c.y - m.y}, ${c.z - m.z} (level ${Minecraft.getInstance().level?.dimension()?.location()})" }
+		val level = Minecraft.getInstance().level ?: return
+		val planet = PlanetGravity.of(level) ?: return
+		if (!net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level)) return
+		val main = mainCamera ?: return
+		val camera = event.camera.position
+		val shape = planet.shape
+		val dx = camera.x - main.x; val dz = camera.z - main.z
+		val sx = Math.round(dx / shape.side) * shape.side; val sz = Math.round(dz / shape.sideZ) * shape.sideZ
+		if ((sx == 0L && sz == 0L) || abs(dx - sx) > 0.5 || abs(dz - sz) > 0.5 || abs(camera.y - main.y) > 0.5) return
+		draw(emptyList(), event.modelViewMatrix, event.projectionMatrix, main.x, main.y - planet.sea, main.z, planet.radius, reachLast, 0.0, longArrayOf(sx, sz))
+		acrossDrawn++
 	}
 
 	/** The tiles to draw under tile [level] at [tx], [tz]: it, or (too coarse for how near it is) its four quarters'. */
@@ -225,10 +264,11 @@ object LodTerrain {
 	/**
 	 * [shown] drawn round the camera at [cx], [cz] on the map, [height] over the sea: each tile at its middle's place from
 	 * the camera, laid on the sphere by the shader; through [projection] reaching [reach]; none of it over the real
-	 * chunks [hole] round the camera; hazed toward the sky's colour out to the horizon.
+	 * chunks [hole] round the camera; hazed toward the sky's colour out to the horizon. [across]: in an edge portal's
+	 * view, its camera this far (x, z) from ours: the voxels this frame chose drawn again, none chosen.
 	 */
 	private fun draw(shown: Collection<Key>, modelView: Matrix4f, projection: Matrix4f, cx: Double, height: Double, cz: Double, radius: Double,
-			reach: Double, hole: Double) {
+			reach: Double, hole: Double, across: LongArray? = null) {
 		val shader = SHADER ?: return
 		val far = Matrix4f(projection)
 		// (Its far plane out past the horizon, its near one a little out.)
@@ -259,7 +299,11 @@ object LodTerrain {
 		}
 		VertexBuffer.unbind()
 		// (What's been seen near, in voxels, over the far terrain: where it's there, it's nearer the truth.)
-		Minecraft.getInstance().level?.let { VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), floatArrayOf(fog[0], fog[1], fog[2])) }
+		Minecraft.getInstance().level?.let {
+			val haze = floatArrayOf(fog[0], fog[1], fog[2])
+			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, across[0], across[1])
+			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze)
+		}
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
