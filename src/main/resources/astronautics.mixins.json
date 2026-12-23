@@ -55,6 +55,7 @@
     "HighShipChunksMixin",
     "world.HighPlayerChunksMixin",
     "world.StuckChunkSaveMixin",
+    "world.SpawnOnLandMixin",
     "BlockEntityMixin",
     "GameTestServerMixin",
     "SpaceChunkSaveMixin",

@@ -68,6 +68,27 @@ class PlanetUpClientTest {
 		}
 	}
 
+	/** A new world, made as a player makes one, has its player start on land (PlanetSpawn): dry ground under them. */
+	@ClientGameTest
+	fun ClientGameTestContext.startsOnLand() {
+		if (!ClientTestInput.selected("startsOnLand")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(100)
+			val at = computeOnClient { it.player!!.blockPosition() }
+			var ground = ""
+			var dry = false
+			onServer { server ->
+				val level = server.overworld()
+				val under = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, at).below()
+				ground = "${level.getBlockState(under)} at $under in ${level.getBiome(at).registeredName}"
+				dry = level.getFluidState(under).isEmpty
+			}
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Starts on land: player at {}, over {}", at, ground)
+			takeScreenshot("starts_on_land")
+			check(dry) { "a new world's player starts at $at, over $ground" }
+		}
+	}
+
 	/**
 	 * A player on the ground under the overworld's ceiling for a while, then flying up through it: in a frame over the
 	 * shell, the client has the chunk it's come up into within a second (not "waiting for chunk"), keeps the one it's in

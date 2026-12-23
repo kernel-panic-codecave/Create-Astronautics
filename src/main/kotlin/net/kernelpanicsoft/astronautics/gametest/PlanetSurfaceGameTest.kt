@@ -699,4 +699,36 @@ class PlanetSurfaceGameTest {
 		const val HALF = 512
 		const val BAND = 256
 	}
+
+	/**
+	 * A new world's players start on land, whatever its seed (PlanetSpawn), with whichever packs are in: the overworld as
+	 * a new world has it, made for Earth's shape, from the place the game finds near the map's middle.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	fun GameTestHelper.spawnsOnLand() {
+		val access = level.server.registryAccess()
+		val generator = access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+			.getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL).overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val side = 8_000_000
+		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true)
+		val sea = generator.seaLevel
+		val wet = ArrayList<String>()
+		var moved = 0
+		for (seed in (1L..20L) + 4034789863617334394L) {
+			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(generator.generatorSettings().value(),
+				access.lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), seed), shape, seed)
+			val found = state.sampler().findSpawnPosition()
+			val start = System.nanoTime()
+			val land = net.kernelpanicsoft.astronautics.world.PlanetSpawn.onLand(generator, state, level, shape, found)
+			val millis = (System.nanoTime() - start) / 1_000_000
+			val ground = generator.getBaseHeight(land.x, land.z, Heightmap.Types.OCEAN_FLOOR_WG, level, state)
+			if (land != found) moved++
+			CreateAstronautics.LOGGER.info("Spawn, seed {}: the game's {}, ours {} ({} blocks off), ground {} (sea {}), {} ms", seed, found.toShortString(),
+				land.toShortString(), kotlin.math.sqrt(land.distSqr(found)).toInt(), ground, sea, millis)
+			if (ground <= sea) wet += "$seed at ${land.toShortString()} (ground $ground)"
+		}
+		CreateAstronautics.LOGGER.info("Spawn: {} of 21 seeds' moved to land", moved)
+		assertTrue(wet.isEmpty()) { "spawns in the sea: $wet" }
+		succeed()
+	}
 }
