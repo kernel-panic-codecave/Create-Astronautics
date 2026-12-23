@@ -88,6 +88,7 @@
     "world.RandomStateAccessor",
     "world.SurfaceSystemAccessor",
     "world.NetherChunkGeneratorMixin",
+    "world.ChunkGeneratorFeaturesAccessor",
     "world.ChunkMapPlanetMixin",
     "world.StructureSeamMixin",
     "world.RandomStateNoiseMixin",

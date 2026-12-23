@@ -6,7 +6,8 @@
 // fraction, and laid on the planet's sphere as the far terrain is (far_terrain.vsh). Its block's face (LodModels' table)
 // shapes it: the face's bounds across it, how far it's set in; a face that isn't there not drawn. A voxel filled only so
 // high (a column's top at its true height: its quad's height, 32nds) has its top face there, its side faces up to there
-// (their pictures' tops at their tops, as a grass block's edge is). Its texture place,
+// (their pictures' tops at their tops, as a grass block's edge is); a fluid's surface as far under its voxel's top in
+// blocks at every level, its sides up to there. Its texture place,
 // tint (its biome's, if its block's tinted by biome), light and shade handed on to the fragment.
 
 uniform usamplerBuffer Quads;
@@ -25,6 +26,9 @@ uniform float CameraHeight;
 uniform float Radius;
 uniform float Shade[6];
 uniform ivec2 MaskOrigin;
+
+// (The translucent pass draws the same quads twice, its depth first: at exactly the same places.)
+invariant gl_Position;
 
 flat out int faceWord;
 flat out int flags;
@@ -70,17 +74,21 @@ void main() {
 	float maxV = float(((word >> 12) & 15) + 1) / 16.0;
 	int inset64 = (word >> 16) & 63;
 	float inset = (inset64 == 63 ? 64.0 : float(inset64)) / 64.0;
+	bool fluid = (flags & 16) != 0;
+	// (How far under its voxel's top a fluid's surface is, in voxels.)
+	float lowered = fluid ? float((m0[1] >> 16) & 63) / 64.0 / float(1 << level) : 0.0;
 
 	uint extra = texelFetch(Shades, q).r;
 	int fill = int((extra >> 26) & 31u);
 	float filled = fill == 0 ? 1.0 : float(fill) / 32.0;
 	// (Across a side face, its height: so high; across a top or bottom face, nothing cut.)
 	float upTo = axis != 0 ? filled : 1.0;
+	if (fluid && axis != 0 && (extra & 1u) != 0u) upTo = max(upTo - lowered, 0.0);
 	// (Its corner across the face, from its first voxel's: 0 (0, 0), 1 (w, 0), 2 (w, h), 3 (0, h), shaped by its bounds.)
 	float ua = (corner == 1 || corner == 2) ? float(w - 1) + maxU : minU;
 	float vb = corner >= 2 ? float(h - 1) + min(maxV, upTo) : min(minV, upTo);
 	float along = side == 1 ? 1.0 - inset : inset;
-	if (axis == 0 && side == 1) along = min(along, filled);
+	if (axis == 0 && side == 1) along = fluid ? max(filled - lowered, 0.0) : min(along, filled);
 	vec3 p = vec3(v);
 	if (axis == 0) { p.y += along; p.x += ua; p.z += vb; }
 	else if (axis == 1) { p.z += along; p.x += ua; p.y += vb; }
@@ -88,7 +96,7 @@ void main() {
 	// (A side face short of its voxel's top: its picture's top part, so its top edge is the picture's.)
 	tileUv = vec2(ua, vb + (1.0 - upTo));
 	// (Its corner's shading: 0 to 3 voxels hiding its light, each a fifth darker.)
-	int occluders = int((extra >> uint(corner * 2)) & 3u);
+	int occluders = fluid ? 0 : int((extra >> uint(corner * 2)) & 3u);
 	occlusion = 1.0 - 0.2 * float(occluders);
 
 	// (From the camera, in blocks: the section's corner's whole, its voxels', less the camera's fraction.)

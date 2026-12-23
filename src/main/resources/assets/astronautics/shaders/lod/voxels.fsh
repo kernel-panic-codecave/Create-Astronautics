@@ -5,6 +5,10 @@
 // where tiles meet); where the face doesn't reach (between a merged quad's tiles) or it's cut out (by its first mip),
 // nothing; tinted (all of it, or only its grey texels); lit by the game's lightmap (block and sky light), its face's
 // shade and its corners' (their occlusion, spread across it); hazed toward the sky with distance. A block not drawn yet: its map colour.
+//
+// Two programs of it (LodGpu): the opaque pass's, and (TRANSLUCENT defined) the translucent one's, which keeps its
+// texel's alpha to be blended by. What a quad is (surface) is apart from how it's lit (lit), as Voxy's shader packs
+// have it: theirs, a pack's opaque or translucent code, would take lit's place.
 
 uniform sampler2DArray Atlas;
 uniform sampler2D Lightmap;
@@ -30,25 +34,44 @@ out vec4 fragColor;
 
 const vec2 ATLAS = vec2(3072.0, 1024.0);
 
+// What's at this fragment: its texel's colour, tinted (nothing there: discarded).
+vec4 surface() {
+	if ((flags & 1) == 0) return fallback;
+	vec2 texel = fract(tileUv) * 16.0;
+	ivec2 t = ivec2(texel);
+	if (t.x < (faceWord & 15) || t.x > ((faceWord >> 4) & 15) || t.y < ((faceWord >> 8) & 15) || t.y > ((faceWord >> 12) & 15)) discard;
+	vec3 at = vec3((cell.xy + clamp(texel, vec2(0.0), vec2(15.99))) / ATLAS, cell.z);
+	vec4 colour = textureGrad(Atlas, at, dFdx(tileUv * 16.0) / ATLAS, dFdy(tileUv * 16.0) / ATLAS);
+	vec4 first = textureLod(Atlas, at, 0.0);
+	if (((faceWord >> 22) & 1) != 0 && first.a <= 0.1) discard;
+#ifdef TRANSLUCENT
+	if (colour.a <= 0.01) discard;
+#endif
+	int tintMode = (faceWord >> 24) & 3;
+	bool grey = abs(first.r - first.g) < 0.02 && abs(first.g - first.b) < 0.02;
+	if (tintMode == 2 || (tintMode == 1 && grey)) colour.rgb *= tint;
+	return colour;
+}
+
+// [colour] lit by the game's lightmap and shaded, and hazed.
+vec3 lit(vec3 colour) {
+	vec3 by = texelFetch(Lightmap, light, 0).rgb * shade * occlusion;
+	return mix(colour * by, HazeColor.rgb, smoothstep(HazeStart, HazeEnd, vertexDistance));
+}
+
 void main() {
-	// (Over a chunk the game's drawing itself: left to it.)
+	// (Over a chunk the game's drawing itself: left to it; its water, where that's all it's drawing of it.)
+#ifdef TRANSLUCENT
+	const float its = 0.5;
+#else
+	const float its = 0.75;
+#endif
 	ivec2 chunk = ivec2(floor(maskPlace / 16.0));
-	if (chunk.x >= 0 && chunk.y >= 0 && chunk.x < MaskSize && chunk.y < MaskSize && texelFetch(ChunkMask, chunk, 0).r > 0.5) discard;
-	vec4 colour;
-	if ((flags & 1) == 0) colour = fallback;
-	else {
-		vec2 texel = fract(tileUv) * 16.0;
-		ivec2 t = ivec2(texel);
-		if (t.x < (faceWord & 15) || t.x > ((faceWord >> 4) & 15) || t.y < ((faceWord >> 8) & 15) || t.y > ((faceWord >> 12) & 15)) discard;
-		vec3 at = vec3((cell.xy + clamp(texel, vec2(0.0), vec2(15.99))) / ATLAS, cell.z);
-		colour = textureGrad(Atlas, at, dFdx(tileUv * 16.0) / ATLAS, dFdy(tileUv * 16.0) / ATLAS);
-		vec4 first = textureLod(Atlas, at, 0.0);
-		if (((faceWord >> 22) & 1) != 0 && first.a <= 0.1) discard;
-		int tintMode = (faceWord >> 24) & 3;
-		bool grey = abs(first.r - first.g) < 0.02 && abs(first.g - first.b) < 0.02;
-		if (tintMode == 2 || (tintMode == 1 && grey)) colour.rgb *= tint;
-	}
-	vec3 lit = texelFetch(Lightmap, light, 0).rgb * shade * occlusion;
-	float haze = smoothstep(HazeStart, HazeEnd, vertexDistance);
-	fragColor = vec4(mix(colour.rgb * lit, HazeColor.rgb, haze), 1.0);
+	if (chunk.x >= 0 && chunk.y >= 0 && chunk.x < MaskSize && chunk.y < MaskSize && texelFetch(ChunkMask, chunk, 0).r > its) discard;
+	vec4 colour = surface();
+#ifdef TRANSLUCENT
+	fragColor = vec4(lit(colour.rgb), colour.a);
+#else
+	fragColor = vec4(lit(colour.rgb), 1.0);
+#endif
 }

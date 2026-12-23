@@ -2,7 +2,8 @@
 
 // Between the voxel LOD's traversal steps (LodGpuWalk): the next step's dispatch sized by how many nodes the last one
 // queued, and the queue it'll fill emptied. Counters: 0 and 1 the two queues' counts (InSlot's read from), 2 the render
-// list's, 3 the requests', 4-6 the dispatch's size, 8 and 9 the draw commands' counts (main, newly seen).
+// list's, 3 the requests', 4-6 the dispatch's size, 8 to 10 the draw commands' counts (main, newly seen,
+// translucent).
 
 layout(local_size_x = 1) in;
 

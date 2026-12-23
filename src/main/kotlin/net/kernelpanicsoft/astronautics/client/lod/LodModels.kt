@@ -201,7 +201,7 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 				if (a != b) byBiome = true else if (a != -1) tint = abgr(a)
 			}
 		}
-		Baked(id, faces, words, if (translucent) TRANSLUCENT else 0, tint, byBiome, state, tintIndex)
+		Baked(id, faces, words, (if (translucent) TRANSLUCENT else 0) or (if (state.block is LiquidBlock) FLUID else 0), tint, byBiome, state, tintIndex)
 	}.onFailure { CreateAstronautics.LOGGER.debug("Voxel LOD: {} not drawn", state, it) }.getOrNull()
 
 	/** A face's picture as it's drawn: colour (ABGR), depth in from the face, and which texels are tinted. */
@@ -368,11 +368,12 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 	}
 
 	companion object {
-		/** Flags in a block's table row: drawn, tinted by biome, of one tint, see-through. */
+		/** Flags in a block's table row: drawn, tinted by biome, of one tint, see-through, a fluid. */
 		const val BAKED = 1
 		const val BIOME_TINT = 2
 		const val CONSTANT_TINT = 4
 		const val TRANSLUCENT = 8
+		const val FLUID = 16
 		private const val NO_TINT = 0
 
 		/** The atlas: 64 × 32 cells of 48 × 32 a layer, four mips (16 to 2 texels a face). */

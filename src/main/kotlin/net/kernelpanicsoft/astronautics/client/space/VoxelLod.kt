@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client.space
 
 import com.mojang.blaze3d.systems.RenderSystem
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.client.lod.LodGpuWalk
@@ -309,7 +310,11 @@ object VoxelLod {
 					column[i] = maxOf(0, column[i] - dims)
 				}
 				for (y in 0 until 16) for (z in 0 until 16) for (x in 0 until 16) {
-					val state = c.states.get(x, y, z)
+					// (A plant standing in water's surface, the water: only a block's own faces are drawn, the water in it isn't.)
+					val state = c.states.get(x, y, z).let { s ->
+						if (!s.fluidState.isEmpty && s.block !is net.minecraft.world.level.block.LiquidBlock && !s.blocksMotion() && y < 15 && c.states.get(x, y + 1, z).isAir)
+							s.fluidState.createLegacyBlock() else s
+					}
 					// (Sky light at least what falls straight down to it (a chunk's light isn't there yet as it comes, and is
 					// gone as it goes: its layers there, but empty), more where it's been lit.)
 					val sky = maxOf(straight[y * 256 + z * 16 + x], c.sky?.get(x, y, z) ?: 0)
@@ -497,9 +502,11 @@ object VoxelLod {
 	/** How a block hides and is hidden, to the mesher. */
 	private fun kindOf(state: BlockState): LodMesher.Kind = when {
 		state.isAir -> LodMesher.Kind.AIR
-		state.block is net.minecraft.world.level.block.LiquidBlock -> LodMesher.Kind.FLUID
+		state.block is net.minecraft.world.level.block.LiquidBlock ->
+			if (net.minecraft.client.renderer.ItemBlockRenderTypes.getRenderLayer(state.fluidState) == net.minecraft.client.renderer.RenderType.translucent()) LodMesher.Kind.CLEAR_FLUID else LodMesher.Kind.FLUID
 		state.block is net.minecraft.world.level.block.LeavesBlock || state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) -> LodMesher.Kind.OPAQUE
 		net.minecraft.client.renderer.ItemBlockRenderTypes.getChunkRenderType(state) == net.minecraft.client.renderer.RenderType.translucent() -> LodMesher.Kind.CLEAR
+		!state.fluidState.isEmpty -> LodMesher.Kind.WATERLOGGED
 		else -> LodMesher.Kind.SEE_THROUGH
 	}
 
@@ -537,6 +544,7 @@ object VoxelLod {
 		val focal = projection.m11() * window.height / 2.0
 		gpu.chunkMask(chunksShown(level, cx, cz))
 		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, hazeEnd.toDouble())
+		tree.drawTranslucent(view)
 		drawnLast = tree.drawn
 		trim()
 	}
@@ -554,14 +562,17 @@ object VoxelLod {
 		val shown = chunksShown(level, cx + shiftX, cz + shiftZ)
 		gpu.chunkMask(LodGpu.ChunkMask(shown.x - (shiftX / 16).toInt(), shown.z - (shiftZ / 16).toInt(), shown.size, shown.shown))
 		val shade = FloatArray(6) { level.getShade(FACES[it], true) }
-		tree.redraw(LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade))
+		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade)
+		tree.redraw(view)
+		tree.drawTranslucent(view)
 	}
 
 	/**
 	 * The chunks round the camera (its chunk at [cx], [cz]) the game's drawing itself: those whose ground (the sections
 	 * it's in, at the chunk's middle and corners) is in its list of what it's drawing this frame, compiled. Not those only
 	 * loaded, nor only compiled (it may not draw them), nor those with only a cave of theirs drawn (the occlusion graph
-	 * lets through what's below as well). (The LOD's left out over them, a chunk at a time: LodGpu's chunk mask.)
+	 * lets through what's below as well). Under water both its surface and its floor (seen through it): where only its
+	 * surface's drawn, the LOD's floor is still seen, not its water. (The LOD's left out over them, a chunk at a time: LodGpu's chunk mask.)
 	 * Vanilla's list: with Sodium (which draws its own way) it's empty, and the LOD's drawn over its chunks; Sodium's
 	 * own's to come.
 	 */
@@ -584,14 +595,38 @@ object VoxelLod {
 		for (j in 0 until n) for (i in 0 until n) {
 			val bx = (ox + i) * 16; val bz = (oz + j) * 16
 			var all = true
-			for ((dx, dz) in GROUND_AT) {
+			var floor = true
+			val floors = if (level.chunkSource.hasChunk(ox + i, oz + j)) floorsOf(level, ox + i, oz + j) else null
+			for ((g, at) in GROUND_AT.withIndex()) {
+				val (dx, dz) = at
 				val x = bx + dx; val z = bz + dz
 				val y = level.getHeight(surface, x, z) - 1
 				if (y < level.minBuildHeight || !drawn.contains(net.minecraft.core.SectionPos.asLong(x shr 4, y shr 4, z shr 4))) { all = false; break }
+				if (floors != null && floors[g] < y && !drawn.contains(net.minecraft.core.SectionPos.asLong(x shr 4, floors[g] shr 4, z shr 4))) floor = false
 			}
-			if (all) shown[j * n + i] = -1
+			if (all) shown[j * n + i] = if (floor) LodGpu.ChunkMask.ALL else LodGpu.ChunkMask.WATER
 		}
 		return LodGpu.ChunkMask(ox, oz, n, shown)
+	}
+
+	/** Chunks' floors at [GROUND_AT] (the ground under their water), and the chunk they were found in (looked for again every so often). */
+	private val floors = Long2ObjectOpenHashMap<Pair<LevelChunk, IntArray>>()
+
+	/** [level]'s chunk ([cx], [cz])'s floors: down from its surface through what has a fluid in it. */
+	private fun floorsOf(level: ClientLevel, cx: Int, cz: Int): IntArray {
+		if (frame % 200 == 0L) floors.clear()
+		val chunk = level.getChunk(cx, cz)
+		val key = net.minecraft.world.level.ChunkPos.asLong(cx, cz)
+		floors.get(key)?.let { if (it.first === chunk) return it.second }
+		val p = BlockPos.MutableBlockPos()
+		val out = IntArray(GROUND_AT.size) { g ->
+			val (dx, dz) = GROUND_AT[g]
+			p.set(cx * 16 + dx, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, cx * 16 + dx, cz * 16 + dz) - 1, cz * 16 + dz)
+			while (p.y > level.minBuildHeight && !chunk.getFluidState(p).isEmpty) p.move(0, -1, 0)
+			p.y
+		}
+		floors.put(key, chunk to out)
+		return out
 	}
 
 	/** Past [KEPT], the longest unasked let go (those changed written first, let go after). */

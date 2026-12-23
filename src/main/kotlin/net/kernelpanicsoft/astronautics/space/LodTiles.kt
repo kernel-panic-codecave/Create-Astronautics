@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.space
 
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
@@ -23,7 +24,7 @@ import java.util.zip.Inflater
  * pyramid of tiles: each [CELLS] cells square, sampled at its corners ([SAMPLES] a side: neighbours share their edges),
  * a cell [BASE] block at level 0 and twice as big each level up. Each sample its ground's height, the fluid on it and
  * how high (if any), its biome, and the blocks its surface rules put there (top, filler, below: SurfaceProbe): read from the surface level's own generator without making a chunk
- * (ColumnSampler), on low-priority threads, kept in the world's folder, and sent to a client that asks for it (one in
+ * (ColumnSampler), and what stands on it (FarFeatures: trees and the like), on low-priority threads, kept in the world's folder, and sent to a client that asks for it (one in
  * that level: LodTerrain draws them). Sampled where the planet wraps, round it: a tile past its edge is the far side's.
  */
 object LodTiles {
@@ -37,8 +38,11 @@ object LodTiles {
 	/** The highest level (a tile some 33 million blocks across: past any planet's surface). */
 	const val TOP = 20
 
-	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks). */
-	private const val FORMAT = 3
+	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks; 4, features). */
+	private const val FORMAT = 4
+
+	/** The highest level whose features are each where they'll be ([Run]s); coarser, each cell's drawn from its biome's ([Samples.canopy]). */
+	const val FEATURES_EXACT = 1
 
 	/** A tile's side (blocks) at [level]. */
 	fun span(level: Int): Long = CELLS.toLong() * BASE shl level
@@ -51,19 +55,20 @@ object LodTiles {
 	 * span); its biomes' names ([palette]), fluids' ([fluids]) and surface blocks' state ids ([blocks]); and its samples,
 	 * deflated, [SAMPLES] squared of them row by row (z, then x), each its ground's height and its fluid's top (two bytes
 	 * each), its biome, its fluid (one past its index; 0 none), its top, filler and lower blocks (one past theirs; 0 none
-	 * known).
+	 * known), what stands on it (how high, and of what block: one past its index; 0 nothing); then how many [Run]s, and
+	 * those. [size] bytes in all, before.
 	 */
 	@Serializable
 	data class Tile(val dimension: String, val level: Int, val tx: Long, val tz: Long, val palette: List<String>, val fluids: List<String>,
-			val blocks: List<Int>, val data: ByteArray) : ClientboundPacket {
+			val blocks: List<Int>, val size: Int, val data: ByteArray) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) {
 			received(this)
 		}
 
-		/** Its samples inflated: heights, fluid tops, biomes, fluids. */
+		/** Its samples inflated. */
 		fun samples(): Samples {
 			val n = SAMPLES * SAMPLES
-			val out = ByteArray(n * 9)
+			val out = ByteArray(size)
 			Inflater().also { it.setInput(data); it.inflate(out); it.end() }
 			val b = ByteBuffer.wrap(out)
 			val heights = ShortArray(n) { b.getShort() }
@@ -71,12 +76,26 @@ object LodTiles {
 			val biomes = ByteArray(n) { b.get() }
 			val fluid = ByteArray(n) { b.get() }
 			val surface = Array(3) { ByteArray(n) { b.get() } }
-			return Samples(heights, tops, biomes, fluid, surface)
+			val canopyHeights = ByteArray(n) { b.get() }
+			val canopy = ByteArray(n) { b.get() }
+			val runs = List(b.getInt()) { Run(b.getShort().toInt(), b.getShort().toInt(), b.get().toInt(), b.get().toInt(), b.getShort().toInt() and 0xFFFF) }
+			return Samples(heights, tops, biomes, fluid, surface, canopyHeights, canopy, runs)
 		}
 	}
 
-	/** A tile's samples: heights, fluid tops, biomes, fluids, and its surface blocks (top, filler, below: indices one past [Tile.blocks]'). */
-	class Samples(val heights: ShortArray, val fluidTops: ShortArray, val biomes: ByteArray, val fluids: ByteArray, val surface: Array<ByteArray>)
+	/**
+	 * A tile's samples: heights, fluid tops, biomes, fluids, and its surface blocks (top, filler, below: indices one past
+	 * [Tile.blocks]'); what stands on each, so high over its ground (or fluid) and topped by a block ([canopy], as
+	 * [surface]; 0 nothing), where features aren't each in their place; and where they are, [runs].
+	 */
+	class Samples(val heights: ShortArray, val fluidTops: ShortArray, val biomes: ByteArray, val fluids: ByteArray, val surface: Array<ByteArray>,
+		val canopyHeights: ByteArray, val canopy: ByteArray, val runs: List<Run>)
+
+	/**
+	 * Voxels of a feature one over another in cell [column] ([CELLS] a row): from [y] (in voxels of the tile's level) up,
+	 * [length] of them, each filled so high ([fill], as LodFormat's), of the tile's block [block].
+	 */
+	class Run(val column: Int, val y: Int, val length: Int, val fill: Int, val block: Int)
 
 	/** What the client's been sent, as LodTerrain takes it. */
 	@Volatile
@@ -116,12 +135,16 @@ object LodTiles {
 	/** Each surface's sampler (made on the server thread: its generator and noise as its level has them). */
 	private val samplers = ConcurrentHashMap<ServerLevel, ColumnSampler>()
 
+	/** Each surface's features (none, for a generator that has none to be read). */
+	private val features = ConcurrentHashMap<ServerLevel, java.util.Optional<FarFeatures>>()
+
 	/** Tiles being made, so one asked for twice is made once (and each waiting asker sent it). */
 	private val making = ConcurrentHashMap<String, MutableList<(Tile) -> Unit>>()
 
 	fun init() {
 		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppingEvent> {
 			samplers.clear()
+			features.clear()
 			making.clear()
 		}
 	}
@@ -141,12 +164,13 @@ object LodTiles {
 		val file = surface.server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
 		val planet = PlanetGravity.of(surface)
 		val wraps = net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(surface)
+		val placed = features.getOrPut(surface) { java.util.Optional.ofNullable(FarFeatures.of(surface, sampler, planet?.shape?.takeIf { wraps })) }.orElse(null)
 		val biomes = surface.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
 		sized().execute {
 			val tile = runCatching {
 				read(file, name, level, tx, tz) ?: run {
 					val start = System.nanoTime()
-					make(sampler, planet, wraps, name, level, tx, tz, biomes).also { write(file, it); timed(System.nanoTime() - start) }
+					make(sampler, planet, wraps, name, level, tx, tz, biomes, placed).also { write(file, it); timed(System.nanoTime() - start) }
 				}
 			}
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: couldn't make {}", key, it) }.getOrNull()
@@ -159,16 +183,17 @@ object LodTiles {
 	private val madeCount = java.util.concurrent.atomic.AtomicLong()
 	private val madeTime = java.util.concurrent.atomic.AtomicLong()
 	private val probeTime = java.util.concurrent.atomic.AtomicLong()
+	private val featureTime = java.util.concurrent.atomic.AtomicLong()
 
 	private fun timed(nanos: Long) {
 		val n = madeCount.incrementAndGet()
 		val total = madeTime.addAndGet(nanos)
-		if (n % 100 == 0L) CreateAstronautics.LOGGER.info("Far terrain: {} tiles made, {} ms each ({} of it the surface rules)",
-			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000)
+		if (n % 100 == 0L) CreateAstronautics.LOGGER.info("Far terrain: {} tiles made, {} ms each ({} of it the surface rules, {} features)",
+			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000, featureTime.get() / n / 1_000_000)
 	}
 
 	private fun make(sampler: ColumnSampler, planet: PlanetGravity.Planet?, wraps: Boolean, name: String, level: Int, tx: Long, tz: Long,
-			biomeRegistry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>): Tile {
+			biomeRegistry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>, features: FarFeatures?): Tile {
 		val n = SAMPLES * SAMPLES
 		val heights = ShortArray(n)
 		val tops = ShortArray(n)
@@ -198,7 +223,9 @@ object LodTiles {
 		val surface = Array(3) { ByteArray(n) }
 		val blocks = LinkedHashMap<Int, Int>()
 		val probing = System.nanoTime()
-		SurfaceProbe.of(sampler, biomeRegistry)?.let { probe ->
+		val probe = SurfaceProbe.of(sampler, biomeRegistry)
+		fun block(state: net.minecraft.world.level.block.state.BlockState): Int = blocks.getOrPut(net.minecraft.world.level.block.Block.getId(state)) { blocks.size }
+		probe?.let {
 			for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
 				val k = j * SAMPLES + i
 				val east = heights[j * SAMPLES + minOf(i + 1, SAMPLES - 1)] - heights[j * SAMPLES + maxOf(i - 1, 0)]
@@ -208,20 +235,109 @@ object LodTiles {
 					probe.layers(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), heights[k].toInt(), fluids[k] != 0.toByte(), tops[k].toInt(), east / span, south / span)
 				}.getOrNull() ?: continue
 				for ((l, state) in listOf(layers.top, layers.under, layers.deep).withIndex()) {
-					val id = net.minecraft.world.level.block.Block.getId(state)
-					val at = blocks.getOrPut(id) { blocks.size }
+					val at = block(state)
 					surface[l][k] = if (at < 255) (at + 1).toByte() else 0
 				}
 			}
 		}
 		probeTime.addAndGet(System.nanoTime() - probing)
-		val raw = ByteBuffer.allocate(n * 9)
+		// (What stands on it. Near: each feature where it is, and the ground's top as they've changed it (snow, podzol). Far:
+		// each cell's drawn from its biome's, the ground white and water ice where it's cold enough.)
+		val canopyHeights = ByteArray(n)
+		val canopy = ByteArray(n)
+		var runs: List<Run> = emptyList()
+		val placing = System.nanoTime()
+		if (features != null && probe != null) {
+			val names = palette.keys.toList()
+			if (level <= FEATURES_EXACT) runs = exact(features, probe, level, x0, z0, ::block) { k, state -> val at = block(state); if (at < 255) surface[0][k] = (at + 1).toByte() }
+			else {
+				val places = names.indices.map { ArrayList<Pair<Int, Int>>() }
+				for (k in 0 until n) places[biomes[k].toInt() and 0xFF] += wrapX(x0 + (k % SAMPLES) * cell) to wrapZ(z0 + (k / SAMPLES) * cell)
+				for ((b, at) in places.withIndex()) features.prepare(names[b], at, probe)
+				val snow = net.minecraft.world.level.block.Blocks.SNOW_BLOCK.defaultBlockState()
+				for (k in 0 until n) {
+					val x = wrapX(x0 + (k % SAMPLES) * cell); val z = wrapZ(z0 + (k / SAMPLES) * cell)
+					val biome = names[biomes[k].toInt() and 0xFF]
+					val wet = fluids[k] != 0.toByte()
+					val top = if (wet) maxOf(tops[k], heights[k]).toInt() else heights[k].toInt()
+					features.canopy(biome, x, z)?.let { c ->
+						val at = block(c.state)
+						if (at < 255) { canopyHeights[k] = c.height.toByte(); canopy[k] = (at + 1).toByte() }
+					}
+					if (!features.frozen(biome, x, top + 1, z)) continue
+					if (!wet) { val at = block(snow); if (at < 255) surface[0][k] = (at + 1).toByte() }
+					else if (fluidNames.entries.first { it.value == fluids[k] - 1 }.key == "minecraft:water") fluids[k] = (1 + fluidNames.getOrPut("minecraft:ice") { fluidNames.size }).toByte()
+				}
+			}
+		}
+		featureTime.addAndGet(System.nanoTime() - placing)
+		val raw = ByteBuffer.allocate(n * 11 + 4 + runs.size * 8)
 		heights.forEach { raw.putShort(it) }
 		tops.forEach { raw.putShort(it) }
 		raw.put(biomes)
 		raw.put(fluids)
 		surface.forEach { raw.put(it) }
-		return Tile(name, level, tx, tz, palette.keys.toList(), fluidNames.keys.toList(), blocks.keys.toList(), deflate(raw.array()))
+		raw.put(canopyHeights)
+		raw.put(canopy)
+		raw.putInt(runs.size)
+		for (r in runs) { raw.putShort(r.column.toShort()); raw.putShort(r.y.toShort()); raw.put(r.length.toByte()); raw.put(r.fill.toByte()); raw.putShort(r.block.toShort()) }
+		return Tile(name, level, tx, tz, palette.keys.toList(), fluidNames.keys.toList(), blocks.keys.toList(), raw.capacity(), deflate(raw.array()))
+	}
+
+	/**
+	 * The features over a tile of [level] from ([x0], [z0]), each where its chunk's puts it (those of the chunks round it
+	 * reaching in too), in the tile's voxels ([block]: a state's place in the tile's blocks): a coarser one the mip of its
+	 * eight, as what's been seen is (LodFormat.mip). Where the ground's top is changed at a sample, [ground] told.
+	 */
+	private fun exact(features: FarFeatures, probe: SurfaceProbe, level: Int, x0: Long, z0: Long, block: (net.minecraft.world.level.block.state.BlockState) -> Int,
+			ground: (Int, net.minecraft.world.level.block.state.BlockState) -> Unit): List<Run> {
+		val side = span(level).toInt()
+		val format = net.kernelpanicsoft.astronautics.lod.LodFormat
+		// (A voxel by its place: its column's z and x, then y, so a column's come one after another.)
+		fun key(x: Int, y: Int, z: Int): Int = (((z shl 6) or x) shl 13) or (y + 4096)
+		var voxels = Int2LongOpenHashMap()
+		for (cz in Math.floorDiv(z0, 16L).toInt() - 1..Math.floorDiv(z0 + side, 16L).toInt() + 1)
+			for (cx in Math.floorDiv(x0, 16L).toInt() - 1..Math.floorDiv(x0 + side, 16L).toInt() + 1) {
+				val d = features.decoration(cx, cz, probe)
+				val ox = (cx * 16L - x0).toInt(); val oz = (cz * 16L - z0).toInt()
+				for (i in d.at.indices) {
+					val x = ox + FarFeatures.xOf(d.at[i]); val z = oz + FarFeatures.zOf(d.at[i])
+					if (x !in 0 until side || z !in 0 until side) continue
+					val state = net.minecraft.world.level.block.Block.stateById(d.state[i])
+					voxels.put(key(x, FarFeatures.yOf(d.at[i]), z), format.voxel(block(state) + 1, 0, 0, 0))
+				}
+				for (i in d.surfaceAt.indices) {
+					val x = ox + FarFeatures.xOf(d.surfaceAt[i]); val z = oz + FarFeatures.zOf(d.surfaceAt[i])
+					val cell = cell(level).toInt()
+					if (x !in 0..side || z !in 0..side || x % cell != 0 || z % cell != 0) continue
+					ground(z / cell * SAMPLES + x / cell, net.minecraft.world.level.block.Block.stateById(d.surfaceState[i]))
+				}
+			}
+		repeat(level) {
+			val up = Int2LongOpenHashMap()
+			val eight = LongArray(8)
+			for (k in voxels.keys.iterator()) {
+				val x = (k shr 13) and 63; val z = (k shr 19) and 63; val y = (k and 0x1FFF) - 4096
+				val to = key(x shr 1, y shr 1, z shr 1)
+				if (up.containsKey(to)) continue
+				for (dx in 0..1) for (dy in 0..1) for (dz in 0..1) eight[dx * 4 + dy * 2 + dz] = voxels.get(key((x and 1.inv()) + dx, (y and 1.inv()) + dy, (z and 1.inv()) + dz))
+				up.put(to, format.mip(eight) { 1 })
+			}
+			voxels = up
+		}
+		val out = ArrayList<Run>()
+		val keys = voxels.keys.toIntArray().also { it.sort() }
+		var i = 0
+		while (i < keys.size) {
+			val v = voxels.get(keys[i])
+			var n = 1
+			// (One short of its voxel's top ends its run.)
+			if (format.fill(v) == 0) while (i + n < keys.size && n < 127 && keys[i + n] == keys[i] + n && voxels.get(keys[i + n]) == v) n++
+			val x = (keys[i] shr 13) and 63; val z = (keys[i] shr 19) and 63
+			out += Run(z * CELLS + x, (keys[i] and 0x1FFF) - 4096, n, format.fill(v), format.block(v) - 1)
+			i += n
+		}
+		return out
 	}
 
 	private fun deflate(bytes: ByteArray): ByteArray {
@@ -244,7 +360,7 @@ object LodTiles {
 				o.writeInt(tile.palette.size); tile.palette.forEach(o::writeUTF)
 				o.writeInt(tile.fluids.size); tile.fluids.forEach(o::writeUTF)
 				o.writeInt(tile.blocks.size); tile.blocks.forEach(o::writeInt)
-				o.writeInt(tile.data.size); o.write(tile.data)
+				o.writeInt(tile.size); o.writeInt(tile.data.size); o.write(tile.data)
 			}
 			Files.write(file, out.toByteArray())
 		} catch (e: Exception) {
@@ -260,8 +376,9 @@ object LodTiles {
 				val palette = List(i.readInt()) { i.readUTF() }
 				val fluids = List(i.readInt()) { i.readUTF() }
 				val blocks = List(i.readInt()) { i.readInt() }
+				val size = i.readInt()
 				val data = ByteArray(i.readInt()).also { i.readFully(it) }
-				Tile(name, level, tx, tz, palette, fluids, blocks, data)
+				Tile(name, level, tx, tz, palette, fluids, blocks, size, data)
 			}
 		} catch (e: Exception) {
 			null

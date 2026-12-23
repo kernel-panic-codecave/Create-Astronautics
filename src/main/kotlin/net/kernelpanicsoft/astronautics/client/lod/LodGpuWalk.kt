@@ -21,7 +21,8 @@ import org.lwjgl.system.MemoryUtil
  * GPU): each frame, what was drawn last frame drawn first (with this frame's view); a depth pyramid made of what's then
  * drawn (the farthest depth a texel); the tree walked a level a step (a step of traverse.comp a level, each sized by the
  * last's queue), each node tested against the roots' reach, the view and the pyramid, split or drawn by its size on
- * screen; its render list made into draw commands (commands.comp); those newly seen drawn at once. Nodes it wants split
+ * screen; its render list made into draw commands (commands.comp); those newly seen drawn at once; then, asked for on
+ * its own ([drawTranslucent]), what's translucent in all of it. Nodes it wants split
  * ([requests]) read back a frame or two later, for the tree to ask for their children.
  */
 class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
@@ -39,6 +40,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 	private var lastSeenRoom = 1
 	private val commandBuffer = storage(COMMANDS * 20L)
 	private val freshBuffer = storage(FRESH * 20L)
+	private val clearBuffer = storage(LIST * 20L)
 	private var visible = storage(4L)
 	private var visibleRoom = 1
 
@@ -141,6 +143,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 
 		// (The render list made into commands.)
 		GlStateManager._glUseProgram(commands)
+		GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 5, clearBuffer)
 		GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 7, commandBuffer)
 		GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 8, freshBuffer)
 		GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 9, visible)
@@ -150,6 +153,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		GL20.glUniform3i(u(commands, "CamBlock"), view.bx, view.by, view.bz)
 		GL30.glUniform1ui(u(commands, "CommandRoom"), COMMANDS)
 		GL30.glUniform1ui(u(commands, "FreshRoom"), FRESH)
+		GL30.glUniform1ui(u(commands, "ClearRoom"), LIST)
 		GL43.glDispatchCompute((LIST + 63) / 64, 1, 1)
 		GL42.glMemoryBarrier(GL42.GL_COMMAND_BARRIER_BIT or GL43.GL_SHADER_STORAGE_BARRIER_BIT or GL42.GL_BUFFER_UPDATE_BARRIER_BIT)
 		for (b in 0..11) GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, b, 0)
@@ -190,8 +194,13 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		MemoryUtil.memFree(data)
 	}
 
+	/** What's translucent of this frame's choice drawn for [view], over what's drawn already. */
+	fun drawTranslucent(view: LodGpu.View) {
+		if (drewBefore) gpu.translucent(view) { gpu.drawIndirect(clearBuffer, counters, 40L, LIST) }
+	}
+
 	/**
-	 * This frame's choice drawn again for [view] (another view of the same frame, as through a portal: its commands
+	 * This frame's opaque choice drawn again for [view] (another view of the same frame, as through a portal: its commands
 	 * as the walk left them, nothing walked again).
 	 */
 	fun redraw(view: LodGpu.View) {
@@ -292,7 +301,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 
 	override fun close() {
 		for (f in fences) if (f != 0L) GL32.glDeleteSync(f)
-		GL15.glDeleteBuffers(intArrayOf(queueA, queueB, counters, renderList, requestBuffer, lastSeen, commandBuffer, freshBuffer, visible) + readBack)
+		GL15.glDeleteBuffers(intArrayOf(queueA, queueB, counters, renderList, requestBuffer, lastSeen, commandBuffer, freshBuffer, clearBuffer, visible) + readBack)
 		if (hizTexture != 0) GL11.glDeleteTextures(hizTexture)
 		for (p in intArrayOf(prep, traverse, commands, hiz)) GL20.glDeleteProgram(p)
 	}

@@ -5,11 +5,11 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 
 /**
  * A voxel section made into quads, Voxy's way (written from a description of its design, none of its code): each face of
- * a voxel that's seen (opaque against what isn't; fluid against what's neither fluid nor opaque; anything else against
- * what isn't opaque, nor itself), the section's own borders against its neighbours' (at its level; none there, open);
+ * a voxel that's seen (opaque against what isn't; fluid against what's neither fluid (nor has it in it) nor opaque;
+ * anything else against what isn't opaque, nor itself), the section's own borders against its neighbours' (at its level);
  * lit by the voxel it looks into (a see-through block's by its own); merged a slice at a time into rectangles of one
- * kind (block, biome, light), at most 16 × 16; a quad a long, sorted by bucket: see-through (0), both-sided (1, none
- * yet), then a bucket a face (down, up, north, south, west, east: 2 to 7), so a whole face's quads can be left undrawn
+ * kind (block, biome, light), at most 16 × 16; a quad a long, sorted by bucket: translucent (0: water, ice, stained
+ * glass, drawn blended in a pass of their own after all the rest), both-sided (1, none yet), then a bucket a face (down, up, north, south, west, east: 2 to 7), so a whole face's quads can be left undrawn
  * when the camera's behind them.
  *
  * A quad's long: its face (bits 0–2: axis·2 + side, the axes y, z, x; side 1 positive), its sizes less one across the
@@ -32,10 +32,22 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
  * side faces up to there (bits 26–30 of [Mesh.extra], in 32nds; 0 the whole voxel); a side face's shown where its
  * neighbour's lower than it, even if that's solid (below the neighbour's top it's inside it, never seen, so drawn from
  * the voxel's bottom). Faces merge only at one height; a side face short of its voxel's top, never upward.
+ *
+ * A fluid's faces aren't shaded; their shading's bits say instead (all of them, 0x55) that a side face is its fluid's
+ * topmost voxel's, to end where its lowered surface is, not stand up past it.
  */
 object LodMesher {
-	/** What a block id is to the mesher: how it hides and is hidden. */
-	enum class Kind { AIR, OPAQUE, FLUID, CLEAR, SEE_THROUGH }
+	/** What a block id is to the mesher: how it hides and is hidden, and whether it's drawn blended ([translucent]). */
+	enum class Kind(val translucent: Boolean = false) {
+		AIR, OPAQUE,
+		/** A fluid not seen through (lava), and one that is (water). */
+		FLUID, CLEAR_FLUID(translucent = true),
+		/** A block seen through all over (ice, stained glass); one with gaps (panes, fences); one of those with a fluid in it (kelp). */
+		CLEAR(translucent = true), SEE_THROUGH, WATERLOGGED;
+
+		/** Whether a clear fluid's face against this is inside the fluid. */
+		val wet: Boolean get() = this == FLUID || this == CLEAR_FLUID || this == WATERLOGGED
+	}
 
 	class Mesh(val quads: LongArray, val extra: IntArray, val counts: IntArray) {
 		val size: Int get() = quads.size
@@ -94,7 +106,8 @@ object LodMesher {
 						Kind.AIR -> false
 						Kind.OPAQUE -> nk != Kind.OPAQUE
 						Kind.FLUID -> nk != Kind.OPAQUE && nk != Kind.FLUID
-						Kind.CLEAR, Kind.SEE_THROUGH -> nk != Kind.OPAQUE && LodFormat.block(n) != LodFormat.block(v)
+						Kind.CLEAR_FLUID -> nk != Kind.OPAQUE && !nk.wet
+						Kind.CLEAR, Kind.SEE_THROUGH, Kind.WATERLOGGED -> nk != Kind.OPAQUE && LodFormat.block(n) != LodFormat.block(v)
 					}
 					val fill = LodFormat.fill(v)
 					// (Beside a neighbour that would hide it but is lower; or its top short of the voxel's.)
@@ -117,15 +130,23 @@ object LodMesher {
 							val over = if (ox in 0 until SIZE && oz in 0 until SIZE && oy < SIZE) voxels[LodFormat.index(ox, oy, oz)] else LodFormat.OPEN_AIR
 							if (LodFormat.block(over) == 0) over else LodFormat.OPEN_AIR
 						}
-						k == Kind.OPAQUE || k == Kind.FLUID -> n
+						k == Kind.OPAQUE || k == Kind.FLUID || k == Kind.CLEAR_FLUID -> n
 						else -> v
 					}
-					val ao = if (k == Kind.OPAQUE && !byHeight) shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p) else 0
+					val ao = when {
+						k == Kind.OPAQUE && !byHeight -> shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p)
+						// (A fluid's side, nothing of it over it: up to its surface.)
+						axis != 1 && (k == Kind.FLUID || k == Kind.CLEAR_FLUID) -> {
+							val over = if (p[1] + 1 < SIZE) voxels[LodFormat.index(p[0], p[1] + 1, p[2])] else neighbour(1, p[0], p[2])
+							if (kindOf(over).wet) 0 else 0x55
+						}
+						else -> 0
+					}
 					val light = ((LodFormat.light(lit) shl 4) or LodFormat.sky(lit)).toLong()
 					// (Its shading in bits 1–8; shaded unevenly, its place too (bits 9–18), so it's merged with none.)
 					val uneven = ao != 0 && (ao and 3) * 0x55 != ao
 					payload[b * SIZE + a] = (LodFormat.block(v).toLong() shl 26) or ((LodFormat.biome(v).toLong() and 0x1FF) shl 46) or
-						(light shl 55) or (if (k == Kind.CLEAR) 1L shl 63 else 0L) or 1L or (ao.toLong() shl 1) or
+						(light shl 55) or (if (k.translucent) 1L shl 63 else 0L) or 1L or (ao.toLong() shl 1) or
 						(if (uneven) ((b * SIZE + a).toLong() shl 9) else 0L)
 					any = true
 				}
@@ -198,7 +219,7 @@ object LodMesher {
 				place(axis, slice, a, b, p)
 				val q = face.toLong() or ((w - 1).toLong() shl 3) or ((h - 1).toLong() shl 7) or
 					(p[2].toLong() shl 11) or (p[1].toLong() shl 16) or (p[0].toLong() shl 21) or (c and 0x7FFF_FFFF_FC00_0000L)
-				// (See-through ones (the mark's top bit) into their own bucket.)
+				// (Translucent ones (the mark's top bit) into their own bucket.)
 				val into = if (c < 0) 0 else bucket
 				buckets[into].add(q)
 				extras[into].add(((c ushr 1) and 0xFF).toInt() or t)

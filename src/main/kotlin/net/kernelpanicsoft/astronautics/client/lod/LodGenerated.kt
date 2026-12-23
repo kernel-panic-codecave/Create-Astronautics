@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * a section at any level from the far-terrain tile of the same place and level (LodTiles: its 33 × 33 samples, a cell
  * a voxel), each voxel column the highest ground of its cell's corners (as Voxy's mip keeps the most solid), the blocks
  * the dimension's surface rules put there (its top, filler, below; stone where they weren't asked), the fluid over it,
- * lit by the sky (less with water's depth). Tiles are asked for from the server (a few at a time) and kept (the least
+ * lit by the sky (less with water's depth), and what stands on it: near, its features' own voxels where they are; far,
+ * a column so high of its tops' block (a wood's leaves), or past [CANOPY_TOP] only the ground's top that block. Tiles are asked for from the server (a few at a time) and kept (the least
  * lately used let go past [KEPT]).
  */
 class LodGenerated(private val dimension: String) {
@@ -30,8 +31,21 @@ class LodGenerated(private val dimension: String) {
 		@Volatile var used = 0L
 	}
 
-	/** A tile's voxel columns: ground top, fluid top (wet or not), the fluid's block, biome, top/filler/below blocks; least ground round each. */
-	private class Columns(val top: IntArray, val fluidTop: IntArray, val fluid: IntArray, val biome: IntArray, val blocks: Array<IntArray>, val lowest: IntArray)
+	/** Voxels of a feature in a column: from [y] (in voxels) up, [length] of [block], filled so high ([fill]). */
+	private class Run(val y: Int, val length: Int, val fill: Int, val block: Int)
+
+	/**
+	 * A tile's voxel columns: ground top, fluid top (wet or not), the fluid's block, biome, top/filler/below blocks; what
+	 * stands on each (how high over it, its block: 0 nothing), and its features' voxels (null none).
+	 */
+	private class Columns(val top: IntArray, val fluidTop: IntArray, val fluid: IntArray, val biome: IntArray, val blocks: Array<IntArray>,
+			val canopy: IntArray, val canopyBlock: IntArray, val runs: Array<List<Run>?>) {
+		constructor() : this(IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), Array(3) { IntArray(SIZE * SIZE) },
+			IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), arrayOfNulls(SIZE * SIZE))
+
+		/** Column [n]'s surface: its fluid's, or its ground's. */
+		fun surface(n: Int): Int = if (fluid[n] != 0) maxOf(top[n], fluidTop[n]) else top[n]
+	}
 
 	private val tiles = ConcurrentHashMap<TileKey, Gen>()
 	/** Tiles wanted, not yet asked for: asked for the biggest on screen first (see [tick]), not as they came. */
@@ -163,8 +177,29 @@ class LodGenerated(private val dimension: String) {
 		for (j in 0 until SIZE) for (i in 0 until SIZE) {
 			val n = j * SIZE + i
 			for (k in 0 until SIZE) voxels[LodFormat.index(i, k, j)] = voxel(c, n, y0 + k.toLong() * v, v)
+			c.runs[n]?.let { stand(voxels, it, i, j, key.y * SIZE, c.biome[n]) }
 		}
 		return voxels to mask(c, key.level, y0, v)
+	}
+
+	/**
+	 * A column's features ([runs]) put into a section's [voxels] at ([i], [j]), its lowest voxel the [first]: where there's
+	 * air, or a fluid (ice), or ground not so high in its voxel; lit by the sky themselves (one with gaps is lit by its own
+	 * light), the air under them shaded a little.
+	 */
+	private fun stand(voxels: LongArray, runs: List<Run>, i: Int, j: Int, first: Int, biome: Int) {
+		var under = SIZE
+		for (r in runs) for (y in maxOf(r.y - first, 0) until minOf(r.y + r.length - first, SIZE)) {
+			val at = LodFormat.index(i, y, j)
+			val was = voxels[at]
+			val fill = LodFormat.fill(was)
+			val over = LodFormat.block(was) == 0 || LodFormat.sky(was) != 0 || (fill != 0 && (r.fill == 0 || r.fill > fill))
+			if (over) voxels[at] = LodFormat.withFill(LodFormat.voxel(r.block, biome, 15, 0), r.fill)
+			under = minOf(under, y)
+		}
+		// (Nothing here nor over it: they're all below.)
+		if (under == SIZE && runs.none { it.y >= first + SIZE }) return
+		for (y in 0 until under) { val at = LodFormat.index(i, y, j); if (LodFormat.block(voxels[at]) == 0) voxels[at] = LodFormat.voxel(0, 0, SHADED, 0) }
 	}
 
 	/**
@@ -180,8 +215,7 @@ class LodGenerated(private val dimension: String) {
 		val v = 1L shl key.level
 		val x0 = (m.centreX - m.half).toLong(); val z0 = (m.centreZ - m.halfZ).toLong()
 		val from = HashMap<TileKey, Columns?>()
-		val top = IntArray(SIZE * SIZE); val fluidTop = IntArray(SIZE * SIZE); val fluid = IntArray(SIZE * SIZE)
-		val biome = IntArray(SIZE * SIZE); val blocks = Array(3) { IntArray(SIZE * SIZE) }
+		val out = Columns()
 		var missing = false
 		for (j in 0 until SIZE) for (i in 0 until SIZE) {
 			val wx = Math.floorMod(key.x * span + i * v - x0, m.side.toLong()) + x0
@@ -191,11 +225,11 @@ class LodGenerated(private val dimension: String) {
 			if (c == null) { missing = true; continue }
 			val at = ((wz - tk.tz * span) / v).toInt() * SIZE + ((wx - tk.tx * span) / v).toInt()
 			val k = j * SIZE + i
-			top[k] = c.top[at]; fluidTop[k] = c.fluidTop[at]; fluid[k] = c.fluid[at]; biome[k] = c.biome[at]
-			for (l in 0 until 3) blocks[l][k] = c.blocks[l][at]
+			out.top[k] = c.top[at]; out.fluidTop[k] = c.fluidTop[at]; out.fluid[k] = c.fluid[at]; out.biome[k] = c.biome[at]
+			for (l in 0 until 3) out.blocks[l][k] = c.blocks[l][at]
+			out.canopy[k] = c.canopy[at]; out.canopyBlock[k] = c.canopyBlock[at]; out.runs[k] = c.runs[at]
 		}
-		if (missing) return null
-		return Columns(top, fluidTop, fluid, biome, blocks, lowestOf(top, fluid))
+		return if (missing) null else out
 	}
 
 	/**
@@ -204,7 +238,7 @@ class LodGenerated(private val dimension: String) {
 	 * the nearest 32nd, the same for every column). Under the ground's surface, ground (its surface block if its top's
 	 * the surface, its filler just under, rock further down); over it, a fluid's surface higher (the sea, a lake) makes it
 	 * fluid up to there (so a coarse voxel holding the sea's floor and the water over it is the water, seen from above
-	 * as it is: the floor's under it); else air.
+	 * as it is: the floor's under it), lit by how deep it is; over that, what stands on it, as high as it does; else air.
 	 */
 	private fun voxel(c: Columns, n: Int, yb: Long, v: Int): Long {
 		val q = maxOf(1, v / 32).toLong()
@@ -213,6 +247,10 @@ class LodGenerated(private val dimension: String) {
 		val fluid = if (c.fluid[n] != 0 && c.fluidTop[n] > c.top[n]) quantized(c.fluidTop[n] + 1L) else null
 		val ground = quantized(c.top[n] + 1L).let { if (fluid != null) minOf(it, fluid - q) else it }
 		val yt = yb + v
+		val canopy = if (c.canopy[n] != 0) quantized(c.surface(n) + 1L + c.canopy[n]) else Long.MIN_VALUE
+		if (canopy > yb && yt > (fluid ?: ground)) {
+			return LodFormat.withFill(LodFormat.voxel(c.canopyBlock[n], c.biome[n], 15, 0), if (canopy >= yt) 0 else ((canopy - yb) * 32 / v).toInt())
+		}
 		return when {
 			yt <= ground -> {
 				// (Ground above this voxel's top: its surface block where that's the surface, filler just under, rock below.)
@@ -226,7 +264,7 @@ class LodGenerated(private val dimension: String) {
 			}
 			fluid != null && yb < fluid -> {
 				val fill = if (fluid >= yt) 0 else ((fluid - yb) * 32 / v).toInt()
-				LodFormat.withFill(LodFormat.voxel(c.fluid[n], c.biome[n], maxOf(0, 15 - (fluid - yt).toInt()), 0), fill)
+				LodFormat.withFill(LodFormat.voxel(c.fluid[n], c.biome[n], (16 - (fluid - yb)).toInt().coerceIn(0, 15), 0), fill)
 			}
 			yb < ground -> LodFormat.withFill(LodFormat.voxel(c.blocks[0][n], c.biome[n], 0, 0), ((ground - yb) * 32 / v).toInt())
 			else -> LodFormat.OPEN_AIR
@@ -236,13 +274,16 @@ class LodGenerated(private val dimension: String) {
 	/**
 	 * Which of a level-[level] section's children (from [y0], voxels [v] blocks) can be seen, at their size or any finer
 	 * (a column's top at every level where it is, but for rounding to a 32nd of a coarse voxel): those whose height comes within that of
-	 * the span from some column's surface down to the lowest of its and its neighbours' (a cliff's face, or just its top).
-	 * None wholly buried or empty.
+	 * the span from some column's surface down to the lowest of its and its neighbours' (a cliff's face, or just its top),
+	 * its floor's under a fluid (seen through it); and half a voxel more either way (one at the section's sides), for what's finer than this level has it, or past its side.
+	 * None wholly buried or empty. (What stands on it reckoned in: finer, its features are each in their place, so up to
+	 * [STANDING] over it wherever any does.)
 	 */
 	private fun mask(c: Columns, level: Int, y0: Long, v: Int): Int {
 		if (level == 0) return 0
-		val half = maxOf(1, v / 32)
-		val tops = LongArray(SIZE * SIZE) { n -> maxOf(c.top[n], if (c.fluid[n] != 0) c.fluidTop[n] else Int.MIN_VALUE).toLong() }
+		val grounds = LongArray(SIZE * SIZE) { n -> c.surface(n).toLong() }
+		val stood = c.canopyBlock.any { it != 0 }
+		val tops = LongArray(SIZE * SIZE) { n -> maxOf(grounds[n] + maxOf(c.canopy[n], if (stood) STANDING else 0), c.runs[n]?.maxOf { (it.y + it.length) * v.toLong() } ?: Long.MIN_VALUE) }
 		var mask = 0
 		for (slot in 0 until 8) {
 			val dx = slot and 1; val dz = (slot shr 1) and 1; val dy = (slot shr 2) and 1
@@ -250,10 +291,12 @@ class LodGenerated(private val dimension: String) {
 			val top = bottom + 16L * v - 1
 			search@ for (j in dz * 16 until dz * 16 + 16) for (i in dx * 16 until dx * 16 + 16) {
 				val n = j * SIZE + i
-				var low = tops[n]
-				if (i > 0) low = minOf(low, tops[n - 1]); if (i < SIZE - 1) low = minOf(low, tops[n + 1])
-				if (j > 0) low = minOf(low, tops[n - SIZE]); if (j < SIZE - 1) low = minOf(low, tops[n + SIZE])
-				if (tops[n] + half >= bottom && low - half <= top) { mask = mask or (1 shl slot); break@search }
+				var low = grounds[n]
+				if (i > 0) low = minOf(low, grounds[n - 1]); if (i < SIZE - 1) low = minOf(low, grounds[n + 1])
+				if (j > 0) low = minOf(low, grounds[n - SIZE]); if (j < SIZE - 1) low = minOf(low, grounds[n + SIZE])
+				if (c.fluid[n] != 0) low = minOf(low, c.top[n].toLong())
+				val slack = if (i == 0 || j == 0 || i == SIZE - 1 || j == SIZE - 1) v.toLong() else maxOf(1L, v / 2L)
+				if (tops[n] + slack >= bottom && low - slack <= top) { mask = mask or (1 shl slot); break@search }
 			}
 		}
 		return mask
@@ -271,21 +314,22 @@ class LodGenerated(private val dimension: String) {
 		val s = g.samples
 		val t = g.tile
 		val n = LodTiles.SAMPLES
-		val top = IntArray(SIZE * SIZE); val fluidTop = IntArray(SIZE * SIZE); val fluid = IntArray(SIZE * SIZE)
-		val biome = IntArray(SIZE * SIZE); val blocks = Array(3) { IntArray(SIZE * SIZE) }
+		val out = Columns()
+		val top = out.top; val fluidTop = out.fluidTop; val fluid = out.fluid; val biome = out.biome; val blocks = out.blocks
 		val fluids = t.fluids.map { mapper.block(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState()) }
 		val states = t.blocks.map { Block.stateById(it) }
 		val ids = HashMap<BlockState, Int>()
 		fun id(s: BlockState) = ids.getOrPut(s) { mapper.block(s) }
 		val biomes = t.palette.map { mapper.biome(it) }
+		val heights = floored(s, LodTiles.cell(level).toInt())
 		for (j in 0 until SIZE) for (i in 0 until SIZE) {
 			val k = j * SIZE + i
 			val corners = intArrayOf(j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1)
 			val here = if (level == 0) corners[0] else {
-				val mean = corners.sumOf { s.heights[it].toInt() } / 4.0
-				corners.sortedWith(compareBy({ kotlin.math.abs(s.heights[it] - mean) }, { s.heights[it] })).first()
+				val mean = corners.sumOf { heights[it] } / 4.0
+				corners.sortedWith(compareBy({ kotlin.math.abs(heights[it] - mean) }, { heights[it] })).first()
 			}
-			top[k] = s.heights[here].toInt()
+			top[k] = heights[here]
 			val wet = s.fluids[here] != 0.toByte()
 			if (wet) { fluid[k] = fluids[(s.fluids[here].toInt() and 0xFF) - 1]; fluidTop[k] = s.fluidTops[here].toInt() }
 			biome[k] = biomes.getOrElse(s.biomes[here].toInt() and 0xFF) { 0 }
@@ -293,21 +337,36 @@ class LodGenerated(private val dimension: String) {
 				val at = s.surface[l][here].toInt() and 0xFF
 				blocks[l][k] = id(if (at != 0) states[at - 1] else fallback(l, wet))
 			}
+			val stands = s.canopy[here].toInt() and 0xFF
+			if (stands != 0) {
+				out.canopyBlock[k] = id(states[stands - 1])
+				if (level <= CANOPY_TOP) out.canopy[k] = s.canopyHeights[here].toInt() and 0xFF
+				else if (!wet) blocks[0][k] = out.canopyBlock[k]
+			}
 		}
-		return Columns(top, fluidTop, fluid, biome, blocks, lowestOf(top, fluid)).also { g.columns = it }
+		for ((column, runs) in s.runs.groupBy { it.column }) out.runs[column] = runs.map { Run(it.y, it.length, it.fill, id(states[it.block])) }
+		return out.also { g.columns = it }
 	}
 
-	/** Each column's least ground, of its own and its four neighbours' (under a fluid, its own). */
-	private fun lowestOf(top: IntArray, fluid: IntArray): IntArray =
-		IntArray(SIZE * SIZE) { k ->
-			val i = k % SIZE; val j = k / SIZE
-			var m = top[k]
-			if (i > 0) m = minOf(m, top[k - 1]); if (i < SIZE - 1) m = minOf(m, top[k + 1])
-			if (j > 0) m = minOf(m, top[k - SIZE]); if (j < SIZE - 1) m = minOf(m, top[k + SIZE])
-			// (Under a fluid, its floor's seen from its surface.)
-			if (fluid[k] != 0) m = minOf(m, top[k])
-			m
+	/**
+	 * [s]'s grounds' heights, those under a fluid falling away from the ones beside them no steeper than [STEEPEST] (its
+	 * samples [cell] blocks apart): a cave's mouth in a sea's floor, tens of blocks straight down and a few across, is a
+	 * dip, as deep at every level (a coarser one, sampled past it, wouldn't have what's at its bottom, and it'd be seen
+	 * through to the sky).
+	 */
+	private fun floored(s: LodTiles.Samples, cell: Int): IntArray {
+		val n = LodTiles.SAMPLES
+		val out = IntArray(n * n) { s.heights[it].toInt() }
+		if (s.fluids.all { it == 0.toByte() }) return out
+		val fall = STEEPEST * cell
+		fun from(k: Int, beside: Int) {
+			// (Beside land, from the shore at its foot, not from its top.)
+			if (s.fluids[k] != 0.toByte()) out[k] = maxOf(out[k], minOf(out[beside], s.fluidTops[k].toInt()) - fall)
 		}
+		for (j in 0 until n) for (i in 0 until n) { if (i > 0) from(j * n + i, j * n + i - 1); if (j > 0) from(j * n + i, j * n + i - n) }
+		for (j in n - 1 downTo 0) for (i in n - 1 downTo 0) { if (i < n - 1) from(j * n + i, j * n + i + 1); if (j < n - 1) from(j * n + i, j * n + i + n) }
+		return out
+	}
 
 	/** Where the surface rules weren't asked (another generator): grass (sand under a fluid), dirt, stone. */
 	private fun fallback(layer: Int, wet: Boolean): BlockState = when (layer) {
@@ -320,5 +379,17 @@ class LodGenerated(private val dimension: String) {
 		/** Tiles kept, and asked for at once. */
 		const val KEPT = 6000
 		const val IN_FLIGHT = 48
+
+		/** The highest level (voxels of 8 blocks) what stands on the ground stands up from it: coarser, it's lower than a voxel's worth, only its colour's seen. */
+		const val CANOPY_TOP = 3
+
+		/** The steepest a floor under a fluid falls (blocks a block). */
+		private const val STEEPEST = 3
+
+		/** The highest most of what stands on the ground stands (blocks). */
+		private const val STANDING = 32
+
+		/** The sky's light under a tree. */
+		private const val SHADED = 12
 	}
 }

@@ -114,7 +114,12 @@ class LodTerrainClientTest {
 				val acrossBefore = computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn }
 				command("execute in minecraft:overworld run tp @p $x $y 0.5 -90 $pitch")
 				var ticks = 0
-				while (ticks < WAIT_TICKS && computeOnClient { mc -> VoxelLod.progress(mc.level!!).second > 0 || !mc.level!!.hasChunk((x shr 4) + 4, 0) }) { waitTicks(20); ticks += 20 }
+				// (Three looks running with nothing still to come: between one level's sections and the next's there's a moment of that.)
+				var still = 0
+				while (ticks < WAIT_TICKS && still < 3) {
+					waitTicks(20); ticks += 20
+					still = if (computeOnClient { mc -> VoxelLod.progress(mc.level!!).second > 0 || !mc.level!!.hasChunk((x shr 4) + 4, 0) }) 0 else still + 1
+				}
 				// (The far side's chunk just past the edge, loaded through its portal.)
 				fun farSide() = computeOnClient { mc -> mc.level!!.hasChunk(-edge shr 4, 0) }
 				while (back == EDGE_NEAR && ticks < WAIT_TICKS && !farSide()) { waitTicks(20); ticks += 20 }

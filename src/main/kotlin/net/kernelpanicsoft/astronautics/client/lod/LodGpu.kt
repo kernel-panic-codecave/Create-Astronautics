@@ -24,7 +24,8 @@ import java.util.TreeMap
  * [sections], its place and level); each slot's mesh ([meshes]: its first quad, its buckets' sizes); each block id's
  * colour ([colours]). Drawn by multi-draws of a shared index buffer, each draw's base vertex its first quad's (runs from
  * the CPU's choice, or commands the GPU's made): the vertex shader makes a quad's corners from its number (and its
- * section from its block's), lays them on the sphere as the far terrain is, from the camera.
+ * section from its block's), lays them on the sphere as the far terrain is, from the camera. In two passes, each its own
+ * program of the same shaders: what's opaque ([begin]), then what's translucent, blended over it ([translucent]).
  *
  * Render thread only.
  */
@@ -55,8 +56,15 @@ class LodGpu : AutoCloseable {
 
 	private val indexBuffer = GL15.glGenBuffers()
 	private val vao = GL30.glGenVertexArrays()
-	private var program = 0
-	private val uniforms = HashMap<String, Int>()
+	/** Our shaders compiled for a pass, and where its uniforms are. */
+	private class Program(val id: Int) {
+		private val uniforms = HashMap<String, Int>()
+		fun at(name: String): Int = uniforms.getOrPut(name) { GL20.glGetUniformLocation(id, name) }
+	}
+	private val opaqueProgram: Program
+	private val translucentProgram: Program
+	/** The one being drawn with. */
+	private var program: Program
 
 	/** Quads in use (for budgets). */
 	var used = 0
@@ -74,9 +82,14 @@ class LodGpu : AutoCloseable {
 		GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, indices, GL15.GL_STATIC_DRAW)
 		GL30.glBindVertexArray(0)
 		MemoryUtil.memFree(indices)
-		program = compileProgram(mapOf(GL20.GL_VERTEX_SHADER to "voxels.vsh", GL20.GL_FRAGMENT_SHADER to "voxels.fsh"))
-		GlStateManager._glUseProgram(program)
-		for ((i, name) in SAMPLERS.withIndex()) GL20.glUniform1i(GL20.glGetUniformLocation(program, name), UNIT + i)
+		val stages = mapOf(GL20.GL_VERTEX_SHADER to "voxels.vsh", GL20.GL_FRAGMENT_SHADER to "voxels.fsh")
+		opaqueProgram = Program(compileProgram(stages))
+		translucentProgram = Program(compileProgram(stages, "TRANSLUCENT"))
+		program = opaqueProgram
+		for (p in listOf(opaqueProgram, translucentProgram)) {
+			GlStateManager._glUseProgram(p.id)
+			for ((i, name) in SAMPLERS.withIndex()) GL20.glUniform1i(p.at(name), UNIT + i)
+		}
 		GlStateManager._glUseProgram(0)
 	}
 
@@ -150,8 +163,14 @@ class LodGpu : AutoCloseable {
 		coloursKnown = count
 	}
 
-	/** The chunks the game's drawing itself, round the camera: [size] a side from chunk ([x], [z]), a byte each (non-zero: its). */
-	class ChunkMask(val x: Int, val z: Int, val size: Int, val shown: ByteArray)
+	/** The chunks the game's drawing itself, round the camera: [size] a side from chunk ([x], [z]), a byte each (0 not its; [WATER], only its water's surface; [ALL], its ground too). */
+	class ChunkMask(val x: Int, val z: Int, val size: Int, val shown: ByteArray) {
+		companion object {
+			/** As the shader tells them apart (voxels.fsh): over a half what's translucent's left out, over three quarters all of it. */
+			const val WATER: Byte = -96
+			const val ALL: Byte = -1
+		}
+	}
 
 	private val maskTexture = GL11.glGenTextures()
 	private var mask: ChunkMask? = null
@@ -186,10 +205,35 @@ class LodGpu : AutoCloseable {
 		owners.flush(); sections.flush(); meshes.flush(); colours.flush()
 	}
 
-	/** Our shader bound and set for [view], our texture buffers bound, our index buffer's vertex array: for draws. */
-	fun begin(view: LodGpu.View) {
+	/**
+	 * What's translucent, drawn by [draw] (called twice) over what's there: its depth alone first, then blended where it's
+	 * the nearest of it. So a place shows one layer of it, whichever order its sections come in (the GPU's choice of them
+	 * is in none), and what's behind that's opaque through it. Its depth's left written.
+	 */
+	fun translucent(view: LodGpu.View, draw: () -> Unit) {
+		begin(view, translucentProgram)
+		RenderSystem.depthMask(true)
+		RenderSystem.colorMask(false, false, false, false)
+		draw()
+		RenderSystem.colorMask(true, true, true, true)
+		RenderSystem.depthMask(false)
+		RenderSystem.enableBlend()
+		RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+			GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA)
+		draw()
+		RenderSystem.defaultBlendFunc()
+		RenderSystem.disableBlend()
+		RenderSystem.depthMask(true)
+		end()
+	}
+
+	/** The opaque pass's shader bound and set for [view], our texture buffers bound, our index buffer's vertex array: for draws. */
+	fun begin(view: LodGpu.View) = begin(view, opaqueProgram)
+
+	private fun begin(view: LodGpu.View, with: Program) {
 		flush()
-		GlStateManager._glUseProgram(program)
+		program = with
+		GlStateManager._glUseProgram(with.id)
 		MemoryStack.stackPush().use { stack ->
 			val m = stack.mallocFloat(16)
 			GL20.glUniformMatrix4fv(u("ModelViewMat"), false, view.modelView.get(m))
@@ -271,7 +315,7 @@ class LodGpu : AutoCloseable {
 		return mc.textureManager.getTexture(location).id
 	}
 
-	private fun u(name: String): Int = uniforms.getOrPut(name) { GL20.glGetUniformLocation(program, name) }
+	private fun u(name: String): Int = program.at(name)
 
 	/** The quad buffer [quads] quads big (what's in it kept). */
 	private fun grow(quads: Int) {
@@ -323,7 +367,8 @@ class LodGpu : AutoCloseable {
 		listOf(owners, sections, meshes, colours).forEach { it.close() }
 		if (::models.isInitialized) models.close()
 		GL30.glDeleteVertexArrays(vao)
-		GL20.glDeleteProgram(program)
+		GL20.glDeleteProgram(opaqueProgram.id)
+		GL20.glDeleteProgram(translucentProgram.id)
 	}
 
 	companion object {
@@ -351,10 +396,12 @@ class LodGpu : AutoCloseable {
 			!java.lang.Boolean.getBoolean("astronautics.lod.cpu") && caps.OpenGL43 && (caps.OpenGL46 || caps.GL_ARB_indirect_parameters)
 		}
 
-		/** A program of our shaders (assets/astronautics/shaders/lod/), by stage. */
-		fun compileProgram(stages: Map<Int, String>): Int {
+		/** A program of our shaders (assets/astronautics/shaders/lod/), by stage, each of [defines] defined in them. */
+		fun compileProgram(stages: Map<Int, String>, vararg defines: String): Int {
 			val resources = Minecraft.getInstance().resourceManager
+			// (Defined after the version's line, which has to be the first.)
 			fun source(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
+				.let { s -> s.substringBefore('\n') + "\n" + defines.joinToString("") { "#define $it\n" } + s.substringAfter('\n') }
 			val shaders = stages.map { (type, name) ->
 				val s = GL20.glCreateShader(type)
 				GL20.glShaderSource(s, source(name))

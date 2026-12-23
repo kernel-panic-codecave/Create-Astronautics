@@ -82,9 +82,19 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	private val changes = ConcurrentLinkedQueue<LodKey>()
 	private var centre: Pair<Double, Double>? = null
 	private var frame = 0L
-	private var firsts = IntArray(1024)
-	private var sizes = IntArray(1024)
-	private var runs = 0
+	/** Runs of quads to draw (each its first and how many), those that meet joined: the CPU's walk's, opaque and translucent. */
+	private class Runs {
+		var firsts = IntArray(1024)
+		var sizes = IntArray(1024)
+		var count = 0
+		fun add(first: Int, n: Int) {
+			if (count > 0 && firsts[count - 1] + sizes[count - 1] == first) { sizes[count - 1] += n; return }
+			if (count == firsts.size) { firsts = firsts.copyOf(count * 2); sizes = sizes.copyOf(count * 2) }
+			firsts[count] = first; sizes[count] = n; count++
+		}
+	}
+	private val opaque = Runs()
+	private val clear = Runs()
 
 	/** The GPU's copy: the nodes (eight ints each), the roots' ids; node ids handed out (runs of 1 to 8, freed to their own lists). */
 	private val nodeTable = GpuTable(8)
@@ -126,7 +136,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	fun changed(key: LodKey) { changes += key }
 
 	/**
-	 * Chooses and draws round the camera ([view]: its place; [focal] pixels a unit at a distance of one); [minY], [maxY]
+	 * Chooses, and draws what's opaque ([drawTranslucent] the rest), round the camera ([view]: its place; [focal] pixels a unit at a distance of one); [minY], [maxY]
 	 * the level's. (Where the game's drawing its own chunks, the shader leaves them be: LodGpu's chunk mask.)
 	 */
 	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, reach: Double) {
@@ -149,14 +159,24 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	}
 
 	/**
-	 * What [draw] chose this frame drawn again for [view] (another view of the same frame, as through a portal):
-	 * nothing chosen, asked for or moved.
+	 * What's translucent of what [draw] chose this frame drawn for [view], over all that's opaque: a pass of its own, so
+	 * whatever's to come between them (a shader pack's own passes) can.
+	 */
+	fun drawTranslucent(view: LodGpu.View) {
+		val walk = walk
+		if (walk != null) { walk.drawTranslucent(view); return }
+		if (clear.count > 0) gpu.translucent(view) { gpu.drawRuns(clear.firsts, clear.sizes, clear.count) }
+	}
+
+	/**
+	 * What [draw] chose this frame (what's opaque of it) drawn again for [view] (another view of the same frame, as
+	 * through a portal): nothing chosen, asked for or moved.
 	 */
 	fun redraw(view: LodGpu.View) {
 		val walk = walk
 		if (walk != null) { walk.redraw(view); return }
 		gpu.begin(view)
-		gpu.drawRuns(firsts, sizes, runs)
+		gpu.drawRuns(opaque.firsts, opaque.sizes, opaque.count)
 		gpu.end()
 	}
 
@@ -178,7 +198,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	/** The CPU's walk (the fallback): the nodes to draw chosen here, their facing buckets drawn in runs. */
 	private fun walkCpu(view: LodGpu.View, focal: Double) {
 		val frustum = FrustumIntersection(Matrix4f(view.projection).mul(view.modelView))
-		runs = 0
+		opaque.count = 0
+		clear.count = 0
 		drawn = 0
 		drawnByLevel.fill(0)
 		val stack = ArrayDeque<Node>(roots.values)
@@ -207,7 +228,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 			emit(node, view.bx.toLong(), view.by.toLong(), view.bz.toLong())
 		}
 		gpu.begin(view)
-		gpu.drawRuns(firsts, sizes, runs)
+		gpu.drawRuns(opaque.firsts, opaque.sizes, opaque.count)
 		gpu.end()
 	}
 
@@ -224,14 +245,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 				2 -> ry >= 0; 3 -> ry <= 0; 4 -> rz >= 0; 5 -> rz <= 0; 6 -> rx >= 0; 7 -> rx <= 0
 				else -> true
 			}
-			if (n > 0 && facing) {
-				// (Joined to the last run where they meet.)
-				if (runs > 0 && firsts[runs - 1] + sizes[runs - 1] == at) sizes[runs - 1] += n
-				else {
-					if (runs == firsts.size) { firsts = firsts.copyOf(runs * 2); sizes = sizes.copyOf(runs * 2) }
-					firsts[runs] = at; sizes[runs] = n; runs++
-				}
-			}
+			if (n > 0 && facing) (if (bucket == 0) clear else opaque).add(at, n)
 			at += n
 		}
 		drawn++
@@ -324,7 +338,9 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		// (Each neighbour's slice against it; one that isn't there, its own edge's (nothing's walled off where it's not
 		// known). Round its sides, a skirt besides: where its edge's voxel is its column's top (air over it), its side's face
 		// made whatever's past it, so where a neighbour's drawn finer or coarser (its ground lower or higher) there's no
-		// gap between them, and nothing's walled off below the ground.)
+		// gap between them, and nothing's walled off below the ground. The same for a sea's floor (seen through it), lit as
+		// it is under there, and some voxels further down ([FLOOR_SKIRT]): it's steeper than land, and nothing's past it but sky. Not a clear fluid's: its surface is at one height at every level, and its side would be seen
+		// through the water beside it.)
 		val borders = Array(6) { f ->
 			val past = border(key, f) ?: slice(voxels, f, own = true)
 			if (f >= 2) {
@@ -332,7 +348,12 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 				val n = LodFormat.SIZE
 				for (b in 0 until n - 1) for (a in 0 until n) {
 					val i = b * n + a
-					if (LodFormat.block(edge[i]) != 0 && LodFormat.block(edge[i + n]) == 0) past[i] = LodFormat.OPEN_AIR
+					val over = LodFormat.block(edge[i + n])
+					if (LodFormat.block(edge[i]) == 0) continue
+					val kind = source.kind(dimension, LodFormat.block(edge[i]))
+					if (over == 0) { if (kind != LodMesher.Kind.CLEAR_FLUID) past[i] = LodFormat.OPEN_AIR }
+					else if (kind == LodMesher.Kind.OPAQUE && source.kind(dimension, over) == LodMesher.Kind.CLEAR_FLUID)
+						for (d in 0 until minOf(FLOOR_SKIRT, b + 1)) past[i - d * n] = edge[i + n]
 				}
 			}
 			past
@@ -480,6 +501,9 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 
 		/** How far the camera goes before the roots are moved. */
 		const val RECENTRE = 4096.0
+
+		/** How many voxels down a sea's floor is walled at its section's sides. */
+		private const val FLOOR_SKIRT = 4
 
 		/** Frames before a section that's to come is asked for again. */
 		const val RETRY = 20L

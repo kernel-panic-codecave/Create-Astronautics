@@ -241,6 +241,16 @@ as you cross the boundary):
   kept on the client in the same store. Past level 4 (a voxel 16 blocks, a section 512) more levels up as the reach
   needs (a voxel 32, 64, … blocks), named the same way (the level's four bits allow 15). The heightfield tiles stand in
   only till the voxels have come.
+- **What stands on it** (built: FarFeatures): trees, boulders, reefs, icebergs, as the generator's own features (any
+  pack's) make them. The two finest levels have each where it'll be: a chunk's features run by their own code, in the
+  game's order and from its seeds, over a stand-in of the ground (no caves, no neighbours' features, nothing done to the
+  real level). Coarser, a cell's drawn at random from the columns a few of its biome's chunks came to, so it's as wooded,
+  as high and of the same trees; past voxels of 8 blocks only its colour. Snow and ice by the biome's own cold. Small
+  plants are left out. Structures are still to come.
+- **Water seen through** (built): what's translucent (water, ice, stained glass) is in a pass of its own after all that's
+  opaque: its depth first, then blended where it's nearest, so no order's needed among sections the GPU chose. One layer
+  shows: glass far off over water hides that water. A sea's floor is meshed and lit by its depth; a fluid's surface is at
+  one height at every level.
 - **Drawn Voxy's way** (to build): our renderer remade on its design (its node tree walked from level 4 down by child
   masks, its geometry, culling and draw path), written from a description, not its code; our vertex stage keeps the
   sphere's mapping.
@@ -251,6 +261,10 @@ as you cross the boundary):
   fragment code, compiled with our vertex shader (the sphere's mapping stays ours), its `VOXY` define, `vx*` uniforms
   and depth samplers, through Iris (packs that support Voxy on 1.21.1, Complementary among them, work unchanged);
   Distant Horizons' (`dh_terrain`...) maybe later. Our own shader without a pack.
+  What the renderer keeps ready for it: opaque and translucent drawn by separate calls (LodTree.draw, drawTranslucent)
+  and programs, so a pack's passes can come between them and each take its own code, and the opaque depth copied there;
+  in the fragment shader, what a quad is (its texel, tint, face, light, block) apart from how it's lit, the part a pack
+  replaces. Not tried with a pack yet.
 - **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its
   own little voxel world: its blocks in sections, mipped by distance, meshed and lit as the terrain's, drawn at its
   pose (from its frame's orbit) through the same shaders (a pack's too); taken again as it changes.
