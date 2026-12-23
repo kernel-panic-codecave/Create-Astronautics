@@ -772,19 +772,19 @@ written as a plan.
    orbits only), boundaries crossed on the orbit; spheres of influence as maps (only surfaces and frames are levels):
    frames merged and split, the shell crossed surface ↔ frame, sphere levels and their edges retired, the ceiling's
    view stand-ins.
-3. Globes (their atmosphere: 10.3).
-4. Black holes in systems and cells; compact bodies' lensing.
-5. The system screen.
-6. Gas and dust (galaxy model, map, sky).
-7. Stars' lives and supernovae.
-8. The flight computer.
-9. Time warp for coasting (sleeping's clock, 10.1, run by choice); aerodynamics, Mach effects and sound; planets' surfaces.
-10. A planet's sky and weather, in this order, each its own commit (Planets' surfaces, above):
-    1. Local time: the space clock and each place's time (written, not yet built or tested); sleeping's warp; /time,
-       phantoms, a new world's morning; tidal locking.
-    2. Weather by region.
-    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it.
-    4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
+3. Globes (their atmosphere: 4.3).
+4. A planet's sky and weather, in this order, each its own commit (Planets' surfaces, above):
+   1. Local time: the space clock and each place's time (written, not yet built or tested); sleeping's warp; /time,
+      phantoms, a new world's morning; tidal locking.
+   2. Weather by region.
+   3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it.
+   4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
+5. Black holes in systems and cells; compact bodies' lensing.
+6. The system screen.
+7. Gas and dust (galaxy model, map, sky).
+8. Stars' lives and supernovae.
+9. The flight computer.
+10. Time warp for coasting (sleeping's clock, 4.1, run by choice); aerodynamics, Mach effects and sound; planets' surfaces.
 
 **To do besides:**
 - Strongholds round the spawn, not the map's middle (a spawn moved to land can be hundreds of thousands of blocks off).
