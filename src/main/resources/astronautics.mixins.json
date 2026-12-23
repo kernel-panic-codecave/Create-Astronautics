@@ -61,6 +61,7 @@
     "world.LocalTimePlayerMixin",
     "world.PhantomSpawnerMixin",
     "world.TimeCommandMixin",
+    "world.LocateBiomeMixin",
     "world.PoiManagerMixin",
     "world.NaturalSpawnerMixin",
     "BlockEntityMixin",

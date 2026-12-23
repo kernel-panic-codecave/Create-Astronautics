@@ -299,8 +299,11 @@ sampled of them is redirected where the game samples it (mixins in mixin.world):
   seeds and scales are the game's; fitting moves a scale by at most half a cell over the whole planet, next to nothing
   but for the few widest octaves. (A world made before this has its edges blended instead: a band at the far ones, x and
   x − W faded, the terrain as a whole, all else noise by noise.)
-- **Biomes at their own scale**, as anywhere (a planet too small to hold them has them faster), weighted by latitude in
-  the climate sampler itself, a level's and each chunk's.
+- **Biomes in two scales** (picked by eye from globes' maps): broad climates some 200 000 blocks across, seen from space,
+  and in them biomes three times the game's, with the hills, valleys and rivers that part them as much wider (a planet
+  too small to hold those has them faster); weighted by latitude in the climate sampler itself, a level's and each
+  chunk's. A biome that doesn't suit a region's a journey off, so /locate biome looks five times as far. Worlds made
+  before (astronautics_wraps.txt: whole, not regions) keep the game's sizes.
 - **Landforms to the planet's size** (erosion and ridges): ranges and plains as wide as its lands, with the same noise at
   its own scale in them (0.8 of the one, 0.6 of the other), else a river, where the ridges' noise is zero, would be tens
   of thousands of blocks wide, and there'd be no valley near one.
@@ -777,8 +780,7 @@ written as a plan.
    1. Local time: the space clock and each place's time; sleeping's warp; /time,
       phantoms, a new world's morning; tidal locking (built; beds with players in them, phantoms and the look of the
       sky still to be seen in game).
-   2. Biomes bigger, in two scales: broad climate regions, some hundreds of thousands of blocks, over biomes a few times
-      the game's (sizes to be picked by eye, from globes' maps); new worlds only. Then weather by region.
+   2. Biomes bigger, in two scales (built). Then weather by region.
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it.
    4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
 5. Black holes in systems and cells; compact bodies' lensing.
@@ -794,6 +796,8 @@ written as a plan.
 - flyUpThroughTheCeiling (client test) fails: some 40 ticks without the chunk underfoot, 10 allowed; from before the
   voxel globes.
 - A few black specks left in the voxel LOD.
+- The far terrain near the player comes slowly: a hole between the game's chunks and it, minutes long with the processor
+  held back (worse with Terralith and Tectonic), its cut edges hanging down round it. The nearest should come first.
 - What's been built seen from orbit (globes are drawn from the generator's ground).
 - Perhaps: Vulkan's ground by its locked sides (lava and basalt under the Sun, soul sand and warped forest in the dark);
   earthshine; eclipses with the air's red ring; tilted axes, with seasons and the poles' long days.

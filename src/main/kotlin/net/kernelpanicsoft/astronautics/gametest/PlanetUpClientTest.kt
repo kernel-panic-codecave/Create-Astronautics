@@ -68,7 +68,11 @@ class PlanetUpClientTest {
 		}
 	}
 
-	/** A new world, made as a player makes one, has its player start on land (PlanetSpawn): dry ground under them. */
+	/**
+	 * A new world, made as a player makes one, has its player start on land (PlanetSpawn): dry ground under them, in the
+	 * morning there (SpaceClock); the client's hour the server's (LocalTime), and so after /time turns the planet to dusk
+	 * and midnight. Its land from the air, and the sky at each, in screenshots.
+	 */
 	@ClientGameTest
 	fun ClientGameTestContext.startsOnLand() {
 		if (!ClientTestInput.selected("startsOnLand")) return
@@ -85,7 +89,44 @@ class PlanetUpClientTest {
 			}
 			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Starts on land: player at {}, over {}", at, ground)
 			takeScreenshot("starts_on_land")
+			fun hours(): Pair<Double, Double> {
+				var server = 0.0
+				onServer { server = net.kernelpanicsoft.astronautics.space.LocalTime.at(it.overworld(), at.x.toDouble(), at.z.toDouble())?.clock ?: -1.0 }
+				return server to computeOnClient { net.kernelpanicsoft.astronautics.space.LocalTime.at(it.level!!, at.x.toDouble(), at.z.toDouble())?.clock ?: -1.0 }
+			}
+			val begins = hours()
+			command("gamemode spectator @a")
+			// (Its far terrain all come, or two minutes without: the land's what the pictures are of.)
+			fun look(y: Int, yaw: Int, pitch: Int, name: String) {
+				command("tp @p ${at.x} $y ${at.z} $yaw $pitch")
+				waitTicks(100)
+				var still = 0
+				var ticks = 0
+				while (still < 3 && ticks < 2400) {
+					waitTicks(20)
+					ticks += 20
+					val (drawn, asking) = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.progress(it.level!!).let { p -> p.first to p.second } }
+					still = if (drawn > 50 && asking == 0) still + 1 else 0
+				}
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Starts on land: {} after {} ticks, far terrain {}", name, ticks, if (still >= 3) "all come" else "still coming")
+				takeScreenshot(name)
+			}
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			look(160, 45, 15, "starts_from_the_air")
+			look(1200, 45, 35, "starts_from_high")
+			command("tp @p ${at.x} 160 ${at.z} 90 -5")
+			val turned = listOf("noon" to 0.25, "12500" to 0.52, "midnight" to 0.75).map { (hour, clock) ->
+				command("execute positioned ${at.x} 80 ${at.z} run time set $hour")
+				waitTicks(100)
+				takeScreenshot("starts_at_$hour")
+				Triple(hour, clock, hours())
+			}
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Starts on land: its hour (the server's, the client's) {}; turned to {}", begins, turned)
 			check(dry) { "a new world's player starts at $at, over $ground" }
+			check(begins.first in 0.03..0.08) { "a new world begins at ${begins.first} of a day, not its morning" }
+			for ((hour, clock, now) in turned + Triple("its beginning", begins.first, begins)) check(kotlin.math.abs(now.first - clock) < 0.01 && kotlin.math.abs(now.second - now.first) < 1e-3) {
+				"at $hour ($clock of a day) it's ${now.first} on the server, ${now.second} on the client"
+			}
 		}
 	}
 

@@ -182,7 +182,7 @@ object GlobeMaps {
 	/**
 	 * A planet's surface's shape: twice as wide (east-west) as high (north-south), as its globe's map is; its width round
 	 * its globe at its true size, its system's globe's radius in true blocks (its system's grid: SphereFrames.SYSTEM_GRID;
-	 * Earth's [EARTH_SIDE]), its continents to its size, its biomes theirs (smaller only on a planet too small for them). Earth's a multiple of 512 blocks;
+	 * Earth's [EARTH_SIDE]), its continents to its size, its biomes in broad climates ([PlanetNoise.biomes]). Earth's a multiple of 512 blocks;
 	 * the nether's (Vulkan's) not its own but an eighth of Earth's, the nether's coordinate scale, so a nether portal on
 	 * one side of the seam leads to the matching side of the other's and the two wrap together.
 	 */
@@ -193,7 +193,7 @@ object GlobeMaps {
 			else if (body.overworld) earth
 			else ((2.0 * Math.PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
-			biomeScale = maxOf(1.0, 8192.0 / side), split = true, whole = true)
+			biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second)
 	}
 
 	/** Whether any map's kept or being made (for tests). */
