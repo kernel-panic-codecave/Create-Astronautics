@@ -303,19 +303,28 @@ axial tilt, later), the same Sun the globe and orbit show.
 functions and biome placement; Tectonic: its own density functions and noise router): neither the overworld's settings nor
 its functions are replaced. A planet's noise state keeps the pack's own, its noises tagged with the planet, and what's
 sampled of them is redirected where the game samples it (mixins in mixin.world):
-- **The wrap:** across a band at the far edges (x and x − W, faded), so twice the cost only there. The terrain (what a
-  chunk interpolates) is blended as a whole; all else (climate, aquifers, veins) noise by noise. The biome source samples
-  the same noises, so biomes follow.
-- **Biomes at their own scale**, mountains and rivers too, as anywhere (a planet too small to hold them has them faster),
-  weighted by latitude in the climate sampler itself, a level's and each chunk's.
+- **The wrap: every noise goes round the planet** (WholeNoise): each octave has a whole number of its cells from edge to
+  edge, its lattice begun again after them, so what's at one edge is what's at the other, nothing blended. The octaves,
+  seeds and scales are the game's; fitting moves a scale by at most half a cell over the whole planet, next to nothing
+  but for the few widest octaves. (A world made before this has its edges blended instead: a band at the far ones, x and
+  x − W faded, the terrain as a whole, all else noise by noise.)
+- **Biomes at their own scale**, as anywhere (a planet too small to hold them has them faster), weighted by latitude in
+  the climate sampler itself, a level's and each chunk's.
+- **Landforms to the planet's size** (erosion and ridges): ranges and plains as wide as its lands, with the same noise at
+  its own scale in them (0.8 of the one, 0.6 of the other), else a river, where the ridges' noise is zero, would be tens
+  of thousands of blocks wide, and there'd be no valley near one.
 - **Continents to the planet's size**, sea between them: how far the continents' noise is from zero, either way, is how
   far inland, so every line where it's zero is a sea (Tectonic's idea; about two thirds ocean), its own scale's detail
   added for coasts and islands. What a pack makes of its continents (Terralith) it makes of these, as wide as vanilla's;
   one that mirrors them itself (Tectonic: told by its making the same of a value and its negative) keeps its own, at the
   planet's size. A style's shift for vanilla's continents is for whichever noise is a pack's (mirrored ones moved to or
-  from zero). Which noises are continents, and which the rest of the climate, are noise tags
-  (`astronautics:continents`, `astronautics:climate`): a pack adds its own.
-- A planet saved before these keeps the continents and scale it was made with; its new chunks have the latitudes.
+  from zero). Which noises are continents, which landforms, and which the rest of the climate, are noise
+  tags (`astronautics:continents`, `astronautics:landforms`, `astronautics:climate`): a pack adds its own.
+- A planet saved before these keeps the continents, landforms, scale and edges it was made with (the overworld's and
+  nether's are told by `data/astronautics_wraps.txt`); its new chunks have the latitudes.
+- **Spawn on land** (PlanetSpawn): the game looks within 2 048 blocks of the map's middle, often all sea here; if there's
+  no open land there, the nearest is found, out over the whole planet, short of the cold latitudes. Strongholds are still
+  round the map's middle, however far that is from it (to do: round the spawn).
 
 Structures aren't periodic (their own placement grid): turned away near the seam; features (trees, ores) differ either
 side, harmlessly. Game tests hold the ground, water and biomes to matching across the seam, the chunks' biomes to the

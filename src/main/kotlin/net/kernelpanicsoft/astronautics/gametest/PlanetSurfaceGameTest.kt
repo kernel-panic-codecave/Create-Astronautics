@@ -33,9 +33,15 @@ class PlanetSurfaceGameTest {
 	 * its terrain isn't flat: there's something to meet).
 	 */
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
-	fun GameTestHelper.terrainMeetsItselfAcrossTheEdges() {
+	fun GameTestHelper.terrainMeetsItselfAcrossTheEdges() = meets(NAME, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+
+	/** The same, of noises that go round of themselves (PlanetNoise.Shape.whole), nothing blended. */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	fun GameTestHelper.wholeTerrainMeetsItselfAcrossTheEdges() = meets(NAME + "_whole", PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0, split = true, whole = true))
+
+	private fun GameTestHelper.meets(name: String, shape: PlanetNoise.Shape) {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, NAME, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val planet = PlanetSurfaces.level(server, name, shape)
 		var failure: String? = null
 		run {
 			// The ground as made (real chunks), at the last blocks before each far edge, against the ground a side's width
@@ -75,7 +81,7 @@ class PlanetSurfaceGameTest {
 			val tops = within.size
 			val edge = (-HALF + 8 until HALF - 8 step 32).flatMap { u -> listOf((HALF - 2) to u, u to (HALF - 2)) }
 			val biomesDiffer = edge.count { (x, z) -> biome(x, z) != biome(if (x == HALF - 2) x - side else x, if (z == HALF - 2) z - side else z) }
-			CreateAstronautics.LOGGER.info("Planet seam: the ground before the far edges against a side's width back differs by {} on average (most {}) at {} places, the water by {} (most {}); the surface's made of something else at {}, and at {} where biomes meet; ground from {} to {}; biomes differ at {} of {}",
+			CreateAstronautics.LOGGER.info("Planet seam ($name): the ground before the far edges against a side's width back differs by {} on average (most {}) at {} places, the water by {} (most {}); the surface's made of something else at {}, and at {} where biomes meet; ground from {} to {}; biomes differ at {} of {}",
 				"%.3f".format(gaps.average()), gaps.max(), points.size, "%.3f".format(waterGaps.average()), waterGaps.max(), tops, fraying.size, heights.min(), heights.max(), biomesDiffer, edge.size)
 			failure = when {
 				heights.max() - heights.min() <= 8 -> "the planet's flat (ground from ${heights.min()} to ${heights.max()}): nothing to test"
@@ -88,7 +94,7 @@ class PlanetSurfaceGameTest {
 		}
 		// (Removed a second on: anything the level queued for itself done first.)
 		runAfterDelay(20) {
-			PlanetSurfaces.remove(server, NAME)
+			PlanetSurfaces.remove(server, name)
 			assertTrue(failure == null, failure ?: "")
 			succeed()
 		}
@@ -313,7 +319,7 @@ class PlanetSurfaceGameTest {
 		val settings = access.registryOrThrow(net.minecraft.core.registries.Registries.NOISE_SETTINGS)
 			.getOrThrow(net.minecraft.world.level.levelgen.NoiseGeneratorSettings.OVERWORLD)
 		val side = 8_000_000
-		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true)
+		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true, whole = true)
 		fun classes(router: net.minecraft.world.level.levelgen.NoiseRouter): Map<String, Int> {
 			val found = java.util.TreeMap<String, Int>()
 			router.mapAll { f -> found.merge(f.javaClass.name, 1, Int::plus); f }
@@ -710,7 +716,7 @@ class PlanetSurfaceGameTest {
 		val generator = access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
 			.getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL).overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 		val side = 8_000_000
-		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true)
+		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true, whole = true)
 		val sea = generator.seaLevel
 		val wet = ArrayList<String>()
 		var moved = 0
@@ -729,6 +735,71 @@ class PlanetSurfaceGameTest {
 		}
 		CreateAstronautics.LOGGER.info("Spawn: {} of 21 seeds' moved to land", moved)
 		assertTrue(wet.isEmpty()) { "spawns in the sea: $wet" }
+		succeed()
+	}
+
+	/**
+	 * Noises that go round a planet (WholeNoise): the game's own, to the last few digits, where they don't have to; where
+	 * they do, everything the generator asks of them (a pack's functions too) the same a side's width over, either way,
+	 * on Earth's shape and on a small one's; and what they cost against those blended at the edges.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	fun GameTestHelper.noisesGoRound() {
+		val access = level.server.registryAccess()
+		val noises = access.lookupOrThrow(net.minecraft.core.registries.Registries.NOISE)
+		val settings = access.registryOrThrow(net.minecraft.core.registries.Registries.NOISE_SETTINGS)
+			.getOrThrow(net.minecraft.world.level.levelgen.NoiseGeneratorSettings.OVERWORLD)
+		val random = java.util.Random(7)
+		val plain = net.minecraft.world.level.levelgen.RandomState.create(settings, noises, 11L)
+		var off = 0.0
+		for (key in listOf(net.minecraft.world.level.levelgen.Noises.EROSION, net.minecraft.world.level.levelgen.Noises.CAVE_CHEESE, net.minecraft.world.level.levelgen.Noises.SURFACE)) {
+			val noise = plain.getOrCreateNoise(key)
+			repeat(500) {
+				val x = random.nextDouble() * 20000 - 10000; val y = random.nextDouble() * 300 - 60; val z = random.nextDouble() * 20000 - 10000
+				off = maxOf(off, abs(noise.getValue(x, y, z) - net.kernelpanicsoft.astronautics.world.WholeNoise.value(noise, x, y, z, 0.0, 0.0, 0.0)))
+			}
+		}
+		val octave = net.minecraft.world.level.levelgen.synth.ImprovedNoise(net.minecraft.util.RandomSource.create(5L))
+		repeat(500) {
+			val x = random.nextDouble() * 2000 - 1000; val y = random.nextDouble() * 200 - 100; val z = random.nextDouble() * 2000 - 1000
+			@Suppress("DEPRECATION")
+			off = maxOf(off, abs(octave.noise(x, y, z, 0.7, y) - net.kernelpanicsoft.astronautics.world.WholeNoise.octave(octave, x, y, z, 0.7, y, 0.0, 0.0, 0.0)))
+		}
+		val problems = ArrayList<String>()
+		for ((side, climate) in listOf(8_000_000 to 8192.0 / 8_000_000, 8192 to 1.0)) {
+			fun state(whole: Boolean) = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(settings, noises, 11L),
+				PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = climate, halfZ = side / 4, biomeScale = 1.0, split = true, whole = whole), 11L)
+			val round = state(true)
+			val router = round.router()
+			val functions = mapOf("temperature" to router.temperature(), "vegetation" to router.vegetation(), "continents" to router.continents(), "erosion" to router.erosion(),
+				"depth" to router.depth(), "ridges" to router.ridges(), "initial density" to router.initialDensityWithoutJaggedness(), "final density" to router.finalDensity(),
+				"floodedness" to router.fluidLevelFloodednessNoise(), "spread" to router.fluidLevelSpreadNoise(), "veins" to router.veinToggle(), "vein ridges" to router.veinRidged())
+			for ((name, function) in functions) {
+				var most = 0.0
+				repeat(60) {
+					// (On the grid of cells the game samples: near the edge, and just past it.)
+					val u = (random.nextInt(65) - 32) * 4; val w = (random.nextInt(side / 8) - side / 16) * 4; val y = random.nextInt(24) * 8 - 32
+					fun at(x: Int, z: Int) = function.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, y, z))
+					most = maxOf(most, abs(at(side / 2 + u, w) - at(-side / 2 + u, w)), abs(at(w, side / 4 + u) - at(w, -side / 4 + u)))
+				}
+				if (most > 1.0e-5) problems += "$name differs by $most a side's width over (of $side)"
+			}
+			fun cost(state: net.minecraft.world.level.levelgen.RandomState): Double {
+				val density = state.router().finalDensity()
+				var sum = 0.0
+				fun pass(from: Int) { for (i in 0 until 3000) sum += density.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext((i + from) * 16, 48, i * 48 % 4096)) }
+				pass(0)
+				val start = System.nanoTime()
+				pass(5000)
+				return (System.nanoTime() - start) / 3000.0 / 1000.0 + sum * 0.0
+			}
+			val before = state(false)
+			cost(before); cost(round)
+			CreateAstronautics.LOGGER.info("Noises round {} blocks: a sample of the terrain {} us, blended at the edges {} us", side, "%.1f".format(cost(round)), "%.1f".format(cost(before)))
+		}
+		CreateAstronautics.LOGGER.info("Noises going round: at most {} off the game's where they needn't; {}", off, problems.ifEmpty { "every function the same a side's width over" })
+		assertTrue(off < 1.0e-9) { "not the game's noise: $off off" }
+		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
 		succeed()
 	}
 }

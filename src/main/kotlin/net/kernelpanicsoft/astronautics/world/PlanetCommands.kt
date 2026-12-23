@@ -80,7 +80,7 @@ object PlanetCommands {
 		// (Its width whole cells of 64 blocks, half as high; as a body's surface is shaped, GlobeMaps.shapeOf.)
 		val side = size / 64 * 64
 		val shape = PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
-			biomeScale = maxOf(1.0, 8192.0 / side), split = true)
+			biomeScale = maxOf(1.0, 8192.0 / side), split = true, whole = true)
 		val seed = source.server.overworld().seed xor (name.hashCode().toLong() * 0x9E3779B97F4A7C15uL.toLong())
 		val level = PlanetSurfaces.level(source.server, name, shape, style, seed)
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.created", name, letter, side) }, true)

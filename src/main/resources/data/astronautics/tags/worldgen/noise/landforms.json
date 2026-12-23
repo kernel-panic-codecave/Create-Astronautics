@@ -1,0 +1,9 @@
+{
+  "values": [
+    "minecraft:erosion",
+    "minecraft:erosion_large",
+    "minecraft:ridge",
+    { "id": "tectonic:parameter/erosion", "required": false },
+    { "id": "tectonic:parameter/ridge", "required": false }
+  ]
+}

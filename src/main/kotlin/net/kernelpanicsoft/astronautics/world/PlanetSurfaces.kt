@@ -75,6 +75,7 @@ object PlanetSurfaces {
 				putDouble("ClimateScale", shape.climateScale)
 				putDouble("BiomeScale", shape.biomeScale)
 				putBoolean("Split", shape.split)
+				putBoolean("Whole", shape.whole)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
@@ -100,7 +101,7 @@ object PlanetSurfaces {
 							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"),
 							// (As it was made: one before continents were split, its climate all at one scale.)
 							biomeScale = planet.getDouble(if (planet.contains("BiomeScale")) "BiomeScale" else "ClimateScale"),
-							split = planet.getBoolean("Split"))
+							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -196,24 +197,32 @@ object PlanetSurfaces {
 	}
 
 	/** Whether this world's own levels go round, as decided once (by [ownWraps]) and kept. */
-	private val ownWrapsKept = ConcurrentHashMap<MinecraftServer, Boolean>()
+	private val ownWrapsKept = ConcurrentHashMap<MinecraftServer, Own>()
 
 	/**
 	 * Whether the world's own levels (the overworld and the nether) go round as planets do: decided the first time it's
 	 * asked and kept with the world (`data/astronautics_wraps.txt`): yes for a world new then (no overworld region file
 	 * yet), no for one made before (its ground's generated as it was, and new chunks must meet it).
 	 */
-	fun ownWraps(server: MinecraftServer): Boolean = ownWrapsKept.computeIfAbsent(server) {
+	fun ownWraps(server: MinecraftServer): Boolean = own(server) != Own.FLAT
+
+	/** Whether they go round by noises that do ([PlanetNoise.Shape.whole]), not ones blended at the edges: a world made since they have. */
+	fun ownWhole(server: MinecraftServer): Boolean = own(server) == Own.WHOLE
+
+	/** How the world's own levels are: not going round, blended across the edges, or of noises that go round; [kept] as it's written. */
+	private enum class Own(val kept: String) { FLAT("false"), BLENDED("true"), WHOLE("whole") }
+
+	private fun own(server: MinecraftServer): Own = ownWrapsKept.computeIfAbsent(server) {
 		val root = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
 		val file = root.resolve("data").resolve("astronautics_wraps.txt")
-		runCatching { java.nio.file.Files.readString(file).trim().toBooleanStrictOrNull() }.getOrNull() ?: run {
+		runCatching { java.nio.file.Files.readString(file).trim().let { kept -> Own.entries.firstOrNull { it.kept == kept } } }.getOrNull() ?: run {
 			val region = root.resolve("region")
 			val made = java.nio.file.Files.isDirectory(region) && java.nio.file.Files.list(region).use { s -> s.anyMatch { it.fileName.toString().endsWith(".mca") } }
-			val wraps = !made
-			runCatching { java.nio.file.Files.createDirectories(file.parent); java.nio.file.Files.writeString(file, wraps.toString()) }
+			val own = if (made) Own.FLAT else Own.WHOLE
+			runCatching { java.nio.file.Files.createDirectories(file.parent); java.nio.file.Files.writeString(file, own.kept) }
 				.onFailure { CreateAstronautics.LOGGER.warn("Planets: whether the world goes round not kept", it) }
-			CreateAstronautics.LOGGER.info("Planets: the overworld and nether {}", if (wraps) "go round (a new world)" else "don't go round (a world made before they did)")
-			wraps
+			CreateAstronautics.LOGGER.info("Planets: the overworld and nether {}", if (own != Own.FLAT) "go round (a new world)" else "don't go round (a world made before they did)")
+			own
 		}
 	}
 
@@ -275,6 +284,7 @@ object PlanetSurfaces {
 	@JvmStatic
 	fun surfaceNoise(noise: NormalNoise, x: Double, y: Double, z: Double, scale: Double, sample: java.util.function.DoubleBinaryOperator): Double {
 		val shape = noiseShapes[noise] ?: return sample.applyAsDouble(x, z)
+		if (shape.whole) return WholeNoise.value(noise, x, y, z, shape.side * scale, 0.0, shape.sideZ * scale)
 		return shape.blend(x, z, scale) { nx, nz -> sample.applyAsDouble(nx, nz) }
 	}
 
@@ -350,7 +360,9 @@ object PlanetSurfaces {
 		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null)).body(body.path) ?: return null
 		// (One made already keeps its continents and scale: its new chunks must meet its old.)
 		val made = data(server).planets[name]?.first
-		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split) }
+		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split, whole = made.whole) }
+			// (The world's own levels, as they were when it was new.)
+			.let { if ((body.overworld || body.nether) && !ownWhole(server)) it.copy(whole = false) else it }
 		return Plan(name, shape, style, seedOf(server, star, body.path, body.overworld || body.nether))
 	}
 

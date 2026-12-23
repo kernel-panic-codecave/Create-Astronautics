@@ -193,7 +193,7 @@ object GlobeMaps {
 			else if (body.overworld) earth
 			else ((2.0 * Math.PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
-			biomeScale = maxOf(1.0, 8192.0 / side), split = true)
+			biomeScale = maxOf(1.0, 8192.0 / side), split = true, whole = true)
 	}
 
 	/** Whether any map's kept or being made (for tests). */

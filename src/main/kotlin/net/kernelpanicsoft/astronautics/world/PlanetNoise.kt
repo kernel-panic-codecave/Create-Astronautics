@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.PositionalRandomFactory
 import net.minecraft.world.level.levelgen.blending.Blender
 import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.levelgen.synth.BlendedNoise
+import net.minecraft.world.level.levelgen.synth.ImprovedNoise
 import net.minecraft.world.level.levelgen.synth.NormalNoise
 import kotlin.math.sqrt
 
@@ -32,7 +33,8 @@ import kotlin.math.sqrt
  * functions, its noises, and what it interpolates, tagged with the planet (PlanetTagged); what computes them (mixins in
  * mixin.world) asks here. (Craters alone are put in: a planetoid's own.)
  *
- * - **Seamless**: the level is a square that wraps both ways (StitchedSquare.WRAP). Across a [Shape.band] at the
+ * - **Seamless**: the level is a square that wraps both ways (StitchedSquare.WRAP), and each noise with it, a whole number
+ *   of its cells round the planet ([Shape.whole], WholeNoise). On a planet made before they did: across a [Shape.band] at the
  *   square's far edges, things are blended with themselves one side's width back: at the edge they're exactly what
  *   they are at the opposite edge, so they meet. Everywhere else they're untouched (the level never reaches past its
  *   square: the chunk caches keep working).
@@ -43,9 +45,11 @@ import kotlin.math.sqrt
  *   - Everything else (climate for the biomes, aquifers', veins' noises) noise leaf by leaf, whatever tree a pack
  *     builds round them, keeping each noise's spread.
  * - **Continents to the planet's size** ([Shape.climateScale]), sea between them ([Shape.split], [Sampled.continents]): a
- *   noise that is a pack's continents is one in the noise tag `astronautics:continents`. The rest of the climate
- *   (temperature, humidity, erosion, ridges) is at its own scale ([Shape.biomeScale]: a planet too small for it, faster),
- *   so biomes, mountains and rivers are the size they are anywhere.
+ *   noise that is a pack's continents is one in the noise tag `astronautics:continents`. Its landforms (erosion and ridges:
+ *   `astronautics:landforms`) to it too, on a [Shape.whole] planet: ranges and plains as wide as its lands, with the same
+ *   noise at its own scale in them ([Sampled.landform]), so there are hills, valleys and rivers of the size they are
+ *   anywhere. The rest of the climate (temperature, humidity) is at its own scale ([Shape.biomeScale]: a planet too small
+ *   for it, faster), so biomes are.
  * - **Latitudes** ([temperature], [humidity]): in the climate sampler itself, a level's and each chunk's alike.
  */
 object PlanetNoise {
@@ -55,8 +59,8 @@ object PlanetNoise {
 	 * equator; a square's the same either way), the band at its far edges that's blended
 	 * across ([band] blocks), how much faster its continents vary ([climateScale]) and the rest of its climate
 	 * ([biomeScale]), whether its continents are [split] by seas, which noises are climate, and how far
-	 * any of those are moved ([shifts], by noise: its style's, PlanetStyles.Style.shifts; each kept within ±1), and its
-	 * [craters], if it has them (its style's).
+	 * any of those are moved ([shifts], by noise: its style's, PlanetStyles.Style.shifts; each kept within ±1), its
+	 * [craters], if it has them (its style's), and whether its noises go round it of themselves, nothing blended ([whole]).
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -70,6 +74,7 @@ object PlanetNoise {
 		val halfZ: Int = half,
 		val biomeScale: Double = climateScale,
 		val split: Boolean = false,
+		val whole: Boolean = false,
 	) {
 		/** Its width east-west, and north-south. */
 		val side: Int get() = 2 * half
@@ -87,6 +92,7 @@ object PlanetNoise {
 		fun weightZ(offset: Int): Double = smooth(offset, halfZ)
 
 		private fun smooth(offset: Int, half: Int): Double {
+			if (whole) return 0.0
 			val t = ((offset - (half - band)).toDouble() / band).coerceIn(0.0, 1.0)
 			return t * t * (3.0 - 2.0 * t)
 		}
@@ -130,8 +136,13 @@ object PlanetNoise {
 	/** The rest of the climate's noises, a pack's too (climate.json there), beside a shape's [Shape.climateNoises]. */
 	val CLIMATE: TagKey<NormalNoise.NoiseParameters> = TagKey.create(Registries.NOISE, CreateAstronautics.id("climate"))
 
+	/** The noises that shape the land, a pack's too (landforms.json there): how worn it is, and its ridges. */
+	val LANDFORMS: TagKey<NormalNoise.NoiseParameters> = TagKey.create(Registries.NOISE, CreateAstronautics.id("landforms"))
+
 	/** Vanilla's own, whether or not the tags are in yet. */
 	private val VANILLA_CONTINENTS = setOf("continentalness", "continentalness_large").map { ResourceLocation.withDefaultNamespace(it) }.toSet()
+
+	private val VANILLA_LANDFORMS = setOf("erosion", "erosion_large", "ridge").map { ResourceLocation.withDefaultNamespace(it) }.toSet()
 
 	/** [router] (wired: its noises made) for a planet of [shape]: its own functions, tagged. */
 	fun router(router: NoiseRouter, shape: Shape, seed: Long = 0L): NoiseRouter = router.mapAll(Tagger(shape, seed, mirrors(router.continents())))
@@ -177,9 +188,10 @@ object PlanetNoise {
 
 	/** How a planet of [shape] has a noise sampled: [scale] times faster across, moved by [shift], and, [split], as continents; [bare], not blended itself: what it's part of is, as a whole;
 	 * [mirrored], a pack's continents that it mirrors ([mirrors]): moved from zero or to it, either side, not up or down. */
-	class Sampled(val shape: Shape, val scale: Double, val shift: Double, val split: Boolean, val bare: Boolean = false, val mirrored: Boolean = false) {
+	class Sampled(val shape: Shape, val scale: Double, val shift: Double, val split: Boolean, val bare: Boolean = false, val mirrored: Boolean = false,
+			val landform: Boolean = false) {
 		/** The same, [bare]. */
-		fun bared(): Sampled = Sampled(shape, scale, shift, split, bare = true, mirrored)
+		fun bared(): Sampled = Sampled(shape, scale, shift, split, bare = true, mirrored, landform)
 
 		/**
 		 * Continents apart, of a continents noise of no mean: how far [value] is from zero, either way, is how far inland,
@@ -194,7 +206,14 @@ object PlanetNoise {
 			return (CONTINENTALNESS[i - 1] + (CONTINENTALNESS[i] - CONTINENTALNESS[i - 1]) * t + DETAIL * detail).coerceIn(-1.0, 1.0)
 		}
 
+		/** A landform's noise: [value] as wide as the planet's lands, and [detail], the same noise at its own scale, in it; spread as far as either. */
+		fun landform(value: Double, detail: Double): Double = WIDE * value + LOCAL * detail
+
 		private companion object {
+			/** How much of a landform is the planet's and how much the place's (their squares sum to 1). */
+			const val WIDE = 0.8
+			const val LOCAL = 0.6
+
 			/** How far from zero, and vanilla's continentalness there: deep ocean, ocean, the coast, inland, far inland. */
 			val INLAND = doubleArrayOf(0.0, 0.18, 0.35, 0.5, 0.9)
 			val CONTINENTALNESS = doubleArrayOf(-0.9, -0.5, -0.15, 0.2, 0.7)
@@ -219,15 +238,16 @@ object PlanetNoise {
 			val id = holder.noiseData().unwrapKey().map { it.location() }.orElse(null)
 			val continents = isContinents(holder)
 			val apart = continents && shape.split && !mirrored
+			val landform = shape.whole && !continents && (id in VANILLA_LANDFORMS || holder.noiseData().`is`(LANDFORMS))
 			val scale = when {
 				apart -> shape.climateScale * SPLIT_SCALE
-				continents -> shape.climateScale
+				continents || landform -> shape.climateScale
 				id in shape.climateNoises || holder.noiseData().`is`(CLIMATE) -> shape.biomeScale
 				else -> 1.0
 			}
 			// (A style's shift for vanilla's continents is for a pack's own, whatever it calls them.)
 			val shift = shape.shifts[id] ?: (if (continents) shape.shifts[Noises.CONTINENTALNESS.location()] else null) ?: 0.0
-			tag(noise, Sampled(shape, scale, shift, apart, mirrored = continents && mirrored))
+			tag(noise, Sampled(shape, scale, shift, apart, mirrored = continents && mirrored, landform = landform))
 			return holder
 		}
 
@@ -269,6 +289,42 @@ object PlanetNoise {
 	@JvmStatic
 	fun scale(holder: DensityFunction.NoiseHolder): Double = of(holder)?.scale ?: 1.0
 
+	/** Whether [planet] (what a noise is tagged with, or a noise's holder) goes round of itself. */
+	@JvmStatic
+	fun whole(planet: Any?): Boolean = (planet as? Sampled)?.shape?.whole == true
+
+	@JvmStatic
+	fun whole(holder: DensityFunction.NoiseHolder): Boolean = of(holder)?.shape?.whole == true
+
+	/** [holder]'s noise at [x], [y], [z] ([xzScale] times a block's across), going round its planet. */
+	@JvmStatic
+	fun value(holder: DensityFunction.NoiseHolder, x: Double, y: Double, z: Double, xzScale: Double): Double {
+		val shape = of(holder)!!.shape
+		return WholeNoise.value(holder.noise()!!, x, y, z, shape.side * xzScale, 0.0, shape.sideZ * xzScale)
+	}
+
+	/** What [function], one of the game's three that move others' coordinates, is at [context] by [holder]'s noise (a quarter as fine, four times as high), going round its planet. */
+	@JvmStatic
+	fun shift(function: DensityFunction, holder: DensityFunction.NoiseHolder, context: DensityFunction.FunctionContext): Double {
+		val shape = of(holder)!!.shape
+		val x = context.blockX() * 0.25; val y = context.blockY() * 0.25; val z = context.blockZ() * 0.25
+		val px = shape.side * 0.25; val pz = shape.sideZ * 0.25
+		val noise = holder.noise()!!
+		return 4.0 * when (function) {
+			is DensityFunctions.ShiftA -> WholeNoise.value(noise, x, 0.0, z, px, 0.0, pz)
+			// (The game's: the same noise across, turned on its side.)
+			is DensityFunctions.ShiftB -> WholeNoise.value(noise, z, x, 0.0, pz, px, 0.0)
+			else -> WholeNoise.value(noise, x, y, z, px, 0.0, pz)
+		}
+	}
+
+	/** One [octave] of the terrain's base noise at [context], [scale] times a block's across, going round its [planet]. */
+	@JvmStatic
+	fun octave(octave: ImprovedNoise, planet: Any, context: DensityFunction.FunctionContext, scale: Double, y: Double, step: Double, most: Double): Double {
+		val shape = (planet as Sampled).shape
+		return WholeNoise.octave(octave, context.blockX() * scale, y, context.blockZ() * scale, step, most, shape.side * scale, 0.0, shape.sideZ * scale)
+	}
+
 	/**
 	 * [function]'s [value] at [context], a sample of [holder]'s noise at [xzScale] times a block's coordinates (before
 	 * [scale]): a planet's its continents' ([Sampled.continents]), blended across its edges, and moved by its style's
@@ -277,8 +333,11 @@ object PlanetNoise {
 	@JvmStatic
 	fun sampled(function: DensityFunction, holder: DensityFunction.NoiseHolder, value: Double, context: DensityFunction.FunctionContext, xzScale: Double): Double {
 		val planet = of(holder) ?: return value
-		val own = if (planet.split) planet.continents(value,
-			holder.getValue(context.blockX() * xzScale + DETAIL_FROM, 0.0, context.blockZ() * xzScale + DETAIL_FROM)) else value
+		fun detail(): Double {
+			val x = context.blockX() * xzScale + DETAIL_FROM; val z = context.blockZ() * xzScale + DETAIL_FROM
+			return if (planet.shape.whole) value(holder, x, 0.0, z, xzScale) else holder.getValue(x, 0.0, z)
+		}
+		val own = if (planet.split) planet.continents(value, detail()) else if (planet.landform) planet.landform(value, detail()) else value
 		if (context is Across && context.leaf === function) return own
 		val met = if (planet.bare) own else blend(function, planet.shape, own, context, planet.split, leaf = function)
 		return when {

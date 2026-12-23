@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.mixin.world;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.kernelpanicsoft.astronautics.world.PlanetNoise;
@@ -23,6 +25,12 @@ public abstract class NoiseFunctionMixin {
 	@ModifyExpressionValue(method = "compute", at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/levelgen/DensityFunctions$Noise;xzScale:D"))
 	private double astronautics$scaled(double scale) {
 		return scale * PlanetNoise.scale(noise);
+	}
+
+	/** (A planet's that goes round of itself, WholeNoise.) */
+	@WrapOperation(method = "compute", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/DensityFunction$NoiseHolder;getValue(DDD)D"))
+	private double astronautics$whole(DensityFunction.NoiseHolder holder, double x, double y, double z, Operation<Double> original) {
+		return PlanetNoise.whole(holder) ? PlanetNoise.value(holder, x, y, z, xzScale * PlanetNoise.scale(noise)) : original.call(holder, x, y, z);
 	}
 
 	@ModifyReturnValue(method = "compute", at = @At("RETURN"))
