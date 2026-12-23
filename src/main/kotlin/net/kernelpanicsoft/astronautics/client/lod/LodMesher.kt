@@ -117,6 +117,9 @@ object LodMesher {
 						else if (side > 0) shown = fill != 0
 						byHeight = shown
 					}
+					// (Over a lower fluid's surface beside it, the same: the shore stands in the air, not in the water, dark
+					// as a coarse voxel of it is so deep.)
+					else if (shown && axis != 1 && k == Kind.OPAQUE && nk.wet) byHeight = height(n) < height(v)
 					if (!shown) { payload[b * SIZE + a] = 0; continue }
 					place(axis, slice, a, b, p)
 					tints[b * SIZE + a] = blendedTint(LodFormat.block(v), p[0], p[2], LodFormat.biome(v)) or

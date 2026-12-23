@@ -21,6 +21,7 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent
 import org.joml.Matrix3d
 import org.joml.Quaterniond
 import java.util.WeakHashMap
+import kotlin.math.roundToInt
 
 /**
  * The planet ↔ space boundary (docs/space.md): over a planet's globe, its shell ([shellHeight] over it: its surface's
@@ -94,7 +95,7 @@ object SurfaceCrossing {
 	 * flight's on the surface, over it in a frame); any other's, [PLANE] (or [PLANE_OVER_BUILD] over a taller level's
 	 * build height).
 	 */
-	fun top(level: Level): Int = PlanetGravity.of(level)?.let { it.sea + Math.round(it.boundary).toInt() }
+	fun top(level: Level): Int = PlanetGravity.of(level)?.let { it.sea + it.boundary.roundToInt() }
 		?: maxOf(PLANE, level.maxBuildHeight + PLANE_OVER_BUILD)
 
 	/**
@@ -168,9 +169,10 @@ object SurfaceCrossing {
 		val halfHeight = entity.bbHeight / 2.0
 		val (centre, velocity) = fromCentre(over, t, entity.position().add(0.0, halfHeight, 0.0), motion(entity))
 		val r = centre.length()
-		// (Far over the shell: nothing to do but keep its chart.)
-		if (r > over.shell + WARM_LEAD_TICKS * maxOf(velocity.length(), 1.0) + WARM) { charts.remove(entity); return }
+		// (Its chart kept as long as it's over the planet, however far: started again nearer, it'd come down elsewhere than
+		// its globe, carried all the way, shows under it.)
 		val chart = follow(charts, entity, over, centre, spin)
+		if (r > over.shell + WARM_LEAD_TICKS * maxOf(velocity.length(), 1.0) + WARM) return
 		if (velocity.dot(centre) >= 0.0) return
 		// (How soon it reaches the shell, straight in at its speed inward.)
 		val inward = -velocity.dot(centre) / r
@@ -291,14 +293,49 @@ object SurfaceCrossing {
 			}
 		}
 		shipCharts.keys.retainAll(seen)
+		if (server.tickCount % SYNC_EVERY == 0) sync(server)
+	}
+
+	/**
+	 * A player's chart as the server has it (its ship's, aboard one: what it'll cross by), over planet [path] of star
+	 * [star], in [level]: its globe's to be drawn by (client/space/Globes), so where it comes down is what it saw there.
+	 */
+	@kotlinx.serialization.Serializable
+	data class Chart(val star: Long, val path: String, val level: String, val u: Double, val v: Double, val s: List<Double>, val e: List<Double>) :
+		net.kernelpanicsoft.archie.networking.ClientboundPacket {
+		override fun handleOnClient(context: net.kernelpanicsoft.archie.networking.IPacketContext) { told = this }
+
+		/** It as a chart. */
+		fun chart(): GlobeChart = GlobeChart().also { it.take(u, v, s.toDoubleArray(), e.toDoubleArray()) }
+	}
+
+	/** On the client: the last [Chart] it was told. */
+	@Volatile
+	var told: Chart? = null
+
+	/** How often players are told their charts (ticks). */
+	private const val SYNC_EVERY = 10
+
+	private fun sync(server: net.minecraft.server.MinecraftServer) {
+		for (player in server.playerList.players) {
+			val level = player.serverLevel()
+			val parent = LocalFrames.frame(server, level.dimension())?.parent ?: continue
+			val (star, path) = SphereFrames.mapOf(parent) ?: continue
+			val vehicle = player.vehicle
+			val ship = if (vehicle != null) dev.ryanhcode.sable.Sable.HELPER.getContaining(level, vehicle.x, vehicle.z)?.uniqueId
+				else LocalFrames.ships(level).firstOrNull { qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.worldAabb(it).inflate(4.0).contains(player.position()) }?.uniqueId
+			val tracked = (ship?.let { shipCharts[it] } ?: charts[player])?.takeIf { it.map == parent && it.chart.started } ?: continue
+			val c = tracked.chart
+			net.kernelpanicsoft.astronautics.network.AstronauticsNetwork.toPlayer(player, Chart(star, path, level.dimension().location().toString(), c.u, c.v, c.s.toList(), c.e.toList()))
+		}
 	}
 
 	private fun shipDown(level: ServerLevel, over: Over, ship: dev.ryanhcode.sable.sublevel.ServerSubLevel, handle: RigidBodyHandle, p: Vec3, v: Vec3, t: Double) {
 		val spin = SphereFrames.spin(over.system, over.body, t)
 		val (centre, velocity) = fromCentre(over, t, p, v.scale(1.0 / 20.0))
 		val r = centre.length()
-		if (r > over.shell + WARM_LEAD_TICKS * maxOf(velocity.length(), 1.0) + WARM) { shipCharts.remove(ship.uniqueId); return }
 		val chart = follow(shipCharts, ship.uniqueId, over, centre, spin)
+		if (r > over.shell + WARM_LEAD_TICKS * maxOf(velocity.length(), 1.0) + WARM) return
 		if (r > over.shell) {
 			if (velocity.dot(centre) < 0.0 && level.gameTime % WARM_EVERY == 0L) {
 				val ahead = (r - over.shell) / (-velocity.dot(centre) / r)

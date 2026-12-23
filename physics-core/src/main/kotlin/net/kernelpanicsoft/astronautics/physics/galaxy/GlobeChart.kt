@@ -42,12 +42,12 @@ class GlobeChart {
 	/**
 	 * Moved to the viewer [toViewer] (from the planet's centre, along the level's axes; any length), the planet turned
 	 * [spin]. The first time, started at the true latitude and longitude under it; and so again after a jump (a step of
-	 * more than [JUMP] radians: a teleport, not a flight), so two charts that sampled a jump differently agree after it.
+	 * more than [jump] radians: a teleport, not a flight), so two charts that sampled a jump differently agree after it.
 	 */
-	fun follow(toViewer: DoubleArray, spin: Double) {
+	fun follow(toViewer: DoubleArray, spin: Double, jump: Double = JUMP) {
 		val now = toPlanet(toViewer, spin)
 		if (!normalise(now)) return
-		if (!started || acos(dot(s, now).coerceIn(-1.0, 1.0)) > JUMP) {
+		if (!started || acos(dot(s, now).coerceIn(-1.0, 1.0)) > jump) {
 			val lambda = atan2(now[2], now[0])
 			val phi = asin(now[1].coerceIn(-1.0, 1.0))
 			set(now, lambda, -lambda / (2 * PI), 0.5 - phi / PI)
@@ -77,6 +77,21 @@ class GlobeChart {
 	fun copy(): GlobeChart = GlobeChart().also { c ->
 		for (k in 0..2) { c.s[k] = s[k]; c.e[k] = e[k]; c.n[k] = n[k] }
 		c.u = u; c.v = v; c.started = started
+	}
+
+	/** As another was: the map's place ([u], [v]) under it, [s] out and [e] east there (the planet's frame). */
+	fun take(u: Double, v: Double, s: DoubleArray, e: DoubleArray) {
+		for (k in 0..2) { this.s[k] = s[k]; this.e[k] = e[k] }
+		this.u = u; this.v = v
+		normalise(this.s)
+		orthonormalise()
+		started = true
+	}
+
+	/** How far this chart is from [other], both of the same viewer (radians): the map's place under it, or its turn there. */
+	fun apart(other: GlobeChart): Double {
+		fun round(a: Double) = kotlin.math.abs(a - Math.round(a))
+		return maxOf(2 * PI * round(u - other.u), PI * round(v - other.v), sqrt((0..2).sumOf { (e[it] - other.e[it]) * (e[it] - other.e[it]) }))
 	}
 
 	/** Started at the map's place ([u], [v]): its true latitude and longitude, east and north true there. */

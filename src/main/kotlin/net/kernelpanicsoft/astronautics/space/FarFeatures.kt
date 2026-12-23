@@ -258,6 +258,9 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 
 		override fun getChunk(x: Int, z: Int, status: ChunkStatus, require: Boolean): ChunkAccess? = if (near(x, z)) at(x, z) else if (require) error("chunk $x, $z past the stand-in") else null
 		override fun hasChunk(x: Int, z: Int): Boolean = near(x, z)
+		// (The planet's own, whichever level it's worked out by: [of].)
+		override fun getMinBuildHeight(): Int = centre.minBuildHeight
+		override fun getHeight(): Int = centre.height
 		override fun ensureCanWrite(pos: BlockPos): Boolean = near(pos.x shr 4, pos.z shr 4)
 		override fun setBlock(pos: BlockPos, state: BlockState, flags: Int, recursionLeft: Int): Boolean {
 			if (!ensureCanWrite(pos)) return false
@@ -297,7 +300,10 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 		fun zOf(at: Int): Int = ((at ushr 12) and 63) - 16
 		fun yOf(at: Int): Int = (at and 0xFFF) - 2048
 
-		/** [level]'s, if its generator's ground can be read by the block ([sampler]'s density); on the server's thread. */
+		/**
+		 * [sampler]'s generator's, if its ground can be read by the block (its density), its surface level [level] (or, while
+		 * that isn't made, any of the world's: of the same seed and registries, all that's asked of it); on the server's thread.
+		 */
 		fun of(level: ServerLevel, sampler: ColumnSampler, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?): FarFeatures? {
 			if (sampler.generator !is net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator) return null
 			return runCatching { FarFeatures(level, sampler, (sampler.generator as ChunkGeneratorFeaturesAccessor).`astronautics$featuresPerStep`().get(), shape) }

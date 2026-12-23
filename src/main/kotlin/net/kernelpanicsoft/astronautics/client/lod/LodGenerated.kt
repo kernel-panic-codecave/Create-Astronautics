@@ -64,6 +64,7 @@ class LodGenerated(private val dimension: String) {
 	/** Where the camera was at the last [tick] (blocks), what's wanted's ranked from. */
 	private var camX = 0.0
 	private var camZ = 0.0
+	private var camHeight = 0.0
 
 	/** How many tiles are here, and wanted or on their way (for tests). */
 	val count: Int get() = tiles.size
@@ -77,19 +78,19 @@ class LodGenerated(private val dimension: String) {
 	}
 
 	/**
-	 * Tiles wanted asked for (render thread), a few at a time, the nearest for their size first (from the camera at
-	 * [cx], [cz]: what's biggest on screen, so the ground by the player isn't left behind those far off asked for
-	 * before); the least lately used let go past [KEPT]. Those under the camera at every level up to [top] (and round
+	 * Tiles wanted asked for (render thread), a few at a time, the nearest for their size first (from the camera over
+	 * [cx], [cz] on the map, [height] over its sea: what's biggest on screen, so the ground by the player isn't left behind those far off asked for
+	 * before); the least lately used let go past [KEPT]. Those under the camera at every level from [least] up to [top] (and round
 	 * it, up to level 4) wanted at once, before the tree
 	 * comes down to them: its walk down is a tile a level, and this way they're there as it comes.
 	 */
-	fun tick(cx: Double, cz: Double, top: Int) {
+	fun tick(cx: Double, cz: Double, top: Int, height: Double, least: Int) {
 		clock++
-		camX = cx; camZ = cz
+		camX = cx; camZ = cz; camHeight = maxOf(0.0, height)
 		val here = Math.floorDiv(cx.toLong(), SIZE.toLong()) to Math.floorDiv(cz.toLong(), SIZE.toLong())
 		if (here != lastHere) {
 			lastHere = here
-			for (level in top downTo 0) {
+			for (level in top downTo least) {
 				val span = SIZE.toLong() shl level
 				val tx = Math.floorDiv(cx.toLong(), span).toInt(); val tz = Math.floorDiv(cz.toLong(), span).toInt()
 				val r = if (level <= 4) 1 else 0
@@ -101,7 +102,10 @@ class LodGenerated(private val dimension: String) {
 		}
 		val room = IN_FLIGHT - inFlight.get()
 		if (room > 0 && wanted.isNotEmpty()) {
-			for (key in wanted.sortedBy(::rank).take(room)) {
+			val nearest = wanted.sortedBy(::rank)
+			// (Far more than there's time for (flown over fast): the least of them let go, asked for again if they're still to be drawn.)
+			if (nearest.size > WANTED) for (key in nearest.subList(WANTED / 2, nearest.size)) wanted -= key
+			for (key in nearest.take(room)) {
 				wanted -= key
 				if (tiles.containsKey(key) || !asked.add(key)) continue
 				inFlight.incrementAndGet()
@@ -135,12 +139,16 @@ class LodGenerated(private val dimension: String) {
 		return "${mapper.biomeName(c.biome[n])}, ${mapper.state(c.blocks[0][n])}, top ${c.top[n]}${if (c.fluid[n] != 0) ", fluid to ${c.fluidTop[n]}" else ""}"
 	}
 
-	/** How far [key]'s tile is from the camera for its size (across the ground, to its nearest edge, in its own spans): least first. */
+	/** How far [key]'s tile is from the camera for its size (to its nearest edge, the short way round, in its own spans): least first. */
 	private fun rank(key: TileKey): Double {
 		val span = (SIZE.toLong() shl key.level).toDouble()
-		val dx = maxOf(0.0, key.tx * span - camX, camX - (key.tx + 1) * span)
-		val dz = maxOf(0.0, key.tz * span - camZ, camZ - (key.tz + 1) * span)
-		return Math.sqrt(dx * dx + dz * dz) / span
+		fun across(at: Int, cam: Double, side: Int?): Double {
+			var d = (at + 0.5) * span - cam
+			if (side != null) d -= Math.rint(d / side) * side
+			return maxOf(0.0, Math.abs(d) - span / 2)
+		}
+		val dx = across(key.tx, camX, shape?.side); val dz = across(key.tz, camZ, shape?.sideZ)
+		return Math.sqrt(dx * dx + dz * dz + camHeight * camHeight) / span
 	}
 
 	/** Whether tile [k] has any of the map in it (all of it, not a planet). */
@@ -379,6 +387,9 @@ class LodGenerated(private val dimension: String) {
 		/** Tiles kept, and asked for at once. */
 		const val KEPT = 6000
 		const val IN_FLIGHT = 48
+
+		/** The most tiles left wanted (not yet asked for): past it, half of it kept. */
+		private const val WANTED = 4000
 
 		/** The highest level (voxels of 8 blocks) what stands on the ground stands up from it: coarser, it's lower than a voxel's worth, only its colour's seen. */
 		const val CANOPY_TOP = 3

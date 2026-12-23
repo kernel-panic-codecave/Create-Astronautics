@@ -113,6 +113,8 @@ internal object AstronauticsLang {
 		add("config.astronautics.far_terrain", "Far Terrain")
 		add("config.astronautics.far_terrain.tile_threads", "Far Terrain Threads")
 		add("config.astronautics.far_terrain.tile_threads.comment", "Threads the server makes far terrain with (from the world generator, never as chunks). More fill the view sooner; fewer keep a laptop cooler.")
+		add("config.astronautics.render.far_terrain", "Far Terrain")
+		add("config.astronautics.render.far_terrain.comment", "Draw planets' ground past the loaded chunks, and their globes from space, in voxels. Off: nothing past the loaded chunks, and globes painted from a small map of each planet's heights and biomes; lighter on the graphics card and the processor.")
 		add("config.astronautics.render.lod_threads", "Far Terrain Meshing Threads")
 		add("config.astronautics.render.lod_threads.comment", "Threads the client builds far terrain's voxels and meshes with. More come in sooner; fewer keep a laptop cooler.")
 		add("config.astronautics.black_holes", "Black Holes")

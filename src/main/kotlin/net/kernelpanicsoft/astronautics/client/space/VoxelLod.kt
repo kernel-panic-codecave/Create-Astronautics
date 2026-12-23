@@ -52,7 +52,8 @@ import kotlin.math.sqrt
  * Taken from each chunk as it loads and as it unloads (its blocks as they were left, their biomes and light); meshed off
  * the render thread, each face against air or a see-through neighbour a quad, merged greedily into rectangles of one
  * colour (its block's map colour), lit by facing as blocks are; drawn where its chunks aren't drawn, the level by
- * distance, laid on the sphere as the far terrain is (LodTerrain's shader), over it.
+ * distance, laid on the sphere as the far terrain is (LodTerrain's shader), over it. From space, a planet's globe is the
+ * same sections ([globe]; Globes).
  */
 object VoxelLod {
 	const val LEVELS = LodFormat.LEVELS
@@ -69,6 +70,18 @@ object VoxelLod {
 
 	/** How often (frames) changed sections are written. */
 	private const val WRITE_EVERY = 120
+
+	/** How long a level's drawing is kept with nothing of it drawn (nanoseconds). */
+	private const val IDLE = 60_000_000_000L
+
+	/** How many times round a planet it's drawn from past its map's edge before it's drawn from the map again. */
+	private const val ROUNDS = 8L
+
+	/** How much higher than its build height a planet's ground is reckoned to show past its horizon (blocks: a coarse level's rounding). */
+	private const val PEAKS = 1024.0
+
+	/** How a globe's faces are lit, by which way they face: as the overworld's blocks are. */
+	private val GLOBE_SHADE = floatArrayOf(0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f)
 
 	/**
 	 * A section's voxels: a table of the voxels it has and an index into it per voxel (or the first for all), and which
@@ -159,10 +172,48 @@ object VoxelLod {
 	private val io = Executors.newSingleThreadExecutor { Thread(it, "Astronautics voxel LOD store").apply { isDaemon = true } }
 	@Volatile
 	private var frame = 0L
-	/** The GPU's side (render thread): its buffers, and a tree a level. */
-	private var gpu: LodGpu? = null
-	private var walk: LodGpuWalk? = null
-	private val trees = HashMap<String, LodTree>()
+	/**
+	 * A level as it's drawn (render thread): its own buffers on the GPU (its blocks numbered its own way), its tree and its
+	 * walk; from its surface and, its globe, from space. Drawn from past its map's edges as it's gone round, not from the
+	 * other side ([shiftX], [shiftZ]: whole maps' widths on from the map), so nothing's made again as an edge is crossed.
+	 */
+	private class Drawing(val name: String, place: Place, top: Int) {
+		val gpu = LodGpu().also { it.models = LodModels(workers) }
+		private val walk = if (LodGpu.gpuDriven) LodGpuWalk(gpu) else null
+		val tree = LodTree(name, top, gpu, source, workers, walk)
+		/** Tiles come from the server, to be taken on the render thread. */
+		val tilesIn = java.util.concurrent.ConcurrentLinkedQueue<net.kernelpanicsoft.astronautics.space.LodTiles.Tile>()
+		@Volatile var shiftX = 0L
+			private set
+		@Volatile var shiftZ = 0L
+			private set
+		private var at: Pair<Double, Double>? = null
+		/** When it was last drawn; whether its globe's been all there to see. */
+		var last = System.nanoTime()
+		var shown = false
+
+		init { CreateAstronautics.LOGGER.info("Voxel LOD: {} chosen and drawn on the {} ({} blocks known)", name, if (walk != null) "GPU" else "CPU", place.mapper.blockCount) }
+
+		/** Now drawn round ([x], [z]) on its map: the shifts that keep it nearest where it was (at most [ROUNDS] maps on: back to the map then). */
+		fun follow(x: Double, z: Double, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?) {
+			val was = at
+			fun shift(now: Double, before: Double, side: Int): Long = Math.round((before - now) / side).let { if (it in -ROUNDS..ROUNDS) it * side else 0L }
+			if (shape == null || was == null) { shiftX = 0L; shiftZ = 0L }
+			else { shiftX = shift(x, was.first, shape.side); shiftZ = shift(z, was.second, shape.sideZ) }
+			at = x + shiftX to z + shiftZ
+		}
+
+		/** Section [key] (on the map) changed, wherever it's drawn (any thread). */
+		fun changed(key: Key) {
+			tree.changed(key)
+			val span = SIZE.toLong() shl key.level
+			val sx = shiftX; val sz = shiftZ
+			if ((sx != 0L || sz != 0L) && sx % span == 0L && sz % span == 0L) tree.changed(Key(key.dimension, key.level, key.x + (sx / span).toInt(), key.y, key.z + (sz / span).toInt()))
+		}
+
+		fun close() { tree.close(); walk?.close(); gpu.close() }
+	}
+	private val drawings = ConcurrentHashMap<String, Drawing>()
 
 	/** How many sections are kept and were drawn last frame (for tests). */
 	val kept: Int get() = sections.size
@@ -171,21 +222,28 @@ object VoxelLod {
 	var drawnLast = 0
 		private set
 
+	/** How the last level or globe drawn was seen, and which it was (for tests). */
+	@Volatile
+	var lastView: Pair<String, LodGpu.View>? = null
+		private set
+
 	/** How many sections have been read in from stores (for tests). */
 	@Volatile
 	var readIn = 0
 		private set
 
 	/** What the tree's drawing (for tests): drawn by level, nodes, asks out. */
-	fun treeStats(level: ClientLevel): String = trees[level.dimension().location().toString()]?.let { "drawn ${it.drawn} (by level, the CPU's walk: ${it.drawnByLevel.toList()}), ${it.size} nodes, ${it.asksOut} asks out, ${gpu?.models?.count} blocks drawn" } ?: "no tree"
+	fun treeStats(level: ClientLevel): String = drawings[level.dimension().location().toString()]?.let { "drawn ${it.tree.drawn} (by level, the CPU's walk: ${it.tree.drawnByLevel.toList()}), ${it.tree.size} nodes, ${it.tree.asksOut} asks out, ${it.gpu.models.count} blocks drawn" } ?: "no tree"
 
 	/**
 	 * How the LOD's coming along (for tests): sections drawn; what's still to come (meshes being made, sections waiting
 	 * on their tiles, tiles wanted or on their way); tiles here.
 	 */
-	fun progress(level: ClientLevel): Triple<Int, Int, Int> {
-		val name = level.dimension().location().toString()
-		val tree = trees[name]
+	fun progress(level: ClientLevel): Triple<Int, Int, Int> = progress(level.dimension().location().toString())
+
+	/** [progress] of the level called [name] (its globe's, seen from space). */
+	fun progress(name: String): Triple<Int, Int, Int> {
+		val tree = drawings[name]?.tree
 		val gen = generated[name]
 		return Triple(tree?.drawn ?: 0, (tree?.asksOut ?: 0) + (tree?.waiting ?: 0) + (gen?.pending ?: 0), gen?.count ?: 0)
 	}
@@ -216,7 +274,7 @@ object VoxelLod {
 	}
 
 	/** What the LOD's tree has over block ([x], [y], [z]) of [level], level by level (for tests). */
-	fun describe(level: ClientLevel, x: Int, y: Int, z: Int): String = trees[level.dimension().location().toString()]?.describe(x, y, z) ?: "no tree"
+	fun describe(level: ClientLevel, x: Int, y: Int, z: Int): String = drawings[level.dimension().location().toString()]?.tree?.describe(x, y, z) ?: "no tree"
 
 	/** Whether a level's store's open (for tests): its folder. */
 	fun storeOf(level: ClientLevel): Path? = places[level.dimension().location().toString()]?.store?.dir
@@ -242,20 +300,25 @@ object VoxelLod {
 		val closing = places.values.mapNotNull { it.store }
 		places.clear()
 		io.submit { closing.forEach { runCatching { it.close() }.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: a store not closed", e) } } }.get()
-		sections.clear(); changed.clear(); absent.clear(); generated.clear(); tilesIn.clear()
+		sections.clear(); changed.clear(); absent.clear(); generated.clear()
 		RenderSystem.recordRenderCall {
-			trees.values.forEach { it.close() }
-			trees.clear()
+			drawings.values.forEach { it.close() }
+			drawings.clear()
 		}
 	}
 
 	/** [level]'s place (opened as it's first needed: its store). */
-	private fun placeOf(level: ClientLevel): Place = places.computeIfAbsent(level.dimension().location().toString()) {
-		val name = level.dimension().location().toString().replace(':', '_').replace('/', '_')
+	private fun placeOf(level: ClientLevel): Place = placeOf(level.dimension().location().toString()) { biomeSeed(level) }
+
+	/** The place of the level called [dimension], of the world its (hashed) [seed]'s of; the level here or not. */
+	private fun placeOf(dimension: String, seed: Long): Place = placeOf(dimension) { seed }
+
+	private inline fun placeOf(dimension: String, crossinline seed: () -> Long): Place = places[dimension] ?: places.computeIfAbsent(dimension) {
+		val name = dimension.replace(':', '_').replace('/', '_')
 		val singleplayer = Minecraft.getInstance().singleplayerServer != null
-		val store = runCatching { LodStore.open(storeBase().resolve(name), biomeSeed(level), cache = !singleplayer) }
-			.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: no store for {}; kept in memory only", level.dimension().location(), e) }.getOrNull()
-		if (store != null) CreateAstronautics.LOGGER.info("Voxel LOD: {} kept in {}", level.dimension().location(), store.dir)
+		val store = runCatching { LodStore.open(storeBase().resolve(name), seed(), cache = !singleplayer) }
+			.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: no store for {}; kept in memory only", dimension, e) }.getOrNull()
+		if (store != null) CreateAstronautics.LOGGER.info("Voxel LOD: {} kept in {}", dimension, store.dir)
 		Place(store?.mapper ?: LodMapper { _, _ -> }, store)
 	}
 
@@ -282,7 +345,7 @@ object VoxelLod {
 	/** [chunk]'s blocks, biomes and light into level 0's sections (copies, read off the thread), and up. */
 	private fun ingest(chunk: LevelChunk) {
 		val level = chunk.level as? ClientLevel ?: return
-		if (!taking || PlanetGravity.of(level) == null) return
+		if (!taking || !on || PlanetGravity.of(level) == null) return
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		val pos = chunk.pos
@@ -390,7 +453,7 @@ object VoxelLod {
 				s.changed = true
 				s.version++
 				changed += key
-				trees[key.dimension]?.changed(key)
+				drawings[key.dimension]?.changed(key)
 				return
 			}
 		}
@@ -481,13 +544,10 @@ object VoxelLod {
 
 	private fun generatedOf(dimension: String) = generated.computeIfAbsent(dimension) { LodGenerated(it) }
 
-	/** Tiles come from the server, to be taken on the render thread. */
-	private val tilesIn = java.util.concurrent.ConcurrentLinkedQueue<net.kernelpanicsoft.astronautics.space.LodTiles.Tile>()
-
 	/** A far-terrain tile come (any thread): what's made from it, and the sections over it made again. */
 	fun tileArrived(tile: net.kernelpanicsoft.astronautics.space.LodTiles.Tile) {
 		generatedOf(tile.dimension).arrived(tile)
-		tilesIn += tile
+		drawings[tile.dimension]?.let { it.tilesIn += tile }
 	}
 
 	/** Section [key] in memory, or read in from its store; null if there's none. */
@@ -510,44 +570,90 @@ object VoxelLod {
 		else -> LodMesher.Kind.SEE_THROUGH
 	}
 
-	/**
-	 * Draws [level]'s voxel LOD round the camera at [cx], [cy], [cz] (its tree's choice), laid on its planet's sphere
-	 * ([radius]), hazed as the far terrain is; called inside LodTerrain's draw, before the real chunks.
-	 */
-	fun draw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, radius: Double,
-			hazeStart: Float, hazeEnd: Float, haze: FloatArray) {
+	/** Whether far terrain's drawn at all (the client's config): off, what's kept of it let go, and globes painted (Globes). */
+	val on: Boolean get() {
+		val on = runCatching { net.kernelpanicsoft.astronautics.config.AstronauticsConfig.Client.Render.farTerrain }.getOrDefault(true)
+		if (!on && wasOn) forget()
+		wasOn = on
+		return on
+	}
+	private var wasOn = true
+
+	/** What's to be done now and then, whatever's drawn: changes written, threads resized, drawings not drawn for a while let go. */
+	private fun keep() {
 		frame++
 		if (frame % 20 == 0L) resizeWorkers()
-		val place = placeOf(level)
-		val name = level.dimension().location().toString()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
-		val planet = PlanetGravity.of(level)
-		val top = planet?.let { LodTree.capFor(it.shape.side) } ?: LodTree.TOP
-		generatedOf(name).shape = planet?.shape?.takeIf { net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level) }
-		generatedOf(name).tick(cx, cz, top)
-		val gpu = gpu ?: LodGpu().also { gpu = it; it.models = LodModels(workers) }
-		gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
-		if (walk == null && LodGpu.gpuDriven) walk = LodGpuWalk(gpu).also { CreateAstronautics.LOGGER.info("Voxel LOD: chosen and drawn on the GPU") }
-		gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
-		val tree = trees.getOrPut(name) { LodTree(name, top, gpu, source, workers, walk) }
-		// (Sections over tiles just come made again: they're more than what was seen of them now.)
-		while (true) {
-			val t = tilesIn.poll() ?: break
-			if (t.dimension != name) continue
-			val span = LodFormat.SIZE.toLong() shl t.level
-			for (y in Math.floorDiv(level.minBuildHeight.toLong(), span)..Math.floorDiv(level.maxBuildHeight - 1L, span))
-				tree.changed(Key(name, t.level, t.tx.toInt(), y.toInt(), t.tz.toInt()))
-		}
-		val shade = FloatArray(6) { level.getShade(FACES[it], true) }
-		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade)
-		val window = Minecraft.getInstance().window
-		val focal = projection.m11() * window.height / 2.0
-		gpu.chunkMask(chunksShown(level, cx, cz))
-		tree.draw(view, focal, level.minBuildHeight, level.maxBuildHeight, hazeEnd.toDouble())
-		tree.drawTranslucent(view)
-		drawnLast = tree.drawn
+		if (frame % 200 == 0L) for ((name, d) in drawings) if (System.nanoTime() - d.last > IDLE) { drawings.remove(name); d.close() }
 		trim()
 	}
+
+	/** Level [name]'s drawing made ready for a frame round ([x], [z]) on its map, [height] over its sea: tiles asked for, blocks and colours up to date. */
+	private fun drawing(name: String, place: Place, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?, side: Int?,
+			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double): Drawing {
+		val top = side?.let { LodTree.capFor(it) } ?: LodTree.TOP
+		val d = drawings.getOrPut(name) { Drawing(name, place, top) }
+		d.last = System.nanoTime()
+		d.follow(x, z, shape)
+		val made = generatedOf(name)
+		made.shape = shape
+		// (The finest level drawn from this high, the finest wanted under the camera.)
+		val near = maxOf(1.0, height - (roof - sea))
+		val least = floor(kotlin.math.log2(LodTree.SPLIT_MADE * near / focal / SIZE)).toInt().coerceIn(0, top)
+		made.tick(x, z, top, height, least)
+		d.gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
+		d.gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
+		// (Sections over tiles just come made again: they're more than what was seen of them now.)
+		while (true) {
+			val t = d.tilesIn.poll() ?: break
+			val span = SIZE.toLong() shl t.level
+			for (y in Math.floorDiv(bottom.toLong(), span)..Math.floorDiv(roof - 1L, span)) d.changed(Key(name, t.level, t.tx.toInt(), y.toInt(), t.tz.toInt()))
+		}
+		return d
+	}
+
+	/** How many pixels a unit is at a distance of one, through [projection]. */
+	private fun focal(projection: Matrix4f): Double = projection.m11() * Minecraft.getInstance().window.height / 2.0
+
+	/**
+	 * How a planet of [radius] is seen as a sphere from [height] over its [sea], its ground from [bottom] up to [roof]: its
+	 * ground out to the horizon, and what stands past it as high as that.
+	 */
+	fun round(radius: Double, height: Double, bottom: Int, roof: Int, sea: Int): LodGpu.Round =
+		LodGpu.Round(kotlin.math.acos(radius / (radius + maxOf(height, 0.0))) + kotlin.math.acos(radius / (radius + maxOf(roof - sea, 0) + PEAKS)), bottom, roof)
+
+	/** How far across the map (blocks) anything that shows of a planet of [radius] seen [round] is: its corners' the farthest. */
+	private fun across(round: LodGpu.Round, radius: Double): Double =
+		radius * sqrt(2.0) * kotlin.math.acos(sqrt(maxOf(kotlin.math.cos(minOf(round.horizon, Math.PI)), 0.0)))
+
+	/**
+	 * Draws [level]'s voxel LOD round the camera at [cx], [cy], [cz] (its tree's choice), laid on its planet's sphere
+	 * ([radius]), hazed as the far terrain is, lit by its star as [sun] says; [round]: from high up, chosen as its globe is
+	 * from space ([globe]), so it's the same either side of its boundary. Called inside LodTerrain's draw, before the real
+	 * chunks.
+	 */
+	fun draw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, radius: Double,
+			hazeStart: Float, hazeEnd: Float, haze: FloatArray, sun: FloatArray, round: LodGpu.Round?) {
+		keep()
+		val place = placeOf(level)
+		val name = level.dimension().location().toString()
+		val planet = PlanetGravity.of(level)
+		val shape = planet?.shape?.takeIf { net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level) }
+		val focal = focal(projection)
+		val d = drawing(name, place, shape, planet?.shape?.side, cx, cz, cy - level.seaLevel, level.minBuildHeight, level.maxBuildHeight, level.seaLevel, focal)
+		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade(level), sun, round)
+		d.gpu.chunkMask(moved(chunksShown(level, cx, cz), d.shiftX, d.shiftZ))
+		d.tree.prepare(view, level.minBuildHeight, level.maxBuildHeight, if (round != null) across(round, radius) else hazeEnd.toDouble())
+		d.tree.draw(view, focal)
+		d.tree.drawTranslucent(view)
+		drawnLast = d.tree.drawn
+		lastView = name to view
+	}
+
+	private fun shade(level: ClientLevel) = FloatArray(6) { level.getShade(FACES[it], true) }
+
+	/** [m] as it is [x], [z] blocks on (whole chunks). */
+	private fun moved(m: LodGpu.ChunkMask, x: Long, z: Long) = LodGpu.ChunkMask(m.x + (x / 16).toInt(), m.z + (z / 16).toInt(), m.size, m.shown)
 
 	/**
 	 * What [draw] chose this frame drawn again, from the same camera ([cx], [cy], [cz]), in a view through one of the
@@ -556,15 +662,49 @@ object VoxelLod {
 	 * them this pass, moved by the shift back to where they're seen), it's left out, as over ours.
 	 */
 	fun redraw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, radius: Double,
-			hazeStart: Float, hazeEnd: Float, haze: FloatArray, shiftX: Long, shiftZ: Long) {
-		val tree = trees[level.dimension().location().toString()] ?: return
-		val gpu = gpu ?: return
-		val shown = chunksShown(level, cx + shiftX, cz + shiftZ)
-		gpu.chunkMask(LodGpu.ChunkMask(shown.x - (shiftX / 16).toInt(), shown.z - (shiftZ / 16).toInt(), shown.size, shown.shown))
-		val shade = FloatArray(6) { level.getShade(FACES[it], true) }
-		val view = LodGpu.View(modelView, projection, cx, cy, cz, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade)
-		tree.redraw(view)
-		tree.drawTranslucent(view)
+			hazeStart: Float, hazeEnd: Float, haze: FloatArray, sun: FloatArray, round: LodGpu.Round?, shiftX: Long, shiftZ: Long) {
+		val d = drawings[level.dimension().location().toString()] ?: return
+		d.gpu.chunkMask(moved(chunksShown(level, cx + shiftX, cz + shiftZ), d.shiftX - shiftX, d.shiftZ - shiftZ))
+		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade(level), sun, round)
+		d.tree.redraw(view)
+		d.tree.drawTranslucent(view)
+	}
+
+	/** A planet's globe ready to be [draw]n: [covered], all of it that's in sight here (else what isn't is left empty). */
+	class Globe(val covered: Boolean, val draw: () -> Unit)
+
+	/**
+	 * Planet [surface]'s globe seen from space, from its surface's own sections: the same tree the surface itself is drawn
+	 * by ([draw]), from the place on its map ([x], [z]) under the camera and [height] over its sea, so it's the same to the
+	 * voxel either side of its boundary. [modelView] the turn from the map's axes there (east, up, south) to the view's;
+	 * [projection] the view's; [sun] its star's way along those axes. Null till there's something of all of it to see.
+	 */
+	fun globe(surface: net.kernelpanicsoft.astronautics.space.LodTiles.Surface, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape,
+			modelView: Matrix4f, projection: Matrix4f, x: Double, z: Double, height: Double, radius: Double, sun: FloatArray): Globe? {
+		keep()
+		val place = placeOf(surface.dimension, surface.seed)
+		val focal = focal(projection)
+		val d = drawing(surface.dimension, place, shape, shape.side, x, z, height, surface.bottom, surface.top, surface.sea, focal)
+		val round = round(radius, height, surface.bottom, surface.top, surface.sea)
+		// (Its depths: from what's nearest under the camera, wherever in view it is, to the planet's middle.)
+		val far = Matrix4f(projection)
+		val near = maxOf(4.0, 0.3 * (height - (surface.top - surface.sea))).toFloat()
+		val end = (radius + height).toFloat()
+		far.m22(-(end + near) / (end - near))
+		far.m32(-2f * end * near / (end - near))
+		val view = LodGpu.View(modelView, far, x + d.shiftX, surface.sea + height, z + d.shiftZ, surface.sea, radius.toFloat(), 1e9f, 2e9f, floatArrayOf(0f, 0f, 0f),
+			GLOBE_SHADE, sun, round)
+		d.tree.prepare(view, surface.bottom, surface.top, across(round, radius))
+		val covered = d.tree.covered(view)
+		if (covered) d.shown = true
+		if (!d.shown) return null
+		return Globe(covered) {
+			d.gpu.noMask()
+			d.tree.draw(view, focal)
+			d.tree.drawTranslucent(view)
+			drawnLast = d.tree.drawn
+			lastView = "globe " + surface.dimension to view
+		}
 	}
 
 	/**

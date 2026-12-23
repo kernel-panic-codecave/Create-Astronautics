@@ -77,7 +77,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 
 		// (Last frame's choice drawn now, for the depth pyramid.)
 		if (drewBefore) { gpu.begin(view); gpu.drawIndirect(commandBuffer, counters, 32L, COMMANDS); gpu.end() }
-		buildHiZ()
+		if (HIZ) buildHiZ()
 
 		// (The counters emptied, the roots the first queue.)
 		MemoryStack.stackPush().use { stack ->
@@ -111,13 +111,16 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		GL20.glUniform1f(u(traverse, "StandIn"), standIn)
 		GL20.glUniform1f(u(traverse, "Reach"), reach)
 		GL20.glUniform1f(u(traverse, "Radius"), view.radius)
+		GL20.glUniform1f(u(traverse, "Horizon"), view.round?.horizon?.toFloat() ?: 0f)
+		GL20.glUniform1f(u(traverse, "CameraHeight"), (view.cy - view.sea).toFloat())
+		GL20.glUniform2f(u(traverse, "Heights"), ((view.round?.bottom ?: 0) - view.cy).toFloat(), ((view.round?.top ?: 0) - view.cy).toFloat())
 		GL30.glUniform1ui(u(traverse, "QueueRoom"), QUEUE)
 		GL30.glUniform1ui(u(traverse, "ListRoom"), LIST)
 		GL30.glUniform1ui(u(traverse, "MaxRequests"), REQUESTS)
 		GL20.glUniform2i(u(traverse, "HiZSize"), hizWidth, hizHeight)
 		// (No levels: no occlusion test. Off unless -Dastronautics.lod.hiZ=true: as it stands it hides sections that are
 		// in view (a band past the loaded chunks, on one side), to be found out.)
-		GL20.glUniform1i(u(traverse, "HiZLevels"), if (java.lang.Boolean.getBoolean("astronautics.lod.hiZ")) hizLevels else 0)
+		GL20.glUniform1i(u(traverse, "HiZLevels"), if (HIZ) hizLevels else 0)
 		GL20.glUniform1i(u(traverse, "HiZ"), HIZ_UNIT)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + HIZ_UNIT)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, hizTexture)
@@ -312,6 +315,9 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		const val REQUESTS = 64
 		const val COMMANDS = 400_000
 		const val FRESH = 100_000
+
+		/** Whether what's hidden is told by a depth pyramid (not unless asked for: see where it's used). */
+		private val HIZ = java.lang.Boolean.getBoolean("astronautics.lod.hiZ")
 
 		/** The texture unit the depth pyramid's read from. */
 		private const val HIZ_UNIT = 12

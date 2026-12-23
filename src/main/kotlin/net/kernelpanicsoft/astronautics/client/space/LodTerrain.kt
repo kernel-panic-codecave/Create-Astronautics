@@ -141,7 +141,7 @@ object LodTerrain {
 		if (qouteall.imm_ptl.core.render.context_management.PortalRendering.isRendering()) { acrossEdge(event); return }
 		val mc = Minecraft.getInstance()
 		val level = mc.level ?: return
-		val planet = PlanetGravity.of(level) ?: run { reachLast = 0.0; mainCamera = null; return }
+		val planet = PlanetGravity.of(level)?.takeIf { VoxelLod.on } ?: run { reachLast = 0.0; mainCamera = null; return }
 		frame++
 		take(level)
 		val camera = event.camera.position
@@ -153,6 +153,10 @@ object LodTerrain {
 		reachLast = reach
 		// (Low down, the real chunks round you: the tiles wholly among them left out.)
 		val hole = if (PlanetGravity.isHigh(level, camera.y)) 0.0 else max(0.0, (mc.options.renderDistance().get() - 2) * 16.0)
+		// (From high up, seen and lit as the planet's globe is from space, wholly so by its boundary: the same either side.)
+		round = if (PlanetGravity.isHigh(level, camera.y)) VoxelLod.round(radius, height, level.minBuildHeight, level.maxBuildHeight, planet.sea) else null
+		val out = ((height / planet.boundary - 0.3) / 0.6).coerceIn(0.0, 1.0)
+		sun = if (out > 0.0) Globes.sunOver(level, planet, camera.x, camera.z, event.partialTick.getGameTimeDeltaPartialTick(false), (out * out * (3.0 - 2.0 * out)).toFloat()) else NO_SUN
 		val name = level.dimension().location().toString()
 		val wanted = ArrayList<Key>()
 		if (!HEIGHTFIELD) {
@@ -181,6 +185,11 @@ object LodTerrain {
 		draw(shown, event.modelViewMatrix, event.projectionMatrix, camera.x, camera.y - planet.sea, camera.z, radius, reach, hole)
 		trim()
 	}
+
+	/** How this frame's voxels are seen and lit (LodGpu.View's round and sun). */
+	private var round: net.kernelpanicsoft.astronautics.client.lod.LodGpu.Round? = null
+	private val NO_SUN = floatArrayOf(0f, 1f, 0f, 0f)
+	private var sun = NO_SUN
 
 	/** How many times the voxels have been drawn again across an edge, in its portals' views (for tests). */
 	@Volatile
@@ -301,8 +310,8 @@ object LodTerrain {
 		// (What's been seen near, in voxels, over the far terrain: where it's there, it's nearer the truth.)
 		Minecraft.getInstance().level?.let {
 			val haze = floatArrayOf(fog[0], fog[1], fog[2])
-			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, across[0], across[1])
-			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze)
+			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round, across[0], across[1])
+			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round)
 		}
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)

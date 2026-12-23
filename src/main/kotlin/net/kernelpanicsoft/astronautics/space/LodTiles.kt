@@ -7,6 +7,7 @@ import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.networking.ServerboundPacket
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
@@ -25,7 +26,7 @@ import java.util.zip.Inflater
  * a cell [BASE] block at level 0 and twice as big each level up. Each sample its ground's height, the fluid on it and
  * how high (if any), its biome, and the blocks its surface rules put there (top, filler, below: SurfaceProbe): read from the surface level's own generator without making a chunk
  * (ColumnSampler), and what stands on it (FarFeatures: trees and the like), on low-priority threads, kept in the world's folder, and sent to a client that asks for it (one in
- * that level: LodTerrain draws them). Sampled where the planet wraps, round it: a tile past its edge is the far side's.
+ * that level: LodTerrain draws them; or in space where its globe's seen, whether its level's made or not: Globes). Sampled where the planet wraps, round it: a tile past its edge is the far side's.
  */
 object LodTiles {
 	/** A tile's cells a side, and its samples (its corners: one more). */
@@ -107,11 +108,61 @@ object LodTiles {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val level = player.serverLevel()
-			if (level.dimension().location().toString() != dimension || this.level !in 0..TOP) return
-			if (PlanetGravity.of(level) == null) return
-			tile(level, this.level, tx, tz) { tile -> player.server.execute { if (!player.hasDisconnected()) AstronauticsNetwork.toPlayer(player, tile) } }
+			if (this.level !in 0..TOP) return
+			// (The surface it's on, or one it may see the globe of.)
+			val ground = if (level.dimension().location().toString() == dimension) { if (PlanetGravity.of(level) == null) return; ground(level) }
+				else {
+					val key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.ResourceLocation.tryParse(dimension) ?: return)
+					val (star, body) = PlanetSurfaces.bodyOf(player.server, key) ?: return
+					if (star != starOf(player)) return
+					ground(player.server, star, body) ?: return
+				}
+			tile(player.server, ground, this.level, tx, tz) { tile -> player.server.execute { if (!player.hasDisconnected()) AstronauticsNetwork.toPlayer(player, tile) } }
 		}
 	}
+
+	/** The star whose system [player]'s in, out in space (null: in none, or on a surface). */
+	private fun starOf(player: ServerPlayer): Long? =
+		SphereFrames.outward(player.serverLevel(), SystemBodies.seconds(player.serverLevel()), doubleArrayOf(player.x, player.y, player.z))
+			?.let { (key, _) -> SystemDimensions.starOf(key) }
+
+	/** A client's request, out in space, for what planet [path] of star [star]'s surface is ([Surface]), to draw its globe from. */
+	@Serializable
+	data class Find(val star: Long, val path: String) : ServerboundPacket {
+		override fun handleOnServer(context: IPacketContext) {
+			val player = context.player as? ServerPlayer ?: return
+			if (star != starOf(player)) return
+			val server = player.server
+			val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server)
+			val body = galaxy.system(galaxy.star(star) ?: return).body(path) ?: return
+			val ground = ground(server, star, body) ?: return
+			AstronauticsNetwork.toPlayer(player, Surface(star, path, ground.name, net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(server.overworld().seed),
+				ground.bottom, ground.top, server.overworld().seaLevel, ground.shape != null))
+		}
+	}
+
+	/**
+	 * Planet [path] of star [star]'s surface, as its globe's drawn from it: its level ([dimension]; made or not), the
+	 * (hashed) seed its clients know it by, its build height from [bottom] up to [top], its [sea], whether it [wraps].
+	 */
+	@Serializable
+	data class Surface(val star: Long, val path: String, val dimension: String, val seed: Long, val bottom: Int, val top: Int, val sea: Int, val wraps: Boolean) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) { surfaces[star to path] = this }
+	}
+
+	/** On the client: the surfaces it's been told of, and those it's asked for. */
+	private val surfaces = ConcurrentHashMap<Pair<Long, String>, Surface>()
+	private val asked = ConcurrentHashMap.newKeySet<Pair<Long, String>>()
+
+	/** On the client: planet [path] of star [star]'s surface, asked for (once) if it isn't known yet. */
+	fun clientSurface(star: Long, path: String): Surface? {
+		surfaces[star to path]?.let { return it }
+		if (asked.add(star to path)) AstronauticsNetwork.toServer(Find(star, path))
+		return null
+	}
+
+	/** On the client: forgets the surfaces it was told of (a world left). */
+	fun forgetClient() { surfaces.clear(); asked.clear() }
 
 	/**
 	 * Where tiles are made: as many threads as the server's config says (a quarter of the cores at first), at low
@@ -132,19 +183,54 @@ object LodTiles {
 		return workers
 	}
 
-	/** Each surface's sampler (made on the server thread: its generator and noise as its level has them). */
-	private val samplers = ConcurrentHashMap<ServerLevel, ColumnSampler>()
+	/**
+	 * A planet's ground to make tiles of: its surface level's [name], and the level if it's made ([level]); its generator
+	 * and noise ([sampler]), its map if it goes round ([shape]), its features (null: none to be read), its build height.
+	 */
+	class Ground(val name: String, val level: ServerLevel?, val sampler: ColumnSampler, val shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?,
+		val features: FarFeatures?, val bottom: Int, val top: Int)
 
-	/** Each surface's features (none, for a generator that has none to be read). */
-	private val features = ConcurrentHashMap<ServerLevel, java.util.Optional<FarFeatures>>()
+	/** Each surface's ground, by its level's name (made on the server's thread). */
+	private val grounds = ConcurrentHashMap<String, Ground>()
+
+	/** [surface]'s ground: its generator and noise as its level has them. */
+	fun ground(surface: ServerLevel): Ground {
+		val name = surface.dimension().location().toString()
+		val shape = PlanetGravity.of(surface)?.shape?.takeIf { PlanetSurfaces.wraps(surface) }
+		// (Asked for before its edges were joined, made again once they are.)
+		grounds[name]?.let { if (it.level === surface && it.shape == shape) return it }
+		val sampler = ColumnSampler(surface.chunkSource.generator, surface.chunkSource.randomState())
+		return Ground(name, surface, sampler, shape, FarFeatures.of(surface, sampler, shape), surface.minBuildHeight, surface.maxBuildHeight).also { grounds[name] = it }
+	}
+
+	/**
+	 * Star [star]'s [body]'s surface's ground: its level's, if that's made; else as it will be made (its plan: PlanetSurfaces),
+	 * so a planet's globe can be drawn without its level. Null if it has no surface.
+	 */
+	fun ground(server: net.minecraft.server.MinecraftServer, star: Long, body: net.kernelpanicsoft.astronautics.physics.galaxy.Body): Ground? {
+		if (body.overworld) return ground(server.overworld())
+		if (body.nether) return server.getLevel(net.minecraft.world.level.Level.NETHER)?.let(::ground)
+		val plan = PlanetSurfaces.plan(server, star, body) ?: return null
+		val key = PlanetSurfaces.key(plan.name)
+		server.getLevel(key)?.let { return ground(it) }
+		val name = key.location().toString()
+		grounds[name]?.let { if (it.level == null) return it }
+		val generator = PlanetSurfaces.surfaceGenerator(server, body) ?: return null
+		val settings = (generator as? net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator)?.generatorSettings()?.value()
+			?: net.minecraft.world.level.levelgen.NoiseGeneratorSettings.dummy()
+		val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(settings,
+			server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), plan.seed), plan.shape, plan.seed)
+		val sampler = ColumnSampler(generator, state)
+		val type = PlanetSurfaces.world(server, plan.style.value().generator).type().value()
+		return Ground(name, null, sampler, plan.shape, FarFeatures.of(server.overworld(), sampler, plan.shape), type.minY(), type.minY() + type.height()).also { grounds[name] = it }
+	}
 
 	/** Tiles being made, so one asked for twice is made once (and each waiting asker sent it). */
 	private val making = ConcurrentHashMap<String, MutableList<(Tile) -> Unit>>()
 
 	fun init() {
 		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppingEvent> {
-			samplers.clear()
-			features.clear()
+			grounds.clear()
 			making.clear()
 		}
 	}
@@ -153,24 +239,23 @@ object LodTiles {
 	 * Tile [level] at [tx], [tz] of [surface] (a planet's surface level), to [then] (off the server's thread): kept, or
 	 * made and kept.
 	 */
-	fun tile(surface: ServerLevel, level: Int, tx: Long, tz: Long, then: (Tile) -> Unit) {
-		val name = surface.dimension().location().toString()
+	fun tile(surface: ServerLevel, level: Int, tx: Long, tz: Long, then: (Tile) -> Unit) = tile(surface.server, ground(surface), level, tx, tz, then)
+
+	/** [tile] of [ground]'s. */
+	fun tile(server: net.minecraft.server.MinecraftServer, ground: Ground, level: Int, tx: Long, tz: Long, then: (Tile) -> Unit) {
+		val name = ground.name
 		val key = "$name/$level/$tx/$tz"
 		val waiting = synchronized(making) {
 			making[key]?.let { it += then; return }
 			mutableListOf(then).also { making[key] = it }
 		}
-		val sampler = samplers.getOrPut(surface) { ColumnSampler(surface.chunkSource.generator, surface.chunkSource.randomState()) }
-		val file = surface.server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
-		val planet = PlanetGravity.of(surface)
-		val wraps = net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(surface)
-		val placed = features.getOrPut(surface) { java.util.Optional.ofNullable(FarFeatures.of(surface, sampler, planet?.shape?.takeIf { wraps })) }.orElse(null)
-		val biomes = surface.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
+		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
+		val biomes = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
 		sized().execute {
 			val tile = runCatching {
 				read(file, name, level, tx, tz) ?: run {
 					val start = System.nanoTime()
-					make(sampler, planet, wraps, name, level, tx, tz, biomes, placed).also { write(file, it); timed(System.nanoTime() - start) }
+					make(ground, level, tx, tz, biomes).also { write(file, it); timed(System.nanoTime() - start) }
 				}
 			}
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: couldn't make {}", key, it) }.getOrNull()
@@ -192,8 +277,9 @@ object LodTiles {
 			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000, featureTime.get() / n / 1_000_000)
 	}
 
-	private fun make(sampler: ColumnSampler, planet: PlanetGravity.Planet?, wraps: Boolean, name: String, level: Int, tx: Long, tz: Long,
-			biomeRegistry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>, features: FarFeatures?): Tile {
+	private fun make(ground: Ground, level: Int, tx: Long, tz: Long, biomeRegistry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>): Tile {
+		val sampler = ground.sampler
+		val features = ground.features
 		val n = SAMPLES * SAMPLES
 		val heights = ShortArray(n)
 		val tops = ShortArray(n)
@@ -205,7 +291,7 @@ object LodTiles {
 		val x0 = tx * span(level)
 		val z0 = tz * span(level)
 		// (Round the planet, where its level goes round: its surface wraps both ways.)
-		val shape = planet?.shape?.takeIf { wraps }
+		val shape = ground.shape
 		fun wrapX(x: Long): Int = shape?.let { (Math.floorMod(x - (it.centreX - it.half), it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
 		fun wrapZ(z: Long): Int = shape?.let { (Math.floorMod(z - (it.centreZ - it.halfZ), it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 		val guess = intArrayOf(sampler.generator.seaLevel + 32)
@@ -281,7 +367,7 @@ object LodTiles {
 		raw.put(canopy)
 		raw.putInt(runs.size)
 		for (r in runs) { raw.putShort(r.column.toShort()); raw.putShort(r.y.toShort()); raw.put(r.length.toByte()); raw.put(r.fill.toByte()); raw.putShort(r.block.toShort()) }
-		return Tile(name, level, tx, tz, palette.keys.toList(), fluidNames.keys.toList(), blocks.keys.toList(), raw.capacity(), deflate(raw.array()))
+		return Tile(ground.name, level, tx, tz, palette.keys.toList(), fluidNames.keys.toList(), blocks.keys.toList(), raw.capacity(), deflate(raw.array()))
 	}
 
 	/**

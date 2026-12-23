@@ -229,6 +229,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				kclass = DiskScheme::class,
 				default = DiskScheme.REALISTIC,
 			)
+			var farTerrain by boolean(
+				title = Component.translatable("config.astronautics.render.far_terrain"),
+				comment = Component.translatable("config.astronautics.render.far_terrain.comment"),
+				default = true,
+			)
 			val lodThreads by intSlider(
 				title = Component.translatable("config.astronautics.render.lod_threads"),
 				comment = Component.translatable("config.astronautics.render.lod_threads.comment"),

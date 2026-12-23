@@ -16,7 +16,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
-import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.client.Camera
@@ -31,6 +32,7 @@ import net.minecraft.resources.ResourceKey
 import net.neoforged.neoforge.common.Tags
 import net.minecraft.resources.ResourceLocation
 import org.joml.Matrix4f
+import org.lwjgl.opengl.GL11
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -46,8 +48,12 @@ import kotlin.math.sqrt
  * own day; stars glowing in their own colour with a halo.
  *
  * Looks, for now: made here from what the galaxy says of each body (gas and ice giants banded; rocky worlds by class:
- * oceans and continents, deserts, ice, clouds, bare rock), 3D noise on the sphere so they've no seam. (To come: a
- * rocky world's look from its own generator, sampled on the server.)
+ * oceans and continents, deserts, ice, clouds, bare rock), 3D noise on the sphere so they've no seam.
+ *
+ * Near enough to make out ([MAP_FROM]), a world with a surface is its surface itself: its far terrain's own voxels
+ * (VoxelLod.globe), drawn from the place on its map its chart has under the camera, so coming down through its boundary
+ * (SurfaceCrossing) what was its globe is the ground, where it was. With far terrain off (the client's config), it's
+ * painted from a small map of its generator's heights and biomes (GlobeMaps), its relief raised.
  */
 object Globes {
 	/** Where globes are put in scaled space: this far from the camera (inside SpaceSky's dome, 100). */
@@ -118,17 +124,109 @@ object Globes {
 			val name = "${play.system.star.id}/${body.path}"
 			// (Finer the bigger it looks: from a few degrees across, its relief shows.)
 			val across = body.radius / d
-			RenderSystem.setShaderTexture(0, texture(play, body, across > MAP_FROM))
-			val bands = when { across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
-			// (A world mapped from its generator: its map charted round the camera ([GlobeChart]); else as it's painted.)
-			val chart = if (textures.containsKey("$name#map")) charts.getOrPut(name) { GlobeChart() }.also { it.follow(DoubleArray(3) { -centre[it] }, spin) } else null
-			drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF,
-				relief = reliefs[name], bands = bands, chart = chart)
+			val voxels = VoxelLod.on
+			val chart = charts.getOrPut(name) { GlobeChart() }
+			val toCamera = DoubleArray(3) { cam[it] - at[it] }
+			chart.follow(toCamera, spin)
+			val globe = if (voxels && across > MAP_FROM) voxels(level, play, body, name, toCamera, spin, light, modelView, projection) else null
+			// (Its voxels all there: nothing under them. Not all: painted a little smaller, seen where they're still to come.)
+			if (globe == null || !globe.covered) {
+				RenderSystem.setShaderTexture(0, texture(play, body, across > MAP_FROM && !voxels))
+				val bands = when { across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
+				// (A world mapped from its generator: its map charted round the camera ([GlobeChart]); else as it's painted.)
+				val mapped = !voxels && textures.containsKey("$name#map")
+				drawSphere(centre, if (globe == null) radius else radius * 0.97, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF,
+					relief = if (mapped) reliefs[name] else null, bands = bands, chart = if (mapped) chart else null)
+			}
+			if (globe != null) {
+				RenderSystem.enableDepthTest()
+				RenderSystem.depthFunc(GL11.GL_LEQUAL)
+				RenderSystem.depthMask(true)
+				RenderSystem.disableBlend()
+				globe.draw()
+				// (What's nearer drawn over it, whatever its depth.)
+				farthest()
+				RenderSystem.depthMask(false)
+				RenderSystem.disableCull()
+				RenderSystem.enableBlend()
+			}
 		}
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.disableBlend()
 		RenderSystem.enableCull()
 		RenderSystem.depthMask(true)
+	}
+
+	/**
+	 * [body]'s globe as its surface's voxels, the camera [toCamera] from its middle (its system's blocks, the level's axes),
+	 * charted there; null if it has no surface (or it isn't known yet), or its voxels are still to come.
+	 */
+	private fun voxels(level: ClientLevel, play: PlaySystem, body: PlayBody, name: String, toCamera: DoubleArray, spin: Double, light: DoubleArray,
+			modelView: Matrix4f, projection: Matrix4f): VoxelLod.Globe? {
+		if (body.body?.let(GlobeMaps::mapped) != true) return null
+		val star = play.system.star.id
+		val surface = LodTiles.clientSurface(star, body.path) ?: return null
+		// (Its chart as the server has it, which it's carried down by: ours put right if it's not the same.)
+		SurfaceCrossing.told?.takeIf { it !== heard && it.star == star && it.path == body.path && it.level == level.dimension().location().toString() }?.let { told ->
+			heard = told
+			val theirs = told.chart().also { it.follow(toCamera, spin, PI) }
+			if (theirs.apart(charts.getValue(name)) > SAME) charts[name] = theirs
+		}
+		val chart = charts.getValue(name)
+		val shape = GlobeMaps.shapeOf(body)
+		val radius = SphereFrames.trueRadius(body)
+		val height = sqrt(toCamera[0] * toCamera[0] + toCamera[1] * toCamera[1] + toCamera[2] * toCamera[2]) * SphereFrames.SYSTEM_GRID - radius
+		if (height <= surface.top - surface.sea) return null
+		val f = DoubleArray(9).also { chart.frame(spin, it) }
+		// (The map's axes there, east, up and south, along the level's, then the view's: SurfaceCrossing.shellToPlane's way back.)
+		val turned = Matrix4f(modelView).mul(Matrix4f(
+			f[3].toFloat(), f[4].toFloat(), f[5].toFloat(), 0f,
+			f[0].toFloat(), f[1].toFloat(), f[2].toFloat(), 0f,
+			-f[6].toFloat(), -f[7].toFloat(), -f[8].toFloat(), 0f,
+			0f, 0f, 0f, 1f))
+		return VoxelLod.globe(surface, shape, turned, projection, shape.centreX - shape.half + chart.u * shape.side, shape.centreZ - shape.halfZ + chart.v * shape.sideZ,
+			height, radius, along(f, light, 1f))
+	}
+
+	/** [light] (along the level's axes) along a chart's [frame]'s east, up and south, and [much] (LodGpu.View.sun). */
+	private fun along(frame: DoubleArray, light: DoubleArray, much: Float): FloatArray {
+		fun dot(at: Int) = (frame[at] * light[0] + frame[at + 1] * light[1] + frame[at + 2] * light[2]).toFloat()
+		return floatArrayOf(dot(3), dot(0), -dot(6), much)
+	}
+
+	/** Its star's way from [planet], over ([x], [z]) on its surface [level], as [voxels] lights its globe there; [much] of the light by it. */
+	fun sunOver(level: ClientLevel, planet: net.kernelpanicsoft.astronautics.space.PlanetGravity.Planet, x: Double, z: Double, partialTick: Float, much: Float): FloatArray {
+		val galaxy = GalaxyWorld.client ?: return floatArrayOf(0f, 1f, 0f, 0f)
+		val play = SystemDimensions.play(galaxy.system(galaxy.star(planet.star) ?: return floatArrayOf(0f, 1f, 0f, 0f)))
+		val t = (level.gameTime + partialTick) / 20.0
+		val at = DoubleArray(3).also { play.position(planet.body, t, it) }
+		val sun = DoubleArray(3).also { play.position(play.bodies[0], t, it) }
+		val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
+		val chart = GlobeChart().also { it.startAt((x - (planet.shape.centreX - planet.shape.half)) / planet.shape.side, (z - (planet.shape.centreZ - planet.shape.halfZ)) / planet.shape.sideZ) }
+		return along(DoubleArray(9).also { chart.frame(SphereFrames.spin(play, planet.body, t), it) }, light, much)
+	}
+
+	/** The chart last heard from the server. */
+	private var heard: SurfaceCrossing.Chart? = null
+
+	/** How near alike two charts are the same (radians: some two blocks round Earth). */
+	private const val SAME = 2e-6
+
+	/** The depth all the view over put back to the farthest: over the view alone (in a portal's, its stencil), not cleared. */
+	private fun farthest() {
+		RenderSystem.enableDepthTest()
+		RenderSystem.depthMask(true)
+		RenderSystem.depthFunc(GL11.GL_ALWAYS)
+		RenderSystem.colorMask(false, false, false, false)
+		RenderSystem.disableCull()
+		GL11.glDepthRange(1.0, 1.0)
+		RenderSystem.setShader { GameRenderer.getPositionColorShader() }
+		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR)
+		for ((x, y) in listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)) builder.addVertex(x, y, 0f).setColor(1f, 1f, 1f, 1f)
+		upload(builder, Matrix4f())
+		GL11.glDepthRange(0.0, 1.0)
+		RenderSystem.colorMask(true, true, true, true)
+		RenderSystem.depthFunc(GL11.GL_LEQUAL)
 	}
 
 	/** A star: its globe in its colour, unshaded, and a halo round it (added). */

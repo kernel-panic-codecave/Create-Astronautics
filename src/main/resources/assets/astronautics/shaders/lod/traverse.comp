@@ -37,6 +37,11 @@ uniform float SplitMade;
 uniform float StandIn;
 uniform float Reach;
 uniform float Radius;
+// (Seen as a sphere, from high over it or from space: how far round from under the camera anything shows (radians; 0: seen
+// as nearly flat), the camera's height over the sea, and the ground's lowest and highest from the camera.)
+uniform float Horizon;
+uniform float CameraHeight;
+uniform vec2 Heights;
 uniform uint QueueRoom;
 uniform uint ListRoom;
 uniform uint MaxRequests;
@@ -92,18 +97,39 @@ void main() {
 	float span = float(32 << level);
 	vec3 lo = vec3((s << (5 + level)) - CamBlock) - CamFrac;
 	vec3 hi = lo + span;
-	vec2 dxz = max(vec2(0.0), max(lo.xz, -hi.xz));
-	if (length(dxz) > Reach) return;
-	lastSeen[id] = Frame;
-	float dy = max(0.0, max(lo.y, -hi.y));
-	float d = length(vec3(dxz.x, dy, dxz.y));
-	vec2 farXZ = dxz + span;
-	lo.y -= dot(farXZ, farXZ) / (2.0 * Radius);
-	for (int p = 0; p < 5; p++) {
-		vec3 corner = vec3(Planes[p].x > 0.0 ? hi.x : lo.x, Planes[p].y > 0.0 ? hi.y : lo.y, Planes[p].z > 0.0 ? hi.z : lo.z);
-		if (dot(Planes[p].xyz, corner) + Planes[p].w < 0.0) return;
+	float d;
+	if (Horizon > 0.0) {
+		// (On the sphere: a ball round its ground there (as voxels.vsh lays it), past the horizon or out of view, or not.)
+		float side = 0.5 * span;
+		float lambda = (lo.x + side) / Radius;
+		float phi = -(lo.z + side) / Radius;
+		float spread = side / Radius;
+		if (abs(phi) - spread > 1.5707963 || abs(lambda) - spread > 3.1415927) return;
+		if (acos(clamp(cos(phi) * cos(lambda), -1.0, 1.0)) > Horizon + 1.4142136 * spread) return;
+		lastSeen[id] = Frame;
+		float low = max(lo.y, Heights.x);
+		float high = max(min(hi.y, Heights.y), low);
+		float r = Radius + CameraHeight + 0.5 * (low + high);
+		float s1 = sin(0.5 * phi);
+		float s2 = sin(0.5 * lambda);
+		vec3 middle = vec3(r * cos(phi) * sin(lambda), 0.5 * (low + high) - r * (2.0 * s1 * s1 + cos(phi) * 2.0 * s2 * s2), -r * sin(phi));
+		float ball = 1.4142136 * side + 0.5 * (high - low) + span / 16.0;
+		for (int p = 0; p < 5; p++) if (dot(Planes[p].xyz, middle) + Planes[p].w < -ball * length(Planes[p].xyz)) return;
+		d = max(length(middle) - ball, max(-Heights.y, 1.0));
+	} else {
+		vec2 dxz = max(vec2(0.0), max(lo.xz, -hi.xz));
+		if (length(dxz) > Reach) return;
+		lastSeen[id] = Frame;
+		float dy = max(0.0, max(lo.y, -hi.y));
+		d = length(vec3(dxz.x, dy, dxz.y));
+		vec2 farXZ = dxz + span;
+		lo.y -= dot(farXZ, farXZ) / (2.0 * Radius);
+		for (int p = 0; p < 5; p++) {
+			vec3 corner = vec3(Planes[p].x > 0.0 ? hi.x : lo.x, Planes[p].y > 0.0 ? hi.y : lo.y, Planes[p].z > 0.0 ? hi.z : lo.z);
+			if (dot(Planes[p].xyz, corner) + Planes[p].w < 0.0) return;
+		}
+		if (hidden(lo, hi)) return;
 	}
-	if (hidden(lo, hi)) return;
 	// (Split at Split pixels across if any of it's been seen (flag 4), at SplitMade if it's only made from the generator.)
 	float split = (flags & 4u) != 0u ? Split : SplitMade;
 	if (level > 0 && span * Focal > split * max(d, 1e-3)) {

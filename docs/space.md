@@ -246,17 +246,27 @@ as you cross the boundary):
   game's order and from its seeds, over a stand-in of the ground (no caves, no neighbours' features, nothing done to the
   real level). Coarser, a cell's drawn at random from the columns a few of its biome's chunks came to, so it's as wooded,
   as high and of the same trees; past voxels of 8 blocks only its colour. Snow and ice by the biome's own cold. Small
-  plants are left out. Structures are still to come.
+  plants are left out. Structures are still to come. Under some worldgen packs the sampled ground is a block or two off
+  the real one.
 - **Water seen through** (built): what's translucent (water, ice, stained glass) is in a pass of its own after all that's
   opaque: its depth first, then blended where it's nearest, so no order's needed among sections the GPU chose. One layer
-  shows: glass far off over water hides that water. A sea's floor is meshed and lit by its depth; a fluid's surface is at
+  shows: glass far off over water hides that water. A sea's floor is meshed and lit by its depth, falling at most 3
+  blocks a block (cave mouths under it left no holes); a fluid's surface is at
   one height at every level.
 - **Drawn Voxy's way** (to build): our renderer remade on its design (its node tree walked from level 4 down by child
   masks, its geometry, culling and draw path), written from a description, not its code; our vertex stage keeps the
   sphere's mapping.
-- **The globe from the same voxels** (to build): from orbit, the planet drawn from these sections' coarser levels laid
-  on the sphere (what's been seen, builds and all; the generator's fill elsewhere), so the globe is the terrain you've
-  been through, and the hand-over at the boundary is the same voxels either side.
+- **The globe from the same voxels** (built: VoxelLod.globe, Globes): from orbit, the planet drawn from these sections'
+  coarser levels laid on the sphere, by the same tree and shaders as the ground's own view: the globe's camera is a
+  surface camera at its chart's place, as high over the sea as it is over the globe, turned by the chart's east, north
+  and up. So the hand-over at the boundary is the same voxels either side, at the same detail. The tree's roots go three
+  levels coarser than the ground needs, to have the whole planet in few sections from far off. Ground is asked of the
+  server from space too (LodTiles answers for the planets of a player's own system, from their plans, without making
+  their levels). Lit by its own star's place over each spot, which the ground's far view turns to with height, so the
+  two agree at the boundary. Till its sections cover it, the painted map stands just under them. What's been seen is
+  kept only to level 4 (voxels of 16 blocks), so builds don't show from orbit yet.
+- **Without it** (the client's `farTerrain` setting off): no voxels are asked for, made or drawn, on the ground or from
+  space, and globes are the painted heightmap ones.
 - **Shader packs: Voxy's contract** (to build): a pack's `voxy.json` and its `voxy_opaque`/`voxy_translucent`
   fragment code, compiled with our vertex shader (the sphere's mapping stays ours), its `VOXY` define, `vx*` uniforms
   and depth samplers, through Iris (packs that support Voxy on 1.21.1, Complementary among them, work unchanged);
@@ -404,7 +414,8 @@ The plane at 384 as built:
   slides with it, the map's place under it moved by how far east and north it went (a turn of longitude the map's
   width, a half turn of latitude its height) and its east and north carried along the shortest turn. So the boundary's
   map for a thing crossing is that thing's own chart, carried the same way on the server: the point under it is where
-  it comes down, which is what the globe showed it. Height above the plane
+  it comes down, which is what the globe showed it. The server's is the one that counts, and a player's client is told
+  it (SurfaceCrossing's Chart, a few times a second at most) and takes it up if its own has drifted. Height above the plane
   is height above the shell, one for one. Directions map through the shell's local east, north and up there: velocity
   and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 1 000 000-block square onto
   a 9 800-block shell, about 100 to 1); speed and size don't.

@@ -175,6 +175,9 @@ class LodGpu : AutoCloseable {
 	private val maskTexture = GL11.glGenTextures()
 	private var mask: ChunkMask? = null
 
+	/** No chunks are the game's (its planet seen from space). */
+	fun noMask() { mask = null }
+
 	/** [m] as the chunks the LOD leaves be this frame (the shader discards over them). */
 	fun chunkMask(m: ChunkMask) {
 		mask = m
@@ -192,13 +195,20 @@ class LodGpu : AutoCloseable {
 		MemoryUtil.memFree(data)
 	}
 
-	/** Where the camera is, how it's seen, and the planet it's on. */
+	/**
+	 * Where the camera is, how it's seen, and the planet it's on. [sun]: the star's way there (east, up, south) and how
+	 * much of the light's by it (voxels.fsh). [round]: seen as a sphere, from high up or from space (null: as nearly flat).
+	 */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
-		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray) {
+		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray,
+		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null) {
 		val bx = Math.floor(cx).toInt()
 		val by = Math.floor(cy).toInt()
 		val bz = Math.floor(cz).toInt()
 	}
+
+	/** How a planet's seen as a sphere: how far round from under the camera its ground shows ([horizon], radians), and the lowest and highest it is ([bottom], [top]). */
+	class Round(val horizon: Double, val bottom: Int, val top: Int)
 
 	/** What's changed onto the GPU. */
 	fun flush() {
@@ -247,6 +257,7 @@ class LodGpu : AutoCloseable {
 		GL20.glUniform1f(u("HazeStart"), view.hazeStart)
 		GL20.glUniform1f(u("HazeEnd"), view.hazeEnd)
 		GL20.glUniform1fv(u("Shade"), view.shade)
+		GL20.glUniform4f(u("Sun"), view.sun[0], view.sun[1], view.sun[2], view.sun[3])
 		for ((i, t) in intArrayOf(quadTexture, owners.texture, sections.texture, colours.texture, models.table.texture, models.lut.texture, shadeTexture).withIndex()) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, t)

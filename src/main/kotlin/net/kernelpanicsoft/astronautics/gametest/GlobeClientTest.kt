@@ -3,11 +3,25 @@ package net.kernelpanicsoft.astronautics.gametest
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lod.LodGpu
+import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
+import net.kernelpanicsoft.astronautics.client.space.VoxelLod
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.Grid
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.minecraft.world.phys.Vec3
+import org.joml.Matrix4d
+import org.joml.Quaterniond
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -22,7 +36,7 @@ class GlobeClientTest {
 	@ClientGameTest
 	fun ClientGameTestContext.globesFromNearby() {
 		if (!ClientTestInput.selected("globesFromNearby")) return
-		withTestWorld {
+		withTestWorld(seed = "astronautics", ponderflat = false) {
 			command("gamemode spectator @a")
 			val galaxy = computeOnClient { GalaxyWorld.client!! }
 			val id = galaxy.home.id
@@ -55,8 +69,32 @@ class GlobeClientTest {
 				return filled
 			}
 
-			// (Earth's map made on the server from its generator: asked for when Earth's first drawn, waited for.)
 			val home = body { it.body?.overworld == true }
+			val mars = body { it.name == "Mars" }
+			// (From their own voxels, each from three radii, then nearer.)
+			fun settle(name: String): Int {
+				var waited = 0
+				var still = 0
+				while (waited < 6000 && still < 3) {
+					waitTicks(20); waited += 20
+					still = if (computeOnClient { VoxelLod.progress(name).let { (drawn, coming, tiles) -> drawn > 0 && coming == 0 && tiles > 0 } }) still + 1 else 0
+				}
+				CreateAstronautics.LOGGER.info("Globes: {} in voxels after {} ticks: {}", name, waited, computeOnClient { VoxelLod.progress(name) })
+				return waited
+			}
+			val shots = ArrayList<Pair<String, Double>>()
+			for ((target, level) in listOf(home to "minecraft:overworld", mars to "astronautics:planet/home_${mars.path}")) for ((far, radii) in listOf("" to 3.0, "_close" to 1.6)) {
+				val name = "${target.name.lowercase()}_voxels$far"
+				visit(target, "${name}_coming", radii = radii)
+				check(settle(level) < 6000) { "${target.name}'s globe never settled: ${computeOnClient { VoxelLod.progress(level) }}" }
+				shots += name to visit(target, name, radii = radii)
+				check(computeOnClient { VoxelLod.lastView?.first } == "globe $level") { "${target.name} not drawn in voxels: ${computeOnClient { VoxelLod.lastView?.first }}" }
+			}
+			for ((name, lit) in shots) check(lit > 0.05) { "$name fills only $lit of the view" }
+			check(computeOnClient { GlobeMaps.received.isEmpty() } == true) { "a painted globe's map asked for, though it's drawn in voxels" }
+			// (Far terrain off: painted, as below.)
+			runOnClient { AstronauticsConfig.Client.Render.farTerrain = false }
+			// (Earth's map made on the server from its generator: asked for when Earth's first drawn, waited for.)
 			visit(home, "earth_before_map")
 			var waited = 0
 			while (waited < 2400 && computeOnClient { GlobeMaps.received.containsKey(id to home.path) } != true) { waitTick(); waited++ }
@@ -65,7 +103,6 @@ class GlobeClientTest {
 			val earth = visit(home, "earth")
 			visit(home, "earth_close", radii = 1.6)
 			// (Mars: class K, its own surface (PlanetStyles.RUST): its map made from that, dry.)
-			val mars = body { it.name == "Mars" }
 			visit(mars, "mars_before_map")
 			var marsWaited = 0
 			while (marsWaited < 2400 && computeOnClient { GlobeMaps.received.containsKey(id to mars.path) } != true) { waitTick(); marsWaited++ }
@@ -77,6 +114,77 @@ class GlobeClientTest {
 			check(earth > 0.05) { "Earth fills only $earth of the view from three radii" }
 			check(jupiter > 0.05) { "Jupiter fills only $jupiter of the view from three radii" }
 			check(sun > 0.002) { "the Sun shows in only $sun of the view from Venus" }
+			runOnClient { AstronauticsConfig.Client.Render.farTerrain = true }
+		}
+	}
+
+	/**
+	 * Down through Earth's shell (SurfaceCrossing), its globe on one side and its surface's far terrain on the other: seen
+	 * from the same place on its map, turned the same way, by the last frame before and the first after (their views told
+	 * apart: a few blocks, a hair's turn), and shot either side. Its far terrain settled first from the surface's side,
+	 * then the player put three hundred blocks over the shell there, going round with the ground, to fall.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.globeMeetsSurface() {
+		if (!ClientTestInput.selected("globeMeetsSurface")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			val top = computeOnClient { SurfaceCrossing.top(it.level!!) }
+			val overworld = "minecraft:overworld"
+			// (Where it's about midday, to see it by.)
+			val px = computeOnClient { mc ->
+				val level = mc.level!!; val planet = PlanetGravity.of(level)!!
+				(-39..39).map { it * 100_000.0 }.maxBy { Globes.sunOver(level, planet, it, 3000.0, 0f, 1f)[1] }
+			}
+			command("execute in $overworld run tp @p $px ${top - 20} 3000 30 50")
+			var waited = 0; var still = 0
+			while (waited < 6000 && still < 3) { waitTicks(20); waited += 20; still = if (computeOnClient { VoxelLod.progress(overworld).let { it.first > 0 && it.second == 0 } }) still + 1 else 0 }
+			check(waited < 6000) { "the far terrain never settled: ${computeOnClient { VoxelLod.progress(overworld) }}" }
+			takeScreenshot("globe_meets_surface_settled")
+			onServer { server ->
+				val galaxy = GalaxyWorld.of(server)
+				val play = SystemDimensions.play(galaxy.system(galaxy.home))
+				val earth = play.bodies.single { it.body?.overworld == true }
+				val map = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				val grid = Grid.scale(galaxy, map)
+				val shape = GlobeMaps.shapeOf(earth)
+				val chart = GlobeChart().also { it.startAt((px - (shape.centreX - shape.half)) / shape.side, (3000.0 - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
+				val f = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, earth, LocalFrames.now(server)), it) }
+				val r = SphereFrames.shell(server, galaxy.home.id, earth)!! + 300.0
+				val at = Vec3(f[0] * r, f[1] * r, f[2] * r)
+				val v = SurfaceCrossing.ground(at, SphereFrames.day(earth)).scale(20.0)
+				val (_, level) = LocalFrames.make(server, map, doubleArrayOf(at.x / grid, at.y / grid, at.z / grid), doubleArrayOf(v.x / grid, v.y / grid, v.z / grid))
+				val player = server.playerList.players.first()
+				player.teleportTo(level, 0.5, 0.0, 0.5, setOf(), 0f, 0f)
+				// (Its frame the ground's there, east, up and south: its look, a yaw and pitch over it, the same either side.)
+				PlayerOrientation.reset(player, level.dimension())
+				PlayerOrientation.turn(player, Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(f).transpose()), level.dimension())
+			}
+			var before: LodGpu.View? = null
+			var after: LodGpu.View? = null
+			var shot = false
+			for (i in 0 until 400) {
+				runOnClient { it.player!!.yRot = 30f; it.player!!.xRot = 50f }
+				waitTick()
+				val (name, view) = computeOnClient { VoxelLod.lastView } ?: continue
+				if (name == "globe $overworld") {
+					before = view
+					if (!shot && i > 15) { takeScreenshot("globe_meets_surface_over"); shot = true }
+				} else if (before != null && computeOnClient { it.level!!.dimension().location().toString() } == overworld) { after = view; break }
+			}
+			check(before != null) { "never drawn as a globe over the shell" }
+			check(after != null) { "never came down: in ${computeOnClient { it.level!!.dimension().location() }}" }
+			takeScreenshot("globe_meets_surface_under")
+			val b = before; val a = after
+			val moved = doubleArrayOf(a.cx - b.cx, a.cy - b.cy, a.cz - b.cz)
+			val turn = Math.toDegrees(Quaterniond().setFromNormalized(Matrix4d(b.modelView)).difference(Quaterniond().setFromNormalized(Matrix4d(a.modelView))).normalize().angle())
+				.let { minOf(it, 360.0 - it) }
+			val coming = computeOnClient { VoxelLod.progress(overworld) }
+			CreateAstronautics.LOGGER.info("Globe meets surface: seen from {} blocks on, turned {} degrees; sun {} then {}; {}", moved.toList(), turn, b.sun.toList(), a.sun.toList(), coming)
+			check(moved.all { kotlin.math.abs(it) < 60.0 }) { "the surface is seen from ${moved.toList()} blocks away from where its globe was" }
+			check(turn < 0.5) { "the surface is seen turned $turn degrees from its globe" }
+			check((0..2).all { kotlin.math.abs(a.sun[it] - b.sun[it]) < 0.01 }) { "the sun over the surface is ${a.sun.toList()}, over its globe ${b.sun.toList()}" }
 		}
 	}
 }

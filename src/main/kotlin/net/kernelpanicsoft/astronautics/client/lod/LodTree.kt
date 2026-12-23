@@ -136,16 +136,49 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	fun changed(key: LodKey) { changes += key }
 
 	/**
-	 * Chooses, and draws what's opaque ([drawTranslucent] the rest), round the camera ([view]: its place; [focal] pixels a unit at a distance of one); [minY], [maxY]
-	 * the level's. (Where the game's drawing its own chunks, the shader leaves them be: LodGpu's chunk mask.)
+	 * What's come taken in, and the roots kept round the camera ([view]) as far as it sees ([reach]); [minY], [maxY] the
+	 * level's. Before [draw], or alone (nothing drawn yet: [covered]).
 	 */
-	fun draw(view: LodGpu.View, focal: Double, minY: Int, maxY: Int, reach: Double) {
+	fun prepare(view: LodGpu.View, minY: Int, maxY: Int, reach: Double) {
 		frame++
 		this.reach = reach
 		applyChanges()
 		retry()
 		take()
 		recentre(view.cx, view.cz, minY, maxY)
+	}
+
+	/** Whether every root in sight round the planet ([view]'s a sphere) is meshed: all of it can be drawn, if only coarsely. */
+	fun covered(view: LodGpu.View): Boolean = roots.isNotEmpty() && roots.values.all { it.meshed || around(it.key, view, view.round!!, null) < 0.0 }
+
+	/**
+	 * How far [key]'s section's nearest ground is from the camera, laid on the sphere (traverse.comp's own reckoning);
+	 * less than nothing if it's past the horizon or out of [frustum].
+	 */
+	private fun around(key: LodKey, view: LodGpu.View, round: LodGpu.Round, frustum: FrustumIntersection?): Double {
+		val span = key.span.toDouble()
+		val side = 0.5 * span
+		val radius = view.radius.toDouble()
+		val lambda = (key.x * span + side - view.cx) / radius
+		val phi = -(key.z * span + side - view.cz) / radius
+		val spread = side / radius
+		if (kotlin.math.abs(phi) - spread > Math.PI / 2 || kotlin.math.abs(lambda) - spread > Math.PI) return -1.0
+		val up = kotlin.math.cos(phi) * kotlin.math.cos(lambda)
+		if (kotlin.math.acos(up.coerceIn(-1.0, 1.0)) > round.horizon + sqrt(2.0) * spread) return -1.0
+		val low = max(key.y * span, round.bottom.toDouble())
+		val high = max(minOf((key.y + 1) * span, round.top.toDouble()), low)
+		val r = radius + 0.5 * (low + high) - view.sea
+		val x = r * kotlin.math.cos(phi) * kotlin.math.sin(lambda); val y = r * up - (radius + view.cy - view.sea); val z = -r * kotlin.math.sin(phi)
+		val ball = sqrt(2.0) * side + 0.5 * (high - low) + span / 16.0
+		if (frustum != null && !frustum.testSphere(x.toFloat(), y.toFloat(), z.toFloat(), ball.toFloat())) return -1.0
+		return max(sqrt(x * x + y * y + z * z) - ball, max(view.cy - round.top, 1.0))
+	}
+
+	/**
+	 * Chooses, and draws what's opaque ([drawTranslucent] the rest), round the camera ([view]: its place; [focal] pixels a
+	 * unit at a distance of one). (Where the game's drawing its own chunks, the shader leaves them be: LodGpu's chunk mask.)
+	 */
+	fun draw(view: LodGpu.View, focal: Double) {
 		val walk = walk
 		if (walk != null) {
 			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), SPLIT_MADE.toFloat(), STAND_IN.toFloat(), this.reach.toFloat(), top + 1) { id ->
@@ -211,12 +244,14 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 			val span = key.span.toDouble()
 			val x0 = key.x * span - view.cx; val y0 = key.y * span - view.cy; val z0 = key.z * span - view.cz
 			val dx = max(0.0, max(x0, -(x0 + span))); val dy = max(0.0, max(y0, -(y0 + span))); val dz = max(0.0, max(z0, -(z0 + span)))
-			if (dx * dx + dz * dz > reach * reach) continue
-			val d = sqrt(dx * dx + dy * dy + dz * dz)
+			val round = view.round
+			if (round == null && dx * dx + dz * dz > reach * reach) continue
+			var d = sqrt(dx * dx + dy * dy + dz * dz)
 			// (Its box in view, let down by how far the sphere's curved away at its far side.)
 			val far = sqrt((dx + span) * (dx + span) + (dz + span) * (dz + span))
 			val sag = far * far / (2.0 * view.radius)
-			if (!frustum.testAab(x0.toFloat(), (y0 - sag).toFloat(), z0.toFloat(), (x0 + span).toFloat(), (y0 + span).toFloat(), (z0 + span).toFloat())) continue
+			if (round != null) { d = around(key, view, round, frustum); if (d < 0.0) continue }
+			else if (!frustum.testAab(x0.toFloat(), (y0 - sag).toFloat(), z0.toFloat(), (x0 + span).toFloat(), (y0 + span).toFloat(), (z0 + span).toFloat())) continue
 			val split = if (node.known) SPLIT else SPLIT_MADE
 			if (key.level > 0 && span * focal > split * max(d, 1e-3)) {
 				val children = node.children
@@ -490,14 +525,20 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		const val TOP = 15
 
 		/**
-		 * How many voxels round its equator a planet's coarsest level has: about a voxel a pixel with the globe seen
-		 * whole from orbit (finer reads no better there; coarser, blocky), and a planet of any size the same tiles to make
+		 * How many voxels round its equator a planet has at the level that shows its globe seen whole from orbit about a
+		 * voxel a pixel (finer reads no better there; coarser, blocky): for a planet of any size the same tiles to make
 		 * (some two thousand) for all of it.
 		 */
 		const val AROUND = 2048.0
 
-		/** The level a planet [side] blocks round (its map's width) is capped at: [AROUND] voxels round it. */
-		fun capFor(side: Int): Int = Math.round(kotlin.math.log2(side / AROUND)).toInt().coerceIn(0, TOP)
+		/**
+		 * The level a planet [side] blocks round (its map's width) is capped at: [FIRST] levels over [AROUND] voxels round it
+		 * (Earth's some fifty sections for half of it, so there's soon something of all of it to see), the same from its
+		 * surface and from space: one tree for both.
+		 */
+		fun capFor(side: Int): Int = (Math.round(kotlin.math.log2(side / AROUND)).toInt() + FIRST).coerceIn(0, TOP)
+
+		private const val FIRST = 3
 
 		/** How far the camera goes before the roots are moved. */
 		const val RECENTRE = 4096.0

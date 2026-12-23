@@ -26,6 +26,9 @@ uniform float CameraHeight;
 uniform float Radius;
 uniform float Shade[6];
 uniform ivec2 MaskOrigin;
+// (The star's way from the planet, along the map's east, up and south at the camera's place; and how much of the light's
+// its own, falling on each place as the globe has it there, not the camera's level's lightmap: 1 from space.)
+uniform vec4 Sun;
 
 // (The translucent pass draws the same quads twice, its depth first: at exactly the same places.)
 invariant gl_Position;
@@ -41,6 +44,7 @@ out vec2 tileUv;
 out float occlusion;
 out vec2 maskPlace;
 out float vertexDistance;
+out float sunlight;
 
 void main() {
 	int q = gl_VertexID >> 2;
@@ -89,10 +93,17 @@ void main() {
 	float vb = corner >= 2 ? float(h - 1) + min(maxV, upTo) : min(minV, upTo);
 	float along = side == 1 ? 1.0 - inset : inset;
 	if (axis == 0 && side == 1) along = fluid ? max(filled - lowered, 0.0) : min(along, filled);
+	ivec3 origin = (s.xyz << (5 + level)) - CamBlock;
+	// (A top half a pixel or so wider all round than it is: a merged quad's edge against several shorter ones' would let
+	// specks of what's behind through. Not a side: one in deep water, dark, would show over the shore on it. Nor a
+	// fluid's: blended, it'd show twice there.)
 	vec3 p = vec3(v);
-	if (axis == 0) { p.y += along; p.x += ua; p.z += vb; }
-	else if (axis == 1) { p.z += along; p.x += ua; p.y += vb; }
-	else { p.x += along; p.z += ua; p.y += vb; }
+	float wider = fluid || face != 1 ? 0.0 : 0.0005 * length(vec3(origin) / float(1 << level) + p);
+	float pa = ua + ((corner == 1 || corner == 2) ? wider : -wider);
+	float pb = vb + (corner >= 2 ? wider : -wider);
+	if (axis == 0) { p.y += along; p.x += pa; p.z += pb; }
+	else if (axis == 1) { p.z += along; p.x += pa; p.y += pb; }
+	else { p.x += along; p.z += pa; p.y += pb; }
 	// (A side face short of its voxel's top: its picture's top part, so its top edge is the picture's.)
 	tileUv = vec2(ua, vb + (1.0 - upTo));
 	// (Its corner's shading: 0 to 3 voxels hiding its light, each a fifth darker.)
@@ -100,7 +111,6 @@ void main() {
 	occlusion = 1.0 - 0.2 * float(occluders);
 
 	// (From the camera, in blocks: the section's corner's whole, its voxels', less the camera's fraction.)
-	ivec3 origin = (s.xyz << (5 + level)) - CamBlock;
 	vec3 rel = vec3(origin) + p * float(1 << level) - CamFrac;
 	// (Its place on the map from the chunk mask's corner, in blocks: which chunk it's over, for the fragment.)
 	maskPlace = vec2(origin.xz - MaskOrigin) + p.xz * float(1 << level);
@@ -114,6 +124,7 @@ void main() {
 	vec3 at = vec3(r * cos(phi) * sin(lambda), rel.y - drop, -r * sin(phi));
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
 	vertexDistance = length(at);
+	sunlight = dot(vec3(cos(phi) * sin(lambda), cos(phi) * cos(lambda), -sin(phi)), Sun.xyz);
 
 	int cellIndex = block % 2048;
 	cell = vec3(float((cellIndex % 64) * 48 + axis * 16), float((cellIndex / 64) * 32 + side * 16), float(block / 2048));

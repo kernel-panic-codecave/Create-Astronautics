@@ -59,6 +59,8 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener(ClientClocks::onClientTick)
 		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
 			net.kernelpanicsoft.astronautics.space.GlobeMaps.forgetClient()
+			net.kernelpanicsoft.astronautics.space.LodTiles.forgetClient()
+			net.kernelpanicsoft.astronautics.space.SurfaceCrossing.told = null
 		}
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)

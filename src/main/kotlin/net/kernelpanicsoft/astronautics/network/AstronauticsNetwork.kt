@@ -32,9 +32,11 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			KrasnikovWarpControl.Show::class,
 			GlobeMaps.Map::class,
 			net.kernelpanicsoft.astronautics.space.LodTiles.Tile::class,
+			net.kernelpanicsoft.astronautics.space.LodTiles.Surface::class,
+			net.kernelpanicsoft.astronautics.space.SurfaceCrossing.Chart::class,
 		)
 		serverbound(PilotInput::class, PlayerOrientation.Frame::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
-			net.kernelpanicsoft.astronautics.space.LodTiles.Ask::class)
+			net.kernelpanicsoft.astronautics.space.LodTiles.Ask::class, net.kernelpanicsoft.astronautics.space.LodTiles.Find::class)
 		register()
 	}
 }

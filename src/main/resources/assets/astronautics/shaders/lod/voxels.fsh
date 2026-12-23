@@ -17,6 +17,7 @@ uniform int MaskSize;
 uniform vec4 HazeColor;
 uniform float HazeStart;
 uniform float HazeEnd;
+uniform vec4 Sun;
 
 flat in int faceWord;
 flat in int flags;
@@ -29,6 +30,7 @@ in vec2 tileUv;
 in float occlusion;
 in vec2 maskPlace;
 in float vertexDistance;
+in float sunlight;
 
 out vec4 fragColor;
 
@@ -53,10 +55,22 @@ vec4 surface() {
 	return colour;
 }
 
-// [colour] lit by the game's lightmap and shaded, and hazed.
+// How bright the game has a light (0 to 15), as its lightmap does.
+float bright(int level) {
+	float f = float(level) / 15.0;
+	return f / (4.0 - 3.0 * f);
+}
+
+// [colour] lit by the game's lightmap and shaded, and hazed; from high up (Sun.w), by the star where it is, day and night
+// each on its side of the planet, lamps showing at night, and no haze (the air's all under the camera).
 vec3 lit(vec3 colour) {
-	vec3 by = texelFetch(Lightmap, light, 0).rgb * shade * occlusion;
-	return mix(colour * by, HazeColor.rgb, smoothstep(HazeStart, HazeEnd, vertexDistance));
+	vec3 by = texelFetch(Lightmap, light, 0).rgb;
+	if (Sun.w > 0.0) {
+		float day = 0.04 + 0.96 * max(sunlight, 0.0);
+		vec3 there = max(vec3((0.04 + 0.96 * bright(light.y)) * day), bright(light.x) * vec3(1.0, 0.86, 0.62));
+		by = mix(by, there, Sun.w);
+	}
+	return mix(colour * by * shade * occlusion, HazeColor.rgb, smoothstep(HazeStart, HazeEnd, vertexDistance) * (1.0 - Sun.w));
 }
 
 void main() {

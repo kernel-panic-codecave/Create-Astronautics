@@ -197,6 +197,8 @@
   "config.astronautics.render.disk_gradient.comment": "The Custom scheme's colours, from the hot inner edge (left) to the cool outer edge (right): click the bar to add a colour, drag one to move it, right-click to remove it. The gas's motion still shifts along it and beams it.",
   "config.astronautics.render.disk_scheme": "Accretion Disk Colours",
   "config.astronautics.render.disk_scheme.comment": "Realistic: blackbody light, shifted and beamed by the gas's motion and gravity (bluer and brighter where it comes toward you). Movie: the film look, warm orange to white by heat alone. Custom: the gradient below.",
+  "config.astronautics.render.far_terrain": "Far Terrain",
+  "config.astronautics.render.far_terrain.comment": "Draw planets' ground past the loaded chunks, and their globes from space, in voxels. Off: nothing past the loaded chunks, and globes painted from a small map of each planet's heights and biomes; lighter on the graphics card and the processor.",
   "config.astronautics.render.lens_mode": "Spacetime Rendering",
   "config.astronautics.render.lens_mode.comment": "How black holes, wormholes, warp bubbles and tubes are drawn: light bent as it really is, seen from where you are. Real: only that. Stylized: with touches that aren't strictly real, such as warp walls' glow. Off: not drawn; turn off if it clashes with a shader pack.",
   "config.astronautics.render.light_delay": "Light Delay",
