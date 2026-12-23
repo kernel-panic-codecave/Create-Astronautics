@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.world
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.mixin.world.RandomStateAccessor
+import net.kernelpanicsoft.astronautics.mixin.world.SurfaceSystemAccessor
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.minecraft.core.Holder
 import net.minecraft.core.registries.Registries
@@ -252,6 +253,8 @@ object PlanetSurfaces {
 		// (Aquifers' cells (16 blocks) and ores' blocks: their randoms wrap round, so water levels and ore meet.)
 		access.`astronautics$setAquiferRandom`(shape.wrapped(state.aquiferRandom(), 16))
 		access.`astronautics$setOreRandom`(shape.wrapped(state.oreRandom(), 1))
+		// (And the surface's depth, which varies block by block.)
+		(state.surfaceSystem() as SurfaceSystemAccessor).let { it.`astronautics$setNoiseRandom`(shape.wrapped(it.`astronautics$noiseRandom`(), 1)) }
 		shaped[state] = shape
 		// (Its noises made already: the surface system's, made with it.)
 		for (noise in access.`astronautics$noises`().values) noiseShapes[noise] = shape

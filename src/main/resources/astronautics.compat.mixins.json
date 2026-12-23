@@ -10,6 +10,7 @@
   },
   "mixins": [
     "ip_aeronautics.DimIntIdMapMixin",
-    "ip_aeronautics.PhysicsLibraryMixin"
+    "ip_aeronautics.PhysicsLibraryMixin",
+    "tectonic.ConfigNoiseMixin"
   ]
 }

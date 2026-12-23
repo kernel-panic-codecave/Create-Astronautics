@@ -17,6 +17,7 @@ import net.minecraft.world.level.levelgen.DensityFunction
 import net.minecraft.world.level.levelgen.DensityFunctions
 import net.minecraft.util.RandomSource
 import net.minecraft.world.level.levelgen.NoiseRouter
+import net.minecraft.world.level.levelgen.Noises
 import net.minecraft.world.level.levelgen.PositionalRandomFactory
 import net.minecraft.world.level.levelgen.blending.Blender
 import net.minecraft.world.level.levelgen.structure.BoundingBox
@@ -126,15 +127,18 @@ object PlanetNoise {
 	/** The noises that are continents, a pack's too (data/astronautics/tags/worldgen/noise/continents.json). */
 	val CONTINENTS: TagKey<NormalNoise.NoiseParameters> = TagKey.create(Registries.NOISE, CreateAstronautics.id("continents"))
 
+	/** The rest of the climate's noises, a pack's too (climate.json there), beside a shape's [Shape.climateNoises]. */
+	val CLIMATE: TagKey<NormalNoise.NoiseParameters> = TagKey.create(Registries.NOISE, CreateAstronautics.id("climate"))
+
 	/** Vanilla's own, whether or not the tags are in yet. */
 	private val VANILLA_CONTINENTS = setOf("continentalness", "continentalness_large").map { ResourceLocation.withDefaultNamespace(it) }.toSet()
 
 	/** [router] (wired: its noises made) for a planet of [shape]: its own functions, tagged. */
-	fun router(router: NoiseRouter, shape: Shape, seed: Long = 0L): NoiseRouter = router.mapAll(Tagger(shape, seed, shape.split && plain(router.continents())))
+	fun router(router: NoiseRouter, shape: Shape, seed: Long = 0L): NoiseRouter = router.mapAll(Tagger(shape, seed, mirrors(router.continents())))
 
 	/** [sampler] (the biome source's climate) for a planet of [shape]: its own functions, tagged, and it by latitude. */
 	fun sampler(sampler: Climate.Sampler, shape: Shape, seed: Long = 0L): Climate.Sampler {
-		val tag = Tagger(shape, seed, shape.split && plain(sampler.continentalness()))
+		val tag = Tagger(shape, seed, mirrors(sampler.continentalness()))
 		return Climate.Sampler(
 			sampler.temperature().mapAll(tag), sampler.humidity().mapAll(tag), sampler.continentalness().mapAll(tag),
 			sampler.erosion().mapAll(tag), sampler.depth().mapAll(tag), sampler.weirdness().mapAll(tag), sampler.spawnTarget(),
@@ -143,30 +147,39 @@ object PlanetNoise {
 
 	private fun tag(what: Any, planet: Any) = (what as PlanetTagged).`astronautics$setPlanet`(planet)
 
+	/** Whether [holder]'s noise is a pack's continents. */
+	private fun isContinents(holder: DensityFunction.NoiseHolder): Boolean =
+		holder.noiseData().unwrapKey().map { it.location() in VANILLA_CONTINENTS }.orElse(false) || holder.noiseData().`is`(CONTINENTS)
+
 	/**
-	 * Whether [continents] is as vanilla has it (a noise and caches, or none at all: the nether's), so [Shape.split] is
-	 * ours to do; a pack that shapes its own continents (Tectonic) has them as it made them, to the planet's size.
+	 * Whether a pack mirrors its continents' noise itself (Tectonic: sea along where it's zero, as [Sampled.continents]
+	 * has it), so they're its own to split. Told by what [continents] makes of it, not how: with the noise held at a value
+	 * and at its negative, the same, if not at every value. (What shapes them otherwise, Terralith, is given ours to shape:
+	 * they're as far to either side as vanilla's.)
 	 */
-	private fun plain(continents: DensityFunction): Boolean {
-		var others = 0
-		var noises = 0
-		continents.mapAll {
-			when (it) {
-				is DensityFunctions.ShiftedNoise, is DensityFunctions.Noise -> noises++
-				// (A reference to another function's what it refers to, seen already: a router has them, its sampler doesn't.)
-				is DensityFunctions.HolderHolder, is DensityFunctions.Marker, is DensityFunctions.ShiftA, is DensityFunctions.ShiftB, is DensityFunctions.Shift -> {}
-				// (A constant's nothing.)
-				else -> if (it.minValue() != it.maxValue()) others++
+	private fun mirrors(continents: DensityFunction): Boolean {
+		fun held(at: Double): List<Double> {
+			val function = continents.mapAll {
+				val noise = when (it) {
+					is DensityFunctions.ShiftedNoise -> it.noise()
+					is DensityFunctions.Noise -> it.noise()
+					is PlanetNoiseLeaf -> it.`astronautics$noise`()
+					else -> null
+				}
+				if (noise != null && isContinents(noise)) DensityFunctions.constant(at) else it
 			}
-			it
+			return (0 until 8).map { function.compute(DensityFunction.SinglePointContext(it * 3001, 0, it * -5003)) }
 		}
-		return others == 0 && noises <= 1
+		val values = listOf(0.1, 0.3, 0.6)
+		val over = values.map { held(it) }
+		return over.distinct().size > 1 && over == values.map { held(-it) }
 	}
 
-	/** How a planet of [shape] has a noise sampled: [scale] times faster across, moved by [shift], and, [split], as continents; [bare], not blended itself: what it's part of is, as a whole. */
-	class Sampled(val shape: Shape, val scale: Double, val shift: Double, val split: Boolean, val bare: Boolean = false) {
+	/** How a planet of [shape] has a noise sampled: [scale] times faster across, moved by [shift], and, [split], as continents; [bare], not blended itself: what it's part of is, as a whole;
+	 * [mirrored], a pack's continents that it mirrors ([mirrors]): moved from zero or to it, either side, not up or down. */
+	class Sampled(val shape: Shape, val scale: Double, val shift: Double, val split: Boolean, val bare: Boolean = false, val mirrored: Boolean = false) {
 		/** The same, [bare]. */
-		fun bared(): Sampled = Sampled(shape, scale, shift, split, bare = true)
+		fun bared(): Sampled = Sampled(shape, scale, shift, split, bare = true, mirrored)
 
 		/**
 		 * Continents apart, of a continents noise of no mean: how far [value] is from zero, either way, is how far inland,
@@ -196,7 +209,7 @@ object PlanetNoise {
 	private const val DETAIL_FROM = 4096.0
 
 	/** Tags what's a planet's with it; puts its craters in, if it has them; the rest as it was. */
-	private class Tagger(val shape: Shape, seed: Long, val split: Boolean) : DensityFunction.Visitor {
+	private class Tagger(val shape: Shape, seed: Long, val mirrored: Boolean) : DensityFunction.Visitor {
 		/** Its craters' field (from the planet's [seed]), if it has craters. */
 		private val craters = shape.craters?.field(shape, seed)
 		private val bare = Barer()
@@ -204,15 +217,17 @@ object PlanetNoise {
 		override fun visitNoise(holder: DensityFunction.NoiseHolder): DensityFunction.NoiseHolder {
 			val noise = holder.noise() ?: return holder
 			val id = holder.noiseData().unwrapKey().map { it.location() }.orElse(null)
-			val continents = id in VANILLA_CONTINENTS || holder.noiseData().`is`(CONTINENTS)
-			val apart = continents && split
+			val continents = isContinents(holder)
+			val apart = continents && shape.split && !mirrored
 			val scale = when {
 				apart -> shape.climateScale * SPLIT_SCALE
 				continents -> shape.climateScale
-				id in shape.climateNoises -> shape.biomeScale
+				id in shape.climateNoises || holder.noiseData().`is`(CLIMATE) -> shape.biomeScale
 				else -> 1.0
 			}
-			tag(noise, Sampled(shape, scale, id?.let { shape.shifts[it] } ?: 0.0, apart))
+			// (A style's shift for vanilla's continents is for a pack's own, whatever it calls them.)
+			val shift = shape.shifts[id] ?: (if (continents) shape.shifts[Noises.CONTINENTALNESS.location()] else null) ?: 0.0
+			tag(noise, Sampled(shape, scale, shift, apart, mirrored = continents && mirrored))
 			return holder
 		}
 
@@ -266,7 +281,11 @@ object PlanetNoise {
 			holder.getValue(context.blockX() * xzScale + DETAIL_FROM, 0.0, context.blockZ() * xzScale + DETAIL_FROM)) else value
 		if (context is Across && context.leaf === function) return own
 		val met = if (planet.bare) own else blend(function, planet.shape, own, context, planet.split, leaf = function)
-		return if (planet.shift == 0.0) met else (met + planet.shift).coerceIn(-1.0, 1.0)
+		return when {
+			planet.shift == 0.0 -> met
+			planet.mirrored -> (abs(met) + planet.shift).coerceIn(0.0, 1.0).let { if (met < 0.0) -it else it }
+			else -> (met + planet.shift).coerceIn(-1.0, 1.0)
+		}
 	}
 
 	/** The terrain's base noise [function]'s [value] at [context], blended across the edges of the planet it's tagged with. */

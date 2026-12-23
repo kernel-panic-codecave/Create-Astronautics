@@ -286,14 +286,19 @@ sampled of them is redirected where the game samples it (mixins in mixin.world):
   weighted by latitude in the climate sampler itself, a level's and each chunk's.
 - **Continents to the planet's size**, sea between them: how far the continents' noise is from zero, either way, is how
   far inland, so every line where it's zero is a sea (Tectonic's idea; about two thirds ocean), its own scale's detail
-  added for coasts and islands. Which noises are continents is a tag (`astronautics:continents`, a noise tag: a pack adds
-  its own); a pack that shapes its continents itself keeps its shapes, at the planet's size.
+  added for coasts and islands. What a pack makes of its continents (Terralith) it makes of these, as wide as vanilla's;
+  one that mirrors them itself (Tectonic: told by its making the same of a value and its negative) keeps its own, at the
+  planet's size. A style's shift for vanilla's continents is for whichever noise is a pack's (mirrored ones moved to or
+  from zero). Which noises are continents, and which the rest of the climate, are noise tags
+  (`astronautics:continents`, `astronautics:climate`): a pack adds its own.
 - A planet saved before these keeps the continents and scale it was made with; its new chunks have the latitudes.
 
 Structures aren't periodic (their own placement grid): turned away near the seam; features (trees, ores) differ either
 side, harmlessly. Game tests hold the ground, water and biomes to matching across the seam, the chunks' biomes to the
-level's, and the ground to its continents. To test: Terralith and Tectonic loaded; a mod that compiles density functions
-to code of its own (C2ME can) would go round the redirects.
+level's, and the ground to its continents; run with those packs in by `./gradlew runGametest -PwithTectonic`,
+`-PwithTerralith` or both. A pack's own function that samples a noise itself has to be redirected too, as Tectonic's is
+(ConfigNoiseMixin); a mod that compiles density functions to code of its own (C2ME can) would go round the redirects
+(not tested).
 
 **Styles, as data:** each kind of planet's surface is a style,
 `data/<pack>/astronautics/planet_style/<id>.json`: the classes it's for, the world whose generator it takes (the

@@ -1,0 +1,10 @@
+{
+  "values": [
+    "minecraft:temperature",
+    "minecraft:vegetation",
+    "minecraft:erosion",
+    "minecraft:ridge",
+    { "id": "tectonic:parameter/erosion", "required": false },
+    { "id": "tectonic:parameter/ridge", "required": false }
+  ]
+}

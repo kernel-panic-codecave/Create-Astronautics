@@ -86,6 +86,7 @@
     "create.SignalEdgeGroupMixin",
     "create.CarriageSyncDataMixin",
     "world.RandomStateAccessor",
+    "world.SurfaceSystemAccessor",
     "world.NetherChunkGeneratorMixin",
     "world.ChunkMapPlanetMixin",
     "world.StructureSeamMixin",

@@ -242,6 +242,23 @@ dependencies {
 
 }
 
+// Dev-only worldgen runs (nothing shipped): -PwithTectonic, -PwithTerralith add those, as whoever plays with them has them
+// (a planet's noise is theirs, redirected: PlanetNoise), through Loom's runtime classpath: their library's mixins name
+// Minecraft's lambdas, which only a remapped jar has as they are here. (Its own library's listed: Loom's remap drops
+// what's nested in a jar.)
+val withTectonic = providers.gradleProperty("withTectonic").isPresent
+val withTerralith = providers.gradleProperty("withTerralith").isPresent
+dependencies {
+    if (withTectonic || withTerralith) {
+        modLocalRuntime("maven.modrinth:lithostitched:1.8.1-neoforge-21.1") { isTransitive = false }
+        modLocalRuntime("maven.modrinth:apollib:1.2.0-neoforge-21.1") { isTransitive = false }
+        "forgeRuntimeLibrary"("de.marhali:json5-java:3.0.0") { isTransitive = false }
+    }
+    if (withTectonic) modLocalRuntime("maven.modrinth:tectonic:3.0.28-neoforge-21.1") { isTransitive = false }
+    // (By its version's id: its number, 2.6.2, is its Fabric version's too.)
+    if (withTerralith) modLocalRuntime("maven.modrinth:terralith:IY93YaEe") { isTransitive = false }
+}
+
 // Dev-only compatibility runs (nothing shipped): -PwithSodium adds Sodium (its own chunk renderer and shaders),
 // -PwithIris adds Sodium and Iris (shader packs, from run/shaderpacks). Copied into run/mods, where Sodium's own
 // locator loads the real mod nested in its jar: through Loom's runtime classpath (Modrinth's jar, or the maven dev
