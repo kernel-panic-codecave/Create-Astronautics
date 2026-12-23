@@ -246,8 +246,8 @@ dependencies {
 // (a planet's noise is theirs, redirected: PlanetNoise), through Loom's runtime classpath: their library's mixins name
 // Minecraft's lambdas, which only a remapped jar has as they are here. (Its own library's listed: Loom's remap drops
 // what's nested in a jar.)
-val withTectonic = providers.gradleProperty("withTectonic").isPresent
-val withTerralith = providers.gradleProperty("withTerralith").isPresent
+val withTectonic = providers.gradleProperty("withTectonic").map { it != "false" }.getOrElse(false)
+val withTerralith = providers.gradleProperty("withTerralith").map { it != "false" }.getOrElse(false)
 dependencies {
     if (withTectonic || withTerralith) {
         modLocalRuntime("maven.modrinth:lithostitched:1.8.1-neoforge-21.1") { isTransitive = false }

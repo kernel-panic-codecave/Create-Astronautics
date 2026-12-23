@@ -257,7 +257,11 @@ class SystemShipGameTest {
 					val groundSpeed = 20.0 * net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(way.scale(shell), net.kernelpanicsoft.astronautics.space.SphereFrames.day(earth)).length()
 					if (arrivedMoving.y > -0.5 * SHELL_SPEED) problems += "came down moving $arrivedMoving, not down"
 					if (kotlin.math.abs(v.x + groundSpeed) > 0.4 * groundSpeed) problems += "came down moving $v, not drifting west at $groundSpeed with the ground"
-					if (kotlin.math.abs(box.xsize - 3.0) > 0.5) problems += "came down ${box.xsize} across"
+					// (Whole, and turned as the ground there is to space: built square to space's axes, it's as far round from the
+					// ground's as the place is round the planet's axis, whatever the hour.)
+					val turned = 3.0 * (kotlin.math.abs(way.x) + kotlin.math.abs(way.z))
+					if (kotlin.math.abs(box.xsize - turned) > 0.3 || kotlin.math.abs(box.ysize - turned) > 0.3 || kotlin.math.abs(box.zsize - 3.0) > 0.3)
+						problems += "came down ${box.xsize} × ${box.ysize} × ${box.zsize} across, not $turned × $turned × 3 (its three, turned with the ground)"
 					SubLevelContainer.getContainer(overworld)?.removeSubLevel(down, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
 					build(overworld, builtAt)
 					arrivedAt = -1

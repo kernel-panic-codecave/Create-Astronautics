@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.mixin;
 
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import java.util.concurrent.locks.LockSupport;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -23,5 +28,22 @@ abstract class GameTestServerMixin {
 		if (at == null) return original.call(random, min, max);
 		String[] xz = at.split(",");
 		return Integer.parseInt(xz[Math.min(which, xz.length - 1)].trim());
+	}
+
+	/**
+	 * While a level's chunks are being made, ticks go no faster than the game's twenty a second: a gametest server's go
+	 * as fast as they can, and on a slow or busy machine a test waiting on a chunk runs out of them before it's made.
+	 */
+	@Inject(method = "waitUntilNextTick", at = @At("TAIL"))
+	private void astronautics$chunksKeepUp(CallbackInfo ci) {
+		MinecraftServer server = (MinecraftServer) (Object) this;
+		long until = System.nanoTime() + 50_000_000L;
+		while (System.nanoTime() < until) {
+			boolean making = false;
+			for (ServerLevel level : server.getAllLevels()) making |= level.getChunkSource().chunkMap.hasWork();
+			if (!making) return;
+			LockSupport.parkNanos(1_000_000L);
+			while (server.pollTask()) Thread.onSpinWait();
+		}
 	}
 }
