@@ -149,6 +149,27 @@ class PlanetUpClientTest {
 		}
 	}
 
+	/** Flown over new ground till more has been seen than's kept (VoxelLod.trim): the longest unasked let go, over and over, while others are asked for. */
+	@ClientGameTest
+	fun ClientGameTestContext.flyPastWhatsKept() {
+		if (!ClientTestInput.selected("flyPastWhatsKept")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(60)
+			command("gamemode spectator @a")
+			fun trims() = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.trims }
+			val before = trims()
+			var steps = 0
+			while (steps < 600 && trims() - before < 20) {
+				command("execute as @p at @s run tp @s ~12 160 ~")
+				waitTicks(4)
+				steps++
+			}
+			val trimmed = trims() - before
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Flown past what's kept: {} blocks, let go {} times", steps * 12, trimmed)
+			check(trimmed > 0) { "never more than's kept in ${steps * 12} blocks" }
+		}
+	}
+
 	/** A place where it rains and one where it doesn't at the same time, over one planet (Weather): the client's rain the server's at each, and what it looks like. */
 	@ClientGameTest
 	fun ClientGameTestContext.rainsByPlace() {

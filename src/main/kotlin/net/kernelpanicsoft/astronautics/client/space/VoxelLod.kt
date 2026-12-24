@@ -769,12 +769,20 @@ object VoxelLod {
 		return out
 	}
 
+	/** How many times sections have been let go of, past [KEPT] (for tests). */
+	@Volatile
+	var trims = 0
+		private set
+
 	/** Past [KEPT], the longest unasked let go (those changed written first, let go after). */
 	private fun trim() {
 		if (sections.size <= KEPT) return
-		val old = sections.entries.sortedBy { it.value.touched }.take(sections.size - KEPT)
+		// (When each was last asked for, as it stands now: they're asked for on other threads while this sorts.)
+		val asked = sections.entries.map { Triple(it.key, it.value, it.value.touched) }
+		val old = asked.sortedBy { it.third }.take(maxOf(0, asked.size - KEPT))
+		trims++
 		var toWrite = false
-		for ((k, s) in old) {
+		for ((k, s, _) in old) {
 			synchronized(s) {
 				if (s.changed) { toWrite = true; return@synchronized }
 				s.dropped = true
