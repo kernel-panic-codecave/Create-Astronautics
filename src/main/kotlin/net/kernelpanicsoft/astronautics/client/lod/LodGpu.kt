@@ -201,7 +201,8 @@ class LodGpu : AutoCloseable {
 	 */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
 		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray,
-		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null) {
+		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null,
+		val sky: net.kernelpanicsoft.astronautics.client.space.SurfaceSky.Seen? = null) {
 		val bx = Math.floor(cx).toInt()
 		val by = Math.floor(cy).toInt()
 		val bz = Math.floor(cz).toInt()
@@ -268,6 +269,12 @@ class LodGpu : AutoCloseable {
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightmap())
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 9)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTexture)
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 10)
+		val sky = view.sky
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, sky?.texture ?: 0)
+		GL20.glUniform4fv(u("SkySun"), sky?.sun ?: NO_SKY)
+		GL20.glUniform4fv(u("SkyTint"), sky?.tint ?: NO_SKY)
+		GL20.glUniform4fv(u("SkyRain"), sky?.rain ?: NO_SKY)
 		val m = mask
 		// (The mask's first chunk's corner from the camera's block, and its size: none, 0.)
 		GL20.glUniform2i(u("MaskOrigin"), (m?.x ?: 0) * 16 - view.bx, (m?.z ?: 0) * 16 - view.bz)
@@ -312,8 +319,10 @@ class LodGpu : AutoCloseable {
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 8)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
-		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 9)
-		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		for (i in 9..10) {
+			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		}
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GlStateManager._glUseProgram(0)
 		com.mojang.blaze3d.vertex.BufferUploader.invalidate()
@@ -391,9 +400,10 @@ class LodGpu : AutoCloseable {
 
 		/** The first texture unit ours are bound to (past those the game uses). */
 		private const val UNIT = 8
+		private val NO_SKY = FloatArray(4)
 
 		/** Our shader's samplers, bound from [UNIT] on. */
-		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask")
+		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable")
 
 		/** Whether this GL has multi-draws counted on the GPU in its core (4.6), not only by the ARB's extension. */
 		private val core46: Boolean get() = org.lwjgl.opengl.GL.getCapabilities().OpenGL46

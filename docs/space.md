@@ -515,8 +515,9 @@ game's: rain a sixth of the time, a tenth of that thunder.
   the weather stands still. A storm by day is dark enough to sleep, and slept through (the space clock run on) to its end.
 - To come: dust storms, where it's dry and there's air; the biome's own say in how wet a place is.
 
-The sky (to build). The game's skybox goes: on a surface the sky is the space view itself, behind the air. One sky from
-the ground to orbit, so nothing changes at the crossing (now it goes from blue to black at once).
+The sky (SurfaceSky, SpaceAir; Atmosphere). The game's skybox is gone: on a surface the sky is the space view itself,
+behind the air. One sky from the ground to orbit, so nothing changes at the crossing. Under a shader pack, still the
+pack's own; and none in the Nether, under its ceiling.
 - **Behind,** what's really there: SpaceSky's stars and the galaxy's band, the star, moons and planets as their globes
   where they are and in their phases, turned with the ground. So from the Moon the Earth's there with its own lands and
   night side, some four times as wide as the Moon from Earth. The Sun and Moon round, as they are (square ones
@@ -524,7 +525,8 @@ the ground to orbit, so nothing changes at the crossing (now it goes from blue t
 - **In front,** the air: the star's light scattered by it (Rayleigh's, its blue days and red dusks; Mie's for dust and
   haze, as Mars's), from the star's height over the place, its density falling with height (the planet's pressure and
   scale height, as flight has them). Stars are outshone by day, not hidden; an airless world has them always. The same
-  sum from orbit is the globe's bright rim and its soft terminator. Reckoned ahead into small tables.
+  sum from orbit is the globe's bright rim, the haze over its ground and its soft terminator (air.fsh, a pixel at a
+  time). From the ground, reckoned ahead into a small table as the star moves.
 - **The biome's sky tint** over it: how its sky colour differs from the plains', blended between biomes, fading out with
   height, so other mods' biome skies still show.
 - **One light** for all of it: the fog, the ground far off and the clouds take theirs from this sky, or the horizon has
@@ -788,7 +790,7 @@ written as a plan.
       phantoms, a new world's morning; tidal locking (built; beds with players in them, phantoms and the look of the
       sky still to be seen in game).
    2. Biomes bigger, in two scales, and weather by region (built).
-   3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it.
+   3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
    4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.

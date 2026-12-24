@@ -37,6 +37,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -72,6 +73,9 @@ object Globes {
 	 */
 	private const val MAP_FROM = 0.02
 
+	/** Smaller than this (its angular radius, radians) a planet or moon's drawn as a point of light. */
+	private const val POINT = 0.0015
+
 	/** The sphere's divisions: latitude bands (and twice as many longitude ones). */
 	private const val BANDS = 24
 
@@ -84,18 +88,25 @@ object Globes {
 	/** Draws the globes round the camera (in SpaceSky's sky pass: [modelView] the camera's turn only). */
 	fun render(level: ClientLevel, camera: Camera, modelView: Matrix4f, projection: Matrix4f, partialTick: Float) {
 		val galaxy = GalaxyWorld.client ?: return
+		val t = net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level, partialTick)
+		// (The camera in the system's blocks: carried out through its frames and spheres of influence (nested, each its own
+		// grid: SphereFrames.outward).)
+		val (key, cam) = SphereFrames.outward(level, t, doubleArrayOf(camera.position.x, camera.position.y, camera.position.z)) ?: return
+		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return
+		draw(level, SystemDimensions.play(galaxy.system(star)), cam, modelView, projection, t)
+	}
+
+	/**
+	 * [play]'s bodies at play time [t] round a camera at [cam] (the system's blocks; [modelView] its turn from the
+	 * system's axes): all but [under], the one it's on the ground of; its stars' light as much as comes [through] the air.
+	 */
+	fun draw(level: ClientLevel, play: PlaySystem, cam: DoubleArray, modelView: Matrix4f, projection: Matrix4f, t: Double, under: PlayBody? = null, through: DoubleArray? = null) {
 		// (A new level, new charts: each started at the true place under the camera there, as the server's are under what
 		// arrives (SurfaceCrossing), so the two agree.)
 		if (level.dimension() != chartsIn) {
 			charts.clear()
 			chartsIn = level.dimension()
 		}
-		val t = net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level, partialTick)
-		// (The camera in the system's blocks: carried out through its frames and spheres of influence (nested, each its own
-		// grid: SphereFrames.outward).)
-		val (key, cam) = SphereFrames.outward(level, t, doubleArrayOf(camera.position.x, camera.position.y, camera.position.z)) ?: return
-		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return
-		val play = SystemDimensions.play(galaxy.system(star))
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }
@@ -108,12 +119,20 @@ object Globes {
 			val d = distance(at, cam)
 			// (Not from inside it. Only inside: a sphere's at its true size, a system block hundreds of its own, so a margin
 			// here would hide it from anything in low orbit.)
-			if (d <= body.radius) continue
+			if (d <= body.radius || body.path == under?.path) continue
 			val k = maxOf(SKY / d, NEAREST / (d - body.radius))
 			val centre = DoubleArray(3) { (at[it] - cam[it]) * k }
 			val radius = body.radius * k
 			if (body.star >= 0) {
-				drawStar(play, body, centre, radius, modelView, projection)
+				drawStar(play, body, centre, radius, modelView, projection, through)
+				continue
+			}
+			// (Too small to have a shape: a point of light, as planets are to the eye, by how much of its lit side's seen.)
+			if (body.radius / d < POINT) {
+				val lit = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
+				val seen = 0.5 - 0.5 * (lit[0] * centre[0] + lit[1] * centre[1] + lit[2] * centre[2]) / sqrt(centre.sumOf { it * it })
+				val colour = body.body?.let { look(it, lit, 0.3, 0) } ?: 0x909090
+				halo(centre, SKY * POINT * 1.6, mix(colour, 0xFFFFFF, 0.5), (0.25 + 0.75 * seen).toFloat(), modelView, projection)
 				continue
 			}
 			// (Lit from the primary star: its direction from the body; turned as it turns in its sphere (SphereFrames.spin),
@@ -129,10 +148,11 @@ object Globes {
 			val toCamera = DoubleArray(3) { cam[it] - at[it] }
 			chart.follow(toCamera, spin)
 			val globe = if (voxels && across > MAP_FROM) voxels(level, play, body, name, toCamera, spin, light, modelView, projection) else null
-			// (Its voxels all there: nothing under them. Not all: painted a little smaller, seen where they're still to come.)
-			if (globe == null || !globe.covered) {
+			// (Under its voxels, painted a little smaller: seen where they're still to come. All there, only coarsely: just after
+			// a jump the GPU's choice of them is a moment behind, and the stars would show through.)
+			run {
 				RenderSystem.setShaderTexture(0, texture(play, body, across > MAP_FROM && !voxels))
-				val bands = when { across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
+				val bands = when { globe?.covered == true -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
 				// (A world mapped from its generator: its map charted round the camera ([GlobeChart]); else as it's painted.)
 				val mapped = !voxels && textures.containsKey("$name#map")
 				drawSphere(centre, if (globe == null) radius else radius * 0.97, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF,
@@ -150,6 +170,7 @@ object Globes {
 				RenderSystem.disableCull()
 				RenderSystem.enableBlend()
 			}
+			SpaceAir.over(play.system.star.id, body, DoubleArray(3) { toCamera[it] * SphereFrames.SYSTEM_GRID / SphereFrames.trueRadius(body) }, light, modelView, projection)
 		}
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.disableBlend()
@@ -230,12 +251,21 @@ object Globes {
 	}
 
 	/** A star: its globe in its colour, unshaded, and a halo round it (added). */
-	private fun drawStar(play: PlaySystem, body: PlayBody, centre: DoubleArray, radius: Double, modelView: Matrix4f, projection: Matrix4f) {
-		val colour = if (body.star == 0) play.system.star.colour else play.system.star.companions[body.star - 1].colour
+	private fun drawStar(play: PlaySystem, body: PlayBody, centre: DoubleArray, radius: Double, modelView: Matrix4f, projection: Matrix4f, through: DoubleArray?) {
+		val own = if (body.star == 0) play.system.star.colour else play.system.star.companions[body.star - 1].colour
+		// (Reddened by the air it comes through; what's left of it still too bright to look at.)
+		val most = through?.max()?.coerceAtLeast(1.0e-6)
+		fun part(shift: Int, k: Int) = (((own shr shift) and 0xFF) * (if (through == null) 1.0 else (through[k] / most!!).pow(0.45))).toInt().coerceIn(0, 255) shl shift
+		val colour = part(16, 0) or part(8, 1) or part(0, 2)
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.setShaderTexture(0, white())
 		drawSphere(centre, radius, null, 0.0, ambient = 1.0, modelView, projection, rgb = colour)
-		// (The halo: a soft sprite four times its size, facing the camera.)
+		// (The halo: a soft sprite four times its size.)
+		halo(centre, radius * 4.0, colour, 0.8f, modelView, projection)
+	}
+
+	/** A soft light at [centre], [h] about it, facing the camera, added. */
+	private fun halo(centre: DoubleArray, h: Double, colour: Int, alpha: Float, modelView: Matrix4f, projection: Matrix4f) {
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
 		RenderSystem.setShaderTexture(0, SpaceSky.spriteTexture())
 		RenderSystem.setShader { GameRenderer.getPositionTexColorShader() }
@@ -243,12 +273,11 @@ object Globes {
 		val ax = if (abs(n[1]) < 0.9) doubleArrayOf(-n[2], 0.0, n[0]) else doubleArrayOf(0.0, n[2], -n[1])
 		normalise(ax)
 		val ay = doubleArrayOf(n[1] * ax[2] - n[2] * ax[1], n[2] * ax[0] - n[0] * ax[2], n[0] * ax[1] - n[1] * ax[0])
-		val h = radius * 4.0
 		val r = ((colour shr 16) and 0xFF) / 255f; val g = ((colour shr 8) and 0xFF) / 255f; val b = (colour and 0xFF) / 255f
 		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
 		for ((su, sv) in listOf(-1.0 to -1.0, 1.0 to -1.0, 1.0 to 1.0, -1.0 to 1.0)) {
 			builder.addVertex(modelView, (centre[0] + (ax[0] * su + ay[0] * sv) * h).toFloat(), (centre[1] + (ax[1] * su + ay[1] * sv) * h).toFloat(),
-				(centre[2] + (ax[2] * su + ay[2] * sv) * h).toFloat()).setUv(((su + 1) / 2).toFloat(), ((sv + 1) / 2).toFloat()).setColor(r, g, b, 0.8f)
+				(centre[2] + (ax[2] * su + ay[2] * sv) * h).toFloat()).setUv(((su + 1) / 2).toFloat(), ((sv + 1) / 2).toFloat()).setColor(r, g, b, alpha)
 		}
 		upload(builder, projection)
 	}

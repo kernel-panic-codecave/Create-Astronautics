@@ -641,7 +641,8 @@ object VoxelLod {
 		val shape = planet?.shape?.takeIf { net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level) }
 		val focal = focal(projection)
 		val d = drawing(name, place, shape, planet?.shape?.side, cx, cz, cy - level.seaLevel, level.minBuildHeight, level.maxBuildHeight, level.seaLevel, focal)
-		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade(level), sun, round)
+		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
+		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level), sun, round, SurfaceSky.seen(level))
 		d.gpu.chunkMask(moved(chunksShown(level, cx, cz), d.shiftX, d.shiftZ))
 		d.tree.prepare(view, level.minBuildHeight, level.maxBuildHeight, if (round != null) across(round, radius) else hazeEnd.toDouble())
 		d.tree.draw(view, focal)
@@ -665,7 +666,8 @@ object VoxelLod {
 			hazeStart: Float, hazeEnd: Float, haze: FloatArray, sun: FloatArray, round: LodGpu.Round?, shiftX: Long, shiftZ: Long) {
 		val d = drawings[level.dimension().location().toString()] ?: return
 		d.gpu.chunkMask(moved(chunksShown(level, cx + shiftX, cz + shiftZ), d.shiftX - shiftX, d.shiftZ - shiftZ))
-		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart, hazeEnd, haze, shade(level), sun, round)
+		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
+		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level), sun, round, SurfaceSky.seen(level))
 		d.tree.redraw(view)
 		d.tree.drawTranslucent(view)
 	}

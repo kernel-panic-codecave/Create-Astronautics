@@ -84,6 +84,8 @@ object AstronauticsClient {
 		Lens.init()
 		MOD_BUS.addListener(RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
 		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.LodTerrain::registerShaders)
+		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.SurfaceSky::registerShaders)
+		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.SpaceAir::registerShaders)
 		// (Space's sky: SpaceSky, the space dimension type's effects.)
 		// (A throat's: ThroatSky, none, the lens draws what's past it.)
 		MOD_BUS.addListener(RegisterDimensionSpecialEffectsEvent::class.java) {
@@ -91,6 +93,7 @@ object AstronauticsClient {
 			it.register(CreateAstronautics.id("throat"), ThroatSky)
 		}
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SpaceSky::fogColour)
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, net.kernelpanicsoft.astronautics.client.space.SurfaceSky::fogColour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)

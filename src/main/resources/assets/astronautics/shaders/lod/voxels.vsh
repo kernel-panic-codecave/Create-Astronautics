@@ -44,6 +44,7 @@ out vec2 tileUv;
 out float occlusion;
 out vec2 maskPlace;
 out float vertexDistance;
+out vec3 way;
 out float sunlight;
 
 void main() {
@@ -124,6 +125,7 @@ void main() {
 	vec3 at = vec3(r * cos(phi) * sin(lambda), rel.y - drop, -r * sin(phi));
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
 	vertexDistance = length(at);
+	way = at;
 	sunlight = dot(vec3(cos(phi) * sin(lambda), cos(phi) * cos(lambda), -sin(phi)), Sun.xyz);
 
 	int cellIndex = block % 2048;

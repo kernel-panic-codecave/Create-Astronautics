@@ -47,6 +47,7 @@
     "client.CaptureCameraMixin",
     "client.NetherFogMixin",
     "client.FreedSectionMixin",
+    "client.SurfaceSkyMixin",
     "portal.VastPortalAreaMixin"
   ],
   "injectors": {

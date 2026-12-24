@@ -118,6 +118,45 @@ class GlobeClientTest {
 		}
 	}
 
+	/** Planets' air from space (SpaceAir), in screenshots: Earth and Mars from the side, half in the dark; Earth's rim from low over it, by day and at its day's edge; and the Nether, which has no sky. */
+	@ClientGameTest
+	fun ClientGameTestContext.airFromSpace() {
+		if (!ClientTestInput.selected("airFromSpace")) return
+		withTestWorld(seed = "astronautics", ponderflat = false) {
+			command("gamemode spectator @a")
+			val galaxy = computeOnClient { GalaxyWorld.client!! }
+			onServer { server -> SystemDimensions.level(server, galaxy.home.id) }
+			val key = SystemDimensions.key(galaxy.home.id).location()
+			val play = SystemDimensions.play(galaxy.system(galaxy.home))
+			/** [radii] off [name]'s middle, [round] (degrees) from over its midday, looking [off] degrees from its middle toward its Sun. */
+			fun shot(name: String, radii: Double, round: Double, off: Double, file: String) {
+				val target = play.bodies.first { it.name == name }
+				for (pass in 0..1) {
+					var seconds = 0.0
+					onServer { server -> seconds = LocalFrames.now(server) + if (pass == 0) 1.0 else 0.8 }
+					val at = DoubleArray(3).also { play.position(target, seconds, it) }
+					val sun = DoubleArray(3).also { play.position(play.stars[0], seconds, it) }
+					val a = atan2(sun[2] - at[2], sun[0] - at[0])
+					val b = a + Math.toRadians(round)
+					val eye = doubleArrayOf(at[0] + Math.cos(b) * radii * target.radius, at[1], at[2] + Math.sin(b) * radii * target.radius)
+					val look = b + Math.PI + Math.toRadians(off)
+					val yaw = Math.toDegrees(atan2(-Math.cos(look), Math.sin(look)))
+					command("execute in $key run tp @p ${eye[0]} ${eye[1]} ${eye[2]} ${"%.3f".format(yaw)} 0")
+					waitTicks(if (pass == 0) 200 else 15)
+				}
+				takeScreenshot("sky_$file")
+			}
+			shot("Earth", 3.0, 90.0, 0.0, "a_earth_side")
+			shot("Earth", 3.0, 150.0, 0.0, "b_earth_crescent")
+			shot("Mars", 3.0, 90.0, 0.0, "c_mars_side")
+			shot("Earth", 1.04, 40.0, 65.0, "d_low_day")
+			shot("Earth", 1.04, 95.0, 65.0, "e_low_edge")
+			command("execute in minecraft:the_nether run tp @p 0 90 0 0 0")
+			waitTicks(200)
+			takeScreenshot("sky_f_nether")
+		}
+	}
+
 	/**
 	 * Down through Earth's shell (SurfaceCrossing), its globe on one side and its surface's far terrain on the other: seen
 	 * from the same place on its map, turned the same way, by the last frame before and the first after (their views told
@@ -170,12 +209,12 @@ class GlobeClientTest {
 				val (name, view) = computeOnClient { VoxelLod.lastView } ?: continue
 				if (name == "globe $overworld") {
 					before = view
-					if (!shot && i > 15) { takeScreenshot("globe_meets_surface_over"); shot = true }
+					if (!shot && i > 15) { takeScreenshot("sky_meets_over"); shot = true }
 				} else if (before != null && computeOnClient { it.level!!.dimension().location().toString() } == overworld) { after = view; break }
 			}
 			check(before != null) { "never drawn as a globe over the shell" }
 			check(after != null) { "never came down: in ${computeOnClient { it.level!!.dimension().location() }}" }
-			takeScreenshot("globe_meets_surface_under")
+			takeScreenshot("sky_meets_under")
 			val b = before; val a = after
 			val moved = doubleArrayOf(a.cx - b.cx, a.cy - b.cy, a.cz - b.cz)
 			val turn = Math.toDegrees(Quaterniond().setFromNormalized(Matrix4d(b.modelView)).difference(Quaterniond().setFromNormalized(Matrix4d(a.modelView))).normalize().angle())

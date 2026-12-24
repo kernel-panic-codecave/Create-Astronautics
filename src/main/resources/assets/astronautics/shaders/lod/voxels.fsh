@@ -18,6 +18,11 @@ uniform vec4 HazeColor;
 uniform float HazeStart;
 uniform float HazeEnd;
 uniform vec4 Sun;
+// The sky over the planet, as sky.fsh has it (SkySun.w 0: none, the haze HazeColor's).
+uniform sampler2D SkyTable;
+uniform vec4 SkySun;
+uniform vec4 SkyTint;
+uniform vec4 SkyRain;
 
 flat in int faceWord;
 flat in int flags;
@@ -30,6 +35,7 @@ in vec2 tileUv;
 in float occlusion;
 in vec2 maskPlace;
 in float vertexDistance;
+in vec3 way;
 in float sunlight;
 
 out vec4 fragColor;
@@ -61,6 +67,15 @@ float bright(int level) {
 	return f / (4.0 - 3.0 * f);
 }
 
+// What the far off fades into: the sky just over the horizon, that way (sky.fsh's sum), so there's no seam between them.
+vec3 haze() {
+	if (SkySun.w <= 0.0) return HazeColor.rgb;
+	float turn = acos(clamp(dot(way.xz / max(length(way.xz), 1.0e-5), SkySun.xy), -1.0, 1.0)) / 3.14159265;
+	vec4 air = texture(SkyTable, (vec2(turn, 0.04) * vec2(47.0, 63.0) + 0.5) / vec2(48.0, 64.0));
+	vec3 colour = pow(1.0 - exp(-air.rgb * SkySun.w * SkyTint.rgb), vec3(1.0 / 2.2)) + vec3(0.010, 0.014, 0.030) * (1.0 - air.a);
+	return mix(colour, SkyRain.rgb, SkyRain.a);
+}
+
 // [colour] lit by the game's lightmap and shaded, and hazed; from high up (Sun.w), by the star where it is, day and night
 // each on its side of the planet, lamps showing at night, and no haze (the air's all under the camera).
 vec3 lit(vec3 colour) {
@@ -70,7 +85,7 @@ vec3 lit(vec3 colour) {
 		vec3 there = max(vec3((0.04 + 0.96 * bright(light.y)) * day), bright(light.x) * vec3(1.0, 0.86, 0.62));
 		by = mix(by, there, Sun.w);
 	}
-	return mix(colour * by * shade * occlusion, HazeColor.rgb, smoothstep(HazeStart, HazeEnd, vertexDistance) * (1.0 - Sun.w));
+	return mix(colour * by * shade * occlusion, haze(), smoothstep(HazeStart, HazeEnd, vertexDistance) * (1.0 - Sun.w));
 }
 
 void main() {

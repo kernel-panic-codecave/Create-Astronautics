@@ -130,10 +130,15 @@ object LodTerrain {
 		if (event.camera.fluidInCamera != net.minecraft.world.level.material.FogType.NONE) return
 		val level = Minecraft.getInstance().level ?: return
 		if (PlanetGravity.of(level) == null) return
-		event.nearPlaneDistance = (0.3 * reach).toFloat()
-		event.farPlaneDistance = reach.toFloat()
+		// (No air, no haze.)
+		val clear = if (SurfaceSky.airless(level)) CLEAR else 1.0
+		event.nearPlaneDistance = (0.3 * reach * clear).toFloat()
+		event.farPlaneDistance = (reach * clear).toFloat()
 		event.isCanceled = true
 	}
+
+	/** How many times as far the haze is where there's no air for it. */
+	const val CLEAR = 1000.0
 
 	private fun render(event: RenderLevelStageEvent) {
 		if (event.stage != RenderLevelStageEvent.Stage.AFTER_SKY) return
@@ -162,6 +167,7 @@ object LodTerrain {
 		if (!HEIGHTFIELD) {
 			// (The voxels go all the way out now: only the view's set up for them.)
 			draw(emptyList(), event.modelViewMatrix, event.projectionMatrix, camera.x, camera.y - planet.sea, camera.z, radius, reach, hole)
+			if (out > 0.0 && SurfaceSky.seen(level) != null) SpaceAir.overGround(planet, height, sun, SurfaceSky.above(planet, height), event.modelViewMatrix, event.projectionMatrix)
 			return
 		}
 		var top = 0

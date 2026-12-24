@@ -170,6 +170,68 @@ class PlanetUpClientTest {
 		}
 	}
 
+	/** Waits for the far terrain all to come, or [most] ticks. */
+	private fun ClientGameTestContext.settle(most: Int = 400) {
+		waitTicks(60)
+		var ticks = 0
+		while (ticks < most && computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.progress(it.level!!).let { p -> p.first <= 50 || p.second != 0 } }) { waitTicks(20); ticks += 20 }
+	}
+
+	/** Earth from the Moon, black sky and stars about it, in a screenshot. */
+	@ClientGameTest
+	fun ClientGameTestContext.skyFromTheMoon() {
+		if (!ClientTestInput.selected("skyFromTheMoon")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(60)
+			command("gamemode spectator @a")
+			// (On the Moon, a sixth of the way round from the middle of the face it keeps to Earth: Earth low in the west.)
+			onServer { server ->
+				val home = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server).let { it.system(it.home) }
+				val moon = home.bodies.flatMap { b -> listOf(b) + b.moons }.first { b -> b.name == "Moon" }
+				val level = net.kernelpanicsoft.astronautics.world.PlanetSurfaces.surface(server, net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server).home.id, moon)!!
+				val shape = net.kernelpanicsoft.astronautics.space.PlanetGravity.of(level)!!.shape
+				level.getChunk((shape.centreX + shape.side / 6.0).toInt() shr 4, shape.centreZ shr 4)
+				server.playerList.players.forEach { it.teleportTo(level, shape.centreX + shape.side / 6.0, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, (shape.centreX + shape.side / 6.0).toInt(), shape.centreZ) + 12.0, shape.centreZ.toDouble(), setOf(), 90f, -12f) }
+			}
+			command("execute as @p at @s run time set 1500")
+			settle(900)
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("From the Moon: at {}, far terrain {}, Earth {}", computeOnClient { it.player!!.position() }, computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.progress(it.level!!) },
+				computeOnClient { net.kernelpanicsoft.astronautics.client.space.SurfaceSky.wayTo(it.level!!, it.player!!.position(), "Earth") })
+			takeScreenshot("sky_9_from_the_moon")
+			check(computeOnClient { net.kernelpanicsoft.astronautics.client.space.SurfaceSky.airless(it.level!!) }) { "the Moon has air" }
+		}
+	}
+
+	/** The sky over a new world's start through a day (SurfaceSky), in screenshots; none of it black by day. */
+	@ClientGameTest
+	fun ClientGameTestContext.skies() {
+		if (!ClientTestInput.selected("skies")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(60)
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			command("weather clear")
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			val at = computeOnClient { it.player!!.blockPosition() }
+			fun shot(name: String, y: Int, yaw: Int, pitch: Int, time: Int) {
+				command("execute positioned ${at.x} 80 ${at.z} run time set $time")
+				command("tp @p ${at.x} $y ${at.z} $yaw $pitch")
+				settle()
+				takeScreenshot("sky_$name")
+			}
+			waitTicks(200)
+			shot("1_noon", 130, 90, -10, 6000)
+			shot("2_afternoon", 130, 90, -10, 10500)
+			shot("3_sunset", 130, 90, -5, 12000)
+			shot("4_away", 130, -90, -5, 12000)
+			shot("5_dusk", 130, 90, -5, 12700)
+			shot("6_night", 130, 90, -30, 18000)
+			shot("7_high", 10_000, 90, 0, 10500)
+			shot("8_edge", 30_000, 90, 0, 10500)
+			check(computeOnClient { net.kernelpanicsoft.astronautics.client.space.SurfaceSky.ready(it.level!!) }) { "the surface's sky isn't drawn" }
+		}
+	}
+
 	/** A place where it rains and one where it doesn't at the same time, over one planet (Weather): the client's rain the server's at each, and what it looks like. */
 	@ClientGameTest
 	fun ClientGameTestContext.rainsByPlace() {
@@ -198,7 +260,7 @@ class PlanetUpClientTest {
 				onServer { there = net.kernelpanicsoft.astronautics.space.Weather.now(it.overworld(), place.x + 0.5, place.z + 0.5)!!.rain.toFloat() }
 				val seen = computeOnClient { it.level!!.getRainLevel(1f) }
 				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Rain by place: at {} (rain {}) the server has {}, the client {}", place, wet, there, seen)
-				takeScreenshot(if (wet) "weather_rain" else "weather_clear")
+				takeScreenshot(if (wet) "sky_weather_rain" else "sky_weather_clear")
 				if (kotlin.math.abs(there - seen) > 0.02f || (seen > 0.2f) != wet) problems += "at $place ($wet) the client's rain is $seen, the server's $there"
 			}
 			check(problems.isEmpty()) { problems.joinToString("; ") }

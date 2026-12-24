@@ -20,9 +20,7 @@ import net.minecraft.client.renderer.DimensionSpecialEffects
 import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.texture.DynamicTexture
-import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ViewportEvent
 import org.joml.Matrix4f
@@ -36,7 +34,7 @@ import kotlin.math.sqrt
  * Space's sky (a space cell's dimension: SpaceDimensions): no sun, moon, clouds or fog, black, with the real stars
  * round you (the galaxy's, within [NEAR] light years of your place in light years, each where it lies, as bright and as
  * big as its light at your distance, in its colour) and beyond them the galaxy's own glow (samples of its shape: its
- * band). Made off thread ([build]) when you've moved [MOVE] light years or into another dimension; drawn round the camera,
+ * band). Made off thread ([build]) when you've moved [MOVE] light years; drawn round the camera,
  * added.
  */
 object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false, false) {
@@ -52,7 +50,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	/** The sky dome's radius (the vertex buffer's units). */
 	private const val DOME = 100.0
 
-	private class Made(val galaxy: Galaxy, val dimension: ResourceKey<Level>, val at: DoubleArray, val vertices: FloatArray)
+	private class Made(val galaxy: Galaxy, val at: DoubleArray, val vertices: FloatArray)
 
 	private var buffer: VertexBuffer? = null
 	private var shown: Made? = null
@@ -81,34 +79,40 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	override fun renderSky(level: ClientLevel, ticks: Int, partialTick: Float, modelViewMatrix: Matrix4f, camera: Camera, projectionMatrix: Matrix4f, isFoggy: Boolean, setupFog: Runnable): Boolean {
 		val galaxy = GalaxyWorld.client ?: return true
 		val at = SpaceDimensions.lyAt(galaxy, level, camera.position) ?: return true
-		val dimension = level.dimension()
-		making?.takeIf { it.isDone }?.let { future ->
-			making = null
-			future.getNow(null)?.let(::upload)
-		}
-		val current = shown
-		val stale = current == null || current.galaxy !== galaxy || current.dimension != dimension || distance(current.at, at) > MOVE
-		if (stale && making == null) making = GalaxyWorld.async { build(galaxy, dimension, at) }
-		val vb = buffer ?: return true
-		RenderSystem.depthMask(false)
-		RenderSystem.disableCull()
-		RenderSystem.enableBlend()
-		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
-		RenderSystem.setShaderTexture(0, spriteTexture())
-		vb.bind()
-		vb.drawWithShader(modelViewMatrix, projectionMatrix, GameRenderer.getPositionTexColorShader()!!)
-		VertexBuffer.unbind()
-		RenderSystem.defaultBlendFunc()
-		RenderSystem.disableBlend()
-		RenderSystem.enableCull()
-		RenderSystem.depthMask(true)
+		stars(galaxy, at, modelViewMatrix, projectionMatrix, 1f)
 		// (In a star system: its bodies, in front of the stars.)
 		Globes.render(level, camera, modelViewMatrix, projectionMatrix, partialTick)
 		return true
 	}
 
-	/** The sky seen from [at] (light years) in [cell]: a quad per star and per glow sample, round the dome. */
-	private fun build(galaxy: Galaxy, dimension: ResourceKey<Level>, at: DoubleArray): Made {
+	/** The stars and the galaxy's glow from [at] (light years), [shine] as bright as they are, round the camera ([modelView] its turn from the galaxy's axes). */
+	fun stars(galaxy: Galaxy, at: DoubleArray, modelView: Matrix4f, projection: Matrix4f, shine: Float) {
+		making?.takeIf { it.isDone }?.let { future ->
+			making = null
+			future.getNow(null)?.let(::upload)
+		}
+		val current = shown
+		val stale = current == null || current.galaxy !== galaxy || distance(current.at, at) > MOVE
+		if (stale && making == null) making = GalaxyWorld.async { build(galaxy, at) }
+		val vb = buffer ?: return
+		RenderSystem.depthMask(false)
+		RenderSystem.disableCull()
+		RenderSystem.enableBlend()
+		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
+		RenderSystem.setShaderTexture(0, spriteTexture())
+		RenderSystem.setShaderColor(shine, shine, shine, 1f)
+		vb.bind()
+		vb.drawWithShader(modelView, projection, GameRenderer.getPositionTexColorShader()!!)
+		VertexBuffer.unbind()
+		RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+		RenderSystem.defaultBlendFunc()
+		RenderSystem.disableBlend()
+		RenderSystem.enableCull()
+		RenderSystem.depthMask(true)
+	}
+
+	/** The sky seen from [at] (light years): a quad per star and per glow sample, round the dome. */
+	private fun build(galaxy: Galaxy, at: DoubleArray): Made {
 		val start = System.nanoTime()
 		val out = ArrayList<Float>(GLOW * 36)
 		fun quad(dx: Double, dy: Double, dz: Double, size: Double, rgb: Int, alpha: Double) {
@@ -152,7 +156,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			quad(dx, dy, dz, size, if (star.temperature <= 0.0) 0x9040E0 else star.colour, alpha)
 		}
 		CreateAstronautics.LOGGER.debug("Space sky: {} quads in {} ms", out.size / 36, (System.nanoTime() - start) / 1_000_000)
-		return Made(galaxy, dimension, at, out.toFloatArray())
+		return Made(galaxy, at, out.toFloatArray())
 	}
 
 	/** [made]'s quads into the vertex buffer (render thread). */
