@@ -116,11 +116,16 @@ object WholeNoise {
 		val fx = ax - cx; val fy = ay - cy; val fz = az - cz
 		val hy = if (step == 0.0) fy else fy - floor((if (most >= 0.0 && most < fy) most else fy) / step + 1.0e-7f.toDouble()) * step
 		val j = (cy.toLong() and 255L).toInt()
+		// (Each corner's place on the lattice and its other's, brought onto it by adding a round, not dividing: this is most
+		// of what making ground takes.)
+		fun on(at: Long) = if (at < 0L) at + n else if (at >= n) at - n else at
+		val i0 = Math.floorMod(cx.toLong(), n); val i1 = on(i0 + 1)
+		val k0 = Math.floorMod(cz.toLong(), n); val k1 = on(k0 + 1)
+		val turned = Math.floorMod(mx, n); val turnedZ = Math.floorMod(mz, n)
+		val i0t = on(turned - i0); val i1t = on(turned - i1); val k0t = on(turnedZ - k0); val k1t = on(turnedZ - k1)
 		fun corner(dx: Int, dy: Int, dz: Int): Double {
-			val i = Math.floorMod(cx.toLong() + dx, n)
-			val k = Math.floorMod(cz.toLong() + dz, n)
-			val i2 = Math.floorMod(mx - i, n)
-			val k2 = Math.floorMod(mz - k, n)
+			val i = if (dx == 0) i0 else i1; val i2 = if (dx == 0) i0t else i1t
+			val k = if (dz == 0) k0 else k1; val k2 = if (dz == 0) k0t else k1t
 			val which = if (k != k2) k.compareTo(k2) else i.compareTo(i2)
 			val hash = shuffle.`astronautics$shuffled`(shuffle.`astronautics$shuffled`(shuffle.`astronautics$shuffled`(
 				((if (which <= 0) i else i2) + salt and 255L).toInt()) + j + dy) + ((if (which <= 0) k else k2) and 255L).toInt())

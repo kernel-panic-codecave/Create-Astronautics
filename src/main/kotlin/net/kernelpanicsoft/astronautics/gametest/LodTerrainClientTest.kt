@@ -153,6 +153,90 @@ class LodTerrainClientTest {
 		}
 	}
 
+	/**
+	 * Over a fold (the overworld's ground its globe's: -Dastronautics.folded=true, else passed by): from [EDGE_NEAR]
+	 * blocks short of the north or south edge, the far terrain past it is what the server's generator has there, and what's on the
+	 * map where that really is; flown over, you're there, heading the other way by the grid, and what's in sight is as
+	 * it was. Shot before the edge and after.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.farTerrainOverFold() {
+		if (!ClientTestInput.selected("farTerrainOverFold")) return
+		if (!java.lang.Boolean.getBoolean("astronautics.folded")) return
+		// (A seed with land along its folds: many have none.)
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			val shape = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.PlanetGravity.of(mc.level!!)!!.shape }
+			check(shape.folded) { "the overworld doesn't fold" }
+			// (Which way it's flown over: −1 the north edge, 1 the south.)
+			var way = -1
+			// (Dry land on both sides of it, well off its corners: on any half of either edge.)
+			var x = 0
+			onServer { server ->
+				val o = server.overworld(); val gen = o.chunkSource.generator; val state = o.chunkSource.randomState()
+				fun dry(x: Int, z: Int) = gen.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, o, state) > gen.seaLevel + 2
+				val found = (shape.half / 8 until shape.half * 7 / 8 step 512).asSequence().flatMap { at -> listOf(at to -1, -at to -1, at to 1, -at to 1) }
+					.filter { (x, way) -> state.router().continents().compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 64, way * shape.halfZ)) > 0.05 }
+					.firstOrNull { (x, way) -> listOf(-300, -120, 80, 300).all { d -> dry(x, way * (shape.halfZ + d)) } }
+				if (found != null) { x = found.first; way = found.second }
+			}
+			check(x != 0) { "no land along the folds" }
+			val edge = way * shape.halfZ
+			val from = edge - way * EDGE_NEAR
+			val past = if (x > 0) shape.half - x else -shape.half - x
+			var ground = 64
+			onServer { ground = it.overworld().getChunk(x shr 4, from shr 4).getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x and 15, from and 15) + 1 }
+			val y = ground + 100
+			fun settle() {
+				var ticks = 0; var still = 0
+				while (ticks < WAIT_TICKS && still < 3) {
+					waitTicks(20); ticks += 20
+					still = if (computeOnClient { mc -> VoxelLod.progress(mc.level!!).second > 0 }) 0 else still + 1
+				}
+				CreateAstronautics.LOGGER.info("Far terrain over the fold: settled ({}) after {} ticks", still >= 3, ticks)
+				waitTicks(100)
+			}
+			command("execute in minecraft:overworld run tp @p $x $y $from ${if (way < 0) 180 else 0} 15")
+			val before = computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn }
+			settle()
+			check(computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn } > before) { "the far terrain never drawn over the fold" }
+			takeScreenshot("far_terrain_fold_before")
+			// (Past it: its columns there, against the generator's there; and against the map's own where that is.)
+			var same = 0; var asked = 0
+			for (d in listOf(200, 260, 320, 400)) for (e in listOf(-120, 0, 120)) {
+				val px = x + e; val pz = edge + way * d
+				val move = shape.onto(px.toLong(), pz.toLong())
+				var truth = 0
+				onServer { val o = it.overworld(); truth = o.chunkSource.generator.getBaseHeight(px, pz, net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, o, o.chunkSource.randomState()) - 1 }
+				val here = computeOnClient { mc -> VoxelLod.columnAt(mc.level!!, px, pz) }
+				val there = computeOnClient { mc -> VoxelLod.columnAt(mc.level!!, move.blockX(px.toLong()).toInt(), move.blockZ(pz.toLong()).toInt()) }
+				CreateAstronautics.LOGGER.info("Far terrain over the fold at {} {}: {} | on the map, {} | the generator's top {}", px, pz, here, there, truth)
+				val finest = Regex("top (-?\\d+)").find(here)?.groupValues?.get(1)?.toInt() ?: continue
+				asked++
+				if (kotlin.math.abs(finest - truth) <= 6) same++
+			}
+			// (Over it: turned, still going, and the same in sight.)
+			// (Pushed on till it's over, and not after: on would be back again.)
+			var ticks = 0
+			while (ticks < 400 && computeOnClient { mc ->
+				val short = kotlin.math.abs(mc.player!!.x - x) < 64.0
+				if (short) mc.player!!.setDeltaMovement(0.0, 0.0, way * 1.0)
+				short
+			}) { waitTicks(1); ticks++ }
+			runOnClient { it.player!!.deltaMovement = net.minecraft.world.phys.Vec3.ZERO }
+			takeScreenshot("far_terrain_fold_crossed")
+			val (at, yaw) = computeOnClient { it.player!!.position() to it.player!!.yRot }
+			val drawn = computeOnClient { mc -> VoxelLod.progress(mc.level!!) }
+			CreateAstronautics.LOGGER.info("Far terrain over the fold: crossed after {} ticks to {}, facing {}; {} sections drawn, {} to come; {} of {} columns as they should be", ticks, at, yaw, drawn.first, drawn.second, same, asked)
+			settle()
+			takeScreenshot("far_terrain_fold_after")
+			check(kotlin.math.abs(at.x - past) < 2.0) { "crossed at $x to ${at.x}, not $past" }
+			check(kotlin.math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - if (way < 0) 0f else 180f)) < 5f) { "crossed facing $yaw, not turned" }
+			check(asked >= 6 && same >= asked * 3 / 4) { "$same of $asked columns past the fold are the generator's" }
+		}
+	}
+
 	/** The ground's top at [x], 0 in the overworld (its chunk made if it isn't). */
 	private fun TestSingleplayerContext.groundAt(x: Int): Int {
 		var y = 64

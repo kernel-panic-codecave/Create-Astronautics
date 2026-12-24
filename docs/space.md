@@ -827,6 +827,10 @@ written as a plan.
     along the ground, not as its square), so it's never past some 5 times the globe's one way and 2.5 the other: shapes two
     to one off, under the sea, and nothing without end for maps and far terrain (nor for hidden bases). The half turn round
     it is there whatever's stretched: a closed flat ground has two whole turns to lose, here in four halves.
+  - Built: the edges joined for things and ships; far terrain over them, what's past a fold turned half round (MapMove),
+    flown over with nothing made again. No world folds yet but with `-Dastronautics.folded=true`, till the globe, the
+    Sun and the clouds are its ground's too. (A folded column takes the generator about 1.3 times as long as one that
+    doesn't fold, twice the game's own.)
   - Latitude and longitude are the globe's, not z and x: climate, the Sun, weather, day and compasses by GuyouMap. Past 60°
     is 13% of the ground, as of a sphere's. What's as wide as the planet (continents, ranges, climate's regions) is
     generated on the globe, so its shapes are true from orbit; hills, rivers and biomes on the ground, at their own size,

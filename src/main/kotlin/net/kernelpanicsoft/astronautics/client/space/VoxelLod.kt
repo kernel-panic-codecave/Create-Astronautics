@@ -16,6 +16,7 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.LodFormat.VOLUME
 import net.kernelpanicsoft.astronautics.lod.LodMapper
 import net.kernelpanicsoft.astronautics.lod.LodStore
+import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -76,6 +77,9 @@ object VoxelLod {
 
 	/** How many times round a planet it's drawn from past its map's edge before it's drawn from the map again. */
 	private const val ROUNDS = 8L
+
+	/** How far the camera goes in a frame (blocks) with no thought that it's gone round an edge. */
+	private const val STEP = 64.0
 
 	/** How much higher than its build height a planet's ground is reckoned to show past its horizon (blocks: a coarse level's rounding). */
 	private const val PEAKS = 1024.0
@@ -175,7 +179,7 @@ object VoxelLod {
 	/**
 	 * A level as it's drawn (render thread): its own buffers on the GPU (its blocks numbered its own way), its tree and its
 	 * walk; from its surface and, its globe, from space. Drawn from past its map's edges as it's gone round, not from the
-	 * other side ([shiftX], [shiftZ]: whole maps' widths on from the map), so nothing's made again as an edge is crossed.
+	 * other side ([move]: from the map to where it's drawn), so nothing's made again as an edge is crossed.
 	 */
 	private class Drawing(val name: String, place: Place, top: Int) {
 		val gpu = LodGpu().also { it.models = LodModels(workers) }
@@ -183,32 +187,50 @@ object VoxelLod {
 		val tree = LodTree(name, top, gpu, source, workers, walk)
 		/** Tiles come from the server, to be taken on the render thread. */
 		val tilesIn = java.util.concurrent.ConcurrentLinkedQueue<net.kernelpanicsoft.astronautics.space.LodTiles.Tile>()
-		@Volatile var shiftX = 0L
+		@Volatile var move = MapMove.NONE
 			private set
-		@Volatile var shiftZ = 0L
-			private set
-		private var at: Pair<Double, Double>? = null
+		/** Where the camera is as it's drawn, and its planet's map. */
+		@Volatile private var at: Pair<Double, Double>? = null
+		@Volatile private var map: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape? = null
 		/** When it was last drawn; whether its globe's been all there to see. */
 		var last = System.nanoTime()
 		var shown = false
 
 		init { CreateAstronautics.LOGGER.info("Voxel LOD: {} chosen and drawn on the {} ({} blocks known)", name, if (walk != null) "GPU" else "CPU", place.mapper.blockCount) }
 
-		/** Now drawn round ([x], [z]) on its map: the shifts that keep it nearest where it was (at most [ROUNDS] maps on: back to the map then). */
+		/**
+		 * Now drawn round ([x], [z]) on its map: moved so it's nearest where it was (at most [ROUNDS] maps on: back to the
+		 * map then); as it was, while that's near (halfway along a fold, turned or not would be as near).
+		 */
 		fun follow(x: Double, z: Double, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?) {
 			val was = at
-			fun shift(now: Double, before: Double, side: Int): Long = Math.round((before - now) / side).let { if (it in -ROUNDS..ROUNDS) it * side else 0L }
-			if (shape == null || was == null) { shiftX = 0L; shiftZ = 0L }
-			else { shiftX = shift(x, was.first, shape.side); shiftZ = shift(z, was.second, shape.sideZ) }
-			at = x + shiftX to z + shiftZ
+			map = shape
+			if (shape == null || was == null) move = MapMove.NONE
+			else if (maxOf(kotlin.math.abs(move.x(x) - was.first), kotlin.math.abs(move.z(z) - was.second)) > STEP) {
+				move = shape.near(x, z, was.first, was.second)
+				if (maxOf(kotlin.math.abs(move.x), kotlin.math.abs(move.z)) > ROUNDS * shape.side) move = MapMove.NONE
+			}
+			at = move.x(x) to move.z(z)
 		}
 
-		/** Section [key] (on the map) changed, wherever it's drawn (any thread). */
+		/**
+		 * Section [key] (on the map) changed, wherever it's drawn (any thread): where it's nearest the camera, turned and
+		 * not, so past an edge as well; what's drawn there before its tile's come is only what's been seen of it.
+		 */
 		fun changed(key: Key) {
 			tree.changed(key)
+			val m = map ?: return
+			val (cx, cz) = at ?: return
 			val span = SIZE.toLong() shl key.level
-			val sx = shiftX; val sz = shiftZ
-			if ((sx != 0L || sz != 0L) && sx % span == 0L && sz % span == 0L) tree.changed(Key(key.dimension, key.level, key.x + (sx / span).toInt(), key.y, key.z + (sz / span).toInt()))
+			val mx = (key.x + 0.5) * span; val mz = (key.z + 0.5) * span
+			for (turned in if (m.folded) listOf(false, true) else listOf(false)) {
+				val move = m.near(mx, mz, cx, cz, turned)
+				if (move == MapMove.NONE) continue
+				// (Across several there, where the map's width isn't a whole number of its level's.)
+				val x = move.startX(key.x * span, span); val z = move.startZ(key.z * span, span)
+				for (i in Math.floorDiv(x, span)..Math.floorDiv(x + span - 1, span)) for (j in Math.floorDiv(z, span)..Math.floorDiv(z + span - 1, span))
+					tree.changed(Key(key.dimension, key.level, i.toInt(), key.y, j.toInt()))
+			}
 		}
 
 		fun close() { tree.close(); walk?.close(); gpu.close() }
@@ -498,19 +520,35 @@ object VoxelLod {
 	}
 
 	/**
-	 * [key] as it's kept, for one past its planet's map's edge (seen ground's only on the map): the section it wraps
-	 * round to, where a whole number of its level's sections spans the map that way (finer levels), else itself.
+	 * What's been seen of [key]: its voxels and child mask, null for nothing. Of one past its planet's map's edge, or across
+	 * it (what's seen is only kept on the map), a column at a time from where each really is, turned as it is there; and
+	 * any child it might have.
 	 */
-	private fun wrapped(key: Key): Key {
-		val m = generated[key.dimension]?.shape ?: return key
-		val span = LodFormat.SIZE.toLong() shl key.level
-		fun wrap(at: Int, origin: Int, side: Int): Int {
-			if (side % span != 0L || origin % span != 0L) return at
-			val first = Math.floorDiv(origin.toLong(), span); val n = side / span
-			return (Math.floorMod(at - first, n) + first).toInt()
+	private fun seen(key: Key, place: Place): Pair<LongArray, Int>? {
+		val span = SIZE.toLong() shl key.level
+		val m = generated[key.dimension]?.shape
+		if (m == null || m.within(key.x * span, key.z * span, span)) return load(key, place)?.let { it.voxels() to it.childMask }
+		val v = 1L shl key.level
+		val from = HashMap<Key, Pair<LongArray, Int>?>()
+		val out = LongArray(LodFormat.VOLUME) { LodFormat.OPEN_AIR }
+		for (j in 0 until SIZE) for (i in 0 until SIZE) {
+			val x = key.x * span + i * v + v / 2; val z = key.z * span + j * v + v / 2
+			val move = m.onto(x, z)
+			val bx = move.blockX(x); val bz = move.blockZ(z)
+			val at = Key(key.dimension, key.level, Math.floorDiv(bx, span).toInt(), key.y, Math.floorDiv(bz, span).toInt())
+			val (voxels, _) = from.getOrPut(at) { load(at, place)?.let { it.voxels() to it.childMask } } ?: continue
+			val fx = (Math.floorMod(bx, span) / v).toInt(); val fz = (Math.floorMod(bz, span) / v).toInt()
+			for (y in 0 until SIZE) {
+				val was = voxels[LodFormat.index(fx, y, fz)]
+				val block = LodFormat.block(was)
+				out[LodFormat.index(i, y, j)] = if (move.turned && block != 0) LodFormat.withBlock(was, place.mapper.turned(block)) else was
+			}
 		}
-		val x = wrap(key.x, m.centreX - m.half, m.side); val z = wrap(key.z, m.centreZ - m.halfZ, m.sideZ)
-		return if (x == key.x && z == key.z) key else Key(key.dimension, key.level, x, key.y, z)
+		val masks = from.values.mapNotNull { it?.second }
+		if (masks.isEmpty()) return null
+		// (A child's slot: its x, z and y's lowest bits. Any of a layer's, all of it: which is where isn't kept.)
+		val any = masks.reduce(Int::or)
+		return out to ((if (any and 0x0F != 0) 0x0F else 0) or (if (any and 0xF0 != 0) 0xF0 else 0))
 	}
 
 	/** The tree's sections: from memory or the store (kept in memory as they're asked for). */
@@ -519,18 +557,20 @@ object VoxelLod {
 			val place = places[key.dimension] ?: return LodTree.Got.NONE
 			// (What's been seen (the levels kept of it), over what the generator makes: a column that's anything in what's been
 			// seen is as it was seen.)
-			val seen = if (key.level < LodFormat.LEVELS) load(wrapped(key), place) else null
+			val seen = if (key.level < LodFormat.LEVELS) seen(key, place) else null
 			val made = generatedOf(key.dimension).section(key, place.mapper, ask)
-			if (made == null) return if (seen != null) LodTree.Got(seen.voxels(), seen.childMask, seen = true) else LodTree.Got.WAITING
+			// (Some of it seen, the rest not made yet: waited for, what's coarser drawn meanwhile, not what's seen of it with
+			// holes round it. Unless none of its level's ever made: then what's seen is all there'll be.)
+			if (made == null) return if (seen != null && generatedOf(key.dimension).count == 0) LodTree.Got(seen.first, seen.second, seen = true) else LodTree.Got.WAITING
 			if (seen == null) return LodTree.Got(made.first, made.second)
-			val was = seen.voxels()
+			val was = seen.first
 			val out = made.first
 			for (z in 0 until SIZE) for (x in 0 until SIZE) {
 				var any = false
 				for (y in 0 until SIZE) if (LodFormat.block(was[LodFormat.index(x, y, z)]) != 0) { any = true; break }
 				if (any) for (y in 0 until SIZE) out[LodFormat.index(x, y, z)] = was[LodFormat.index(x, y, z)]
 			}
-			return LodTree.Got(out, made.second or seen.childMask, seen = true)
+			return LodTree.Got(out, made.second or seen.second, seen = true)
 		}
 
 		override fun kind(dimension: String, block: Int): LodMesher.Kind {
@@ -650,8 +690,9 @@ object VoxelLod {
 		val focal = focal(projection)
 		val d = drawing(name, place, shape, planet?.shape?.side, cx, cz, cy - level.seaLevel, level.minBuildHeight, level.maxBuildHeight, level.seaLevel, focal, radius, modelView)
 		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
-		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level), sun, round, SurfaceSky.seen(level))
-		d.gpu.chunkMask(moved(chunksShown(level, cx, cz), d.shiftX, d.shiftZ))
+		val view = LodGpu.View(turned(modelView, d.move.turned), projection, d.move.x(cx), cy, d.move.z(cz), level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level),
+			turned(sun, d.move.turned), round, turned(SurfaceSky.seen(level), d.move.turned))
+		d.gpu.chunkMask(moved(chunksShown(level, cx, cz), d.move))
 		d.tree.prepare(view, level.minBuildHeight, level.maxBuildHeight, if (round != null) across(round, radius) else hazeEnd.toDouble())
 		d.tree.draw(view, focal)
 		d.tree.drawTranslucent(view)
@@ -661,21 +702,31 @@ object VoxelLod {
 
 	private fun shade(level: ClientLevel) = FloatArray(6) { level.getShade(FACES[it], true) }
 
-	/** [m] as it is [x], [z] blocks on (whole chunks). */
-	private fun moved(m: LodGpu.ChunkMask, x: Long, z: Long) = LodGpu.ChunkMask(m.x + (x / 16).toInt(), m.z + (z / 16).toInt(), m.size, m.shown)
+	/** [m] as it is moved by [move] (whole chunks). */
+	private fun moved(m: LodGpu.ChunkMask, move: MapMove) = LodGpu.ChunkMask((move.startX(m.x * 16L, m.size * 16L) / 16).toInt(), (move.startZ(m.z * 16L, m.size * 16L) / 16).toInt(),
+		m.size, if (move.turned) m.shown.reversedArray() else m.shown)
+
+	/** [modelView] from the map's axes, from the same turned half round if [turned]; the [sun]'s way and the sky's likewise. */
+	private fun turned(modelView: Matrix4f, turned: Boolean) = if (turned) Matrix4f(modelView).scale(-1f, 1f, -1f) else modelView
+	private fun turned(sun: FloatArray, turned: Boolean) = if (turned) floatArrayOf(-sun[0], sun[1], -sun[2], sun[3]) else sun
+	private fun turned(sky: SurfaceSky.Seen?, turned: Boolean) =
+		if (turned && sky != null) SurfaceSky.Seen(sky.texture, floatArrayOf(-sky.sun[0], -sky.sun[1], sky.sun[2], sky.sun[3]), sky.tint, sky.rain) else sky
 
 	/**
 	 * What [draw] chose this frame drawn again, from the same camera ([cx], [cy], [cz]), in a view through one of the
-	 * planet's edge portals ([modelView], [projection] its; its camera [shiftX], [shiftZ] from ours, a whole map's width
-	 * or height: what's past the edge, the far side's). Over the far side's real chunks drawn there (the game's list of
-	 * them this pass, moved by the shift back to where they're seen), it's left out, as over ours.
+	 * planet's edge portals ([modelView], [projection] its; its camera where [across] takes ours, among what's
+	 * past the edge, the far side's). Over the far side's real chunks drawn there (the game's list of
+	 * them this pass, moved back to where they're seen), it's left out, as over ours.
 	 */
 	fun redraw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, radius: Double,
-			hazeStart: Float, hazeEnd: Float, haze: FloatArray, sun: FloatArray, round: LodGpu.Round?, shiftX: Long, shiftZ: Long) {
+			hazeStart: Float, hazeEnd: Float, haze: FloatArray, sun: FloatArray, round: LodGpu.Round?, across: MapMove) {
 		val d = drawings[level.dimension().location().toString()] ?: return
-		d.gpu.chunkMask(moved(chunksShown(level, cx + shiftX, cz + shiftZ), d.shiftX - shiftX, d.shiftZ - shiftZ))
+		d.gpu.chunkMask(moved(chunksShown(level, across.x(cx), across.z(cz)), across.back.then(d.move)))
 		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
-		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level), sun, round, SurfaceSky.seen(level))
+		// (The view's and the sky's from the far side's axes, the sun's from ours.)
+		val turn = across.turned != d.move.turned
+		val view = LodGpu.View(turned(modelView, turn), projection, d.move.x(cx), cy, d.move.z(cz), level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level),
+			turned(sun, d.move.turned), round, turned(SurfaceSky.seen(level), turn))
 		d.tree.redraw(view)
 		d.tree.drawTranslucent(view)
 	}
@@ -702,8 +753,8 @@ object VoxelLod {
 		val end = (radius + height).toFloat()
 		far.m22(-(end + near) / (end - near))
 		far.m32(-2f * end * near / (end - near))
-		val view = LodGpu.View(modelView, far, x + d.shiftX, surface.sea + height, z + d.shiftZ, surface.sea, radius.toFloat(), 1e9f, 2e9f, floatArrayOf(0f, 0f, 0f),
-			GLOBE_SHADE, sun, round)
+		val view = LodGpu.View(turned(modelView, d.move.turned), far, d.move.x(x), surface.sea + height, d.move.z(z), surface.sea, radius.toFloat(), 1e9f, 2e9f, floatArrayOf(0f, 0f, 0f),
+			GLOBE_SHADE, turned(sun, d.move.turned), round)
 		d.tree.prepare(view, surface.bottom, surface.top, across(round, radius))
 		val covered = d.tree.covered(view)
 		if (covered) d.shown = true

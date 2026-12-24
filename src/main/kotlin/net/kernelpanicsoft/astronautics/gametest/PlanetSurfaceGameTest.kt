@@ -466,6 +466,20 @@ class PlanetSurfaceGameTest {
 		assertTrue(pits > 100) { "only $pits places by the edge in craters" }
 		CreateAstronautics.LOGGER.info("Folded ground: most its edges differ by {}, places by {}", worst, usual)
 		for ((name, off) in worst) assertTrue(off < 1e-3 * usual.getValue(name)) { "$name differs by $off over an edge (places by ${usual[name]})" }
+		// (Wherever a place is past the edges, however far, taken to the one on the map that's the same.)
+		var turns = 0
+		repeat(2000) {
+			val x = random.nextInt(5 * side) - 5L * half; val z = random.nextInt(5 * side) - 5L * half
+			val move = shape.onto(x, z)
+			val bx = move.blockX(x); val bz = move.blockZ(z)
+			if (move.turned) turns++
+			assertTrue(shape.within(bx, bz, 1)) { "$x $z taken off the map, to $bx $bz" }
+			assertTrue(each.at(x.toInt(), 5, z.toInt()).nextLong() == each.at(bx.toInt(), 5, bz.toInt()).nextLong()) { "$x $z taken to $bx $bz, not the same" }
+			val near = shape.near(bx.toDouble(), bz.toDouble(), x.toDouble(), z.toDouble())
+			assertTrue(abs(near.x(bx.toDouble()) - x) <= 1.0 && abs(near.z(bz.toDouble()) - z) <= 1.0) { "$bx $bz taken by $near, not to $x $z" }
+			assertTrue(move.then(move.back) == net.kernelpanicsoft.astronautics.world.MapMove.NONE) { "$move not undone by ${move.back}" }
+		}
+		assertTrue(turns in 500..1500) { "$turns of 2000 turned" }
 		succeed()
 	}
 

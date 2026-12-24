@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.LodMapper
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.world.MapMove
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.Block
@@ -56,8 +57,8 @@ class LodGenerated(private val dimension: String) {
 	@Volatile private var clock = 0L
 	private var lastHere: Pair<Long, Long>? = null
 	/**
-	 * The planet's map ([tick]'s; none, not a planet): it wraps both ways at its edges, so a section past one (or across
-	 * it) is made of the map's own tiles, a column at a time, each from where it wraps to. Only the map's tiles are made.
+	 * The planet's map ([tick]'s; none, not a planet): it goes on at its edges as they join (MapMove), so a section past one (or across
+	 * it) is made of the map's own tiles, a column at a time, each from where it really is. Only the map's tiles are made.
 	 */
 	@Volatile
 	var shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape? = null
@@ -169,11 +170,9 @@ class LodGenerated(private val dimension: String) {
 	 */
 	private fun rank(key: TileKey): Double {
 		val span = (SIZE.toLong() shl key.level).toDouble()
-		fun off(at: Int, cam: Double, side: Int?): Double {
-			val d = (at + 0.5) * span - cam
-			return if (side != null) d - Math.rint(d / side) * side else d
-		}
-		val ox = off(key.tx, camX, shape?.side); val oz = off(key.tz, camZ, shape?.sideZ)
+		val mx = (key.tx + 0.5) * span; val mz = (key.tz + 0.5) * span
+		val move = shape?.near(mx, mz, camX, camZ) ?: MapMove.NONE
+		val ox = move.x(mx) - camX; val oz = move.z(mz) - camZ
 		val dx = maxOf(0.0, Math.abs(ox) - span / 2); val dz = maxOf(0.0, Math.abs(oz) - span / 2)
 		val near = Math.sqrt((dx * dx + dz * dz + camHeight * camHeight) / span)
 		// (Under the camera, or round it: wherever it's looking.)
@@ -191,18 +190,14 @@ class LodGenerated(private val dimension: String) {
 
 	/** Whether tile [k] has any of the map in it (all of it, not a planet). */
 	private fun onMap(k: TileKey): Boolean {
-		val m = shape ?: return true
 		val span = SIZE.toLong() shl k.level
-		val x0 = (m.centreX - m.half).toLong(); val z0 = (m.centreZ - m.halfZ).toLong()
-		return k.tx * span < x0 + m.side && (k.tx + 1) * span > x0 && k.tz * span < z0 + m.sideZ && (k.tz + 1) * span > z0
+		return shape?.touches(k.tx * span, k.tz * span, span) != false
 	}
 
 	/** Whether tile [k] is wholly on the map (all of it, not a planet): its columns all its own. */
 	private fun withinMap(k: TileKey): Boolean {
-		val m = shape ?: return true
 		val span = SIZE.toLong() shl k.level
-		val x0 = (m.centreX - m.half).toLong(); val z0 = (m.centreZ - m.halfZ).toLong()
-		return k.tx * span >= x0 && (k.tx + 1) * span <= x0 + m.side && k.tz * span >= z0 && (k.tz + 1) * span <= z0 + m.sideZ
+		return shape?.within(k.tx * span, k.tz * span, span) != false
 	}
 
 	private fun gen(key: LodKey, ask: Boolean): Gen? = gen(TileKey(key.level, key.x, key.z), ask)
@@ -249,9 +244,9 @@ class LodGenerated(private val dimension: String) {
 	}
 
 	/**
-	 * [key]'s columns: its tile's, if it's wholly on the map; else (past an edge, or across one) each column the one it
-	 * wraps round to, from the map's own tiles (the nearest column, where the map's width isn't a whole number of
-	 * them). Null if any tile's not here yet (asked for, if [ask]).
+	 * [key]'s columns: its tile's, if it's wholly on the map; else (past an edge, or across one) each column the one
+	 * really there, from the map's own tiles (the one its middle's in, where the map's width isn't a whole number of
+	 * them), what stands on it turned as it is past a fold. Null if any tile's not here yet (asked for, if [ask]).
 	 */
 	private fun columnsOf(key: LodKey, mapper: LodMapper, ask: Boolean): Columns? {
 		val own = TileKey(key.level, key.x, key.z)
@@ -259,13 +254,13 @@ class LodGenerated(private val dimension: String) {
 		if (m == null || withinMap(own)) return gen(own, ask)?.let { columns(it, mapper, key.level) }
 		val span = SIZE.toLong() shl key.level
 		val v = 1L shl key.level
-		val x0 = (m.centreX - m.half).toLong(); val z0 = (m.centreZ - m.halfZ).toLong()
 		val from = HashMap<TileKey, Columns?>()
 		val out = Columns()
 		var missing = false
 		for (j in 0 until SIZE) for (i in 0 until SIZE) {
-			val wx = Math.floorMod(key.x * span + i * v - x0, m.side.toLong()) + x0
-			val wz = Math.floorMod(key.z * span + j * v - z0, m.sideZ.toLong()) + z0
+			val bx = key.x * span + i * v + v / 2; val bz = key.z * span + j * v + v / 2
+			val move = m.onto(bx, bz)
+			val wx = move.blockX(bx); val wz = move.blockZ(bz)
 			val tk = TileKey(key.level, Math.floorDiv(wx, span).toInt(), Math.floorDiv(wz, span).toInt())
 			val c = from.getOrPut(tk) { gen(tk, ask)?.let { columns(it, mapper, key.level) } }
 			if (c == null) { missing = true; continue }
@@ -273,7 +268,8 @@ class LodGenerated(private val dimension: String) {
 			val k = j * SIZE + i
 			out.top[k] = c.top[at]; out.fluidTop[k] = c.fluidTop[at]; out.fluid[k] = c.fluid[at]; out.biome[k] = c.biome[at]
 			for (l in 0 until 3) out.blocks[l][k] = c.blocks[l][at]
-			out.canopy[k] = c.canopy[at]; out.canopyBlock[k] = c.canopyBlock[at]; out.runs[k] = c.runs[at]
+			out.canopy[k] = c.canopy[at]; out.canopyBlock[k] = c.canopyBlock[at]
+			out.runs[k] = if (move.turned) c.runs[at]?.map { Run(it.y, it.length, it.fill, mapper.turned(it.block)) } else c.runs[at]
 		}
 		return if (missing) null else out
 	}

@@ -100,6 +100,39 @@ object PlanetNoise {
 			require(side % 16 == 0 && sideZ % 16 == 0 && (centreX - half) % 16 == 0 && (centreZ - halfZ) % 16 == 0) { "a planet's rectangle must lie on the 16-block grid" }
 		}
 
+		/** What takes block ([x], [z]), wherever it is past the edges, to where on the map it really is. */
+		fun onto(x: Long, z: Long): MapMove {
+			val x0 = (centreX - half).toLong(); val z0 = (centreZ - halfZ).toLong()
+			val around = if (folded) 2L * sideZ else sideZ.toLong()
+			val mx = Math.floorDiv(x - x0, side.toLong()) * side; val mz = Math.floorDiv(z - z0, around) * around
+			if (z - mz - z0 < sideZ) return MapMove(false, -mx, -mz)
+			// (Past a fold: a map's height on, turned half round. Its x then likewise onto the map.)
+			return MapMove(true, x + 1 + Math.floorMod(half - 1 - x - x0, side.toLong()) + x0, mz + sideZ)
+		}
+
+		/** Of those [turned] or not (only a ground that folds has any), what takes ([x], [z]) the nearest it can to ([toX], [toZ]). */
+		fun near(x: Double, z: Double, toX: Double, toZ: Double, turned: Boolean): MapMove {
+			val around = if (folded) 2L * sideZ else sideZ.toLong()
+			fun whole(d: Double, side: Long) = Math.round(d / side) * side
+			return if (turned) MapMove(true, half + whole(toX - (half - x), side.toLong()), sideZ + whole(toZ - (sideZ - z), around))
+				else MapMove(false, whole(toX - x, side.toLong()), whole(toZ - z, around))
+		}
+
+		/** What takes ([x], [z]) the nearest any does to ([toX], [toZ]): the short way round the planet. */
+		fun near(x: Double, z: Double, toX: Double, toZ: Double): MapMove {
+			val straight = near(x, z, toX, toZ, false)
+			if (!folded) return straight
+			val turned = near(x, z, toX, toZ, true)
+			fun off(m: MapMove): Double { val dx = m.x(x) - toX; val dz = m.z(z) - toZ; return dx * dx + dz * dz }
+			return if (off(turned) < off(straight)) turned else straight
+		}
+
+		/** Whether all of the [size] blocks each way from ([x], [z]) are on the map; whether any are. */
+		fun within(x: Long, z: Long, size: Long): Boolean =
+			x >= centreX - half && x + size <= centreX + half && z >= centreZ - halfZ && z + size <= centreZ + halfZ
+		fun touches(x: Long, z: Long, size: Long): Boolean =
+			x < centreX + half && x + size > centreX - half && z < centreZ + halfZ && z + size > centreZ - halfZ
+
 		/** How far into the far band a block [offset] from the centre is, east-west, smoothed: 0 before it, 1 at the edge. */
 		fun weight(offset: Int): Double = smooth(offset, half)
 

@@ -89,6 +89,10 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 		// (Till frames come quickly: the programs compile lazily, a few each frame.)
 		for (round in 0 until 40) if (settleClient("Test world") < 3000) break
 		world.block()
+	} catch (e: Throwable) {
+		// (Said now: closing the world may fail too, and that's then all that's told.)
+		CreateAstronautics.LOGGER.error("Test world: its test failed", e)
+		throw e
 	} finally {
 		world.close()
 		runOnClient { ClientTestInput.unlock(it) }

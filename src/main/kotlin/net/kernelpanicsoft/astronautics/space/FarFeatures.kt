@@ -79,6 +79,7 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 
 	fun holder(name: String): Holder<Biome> = holders.computeIfAbsent(name) { biomes.getHolderOrThrow(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(it))) }
 
+	// (A ground that folds goes on past its edges of itself: no shape, for it.)
 	/** Chunk coordinate [c] round the planet, where its map ([side] blocks from [origin]) is whole chunks. */
 	private fun wrap(c: Int, origin: Int, side: Int): Int =
 		if (side % 16 != 0 || origin % 16 != 0) c else Math.floorMod(c - (origin shr 4), side shr 4) + (origin shr 4)
@@ -306,7 +307,7 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 		 */
 		fun of(level: ServerLevel, sampler: ColumnSampler, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?): FarFeatures? {
 			if (sampler.generator !is net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator) return null
-			return runCatching { FarFeatures(level, sampler, (sampler.generator as ChunkGeneratorFeaturesAccessor).`astronautics$featuresPerStep`().get(), shape) }
+			return runCatching { FarFeatures(level, sampler, (sampler.generator as ChunkGeneratorFeaturesAccessor).`astronautics$featuresPerStep`().get(), shape?.takeIf { !it.folded }) }
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: no features for {}", level.dimension().location(), it) }.getOrNull()
 		}
 	}

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.minecraft.client.Minecraft
@@ -152,6 +153,7 @@ object LodTerrain {
 		take(level)
 		val camera = event.camera.position
 		mainCamera = camera
+		mainLooks.set(event.modelViewMatrix)
 		val radius = planet.radius
 		val height = max(camera.y - planet.sea, 1.0)
 		// (As far as the ground can be seen: the horizon at your height, and mountains past it.)
@@ -213,10 +215,11 @@ object LodTerrain {
 
 	/** Where the camera's own view was drawn from this frame (null: not over a planet). */
 	private var mainCamera: net.minecraft.world.phys.Vec3? = null
+	private val mainLooks = Matrix4f()
 
 	/**
-	 * In the view through one of the planet's edge portals (its camera a whole map's width or height from ours, the
-	 * far side's edge): the voxel LOD this frame chose drawn again, from our camera, so past the edge the far side goes
+	 * In the view through one of the planet's edge portals (its camera at the far side's edge, turned half round
+	 * past a fold): the voxel LOD this frame chose drawn again, from our camera, so past the edge the far side goes
 	 * on in it as it does in the real chunks there. Other portals' views (elsewhere, other levels) left be.
 	 */
 	private fun acrossEdge(event: RenderLevelStageEvent) {
@@ -228,10 +231,14 @@ object LodTerrain {
 		val main = mainCamera ?: return
 		val camera = event.camera.position
 		val shape = planet.shape
-		val dx = camera.x - main.x; val dz = camera.z - main.z
-		val sx = Math.round(dx / shape.side) * shape.side; val sz = Math.round(dz / shape.sideZ) * shape.sideZ
-		if ((sx == 0L && sz == 0L) || abs(dx - sx) > 0.5 || abs(dz - sz) > 0.5 || abs(camera.y - main.y) > 0.5) return
-		draw(emptyList(), event.modelViewMatrix, event.projectionMatrix, main.x, main.y - planet.sea, main.z, planet.radius, reachLast, 0.0, longArrayOf(sx, sz))
+		// (Turned, by how it looks: halfway along a fold its camera's where ours is.)
+		val looks = event.modelViewMatrix
+		val turned = looks.m00() * mainLooks.m00() + looks.m01() * mainLooks.m01() + looks.m02() * mainLooks.m02() +
+			looks.m20() * mainLooks.m20() + looks.m21() * mainLooks.m21() + looks.m22() * mainLooks.m22() < 0f
+		if (turned && !shape.folded) return
+		val across = shape.near(main.x, main.z, camera.x, camera.z, turned)
+		if (across == MapMove.NONE || abs(across.x(main.x) - camera.x) > 0.5 || abs(across.z(main.z) - camera.z) > 0.5 || abs(camera.y - main.y) > 0.5) return
+		draw(emptyList(), event.modelViewMatrix, event.projectionMatrix, main.x, main.y - planet.sea, main.z, planet.radius, reachLast, 0.0, across)
 		acrossDrawn++
 	}
 
@@ -281,10 +288,10 @@ object LodTerrain {
 	 * [shown] drawn round the camera at [cx], [cz] on the map, [height] over the sea: each tile at its middle's place from
 	 * the camera, laid on the sphere by the shader; through [projection] reaching [reach]; none of it over the real
 	 * chunks [hole] round the camera; hazed toward the sky's colour out to the horizon. [across]: in an edge portal's
-	 * view, its camera this far (x, z) from ours: the voxels this frame chose drawn again, none chosen.
+	 * view, what takes our camera to its: the voxels this frame chose drawn again, none chosen.
 	 */
 	private fun draw(shown: Collection<Key>, modelView: Matrix4f, projection: Matrix4f, cx: Double, height: Double, cz: Double, radius: Double,
-			reach: Double, hole: Double, across: LongArray? = null) {
+			reach: Double, hole: Double, across: MapMove? = null) {
 		val shader = SHADER ?: return
 		val far = Matrix4f(projection)
 		// (Its far plane out past the horizon, its near one a little out.)
@@ -317,11 +324,11 @@ object LodTerrain {
 		// (What's been seen near, in voxels, over the far terrain: where it's there, it's nearer the truth.)
 		Minecraft.getInstance().level?.let {
 			val haze = floatArrayOf(fog[0], fog[1], fog[2])
-			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round, across[0], across[1])
+			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round, across)
 			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round)
 		}
 		// (The far clouds, before its depth goes: behind its mountains.)
-		Minecraft.getInstance().level?.let { Clouds.far(it, modelView, far, net.minecraft.world.phys.Vec3(cx + (across?.get(0) ?: 0L), height + PlanetGravity.of(it)!!.sea, cz + (across?.get(1) ?: 0L))) }
+		Minecraft.getInstance().level?.let { Clouds.far(it, modelView, far, net.minecraft.world.phys.Vec3(across?.x(cx) ?: cx, height + PlanetGravity.of(it)!!.sea, across?.z(cz) ?: cz)) }
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)

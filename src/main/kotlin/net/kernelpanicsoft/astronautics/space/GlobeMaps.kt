@@ -193,7 +193,9 @@ object GlobeMaps {
 			else if (body.overworld) earth
 			else ((2.0 * Math.PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
-			biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = body.warmth)
+			biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = body.warmth,
+			// (Till its globe and its sky are its ground's too: -Dastronautics.folded=true, to look at it.)
+			folded = java.lang.Boolean.getBoolean("astronautics.folded"))
 	}
 
 	/** Whether any map's kept or being made (for tests). */

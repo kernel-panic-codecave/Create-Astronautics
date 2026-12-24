@@ -328,8 +328,9 @@ object LodTiles {
 		val cell = cell(level)
 		val x0 = tx * span(level)
 		val z0 = tz * span(level)
-		// (Round the planet, where its level goes round: its surface wraps both ways.)
-		val shape = ground.shape
+		// (Round the planet, where its level goes round: its surface wraps both ways. One that folds goes on past its edges
+		// of itself, as its chunks there do.)
+		val shape = ground.shape?.takeIf { !it.folded }
 		fun wrapX(x: Long): Int = shape?.let { (Math.floorMod(x - (it.centreX - it.half), it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
 		fun wrapZ(z: Long): Int = shape?.let { (Math.floorMod(z - (it.centreZ - it.halfZ), it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 		val guess = intArrayOf(sampler.generator.seaLevel + 32)

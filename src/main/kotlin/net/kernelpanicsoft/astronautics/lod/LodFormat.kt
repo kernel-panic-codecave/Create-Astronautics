@@ -42,6 +42,8 @@ object LodFormat {
 			(if (block == 0) 0L else (biome.toLong() and 0x1FF shl 47) or (block.toLong() and 0xFFFFF shl 27))
 
 	fun block(v: Long): Int = (v ushr 27).toInt() and 0xFFFFF
+	/** [v] with [block] for its block. */
+	fun withBlock(v: Long, block: Int): Long = (v and (0xFFFFFL shl 27).inv()) or (block.toLong() shl 27)
 	fun biome(v: Long): Int = (v ushr 47).toInt() and 0x1FF
 	fun sky(v: Long): Int = (v ushr 56).toInt() and 15
 	fun light(v: Long): Int = (v ushr 60).toInt() and 15
