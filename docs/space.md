@@ -300,13 +300,16 @@ sampled of them is redirected where the game samples it (mixins in mixin.world):
   but for the few widest octaves. (A world made before this has its edges blended instead: a band at the far ones, x and
   x − W faded, the terrain as a whole, all else noise by noise.)
 - **Biomes in two scales** (picked by eye from globes' maps): broad climates some 200 000 blocks across, seen from space,
-  and in them biomes three times the game's, with the hills, valleys and rivers that part them as much wider (a planet
+  and in them biomes three times the game's, the hills, valleys and rivers in them the game's own size (a planet
   too small to hold those has them faster); weighted by latitude in the climate sampler itself, a level's and each
   chunk's. A biome that doesn't suit a region's a journey off, so /locate biome looks five times as far. Worlds made
   before (astronautics_wraps.txt: whole, not regions) keep the game's sizes.
-- **Landforms to the planet's size** (erosion and ridges): ranges and plains as wide as its lands, with the same noise at
-  its own scale in them (0.8 of the one, 0.6 of the other), else a river, where the ridges' noise is zero, would be tens
-  of thousands of blocks wide, and there'd be no valley near one.
+- **Landforms in three sizes** (erosion and ridges; picked by the user from maps): the game's own hills, valleys and rivers
+  near, at the game's size and near its strength; ranges and plains ten to twenty thousand blocks across, which gather them;
+  and the planet's lands over all (0.8, 0.9 and 0.4 of the same noise, at three scales: PlanetNoise.ranges). What moves the
+  game's noises about is moved to their scale too, as many blocks as the game's, not hundreds of times as many (which had the
+  ground rough all over). Worlds and planets made before (Regions, no Ranges) keep theirs: two sizes, the near one as wide as
+  their biomes.
 - **Continents to the planet's size**, sea between them: how far the continents' noise is from zero, either way, is how
   far inland, so every line where it's zero is a sea (Tectonic's idea; about two thirds ocean), its own scale's detail
   added for coasts and islands. What a pack makes of its continents (Terralith) it makes of these, as wide as vanilla's;
@@ -803,6 +806,54 @@ written as a plan.
 10. Time warp for coasting (sleeping's clock, 4.1, run by choice); aerodynamics, Mach effects and sound; planets' surfaces.
 
 **To do besides:**
+- **A world's warmth by its star** (the user's): its class comes of its warmth already (PlanetClass.of: a star's light and how
+  far off it is, and its air's), class M only between 265 and 330 K; but two of a class have one climate. So its
+  temperature noise moved by where in its class's range it is, Earth's (311 K) not at all: near the inner edge deserts and
+  jungle to high latitudes and little ice, or none; near the outer one, ice to the middle ones. Added with the latitude's
+  share (PlanetNoise.Latitude), not by a style's shift, which is all its worlds' alike; its snow line, sea ice and weather
+  to follow. A moon's by its planet's place. Kept with the planet (Shape), so ones made before stay as they are.
+- **Lagrange points.** A frame falls round one body at a time (a conic), so of a pair's five points L3, L4 and L5 are only
+  places on the smaller's own orbit (a ship put there keeps its distance, but isn't drawn back), and L1 and L2 aren't
+  there: what's at them has another period, and drifts off. To build: points kept with each pair (a planet and its star, a
+  moon and its planet), shown on the map; a ship that comes near one slowly enough held to it, its frame going round with
+  the pair, a rail like any other, till it burns; a little fuel to stay at L1 to L3, none at L4 and L5, as they are.
+- **Terrain of our own** (the user's idea, after TerraForged; no new biomes, unlike Terralith): ranges, valleys worn by water
+  and rivers that run downhill to the sea, from a few parameters (how high, how worn, how wet, how old its ranges, craters)
+  that each planet style sets, so worlds differ in their land and not only their blocks; procedural systems' from what they
+  are. To hold to: it goes round the planet (WholeNoise); a place's height is a function of the place alone, cheap enough to
+  ask for coarse tiles of a whole globe, so worn valleys are either worked out in tiles that overlap or shaped into the noise,
+  and coarse levels agree with fine; a world type of its own, "Realistic", picked as a world's made (every planet's land in it
+  ours), the default type the game's own terrain or a pack's (Tectonic, Terralith) as now. Others' code only as its licence lets it.
+  - Strata: the ground's rock in layers, tilted and folded with the land, seen where it's cut (cliffs, canyons, caves, worn
+    slopes); which rocks, how thick and how folded, the planet style's (Mars's rusty sandstones and basalts, the Moon's dust
+    over basalt and broken rock). From the game's blocks. Ores kept (the user's
+    rule): only the upper ground's in layers, plain stone always under them and deepslate further down, at the game's own
+    heights, so the deep ores lie as ever; the layers up in mountains with plain stone among them, for the coal, iron and
+    emeralds that lie high.
+  - Ores by world (the user's): which, how much and how deep the planet style's, from how the world came to be. Coal only where
+    there's been life enough to bury (class M); others by their making. A style that says nothing has the game's own. A
+    pack's or mod's ores in the lists too, by tag; what Create needs (iron, copper, zinc) all found on the starting world.
+    (Not only Realistic's: any world type's planets can.)
+    How much of an ore a planet has is two things multiplied (the user's): its type's weight, for the ores we know (the game's,
+    Create's and common mods', by tag), and its own luck, from its seed, for every ore. One we don't know has no weight, only
+    the luck, so a mod's ore is rich on one world and scarce on the next all the same. The luck has its reasons where it can:
+    one class M had a longer Carboniferous than another, and so more coal (its age, water and warmth). No luck takes an ore
+    from the starting world, or leaves it scarce there.
+    Whatever's placed as the game's ores are (an ore feature, whose blocks say which ore) can be scaled so, known or not.
+  - Surfaces by slope and wear: bare rock where it's steep, scree under it, silt in valleys and by rivers.
+  - Kinds of land mixed across a world, a style's own list of them and how much of each: plains, dales, plateaus, badlands,
+    ranges, volcanoes.
+- **Survey satellites** (the user's idea): a craft left in orbit with an instrument maps the world under it, and finds things:
+  its ground and biomes, its ores (how rich a world is in each, then where), its structures. What it's seen is what its orbit
+  has passed over: a strip as wide as it's high under its track, the planet turning beneath, so one round the poles sees all
+  of it in time and one round the equator only a band; low is fine and narrow, high wide and coarse; a synchronous one
+  watches one place. Worked out from its orbit (a conic, a function of time), so it goes on with nobody near and nothing
+  loaded, caught up when it's asked. The map from the globes' own colours and the generator (biomes and ground from its
+  noises, no chunk made); structures only where the generator would put them, asked for a few a tick off the server's thread as
+  the strip passes, found as "something here" till gone over low. Kept a planet and shared; shown at the navigation station, on
+  the globe, on a map item, with a waypoint to steer by. To see to: craft unloaded in orbit; what a pack's structures cost to find.
+  Perhaps positioning satellites: not for a player's own place (F3 has it), but for machines: an autopilot's landing at a pad
+  instead of near it, a drone's or a missile's way, a ship's link to its base. Low on the list.
 - Strongholds round the spawn, not the map's middle (a spawn moved to land can be hundreds of thousands of blocks off).
 - flyUpThroughTheCeiling (client test) fails: some 40 ticks without the chunk underfoot, 10 allowed; from before the
   voxel globes.

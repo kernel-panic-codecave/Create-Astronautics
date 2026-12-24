@@ -60,8 +60,10 @@ object PlanetNoise {
 	 * across ([band] blocks), how much faster its continents vary ([climateScale]) and the rest of its climate
 	 * ([biomeScale]), whether its continents are [split] by seas, which noises are climate, and how far
 	 * any of those are moved ([shifts], by noise: its style's, PlanetStyles.Style.shifts; each kept within ±1), its
-	 * [craters], if it has them (its style's), whether its noises go round it of themselves, nothing blended ([whole]), and how much faster
-	 * its climate's broad regions vary, over the biomes in them ([regions], [Sampled.climate]; 0: it has none).
+	 * [craters], if it has them (its style's), whether its noises go round it of themselves, nothing blended ([whole]), how much faster
+	 * its climate's broad regions vary, over the biomes in them ([regions], [Sampled.climate]; 0: it has none), and how much
+	 * faster its ranges and plains do ([ranges], [Sampled.landform]), its land in them the game's own size (0: it has none,
+	 * its land as wide as its biomes, and what moves its noises about not to their scale, [moved]: a world made before them).
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -77,6 +79,7 @@ object PlanetNoise {
 		val split: Boolean = false,
 		val whole: Boolean = false,
 		val regions: Double = 0.0,
+		val ranges: Double = 0.0,
 	) {
 		/** Its width east-west, and north-south. */
 		val side: Int get() = 2 * half
@@ -208,7 +211,14 @@ object PlanetNoise {
 			return (CONTINENTALNESS[i - 1] + (CONTINENTALNESS[i] - CONTINENTALNESS[i - 1]) * t + DETAIL * detail).coerceIn(-1.0, 1.0)
 		}
 
-		/** A landform's noise: [value] as wide as the planet's lands, and [detail], the same noise at its own scale (as wide as its biomes, where they're wider), in it; spread as far as either. */
+		/**
+		 * A landform's noise: [value] as wide as the planet's lands, [range], the same noise some ten times the game's size,
+		 * its mountains gathered and its plains between ([Shape.ranges]), and [detail], the game's own, in them: near, the
+		 * game's hills, valleys and rivers, and as high.
+		 */
+		fun landform(value: Double, range: Double, detail: Double): Double = LAND * value + RANGE * range + HILLS * detail
+
+		/** A landform's noise of a planet without ranges: [value] as wide as its lands, and [detail], the same noise at its own scale (as wide as its biomes, where they're wider), in it; spread as far as either. */
 		fun landform(value: Double, detail: Double): Double = WIDE * value + LOCAL * detail
 
 		/**
@@ -226,6 +236,11 @@ object PlanetNoise {
 			const val WIDE = 0.8
 			const val LOCAL = 0.6
 
+			/** How much of one is the planet's, its ranges' and its hills', where it has ranges. */
+			const val LAND = 0.4
+			const val RANGE = 0.9
+			const val HILLS = 0.8
+
 			/** How far from zero, and vanilla's continentalness there: deep ocean, ocean, the coast, inland, far inland. */
 			val INLAND = doubleArrayOf(0.0, 0.18, 0.35, 0.5, 0.9)
 			val CONTINENTALNESS = doubleArrayOf(-0.9, -0.5, -0.15, 0.2, 0.7)
@@ -241,6 +256,15 @@ object PlanetNoise {
 
 	/** How many times as fast as its continents they vary at least, on a planet too small for them. */
 	private const val REGIONS_LEAST = 5.0
+
+	/** How much faster a planet's ranges and plains vary than the game's hills: ten to twenty thousand blocks across. */
+	private const val RANGES = 0.1
+
+	/** How many times as fast as its continents they vary at least, on a planet too small for them (never faster than its hills). */
+	private const val RANGES_LEAST = 3.0
+
+	/** A planet [side] blocks round's [Shape.ranges]. */
+	fun ranges(side: Int): Double = maxOf(RANGES, RANGES_LEAST * 8192.0 / side).coerceAtMost(1.0)
 
 	/** A planet [side] blocks round's [Shape.biomeScale] and [Shape.regions]: the game's biomes wider, in broad climates; faster on one too small to hold them. */
 	fun biomes(side: Int): Pair<Double, Double> {
@@ -279,7 +303,7 @@ object PlanetNoise {
 			// (A style's shift for vanilla's continents is for a pack's own, whatever it calls them.)
 			val shift = shape.shifts[id] ?: (if (continents) shape.shifts[Noises.CONTINENTALNESS.location()] else null) ?: 0.0
 			tag(noise, Sampled(shape, scale, shift, apart, mirrored = continents && mirrored, landform = landform, region = region,
-				detail = if (region) shape.biomeScale else if (landform && shape.regions > 0.0) shape.biomeScale else 1.0))
+				detail = if (region) shape.biomeScale else if (landform && shape.regions > 0.0 && shape.ranges == 0.0) shape.biomeScale else 1.0))
 			return holder
 		}
 
@@ -320,6 +344,14 @@ object PlanetNoise {
 	/** How much faster across than its own scale [holder]'s noise is sampled: 1 but for a planet's climate. */
 	@JvmStatic
 	fun scale(holder: DensityFunction.NoiseHolder): Double = of(holder)?.scale ?: 1.0
+
+	/**
+	 * How far [holder]'s noise is moved where the game would move it by [shift] (its own coordinates): as many blocks as the
+	 * game's is, so by as much less as it's sampled slower. (Moved by all of it, one hundreds of times as wide was thrown
+	 * hundreds of times as many blocks, back and forth every few: the ground and coasts rough all over.)
+	 */
+	@JvmStatic
+	fun moved(holder: DensityFunction.NoiseHolder, shift: Double): Double = of(holder)?.let { if (it.shape.ranges > 0.0) shift * it.scale else shift } ?: shift
 
 	/** Whether [planet] (what a noise is tagged with, or a noise's holder) goes round of itself. */
 	@JvmStatic
@@ -365,11 +397,13 @@ object PlanetNoise {
 	@JvmStatic
 	fun sampled(function: DensityFunction, holder: DensityFunction.NoiseHolder, value: Double, context: DensityFunction.FunctionContext, xzScale: Double): Double {
 		val planet = of(holder) ?: return value
-		fun detail(at: Double = xzScale): Double {
-			val x = context.blockX() * at + DETAIL_FROM; val z = context.blockZ() * at + DETAIL_FROM
+		fun detail(at: Double = xzScale, from: Double = DETAIL_FROM): Double {
+			val x = context.blockX() * at + from; val z = context.blockZ() * at + from
 			return if (planet.shape.whole) value(holder, x, 0.0, z, at) else holder.getValue(x, 0.0, z)
 		}
-		val own = if (planet.split) planet.continents(value, detail()) else if (planet.landform) planet.landform(value, detail(xzScale * planet.detail))
+		val own = if (planet.split) planet.continents(value, detail()) 
+			else if (planet.landform && planet.shape.ranges > 0.0) planet.landform(value, detail(xzScale * planet.shape.ranges, 2 * DETAIL_FROM), detail(xzScale * planet.detail))
+			else if (planet.landform) planet.landform(value, detail(xzScale * planet.detail))
 			else if (planet.region) planet.climate(value, detail(xzScale * planet.detail)) else value
 		if (context is Across && context.leaf === function) return own
 		val met = if (planet.bare) own else blend(function, planet.shape, own, context, planet.split, leaf = function)

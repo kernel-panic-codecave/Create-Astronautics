@@ -27,6 +27,14 @@ public abstract class ShiftedNoiseFunctionMixin {
 		return scale * PlanetNoise.scale(noise);
 	}
 
+	/** (What moves it across, its shifts along x and z, at its scale too: PlanetNoise.moved.) */
+	@ModifyExpressionValue(method = "compute", at = {
+		@At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/world/level/levelgen/DensityFunction;compute(Lnet/minecraft/world/level/levelgen/DensityFunction$FunctionContext;)D"),
+		@At(value = "INVOKE", ordinal = 2, target = "Lnet/minecraft/world/level/levelgen/DensityFunction;compute(Lnet/minecraft/world/level/levelgen/DensityFunction$FunctionContext;)D")})
+	private double astronautics$moved(double shift) {
+		return PlanetNoise.moved(noise, shift);
+	}
+
 	/** (A planet's that goes round of itself, WholeNoise.) */
 	@WrapOperation(method = "compute", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/DensityFunction$NoiseHolder;getValue(DDD)D"))
 	private double astronautics$whole(DensityFunction.NoiseHolder holder, double x, double y, double z, Operation<Double> original) {

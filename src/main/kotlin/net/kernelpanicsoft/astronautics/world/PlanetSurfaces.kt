@@ -77,6 +77,7 @@ object PlanetSurfaces {
 				putBoolean("Split", shape.split)
 				putBoolean("Whole", shape.whole)
 				putDouble("Regions", shape.regions)
+				putDouble("Ranges", shape.ranges)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
@@ -102,7 +103,7 @@ object PlanetSurfaces {
 							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"),
 							// (As it was made: one before continents were split, its climate all at one scale.)
 							biomeScale = planet.getDouble(if (planet.contains("BiomeScale")) "BiomeScale" else "ClimateScale"),
-							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"))
+							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -211,13 +212,16 @@ object PlanetSurfaces {
 	fun ownWhole(server: MinecraftServer): Boolean = own(server) == Own.WHOLE || ownRegions(server)
 
 	/** Whether their biomes are in broad climates, wider than the game's ([PlanetNoise.biomes]): a world made since planets' are. */
-	fun ownRegions(server: MinecraftServer): Boolean = own(server) == Own.REGIONS
+	fun ownRegions(server: MinecraftServer): Boolean = own(server) == Own.REGIONS || ownRanges(server)
+
+	/** Whether their land is the game's size in ranges and plains ([PlanetNoise.ranges]): a world made since planets' is. */
+	fun ownRanges(server: MinecraftServer): Boolean = own(server) == Own.RANGES
 
 	/** Whether [level]'s biomes are a planet's in broad climates, wider and further apart than the game's. */
 	fun wideBiomes(level: ServerLevel): Boolean = (shapes[level.dimension()]?.regions ?: 0.0) > 0.0
 
-	/** How the world's own levels are: not going round, blended across the edges, of noises that go round, or those with their biomes in broad climates; [kept] as it's written. */
-	private enum class Own(val kept: String) { FLAT("false"), BLENDED("true"), WHOLE("whole"), REGIONS("regions") }
+	/** How the world's own levels are: not going round, blended across the edges, of noises that go round, those with their biomes in broad climates, or those with ranges too; [kept] as it's written. */
+	private enum class Own(val kept: String) { FLAT("false"), BLENDED("true"), WHOLE("whole"), REGIONS("regions"), RANGES("ranges") }
 
 	private fun own(server: MinecraftServer): Own = ownWrapsKept.computeIfAbsent(server) {
 		val root = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
@@ -225,7 +229,7 @@ object PlanetSurfaces {
 		runCatching { java.nio.file.Files.readString(file).trim().let { kept -> Own.entries.firstOrNull { it.kept == kept } } }.getOrNull() ?: run {
 			val region = root.resolve("region")
 			val made = java.nio.file.Files.isDirectory(region) && java.nio.file.Files.list(region).use { s -> s.anyMatch { it.fileName.toString().endsWith(".mca") } }
-			val own = if (made) Own.FLAT else Own.REGIONS
+			val own = if (made) Own.FLAT else Own.RANGES
 			runCatching { java.nio.file.Files.createDirectories(file.parent); java.nio.file.Files.writeString(file, own.kept) }
 				.onFailure { CreateAstronautics.LOGGER.warn("Planets: whether the world goes round not kept", it) }
 			CreateAstronautics.LOGGER.info("Planets: the overworld and nether {}", if (own != Own.FLAT) "go round (a new world)" else "don't go round (a world made before they did)")
@@ -367,11 +371,12 @@ object PlanetSurfaces {
 		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null)).body(body.path) ?: return null
 		// (One made already keeps its continents and scale: its new chunks must meet its old.)
 		val made = data(server).planets[name]?.first
-		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split, whole = made.whole, regions = made.regions) }
+		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split, whole = made.whole, regions = made.regions, ranges = made.ranges) }
 			// (The world's own levels, as they were when it was new.)
 			.let {
-				if (!(body.overworld || body.nether) || ownRegions(server)) it
-				else it.copy(whole = ownWhole(server), biomeScale = maxOf(1.0, 8192.0 / it.side), regions = 0.0)
+				if (!(body.overworld || body.nether) || ownRanges(server)) it
+				else if (ownRegions(server)) it.copy(ranges = 0.0)
+				else it.copy(whole = ownWhole(server), biomeScale = maxOf(1.0, 8192.0 / it.side), regions = 0.0, ranges = 0.0)
 			}
 		return Plan(name, shape, style, seedOf(server, star, body.path, body.overworld || body.nether))
 	}

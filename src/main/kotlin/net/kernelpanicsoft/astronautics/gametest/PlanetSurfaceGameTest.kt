@@ -743,7 +743,7 @@ class PlanetSurfaceGameTest {
 		val generator = access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
 			.getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL).overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 		val side = 8_000_000
-		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second)
+		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side))
 		val sea = generator.seaLevel
 		val wet = ArrayList<String>()
 		var moved = 0
@@ -796,7 +796,7 @@ class PlanetSurfaceGameTest {
 		for ((side, climate) in listOf(8_000_000 to 8192.0 / 8_000_000, 8192 to 1.0)) {
 			fun state(whole: Boolean) = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(settings, noises, 11L),
 				PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = climate, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = whole,
-					regions = PlanetNoise.biomes(side).second), 11L)
+					regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side)), 11L)
 			val round = state(true)
 			val router = round.router()
 			val functions = mapOf("temperature" to router.temperature(), "vegetation" to router.vegetation(), "continents" to router.continents(), "erosion" to router.erosion(),
