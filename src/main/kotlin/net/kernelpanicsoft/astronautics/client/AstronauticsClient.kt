@@ -66,6 +66,7 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)
 		NeoForge.EVENT_BUS.addListener(ProperTimeHud::onDebugText)
+		NeoForge.EVENT_BUS.addListener(PlaceHud::onDebugText)
 		NeoForge.EVENT_BUS.addListener(OrbitTracker::onDebugText)
 		NeoForge.EVENT_BUS.addListener(OrbitTracker::onTick)
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, OrbitTracker::render)

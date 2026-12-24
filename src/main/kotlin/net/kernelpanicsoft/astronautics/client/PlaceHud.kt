@@ -1,0 +1,42 @@
+package net.kernelpanicsoft.astronautics.client
+
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.minecraft.client.Minecraft
+import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent
+import kotlin.math.abs
+
+/**
+ * Where on its planet you are, on the F3 screen under the way you face: latitude and longitude, and the way by true north,
+ * toward its pole. The game's own line, by the blocks' north, is marked the grid's (mapmakers' names for the two).
+ */
+object PlaceHud {
+	private val WINDS = listOf("north", "north-northeast", "northeast", "east-northeast", "east", "east-southeast", "southeast", "south-southeast",
+		"south", "south-southwest", "southwest", "west-southwest", "west", "west-northwest", "northwest", "north-northwest")
+
+	fun onDebugText(event: CustomizeGuiOverlayEvent.DebugText) {
+		val minecraft = Minecraft.getInstance()
+		if (!minecraft.debugOverlay.showDebugScreen()) return
+		val camera = minecraft.cameraEntity ?: return
+		val level = minecraft.level ?: return
+		// (Not where the game's told to keep places to itself: its own line's not there either.)
+		val at = event.left.indexOfFirst { it.startsWith(FACING) }
+		if (at < 0) return
+		val planet = PlanetGravity.of(level) ?: return
+		event.left[at] = "Facing (grid): " + event.left[at].removePrefix(FACING)
+		event.left.addAll(at + 1, lines(planet.body.name, planet.shape, camera.blockX, camera.blockZ, camera.yRot.toDouble()))
+	}
+
+	/** The lines for block ([x], [z]) of [name], its ground [shape], looking [yaw] degrees round (the game's: 0 south, clockwise). */
+	fun lines(name: String, shape: PlanetNoise.Shape, x: Int, z: Int, yaw: Double): List<String> {
+		val way = Math.floorMod(Math.round(yaw + 180.0 - Math.toDegrees(PlanetNoise.north(shape, x, z))), 360L).toInt()
+		val latitude = Math.toDegrees(PlanetNoise.latitude(shape, x, z))
+		val longitude = Math.toDegrees(PlanetNoise.longitude(shape, x, z))
+		return listOf(
+			"Facing (true): ${WINDS[Math.floorMod(Math.round(way / 22.5).toInt(), 16)]}, $way°",
+			"$name: %.3f° %s, %.3f° %s".format(abs(latitude), if (latitude < 0.0) "S" else "N", abs(longitude), if (longitude < 0.0) "W" else "E"),
+		)
+	}
+
+	private const val FACING = "Facing: "
+}

@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.physics.galaxy
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -66,6 +67,23 @@ class GuyouMap(val half: Double) {
 		val slope = sqrt(hypot(1.0 - (a * a - b * b), -2.0 * a * b))
 		// (Squashed by a corner: √(d₀/d) times as fast round it as it would be, half that toward it.)
 		return PI * (1.0 + re * re + im * im) / (2.0 * slope * SIDE) * if (at[3] > 1.0) sqrt(2.0) / at[3] else 1.0
+	}
+
+	/** Which way the globe's north is on the ground at ([x], [z]): radians clockwise from the ground's own (−z). */
+	fun north(x: Double, z: Double): Double {
+		val step = half * 1e-6
+		fun at(x: Double, z: Double) = DoubleArray(3).also { toGlobe(x, z, it) }
+		val here = at(x, z)
+		val (e, w) = at(x + step, z) to at(x - step, z)
+		val (n, s) = at(x, z - step) to at(x, z + step)
+		var across = 0.0
+		var along = 0.0
+		for (i in 0..2) {
+			val north = (if (i == 2) 1.0 else 0.0) - here[2] * here[i]
+			across += north * (e[i] - w[i])
+			along += north * (n[i] - s[i])
+		}
+		return atan2(across, along)
 	}
 
 	/** ([x], [z]) as it is inside the edges ([out]: x, z, and 1, or −1 if what's there is turned half round to meet it). */

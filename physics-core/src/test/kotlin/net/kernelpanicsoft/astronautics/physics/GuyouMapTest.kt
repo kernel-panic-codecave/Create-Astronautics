@@ -107,4 +107,22 @@ class GuyouMapTest {
 			assertEquals(map.scale(x, z), sqrt(big / toward * big / round), 0.02 * map.scale(x, z))
 		}
 	}
+
+	/** North on the ground is the way to more latitude: a step that way goes up the globe by as much as any does. */
+	@Test
+	fun northIsTowardThePole() {
+		val random = Random(5)
+		assertEquals(0.0, map.north(0.0, 0.0), 1e-6)
+		assertEquals(0.0, map.north(half / 2, 1000.0), 1e-6)
+		repeat(2_000) {
+			val x = (random.nextDouble() * 2 - 1) * half
+			val z = (random.nextDouble() - 0.5) * half
+			if (hypot(abs(x) - half / 2, abs(z) - half / 2) < GuyouMap.SQUASHED * half + 100) return@repeat
+			val north = map.north(x, z)
+			val step = 40.0
+			fun up(turn: Double) = globe(x + step * Math.sin(turn), z - step * Math.cos(turn))[2]
+			assertTrue(up(north) > globe(x, z)[2])
+			assertEquals(up(north + 0.3), up(north - 0.3), 2e-9)
+		}
+	}
 }

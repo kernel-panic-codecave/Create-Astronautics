@@ -525,6 +525,17 @@ object PlanetNoise {
 		return kotlin.math.asin(at[2].coerceIn(-1.0, 1.0))
 	}
 
+	/** Block ([x], [z])'s longitude (radians, east of the ground's middle) on a planet of [shape]. */
+	fun longitude(shape: Shape, x: Int, z: Int): Double {
+		val globe = shape.globe ?: return PI * (x - shape.centreX).toDouble() / shape.half
+		val at = DoubleArray(3)
+		globe.toGlobe(x.toDouble(), z.toDouble(), at)
+		return kotlin.math.atan2(at[1], at[0])
+	}
+
+	/** Which way true north is at block ([x], [z]) on a planet of [shape]: radians clockwise from the blocks' (−z). */
+	fun north(shape: Shape, x: Int, z: Int): Double = shape.globe?.north(x.toDouble(), z.toDouble()) ?: 0.0
+
 	/**
 	 * A sample a side's width over from where one's blended ([blend]). What's blended as a whole isn't again there. A
 	 * noise is, as it'd be for anything there: over in x, it may still be in z's band, and must be what's ordinarily there
