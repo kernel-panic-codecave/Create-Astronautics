@@ -60,6 +60,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		var children: List<Node>? = null
 		var meshing = false
 		var asking = false
+		/** Whether any of its children changed while they were being made. */
+		var touched = false
 		var stale = false
 		/** Whether any of it's been seen (split at [SPLIT]; one only made from the generator at [SPLIT_MADE]). */
 		var known = false
@@ -387,7 +389,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 					if (LodFormat.block(edge[i]) == 0) continue
 					val kind = source.kind(dimension, LodFormat.block(edge[i]))
 					if (over == 0) { if (kind != LodMesher.Kind.CLEAR_FLUID) past[i] = LodFormat.OPEN_AIR }
-					else if (kind == LodMesher.Kind.OPAQUE && source.kind(dimension, over) == LodMesher.Kind.CLEAR_FLUID)
+					else if ((kind == LodMesher.Kind.OPAQUE || kind == LodMesher.Kind.LEAVES) && source.kind(dimension, over) == LodMesher.Kind.CLEAR_FLUID)
 						for (d in 0 until minOf(FLOOR_SKIRT, b + 1)) past[i - d * n] = edge[i + n]
 				}
 			}
@@ -396,7 +398,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		// (Tints blended as the game's setting has them at level 0; coarser, a voxel either way (a voxel's already as wide).)
 		val setting = net.minecraft.client.Minecraft.getInstance().options.biomeBlendRadius().get()
 		val blend = if (key.level == 0) setting else minOf(setting, 1)
-		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it) }, gpu.models::tintOf, blend) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
+		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it).let { k ->
+			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
 		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
 	}
 
@@ -436,10 +439,20 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 			// (Not all of them here yet: asked again later, the parent drawn meanwhile.)
 			if (built.any { it.waiting }) { retryChildren[parent] = frame + RETRY; continue }
 			parent.asking = false
+			// (Others than it has now, it changed while they were made: let go, the right ones asked for.)
+			if ((0 until 8).filter { parent.childMask and (1 shl it) != 0 }.map { parentKey.child(it) } != built.map { it.key }) {
+				parent.touched = false
+				if (parent.children == null && parent.childMask != 0) askChildren(parent)
+				write(parent)
+				continue
+			}
 			if (parent.children == null) {
 				val first = takeRun(built.size)
 				parent.children = built.mapIndexed { i, b -> newNode(b.key, first + i).also { budget -= place(it, b); write(it) } }
+				// (One of them changed while they were made, not here yet to be told: all made again.)
+				if (parent.touched) stale += parent.children!!
 			}
+			parent.touched = false
 			write(parent)
 		}
 	}
@@ -486,12 +499,19 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		nodeTable[node.id, 4] = -1; nodeTable[node.id, 5] = -1; nodeTable[node.id, 6] = 0; nodeTable[node.id, 7] = 0
 	}
 
+	/** Section [key] to be meshed again; if it's only now being made, with its parent's other children, once they're in. */
+	private fun touch(key: LodKey) {
+		val n = nodes[key]
+		if (n != null) { n.stale = true; stale += n; return }
+		nodes[key.parent()]?.let { if (it.asking) it.touched = true }
+	}
+
 	/** Changed sections (and their neighbours at their levels) meshed again. */
 	private fun applyChanges() {
 		while (true) {
 			val key = changes.poll() ?: break
-			nodes[key]?.let { it.stale = true; stale += it }
-			for ((dx, dy, dz) in NEIGHBOURS) nodes[LodKey(key.dimension, key.level, key.x + dx, key.y + dy, key.z + dz)]?.let { it.stale = true; stale += it }
+			touch(key)
+			for ((dx, dy, dz) in NEIGHBOURS) touch(LodKey(key.dimension, key.level, key.x + dx, key.y + dy, key.z + dz))
 		}
 		// (Those meshing now asked again once they're done.)
 		val again = stale.filter { it.meshing || it.key !in nodes }

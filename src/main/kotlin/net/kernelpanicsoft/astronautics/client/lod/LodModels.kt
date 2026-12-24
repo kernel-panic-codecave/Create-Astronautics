@@ -43,7 +43,8 @@ import java.util.concurrent.ExecutorService
  * 48 × 32 cell, four mips); its data into [table] (a block four ivec4s: its six faces' words, flags, tint); a block
  * tinted by biome its colour a biome in [lut] (from the game's own colour providers, asked of a world of one biome).
  *
- * Fluids are drawn from their still sprite, their top set in as a source block's. Leaves solid, as fast leaves are.
+ * Fluids are drawn from their still sprite, their top set in as a source block's. Leaves' gaps
+ * are cut out near (level 0, fancy: LodMesher.Kind.LEAVES), and darker than they are further off, as what's in them is.
  * A block not drawn yet keeps its map colour (the shader's fallback).
  */
 class LodModels(private val workers: ExecutorService) : AutoCloseable {
@@ -147,6 +148,7 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 		val faces = arrayOfNulls<IntArray>(6)
 		val words = IntArray(6) { -1 }
 		var tintIndex = -1
+		var unshaded = false
 		val pictures = Array(6) { Picture() }
 		if (state.block is LiquidBlock) {
 			val fluid = state.fluidState
@@ -161,6 +163,8 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 				random.setSeed(42L)
 				runCatching { model.getQuads(state, dir, random, ModelData.EMPTY, null) }.getOrDefault(emptyList())
 			}
+			// (Grass, flowers: their model's faces as bright whichever way they look.)
+			unshaded = quads.isNotEmpty() && quads.none { it.isShade }
 			for (q in quads) {
 				if (q.isTinted && tintIndex < 0) tintIndex = q.tintIndex
 				val v = q.vertices
@@ -184,8 +188,9 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 		for (f in 0 until 6) {
 			val p = pictures[f]
 			if (p.written == 0) continue
-			faces[f] = p.colour.copyOf()
 			words[f] = p.word(translucent, solidLayer)
+			if (!translucent && words[f] and CUT_OUT == 0) p.close()
+			faces[f] = p.colour.copyOf()
 		}
 		if (tintIndex >= 0) tintIndexes[id] = tintIndex
 		// (Its tint: by biome if it differs between two, else one colour, else none.)
@@ -201,12 +206,15 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 				if (a != b) byBiome = true else if (a != -1) tint = abgr(a)
 			}
 		}
-		Baked(id, faces, words, (if (translucent) TRANSLUCENT else 0) or (if (state.block is LiquidBlock) FLUID else 0), tint, byBiome, state, tintIndex)
+		Baked(id, faces, words, (if (translucent) TRANSLUCENT else 0) or (if (state.block is LiquidBlock) FLUID else 0) or (if (leaves) LEAVES else 0) or
+			(if (unshaded) UNSHADED else 0), tint, byBiome, state, tintIndex)
 	}.onFailure { CreateAstronautics.LOGGER.debug("Voxel LOD: {} not drawn", state, it) }.getOrNull()
 
 	/** A face's picture as it's drawn: colour (ABGR), depth in from the face, and which texels are tinted. */
 	private class Picture {
 		companion object {
+			/** How bright what's seen in leaves' gaps is, against them. */
+			private const val GAPS = 0.55
 			private val MEANS = ConcurrentHashMap<ResourceLocation, Int>()
 		}
 
@@ -260,12 +268,18 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 					val sy = ((v - sprite.v0) / (sprite.v1 - sprite.v0) * h).toInt().coerceIn(0, h - 1)
 					var colour = image.getPixelRGBA(sx, sy)
 					val alpha = colour ushr 24
-					// (Leaves solid, their clear texels their sprite's mean colour (theirs as they are is black).)
-					if (leaves) colour = if (alpha < 26) meanOf(sprite) else colour or (0xFF shl 24)
+					// (Leaves' clear texels nearly clear, so they can be cut out, and their sprite's mean colour (theirs as they are is black), darker.)
+					if (leaves) colour = if (alpha < 26) gapOf(meanOf(sprite)) else colour or (0xFF shl 24)
 					else if (!translucent && alpha < 26) continue
 					put(i, colour, depthHere, tinted)
 				}
 			}
+		}
+
+		/** What's seen in the gaps of leaves of colour [c] (ABGR), all but clear. */
+		private fun gapOf(c: Int): Int {
+			fun part(shift: Int) = (((c ushr shift) and 0xFF) * GAPS).toInt() shl shift
+			return (1 shl 24) or part(16) or part(8) or part(0)
 		}
 
 		/** [sprite]'s mean colour over its texels that aren't clear (opaque ABGR). */
@@ -278,6 +292,16 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 				r += c and 0xFF; g += (c shr 8) and 0xFF; b += (c shr 16) and 0xFF; n++
 			}
 			if (n == 0) 0xFF000000.toInt() else (0xFF shl 24) or ((b / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (r / n).toInt()
+		}
+
+		/** The few texels of it with nothing in them, where they aren't cut out, its others' mean colour (they'd be black). */
+		fun close() {
+			if (written == 0 || written == 256) return
+			var r = 0; var g = 0; var b = 0
+			var some = false
+			for (i in 0 until 256) if (depth[i] <= 1.5f) { val c = colour[i]; r += c and 0xFF; g += (c shr 8) and 0xFF; b += (c shr 16) and 0xFF; some = some || tinted[i] }
+			val mean = (0xFF shl 24) or ((b / written) shl 16) or ((g / written) shl 8) or (r / written)
+			for (i in 0 until 256) if (depth[i] > 1.5f) { colour[i] = mean; tinted[i] = some }
 		}
 
 		private fun put(i: Int, c: Int, d: Float, t: Boolean) {
@@ -368,12 +392,16 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 	}
 
 	companion object {
-		/** Flags in a block's table row: drawn, tinted by biome, of one tint, see-through, a fluid. */
+		/** Flags in a block's table row: drawn, tinted by biome, of one tint, see-through, a fluid, leaves, as bright on every side. */
 		const val BAKED = 1
 		const val BIOME_TINT = 2
 		const val CONSTANT_TINT = 4
 		const val TRANSLUCENT = 8
 		const val FLUID = 16
+		const val LEAVES = 32
+		const val UNSHADED = 64
+		/** (In a face's word: its gaps are cut out.) */
+		const val CUT_OUT = 1 shl 22
 		private const val NO_TINT = 0
 
 		/** The atlas: 64 × 32 cells of 48 × 32 a layer, four mips (16 to 2 texels a face). */

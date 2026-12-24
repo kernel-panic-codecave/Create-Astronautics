@@ -279,6 +279,7 @@ class LodGpu : AutoCloseable {
 		// (The mask's first chunk's corner from the camera's block, and its size: none, 0.)
 		GL20.glUniform2i(u("MaskOrigin"), (m?.x ?: 0) * 16 - view.bx, (m?.z ?: 0) * 16 - view.bz)
 		GL20.glUniform1i(u("MaskSize"), m?.size ?: 0)
+		GL20.glUniform1i(u("LeavesCut"), if (net.minecraft.client.Minecraft.getInstance().options.graphicsMode().get() != net.minecraft.client.GraphicsStatus.FAST) 1 else 0)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GL30.glBindVertexArray(vao)
 	}

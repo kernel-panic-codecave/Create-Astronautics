@@ -232,6 +232,48 @@ class PlanetUpClientTest {
 		}
 	}
 
+	/** Short grass, tall grass, fern and leaves, seen by the player and then left behind, as the far terrain has them (VoxelLod): in screenshots, near and further off. */
+	@ClientGameTest
+	fun ClientGameTestContext.plantsFarOff() {
+		if (!ClientTestInput.selected("plantsFarOff")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(60)
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			command("weather clear")
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF); it.options.framerateLimit().set(30); it.options.renderDistance().set(4) }
+			val at = computeOnClient { it.player!!.blockPosition() }
+			command("execute positioned ${at.x} 80 ${at.z} run time set 6000")
+			command("tp @p ${at.x} 206 ${at.z} 90 20")
+			waitTicks(200)
+			// (Four strips running west: short grass, tall grass, fern, and trees' leaves.)
+			val x0 = at.x - 24; val x1 = at.x + 24; val z = at.z
+			command("fill $x0 199 ${z - 20} $x1 200 ${z + 20} minecraft:grass_block")
+			command("fill $x0 201 ${z - 20} $x1 201 ${z - 11} minecraft:short_grass")
+			command("fill $x0 201 ${z - 9} $x1 201 $z minecraft:tall_grass[half=lower]")
+			command("fill $x0 202 ${z - 9} $x1 202 $z minecraft:tall_grass[half=upper]")
+			command("fill $x0 201 ${z + 2} $x1 201 ${z + 9} minecraft:fern")
+			command("fill $x0 201 ${z + 12} $x1 205 ${z + 18} minecraft:oak_leaves[persistent=true]")
+			// (The far terrain round here made meanwhile: some of a minute.)
+			waitTicks(1200)
+			takeScreenshot("sky_0_here")
+			// (Out of sight of the chunks, so they're the far terrain's; looked at close.)
+			for ((name, far, fov) in listOf(Triple("1_level0", 150, 30), Triple("2_level1", 420, 30), Triple("3_level2", 900, 30))) {
+				runOnClient { it.options.fov().set(fov) }
+				command("tp @p ${at.x + far} ${206 + far / 6} $z 90 ${Math.toDegrees(Math.atan2(far / 6.0 + 6, far.toDouble())).toInt()}")
+				waitTicks(500)
+				takeScreenshot("sky_$name")
+				// (Near: again later, whether any of it goes or is still to come.)
+				if (far == 150) for (i in 1..2) {
+					waitTicks(300)
+					takeScreenshot("sky_${name}_later$i")
+					for (x in listOf(x0 + 4, x1 - 20, x1 - 4)) net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Plants: over {}: {}", x,
+						computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.describe(it.level!!, x, 200, z) })
+				}
+			}
+		}
+	}
+
 	/** A planet's clouds (Clouds) from under, among and over them, fair, in rain and in a storm, in screenshots; all of them made for where the camera is. */
 	@ClientGameTest
 	fun ClientGameTestContext.clouds() {

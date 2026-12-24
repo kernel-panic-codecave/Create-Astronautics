@@ -559,14 +559,19 @@ object VoxelLod {
 		return sections.putIfAbsent(key, s) ?: s
 	}
 
+	/** Whether leaves have gaps, as the game's setting has them. */
+	@Volatile private var fancy = true
+
 	/** How a block hides and is hidden, to the mesher. */
 	private fun kindOf(state: BlockState): LodMesher.Kind = when {
 		state.isAir -> LodMesher.Kind.AIR
 		state.block is net.minecraft.world.level.block.LiquidBlock ->
 			if (net.minecraft.client.renderer.ItemBlockRenderTypes.getRenderLayer(state.fluidState) == net.minecraft.client.renderer.RenderType.translucent()) LodMesher.Kind.CLEAR_FLUID else LodMesher.Kind.FLUID
-		state.block is net.minecraft.world.level.block.LeavesBlock || state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) -> LodMesher.Kind.OPAQUE
+		state.block is net.minecraft.world.level.block.LeavesBlock -> if (fancy) LodMesher.Kind.LEAVES else LodMesher.Kind.OPAQUE
+		state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) -> LodMesher.Kind.OPAQUE
 		net.minecraft.client.renderer.ItemBlockRenderTypes.getChunkRenderType(state) == net.minecraft.client.renderer.RenderType.translucent() -> LodMesher.Kind.CLEAR
 		!state.fluidState.isEmpty -> LodMesher.Kind.WATERLOGGED
+		state.block is net.minecraft.world.level.block.BushBlock -> LodMesher.Kind.PLANT
 		else -> LodMesher.Kind.SEE_THROUGH
 	}
 
@@ -582,6 +587,9 @@ object VoxelLod {
 	/** What's to be done now and then, whatever's drawn: changes written, threads resized, drawings not drawn for a while let go. */
 	private fun keep() {
 		frame++
+		// (Leaves are another shape fast than fancy: all of it drawn anew.)
+		val now = Minecraft.getInstance().options.graphicsMode().get() != net.minecraft.client.GraphicsStatus.FAST
+		if (now != fancy) { fancy = now; drawings.values.forEach { it.close() }; drawings.clear() }
 		if (frame % 20 == 0L) resizeWorkers()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
 		if (frame % 200 == 0L) for ((name, d) in drawings) if (System.nanoTime() - d.last > IDLE) { drawings.remove(name); d.close() }

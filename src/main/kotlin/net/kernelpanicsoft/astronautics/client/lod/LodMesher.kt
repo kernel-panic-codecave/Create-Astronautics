@@ -43,7 +43,11 @@ object LodMesher {
 		/** A fluid not seen through (lava), and one that is (water). */
 		FLUID, CLEAR_FLUID(translucent = true),
 		/** A block seen through all over (ice, stained glass); one with gaps (panes, fences); one of those with a fluid in it (kelp). */
-		CLEAR(translucent = true), SEE_THROUGH, WATERLOGGED;
+		CLEAR(translucent = true), SEE_THROUGH, WATERLOGGED,
+		/** Leaves with their gaps seen through (fancy, and near: else they're [OPAQUE]): every face of them, those between them too, so there's more of them behind. */
+		LEAVES,
+		/** A plant (grass, flowers, crops), near: each in a patch of them drawn, not only those round its edge. */
+		PLANT;
 
 		/** Whether a clear fluid's face against this is inside the fluid. */
 		val wet: Boolean get() = this == FLUID || this == CLEAR_FLUID || this == WATERLOGGED
@@ -107,6 +111,7 @@ object LodMesher {
 						Kind.OPAQUE -> nk != Kind.OPAQUE
 						Kind.FLUID -> nk != Kind.OPAQUE && nk != Kind.FLUID
 						Kind.CLEAR_FLUID -> nk != Kind.OPAQUE && !nk.wet
+						Kind.LEAVES, Kind.PLANT -> nk != Kind.OPAQUE
 						Kind.CLEAR, Kind.SEE_THROUGH, Kind.WATERLOGGED -> nk != Kind.OPAQUE && LodFormat.block(n) != LodFormat.block(v)
 					}
 					val fill = LodFormat.fill(v)
@@ -133,11 +138,11 @@ object LodMesher {
 							val over = if (ox in 0 until SIZE && oz in 0 until SIZE && oy < SIZE) voxels[LodFormat.index(ox, oy, oz)] else LodFormat.OPEN_AIR
 							if (LodFormat.block(over) == 0) over else LodFormat.OPEN_AIR
 						}
-						k == Kind.OPAQUE || k == Kind.FLUID || k == Kind.CLEAR_FLUID -> n
+						k == Kind.OPAQUE || k == Kind.FLUID || k == Kind.CLEAR_FLUID || (k == Kind.LEAVES && nk == Kind.AIR) -> n
 						else -> v
 					}
 					val ao = when {
-						k == Kind.OPAQUE && !byHeight -> shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p)
+						(k == Kind.OPAQUE || k == Kind.LEAVES) && !byHeight -> shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p)
 						// (A fluid's side, nothing of it over it: up to its surface.)
 						axis != 1 && (k == Kind.FLUID || k == Kind.CLEAR_FLUID) -> {
 							val over = if (p[1] + 1 < SIZE) voxels[LodFormat.index(p[0], p[1] + 1, p[2])] else neighbour(1, p[0], p[2])
@@ -180,7 +185,7 @@ object LodMesher {
 			val ca = a + da; val cb = b + db
 			if (ca !in 0 until SIZE || cb !in 0 until SIZE) return false
 			val v = if (front in 0 until SIZE) { place(axis, front, ca, cb, p); voxels[LodFormat.index(p[0], p[1], p[2])] } else neighbour(face, ca, cb)
-			return kindOf(v) == Kind.OPAQUE
+			return kindOf(v).let { it == Kind.OPAQUE || it == Kind.LEAVES }
 		}
 		var out = 0
 		for ((corner, d) in CORNERS.withIndex()) {

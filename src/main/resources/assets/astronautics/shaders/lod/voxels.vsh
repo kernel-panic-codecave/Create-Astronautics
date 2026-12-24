@@ -26,6 +26,8 @@ uniform float CameraHeight;
 uniform float Radius;
 uniform float Shade[6];
 uniform ivec2 MaskOrigin;
+// (1: leaves have gaps, as the game's setting has them.)
+uniform int LeavesCut;
 // (The star's way from the planet, along the map's east, up and south at the camera's place; and how much of the light's
 // its own, falling on each place as the globe has it there, not the camera's level's lightmap: 1 from space.)
 uniform vec4 Sun;
@@ -70,7 +72,8 @@ void main() {
 	int word = face < 4 ? m0[face] : m1[face - 4];
 	bool baked = (flags & 1) != 0;
 	if (!baked) word = 0xF0F0;
-	faceWord = word;
+	// (Leaves' gaps cut out near, where they've faces behind them.)
+	faceWord = (flags & 32) != 0 && level == 0 && LeavesCut == 1 ? word | (1 << 22) : word;
 	// (A face that isn't there: all its corners one point, nothing drawn.)
 	if (baked && word == -1) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 	float minU = float(word & 15) / 16.0;
@@ -137,5 +140,6 @@ void main() {
 	else if ((flags & 4) != 0) tint = vec3(float(m1.w & 255), float((m1.w >> 8) & 255), float((m1.w >> 16) & 255)) / 255.0;
 	else tint = vec3(1.0);
 	light = ivec2(lightByte >> 4, lightByte & 15);
-	shade = Shade[face];
+	// (A plant's as bright whichever way it looks: a top's.)
+	shade = Shade[(flags & 64) != 0 ? 1 : face];
 }
