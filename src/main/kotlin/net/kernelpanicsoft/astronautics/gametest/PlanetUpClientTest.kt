@@ -131,6 +131,24 @@ class PlanetUpClientTest {
 		}
 	}
 
+	/** Chunk sections freed while the game still has them as visible (as a fast flight does) are neither built again nor drawn (FreedSectionMixin): the game goes on. */
+	@ClientGameTest
+	fun ClientGameTestContext.freedSectionsStayFreed() {
+		if (!ClientTestInput.selected("freedSectionsStayFreed")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(200)
+			val freed = computeOnClient { mc ->
+				(mc.levelRenderer as net.kernelpanicsoft.astronautics.mixin.client.VisibleSectionsAccessor).`astronautics$visibleSections`()
+					.filter { !it.compiled.get().hasNoRenderableLayers() }.onEach { it.releaseBuffers() }
+			}
+			check(freed.isNotEmpty()) { "no sections with anything in them to free" }
+			waitTicks(100)
+			val built = computeOnClient { freed.count { !it.compiled.get().hasNoRenderableLayers() } }
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Freed sections: {} freed as they were seen, {} built again", freed.size, built)
+			check(built == 0) { "$built of ${freed.size} freed sections built again" }
+		}
+	}
+
 	/** A place where it rains and one where it doesn't at the same time, over one planet (Weather): the client's rain the server's at each, and what it looks like. */
 	@ClientGameTest
 	fun ClientGameTestContext.rainsByPlace() {

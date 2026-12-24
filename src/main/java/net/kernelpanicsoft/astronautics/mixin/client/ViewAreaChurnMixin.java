@@ -28,8 +28,8 @@ import qouteall.q_misc_util.my_util.MyTaskList;
  * {@link #MOST_PRESETS} presets, or more than {@link #MOST_SECTIONS} sections in every level's view areas together
  * (about ten buffers a section: a million, well short of it, names being handed out with gaps), a level's view area is
  * purged at once (as its camera moves, and each tick): presets unused for {@link #RECENT_SECONDS} s dropped (never the
- * camera's own), and what no preset left covers freed then and there. At ordinary speeds in ordinary dimensions there
- * are never that many, and nothing changes.
+ * camera's own), and what no preset left covers freed then and there. (Creative flight is enough for it: eight chunks in
+ * twenty seconds.) What's freed may still be among what the game has as visible: {@link FreedSectionMixin}.
  */
 @Mixin(value = ImmPtlViewArea.class, remap = false)
 public abstract class ViewAreaChurnMixin {
