@@ -419,6 +419,43 @@ class PlanetSurfaceGameTest {
 		succeed()
 	}
 
+	/** A ground that folds (GuyouMap) meets itself turned half round over its north and south edges, and across its east and west: its terrain and its climate. */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 2400)
+	fun GameTestHelper.foldedGroundMeetsItself() {
+		val access = level.server.registryAccess()
+		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
+			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val side = 8_000_000
+		val half = side / 2
+		val shape = PlanetNoise.Shape(0, 0, half, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true,
+			regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true)
+		val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+		val router = state.router()
+		val functions = listOf("continents" to router.continents(), "erosion" to router.erosion(), "ridges" to router.ridges(), "temperature" to router.temperature(),
+			"vegetation" to router.vegetation(), "depth" to router.depth(), "initial density" to router.initialDensityWithoutJaggedness(), "final density" to router.finalDensity())
+		val random = java.util.Random(4)
+		val worst = LinkedHashMap<String, Double>()
+		val usual = LinkedHashMap<String, Double>()
+		repeat(300) {
+			val x = random.nextInt(side) - half
+			val over = random.nextInt(4000)
+			val z = random.nextInt(half) - half / 2
+			val y = 20 + random.nextInt(80)
+			fun at(function: net.minecraft.world.level.levelgen.DensityFunction, x: Int, z: Int) = function.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, y, z))
+			for ((name, function) in functions) {
+				val off = maxOf(
+					abs(at(function, x, -half / 2 - over) - at(function, half - x, -half / 2 + over)),
+					abs(at(function, x, half / 2 + over) - at(function, half - x, half / 2 - over)),
+					abs(at(function, half + over, z) - at(function, over - half, z)))
+				worst.merge(name, off, ::maxOf)
+				usual.merge(name, abs(at(function, x, z) - at(function, -x, z)), ::maxOf)
+			}
+		}
+		CreateAstronautics.LOGGER.info("Folded ground: most its edges differ by {}, places by {}", worst, usual)
+		for ((name, off) in worst) assertTrue(off < 1e-3 * usual.getValue(name)) { "$name differs by $off over an edge (places by ${usual[name]})" }
+		succeed()
+	}
+
 	/**
 	 * A planet's chunks have the biomes its generator answers with (its globe's and far terrain's), from pole to pole
 	 * and across its edges: made from the noise router, those from the climate sampler, its latitudes in both.

@@ -31,7 +31,7 @@ class GuyouMapTest {
 		assertAt(0.0, -r, -r, globe(-half / 2, half / 2))
 	}
 
-	/** Every place on the ground is one on the globe, and that one it: to a hundredth of a block, but right by a corner. */
+	/** Every place on the ground is one on the globe, and that one it: to a hundredth of a block, by the corners too. */
 	@Test
 	fun thereAndBack() {
 		val random = Random(1)
@@ -40,7 +40,6 @@ class GuyouMapTest {
 		repeat(20_000) {
 			val x = (random.nextDouble() * 2 - 1) * half * 0.999999
 			val z = (random.nextDouble() - 0.5) * half * 0.999999
-			if (hypot(abs(x) - half / 2, abs(z) - half / 2) < 20_000) return@repeat
 			val g = globe(x, z)
 			assertEquals(1.0, apart(g, DoubleArray(3)), 1e-12)
 			map.toGround(g[0], g[1], g[2], back)
@@ -62,7 +61,7 @@ class GuyouMapTest {
 			for (side in listOf(-1, 1)) {
 				val past = globe(x, side * (half / 2 + over))
 				assertTrue(apart(past, globe(half - x, side * (half / 2 - over))) < 1e-9)
-				if (abs(abs(x) - half / 2) > 20_000) assertTrue(apart(past, globe(x, side * (half / 2 - over))) < 0.01, "a step over is a step on")
+				assertTrue(apart(past, globe(x, side * (half / 2 - over))) < 0.01, "a step over is a step on")
 			}
 			map.home(x, -half / 2 - 1 - over, home)
 			assertEquals(-1.0, home[2])
@@ -78,7 +77,7 @@ class GuyouMapTest {
 		repeat(5_000) {
 			val x = (random.nextDouble() * 2 - 1) * half
 			val z = (random.nextDouble() - 0.5) * half
-			if (hypot(abs(x) - half / 2, abs(z) - half / 2) < 100_000) return@repeat
+			if (hypot(abs(x) - half / 2, abs(z) - half / 2) < GuyouMap.SQUASHED * half + 100) return@repeat
 			val a = globe(x - step, z); val b = globe(x + step, z)
 			val c = globe(x, z - step); val d = globe(x, z + step)
 			val east = apart(a, b)
@@ -91,6 +90,21 @@ class GuyouMapTest {
 			val n = DoubleArray(3) { c[it] - d[it] }
 			assertTrue((e[1] * n[2] - e[2] * n[1]) * o[0] + (e[2] * n[0] - e[0] * n[2]) * o[1] + (e[0] * n[1] - e[1] * n[0]) * o[2] > 0)
 			assertEquals(map.scale(x, z), 2 * step / (east * half / Math.PI), 2e-3 * map.scale(x, z))
+		}
+	}
+
+	/** By a corner too the ground's never past some five times the globe's any way, nor two to one out of shape. */
+	@Test
+	fun cornersAreNotWithoutEnd() {
+		for (away in listOf(20.0, 1_000.0, 50_000.0, 400_000.0, 700_000.0)) for (turn in listOf(0.3, 1.0, 2.2, 3.0)) {
+			val x = half / 2 + away * Math.cos(turn); val z = -half / 2 + away * Math.sin(turn)
+			val step = away * 1e-3
+			val toward = apart(globe(x - step * Math.cos(turn), z - step * Math.sin(turn)), globe(x + step * Math.cos(turn), z + step * Math.sin(turn)))
+			val round = apart(globe(x + step * Math.sin(turn), z - step * Math.cos(turn)), globe(x - step * Math.sin(turn), z + step * Math.cos(turn)))
+			val big = 2 * step / (half / Math.PI)
+			assertTrue(big / toward < 5.6 && big / round < 2.9, "$away off: ${big / toward}, ${big / round}")
+			assertEquals(2.0, round / toward, 0.1, "$away off")
+			assertEquals(map.scale(x, z), sqrt(big / toward * big / round), 0.02 * map.scale(x, z))
 		}
 	}
 }

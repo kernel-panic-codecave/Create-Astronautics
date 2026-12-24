@@ -72,6 +72,73 @@ object WholeNoise {
 				lerp(sx, slope(shuffle.`astronautics$shuffled`(a01 + z1), fx, hy - 1.0, fz - 1.0), slope(shuffle.`astronautics$shuffled`(a11 + z1), fx - 1.0, hy - 1.0, fz - 1.0))))
 	}
 
+	/**
+	 * [noise] at [x], [y], [z] on a ground that folds (GuyouMap): [period] (its own coordinates, [x] and [z] from the ground's
+	 * middle) round east to west, its north and south edges each meeting itself turned half round. With [odd], turned over
+	 * its value's the other way (what moves things across, which turn with the ground). Another [salt], another noise as like it.
+	 */
+	fun folded(noise: NormalNoise, x: Double, y: Double, z: Double, period: Double, salt: Int, odd: Boolean): Double {
+		val of = noise as NormalNoiseAccessor
+		fun octaves(noise: PerlinNoise, by: Double): Double {
+			val octaves = noise as PerlinNoiseAccessor
+			val amplitudes = octaves.`astronautics$amplitudes`()
+			var scale = octaves.`astronautics$inputFactor`() * by
+			var height = octaves.`astronautics$valueFactor`()
+			var sum = 0.0
+			for ((i, octave) in octaves.`astronautics$octaves`().withIndex()) {
+				if (octave != null) sum += amplitudes.getDouble(i) * height * foldedOctave(octave, x * scale, y * scale, z * scale, 0.0, 0.0, period * scale, salt, odd)
+				scale *= 2.0
+				height /= 2.0
+			}
+			return sum
+		}
+		return (octaves(of.`astronautics$first`(), 1.0) + octaves(of.`astronautics$second`(), SECOND)) * of.`astronautics$valueFactor`()
+	}
+
+	/**
+	 * One [octave] of [folded] noise ([octave]'s other arguments as there). Its lattice is laid so a half turn about one of
+	 * the ground's corners puts it on itself, and each pair of its places that are one has one slope, turned round for the
+	 * second: so the edges meet, slope and all, with nothing blended.
+	 */
+	fun foldedOctave(octave: ImprovedNoise, x: Double, y: Double, z: Double, step: Double, most: Double, period: Double, salt: Int, odd: Boolean): Double {
+		val shuffle = (octave as Any) as ImprovedNoiseAccessor
+		val n = cells(period)
+		// (Where on the lattice the ground's middle is: in quarters, so that twice it and half the round is whole.)
+		val even = if (n % 2 == 0L) 0.0 else 0.25
+		val ox = even + if (octave.xo % 1.0 < 0.5) 0.0 else 0.5
+		val oz = even + if (octave.zo % 1.0 < 0.5) 0.0 else 0.5
+		val mx = round(n / 2.0 + 2.0 * ox).toLong()
+		val mz = round(n / 2.0 + 2.0 * oz).toLong()
+		val ax = x * n / period + ox
+		val ay = y + octave.yo
+		val az = z * n / period + oz
+		val cx = floor(ax); val cy = floor(ay); val cz = floor(az)
+		val fx = ax - cx; val fy = ay - cy; val fz = az - cz
+		val hy = if (step == 0.0) fy else fy - floor((if (most >= 0.0 && most < fy) most else fy) / step + 1.0e-7f.toDouble()) * step
+		val j = (cy.toLong() and 255L).toInt()
+		fun corner(dx: Int, dy: Int, dz: Int): Double {
+			val i = Math.floorMod(cx.toLong() + dx, n)
+			val k = Math.floorMod(cz.toLong() + dz, n)
+			val i2 = Math.floorMod(mx - i, n)
+			val k2 = Math.floorMod(mz - k, n)
+			val which = if (k != k2) k.compareTo(k2) else i.compareTo(i2)
+			val hash = shuffle.`astronautics$shuffled`(shuffle.`astronautics$shuffled`(shuffle.`astronautics$shuffled`(
+				((if (which <= 0) i else i2) + salt and 255L).toInt()) + j + dy) + ((if (which <= 0) k else k2) and 255L).toInt())
+			val px = fx - dx; val py = hy - dy; val pz = fz - dz
+			return when {
+				which < 0 -> slope(hash, px, py, pz)
+				which > 0 -> if (odd) -slope(hash, -px, py, -pz) else slope(hash, -px, py, -pz)
+				// (One the ground turns about: the same turned round, so no slope across, or, odd, none but across.)
+				odd -> slope(hash, px, 0.0, pz)
+				else -> slope(hash, 0.0, py, 0.0)
+			}
+		}
+		val sx = smooth(fx); val sy = smooth(fy); val sz = smooth(fz)
+		return lerp(sz,
+			lerp(sy, lerp(sx, corner(0, 0, 0), corner(1, 0, 0)), lerp(sx, corner(0, 1, 0), corner(1, 1, 0))),
+			lerp(sy, lerp(sx, corner(0, 0, 1), corner(1, 0, 1)), lerp(sx, corner(0, 1, 1), corner(1, 1, 1))))
+	}
+
 	/** How many of its cells go in a [period] of that many (at least one; 0: it doesn't go round). */
 	private fun cells(period: Double): Long = if (period == 0.0) 0L else maxOf(1L, round(period).toLong())
 

@@ -34,11 +34,11 @@ public abstract class ClimateSamplerMixin implements PlanetTagged {
 
 	@ModifyExpressionValue(method = "sample", at = @At(value = "INVOKE", target = COMPUTE, ordinal = 0))
 	private double astronautics$temperature(double value, @Local DensityFunction.SinglePointContext at) {
-		return astronautics$planet == null ? value : PlanetNoise.temperature(astronautics$planet, value, at.blockZ());
+		return astronautics$planet == null ? value : PlanetNoise.temperature(astronautics$planet, value, at.blockX(), at.blockZ());
 	}
 
 	@ModifyExpressionValue(method = "sample", at = @At(value = "INVOKE", target = COMPUTE, ordinal = 1))
 	private double astronautics$humidity(double value, @Local DensityFunction.SinglePointContext at) {
-		return astronautics$planet == null ? value : PlanetNoise.humidity(astronautics$planet, value, at.blockZ());
+		return astronautics$planet == null ? value : PlanetNoise.humidity(astronautics$planet, value, at.blockX(), at.blockZ());
 	}
 }

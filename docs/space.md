@@ -810,7 +810,8 @@ written as a plan.
   how far off it is, and where in its class's range it is moves its temperature noise (Earth's not at all): near the inner
   edge forest to the poles and little ice; near the outer one, snow to the middle latitudes. Kept with the planet, so ones
   made before stay as they are. To do: how much it rains, storms and clouds over by it too (now its style's).
-- **A world's ground as Guyou's projection of its globe** (decided with the user; new worlds only). The ground stays flat, twice
+- **A world's ground as Guyou's projection of its globe** (decided with the user; every world: the mod's unreleased, so nothing
+  older is kept, and what was for older worlds goes once this works: edges blended or unwrapped, the kinds of world, GlobeChart). The ground stays flat, twice
   as wide as high, and each place on it is one place on the globe (GuyouMap), shapes true everywhere but at four points.
   Charted round the camera (now), ice is a belt from over a pole, not a cap; rows as latitudes pinch at the poles, whichever
   their spacing (Mercator's backwards, equal-area: looked at); a pole's edge joined to itself point for point is a mirror's
@@ -822,12 +823,21 @@ written as a plan.
     ends (a base there can't be seen from orbit: earned, the user's joke, and let be). Only
     where there's sea and air for it: elsewhere by what the world is (thick air: its storm over bare ground; ice: a sheet
     broken into crevasses; none: a great dark crater, hard to land in and to live in), still to be thought out. No crossing to orbit right by one.
+    Within some 6° of the globe of one the ground's squashed evenly to it instead (the user's: as far along the globe as
+    along the ground, not as its square), so it's never past some 5 times the globe's one way and 2.5 the other: shapes two
+    to one off, under the sea, and nothing without end for maps and far terrain (nor for hidden bases). The half turn round
+    it is there whatever's stretched: a closed flat ground has two whole turns to lose, here in four halves.
   - Latitude and longitude are the globe's, not z and x: climate, the Sun, weather, day and compasses by GuyouMap. Past 60°
     is 13% of the ground, as of a sphere's. What's as wide as the planet (continents, ranges, climate's regions) is
     generated on the globe, so its shapes are true from orbit; hills, rivers and biomes on the ground, at their own size,
     blended where an edge meets itself.
   - The crossing to orbit: one even scale at any place (a patch at the ground's own size under what crosses, eased into the
     globe round it), by its true place, not the way it's flown.
+  - On F3 (the user's idea): the planet, latitude and longitude, and how far true north is from the map's (PlanetNoise.latitude,
+    GuyouMap); from orbit, the place under the ship and its height. On older worlds too, by theirs. Hidden with the
+    coordinates (reducedDebugInfo). Two norths, so named (the user's; mapmakers' names): on a ground that folds the game's
+    line is "Facing (grid)", blocks' and machines', and one under it "Facing (true)", toward the pole, by which our own
+    instruments go; elsewhere they're one, and the line's as it was. First after the generator: it's what the globe and ground are checked by.
   - In order: the projection; the generator, and pictures of the ground and the globe; the edges, players and ships turned
     half round over them, with far terrain; the globe and the crossing; the Sun, weather and compasses. Were turning ships
     to prove too hard: the ground wrapping twice round the globe, no edge turned, two of every place.

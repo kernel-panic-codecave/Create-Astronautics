@@ -8,6 +8,7 @@ import kotlin.math.sin
 import kotlin.math.PI
 import com.mojang.serialization.MapCodec
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.tags.TagKey
@@ -64,7 +65,9 @@ object PlanetNoise {
 	 * its climate's broad regions vary, over the biomes in them ([regions], [Sampled.climate]; 0: it has none), and how much
 	 * faster its ranges and plains do ([ranges], [Sampled.landform]), its land in them the game's own size (0: it has none,
 	 * its land as wide as its biomes, and what moves its noises about not to their scale, [moved]: a world made before them);
-	 * and how warm it is for its kind, −1 to 1 ([warmth]: by its star, PlanetClass.warmth; its temperature's, [Latitude]).
+	 * and how warm it is for its kind, −1 to 1 ([warmth]: by its star, PlanetClass.warmth; its temperature's, [Latitude]);
+	 * and whether its ground's its globe's, folded ([folded]: GuyouMap): what's as wide as the planet is then sampled on
+	 * the globe, the rest on the ground, each of its north and south edges meeting itself turned half round.
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -82,13 +85,18 @@ object PlanetNoise {
 		val regions: Double = 0.0,
 		val ranges: Double = 0.0,
 		val warmth: Double = 0.0,
+		val folded: Boolean = false,
 	) {
+		/** Its ground as its globe's, if it's [folded]. */
+		val globe: GuyouMap? = if (folded) GuyouMap(half.toDouble()) else null
+
 		/** Its width east-west, and north-south. */
 		val side: Int get() = 2 * half
 		val sideZ: Int get() = 2 * halfZ
 
 		init {
 			// (Positional randoms wrap a whole number of aquifer cells (16 blocks) round: its sides must hold them.)
+			require(!folded || whole && half == 2 * halfZ && centreX == 0 && centreZ == 0) { "a ground that folds is twice as wide as high, round 0, 0" }
 			require(side % 16 == 0 && sideZ % 16 == 0 && (centreX - half) % 16 == 0 && (centreZ - halfZ) % 16 == 0) { "a planet's rectangle must lie on the 16-block grid" }
 		}
 
@@ -197,6 +205,9 @@ object PlanetNoise {
 	 * [mirrored], a pack's continents that it mirrors ([mirrors]): moved from zero or to it, either side, not up or down. */
 	class Sampled(val shape: Shape, val scale: Double, val shift: Double, val split: Boolean, val bare: Boolean = false, val mirrored: Boolean = false,
 			val landform: Boolean = false, val region: Boolean = false, val detail: Double = 1.0) {
+		/** Whether it's as wide as the planet: on one whose ground folds, sampled on its globe. */
+		val wide: Boolean get() = split || mirrored || landform || region || shape.folded && scale < WIDEST
+
 		/** The same, [bare]. */
 		fun bared(): Sampled = Sampled(shape, scale, shift, split, bare = true, mirrored, landform, region, detail)
 
@@ -230,6 +241,9 @@ object PlanetNoise {
 		fun climate(value: Double, detail: Double): Double = REGION * value + BIOME * detail
 
 		private companion object {
+			/** A noise sampled this much slower than the game's is as wide as the planet. */
+			const val WIDEST = 0.05
+
 			/** How much of a climate is its region's and how much its place's (their squares sum to 1). */
 			const val REGION = 0.8
 			const val BIOME = 0.6
@@ -280,6 +294,9 @@ object PlanetNoise {
 
 	/** How far off (noise units) [Sampled.continents]' detail is taken: from elsewhere in the noise than its continents are. */
 	private const val DETAIL_FROM = 4096.0
+
+	/** [WholeNoise.folded]'s salt for a noise's own like, elsewhere in it. */
+	private const val SALT = 89
 
 	/** Tags what's a planet's with it; puts its craters in, if it has them; the rest as it was. */
 	private class Tagger(val shape: Shape, seed: Long, val mirrored: Boolean) : DensityFunction.Visitor {
@@ -365,9 +382,39 @@ object PlanetNoise {
 	/** [holder]'s noise at [x], [y], [z] ([xzScale] times a block's across), going round its planet. */
 	@JvmStatic
 	fun value(holder: DensityFunction.NoiseHolder, x: Double, y: Double, z: Double, xzScale: Double): Double {
-		val shape = of(holder)!!.shape
+		val planet = of(holder)!!
+		val shape = planet.shape
+		if (shape.globe != null) return if (planet.wide) onGlobe(shape, holder.noise()!!, x, y, z, xzScale) else WholeNoise.folded(holder.noise()!!, x, y, z, shape.side * xzScale, 0, false)
 		return WholeNoise.value(holder.noise()!!, x, y, z, shape.side * xzScale, 0.0, shape.sideZ * xzScale)
 	}
+
+	/** [noise] on the globe [shape]'s ground is of, over [x], [z] on the ground ([xzScale] times a block's), its waves as wide there as on a ground of its width. */
+	private fun onGlobe(shape: Shape, noise: NormalNoise, x: Double, y: Double, z: Double, xzScale: Double): Double {
+		val at = DoubleArray(3)
+		shape.globe!!.toGlobe(x / xzScale, z / xzScale, at)
+		val radius = shape.side * xzScale / (2.0 * PI)
+		return noise.getValue(at[0] * radius, y + at[2] * radius, at[1] * radius)
+	}
+
+	/**
+	 * How much of a folded planet's inland there is at block ([x], [z]): none by its ground's corners, which are out at sea;
+	 * how far off its coasts are goes in and out by [noise] (the continents' own, finer, [xzScale] theirs), so they're no circle.
+	 */
+	private fun offCorners(shape: Shape, noise: NormalNoise, x: Int, z: Int, xzScale: Double): Double {
+		val at = DoubleArray(3)
+		(shape.globe ?: return 1.0).toGlobe(x.toDouble(), z.toDouble(), at)
+		val off = kotlin.math.acos(((abs(at[1]) + abs(at[2])) * sqrt(0.5)).coerceAtMost(1.0))
+		if (off > CORNER_COAST + CORNER_BAYS) return 1.0
+		val radius = shape.side * xzScale * 4.0 / (2.0 * PI)
+		val bays = noise.getValue(at[0] * radius + DETAIL_FROM, at[2] * radius, at[1] * radius).coerceIn(-1.0, 1.0)
+		val t = ((off + CORNER_BAYS * bays - CORNER_SEA) / (CORNER_COAST - CORNER_SEA)).coerceIn(0.0, 1.0)
+		return t * t * (3.0 - 2.0 * t)
+	}
+
+	/** How near one of the corners (radians of the globe) it's sea, and from where it's as it would be; and how much nearer or further bays and capes have it. */
+	private const val CORNER_SEA = 17.0 * PI / 180.0
+	private const val CORNER_COAST = 24.0 * PI / 180.0
+	private const val CORNER_BAYS = 9.0 * PI / 180.0
 
 	/** What [function], one of the game's three that move others' coordinates, is at [context] by [holder]'s noise (a quarter as fine, four times as high), going round its planet. */
 	@JvmStatic
@@ -376,6 +423,9 @@ object PlanetNoise {
 		val x = context.blockX() * 0.25; val y = context.blockY() * 0.25; val z = context.blockZ() * 0.25
 		val px = shape.side * 0.25; val pz = shape.sideZ * 0.25
 		val noise = holder.noise()!!
+		// (Which way things are moved turns with the ground: odd.)
+		if (shape.folded) return 4.0 * WholeNoise.folded(noise, x, if (function is DensityFunctions.ShiftA || function is DensityFunctions.ShiftB) 0.0 else y, z, px,
+			if (function is DensityFunctions.ShiftB) SALT else 0, true)
 		return 4.0 * when (function) {
 			is DensityFunctions.ShiftA -> WholeNoise.value(noise, x, 0.0, z, px, 0.0, pz)
 			// (The game's: the same noise across, turned on its side.)
@@ -388,6 +438,7 @@ object PlanetNoise {
 	@JvmStatic
 	fun octave(octave: ImprovedNoise, planet: Any, context: DensityFunction.FunctionContext, scale: Double, y: Double, step: Double, most: Double): Double {
 		val shape = (planet as Sampled).shape
+		if (shape.folded) return WholeNoise.foldedOctave(octave, context.blockX() * scale, y, context.blockZ() * scale, step, most, shape.side * scale, 0, false)
 		return WholeNoise.octave(octave, context.blockX() * scale, y, context.blockZ() * scale, step, most, shape.side * scale, 0.0, shape.sideZ * scale)
 	}
 
@@ -400,10 +451,12 @@ object PlanetNoise {
 	fun sampled(function: DensityFunction, holder: DensityFunction.NoiseHolder, value: Double, context: DensityFunction.FunctionContext, xzScale: Double): Double {
 		val planet = of(holder) ?: return value
 		fun detail(at: Double = xzScale, from: Double = DETAIL_FROM): Double {
+			if (planet.shape.folded) return WholeNoise.folded(holder.noise()!!, context.blockX() * at, 0.0, context.blockZ() * at, planet.shape.side * at, if (from == DETAIL_FROM) SALT else 2 * SALT, false)
 			val x = context.blockX() * at + from; val z = context.blockZ() * at + from
 			return if (planet.shape.whole) value(holder, x, 0.0, z, at) else holder.getValue(x, 0.0, z)
 		}
-		val own = if (planet.split) planet.continents(value, detail()) 
+		val own = if (planet.split) planet.continents(value * offCorners(planet.shape, holder.noise()!!, context.blockX(), context.blockZ(), xzScale * planet.scale), detail())
+			else if (planet.mirrored) value * offCorners(planet.shape, holder.noise()!!, context.blockX(), context.blockZ(), xzScale * planet.scale)
 			else if (planet.landform && planet.shape.ranges > 0.0) planet.landform(value, detail(xzScale * planet.shape.ranges, 2 * DETAIL_FROM), detail(xzScale * planet.detail))
 			else if (planet.landform) planet.landform(value, detail(xzScale * planet.detail))
 			else if (planet.region) planet.climate(value, detail(xzScale * planet.detail)) else value
@@ -456,13 +509,21 @@ object PlanetNoise {
 		return if (linear) sum else sum / sqrt(squares)
 	}
 
-	/** [value] of temperature at block [z] of [planet] (its [Shape]), by latitude. */
+	/** [value] of temperature at block [x], [z] of [planet] (its [Shape]), by latitude. */
 	@JvmStatic
-	fun temperature(planet: Any, value: Double, z: Int): Double = Latitude.TEMPERATURE.at(value, planet as Shape, z) + Latitude.warmed(planet, z)
+	fun temperature(planet: Any, value: Double, x: Int, z: Int): Double = latitude(planet as Shape, x, z).let { Latitude.TEMPERATURE.at(value, it) + Latitude.warmed(planet, it) }
 
-	/** [value] of humidity at block [z] of [planet] (its [Shape]), by latitude. */
+	/** [value] of humidity at block [x], [z] of [planet] (its [Shape]), by latitude. */
 	@JvmStatic
-	fun humidity(planet: Any, value: Double, z: Int): Double = Latitude.HUMIDITY.at(value, planet as Shape, z)
+	fun humidity(planet: Any, value: Double, x: Int, z: Int): Double = Latitude.HUMIDITY.at(value, latitude(planet as Shape, x, z))
+
+	/** Block ([x], [z])'s latitude (radians, north) on a planet of [shape]: its globe's, where its ground's that; else as far as it is north. */
+	fun latitude(shape: Shape, x: Int, z: Int): Double {
+		val globe = shape.globe ?: return PI / 2 * (shape.centreZ - z).toDouble() / shape.halfZ
+		val at = DoubleArray(3)
+		globe.toGlobe(x.toDouble(), z.toDouble(), at)
+		return kotlin.math.asin(at[2].coerceIn(-1.0, 1.0))
+	}
 
 	/**
 	 * A sample a side's width over from where one's blended ([blend]). What's blended as a whole isn't again there. A
@@ -512,19 +573,17 @@ object PlanetNoise {
 	 * either pole, so the north and south edges still meet seamlessly.
 	 */
 	private class Latitude(val keep: Double, val of: (Double) -> Double) {
-		fun at(value: Double, shape: Shape, z: Int): Double = keep * value + of(latitude(shape, z))
+		fun at(value: Double, latitude: Double): Double = keep * value + of(latitude)
 
 		companion object {
-			private fun latitude(shape: Shape, z: Int): Double = PI / 2 * (shape.centreZ - z).toDouble() / shape.halfZ
-
 			/**
 			 * What a planet's [Shape.warmth] adds to its temperature: a warm one's poles most (at the warmest, too warm for
 			 * snow but here and there), its equator hardly (hotter, it'd be all desert); a cold one everywhere alike (at the
 			 * coldest, snowy from 35°, only its tropics mild).
 			 */
-			fun warmed(shape: Shape, z: Int): Double {
+			fun warmed(shape: Shape, latitude: Double): Double {
 				if (shape.warmth <= 0.0) return 0.5 * shape.warmth
-				val s = sin(latitude(shape, z))
+				val s = sin(latitude)
 				return shape.warmth * (0.05 + 0.5 * s * s)
 			}
 

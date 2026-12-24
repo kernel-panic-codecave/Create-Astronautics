@@ -296,6 +296,7 @@ object PlanetSurfaces {
 	@JvmStatic
 	fun surfaceNoise(noise: NormalNoise, x: Double, y: Double, z: Double, scale: Double, sample: java.util.function.DoubleBinaryOperator): Double {
 		val shape = noiseShapes[noise] ?: return sample.applyAsDouble(x, z)
+		if (shape.folded) return WholeNoise.folded(noise, x, y, z, shape.side * scale, 0, false)
 		if (shape.whole) return WholeNoise.value(noise, x, y, z, shape.side * scale, 0.0, shape.sideZ * scale)
 		return shape.blend(x, z, scale) { nx, nz -> sample.applyAsDouble(nx, nz) }
 	}
