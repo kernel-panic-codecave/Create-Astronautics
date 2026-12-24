@@ -41,7 +41,11 @@ data class Craters(
 		 */
 		private val sizes = (0 until craters.octaves).map { k ->
 			val spacing = craters.spacing / Math.pow(3.0, k.toDouble())
-			Size(max(1, (shape.side / spacing).roundToInt()), max(1, (shape.sideZ / spacing).roundToInt()), craters.radius / Math.pow(3.0, k.toDouble()))
+			// (On a ground that folds, a whole number to half of it, and the same as far round north to south: its lattice
+			// then on itself turned half round about a corner.)
+			val folded = 2 * max(1, (shape.half / spacing).roundToInt())
+			if (shape.folded) Size(folded, folded, craters.radius / Math.pow(3.0, k.toDouble()))
+			else Size(max(1, (shape.side / spacing).roundToInt()), max(1, (shape.sideZ / spacing).roundToInt()), craters.radius / Math.pow(3.0, k.toDouble()))
 		}
 
 		private class Size(val cells: Int, val cellsZ: Int, val biggest: Double)
@@ -62,9 +66,10 @@ data class Craters(
 
 		private fun compute(x: Int, z: Int): Double {
 			val side = shape.side
-			val sideZ = shape.sideZ
-			val u = Math.floorMod(x - (shape.centreX - shape.half), side).toDouble()
-			val v = Math.floorMod(z - (shape.centreZ - shape.halfZ), sideZ).toDouble()
+			val folded = shape.folded
+			val sideZ = if (folded) side else shape.sideZ
+			val u = Math.floorMod(if (folded) x else x - (shape.centreX - shape.half), side).toDouble()
+			val v = Math.floorMod(if (folded) z else z - (shape.centreZ - shape.halfZ), sideZ).toDouble()
 			var h = 0.0
 			for ((octave, size) in sizes.withIndex()) {
 				val biggest = size.biggest
@@ -75,12 +80,17 @@ data class Craters(
 				for (di in -2..2) for (dj in -2..2) {
 					val i = Math.floorMod(ci + di, size.cells)
 					val j = Math.floorMod(cj + dj, size.cellsZ)
-					val r = random(octave, i, j)
+					// (Each cell and the one it's turned onto are one: its crater the first's, turned round in the second.)
+					val i2 = Math.floorMod(size.cells / 2 - 1 - i, size.cells)
+					val j2 = Math.floorMod(size.cellsZ / 2 - 1 - j, size.cellsZ)
+					if (folded && i == i2 && j == j2) continue
+					val turned = folded && (j2 < j || j2 == j && i2 < i)
+					val r = if (turned) random(octave, i2, j2) else random(octave, i, j)
 					if (unit(r, 0) >= craters.chance) continue
 					val radius = biggest * (0.35 + 0.65 * unit(r, 1))
 					// (Its centre in its cell; the way to it the short way round the square.)
-					val cx = (i + unit(r, 2)) * cell
-					val cz = (j + unit(r, 3)) * cellZ
+					val cx = (i + if (turned) 1.0 - unit(r, 2) else unit(r, 2)) * cell
+					val cz = (j + if (turned) 1.0 - unit(r, 3) else unit(r, 3)) * cellZ
 					val dx = wrap(u - cx, side.toDouble())
 					val dz = wrap(v - cz, sideZ.toDouble())
 					val d = sqrt(dx * dx + dz * dz) / radius

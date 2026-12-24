@@ -213,7 +213,7 @@ class PlanetUpClientTest {
 			// (An eighth of the way round east, half way from the equator to the north pole, looking east.)
 			command("tp @p ${shape.half / 4} 150 ${-shape.halfZ / 2} -90 0")
 			waitTicks(60)
-			runOnClient { if (!it.debugOverlay.showDebugScreen()) it.debugOverlay.toggleOverlay() }
+			runOnClient { it.options.hideGui = false; if (!it.debugOverlay.showDebugScreen()) it.debugOverlay.toggleOverlay() }
 			waitTicks(20)
 			takeScreenshot("place_f3")
 			fun lines(shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape) = net.kernelpanicsoft.astronautics.client.PlaceHud.lines("Earth", shape, shape.half / 4, -shape.halfZ / 2, -90.0)
@@ -221,6 +221,8 @@ class PlanetUpClientTest {
 			val folded = lines(shape.copy(folded = true))
 			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("On F3: {}; folded {}", now, folded)
 			check(now == listOf("Facing (true): east, 90°", "Earth: 45.000° N, 45.000° E")) { "$now" }
+			val shown = computeOnClient { net.kernelpanicsoft.astronautics.client.PlaceHud.shown }
+			check(shown == now) { "F3 shows $shown" }
 			check(folded[1] != now[1] && folded[1].contains("° N, ") && folded[1].endsWith("° E")) { "$folded" }
 		}
 	}

@@ -133,7 +133,7 @@ object PlanetNoise {
 
 		/** [base] with its x and z wrapped round the rectangle, [cell] blocks a unit: what's past one edge is what's at the other. */
 		fun wrapped(base: PositionalRandomFactory, cell: Int): PositionalRandomFactory =
-			WrappedRandom(base, Math.floorDiv(centreX - half, cell), Math.floorDiv(centreZ - halfZ, cell), side / cell, sideZ / cell)
+			if (folded) FoldedRandom(base, half / cell) else WrappedRandom(base, Math.floorDiv(centreX - half, cell), Math.floorDiv(centreZ - halfZ, cell), side / cell, sideZ / cell)
 
 		/** Whether [box] (inclusive) lies inside the rectangle with [margin] blocks to spare on every side. */
 		fun holds(box: BoundingBox, margin: Int): Boolean =
@@ -566,6 +566,20 @@ object PlanetNoise {
 		override fun minValue(): Double = inner.minValue()
 		override fun maxValue(): Double = inner.maxValue()
 		override fun codec(): KeyDispatchDataCodec<out DensityFunction> = KeyDispatchDataCodec.of(MapCodec.unit(this))
+	}
+
+	/** Positional randoms ([base]) on a ground that folds (GuyouMap), [half] units from its middle to its east edge: what's past an edge is what's there. */
+	private class FoldedRandom(val base: PositionalRandomFactory, val half: Int) : PositionalRandomFactory {
+		override fun at(x: Int, y: Int, z: Int): RandomSource {
+			// (Units, not places: over the edge the first is the first inside it.)
+			val v = Math.floorMod(z + half / 2, 2 * half) - half / 2
+			val turned = v >= half / 2
+			val u = if (turned) half - 1 - x else x
+			return base.at(Math.floorMod(u + half, 2 * half) - half, y, if (turned) half - 1 - v else v)
+		}
+		override fun fromHashOf(name: String): RandomSource = base.fromHashOf(name)
+		override fun fromSeed(seed: Long): RandomSource = base.fromSeed(seed)
+		override fun parityConfigString(builder: StringBuilder) = base.parityConfigString(builder)
 	}
 
 	/** Positional randoms ([base]) whose x and z wrap round [period] units from [minX], [minZ]. */

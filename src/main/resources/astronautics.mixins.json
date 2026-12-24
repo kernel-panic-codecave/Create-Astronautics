@@ -81,6 +81,7 @@
     "CommonStorageLibInitMixin",
     "EntityThroatMixin",
     "EntityOrientationMixin",
+    "portal.EdgePortalArrivalMixin",
     "portal.EdgePortalLoadingMixin",
     "portal.PlanarShipPortalsMixin",
     "BoundTickingBlockEntityMixin",

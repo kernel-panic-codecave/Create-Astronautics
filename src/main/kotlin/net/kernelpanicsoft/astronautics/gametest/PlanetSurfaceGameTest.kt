@@ -451,6 +451,19 @@ class PlanetSurfaceGameTest {
 				usual.merge(name, abs(at(function, x, z) - at(function, -x, z)), ::maxOf)
 			}
 		}
+		// (Craters on it, and what's random block by block, too.)
+		val craters = PlanetSurfaces.shaped(shape, PlanetStyles.of(level.server.registryAccess(), PlanetClass.D)!!).let { it.craters!!.field(it, 7L) }
+		val each = shape.wrapped(net.minecraft.util.RandomSource.create(9L).forkPositional(), 1)
+		var pits = 0
+		repeat(20_000) {
+			val x = random.nextInt(side) - half
+			val over = random.nextInt(2000)
+			val h = craters.height(x, -half / 2 - over)
+			if (abs(h) > 1.0) pits++
+			assertTrue(abs(h - craters.height(half - x, -half / 2 + over)) < 1e-6) { "a crater's cut at $x" }
+			assertTrue(each.at(x, 5, half / 2 + over).nextLong() == each.at(half - 1 - x, 5, half / 2 - 1 - over).nextLong()) { "ore doesn't meet at $x" }
+		}
+		assertTrue(pits > 100) { "only $pits places by the edge in craters" }
 		CreateAstronautics.LOGGER.info("Folded ground: most its edges differ by {}, places by {}", worst, usual)
 		for ((name, off) in worst) assertTrue(off < 1e-3 * usual.getValue(name)) { "$name differs by $off over an edge (places by ${usual[name]})" }
 		succeed()
@@ -526,6 +539,68 @@ class PlanetSurfaceGameTest {
 			val where = after!!.position()
 			assertTrue(where.x < -HALF + 40 && where.x > -HALF && kotlin.math.abs(where.z - 5.5) < 0.5 && kotlin.math.abs(where.y - 300.0) < 1.0) { "the arrow's at $where, not just in from the west edge" }
 			assertTrue(after.deltaMovement.x > 0.5) { "the arrow's moving ${after.deltaMovement}, not on east" }
+			succeed()
+		}
+	}
+
+	/**
+	 * Over the north edge of a ground that folds (StitchedSquare GLOBE) is the same edge, half the ground's half less as far
+	 * east, turned half round: an arrow and a ship going north over it come in there going south, with their own ground's
+	 * ticking area carried round.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 4000)
+	fun GameTestHelper.foldedEdgeTurnsWhatCrosses() {
+		val server = level.server
+		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0, halfZ = HALF / 2, split = true, whole = true, folded = true)
+		val planet = PlanetSurfaces.level(server, "fold_test", shape)
+		val edge = -HALF / 2
+		val ghosts = PlanetWrapTickets.ghosts(shape, net.minecraft.world.phys.Vec3(100.0, 64.0, edge + 8.0), 48.0)
+		assertTrue(ghosts == listOf(net.minecraft.world.phys.Vec3(HALF - 100.0, 64.0, edge - 8.0))) { "ghosts $ghosts" }
+		val portals = qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
+		assertTrue(portals.size == 6) { "${portals.size} portals" }
+		val chunks = listOf(100, HALF - 100).flatMap { x -> (-1..1).flatMap { d -> (0..1).map { net.minecraft.world.level.ChunkPos((x shr 4) + d, (edge shr 4) + it) } } }
+		for (c in chunks) planet.setChunkForced(c.x, c.z, true)
+		fun ships() = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
+		var launched = -1L
+		var arrow: java.util.UUID? = null
+		val track = ArrayList<String>()
+		onEachTick {
+			if (launched < 0) {
+				if (!chunks.all { planet.areEntitiesLoaded(it.toLong()) }) return@onEachTick
+				val thrown = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
+				thrown.setNoGravity(true)
+				thrown.moveTo(110.5, 280.0, edge + 6.0)
+				thrown.deltaMovement = net.minecraft.world.phys.Vec3(0.0, 0.0, -0.5)
+				planet.addFreshEntity(thrown)
+				arrow = thrown.uuid
+				// (Three blocks north to south, the northmost gold: which way round it is after.)
+				val blocks = (0 until 3).map { BlockPos(100, 300, edge + 10 + it) }
+				blocks.forEach { planet.setBlockAndUpdate(it, (if (it == blocks[0]) Blocks.GOLD_BLOCK else Blocks.STONE).defaultBlockState()) }
+				val ship = dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(planet, blocks[1], blocks,
+					dev.ryanhcode.sable.companion.math.BoundingBox3i(blocks.first(), blocks.last()))
+				requireNotNull(dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(ship)) { "the ship has no body" }
+					.addLinearAndAngularVelocity(org.joml.Vector3d(0.0, 0.0, -20.0), org.joml.Vector3d())
+				launched = planet.gameTime
+				return@onEachTick
+			}
+			val t = planet.gameTime - launched
+			if (t % 5 == 0L) track += "t=$t " + ships().joinToString { "%.1f,%.1f,%.1f".format(it.logicalPose().position().x, it.logicalPose().position().y, it.logicalPose().position().z) }
+			val arrived = ships().firstOrNull { it.logicalPose().position().x > HALF / 2 }
+			if ((arrived == null || t < 45) && t < 200) return@onEachTick
+			val after = planet.getEntity(arrow!!)
+			val velocity = arrived?.let { dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(it)?.getLinearVelocity(org.joml.Vector3d()) }
+			// (What was its north, now.)
+			val bow = arrived?.logicalPose()?.orientation()?.transform(org.joml.Vector3d(0.0, 0.0, -1.0))
+			val place = arrived?.logicalPose()?.position()?.let { org.joml.Vector3d(it) }
+			CreateAstronautics.LOGGER.info("Over the fold: ship {}, moving {}, its bow {}; the arrow at {} moving {}; {}", place, velocity, bow, after?.position(), after?.deltaMovement, track.joinToString(" | "))
+			val all = ships()
+			for (ship in all) dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.removeSubLevel(ship, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
+			for (c in chunks) planet.setChunkForced(c.x, c.z, false)
+			PlanetSurfaces.remove(server, "fold_test")
+			assertTrue(after != null && abs(after.x - (HALF - 110.5)) < 0.5 && after.z > edge && after.deltaMovement.z > 0.2) { "the arrow's at ${after?.position()} moving ${after?.deltaMovement}" }
+			assertTrue(place != null && abs(place.x - (HALF - 100.5)) < 1.5 && place.z > edge) { "the ship's at $place" }
+			assertTrue(all.size == 1) { "${all.size} ships after the crossing" }
+			assertTrue(velocity!!.z > 5.0 && bow!!.z > 0.9) { "the ship's moving $velocity, its bow $bow: not turned round" }
 			succeed()
 		}
 	}

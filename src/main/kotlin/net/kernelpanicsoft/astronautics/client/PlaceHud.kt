@@ -14,6 +14,11 @@ object PlaceHud {
 	private val WINDS = listOf("north", "north-northeast", "northeast", "east-northeast", "east", "east-southeast", "southeast", "south-southeast",
 		"south", "south-southwest", "southwest", "west-southwest", "west", "west-northwest", "northwest", "north-northwest")
 
+	/** The lines as F3 last had them, for tests. */
+	@Volatile
+	var shown: List<String> = emptyList()
+		private set
+
 	fun onDebugText(event: CustomizeGuiOverlayEvent.DebugText) {
 		val minecraft = Minecraft.getInstance()
 		if (!minecraft.debugOverlay.showDebugScreen()) return
@@ -24,7 +29,8 @@ object PlaceHud {
 		if (at < 0) return
 		val planet = PlanetGravity.of(level) ?: return
 		event.left[at] = "Facing (grid): " + event.left[at].removePrefix(FACING)
-		event.left.addAll(at + 1, lines(planet.body.name, planet.shape, camera.blockX, camera.blockZ, camera.yRot.toDouble()))
+		shown = lines(planet.body.name, planet.shape, camera.blockX, camera.blockZ, camera.yRot.toDouble())
+		event.left.addAll(at + 1, shown)
 	}
 
 	/** The lines for block ([x], [z]) of [name], its ground [shape], looking [yaw] degrees round (the game's: 0 south, clockwise). */

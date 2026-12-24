@@ -13,17 +13,20 @@ import kotlin.math.sign
  * square, the same: a fold's must be), its edges stitched so what goes out over
  * one comes back in ([stitch]): [Stitch.WRAP] through the opposite edge, shifted across (a torus: a planet's level, its
  * borders joined), or [Stitch.FOLD] through the same edge, mirrored about its middle and turned half round about the
- * upright line through it (the pillowcase sphere: a wormhole's throat). Either way upright stays upright.
+ * upright line through it (the pillowcase sphere: a wormhole's throat); or [Stitch.GLOBE], twice as wide as high, its
+ * east and west edges as a wrap's and each half of its north and south ones as a fold's (GuyouMap: a planet's ground).
+ * Whichever, upright stays upright.
  *
  * Things are brought back by whoever moves them ([bringBack], on their own crossing path), or by the edges' portals
  * ([portals]: Immersive Portals global portals that draw what's across them, so the seams can't be seen; and, if they
  * teleport, carry across what goes through them, as a planet's do).
  */
 class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double, val stitch: Stitch, val halfZ: Double = half) {
-	enum class Stitch { WRAP, FOLD }
+	enum class Stitch { WRAP, FOLD, GLOBE }
 
 	init {
 		require(stitch != Stitch.FOLD || halfZ == half) { "a fold's stitched square must be square" }
+		require(stitch != Stitch.GLOBE || half == 2.0 * halfZ) { "a globe's ground is twice as wide as high" }
 	}
 
 	/** Its width east-west, and north-south. */
@@ -48,11 +51,13 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 				when (stitch) {
 					Stitch.WRAP -> z -= sign(z) * sideZ
 					Stitch.FOLD -> { x = -x; z = sign(z) * side - z; v = Vec3(-v.x, v.y, -v.z); turn += 180f }
+					// (About the middle of the half of the edge it's gone over.)
+					Stitch.GLOBE -> { x = (if (x < 0.0) -half else half) - x; z = sign(z) * sideZ - z; v = Vec3(-v.x, v.y, -v.z); turn += 180f }
 				}
 			}
 			if (abs(x) > half) {
 				when (stitch) {
-					Stitch.WRAP -> x -= sign(x) * side
+					Stitch.WRAP, Stitch.GLOBE -> x -= sign(x) * side
 					Stitch.FOLD -> { x = sign(x) * side - x; z = -z; v = Vec3(-v.x, v.y, -v.z); turn += 180f }
 				}
 			}
@@ -69,28 +74,27 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 		val height = top - bottom
 		val middle = (bottom + top) / 2.0
 		// Each edge: its middle, the way in (toward the centre), its length, and how far across it is to the other.
+		val turned = stitch == Stitch.FOLD
 		val edges = listOf(
-			Edge(Vec3(centreX + half, middle, centreZ), Vec3(-1.0, 0.0, 0.0), sideZ, side),
-			Edge(Vec3(centreX - half, middle, centreZ), Vec3(1.0, 0.0, 0.0), sideZ, side),
-			Edge(Vec3(centreX, middle, centreZ + halfZ), Vec3(0.0, 0.0, -1.0), side, sideZ),
-			Edge(Vec3(centreX, middle, centreZ - halfZ), Vec3(0.0, 0.0, 1.0), side, sideZ),
-		)
+			Edge(Vec3(centreX + half, middle, centreZ), Vec3(-1.0, 0.0, 0.0), sideZ, side, turned),
+			Edge(Vec3(centreX - half, middle, centreZ), Vec3(1.0, 0.0, 0.0), sideZ, side, turned),
+		) + listOf(1.0, -1.0).flatMap { way ->
+			// (A globe's ground's, a half at a time, each turning about its own middle.)
+			val middles = if (stitch == Stitch.GLOBE) listOf(centreX - half / 2.0, centreX + half / 2.0) else listOf(centreX)
+			middles.map { Edge(Vec3(it, middle, centreZ + way * halfZ), Vec3(0.0, 0.0, -way), side / middles.size, sideZ, turned || stitch == Stitch.GLOBE) }
+		}
 		val up = Vec3(0.0, 1.0, 0.0)
-		return edges.mapNotNull { (at, inward, length, across) ->
+		return edges.mapNotNull { (at, inward, length, across, turned) ->
 			val portal = Portal.ENTITY_TYPE.create(level) ?: return@mapNotNull null
 			portal.setOriginPos(at)
 			portal.setDestinationDimension(level.dimension())
 			// (Its plane spanned along the edge and up, its normal (width × height) in: seen from inside the square.)
 			portal.setOrientationAndSize(up.cross(inward), up, length, height)
-			when (stitch) {
-				// (The opposite edge, the same way round.)
-				Stitch.WRAP -> portal.setDestination(at.add(inward.scale(across)))
-				// (The same edge, turned half round about the upright line through its middle.)
-				Stitch.FOLD -> {
-					portal.setDestination(at)
-					portal.setRotation(DQuaternion.rotationByDegrees(Vec3(0.0, 1.0, 0.0), 180.0))
-				}
-			}
+			// (The opposite edge, the same way round; or the same edge, turned half round about the upright line through its middle.)
+			if (turned) {
+				portal.setDestination(at)
+				portal.setRotation(DQuaternion.rotationByDegrees(Vec3(0.0, 1.0, 0.0), 180.0))
+			} else portal.setDestination(at.add(inward.scale(across)))
 			portal.setTeleportable(teleport)
 			// (Never Immersive Portals' gravity changing, whatever its config's default.)
 			portal.setTeleportChangesGravity(false)
@@ -102,5 +106,5 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 		}
 	}
 
-	private data class Edge(val at: Vec3, val inward: Vec3, val length: Double, val across: Double)
+	private data class Edge(val at: Vec3, val inward: Vec3, val length: Double, val across: Double, val turned: Boolean)
 }
