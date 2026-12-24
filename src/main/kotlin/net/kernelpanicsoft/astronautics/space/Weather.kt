@@ -5,6 +5,7 @@ import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField
 import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
 import net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
@@ -90,8 +91,9 @@ object Weather {
 	}
 
 	/** A level's planet and its weather; and what it was at the chunks last asked about. */
-	private class Sky(val planet: PlanetGravity.Planet, val field: WeatherField) {
+	private class Sky(val planet: PlanetGravity.Planet, val field: WeatherField, seed: Long) {
 		val chunks = arrayOfNulls<Chunk>(CHUNKS)
+		val clouds = CloudField(seed, planet.shape.side.toDouble(), planet.shape.sideZ.toDouble())
 	}
 
 	/** The weather at chunk ([x], [z])'s middle at play time [t]. */
@@ -110,7 +112,7 @@ object Weather {
 		val galaxy = if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client ?: return null
 		val climate = planet.body.body?.planetClass?.let { PlanetStyles.of(level.registryAccess(), it) }?.value()?.weather ?: WeatherField.Climate.NONE
 		val seed = Hash.of(galaxy.seed, planet.star, planet.body.path.hashCode().toLong())
-		return Sky(planet, WeatherField(seed, planet.shape.side.toDouble(), climate)).also { skies[level] = it }
+		return Sky(planet, WeatherField(seed, planet.shape.side.toDouble(), climate), seed).also { skies[level] = it }
 	}
 
 	/** Whether [level]'s places each have their own weather. */
@@ -130,6 +132,9 @@ object Weather {
 		val sky = sky(level) ?: return null
 		return over(level) { at(sky, x, z, time(level)) }
 	}
+
+	/** The clouds of [level]'s planet, or null if it has the game's. */
+	fun clouds(level: Level): CloudField? = sky(level)?.clouds
 
 	private fun time(level: Level): Double = now(level).stopped.let { if (it >= 0.0) it else SpaceClock.seconds(level) }
 
@@ -151,10 +156,15 @@ object Weather {
 		if (on <= 0.0) return own()
 		val rain = if (given.rain) 1.0 else 0.0
 		val thunder = if (given.thunder) 1.0 else 0.0
-		if (on >= 1.0) return WeatherField.State(rain, rain, thunder)
+		if (on >= 1.0 && given.rain) return WeatherField.State(rain, rain, thunder)
 		val was = own()
-		return WeatherField.State(was.cloud + (rain - was.cloud) * on, was.rain + (rain - was.rain) * on, was.thunder + (thunder - was.thunder) * on)
+		// (Clear's fair: less cloud than there'd be, thick and thin where it was.)
+		val cloud = if (given.rain) 1.0 else was.cloud * FAIR
+		return WeatherField.State(was.cloud + (cloud - was.cloud) * on, was.rain + (rain - was.rain) * on, was.thunder + (thunder - was.thunder) * on)
 	}
+
+	/** How much of its cloud there is where it's been said to be clear. */
+	private const val FAIR = 0.6
 
 	/** How long given weather takes to come on, and to go (ticks: the game's own). */
 	private const val TURNS = 100L

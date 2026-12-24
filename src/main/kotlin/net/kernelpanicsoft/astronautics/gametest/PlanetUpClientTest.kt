@@ -232,6 +232,38 @@ class PlanetUpClientTest {
 		}
 	}
 
+	/** A planet's clouds (Clouds) from under, among and over them, fair, in rain and in a storm, in screenshots; all of them made for where the camera is. */
+	@ClientGameTest
+	fun ClientGameTestContext.clouds() {
+		if (!ClientTestInput.selected("clouds")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(60)
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.FANCY); it.options.framerateLimit().set(30); net.kernelpanicsoft.astronautics.client.space.Clouds.measured = true }
+			val at = computeOnClient { it.player!!.blockPosition() }
+			fun shot(name: String, weather: String, y: Int, yaw: Int, pitch: Int, time: Int) {
+				command("weather $weather")
+				command("execute positioned ${at.x} 80 ${at.z} run time set $time")
+				command("tp @p ${at.x} $y ${at.z} $yaw $pitch")
+				waitTicks(110)
+				settle()
+				takeScreenshot("sky_$name")
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Clouds: {}: {} ms far and near, {} frames a second", name, computeOnClient { net.kernelpanicsoft.astronautics.client.space.Clouds.cost.joinToString { c -> "%.1f".format(c) } }, computeOnClient { it.fps })
+				check(computeOnClient { net.kernelpanicsoft.astronautics.client.space.Clouds.drawn(it.level!!) }) { "$name: no clouds drawn" }
+			}
+			waitTicks(200)
+			shot("a_noon", "clear", 130, 90, -12, 6000)
+			shot("b_up", "clear", 130, 90, -60, 6000)
+			shot("c_sunset", "clear", 130, 90, -8, 12000)
+			shot("d_among", "clear", 200, 90, 0, 8000)
+			shot("e_over", "clear", 420, 90, 25, 8000)
+			shot("f_rain", "rain", 130, 90, -8, 6000)
+			shot("g_storm_over", "thunder", 2500, 90, 25, 8000)
+			shot("h_high", "clear", 12_000, 90, 30, 8000)
+		}
+	}
+
 	/** A place where it rains and one where it doesn't at the same time, over one planet (Weather): the client's rain the server's at each, and what it looks like. */
 	@ClientGameTest
 	fun ClientGameTestContext.rainsByPlace() {

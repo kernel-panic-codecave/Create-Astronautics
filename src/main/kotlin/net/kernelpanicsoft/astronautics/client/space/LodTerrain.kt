@@ -116,6 +116,7 @@ object LodTerrain {
 			drawn.clear()
 			asked.clear()
 			arrived.clear()
+			Clouds.forget()
 		}
 	}
 
@@ -319,6 +320,8 @@ object LodTerrain {
 			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round, across[0], across[1])
 			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round)
 		}
+		// (The far clouds, before its depth goes: behind its mountains.)
+		Minecraft.getInstance().level?.let { Clouds.far(it, modelView, far, net.minecraft.world.phys.Vec3(cx + (across?.get(0) ?: 0L), height + PlanetGravity.of(it)!!.sea, cz + (across?.get(1) ?: 0L))) }
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)

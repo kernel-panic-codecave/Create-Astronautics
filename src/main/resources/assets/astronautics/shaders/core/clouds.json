@@ -1,0 +1,23 @@
+{
+	"vertex": "astronautics:sky",
+	"fragment": "astronautics:clouds",
+	"samplers": [
+		{ "name": "Sampler0" },
+		{ "name": "Sampler1" },
+		{ "name": "Sampler2" },
+		{ "name": "Sampler3" },
+		{ "name": "Sampler4" }
+	],
+	"uniforms": [
+		{ "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudFrom", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudLight", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudCell", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudSky", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudLayer", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "SkySun", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "SkyTint", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "SkyRain", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] }
+	]
+}

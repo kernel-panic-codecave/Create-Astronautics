@@ -98,11 +98,16 @@ object SurfaceSky {
 	/** [level]'s sky as last drawn, for shaders; null if it's not ours, or it has no air. */
 	fun seen(level: ClientLevel): Seen? = skies[level]?.let { sky -> sky.drawn?.let { Seen(sky.texture, it.sun, it.tints, it.rains) } }
 
+	/** What of its star's light comes through [level]'s air to [height] over its sea, as its sky was last drawn (red, green, blue); null if it's not ours, or it has no air. */
+	fun sunlight(level: ClientLevel, height: Double): DoubleArray? = skies[level]?.drawn?.view?.let { view ->
+		DoubleArray(3) { 1.0 }.also { view.air.through(view.air.radius + height, kotlin.math.sin(view.sun), it) }
+	}
+
 	/** Whether [level]'s under a sky of ours with no air in it: no haze, however far. */
 	fun airless(level: ClientLevel): Boolean = skies[level]?.let { it.air == null } == true
 
 	/** Whether a shader pack's in use (Iris's own answer, if it's here): the sky's the pack's. */
-	private val packed: () -> Boolean = runCatching {
+	internal val packed: () -> Boolean = runCatching {
 		val api = Class.forName("net.irisshaders.iris.api.v0.IrisApi")
 		val iris = api.getMethod("getInstance").invoke(null)
 		val inUse = api.getMethod("isShaderPackInUse");
