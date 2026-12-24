@@ -1,5 +1,8 @@
 package net.kernelpanicsoft.astronautics.physics
 
+import java.util.concurrent.Callable
+import java.util.concurrent.ForkJoinPool
+import java.util.stream.IntStream
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.sqrt
@@ -22,18 +25,11 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
 import net.kernelpanicsoft.astronautics.physics.galaxy.Wormholes
 
 class GalaxyTest {
-	private fun small(preset: String = "milky_way", seed: Long = 42L) =
-		Galaxy(GalaxyParameters(seed, GalaxyPresets.byId(preset)!!, stars = 1e4))
 
-	/** Every star of a galaxy, cell by cell over its whole box (small galaxies only). */
-	private fun everyStar(galaxy: Galaxy, height: Double = 0.4): Int {
-		val s = galaxy.cellSize
-		val n = ceil(1.6 * galaxy.radius / s).toInt()
-		val ny = ceil(height * galaxy.radius / s).toInt()
-		var count = 0
-		for (x in -n until n) for (y in -ny until ny) for (z in -n until n) count += galaxy.cell(x, y, z).size
-		return count
-	}
+	/** How many stars a small galaxy of [preset] has, [all] of them and those within half its radius ([inner]). */
+	private class Count(val all: Int, val inner: Int)
+
+	private fun count(preset: String): Count = COUNTS.getValue(preset).value
 
 	@Test
 	fun theSameSeedMakesTheSameStars() {
@@ -52,7 +48,7 @@ class GalaxyTest {
 	fun aGalaxyHasAboutItsStars() {
 		for (preset in listOf("milky_way", "elliptical", "ring", "irregular")) {
 			val galaxy = small(preset)
-			val count = everyStar(galaxy, if (preset == "elliptical") 1.2 else 0.4)
+			val count = count(preset).all
 			println("$preset: ${count} stars of 10000, cell ${"%.2f".format(galaxy.cellSize)} ly, radius ${"%.1f".format(galaxy.radius)} ly")
 			assertTrue(abs(count - 1e4) < 1e3, "$preset: $count stars, wanted about 10000")
 		}
@@ -186,15 +182,7 @@ class GalaxyTest {
 		// (A shape's samples against the generated stars: the share within half the radius, and within a thin slab.)
 		for (preset in listOf("milky_way", "elliptical", "ring", "irregular")) {
 			val galaxy = small(preset)
-			val s = galaxy.cellSize
-			val n = ceil(1.6 * galaxy.radius / s).toInt()
-			val ny = ceil((if (preset == "elliptical") 1.2 else 0.4) * galaxy.radius / s).toInt()
-			var all = 0
-			var inner = 0
-			for (x in -n until n) for (y in -ny until ny) for (z in -n until n) for (star in galaxy.cell(x, y, z)) {
-				all++
-				if (star.guidingRadius < 0.5 * galaxy.radius) inner++
-			}
+			val found = count(preset)
 			val random = SeededRandom(5)
 			val out = DoubleArray(4)
 			var sampledInner = 0
@@ -203,7 +191,7 @@ class GalaxyTest {
 				galaxy.shape.sample(random, out)
 				if (sqrt(out[0] * out[0] + out[2] * out[2]) < 0.5) sampledInner++
 			}
-			val stars = inner.toDouble() / all
+			val stars = found.inner.toDouble() / found.all
 			val sampled = sampledInner.toDouble() / count
 			println("$preset: within half the radius: stars ${"%.3f".format(stars)}, samples ${"%.3f".format(sampled)}")
 			assertTrue(abs(stars - sampled) < 0.04, "$preset: stars $stars, samples $sampled")
@@ -317,5 +305,31 @@ class GalaxyTest {
 		assertTrue(custom.custom)
 		Galaxy(GalaxyParameters(2L, custom, stars = 1e5)).near(0.0, 0.0, 0.0, 50.0)
 		assertEquals(GalaxyPresets.RING, GalaxyPresets.of("ring", null))
+	}
+
+	private companion object {
+		fun small(preset: String = "milky_way", seed: Long = 42L) =
+			Galaxy(GalaxyParameters(seed, GalaxyPresets.byId(preset)!!, stars = 1e4))
+
+		/** Each preset's stars counted cell by cell over its whole box, a slice across at a time on every core: once, whichever tests ask. */
+		val COUNTS = listOf("milky_way", "elliptical", "ring", "irregular").associateWith { preset ->
+			lazy {
+				val galaxy = small(preset)
+				val s = galaxy.cellSize
+				val n = ceil(1.6 * galaxy.radius / s).toInt()
+				val ny = ceil((if (preset == "elliptical") 1.2 else 0.4) * galaxy.radius / s).toInt()
+				// (In a pool of its own: in the tests', its threads would take up other tests while they wait, and those might wait for this.)
+				val slices = ForkJoinPool().use { pool -> pool.submit(Callable { IntStream.range(-n, n).parallel().mapToObj { x ->
+					var all = 0
+					var inner = 0
+					for (y in -ny until ny) for (z in -n until n) for (star in galaxy.cell(x, y, z)) {
+						all++
+						if (star.guidingRadius < 0.5 * galaxy.radius) inner++
+					}
+					Count(all, inner)
+				}.toList() }).get() }
+				Count(slices.sumOf { it.all }, slices.sumOf { it.inner })
+			}
+		}
 	}
 }

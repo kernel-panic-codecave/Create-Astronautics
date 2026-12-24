@@ -40,4 +40,7 @@ tasks.test {
     useJUnitPlatform()
     // (The CPU light tables hold every texel's crossings for every shell: more than the default heap.)
     maxHeapSize = "4g"
+    // (Classes and their tests side by side, on as many threads as there are cores for the run.)
+    systemProperty("junit.jupiter.execution.parallel.enabled", "true")
+    systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
 }
