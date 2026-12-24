@@ -470,7 +470,9 @@ The plane at 384 as built:
 - **Foveated** (as VR draws where the eye looks finest, the rest coarser): its rings refined as far as each piece's
   error on screen warrants, and further where the camera looks; toward the edge of the view and behind it, a level or
   two coarser, made finer over a few frames as the view turns there. Most of a globe seen from low is its horizon,
-  foreshortened: what's spared there is most of it.
+  foreshortened: what's spared there is most of it. (Built: the order tiles are made in, the nearest and the most looked at
+  first, the coarse before the fine, told to the server again as the view moves: LodGenerated.rank. To build: the levels
+  themselves coarser toward the view's edge.)
 - **Chunks by heading.** Coming down, real chunks are made first where it'll come down (warmed, built) and ahead along
   its path and where it looks (the client tells the server its view's direction now and then; else its heading), the
   rest LOD till it's near: generation's spent where it'll be seen up close, never on ground sliding past.
@@ -804,9 +806,15 @@ written as a plan.
 - Strongholds round the spawn, not the map's middle (a spawn moved to land can be hundreds of thousands of blocks off).
 - flyUpThroughTheCeiling (client test) fails: some 40 ticks without the chunk underfoot, 10 allowed; from before the
   voxel globes.
-- A few black specks left in the voxel LOD.
+- Black specks in the voxel LOD: plants shaded as walls are, and only those round a patch's edge drawn (put right: to be seen
+  whether any are left).
 - The far terrain near the player comes slowly: a hole between the game's chunks and it, minutes long with the processor
-  held back (worse with Terralith and Tectonic), its cut edges hanging down round it. The nearest should come first.
+  held back (worse with Terralith and Tectonic), its cut edges hanging down round it. The nearest is asked for
+  first now, which fills it no sooner (timed: some 25 to 35 s for 600 blocks round, either way): rough ground there meanwhile
+  is next.
+- The Moon's voxel LOD made and seen from Earth's surface, and Earth's from the Moon's (any system's bodies from any other's
+  ground): the server only gives another world's tiles to those out in space (LodTiles.starOf: null on a surface), so from
+  the ground they're plain globes. To see to with it: the ground's own LOD and a globe's drawn at once.
 - What's been built seen from orbit (globes are drawn from the generator's ground).
 - Perhaps: Vulkan's ground by its locked sides (lava and basalt under the Sun, soul sand and warped forest in the dark);
   earthshine; eclipses with the air's red ring; tilted axes, with seasons and the poles' long days.

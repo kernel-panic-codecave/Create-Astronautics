@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import org.joml.Vector3f
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -48,7 +49,7 @@ class LodGenerated(private val dimension: String) {
 	}
 
 	private val tiles = ConcurrentHashMap<TileKey, Gen>()
-	/** Tiles wanted, not yet asked for: asked for the biggest on screen first (see [tick]), not as they came. */
+	/** Tiles wanted, not yet asked for: asked for the nearest first (see [tick]), not as they came. */
 	private val wanted = ConcurrentHashMap.newKeySet<TileKey>()
 	private val asked = ConcurrentHashMap.newKeySet<TileKey>()
 	private val inFlight = AtomicInteger()
@@ -66,6 +67,15 @@ class LodGenerated(private val dimension: String) {
 	private var camZ = 0.0
 	private var camHeight = 0.0
 
+	/** The planet's radius, and the way the camera's looking, along the map's east, up and south. */
+	private var radius = 1.0e9
+	private var lookX = 0.0
+	private var lookY = -1.0
+	private var lookZ = 0.0
+
+	/** Tiles asked for, and how soon the server's been told each is wanted. */
+	private val told = HashMap<TileKey, Double>()
+
 	/** How many tiles are here, and wanted or on their way (for tests). */
 	val count: Int get() = tiles.size
 	val pending: Int get() = wanted.size + inFlight.get()
@@ -78,14 +88,16 @@ class LodGenerated(private val dimension: String) {
 	}
 
 	/**
-	 * Tiles wanted asked for (render thread), a few at a time, the nearest for their size first (from the camera over
-	 * [cx], [cz] on the map, [height] over its sea: what's biggest on screen, so the ground by the player isn't left behind those far off asked for
+	 * Tiles wanted asked for (render thread), a few at a time, the nearest first (from the camera over
+	 * [cx], [cz] on the map, [height] over its sea: [rank], so the ground by the player isn't left behind those far off asked for
 	 * before); the least lately used let go past [KEPT]. Those under the camera at every level from [least] up to [top] (and round
 	 * it, up to level 4) wanted at once, before the tree
 	 * comes down to them: its walk down is a tile a level, and this way they're there as it comes.
 	 */
-	fun tick(cx: Double, cz: Double, top: Int, height: Double, least: Int) {
+	fun tick(cx: Double, cz: Double, top: Int, height: Double, least: Int, radius: Double, look: Vector3f) {
 		clock++
+		this.radius = radius
+		lookX = look.x.toDouble(); lookY = look.y.toDouble(); lookZ = look.z.toDouble()
 		camX = cx; camZ = cz; camHeight = maxOf(0.0, height)
 		val here = Math.floorDiv(cx.toLong(), SIZE.toLong()) to Math.floorDiv(cz.toLong(), SIZE.toLong())
 		if (here != lastHere) {
@@ -109,7 +121,17 @@ class LodGenerated(private val dimension: String) {
 				wanted -= key
 				if (tiles.containsKey(key) || !asked.add(key)) continue
 				inFlight.incrementAndGet()
-				AstronauticsNetwork.toServer(LodTiles.Ask(dimension, key.level, key.tx.toLong(), key.tz.toLong()))
+				AstronauticsNetwork.toServer(LodTiles.Ask(dimension, key.level, key.tx.toLong(), key.tz.toLong(), rank(key).also { told[key] = it }))
+			}
+		}
+		// (Those on their way wanted sooner or later than they were, as it's moved and turned: the server's told.)
+		if (clock % AGAIN == 0L) {
+			told.keys.retainAll(asked)
+			for ((key, was) in told) {
+				val now = rank(key)
+				if (Math.abs(now - was) <= CHANGED * was) continue
+				told[key] = now
+				AstronauticsNetwork.toServer(LodTiles.Sooner(dimension, key.level, key.tx.toLong(), key.tz.toLong(), now))
 			}
 		}
 		if (tiles.size > KEPT) {
@@ -139,16 +161,32 @@ class LodGenerated(private val dimension: String) {
 		return "${mapper.biomeName(c.biome[n])}, ${mapper.state(c.blocks[0][n])}, top ${c.top[n]}${if (c.fluid[n] != 0) ", fluid to ${c.fluidTop[n]}" else ""}"
 	}
 
-	/** How far [key]'s tile is from the camera for its size (to its nearest edge, the short way round, in its own spans): least first. */
+	/**
+	 * How soon [key]'s tile is wanted, least first: the nearest (to its nearest edge, the short way round where the map
+	 * wraps), a coarser one before the finer ones as near, since those are only drawn once it's there; and what's looked at
+	 * before what's off to the side, or behind, or past the planet's edge. By its distance over its width's root: by its size
+	 * on screen alone, ground far off would come as soon as the ground by the player, and leave a gap there.
+	 */
 	private fun rank(key: TileKey): Double {
 		val span = (SIZE.toLong() shl key.level).toDouble()
-		fun across(at: Int, cam: Double, side: Int?): Double {
-			var d = (at + 0.5) * span - cam
-			if (side != null) d -= Math.rint(d / side) * side
-			return maxOf(0.0, Math.abs(d) - span / 2)
+		fun off(at: Int, cam: Double, side: Int?): Double {
+			val d = (at + 0.5) * span - cam
+			return if (side != null) d - Math.rint(d / side) * side else d
 		}
-		val dx = across(key.tx, camX, shape?.side); val dz = across(key.tz, camZ, shape?.sideZ)
-		return Math.sqrt(dx * dx + dz * dz + camHeight * camHeight) / span
+		val ox = off(key.tx, camX, shape?.side); val oz = off(key.tz, camZ, shape?.sideZ)
+		val dx = maxOf(0.0, Math.abs(ox) - span / 2); val dz = maxOf(0.0, Math.abs(oz) - span / 2)
+		val near = Math.sqrt((dx * dx + dz * dz + camHeight * camHeight) / span)
+		// (Under the camera, or round it: wherever it's looking.)
+		if (dx == 0.0 && dz == 0.0 && camHeight < span) return near
+		// (Its middle from the camera, on the planet's sphere, as it's drawn: voxels.vsh.)
+		val lambda = ox / radius; val phi = -oz / radius
+		val x = radius * Math.cos(phi) * Math.sin(lambda); val z = -radius * Math.sin(phi)
+		val y = radius * Math.cos(phi) * Math.cos(lambda) - radius - camHeight
+		val cos = (x * lookX + y * lookY + z * lookZ) / Math.sqrt(x * x + y * y + z * z).coerceAtLeast(1.0e-6)
+		val aside = 1.0 + 2.0 * Math.sqrt(((1.0 - cos) / 2.0).coerceIn(0.0, 1.0))
+		// (Wholly past the horizon, and any mountain over it.)
+		val edge = Math.acos((radius / (radius + camHeight)).coerceIn(-1.0, 1.0)) + Math.acos(radius / (radius + PEAKS)) + span / radius
+		return near * aside * if (Math.sqrt(lambda * lambda + phi * phi) > edge) UNSEEN else 1.0
 	}
 
 	/** Whether tile [k] has any of the map in it (all of it, not a planet). */
@@ -387,6 +425,14 @@ class LodGenerated(private val dimension: String) {
 		/** Tiles kept, and asked for at once. */
 		const val KEPT = 6000
 		const val IN_FLIGHT = 48
+
+		/** How often (frames) those on their way are ranked again, and by how much of itself a rank's to have changed for the server to be told. */
+		private const val AGAIN = 20L
+		private const val CHANGED = 0.25
+
+		/** The highest ground reckoned to show over a horizon (blocks), and how many times as long what's past it waits. */
+		private const val PEAKS = 1500.0
+		private const val UNSEEN = 10.0
 
 		/** The most tiles left wanted (not yet asked for): past it, half of it kept. */
 		private const val WANTED = 4000

@@ -590,7 +590,7 @@ object VoxelLod {
 
 	/** Level [name]'s drawing made ready for a frame round ([x], [z]) on its map, [height] over its sea: tiles asked for, blocks and colours up to date. */
 	private fun drawing(name: String, place: Place, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?, side: Int?,
-			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double): Drawing {
+			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double, radius: Double, modelView: Matrix4f): Drawing {
 		val top = side?.let { LodTree.capFor(it) } ?: LodTree.TOP
 		val d = drawings.getOrPut(name) { Drawing(name, place, top) }
 		d.last = System.nanoTime()
@@ -600,7 +600,7 @@ object VoxelLod {
 		// (The finest level drawn from this high, the finest wanted under the camera.)
 		val near = maxOf(1.0, height - (roof - sea))
 		val least = floor(kotlin.math.log2(LodTree.SPLIT_MADE * near / focal / SIZE)).toInt().coerceIn(0, top)
-		made.tick(x, z, top, height, least)
+		made.tick(x, z, top, height, least, radius, org.joml.Vector3f(-modelView.m02(), -modelView.m12(), -modelView.m22()))
 		d.gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
 		d.gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
 		// (Sections over tiles just come made again: they're more than what was seen of them now.)
@@ -640,7 +640,7 @@ object VoxelLod {
 		val planet = PlanetGravity.of(level)
 		val shape = planet?.shape?.takeIf { net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level) }
 		val focal = focal(projection)
-		val d = drawing(name, place, shape, planet?.shape?.side, cx, cz, cy - level.seaLevel, level.minBuildHeight, level.maxBuildHeight, level.seaLevel, focal)
+		val d = drawing(name, place, shape, planet?.shape?.side, cx, cz, cy - level.seaLevel, level.minBuildHeight, level.maxBuildHeight, level.seaLevel, focal, radius, modelView)
 		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
 		val view = LodGpu.View(modelView, projection, cx + d.shiftX, cy, cz + d.shiftZ, level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level), sun, round, SurfaceSky.seen(level))
 		d.gpu.chunkMask(moved(chunksShown(level, cx, cz), d.shiftX, d.shiftZ))
@@ -686,7 +686,7 @@ object VoxelLod {
 		keep()
 		val place = placeOf(surface.dimension, surface.seed)
 		val focal = focal(projection)
-		val d = drawing(surface.dimension, place, shape, shape.side, x, z, height, surface.bottom, surface.top, surface.sea, focal)
+		val d = drawing(surface.dimension, place, shape, shape.side, x, z, height, surface.bottom, surface.top, surface.sea, focal, radius, modelView)
 		val round = round(radius, height, surface.bottom, surface.top, surface.sea)
 		// (Its depths: from what's nearest under the camera, wherever in view it is, to the planet's middle.)
 		val far = Matrix4f(projection)

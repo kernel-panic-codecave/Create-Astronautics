@@ -102,9 +102,19 @@ object LodTiles {
 	@Volatile
 	var received: (Tile) -> Unit = {}
 
-	/** A client's request for a tile of the level it's in. */
+	/** How soon a client wants a tile it's asked for before ([Ask]), now that it's moved or turned. */
 	@Serializable
-	data class Ask(val dimension: String, val level: Int, val tx: Long, val tz: Long) : ServerboundPacket {
+	data class Sooner(val dimension: String, val level: Int, val tx: Long, val tz: Long, val soon: Double) : ServerboundPacket {
+		override fun handleOnServer(context: IPacketContext) {
+			val player = context.player as? ServerPlayer ?: return
+			// (Only of one it's asked for, and that's still to be made.)
+			synchronized(jobs) { jobs[keyOf(dimension, level, tx, tz)]?.soon?.computeIfPresent(player.uuid) { _, _ -> soon } }
+		}
+	}
+
+	/** A client's request for a tile of the level it's in, or of a globe it sees; how [soon] it wants it, against its others (least first). */
+	@Serializable
+	data class Ask(val dimension: String, val level: Int, val tx: Long, val tz: Long, val soon: Double = 0.0) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val level = player.serverLevel()
@@ -117,7 +127,7 @@ object LodTiles {
 					if (star != starOf(player)) return
 					ground(player.server, star, body) ?: return
 				}
-			tile(player.server, ground, this.level, tx, tz) { tile -> player.server.execute { if (!player.hasDisconnected()) AstronauticsNetwork.toPlayer(player, tile) } }
+			tile(player.server, ground, this.level, tx, tz, player.uuid to soon) { tile -> player.server.execute { if (!player.hasDisconnected()) AstronauticsNetwork.toPlayer(player, tile) } }
 		}
 	}
 
@@ -225,6 +235,26 @@ object LodTiles {
 		return Ground(name, null, sampler, plan.shape, FarFeatures.of(server.overworld(), sampler, plan.shape), type.minY(), type.minY() + type.height()).also { grounds[name] = it }
 	}
 
+	/**
+	 * A tile to be made, and its making: how soon each of those who've asked for it wants it (theirs to say, least first:
+	 * LodGenerated.rank), the soonest of them counting.
+	 */
+	private class Job(val make: () -> Unit) {
+		val soon = HashMap<java.util.UUID, Double>()
+		val rank: Double get() = soon.values.minOrNull() ?: 0.0
+	}
+
+	/** Tiles to be made, by their keys, in the order they came. */
+	private val jobs = LinkedHashMap<String, Job>()
+
+	/** The one wanted soonest now taken off [jobs] and made (on a worker: as many of these are run as there are jobs). */
+	private fun next() {
+		val job = synchronized(jobs) { jobs.minByOrNull { it.value.rank }?.also { jobs.remove(it.key) } }?.value ?: return
+		job.make()
+	}
+
+	private fun keyOf(name: String, level: Int, tx: Long, tz: Long) = "$name/$level/$tx/$tz"
+
 	/** Tiles being made, so one asked for twice is made once (and each waiting asker sent it). */
 	private val making = ConcurrentHashMap<String, MutableList<(Tile) -> Unit>>()
 
@@ -232,6 +262,7 @@ object LodTiles {
 		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppingEvent> {
 			grounds.clear()
 			making.clear()
+			synchronized(jobs) { jobs.clear() }
 		}
 	}
 
@@ -239,19 +270,23 @@ object LodTiles {
 	 * Tile [level] at [tx], [tz] of [surface] (a planet's surface level), to [then] (off the server's thread): kept, or
 	 * made and kept.
 	 */
-	fun tile(surface: ServerLevel, level: Int, tx: Long, tz: Long, then: (Tile) -> Unit) = tile(surface.server, ground(surface), level, tx, tz, then)
+	fun tile(surface: ServerLevel, level: Int, tx: Long, tz: Long, then: (Tile) -> Unit) = tile(surface.server, ground(surface), level, tx, tz, then = then)
 
-	/** [tile] of [ground]'s. */
-	fun tile(server: net.minecraft.server.MinecraftServer, ground: Ground, level: Int, tx: Long, tz: Long, then: (Tile) -> Unit) {
+	/** [tile] of [ground]'s; [asker]: who's asked for it, and how soon they want it. */
+	fun tile(server: net.minecraft.server.MinecraftServer, ground: Ground, level: Int, tx: Long, tz: Long, asker: Pair<java.util.UUID, Double>? = null, then: (Tile) -> Unit) {
 		val name = ground.name
-		val key = "$name/$level/$tx/$tz"
+		val key = keyOf(name, level, tx, tz)
 		val waiting = synchronized(making) {
-			making[key]?.let { it += then; return }
+			making[key]?.let { all ->
+				all += then
+				asker?.let { (who, soon) -> synchronized(jobs) { jobs[key]?.soon?.put(who, soon) } }
+				return
+			}
 			mutableListOf(then).also { making[key] = it }
 		}
 		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
 		val biomes = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
-		sized().execute {
+		val job = Job {
 			val tile = runCatching {
 				read(file, name, level, tx, tz) ?: run {
 					val start = System.nanoTime()
@@ -262,6 +297,9 @@ object LodTiles {
 			val all = synchronized(making) { making.remove(key) } ?: waiting
 			if (tile != null) for (each in all) each(tile)
 		}
+		asker?.let { (who, soon) -> job.soon[who] = soon }
+		synchronized(jobs) { jobs[key] = job }
+		sized().execute(::next)
 	}
 
 	/** Tiles made, and how long they took (nanoseconds; logged every hundred). */
