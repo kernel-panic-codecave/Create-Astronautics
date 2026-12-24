@@ -264,7 +264,11 @@ class SystemBodiesGameTest {
 			val out = at.normalize()
 			val ground = net.kernelpanicsoft.astronautics.space.SurfaceCrossing.ground(at, sf.day(earth))
 			val across = moving.subtract(out.scale(moving.dot(out)))
-			if (moving.dot(out) <= 0.0) problems += "came out moving $moving, not out"
+			// (Out at its block a tick, less what the air under the plane took of it, and slowed by the planet's pull since: it's
+			// found some seconds after, near its height's top or past it.)
+			val slowed = sf.gm(earth) / at.lengthSqr() / 400.0 * since
+			net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Up through the plane: {} ticks since, going out at {}, slowed by {}", since, moving.dot(out), slowed)
+			if (moving.dot(out) + slowed !in 0.8..1.05) problems += "came out moving $moving, ${moving.dot(out)} out, not a block a tick less $slowed in $since ticks"
 			if (across.distanceTo(ground) > 0.12 * ground.length()) problems += "came out moving $moving, $across across the way out, not the ground's $ground"
 			arrived.discard()
 			finish()
