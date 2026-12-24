@@ -87,5 +87,8 @@
         "c:is_beach"
       ]
     }
-  ]
+  ],
+  "weather": {
+    "cloud": 0.08
+  }
 }

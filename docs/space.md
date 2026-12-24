@@ -499,14 +499,21 @@ terminator seen from orbit is where dusk is below. A world whose overworld doesn
   stars: a day side, a night side, a lasting dusk between. A stretched orbit holds one at three turns in two orbits
   instead (Mercury: a day some 78 real days). Venus's own: slow, backwards.
 
-Weather by region (to build). One field per planet, the one truth both sides read: moisture, warmth and rising air,
-large and slow over its map (seeded by the planet, drifting by the space clock, so server and clients agree unsent),
-its character its style's (Earth patchy, Venus overcast, Mars thin dust, an airless world none). What clouds are where,
-how thick and how high, comes of it.
-- **It rains** (or snows, by biome) only under cloud thick enough: the server's isRainingAt from the field (fires,
-  cauldrons, lightning, mobs, farmland, as the game asks it); the client's rain and thunder levels the field's at the
-  camera (the sky darkening, the sound, and a shader pack's rain, which reads them).
-- **/weather** still sets the whole level's, over the field.
+Weather by region (Weather, WeatherField). One field per planet, the one truth both sides read: noise over the globe
+itself, a pure function of the planet's seed and the space clock, so the server, its clients, the ground and orbit have
+the same unsent. Wide systems, some hundreds of thousands of blocks across and lasting a day, and in them showers of
+tens of thousands, that pass over a place in a quarter of an hour; carried west by the tropics' and the poles' winds
+and east by those between; the tropics and the middle latitudes wet, the belts between them dry. As often as the
+game's: rain a sixth of the time, a tenth of that thunder.
+- **It rains** (or snows, by biome) only under cloud, and whatever asks the level is told its own place's (as with the
+  time: fires, cauldrons, lightning, mobs, farmland); a client, its camera's (the sky darkening, the sound, and a shader
+  pack's rain, which reads them), fading as it climbs out of the weather. How much cloud there is, the clouds take from it.
+- **Its character** is its planet's style's (`weather`: the share of the time it rains, of that it storms, how much of
+  the sky is cloud): Earth's and ocean worlds' as here, a marginal one's sparse, a glacial one's snow, Mars's and
+  deserts' only thin cloud, a greenhouse's overcast without rain, an airless one's none.
+- **/weather** still sets the whole planet's (the one it's run on), over the field, for its time; with doWeatherCycle off
+  the weather stands still. A storm by day is dark enough to sleep, and slept through (the space clock run on) to its end.
+- To come: dust storms, where it's dry and there's air; the biome's own say in how wet a place is.
 
 The sky (to build). The game's skybox goes: on a surface the sky is the space view itself, behind the air. One sky from
 the ground to orbit, so nothing changes at the crossing (now it goes from blue to black at once).
@@ -780,7 +787,7 @@ written as a plan.
    1. Local time: the space clock and each place's time; sleeping's warp; /time,
       phantoms, a new world's morning; tidal locking (built; beds with players in them, phantoms and the look of the
       sky still to be seen in game).
-   2. Biomes bigger, in two scales (built). Then weather by region.
+   2. Biomes bigger, in two scales, and weather by region (built).
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it.
    4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
 5. Black holes in systems and cells; compact bodies' lensing.

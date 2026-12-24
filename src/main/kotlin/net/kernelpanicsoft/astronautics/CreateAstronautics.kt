@@ -108,6 +108,7 @@ object CreateAstronautics {
 		GalaxyWorld.init()
 		SpaceDimensions.init()
 		net.kernelpanicsoft.astronautics.space.SpaceClock.init()
+		net.kernelpanicsoft.astronautics.space.Weather.init()
 		net.kernelpanicsoft.astronautics.space.SleepWarp.init()
 		LocalFrames.init()
 		AstronauticsNetwork.init()

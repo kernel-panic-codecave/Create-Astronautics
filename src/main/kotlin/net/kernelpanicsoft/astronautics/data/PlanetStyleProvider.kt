@@ -71,6 +71,7 @@ abstract class PlanetStyleProvider(
 		private val grounds = LinkedHashMap<ResourceKey<Biome>, PlanetStyles.Layers>()
 		private val shifts = LinkedHashMap<ResourceLocation, Double>()
 		private var crater: net.kernelpanicsoft.astronautics.world.Craters? = null
+		private var climate = net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField.Climate.NONE
 
 		/** The planet classes ([PlanetClass]) the style is for. */
 		fun forClasses(vararg classes: PlanetClass) {
@@ -115,6 +116,11 @@ abstract class PlanetStyleProvider(
 			crater = craters
 		}
 
+		/** Its planets' weather: it rains [rain] of the time and thunders [storms] of that, and [cloud] of the sky's covered. */
+		fun weather(rain: Double, storms: Double, cloud: Double) {
+			climate = net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField.Climate(rain, storms, cloud)
+		}
+
 		/** The style as declared; every biome it names has layers, and it either names a world's generator or restyles one. */
 		fun build(): Style {
 			val biome = defaultBiome
@@ -122,7 +128,7 @@ abstract class PlanetStyleProvider(
 			require(biome != null || (rules.isEmpty() && grounds.isEmpty())) { "a style without a default biome can't restyle its generator" }
 			val missing = biome?.let { (rules.map { it.biome } + it).filterNot { biome -> biome in grounds } }.orEmpty()
 			require(missing.isEmpty()) { "no layers for $missing" }
-			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater)
+			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater, climate)
 		}
 	}
 }

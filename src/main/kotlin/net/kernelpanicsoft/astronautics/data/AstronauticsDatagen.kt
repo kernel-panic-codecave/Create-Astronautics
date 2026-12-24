@@ -54,6 +54,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 					override fun generate() {
 						style("gaia") {
 							forClasses(PlanetClass.M)
+							weather(rain = 0.16, storms = 0.1, cloud = 0.55)
 							generator(LevelStem.OVERWORLD)
 						}
 						style("hell") {
@@ -62,6 +63,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("rust") {
 							forClasses(PlanetClass.K)
+							weather(rain = 0.0, storms = 0.0, cloud = 0.08)
 							generator(LevelStem.OVERWORLD)
 							rule(RustBiomes.POLAR_CAP, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
 							rule(RustBiomes.SALT_FLATS, Tags.Biomes.IS_DEEP_OCEAN)
@@ -83,6 +85,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("hot") {
 							forClasses(PlanetClass.H)
+							weather(rain = 0.0, storms = 0.0, cloud = 0.05)
 							generator(LevelStem.OVERWORLD)
 							rule(HotBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
 							rule(HotBiomes.MOUNTAINS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
@@ -102,6 +105,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("marginal") {
 							forClasses(PlanetClass.L)
+							weather(rain = 0.06, storms = 0.05, cloud = 0.35)
 							generator(LevelStem.OVERWORLD)
 							rule(MarginalBiomes.TUNDRA, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY, Tags.Biomes.IS_COLD_OVERWORLD)
 							rule(MarginalBiomes.SEA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN)
@@ -122,6 +126,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("glacial") {
 							forClasses(PlanetClass.P)
+							weather(rain = 0.15, storms = 0.0, cloud = 0.5)
 							generator(LevelStem.OVERWORLD)
 							rule(GlacialBiomes.SHELF, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_BEACH)
 							rule(GlacialBiomes.RIVER, Tags.Biomes.IS_RIVER, Tags.Biomes.IS_SWAMP)
@@ -138,6 +143,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("ocean") {
 							forClasses(PlanetClass.O)
+							weather(rain = 0.25, storms = 0.15, cloud = 0.7)
 							generator(LevelStem.OVERWORLD)
 							// (The overworld as it is, its continents sunk nearly all under the sea, and warmer: reefs and islands.)
 							shift(Noises.CONTINENTALNESS, -0.45)
@@ -163,6 +169,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("greenhouse") {
 							forClasses(PlanetClass.N)
+							weather(rain = 0.0, storms = 0.0, cloud = 1.0)
 							generator(LevelStem.OVERWORLD)
 							rule(GreenhouseBiomes.LOWLANDS, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER,
 								Tags.Biomes.IS_SWAMP, Tags.Biomes.IS_BEACH)

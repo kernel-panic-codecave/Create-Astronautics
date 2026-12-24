@@ -37,6 +37,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<ShipGameTest>(only)) register<ShipGameTest>()
 			if (wants<KerrGameTest>(only)) register<KerrGameTest>()
 			if (wants<LocalTimeGameTest>(only)) register<LocalTimeGameTest>()
+			if (wants<WeatherGameTest>(only)) register<WeatherGameTest>()
 			if (wants<WormholeGameTest>(only)) register<WormholeGameTest>()
 			if (wants<GalaxyGameTest>(only)) register<GalaxyGameTest>()
 			if (wants<FlightGameTest>(only)) register<FlightGameTest>()

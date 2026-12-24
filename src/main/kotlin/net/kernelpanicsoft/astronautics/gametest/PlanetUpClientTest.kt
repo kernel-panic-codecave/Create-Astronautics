@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.minecraft.core.BlockPos
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
@@ -127,6 +128,41 @@ class PlanetUpClientTest {
 			for ((hour, clock, now) in turned + Triple("its beginning", begins.first, begins)) check(kotlin.math.abs(now.first - clock) < 0.01 && kotlin.math.abs(now.second - now.first) < 1e-3) {
 				"at $hour ($clock of a day) it's ${now.first} on the server, ${now.second} on the client"
 			}
+		}
+	}
+
+	/** A place where it rains and one where it doesn't at the same time, over one planet (Weather): the client's rain the server's at each, and what it looks like. */
+	@ClientGameTest
+	fun ClientGameTestContext.rainsByPlace() {
+		if (!ClientTestInput.selected("rainsByPlace")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(60)
+			command("gamemode spectator @a")
+			val problems = ArrayList<String>()
+			for (wet in listOf(true, false)) {
+				// (Looked for from the start outward: a place that rains, by day, or where it's clear and will be a while.)
+				var place = BlockPos.ZERO
+				onServer { server ->
+					val level = server.overworld()
+					val from = level.sharedSpawnPos
+					val t = net.kernelpanicsoft.astronautics.space.SpaceClock.now(server)
+					val random = java.util.Random(5)
+					place = (1..20_000).asSequence().map { n -> BlockPos(from.x + ((random.nextDouble() - 0.5) * n * 60).toInt(), 0, from.z + ((random.nextDouble() - 0.5) * n * 60).toInt()) }.first { p ->
+						val now = listOf(0.0, 120.0).map { net.kernelpanicsoft.astronautics.space.Weather.at(level, p.x.toDouble(), p.z.toDouble(), t + it)!!.rain }
+						val biome = level.chunkSource.generator.biomeSource.getNoiseBiome(p.x shr 2, 20, p.z shr 2, level.chunkSource.randomState().sampler()).value()
+						if (wet) now.min() > 0.95 && biome.hasPrecipitation() && biome.baseTemperature > 0.3f else now.max() == 0.0
+					}
+					server.playerList.players.forEach { it.teleportTo(level, place.x + 0.5, 110.0, place.z + 0.5, setOf(), 0f, 10f) }
+				}
+				waitTicks(400)
+				var there = 0f
+				onServer { there = net.kernelpanicsoft.astronautics.space.Weather.now(it.overworld(), place.x + 0.5, place.z + 0.5)!!.rain.toFloat() }
+				val seen = computeOnClient { it.level!!.getRainLevel(1f) }
+				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Rain by place: at {} (rain {}) the server has {}, the client {}", place, wet, there, seen)
+				takeScreenshot(if (wet) "weather_rain" else "weather_clear")
+				if (kotlin.math.abs(there - seen) > 0.02f || (seen > 0.2f) != wet) problems += "at $place ($wet) the client's rain is $seen, the server's $there"
+			}
+			check(problems.isEmpty()) { problems.joinToString("; ") }
 		}
 	}
 

@@ -63,5 +63,9 @@
         "c:is_desert"
       ]
     }
-  ]
+  ],
+  "weather": {
+    "cloud": 0.5,
+    "rain": 0.15
+  }
 }

@@ -2,5 +2,10 @@
   "classes": [
     "M"
   ],
-  "generator": "minecraft:overworld"
+  "generator": "minecraft:overworld",
+  "weather": {
+    "cloud": 0.55,
+    "rain": 0.16,
+    "storms": 0.1
+  }
 }

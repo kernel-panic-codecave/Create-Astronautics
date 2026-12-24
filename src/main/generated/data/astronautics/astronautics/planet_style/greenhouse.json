@@ -55,5 +55,8 @@
         "c:is_savanna"
       ]
     }
-  ]
+  ],
+  "weather": {
+    "cloud": 1.0
+  }
 }

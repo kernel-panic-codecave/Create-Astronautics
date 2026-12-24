@@ -91,6 +91,9 @@ object LocalTime {
 		return Sun(planet, SystemDimensions.play(galaxy.system(galaxy.star(planet.star) ?: return null)))
 	}
 
+	/** The planet whose turning [level]'s places have their own time by, if they do. */
+	fun planet(level: Level): PlanetGravity.Planet? = sun(level)?.planet
+
 	/** Whether [level]'s places each have their own time. */
 	@JvmStatic
 	fun has(level: Level): Boolean = sun(level) != null
@@ -123,10 +126,10 @@ object LocalTime {
 		return Time(clock, if (east > 0.0 && down > 0.0) 1.0 - down else down, round(t / Math.abs(sun.solar) - clock).toLong().coerceAtLeast(0L))
 	}
 
-	/** When it's next day at ([x], [z]) in [level] (play time, to a second), or null if it isn't within [within] seconds. */
+	/** When it's next day at ([x], [z]) in [level], no storm over it (play time, to a second), or null if it isn't within [within] seconds. */
 	fun morning(level: Level, x: Double, z: Double, within: Double): Double? {
 		val now = SpaceClock.seconds(level)
-		fun dark(t: Double) = at(level, x, z, t)?.dark == true
+		fun dark(t: Double) = at(level, x, z, t)?.dark == true || Weather.storms(level, x, z, t)
 		var before = now
 		if (!dark(before)) return now
 		while (before < now + within) {
@@ -156,14 +159,16 @@ object LocalTime {
 
 	private const val LOOK_AHEAD = 120.0
 
+	/** Where whatever's asking [level] is, out in the world if it's aboard a ship; null if nothing's said so ([enter]). */
+	fun asker(level: Level): Vec3? {
+		val place = asking.get()?.takeIf { it.level === level } ?: return null
+		return Sable.HELPER.projectOutOfSubLevel(level, Vec3(place.x, place.y, place.z))
+	}
+
 	/** The time where [level]'s being asked from, or null if it goes by the game's day. */
 	private fun here(level: Level, partialTick: Float = 0f): Time? {
 		if (sun(level) == null) return null
-		val place = asking.get()?.takeIf { it.level === level }
-		if (place != null) {
-			val out = Sable.HELPER.projectOutOfSubLevel(level, Vec3(place.x, place.y, place.z))
-			return at(level, out.x, out.z, partialTick)
-		}
+		asker(level)?.let { return at(level, it.x, it.z, partialTick) }
 		(if (level.isClientSide) camera() else null)?.let { return at(level, it.x, it.z, partialTick) }
 		val spawn = level.levelData.spawnPos
 		return at(level, spawn.x.toDouble(), spawn.z.toDouble(), partialTick)

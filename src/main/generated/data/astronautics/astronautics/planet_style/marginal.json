@@ -83,5 +83,10 @@
         "c:is_savanna"
       ]
     }
-  ]
+  ],
+  "weather": {
+    "cloud": 0.35,
+    "rain": 0.06,
+    "storms": 0.05
+  }
 }

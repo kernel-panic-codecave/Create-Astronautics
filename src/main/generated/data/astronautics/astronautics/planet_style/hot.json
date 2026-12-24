@@ -78,5 +78,8 @@
         "c:is_forest"
       ]
     }
-  ]
+  ],
+  "weather": {
+    "cloud": 0.05
+  }
 }

@@ -6,6 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField
 import net.minecraft.core.Holder
 import net.minecraft.core.Registry
 import net.minecraft.core.RegistryAccess
@@ -44,7 +45,9 @@ object PlanetStyles {
 	 * [default]), its surface rule ([rule], put ahead of the generator's, near the surface only), and its seas' fluid
 	 * ([fluid]: air for none, its basins dry). Either way, its [shifts]: how far each climate noise is moved, by the
 	 * noise's key (`minecraft:continentalness` down sinks the land, an ocean world; `minecraft:temperature` up warms it),
-	 * which its terrain, biomes and globe all follow (PlanetNoise); and its [craters], if it has them (an airless world's).
+	 * which its terrain, biomes and globe all follow (PlanetNoise); its [craters], if it has them (an airless world's); and
+	 * its [weather] (Weather): `rain` the share of the time it rains, `storms` the share of that it thunders, `cloud` how
+	 * much of its sky's covered, none of them if it doesn't say.
 	 *
 	 * Its JSON: [classes] the planet classes it's for (their survey letters, `"K"`); [generator] the world whose
 	 * generator it uses (the overworld's without one); then, to restyle it, [rules] each a list of biome tags and the
@@ -61,6 +64,7 @@ object PlanetStyles {
 		val layers: Map<ResourceKey<Biome>, Layers>,
 		val shifts: Map<ResourceLocation, Double> = emptyMap(),
 		val craters: Craters? = null,
+		val weather: WeatherField.Climate = WeatherField.Climate.NONE,
 	) {
 		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default)).distinct()
 
@@ -99,8 +103,9 @@ object PlanetStyles {
 					Codec.unboundedMap(ResourceKey.codec(Registries.BIOME), Layers.CODEC).optionalFieldOf("layers", emptyMap()).forGetter { it.layers },
 					Codec.unboundedMap(ResourceLocation.CODEC, Codec.doubleRange(-2.0, 2.0)).optionalFieldOf("shifts", emptyMap()).forGetter { it.shifts },
 					Craters.CODEC.optionalFieldOf("craters").forGetter { Optional.ofNullable(it.craters) },
-				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters ->
-					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts, craters.orElse(null))
+					WEATHER.optionalFieldOf("weather", WeatherField.Climate.NONE).forGetter { it.weather },
+				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters, weather ->
+					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts, craters.orElse(null), weather)
 				}
 			}.flatXmap({ style ->
 				val missing = style.default?.let { (style.rules.map { it.biome } + it).filterNot { biome -> biome in style.layers } } ?: emptyList()
@@ -186,6 +191,15 @@ object PlanetStyles {
 				.orElseGet { DataResult.error { "no block $id" } }
 		} ?: DataResult.error { "not a block: $name" }
 	}, { layer -> if (layer === STRATA) STRATA_NAME else BuiltInRegistries.BLOCK.getKey(layer as Block).toString() })
+
+	/** How wet a style's planets are. */
+	private val WEATHER: Codec<WeatherField.Climate> = RecordCodecBuilder.create { instance ->
+		instance.group(
+			Codec.doubleRange(0.0, 0.9).optionalFieldOf("rain", 0.0).forGetter { it.rain },
+			Codec.doubleRange(0.0, 1.0).optionalFieldOf("storms", 0.0).forGetter { it.storms },
+			Codec.doubleRange(0.0, 1.0).optionalFieldOf("cloud", 0.0).forGetter { it.cloud },
+		).apply(instance, WeatherField::Climate)
+	}
 
 	/** The style [key] names. */
 	fun of(registries: RegistryAccess, key: ResourceKey<Style>): Holder.Reference<Style> =

@@ -66,12 +66,11 @@ object SleepWarp {
 			val asked = level.gameRules.getInt(GameRules.RULE_PLAYERS_SLEEPING_PERCENTAGE)
 			val sleepers = awake.filter { it.isSleepingLongEnough }
 			if (sleepers.size < maxOf(1, ceil(awake.size * asked / 100.0).toInt())) continue
-			val nights = sleepers.filter { LocalTime.at(level, it.x, it.z)?.dark == true }
-			if (nights.isEmpty()) {
-				// (Day already, but a storm's dark: slept through as the game has it.)
-				if (level.isThundering) clearWeather(level)
-				continue
-			}
+			// (Weather given by a command goes, as the game's does when it's slept through; a storm of the planet's own by
+			// day is dark enough to sleep, and slept through as a night is.)
+			if (level.gameRules.getBoolean(GameRules.RULE_WEATHER_CYCLE)) Weather.ungive(level)
+			val nights = sleepers.filter { LocalTime.at(level, it.x, it.z)?.dark == true || Weather.storms(level, it.x, it.z, SpaceClock.now(server)) }
+			if (nights.isEmpty()) continue
 			if (!level.gameRules.getBoolean(GameRules.RULE_DAYLIGHT) || !toMorning(level, nights.map { it.position() })) {
 				for (sleeper in sleepers) {
 					sleeper.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST))
@@ -80,15 +79,10 @@ object SleepWarp {
 				continue
 			}
 			asleep = true
-			if (!running && level.isRaining) clearWeather(level)
 			break
 		}
 		if (!asleep && kept) stop(server)
 		kept = asleep
-	}
-
-	private fun clearWeather(level: ServerLevel) {
-		if (level.gameRules.getBoolean(GameRules.RULE_WEATHER_CYCLE)) level.resetWeatherCycle()
 	}
 
 	/**
