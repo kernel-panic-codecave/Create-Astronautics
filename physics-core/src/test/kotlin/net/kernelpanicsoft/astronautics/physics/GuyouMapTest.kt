@@ -1,0 +1,96 @@
+package net.kernelpanicsoft.astronautics.physics
+
+import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
+import org.junit.jupiter.api.Test
+import java.util.Random
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sqrt
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class GuyouMapTest {
+	private val half = 4_000_000.0
+	private val map = GuyouMap(half)
+
+	private fun globe(x: Double, z: Double) = DoubleArray(3).also { map.toGlobe(x, z, it) }
+	private fun apart(a: DoubleArray, b: DoubleArray) = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
+	private fun assertAt(x: Double, y: Double, z: Double, at: DoubleArray) = assertTrue(apart(doubleArrayOf(x, y, z), at) < 1e-7, at.contentToString())
+
+	/** The middle, the poles, the quarters and the corners are where Guyou's has them, and north's up. */
+	@Test
+	fun itsLandmarksAreInTheirPlaces() {
+		val r = sqrt(0.5)
+		assertAt(1.0, 0.0, 0.0, globe(0.0, 0.0))
+		assertAt(0.0, 0.0, 1.0, globe(0.0, -half / 2))
+		assertAt(0.0, 0.0, -1.0, globe(0.0, half / 2))
+		assertAt(0.0, 1.0, 0.0, globe(half / 2, 0.0))
+		assertAt(-1.0, 0.0, 0.0, globe(half, 0.0))
+		assertAt(0.0, 0.0, 1.0, globe(half, -half / 2))
+		assertAt(0.0, r, r, globe(half / 2, -half / 2))
+		assertAt(0.0, -r, -r, globe(-half / 2, half / 2))
+	}
+
+	/** Every place on the ground is one on the globe, and that one it: to a hundredth of a block, but right by a corner. */
+	@Test
+	fun thereAndBack() {
+		val random = Random(1)
+		val back = DoubleArray(2)
+		var worst = 0.0
+		repeat(20_000) {
+			val x = (random.nextDouble() * 2 - 1) * half * 0.999999
+			val z = (random.nextDouble() - 0.5) * half * 0.999999
+			if (hypot(abs(x) - half / 2, abs(z) - half / 2) < 20_000) return@repeat
+			val g = globe(x, z)
+			assertEquals(1.0, apart(g, DoubleArray(3)), 1e-12)
+			map.toGround(g[0], g[1], g[2], back)
+			worst = maxOf(worst, hypot(back[0] - x, back[1] - z))
+		}
+		assertTrue(worst < 0.01, "$worst blocks off")
+	}
+
+	/** The ground carries on over each edge: the north and south ones turned half round. */
+	@Test
+	fun theEdgesMeet() {
+		val random = Random(2)
+		val home = DoubleArray(3)
+		repeat(2_000) {
+			val x = (random.nextDouble() * 2 - 1) * half
+			val z = (random.nextDouble() - 0.5) * half
+			val over = random.nextDouble() * 1000
+			assertTrue(apart(globe(half + over, z), globe(-half + over, z)) < 1e-9)
+			for (side in listOf(-1, 1)) {
+				val past = globe(x, side * (half / 2 + over))
+				assertTrue(apart(past, globe(half - x, side * (half / 2 - over))) < 1e-9)
+				if (abs(abs(x) - half / 2) > 20_000) assertTrue(apart(past, globe(x, side * (half / 2 - over))) < 0.01, "a step over is a step on")
+			}
+			map.home(x, -half / 2 - 1 - over, home)
+			assertEquals(-1.0, home[2])
+			assertTrue(home[0] in -half..half && home[1] in -half / 2..half / 2)
+		}
+	}
+
+	/** Shapes are true: a step east and one south on the ground are as long on the globe, and square; as long as [GuyouMap.scale] has it. */
+	@Test
+	fun shapesAreTrue() {
+		val random = Random(3)
+		val step = 50.0
+		repeat(5_000) {
+			val x = (random.nextDouble() * 2 - 1) * half
+			val z = (random.nextDouble() - 0.5) * half
+			if (hypot(abs(x) - half / 2, abs(z) - half / 2) < 100_000) return@repeat
+			val a = globe(x - step, z); val b = globe(x + step, z)
+			val c = globe(x, z - step); val d = globe(x, z + step)
+			val east = apart(a, b)
+			val south = apart(c, d)
+			assertEquals(1.0, east / south, 1e-3)
+			assertEquals(0.0, (0..2).sumOf { (b[it] - a[it]) * (d[it] - c[it]) } / (east * south), 1e-3)
+			// (East, south and out are right-handed as on the ground: east × north = out.)
+			val o = globe(x, z)
+			val e = DoubleArray(3) { b[it] - a[it] }
+			val n = DoubleArray(3) { c[it] - d[it] }
+			assertTrue((e[1] * n[2] - e[2] * n[1]) * o[0] + (e[2] * n[0] - e[0] * n[2]) * o[1] + (e[0] * n[1] - e[1] * n[0]) * o[2] > 0)
+			assertEquals(map.scale(x, z), 2 * step / (east * half / Math.PI), 2e-3 * map.scale(x, z))
+		}
+	}
+}
