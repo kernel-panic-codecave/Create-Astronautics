@@ -52,8 +52,7 @@ class PlanetClass(val letter: Char, val name: String, val description: String, v
 			if (build.giant) return if (mass > 4000.0) T else J
 			// (Too small to keep air: bare, whatever the temperature.)
 			if (mass < 0.08) return D
-			// (Its surface: the equilibrium temperature raised by its air, more for bigger worlds.)
-			val surface = temperature + 33.0 * minOf(mass, 4.0)
+			val surface = surface(mass, temperature)
 			return if (surface > 700.0) { if (mass > 1.5) Y else D }
 			else if (surface > 400.0) { if (mass > 0.6 && water > 0.4) N else H }
 			else if (surface > 330.0) H
@@ -61,6 +60,27 @@ class PlanetClass(val letter: Char, val name: String, val description: String, v
 			else if (surface > 220.0) { if (water > 0.5) L else K }
 			else if (surface > 150.0) { if (water > 0.3) P else K }
 			else P
+		}
+
+		/** The temperature (K) of the ground of a world of [mass] (Earth masses) with air: its [equilibrium] one raised by its air, more for bigger worlds. */
+		private fun surface(mass: Double, equilibrium: Double): Double = equilibrium + 33.0 * minOf(mass, 4.0)
+
+		/**
+		 * How warm a world of [planetClass] and [mass] at [temperature] (its equilibrium one, K) is for its class: from −1, as
+		 * cold as they come, to 1, as hot; 0 the usual (Earth's, for class M). 0 for those whose air or lack of it has more say
+		 * in it than their star.
+		 */
+		fun warmth(planetClass: PlanetClass, mass: Double, temperature: Double): Double {
+			val (cold, usual, hot) = when (planetClass) {
+				M, O -> Triple(265.0, 311.0, 330.0)
+				L -> Triple(220.0, 280.0, 330.0)
+				K -> Triple(150.0, 215.0, 265.0)
+				P -> Triple(50.0, 150.0, 220.0)
+				H -> Triple(330.0, 420.0, 700.0)
+				else -> return 0.0
+			}
+			val surface = surface(mass, temperature)
+			return (if (surface < usual) (surface - usual) / (usual - cold) else (surface - usual) / (hot - usual)).coerceIn(-1.0, 1.0)
 		}
 
 		/** A body's equilibrium temperature (K) at [distance] AU from a star of [luminosity] suns (no albedo). */
@@ -88,6 +108,8 @@ class Body(
 	val nether: Boolean = false,
 	/** How many times it turns (against the stars, east) for each time round its orbit, where that's known for it; null: by [locked]. */
 	val turning: Double? = null,
+	/** How warm it is for its class, −1 to 1 ([PlanetClass.warmth]): by its star's light and how far off it is. */
+	val warmth: Double = 0.0,
 ) {
 	/**
 	 * How many times it turns for each time round its orbit, held so by its tides: once, one face kept to what it's round;
@@ -242,7 +264,8 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val water = random.nextDouble()
 				val radius = build.radius(mass)
 				val moons = moons(random, path, bodyName, build, mass, radius, light, a, primary)
-				planets += Body(path, bodyName, build, PlanetClass.of(build, mass, temperature, water), mass, radius, orbit, moons)
+				val planetClass = PlanetClass.of(build, mass, temperature, water)
+				planets += Body(path, bodyName, build, planetClass, mass, radius, orbit, moons, warmth = PlanetClass.warmth(planetClass, mass, temperature))
 				a *= random.range(1.4, 2.1)
 			}
 			val belts = ArrayList<Belt>()
@@ -288,8 +311,9 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val water = random.nextDouble()
 				// (A moon's warmth: its planet's distance from the star; a giant's tides warm its inner moons a little.)
 				val temperature = PlanetClass.equilibrium(light, a) + if (build.giant && n < 2) 20.0 else 0.0
+				val planetClass = PlanetClass.of(moonBuild, moonMass, temperature, water)
 				if (distance * (1.0 + e) <= 0.5 * reach) moons += Body("$path.${moons.size + 1}", "$planetName ${roman(moons.size + 1)}", moonBuild,
-					PlanetClass.of(moonBuild, moonMass, temperature, water), moonMass, moonRadius, orbit, emptyList())
+					planetClass, moonMass, moonRadius, orbit, emptyList(), warmth = PlanetClass.warmth(planetClass, moonMass, temperature))
 				distance *= random.range(1.4, 2.2)
 			}
 			return moons

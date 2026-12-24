@@ -145,6 +145,17 @@ class GalaxyTest {
 		assertTrue(galaxy.near(home[0], home[1], home[2], 1.0).any { it.id == StarId.HOME })
 	}
 
+	/** A world's as warm for its class as its star has it: nearer in, warmer; Earth neither; and class M's come both ways. */
+	@Test
+	fun worldsAreWarmedByTheirStar() {
+		val m = PlanetClass.M
+		val out = listOf(0.88, 0.95, 1.0, 1.1, 1.3, 1.43).map { PlanetClass.warmth(m, 1.0, PlanetClass.equilibrium(1.0, it)) }
+		assertTrue(out.zipWithNext().all { (near, far) -> near > far }, "nearer is warmer: $out")
+		assertEquals(0.0, out[2], 0.01)
+		assertTrue(out.first() > 0.8 && out.last() < -0.8, "$out")
+		assertEquals(0.0, PlanetClass.warmth(PlanetClass.D, 0.01, 100.0))
+	}
+
 	@Test
 	fun systemsHaveAVarietyOfWorlds() {
 		val galaxy = small()

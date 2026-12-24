@@ -806,12 +806,28 @@ written as a plan.
 10. Time warp for coasting (sleeping's clock, 4.1, run by choice); aerodynamics, Mach effects and sound; planets' surfaces.
 
 **To do besides:**
-- **A world's warmth by its star** (the user's): its class comes of its warmth already (PlanetClass.of: a star's light and how
-  far off it is, and its air's), class M only between 265 and 330 K; but two of a class have one climate. So its
-  temperature noise moved by where in its class's range it is, Earth's (311 K) not at all: near the inner edge deserts and
-  jungle to high latitudes and little ice, or none; near the outer one, ice to the middle ones. Added with the latitude's
-  share (PlanetNoise.Latitude), not by a style's shift, which is all its worlds' alike; its snow line, sea ice and weather
-  to follow. A moon's by its planet's place. Kept with the planet (Shape), so ones made before stay as they are.
+- **A world's warmth by its star** (built: PlanetClass.warmth, PlanetNoise.Latitude): its class comes of its star's light and
+  how far off it is, and where in its class's range it is moves its temperature noise (Earth's not at all): near the inner
+  edge forest to the poles and little ice; near the outer one, snow to the middle latitudes. Kept with the planet, so ones
+  made before stay as they are. To do: how much it rains, storms and clouds over by it too (now its style's).
+- **Round ice caps from space** (the user's: Mercator's projection backwards). Charted round the camera, a pole's a line on
+  the map like any other, and its ice a belt across the globe from over it. Fixed latitudes and longitudes
+  instead, rows closer together toward the poles by as much as the globe squeezes them sideways (latitude the
+  gudermannian of the way north): land there smaller, its shapes true. The map's height (half its width) reaches 66.5° so;
+  so true to 60° (0.84 of the way), the rest of it stretched to the pole, under the ice. The same latitudes for climate and
+  the Sun's height on new worlds: the cold bands then a sixth of the ground, not a third (a sphere's: 13%). In orbit
+  at any height, low too (the user's: it mustn't read as a band): the place under a thing is its own latitude and
+  longitude, not by the way it's flown (GlobeChart's carrying goes), so over a pole it comes down the far side of the same
+  half. Coming down, the ground under it eases from the globe's size to its own (twice at 60°, none at the equator; its
+  shape as well past 60°), done by the crossing; not onto the pole's point itself, but a little beside it. To try first:
+  that easing, with pictures at several heights, over a pole, 60° and the equator.
+  The crossing's portal lines up only where the ground's shape is the globe's (to 60°, scaled), so the patch under what
+  crosses is laid flat and at its own size, as now, by its true latitude and longitude, and blended into the globe round it.
+  **The poles' edges** (new worlds): walked over, a pole is come down the other side of, not onto the other pole. Its edge
+  joined so is a mirror's image, which nothing can be seen or built through; so no portals there: a whiteout closes in to a
+  few blocks, and whatever crosses is put over whole, half way round the same edge and heading back from it, and it clears.
+  The ground needn't meet there, and the pole's point is hidden from what comes down. On airless worlds, a crater's dark for
+  the whiteout. East and west stay seamless.
 - **Lagrange points.** A frame falls round one body at a time (a conic), so of a pair's five points L3, L4 and L5 are only
   places on the smaller's own orbit (a ship put there keeps its distance, but isn't drawn back), and L1 and L2 aren't
   there: what's at them has another period, and drifts off. To build: points kept with each pair (a planet and its star, a

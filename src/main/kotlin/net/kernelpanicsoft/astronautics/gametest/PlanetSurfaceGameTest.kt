@@ -391,6 +391,34 @@ class PlanetSurfaceGameTest {
 		succeed()
 	}
 
+	/** A planet warm for its kind has less snow than the usual, one cold for it more, but some mild land left ([PlanetNoise.Shape.warmth]). */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	fun GameTestHelper.warmPlanetsHaveLessSnow() {
+		val access = level.server.registryAccess()
+		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
+			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val side = 8_000_000
+		val snowy = listOf(-1.0, 0.0, 1.0).map { warmth ->
+			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L),
+				PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true,
+					regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = warmth), 5L)
+			// (Asked for high up: lower's caves', under high land.)
+			var snow = 0
+			var all = 0
+			for (z in -side / 4 until side / 4 step side / 200) for (x in -side / 2 until side / 2 step side / 100) {
+				val biome = generator.biomeSource.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(200), QuartPos.fromBlock(z), state.sampler())
+				if (biome.`is`(Tags.Biomes.IS_OCEAN)) continue
+				all++
+				if (biome.value().coldEnoughToSnow(BlockPos(x, 64, z))) snow++
+			}
+			snow.toDouble() / all
+		}
+		CreateAstronautics.LOGGER.info("Planet warmth: snowy {} of the land (cold, usual, warm)", snowy)
+		assertTrue(snowy[0] > 1.3 * snowy[1] && snowy[1] > 2.0 * snowy[2]) { "snowy: $snowy" }
+		assertTrue(snowy[0] < 0.75) { "all snow: $snowy" }
+		succeed()
+	}
+
 	/**
 	 * A planet's chunks have the biomes its generator answers with (its globe's and far terrain's), from pole to pole
 	 * and across its edges: made from the noise router, those from the climate sampler, its latitudes in both.

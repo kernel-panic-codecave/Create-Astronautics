@@ -78,6 +78,7 @@ object PlanetSurfaces {
 				putBoolean("Whole", shape.whole)
 				putDouble("Regions", shape.regions)
 				putDouble("Ranges", shape.ranges)
+				putDouble("Warmth", shape.warmth)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
@@ -103,7 +104,7 @@ object PlanetSurfaces {
 							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"),
 							// (As it was made: one before continents were split, its climate all at one scale.)
 							biomeScale = planet.getDouble(if (planet.contains("BiomeScale")) "BiomeScale" else "ClimateScale"),
-							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"))
+							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"), warmth = planet.getDouble("Warmth"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -371,7 +372,7 @@ object PlanetSurfaces {
 		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null)).body(body.path) ?: return null
 		// (One made already keeps its continents and scale: its new chunks must meet its old.)
 		val made = data(server).planets[name]?.first
-		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split, whole = made.whole, regions = made.regions, ranges = made.ranges) }
+		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split, whole = made.whole, regions = made.regions, ranges = made.ranges, warmth = made.warmth) }
 			// (The world's own levels, as they were when it was new.)
 			.let {
 				if (!(body.overworld || body.nether) || ownRanges(server)) it

@@ -63,7 +63,8 @@ object PlanetNoise {
 	 * [craters], if it has them (its style's), whether its noises go round it of themselves, nothing blended ([whole]), how much faster
 	 * its climate's broad regions vary, over the biomes in them ([regions], [Sampled.climate]; 0: it has none), and how much
 	 * faster its ranges and plains do ([ranges], [Sampled.landform]), its land in them the game's own size (0: it has none,
-	 * its land as wide as its biomes, and what moves its noises about not to their scale, [moved]: a world made before them).
+	 * its land as wide as its biomes, and what moves its noises about not to their scale, [moved]: a world made before them);
+	 * and how warm it is for its kind, −1 to 1 ([warmth]: by its star, PlanetClass.warmth; its temperature's, [Latitude]).
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -80,6 +81,7 @@ object PlanetNoise {
 		val whole: Boolean = false,
 		val regions: Double = 0.0,
 		val ranges: Double = 0.0,
+		val warmth: Double = 0.0,
 	) {
 		/** Its width east-west, and north-south. */
 		val side: Int get() = 2 * half
@@ -456,7 +458,7 @@ object PlanetNoise {
 
 	/** [value] of temperature at block [z] of [planet] (its [Shape]), by latitude. */
 	@JvmStatic
-	fun temperature(planet: Any, value: Double, z: Int): Double = Latitude.TEMPERATURE.at(value, planet as Shape, z)
+	fun temperature(planet: Any, value: Double, z: Int): Double = Latitude.TEMPERATURE.at(value, planet as Shape, z) + Latitude.warmed(planet, z)
 
 	/** [value] of humidity at block [z] of [planet] (its [Shape]), by latitude. */
 	@JvmStatic
@@ -510,9 +512,22 @@ object PlanetNoise {
 	 * either pole, so the north and south edges still meet seamlessly.
 	 */
 	private class Latitude(val keep: Double, val of: (Double) -> Double) {
-		fun at(value: Double, shape: Shape, z: Int): Double = keep * value + of(PI / 2 * (shape.centreZ - z).toDouble() / shape.halfZ)
+		fun at(value: Double, shape: Shape, z: Int): Double = keep * value + of(latitude(shape, z))
 
 		companion object {
+			private fun latitude(shape: Shape, z: Int): Double = PI / 2 * (shape.centreZ - z).toDouble() / shape.halfZ
+
+			/**
+			 * What a planet's [Shape.warmth] adds to its temperature: a warm one's poles most (at the warmest, too warm for
+			 * snow but here and there), its equator hardly (hotter, it'd be all desert); a cold one everywhere alike (at the
+			 * coldest, snowy from 35°, only its tropics mild).
+			 */
+			fun warmed(shape: Shape, z: Int): Double {
+				if (shape.warmth <= 0.0) return 0.5 * shape.warmth
+				val s = sin(latitude(shape, z))
+				return shape.warmth * (0.05 + 0.5 * s * s)
+			}
+
 			/**
 			 * Two fifths of the noise, and by latitude: warm at the equator (0.45: vanilla's warm biomes, jungles where
 			 * it's wet), hottest in a belt round 25° (near 0.6: vanilla's hottest, all desert, where it's dry too), cool
