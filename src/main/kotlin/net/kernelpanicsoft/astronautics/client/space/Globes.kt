@@ -48,13 +48,13 @@ import kotlin.math.sqrt
  * ones cover them; planets lit by the system's primary star (a little light on their night sides), turning on their
  * own day; stars glowing in their own colour with a halo.
  *
- * Looks, for now: made here from what the galaxy says of each body (gas and ice giants banded; rocky worlds by class:
- * oceans and continents, deserts, ice, clouds, bare rock), 3D noise on the sphere so they've no seam.
+ * A world with a surface is painted from a map of it, its generator's heights and biomes (GlobeMaps); till that's come, in
+ * its class's one colour ([plain]): nothing's shown that isn't there. Giants, which have none, are banded, made up here.
  *
- * Near enough to make out ([MAP_FROM]), a world with a surface is its surface itself: its far terrain's own voxels
+ * Near enough to make out ([VOXELS_FROM]), it's its surface itself: its far terrain's own voxels
  * (VoxelLod.globe), drawn from the place on its map its chart has under the camera, so coming down through its boundary
- * (SurfaceCrossing) what was its globe is the ground, where it was. With far terrain off (the client's config), it's
- * painted from a small map of its generator's heights and biomes (GlobeMaps), its relief raised.
+ * (SurfaceCrossing) what was its globe is the ground, where it was. With far terrain off (the client's config), it's the
+ * painted one from near too, its relief raised.
  */
 object Globes {
 	/** Where globes are put in scaled space: this far from the camera (inside SpaceSky's dome, 100). */
@@ -68,10 +68,10 @@ object Globes {
 	private const val NEAREST = 1.0
 
 	/**
-	 * How big a globe must look (its angular radius, radians) for its map to be asked for: twice the full Moon's from
-	 * Earth. Smaller, its painted look shows all there is to see; and a new world's maps are made only as they're needed.
+	 * How big a globe must look (its angular radius, radians) to be drawn in voxels: twice the full Moon's from Earth.
+	 * Smaller, its painted map shows all there is to see.
 	 */
-	private const val MAP_FROM = 0.02
+	private const val VOXELS_FROM = 0.02
 
 	/** Smaller than this (its angular radius, radians) a planet or moon's drawn as a point of light. */
 	private const val POINT = 0.0015
@@ -110,6 +110,12 @@ object Globes {
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }
+		// (The maps of those big enough to have a shape asked for, the nearest first: they're made one at a time.)
+		for (i in order.asReversed()) {
+			val planet = play.bodies[i].body ?: continue
+			if (GlobeMaps.mapped(planet) && play.bodies[i].body != under?.body && play.bodies[i].radius >= POINT * distance(places[i], cam))
+				GlobeMaps.clientMap(play.system.star.id, play.bodies[i].path)
+		}
 		RenderSystem.depthMask(false)
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
@@ -131,32 +137,32 @@ object Globes {
 			if (body.radius / d < POINT) {
 				val lit = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
 				val seen = 0.5 - 0.5 * (lit[0] * centre[0] + lit[1] * centre[1] + lit[2] * centre[2]) / sqrt(centre.sumOf { it * it })
-				val colour = body.body?.let { look(it, lit, 0.3, 0) } ?: 0x909090
+				val colour = body.body?.let { plain(it) } ?: 0x909090
 				halo(centre, SKY * POINT * 1.6, mix(colour, 0xFFFFFF, 0.5), (0.25 + 0.75 * seen).toFloat(), modelView, projection)
 				continue
 			}
 			// (Lit from the primary star: its direction from the body; turned as it turns in its sphere (SphereFrames.spin),
 			// seen from there or anywhere.)
-			val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
+			val light = (if (litFromCamera) DoubleArray(3) { cam[it] - at[it] } else DoubleArray(3) { sun[it] - at[it] }).also { normalise(it) }
 			val spin = SphereFrames.spin(play, body, t)
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
 			// (Finer the bigger it looks: from a few degrees across, its relief shows.)
 			val across = body.radius / d
 			val voxels = VoxelLod.on
-			val chart = charts.getOrPut(name) { GlobeChart() }
+			val chart = charts.getOrPut(name) { GlobeChart(body.body?.let { GlobeMaps.shapeOf(body).globe }) }
 			val toCamera = DoubleArray(3) { cam[it] - at[it] }
 			chart.follow(toCamera, spin)
-			val globe = if (voxels && across > MAP_FROM) voxels(level, play, body, name, toCamera, spin, light, modelView, projection) else null
-			// (Under its voxels, painted a little smaller: seen where they're still to come. All there, only coarsely: just after
+			val globe = if (voxels && across > VOXELS_FROM) voxels(level, play, body, name, toCamera, spin, light, modelView, projection) else null
+			// (Under its voxels, painted, as big as it is, its air lying on it: seen where they're still to come, and never over them (it writes no depth). All there, only coarsely: just after
 			// a jump the GPU's choice of them is a moment behind, and the stars would show through.)
 			run {
-				RenderSystem.setShaderTexture(0, texture(play, body, across > MAP_FROM && !voxels))
+				RenderSystem.setShaderTexture(0, texture(play, body))
 				val bands = when { globe?.covered == true -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
-				// (A world mapped from its generator: its map charted round the camera ([GlobeChart]); else as it's painted.)
-				val mapped = !voxels && textures.containsKey("$name#map")
-				drawSphere(centre, if (globe == null) radius else radius * 0.97, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF,
-					relief = if (mapped) reliefs[name] else null, bands = bands, chart = if (mapped) chart else null)
+				// (A world mapped from its generator: its map charted round the camera ([GlobeChart]), unless its ground folds and its map's by true latitude; else as it's painted.)
+				val mapped = textures.containsKey("$name#map")
+				drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF,
+					relief = if (mapped && globe == null) reliefs[name] else null, bands = bands, chart = if (mapped && chart.globe == null) chart else null)
 			}
 			if (globe != null) {
 				RenderSystem.enableDepthTest()
@@ -188,7 +194,7 @@ object Globes {
 		val star = play.system.star.id
 		val surface = LodTiles.clientSurface(star, body.path) ?: return null
 		// (Its chart as the server has it, which it's carried down by: ours put right if it's not the same.)
-		SurfaceCrossing.told?.takeIf { it !== heard && it.star == star && it.path == body.path && it.level == level.dimension().location().toString() }?.let { told ->
+		SurfaceCrossing.told?.takeIf { charts.getValue(name).globe == null && it !== heard && it.star == star && it.path == body.path && it.level == level.dimension().location().toString() }?.let { told ->
 			heard = told
 			val theirs = told.chart().also { it.follow(toCamera, spin, PI) }
 			if (theirs.apart(charts.getValue(name)) > SAME) charts[name] = theirs
@@ -223,9 +229,13 @@ object Globes {
 		val at = DoubleArray(3).also { play.position(planet.body, t, it) }
 		val sun = DoubleArray(3).also { play.position(play.bodies[0], t, it) }
 		val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
-		val chart = GlobeChart().also { it.startAt((x - (planet.shape.centreX - planet.shape.half)) / planet.shape.side, (z - (planet.shape.centreZ - planet.shape.halfZ)) / planet.shape.sideZ) }
+		val chart = GlobeChart(planet.shape.globe).also { it.startAt((x - (planet.shape.centreX - planet.shape.half)) / planet.shape.side, (z - (planet.shape.centreZ - planet.shape.halfZ)) / planet.shape.sideZ) }
 		return along(DoubleArray(9).also { chart.frame(SphereFrames.spin(play, planet.body, t), it) }, light, much)
 	}
+
+	/** Whether globes are lit from where they're seen, not by their star (for tests: a pole's never well lit). */
+	@Volatile
+	var litFromCamera = false
 
 	/** The chart last heard from the server. */
 	private var heard: SurfaceCrossing.Chart? = null
@@ -487,15 +497,12 @@ object Globes {
 
 	/**
 	 * [body]'s look (made once a body): longitude across, north up. A world with a map from its generator (GlobeMaps):
-	 * painted from that once it's come (asked for when first seen), its made-up look till then.
+	 * painted from that once it's come ([draw] asks), one plain colour till then.
 	 */
-	private fun texture(play: PlaySystem, body: PlayBody, near: Boolean): ResourceLocation {
+	private fun texture(play: PlaySystem, body: PlayBody): ResourceLocation {
 		val name = "${play.system.star.id}/${body.path}"
 		val planet = body.body
-		// (Its map once it's near enough to show it (made on the server the first time it's asked for); else painted.)
-		if (planet != null && GlobeMaps.mapped(planet) && (near || textures.containsKey("$name#map"))) {
-			GlobeMaps.clientMap(play.system.star.id, body.path)?.let { map -> return mapTexture(name, map) }
-		}
+		if (planet != null && GlobeMaps.mapped(planet)) GlobeMaps.clientMap(play.system.star.id, body.path)?.let { map -> return mapTexture(name, map) }
 		textures[name]?.let { return it }
 		val image = NativeImage(WIDE, HIGH, false)
 		val seed = (play.system.star.id * 31 + body.path.hashCode()).toInt()
@@ -503,7 +510,7 @@ object Globes {
 			val phi = PI / 2 - PI * (y + 0.5) / HIGH
 			val lambda = -2 * PI * (x + 0.5) / WIDE
 			val n = doubleArrayOf(cos(phi) * cos(lambda), sin(phi), cos(phi) * sin(lambda))
-			val rgb = if (planet == null) 0x808080 else look(planet, n, phi, seed)
+			val rgb = if (planet == null) 0x808080 else if (planet.build.giant) banded(planet, n, phi, seed) else plain(planet)
 			// (NativeImage is ABGR.)
 			image.setPixelRGBA(x, y, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
 		}
@@ -604,38 +611,27 @@ object Globes {
 		return ch(16) or ch(8) or ch(0)
 	}
 
-	/** A body's colour where its surface points along [n] (latitude [phi]). */
-	private fun look(planet: Body, n: DoubleArray, phi: Double, seed: Int): Int {
-		val lat = abs(phi) / (PI / 2)
-		if (planet.build.giant) {
-			// (Bands by latitude, wavering with longitude: tan and orange for gas, cyan and blue for ice.)
-			val wobble = fbm(n[0] * 3, n[1] * 3, n[2] * 3, seed, 3) * 0.6
-			val band = 0.5 + 0.5 * sin(phi * 14.0 + wobble * 3.0 + (seed and 7))
-			val (a, b) = if (planet.build == BodyBuild.ICE_GIANT) 0x9FD8E6 to 0x4A78C8 else 0xE8D2A8 to 0xB0703C
-			return mix(a, b, band)
-		}
-		val height = fbm(n[0] * 2.2, n[1] * 2.2, n[2] * 2.2, seed, 5)
-		val detail = fbm(n[0] * 9, n[1] * 9, n[2] * 9, seed + 1, 3)
-		return when (planet.planetClass) {
-			PlanetClass.M, PlanetClass.O, PlanetClass.L -> {
-				val sea = when (planet.planetClass) { PlanetClass.O -> 0.35; PlanetClass.L -> -0.25; else -> 0.05 }
-				when {
-					lat > 0.86 + 0.06 * detail -> 0xF2F6FA
-					height < sea -> mix(0x1E4E8C, 0x2C6CB0, (height - sea + 0.6).coerceIn(0.0, 1.0))
-					planet.planetClass == PlanetClass.L -> mix(0x8C7A4A, 0x6C7A3A, detail * 0.5 + 0.5)
-					// (Green, drier toward the tropics where the noise says so: a desert belt that fades in and out.)
-					else -> {
-						val dry = (1.0 - abs(lat - 0.2) / 0.15).coerceIn(0.0, 1.0) * (detail * 0.5 + 0.6).coerceIn(0.0, 1.0)
-						mix(mix(0x3C7A2E, 0x5E8C3A, detail * 0.5 + 0.5), 0xC8B070, dry)
-					}
-				}
-			}
-			PlanetClass.H -> mix(0xD8B878, 0xA87848, height * 0.5 + 0.5)
-			PlanetClass.K -> mix(0xA05A3C, 0xC88A5A, height * 0.5 + 0.5).let { if (lat > 0.9) 0xE8E4E0 else it }
-			PlanetClass.P -> mix(0xE6F0F8, 0xA8C4DC, (detail * 0.5 + 0.5) * 0.6)
-			PlanetClass.N -> mix(0xE8D9A0, 0xC8B070, 0.5 + 0.5 * sin(phi * 6 + detail * 2))
-			PlanetClass.Y -> mix(0x5A1E14, 0xC0481C, (height * 0.5 + 0.5).let { it * it })
-			else -> mix(0x6E6A66, 0x9A9690, height * 0.5 + 0.5).let { c -> if (detail > 0.55) mix(c, 0x4A4744, 0.5) else c }
+	/** A giant's colour where it faces along [n] (latitude [phi]): bands by latitude, wavering with longitude, tan and orange for gas, cyan and blue for ice. */
+	private fun banded(planet: Body, n: DoubleArray, phi: Double, seed: Int): Int {
+		val wobble = fbm(n[0] * 3, n[1] * 3, n[2] * 3, seed, 3) * 0.6
+		val band = 0.5 + 0.5 * sin(phi * 14.0 + wobble * 3.0 + (seed and 7))
+		val (a, b) = if (planet.build == BodyBuild.ICE_GIANT) 0x9FD8E6 to 0x4A78C8 else 0xE8D2A8 to 0xB0703C
+		return mix(a, b, band)
+	}
+
+	/** The one colour [planet] is as a point of light, or till its map's come: what its class looks like from afar. */
+	private fun plain(planet: Body): Int = when {
+		planet.build == BodyBuild.ICE_GIANT -> 0x749FD7
+		planet.build.giant -> 0xCCA172
+		else -> when (planet.planetClass) {
+			PlanetClass.M, PlanetClass.O -> 0x2C5C90
+			PlanetClass.L -> 0x7C7A42
+			PlanetClass.H -> 0xC09860
+			PlanetClass.K -> 0xB4724B
+			PlanetClass.P -> 0xD3E3F0
+			PlanetClass.N -> 0xD8C588
+			PlanetClass.Y -> 0x7A2616
+			else -> 0x84807B
 		}
 	}
 

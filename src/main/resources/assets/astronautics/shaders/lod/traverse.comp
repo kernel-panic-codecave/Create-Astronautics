@@ -104,8 +104,24 @@ void main() {
 		float lambda = (lo.x + side) / Radius;
 		float phi = -(lo.z + side) / Radius;
 		float spread = side / Radius;
-		if (abs(phi) - spread > 1.5707963 || abs(lambda) - spread > 3.1415927) return;
-		if (acos(clamp(cos(phi) * cos(lambda), -1.0, 1.0)) > Horizon + 1.4142136 * spread) return;
+		vec3 off;
+		float across = 0.0;
+		if (Globe.x > 0.0) {
+			// (All of it nearer the other way round: not drawn. How far off its two are changes by its own size at most, each.)
+			vec2 d = (lo.xz + side) / Globe.x;
+			vec2 other = 2.0 * Globe.yz + d - 1.0;
+			other -= 2.0 * floor(0.5 * other + 0.5);
+			float half_ = side / Globe.x;
+			if (length(d) - length(other) > 2.8284272 * half_ || max(abs(d.x), abs(d.y)) - half_ > 1.0) return;
+			float beyond;
+			off = laid(lo.xz + side, Radius, beyond);
+			for (int c = 0; c < 4; c++) across = max(across, length(laid(lo.xz + span * vec2(float(c & 1), float(c >> 1)), Radius, beyond) - off));
+			across *= 1.25;
+			if (acos(clamp(1.0 + off.y, -1.0, 1.0)) > Horizon + 1.1 * across) return;
+		} else {
+			if (abs(phi) - spread > 1.5707963 || abs(lambda) - spread > 3.1415927) return;
+			if (acos(clamp(cos(phi) * cos(lambda), -1.0, 1.0)) > Horizon + 1.4142136 * spread) return;
+		}
 		lastSeen[id] = Frame;
 		float low = max(lo.y, Heights.x);
 		float high = max(min(hi.y, Heights.y), low);
@@ -114,6 +130,11 @@ void main() {
 		float s2 = sin(0.5 * lambda);
 		vec3 middle = vec3(r * cos(phi) * sin(lambda), 0.5 * (low + high) - r * (2.0 * s1 * s1 + cos(phi) * 2.0 * s2 * s2), -r * sin(phi));
 		float ball = 1.4142136 * side + 0.5 * (high - low) + span / 16.0;
+		if (Globe.x > 0.0) {
+			// (Its ground's own places on the globe: round its middle's, as far as its corners' are from it.)
+			middle = r * off + vec3(0.0, 0.5 * (low + high), 0.0);
+			ball = r * across + 0.5 * (high - low) + span / 16.0;
+		}
 		for (int p = 0; p < 5; p++) if (dot(Planes[p].xyz, middle) + Planes[p].w < -ball * length(Planes[p].xyz)) return;
 		d = max(length(middle) - ball, max(-Heights.y, 1.0));
 	} else {

@@ -17,9 +17,11 @@ object PlanetOrbitForces {
 	/** The lift (blocks a second squared, up) on a thing at [at] in [planet]'s surface level moving [velocity] (a second) over it. */
 	fun lift(planet: PlanetGravity.Planet, at: Vector3dc, velocity: Vector3dc): Double {
 		val r = planet.radius + (at.y() - planet.sea)
-		// (East is +x, north −z, on a surface; the ground goes east with the planet's turning.)
-		val east = velocity.x() + 2.0 * Math.PI / planet.day * r * Math.cos(planet.latitude(at.z()))
-		val north = -velocity.z()
+		// (The ground goes true east with the planet's turning.)
+		val turning = 2.0 * Math.PI / planet.day * r * Math.cos(planet.latitude(at.x(), at.z()))
+		val off = planet.north(at.x(), at.z())
+		val east = velocity.x() + turning * Math.cos(off)
+		val north = -velocity.z() - turning * Math.sin(off)
 		return (east * east + north * north) / r
 	}
 

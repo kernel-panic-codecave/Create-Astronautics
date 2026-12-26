@@ -218,7 +218,7 @@ object SurfaceCrossing {
 		val map = SphereFrames.mapKey(star, galaxyBody.path)
 		val (system, body) = SphereFrames.body(GalaxyWorld.of(level.server), map) ?: return null
 		val shape = GlobeMaps.shapeOf(body)
-		val chart = GlobeChart().also { it.startAt((centre.x - (shape.centreX - shape.half)) / shape.side, (centre.z - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
+		val chart = GlobeChart(shape.globe).also { it.startAt((centre.x - (shape.centreX - shape.half)) / shape.side, (centre.z - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
 		val spin = SphereFrames.spin(system, body, SystemBodies.seconds(level))
 		val frame = DoubleArray(9).also { chart.frame(spin, it) }
 		val r = SphereFrames.trueRadius(body) + shellHeight(level) + (centre.y - top(level)) + PAST
@@ -261,7 +261,7 @@ object SurfaceCrossing {
 
 	/** A thing's chart over [over]'s body, carried to [centre] (from its centre), started there if it's just come. */
 	private fun <K> follow(map: MutableMap<K, Tracked>, key: K, over: Over, centre: Vec3, spin: Double): GlobeChart {
-		val tracked = map[key]?.takeIf { it.map == over.frame.parent } ?: Tracked(over.frame.parent, GlobeChart()).also { map[key] = it }
+		val tracked = map[key]?.takeIf { it.map == over.frame.parent } ?: Tracked(over.frame.parent, GlobeChart(GlobeMaps.shapeOf(over.body).globe)).also { map[key] = it }
 		tracked.chart.follow(doubleArrayOf(centre.x, centre.y, centre.z), spin)
 		return tracked.chart
 	}
@@ -326,6 +326,8 @@ object SurfaceCrossing {
 				else LocalFrames.ships(level).firstOrNull { qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.worldAabb(it).inflate(4.0).contains(player.position()) }?.uniqueId
 			val tracked = (ship?.let { shipCharts[it] } ?: charts[player])?.takeIf { it.map == parent && it.chart.started } ?: continue
 			val c = tracked.chart
+			// (A ground that folds: its client's is the same whatever way it came.)
+			if (c.globe != null) continue
 			net.kernelpanicsoft.astronautics.network.AstronauticsNetwork.toPlayer(player, Chart(star, path, level.dimension().location().toString(), c.u, c.v, c.s.toList(), c.e.toList()))
 		}
 	}

@@ -22,8 +22,11 @@ import kotlin.math.sqrt
  *
  * Longitude λ is atan2(z, x) in the planet's frame; east is the way it falls (seen from over the north pole, anticlockwise),
  * so u is −λ / 2π. The planet turns east: its frame is the level's turned back by its spin ([toPlanet]).
+ *
+ * Over a planet whose ground folds ([globe]: its ground is a map of all of its globe) nothing's carried: the map's place is
+ * the one that's really there, east and north the ground's own, so any two charts there are alike however they came.
  */
-class GlobeChart {
+class GlobeChart(val globe: GuyouMap? = null) {
 	/** Out from the planet's centre to under the viewer; east; north (the planet's frame). */
 	val s = DoubleArray(3)
 	val e = DoubleArray(3)
@@ -47,6 +50,11 @@ class GlobeChart {
 	fun follow(toViewer: DoubleArray, spin: Double, jump: Double = JUMP) {
 		val now = toPlanet(toViewer, spin)
 		if (!normalise(now)) return
+		if (globe != null) {
+			val at = DoubleArray(2)
+			globe.toGround(-now[0], now[2], now[1], at)
+			return over(globe, at[0], at[1])
+		}
 		if (!started || acos(dot(s, now).coerceIn(-1.0, 1.0)) > jump) {
 			val lambda = atan2(now[2], now[0])
 			val phi = asin(now[1].coerceIn(-1.0, 1.0))
@@ -74,7 +82,7 @@ class GlobeChart {
 	}
 
 	/** A chart as this one is now, carried on by itself (to where a thing's going: SurfaceCrossing, BoundaryPatches). */
-	fun copy(): GlobeChart = GlobeChart().also { c ->
+	fun copy(): GlobeChart = GlobeChart(globe).also { c ->
 		for (k in 0..2) { c.s[k] = s[k]; c.e[k] = e[k]; c.n[k] = n[k] }
 		c.u = u; c.v = v; c.started = started
 	}
@@ -98,10 +106,23 @@ class GlobeChart {
 	fun startAt(u: Double, v: Double) {
 		val uu = u - floor(u)
 		val vv = v - floor(v)
+		if (globe != null) return over(globe, (uu - 0.5) * 2.0 * globe.half, (vv - 0.5) * globe.half)
 		val lambda = -2 * PI * uu
 		val phi = PI / 2 - PI * vv
 		val out = doubleArrayOf(cos(phi) * cos(lambda), sin(phi), cos(phi) * sin(lambda))
 		set(out, lambda, uu, vv)
+	}
+
+	/** Over ([x], [z]) on the ground of [globe]. */
+	private fun over(globe: GuyouMap, x: Double, z: Double) {
+		val f = DoubleArray(9)
+		globe.frame(x, z, f)
+		// (Its axes, x out through the ground's middle, y east of it and z north, as the planet's: the ground's middle half way round.)
+		for ((at, to) in listOf(0 to s, 3 to e, 6 to n)) { to[0] = -f[at]; to[1] = f[at + 2]; to[2] = f[at + 1] }
+		u = x / (2.0 * globe.half) + 0.5
+		v = z / globe.half + 0.5
+		u -= floor(u); v -= floor(v)
+		started = true
 	}
 
 	private fun set(out: DoubleArray, lambda: Double, u: Double, v: Double) {

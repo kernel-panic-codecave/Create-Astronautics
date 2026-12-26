@@ -114,9 +114,9 @@ object LocalTime {
 	fun at(level: Level, x: Double, z: Double, t: Double): Time? {
 		val sun = sun(level) ?: return null
 		val way = sun.way(t)
-		val shape = sun.planet.shape
-		val lambda = -2.0 * PI * (x - (shape.centreX - shape.half)) / shape.side
-		val phi = sun.planet.latitude(z)
+		// (Longitude as the planet's own frame has it: GlobeChart's λ, the ground's middle half way round.)
+		val lambda = -PI - sun.planet.longitude(x, z)
+		val phi = sun.planet.latitude(x, z)
 		// (The star's way against the equator's way out at its longitude, and against east there.)
 		val out = way[0] * cos(lambda) + way[2] * sin(lambda)
 		val east = way[0] * sin(lambda) - way[2] * cos(lambda)

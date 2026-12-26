@@ -48,6 +48,9 @@ data class Craters(
 			else Size(max(1, (shape.side / spacing).roundToInt()), max(1, (shape.sideZ / spacing).roundToInt()), craters.radius / Math.pow(3.0, k.toDouble()))
 		}
 
+		/** How far out from a corner (of [WholeNoise.Corner]'s reach) craters are its own. */
+		private val OWN = 0.8
+
 		private class Size(val cells: Int, val cellsZ: Int, val biggest: Double)
 
 		// (A few hundred columns recently asked for, per thread: the gradients ask for the same column many times.)
@@ -71,6 +74,9 @@ data class Craters(
 			val u = Math.floorMod(if (folded) x else x - (shape.centreX - shape.half), side).toDouble()
 			val v = Math.floorMod(if (folded) z else z - (shape.centreZ - shape.halfZ), sideZ).toDouble()
 			var h = 0.0
+			// (By a corner a folding ground turns about: those with their middles near it laid on the globe round it, round there.)
+			val by = if (folded) WholeNoise.Corner.by(x.toDouble(), z.toDouble(), side.toDouble()) else null
+			if (by != null) h += round(by)
 			for ((octave, size) in sizes.withIndex()) {
 				val biggest = size.biggest
 				val cell = side.toDouble() / size.cells
@@ -91,11 +97,34 @@ data class Craters(
 					// (Its centre in its cell; the way to it the short way round the square.)
 					val cx = (i + if (turned) 1.0 - unit(r, 2) else unit(r, 2)) * cell
 					val cz = (j + if (turned) 1.0 - unit(r, 3) else unit(r, 3)) * cellZ
+					if (by != null && (WholeNoise.Corner.by(cx, cz, side.toDouble())?.out(side.toDouble()) ?: 1.0) < OWN) continue
 					val dx = wrap(u - cx, side.toDouble())
 					val dz = wrap(v - cz, sideZ.toDouble())
 					val d = sqrt(dx * dx + dz * dz) / radius
 					if (d >= 3.0) continue
 					h += radius * profile(d)
+				}
+			}
+			return h
+		}
+
+		/** How far the ground's raised by the craters round a corner, at [by] by it. */
+		private fun round(by: WholeNoise.Corner): Double {
+			val within = OWN * kotlin.math.sqrt(0.5) * net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap.SQUASHED * shape.half
+			var h = 0.0
+			for ((octave, size) in sizes.withIndex()) {
+				val cell = shape.side.toDouble() / size.cells
+				val ci = kotlin.math.floor(by.x / cell).toInt()
+				val cj = kotlin.math.floor(by.z / cell).toInt()
+				for (i in ci - 2..ci + 2) for (j in cj - 2..cj + 2) {
+					val r = random(octave + sizes.size * (by.which + 1), i, j)
+					if (unit(r, 0) >= craters.chance) continue
+					val cx = (i + unit(r, 2)) * cell
+					val cz = (j + unit(r, 3)) * cell
+					if (cx * cx + cz * cz >= within * within) continue
+					val radius = size.biggest * (0.35 + 0.65 * unit(r, 1))
+					val d = sqrt((by.x - cx) * (by.x - cx) + (by.z - cz) * (by.z - cz)) / radius
+					if (d < 3.0) h += radius * profile(d)
 				}
 			}
 			return h

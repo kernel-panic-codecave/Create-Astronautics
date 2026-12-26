@@ -205,6 +205,7 @@ object VoxelLod {
 		fun follow(x: Double, z: Double, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?) {
 			val was = at
 			map = shape
+			tree.foldedHalf = if (shape?.folded == true) shape.half else 0
 			if (shape == null || was == null) move = MapMove.NONE
 			else if (maxOf(kotlin.math.abs(move.x(x) - was.first), kotlin.math.abs(move.z(z) - was.second)) > STEP) {
 				move = shape.near(x, z, was.first, was.second)
@@ -674,6 +675,34 @@ object VoxelLod {
 	private fun across(round: LodGpu.Round, radius: Double): Double =
 		radius * sqrt(2.0) * kotlin.math.acos(sqrt(maxOf(kotlin.math.cos(minOf(round.horizon, Math.PI)), 0.0)))
 
+	/** The same where its ground's a map of its globe, the camera over ([x], [z]) on it: the short way round to the farthest that shows, at either scale. */
+	private fun across(round: LodGpu.Round, radius: Double, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape, globe: net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap,
+			x: Double, z: Double): Double {
+		val f = DoubleArray(9).also { globe.frame(x, z, it) }
+		val at = DoubleArray(2)
+		var most = across(round, radius)
+		for (ring in 1..4) {
+			val off = minOf(round.horizon, Math.PI) * ring / 4
+			for (k in 0 until 32) {
+				val e = kotlin.math.sin(off) * kotlin.math.cos(Math.PI * k / 16); val n = kotlin.math.sin(off) * kotlin.math.sin(Math.PI * k / 16)
+				fun way(i: Int) = kotlin.math.cos(off) * f[i] + e * f[3 + i] + n * f[6 + i]
+				globe.toGround(way(0), way(1), way(2), at)
+				val move = shape.near(at[0], at[1], x, z)
+				most = maxOf(most, 1.1 * kotlin.math.hypot(move.x(at[0]) - x, move.z(at[1]) - z))
+			}
+		}
+		return minOf(most, sqrt(2.0) * shape.half)
+	}
+
+	/** How much of where its ground really is on its globe a planet of [radius]'s seen by from [height]: none at its orbit boundary, as its surface has it there; all from [TRUE_FROM] times as high. */
+	private fun trueFrom(height: Double, radius: Double): Double {
+		val t = (kotlin.math.ln(height / (net.kernelpanicsoft.astronautics.space.PlanetGravity.BOUNDARY_SHARE * radius)) / kotlin.math.ln(TRUE_FROM)).coerceIn(0.0, 1.0)
+		return t * t * (3.0 - 2.0 * t)
+	}
+
+	/** (Earth's: some 250 000 blocks up, a fifth of its radius.) */
+	private const val TRUE_FROM = 8.0
+
 	/**
 	 * Draws [level]'s voxel LOD round the camera at [cx], [cy], [cz] (its tree's choice), laid on its planet's sphere
 	 * ([radius]), hazed as the far terrain is, lit by its star as [sun] says; [round]: from high up, chosen as its globe is
@@ -754,8 +783,8 @@ object VoxelLod {
 		far.m22(-(end + near) / (end - near))
 		far.m32(-2f * end * near / (end - near))
 		val view = LodGpu.View(turned(modelView, d.move.turned), far, d.move.x(x), surface.sea + height, d.move.z(z), surface.sea, radius.toFloat(), 1e9f, 2e9f, floatArrayOf(0f, 0f, 0f),
-			GLOBE_SHADE, turned(sun, d.move.turned), round)
-		d.tree.prepare(view, surface.bottom, surface.top, across(round, radius))
+			GLOBE_SHADE, turned(sun, d.move.turned), round, globe = shape.globe?.let { LodGpu.OnGlobe(it, d.move.x(x), d.move.z(z), trueFrom(height, radius)) })
+		d.tree.prepare(view, surface.bottom, surface.top, shape.globe?.let { across(round, radius, shape, it, x, z) } ?: across(round, radius))
 		val covered = d.tree.covered(view)
 		if (covered) d.shown = true
 		if (!d.shown) return null

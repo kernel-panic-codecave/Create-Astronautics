@@ -111,6 +111,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		GL20.glUniform1f(u(traverse, "StandIn"), standIn)
 		GL20.glUniform1f(u(traverse, "Reach"), reach)
 		GL20.glUniform1f(u(traverse, "Radius"), view.radius)
+		view.globe?.set { u(traverse, it) } ?: GL20.glUniform4f(u(traverse, "Globe"), 0f, 0f, 0f, 0f)
 		GL20.glUniform1f(u(traverse, "Horizon"), view.round?.horizon?.toFloat() ?: 0f)
 		GL20.glUniform1f(u(traverse, "CameraHeight"), (view.cy - view.sea).toFloat())
 		GL20.glUniform2f(u(traverse, "Heights"), ((view.round?.bottom ?: 0) - view.cy).toFloat(), ((view.round?.top ?: 0) - view.cy).toFloat())

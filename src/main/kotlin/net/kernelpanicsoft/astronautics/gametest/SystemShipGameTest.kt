@@ -175,10 +175,7 @@ class SystemShipGameTest {
 		fun earthFrames() = frames.frames(server).filter { it.parent == map }.mapNotNull { server.getLevel(it.key) }
 		/** The map's place under [at] (from Earth's centre: its own latitude and longitude), the planet turned as at play time [t]. */
 		fun under(at: Vec3, t: Double): Pair<Double, Double> {
-			val own = net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.toPlanet(doubleArrayOf(at.x, at.y, at.z), net.kernelpanicsoft.astronautics.space.SphereFrames.spin(play, earth, t))
-			val l = sqrt(own[0] * own[0] + own[1] * own[1] + own[2] * own[2])
-			val u = -kotlin.math.atan2(own[2], own[0]) / (2 * Math.PI)
-			return (u - floor(u)) to (0.5 - kotlin.math.asin(own[1] / l) / Math.PI)
+			return net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart(shape.globe).also { it.follow(doubleArrayOf(at.x, at.y, at.z), sf.spin(play, earth, t)) }.let { it.u to it.v }
 		}
 		val way = DoubleArray(3).also { net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.wayAt(0.5, 0.5, sf.spin(play, earth, SystemBodies.seconds(overworld)), it) }
 			.let { Vec3(it[0], it[1], it[2]) }
@@ -295,7 +292,7 @@ class SystemShipGameTest {
 					val (au, aw) = under(c, now)
 					CreateAstronautics.LOGGER.info("Ship up through the plane: map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}", u, w, c, au, aw, c.length(), moving)
 					// (Where it should be, on the shell, the planet as turned now.)
-					val should = DoubleArray(3).also { net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.wayAt(u, w, sf.spin(play, earth, now), it) }
+					val should = DoubleArray(9).also { net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart(shape.globe).also { c -> c.startAt(u, w) }.frame(sf.spin(play, earth, now), it) }
 					val off = Vec3(should[0], should[1], should[2]).scale(c.length()).distanceTo(c)
 					// (Off by its own drift over the ground since, a few blocks a tick.)
 					if (off > 150.0) problems += "came out over ($au, $aw), $off blocks from over ($u, $w)"

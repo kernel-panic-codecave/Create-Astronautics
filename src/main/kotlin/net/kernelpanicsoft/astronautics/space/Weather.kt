@@ -123,8 +123,7 @@ object Weather {
 	fun at(level: Level, x: Double, z: Double, t: Double): WeatherField.State? = sky(level)?.let { at(it, x, z, t) }
 
 	private fun at(sky: Sky, x: Double, z: Double, t: Double): WeatherField.State {
-		val shape = sky.planet.shape
-		return sky.field.at(sky.planet.latitude(z), 2.0 * PI * (x - (shape.centreX - shape.half)) / shape.side, t)
+		return sky.field.at(sky.planet.latitude(x, z), PI + sky.planet.longitude(x, z), t)
 	}
 
 	/** The weather in [level] at ([x], [z]) now, a command's over its planet's, or null if it has the game's. */

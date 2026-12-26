@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.world
 
+import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import net.kernelpanicsoft.astronautics.mixin.world.ImprovedNoiseAccessor
 import net.kernelpanicsoft.astronautics.mixin.world.NormalNoiseAccessor
 import net.kernelpanicsoft.astronautics.mixin.world.PerlinNoiseAccessor
@@ -8,6 +9,7 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise
 import net.minecraft.world.level.levelgen.synth.PerlinNoise
 import kotlin.math.floor
 import kotlin.math.round
+import kotlin.math.sqrt
 
 /**
  * The game's noises made to go round: the same octaves, from the same seeds, at the same scales, but each a whole number
@@ -76,8 +78,57 @@ object WholeNoise {
 	 * [noise] at [x], [y], [z] on a ground that folds (GuyouMap): [period] (its own coordinates, [x] and [z] from the ground's
 	 * middle) round east to west, its north and south edges each meeting itself turned half round. With [odd], turned over
 	 * its value's the other way (what moves things across, which turn with the ground). Another [salt], another noise as like it.
+	 * By one of the ground's corners it's the globe's ([Corner]).
 	 */
 	fun folded(noise: NormalNoise, x: Double, y: Double, z: Double, period: Double, salt: Int, odd: Boolean): Double {
+		val by = Corner.by(x, z, period) ?: return onGround(noise, x, y, z, period, salt, odd)
+		// (What turns with the ground turns ever faster toward a corner: none of it there.)
+		if (odd) return if (by.much >= 1.0) 0.0 else (1.0 - by.much) * onGround(noise, x, y, z, period, salt, true)
+		val there = noise.getValue(by.x + (salt + 8 * (by.which + 1)) * APART, y, by.z)
+		return if (by.much >= 1.0) there else by.mixed(there, onGround(noise, x, y, z, period, salt, false))
+	}
+
+	/**
+	 * By one of the four corners a folding ground's edges turn about: a half turn round it on the ground is a whole one on the
+	 * globe, so shapes made on the ground are drawn out into rings round it there. Noise is made instead over a plane laid
+	 * on the globe about it ([x], [z], in the noise's own coordinates): as it should be from orbit, land or sea; on the ground up to
+	 * twice as long outward as round. [much] of it that, the rest the ground's own: all of it over the inner part of what's squashed
+	 * there ([GuyouMap.SQUASHED], evenly, so shapes are true), none past that.
+	 */
+	class Corner private constructor(val x: Double, val z: Double, val much: Double, val which: Int) {
+		/** How far out it is, of how far it goes (1). */
+		fun out(period: Double): Double = sqrt(x * x + z * z) / (sqrt(0.5) * GuyouMap.SQUASHED * period / 2.0)
+
+		/** [there] of the globe's and [here] of the ground's (each round 0), as spread as either. */
+		fun mixed(there: Double, here: Double): Double = (much * there + (1.0 - much) * here) / sqrt(much * much + (1.0 - much) * (1.0 - much))
+
+		companion object {
+			private const val ALL = 0.6
+
+			/** By which corner ([x], [z]) is, on a ground [period] round (its middle 0), or null if by none. */
+			fun by(x: Double, z: Double, period: Double): Corner? {
+				val u = 2.0 * x / period
+				val v = 2.0 * z / period
+				val i = floor(u)
+				val k = floor(v)
+				val du = u - i - 0.5
+				val dv = v - k - 0.5
+				val square = du * du + dv * dv
+				if (square >= GuyouMap.SQUASHED * GuyouMap.SQUASHED) return null
+				val off = sqrt(square)
+				val t = ((1.0 - off / GuyouMap.SQUASHED) / (1.0 - ALL)).coerceAtMost(1.0)
+				// (As far out, less by √2: as much drawn out one way as in the other; twice as far round. Which of the four: each has its own noise.)
+				val wide = if (off > 0.0) period / 2.0 * sqrt(0.5) / off else 0.0
+				val which = Math.floorMod(i.toInt(), 2) + 2 * Math.floorMod(k.toInt(), 2)
+				return Corner((du * du - dv * dv) * wide, 2.0 * du * dv * wide, t * t * (3.0 - 2.0 * t), which)
+			}
+		}
+	}
+
+	/** How far apart (its own coordinates) noises that are to be unlike are sampled. */
+	const val APART = 1013.7
+
+	private fun onGround(noise: NormalNoise, x: Double, y: Double, z: Double, period: Double, salt: Int, odd: Boolean): Double {
 		val of = noise as NormalNoiseAccessor
 		fun octaves(noise: PerlinNoise, by: Double): Double {
 			val octaves = noise as PerlinNoiseAccessor
@@ -142,6 +193,14 @@ object WholeNoise {
 		return lerp(sz,
 			lerp(sy, lerp(sx, corner(0, 0, 0), corner(1, 0, 0)), lerp(sx, corner(0, 1, 0), corner(1, 1, 0))),
 			lerp(sy, lerp(sx, corner(0, 0, 1), corner(1, 0, 1)), lerp(sx, corner(0, 1, 1), corner(1, 1, 1))))
+	}
+
+	/** [foldedOctave] for the terrain's own octaves, by a corner the globe's as [folded] is. */
+	fun terrainOctave(octave: ImprovedNoise, x: Double, y: Double, z: Double, step: Double, most: Double, period: Double): Double {
+		val by = Corner.by(x, z, period) ?: return foldedOctave(octave, x, y, z, step, most, period, 0, false)
+		@Suppress("DEPRECATION")
+		val there = octave.noise(by.x + 8 * (by.which + 1) * APART, y, by.z, step, most)
+		return if (by.much >= 1.0) there else by.mixed(there, foldedOctave(octave, x, y, z, step, most, period, 0, false))
 	}
 
 	/** How many of its cells go in a [period] of that many (at least one; 0: it doesn't go round). */

@@ -214,9 +214,18 @@ object GlobeMaps {
 		val all = (0 until HIGH).map { v -> CompletableFuture.runAsync({
 			if (generation.get() != mine) return@runAsync
 			val guess = intArrayOf(generator.seaLevel + 32)
+			val at = DoubleArray(2)
 			for (u in 0 until WIDE) {
-				val x = shape.centreX - shape.half + ((u + 0.5) / WIDE * shape.side).toInt()
-				val z = shape.centreZ - shape.halfZ + ((v + 0.5) / HIGH * shape.sideZ).toInt()
+				var x = shape.centreX - shape.half + ((u + 0.5) / WIDE * shape.side).toInt()
+				var z = shape.centreZ - shape.halfZ + ((v + 0.5) / HIGH * shape.sideZ).toInt()
+				// (A ground that folds: by its globe's true longitude and latitude, the ground's middle at the map's.)
+				shape.globe?.let { globe ->
+					val lon = 2.0 * Math.PI * ((u + 0.5) / WIDE - 0.5)
+					val lat = Math.PI * (0.5 - (v + 0.5) / HIGH)
+					globe.toGround(Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat), at)
+					x = Math.floor(at[0]).toInt()
+					z = Math.floor(at[1]).toInt()
+				}
 				val column = columns.sample(x, z, guess)
 				val index = palette.computeIfAbsent(column.biome) { synchronized(palette) { palette.size } }
 				val t = (v * WIDE + u) * TEXEL

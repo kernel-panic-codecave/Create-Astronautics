@@ -133,7 +133,7 @@ object SurfaceSky {
 	/** Up, east and north at [pos] on [planet], along its system's axes (GlobeChart.frame). */
 	private fun frame(planet: PlanetGravity.Planet, play: net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem, pos: Vec3, t: Double): DoubleArray {
 		val shape = planet.shape
-		val chart = GlobeChart().also { it.startAt((pos.x - (shape.centreX - shape.half)) / shape.side, (pos.z - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
+		val chart = GlobeChart(shape.globe).also { it.startAt((pos.x - (shape.centreX - shape.half)) / shape.side, (pos.z - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
 		return DoubleArray(9).also { chart.frame(SphereFrames.spin(play, planet.body, t), it) }
 	}
 

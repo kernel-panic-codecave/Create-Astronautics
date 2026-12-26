@@ -55,8 +55,10 @@ object PlanetGravity {
 			return sea * minOf(Math.exp(-(y - this.sea) * SCALE_HEIGHTS / boundary), 1.5)
 		}
 
-		/** The latitude (radians, north) at [z] in its surface level: its map's rows from pole to pole. */
-		fun latitude(z: Double): Double = Math.PI / 2.0 - Math.PI * (z - (shape.centreZ - shape.halfZ)) / shape.sideZ
+		/** The latitude (radians, north) at ([x], [z]) in its surface level; the longitude (east of the ground's middle); and which way true north is there (clockwise from −z). */
+		fun latitude(x: Double, z: Double): Double = PlanetNoise.latitude(shape, x, z)
+		fun longitude(x: Double, z: Double): Double = PlanetNoise.longitude(shape, x, z)
+		fun north(x: Double, z: Double): Double = PlanetNoise.north(shape, x, z)
 	}
 
 	private val planets = Collections.synchronizedMap(WeakHashMap<Level, Optional<Planet>>())

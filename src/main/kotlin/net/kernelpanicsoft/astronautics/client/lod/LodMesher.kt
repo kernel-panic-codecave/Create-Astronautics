@@ -65,7 +65,7 @@ object LodMesher {
 	 * [voxels] (Voxy's longs) made into quads. [kind] of each block id; [neighbour]: for a face (0–5), the voxel past the
 	 * section's border at the in-plane place (a, b) (as [faceUV] lays them), or [LodFormat.OPEN_AIR] if none's known.
 	 */
-	fun mesh(voxels: LongArray, kind: (Int) -> Kind, tint: (block: Int, biome: Int) -> Int, blend: Int,
+	fun mesh(voxels: LongArray, kind: (Int) -> Kind, tint: (block: Int, biome: Int) -> Int, blend: Int, widest: Int,
 			neighbour: (face: Int, a: Int, b: Int) -> Long): Mesh {
 		val kinds = HashMap<Int, Kind>()
 		fun kindOf(v: Long): Kind { val b = LodFormat.block(v); return if (b == 0) Kind.AIR else kinds.getOrPut(b) { kind(b) } }
@@ -138,7 +138,9 @@ object LodMesher {
 							val over = if (ox in 0 until SIZE && oz in 0 until SIZE && oy < SIZE) voxels[LodFormat.index(ox, oy, oz)] else LodFormat.OPEN_AIR
 							if (LodFormat.block(over) == 0) over else LodFormat.OPEN_AIR
 						}
-						k == Kind.OPAQUE || k == Kind.FLUID || k == Kind.CLEAR_FLUID || (k == Kind.LEAVES && nk == Kind.AIR) -> n
+						k == Kind.OPAQUE || k == Kind.FLUID || k == Kind.CLEAR_FLUID ||
+							// (Ice on a sea, one voxel with the water under it: by the air over it, not as deep water.)
+							((k == Kind.LEAVES || k == Kind.CLEAR) && nk == Kind.AIR) -> n
 						else -> v
 					}
 					val ao = when {
@@ -158,7 +160,7 @@ object LodMesher {
 						(if (uneven) ((b * SIZE + a).toLong() shl 9) else 0L)
 					any = true
 				}
-				if (any) merge(payload, tints, face, axis, slice, buckets, extras, bucket)
+				if (any) merge(payload, tints, face, axis, slice, buckets, extras, bucket, widest)
 			}
 		}
 		val counts = IntArray(8) { buckets[it].size }
@@ -205,8 +207,8 @@ object LodMesher {
 	/** The corners round a face, as the shader numbers them: which way each is along a and b. */
 	private val CORNERS = arrayOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)
 
-	/** A slice's shown faces ([payload], by b then a) merged greedily into rectangles of one kind, at most 16 a side. */
-	private fun merge(payload: LongArray, tints: IntArray, face: Int, axis: Int, slice: Int, buckets: Array<LongArrayList>, extras: Array<IntList>, bucket: Int) {
+	/** A slice's shown faces ([payload], by b then a) merged greedily into rectangles of one kind, at most [widest] a side (16 the most a quad has room for). */
+	private fun merge(payload: LongArray, tints: IntArray, face: Int, axis: Int, slice: Int, buckets: Array<LongArrayList>, extras: Array<IntList>, bucket: Int, widest: Int) {
 		val p = IntArray(3)
 		for (b in 0 until SIZE) {
 			var a = 0
@@ -215,11 +217,11 @@ object LodMesher {
 				if (c == 0L) { a++; continue }
 				val t = tints[b * SIZE + a]
 				var w = 1
-				while (a + w < SIZE && w < 16 && payload[b * SIZE + a + w] == c && tints[b * SIZE + a + w] == t) w++
+				while (a + w < SIZE && w < widest && payload[b * SIZE + a + w] == c && tints[b * SIZE + a + w] == t) w++
 				var h = 1
 				// (A side face short of its voxel's top never merged upward: its top's at its own voxel's height.)
 				val short = axis != 1 && ((t ushr FILL_SHIFT) and 31) != 0
-				grow@ while (!short && b + h < SIZE && h < 16) {
+				grow@ while (!short && b + h < SIZE && h < widest) {
 					for (k in 0 until w) if (payload[(b + h) * SIZE + a + k] != c || tints[(b + h) * SIZE + a + k] != t) break@grow
 					h++
 				}

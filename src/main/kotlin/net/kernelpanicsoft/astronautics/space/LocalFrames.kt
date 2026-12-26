@@ -221,6 +221,12 @@ object LocalFrames {
 		changed(server)
 	}
 
+	/** [frame] going straight on from [r] at [v] in its parent (its blocks, a second), nothing pulling it; clients told (for tests: to look from one place). */
+	fun hold(server: MinecraftServer, frame: Frame, r: DoubleArray, v: DoubleArray) {
+		frame.fall = Conic(r, v, 0.0, now(server))
+		changed(server)
+	}
+
 	/** Frame [id] removed, and its dimension (files and all). */
 	fun remove(server: MinecraftServer, id: Long) {
 		val data = data(server)

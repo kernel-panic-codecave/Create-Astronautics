@@ -42,7 +42,7 @@ public abstract class ConfigNoiseMixin implements PlanetNoiseLeaf {
 	/** (A planet's that goes round of itself, WholeNoise.) */
 	@WrapOperation(method = "compute", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/DensityFunction$NoiseHolder;getValue(DDD)D"))
 	private double astronautics$whole(DensityFunction.NoiseHolder holder, double x, double y, double z, Operation<Double> original) {
-		return PlanetNoise.whole(holder) ? PlanetNoise.value(holder, x, y, z, scale * PlanetNoise.scale(noise)) : original.call(holder, x, y, z);
+		return PlanetNoise.whole(holder) ? PlanetNoise.value(holder, x, y, z, scale * PlanetNoise.scale(noise), y == 0.0) : original.call(holder, x, y, z);
 	}
 
 	@ModifyReturnValue(method = "compute", at = @At("RETURN"))

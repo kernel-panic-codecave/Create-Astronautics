@@ -22,6 +22,10 @@ public abstract class ShiftedNoiseFunctionMixin {
 	@Final
 	private double xzScale;
 
+	@Shadow
+	@Final
+	private double yScale;
+
 	@ModifyExpressionValue(method = "compute", at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/levelgen/DensityFunctions$ShiftedNoise;xzScale:D"))
 	private double astronautics$scaled(double scale) {
 		return scale * PlanetNoise.scale(noise);
@@ -38,7 +42,7 @@ public abstract class ShiftedNoiseFunctionMixin {
 	/** (A planet's that goes round of itself, WholeNoise.) */
 	@WrapOperation(method = "compute", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/DensityFunction$NoiseHolder;getValue(DDD)D"))
 	private double astronautics$whole(DensityFunction.NoiseHolder holder, double x, double y, double z, Operation<Double> original) {
-		return PlanetNoise.whole(holder) ? PlanetNoise.value(holder, x, y, z, xzScale * PlanetNoise.scale(noise)) : original.call(holder, x, y, z);
+		return PlanetNoise.whole(holder) ? PlanetNoise.value(holder, x, y, z, xzScale * PlanetNoise.scale(noise), yScale == 0.0) : original.call(holder, x, y, z);
 	}
 
 	@ModifyReturnValue(method = "compute", at = @At("RETURN"))

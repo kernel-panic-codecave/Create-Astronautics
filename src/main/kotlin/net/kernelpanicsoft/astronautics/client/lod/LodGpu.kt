@@ -198,11 +198,12 @@ class LodGpu : AutoCloseable {
 	/**
 	 * Where the camera is, how it's seen, and the planet it's on. [sun]: the star's way there (east, up, south) and how
 	 * much of the light's by it (voxels.fsh). [round]: seen as a sphere, from high up or from space (null: as nearly flat).
+	 * [globe]: from space, its ground a map of its globe (null: laid round the camera at its own scale).
 	 */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
 		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray,
 		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null,
-		val sky: net.kernelpanicsoft.astronautics.client.space.SurfaceSky.Seen? = null) {
+		val sky: net.kernelpanicsoft.astronautics.client.space.SurfaceSky.Seen? = null, val globe: OnGlobe? = null) {
 		val bx = Math.floor(cx).toInt()
 		val by = Math.floor(cy).toInt()
 		val bz = Math.floor(cz).toInt()
@@ -210,6 +211,52 @@ class LodGpu : AutoCloseable {
 
 	/** How a planet's seen as a sphere: how far round from under the camera its ground shows ([horizon], radians), and the lowest and highest it is ([bottom], [top]). */
 	class Round(val horizon: Double, val bottom: Int, val top: Int)
+
+	/**
+	 * A planet's ground seen as its globe ([map]: the ground a map of it), the camera over ([x], [z]) on it (wherever past its
+	 * edges); [much] of where the ground really is on it, the rest at the ground's own scale round the camera, as its surface
+	 * has it (globe.glsl, whose sums these are).
+	 */
+	class OnGlobe(private val map: net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap, x: Double, z: Double, val much: Double) {
+		private val half = map.half
+		private val here = DoubleArray(9).also { map.frame(x, z, it) }
+		// (Whole turns round the planet taken off, for the shaders' few digits.)
+		private val cu = (x / half).let { it - 2.0 * Math.floor((it + 1.0) / 2.0) }
+		private val cv = (z / half).let { it - 2.0 * Math.floor((it + 1.0) / 2.0) }
+
+		/** Whether all the ground within [side] each way of [dx], [dz] from the camera is nearer it the other way round the planet. */
+		fun elsewhere(dx: Double, dz: Double, side: Double): Boolean {
+			val u = dx / half; val v = dz / half
+			fun nearest(d: Double) = d - 2.0 * Math.floor(0.5 * d + 0.5)
+			return Math.hypot(u, v) - Math.hypot(nearest(2.0 * cu + u - 1.0), nearest(2.0 * cv + v - 1.0)) > 2.8284272 * side / half ||
+				maxOf(Math.abs(u), Math.abs(v)) - side / half > 1.0
+		}
+
+		/** How far the way out to the ground [dx], [dz] from the camera is from the camera's own (east, up, south), on a planet of [radius], into [out]. */
+		fun laid(dx: Double, dz: Double, radius: Double, out: DoubleArray) {
+			val lambda = dx / radius; val phi = -dz / radius
+			out[0] = Math.cos(phi) * Math.sin(lambda); out[1] = Math.cos(phi) * Math.cos(lambda) - 1.0; out[2] = -Math.sin(phi)
+			val u = dx / half; val v = dz / half
+			fun nearest(d: Double) = d - 2.0 * Math.floor(0.5 * d + 0.5)
+			val t = ((Math.hypot(u, v) / Math.hypot(nearest(2.0 * cu + u - 1.0), nearest(2.0 * cv + v - 1.0)).coerceAtLeast(1e-6) - 0.6) / 0.4).coerceIn(0.0, 1.0)
+			val much = maxOf(much, t * t * (3.0 - 2.0 * t))
+			if (much <= 0.0) return
+			val there = DoubleArray(3)
+			map.toGlobe(cu * half + dx, cv * half + dz, there)
+			fun along(k: Int) = there[0] * here[k] + there[1] * here[k + 1] + there[2] * here[k + 2]
+			out[0] += much * (along(3) - out[0]); out[1] += much * (along(0) - 1.0 - out[1]); out[2] += much * (-along(6) - out[2])
+			val length = Math.sqrt(out[0] * out[0] + (1.0 + out[1]) * (1.0 + out[1]) + out[2] * out[2]).coerceAtLeast(1e-3)
+			out[0] /= length; out[1] = (1.0 + out[1]) / length - 1.0; out[2] /= length
+		}
+
+		/** Set for a shader, its uniforms where [at] says. */
+		fun set(at: (String) -> Int) {
+			GL20.glUniform4f(at("Globe"), half.toFloat(), cu.toFloat(), cv.toFloat(), much.toFloat())
+			val f = here
+			GL20.glUniformMatrix3fv(at("GlobeAxes"), false, floatArrayOf(f[3].toFloat(), f[4].toFloat(), f[5].toFloat(), f[0].toFloat(), f[1].toFloat(), f[2].toFloat(),
+				-f[6].toFloat(), -f[7].toFloat(), -f[8].toFloat()))
+		}
+	}
 
 	/** What's changed onto the GPU. */
 	fun flush() {
@@ -254,6 +301,7 @@ class LodGpu : AutoCloseable {
 		GL20.glUniform3f(u("CamFrac"), (view.cx - view.bx).toFloat(), (view.cy - view.by).toFloat(), (view.cz - view.bz).toFloat())
 		GL20.glUniform1f(u("CameraHeight"), (view.cy - view.sea).toFloat())
 		GL20.glUniform1f(u("Radius"), view.radius)
+		view.globe?.set(::u) ?: GL20.glUniform4f(u("Globe"), 0f, 0f, 0f, 0f)
 		GL20.glUniform4f(u("HazeColor"), view.haze[0], view.haze[1], view.haze[2], 1f)
 		GL20.glUniform1f(u("HazeStart"), view.hazeStart)
 		GL20.glUniform1f(u("HazeEnd"), view.hazeEnd)
@@ -419,11 +467,14 @@ class LodGpu : AutoCloseable {
 		}
 
 		/** A program of our shaders (assets/astronautics/shaders/lod/), by stage, each of [defines] defined in them. */
+		private val ON_GLOBE = setOf("voxels.vsh", "traverse.comp")
+
 		fun compileProgram(stages: Map<Int, String>, vararg defines: String): Int {
 			val resources = Minecraft.getInstance().resourceManager
 			// (Defined after the version's line, which has to be the first.)
-			fun source(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
-				.let { s -> s.substringBefore('\n') + "\n" + defines.joinToString("") { "#define $it\n" } + s.substringAfter('\n') }
+			fun text(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
+			fun source(name: String) = text(name).let { s -> s.substringBefore('\n') + "\n" + defines.joinToString("") { "#define $it\n" } +
+				(if (name in ON_GLOBE) text("globe.glsl") else "") + s.substringAfter('\n') }
 			val shaders = stages.map { (type, name) ->
 				val s = GL20.glCreateShader(type)
 				GL20.glShaderSource(s, source(name))

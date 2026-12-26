@@ -188,11 +188,7 @@ class SystemBodiesGameTest {
 		}
 		/** The map's place under [at] (from Earth's centre: its own latitude and longitude) at play time [t]. */
 		fun under(at: net.minecraft.world.phys.Vec3, t: Double): Pair<Double, Double> {
-			val own = net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart.toPlanet(doubleArrayOf(at.x, at.y, at.z), sf.spin(play, earth, t))
-			val l = kotlin.math.sqrt(own[0] * own[0] + own[1] * own[1] + own[2] * own[2])
-			val lambda = kotlin.math.atan2(own[2], own[0])
-			val u = -lambda / (2 * Math.PI); val v = 0.5 - kotlin.math.asin(own[1] / l) / Math.PI
-			return (u - kotlin.math.floor(u)) to v
+			return net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart(shape.globe).also { it.follow(doubleArrayOf(at.x, at.y, at.z), sf.spin(play, earth, t)) }.let { it.u to it.v }
 		}
 		val way = net.minecraft.world.phys.Vec3(0.6, 0.35, -0.72).normalize()
 		val start = way.scale(shell + 30.0)

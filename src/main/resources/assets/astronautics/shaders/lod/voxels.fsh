@@ -37,6 +37,7 @@ in vec2 maskPlace;
 in float vertexDistance;
 in vec3 way;
 in float sunlight;
+in float beyond;
 
 out vec4 fragColor;
 
@@ -89,6 +90,8 @@ vec3 lit(vec3 colour) {
 }
 
 void main() {
+	// (Seen nearer the other way round the planet: left to what's drawn there.)
+	if (beyond > 0.0) discard;
 	// (Over a chunk the game's drawing itself: left to it; its water, where that's all it's drawing of it.)
 #ifdef TRANSLUCENT
 	const float its = 0.5;

@@ -263,7 +263,8 @@ as you cross the boundary):
   levels coarser than the ground needs, to have the whole planet in few sections from far off. Ground is asked of the
   server from space too (LodTiles answers for the planets of a player's own system, from their plans, without making
   their levels). Lit by its own star's place over each spot, which the ground's far view turns to with height, so the
-  two agree at the boundary. Till its sections cover it, the painted map stands just under them. What's been seen is
+  two agree at the boundary. Till its sections cover it, the painted map stands just under them, and it's what's drawn
+  from too far for voxels (in its class's one colour till the map's come: no made-up continents). What's been seen is
   kept only to level 4 (voxels of 16 blocks), so builds don't show from orbit yet.
 - **Without it** (the client's `farTerrain` setting off): no voxels are asked for, made or drawn, on the ground or from
   space, and globes are the painted heightmap ones.
@@ -555,6 +556,14 @@ the weather's field on the surface, on the climb and as a shell round the globe,
   Photon...). Each edit has to match just as often as it says, or the patch is left out whole and that's logged; one
   that won't compile, the pack's loaded without it. Our uniforms (altitude, the Sun's and the planet's places) given it.
 
+**Giants drawn as thick air** (the user's idea; to do with the clouds seen from orbit, order 4.4): no painted ball, but air
+marched through (as SpaceAir's and the clouds are) down to where nothing's seen through it: cloud decks at a few depths,
+their bands by latitude blowing past each other at their own speeds, wavering and curling where they meet, with an oval
+storm or two; the hazes above softening it all, so its edge is a soft dark limb, not a line, and its day's edge wide and
+reddened. Gas: tan, white and rust; ice: deep blue-green haze, its decks faint under it. What they're made of from the
+body's own (its class, warmth and seed). The same air from inside when diving in, below, so there's no change of picture on
+the way. From far off a texture of it, made once, over the ball as now.
+
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
 
@@ -612,6 +621,23 @@ out, so a ship eases onto a station's pad as onto ground.
 
 Built now (FlightPhysics, Flight): Space Engineers' ships, thrusters on every face, the movement keys firing whichever
 push that way. For KSP's flight, by roles:
+- **Space Casing** (the user's; its name may change): rockets' own casing, beside Create's andesite, brass, copper and
+  train ones: a block with connected textures, a rocket's hull and tanks one smooth skin, and what its parts are made
+  from (engines, RCS jets, gyroscopes, decouplers, clamps, control panels), their own metal its look (now a plain tinted
+  one; still styled as another block by Copycat). As Create's casings: laid by its sheet or alloy on a block in the
+  world, and shafts, cogs and pipes encased in it. To settle: what it's made of; whether it's lighter than the others,
+  stands re-entry's heat, or holds air in.
+- **Hull shapes** (the user's): rockets are cylinders that come to a point, so copycat blocks that make many-sided bodies,
+  taking on any full block's look (Space Casing's to start; Copycat has the taking on and giving back).
+  - **What they have to make:** a body's walls round it, eight sides (45°) and sixteen (22.5° between, slopes of one in two);
+    a **nose cone**, and tapers from one width to another (stages, fairings, boat tails), those same sides leaning in over a
+    few heights, gentle or blunt, to a tip; fins, thin and swept. Solid, or a panel's thickness to be hollow inside.
+  - **How:** rather than a block for each angle, one whose corners are moved in by steps, its faces the planes between them;
+    common ones ready made. And a tool that lays a whole ring, cone or taper of them: how wide, how many sides, how tall.
+  - **For the air's sake** each piece knows its true faces (which way, how big), not its cube's: what drag, lift and entry's
+    heat go by, only those open to the flow counted, so a pointed nose is worth building. Aerodynamics (step 10) needs these first.
+  - To check: collision (the game's shapes are boxes, a slope steps of them; what Sable's takes for a ship's); a smooth
+    skin's textures over slanting faces; whether to work with Create: Copycats+'s shapes when it's installed.
 - **Engines** (the main thrusters) push only along their nozzles, on a **throttle**: a lever, set and left (up and down,
   full, cut), not held keys. A gimballed engine tilts a few degrees to help steer. By kind: **atmospheric**
   (air-breathing: efficient, its thrust falling away as the air thins, none above it), **hydrogen** (a chemical rocket:
@@ -622,15 +648,25 @@ push that way. For KSP's flight, by roles:
 - **SAS** (built: X, on to start): the gyroscopes, and the RCS jets for what they can't, hold the ship's heading about
   axes the pilot isn't turning; apart from the dampeners (Z, off to start: holding still where it is). What keeps a
   rocket pointing up through its ascent (a gimbal, below, keeps it there under thrust).
-- **The controls (Loconautics' way, to rework the cockpit):** a **flight controller**, its own block, not a seat: taken
-  over and let go (from a seat beside it, or standing at it), holding the pilot's keys: pitch, yaw and roll on WASD and
-  QE; throttle up and down, full and cut (notched, set and left); RCS translation toggled; SAS and dampeners toggled.
-  Its throttle and switches are the ship's, so anything else can set them: a **control panel**, built of panel blocks,
-  their slots holding parts, each bound to what it drives or reads (a block aboard, or a frequency): levers (throttle,
-  a group of engines), switches (SAS, its mode, dampeners, RCS, gimbal lock), buttons (stage, cut, warp), gauges
-  (altitude, vertical speed, speed over the ground or the orbit, apoapsis and periapsis, Δv, a tank, an engine's
-  thrust), and the flight computer's displays. A big ship's bridge is these, one station each (helm, navigation,
-  engineering); a small one's, a controller and a panel beside its seat. (ComputerCraft can drive the same.)
+- **The controls' rework: modular control panels, based on Loconautics'** (in the cockpit's place; built with the flight
+  computer, step 9): panel blocks, their slots holding modules, each bound to what it drives or reads (a block aboard, or
+  a frequency). The throttle and switches are the ship's, so whatever sets one, the others show it. A big ship's bridge is
+  these, one station each (helm, with the yoke; navigation; engineering); a small one's, one panel before its seat.
+  (ComputerCraft can drive the same.)
+  - **The yoke** module is how a ship is flown. Clicked, seated or standing, it captures the mouse and centres it: the mouse
+    then moves the yoke, not the view; Escape lets go (and doesn't open the game's menu). While it's held, the pilot's keys
+    are the ship's: pitch, yaw and roll on WASD and QE; throttle up and down, full and cut (notched, set and left); RCS
+    translation, SAS and dampeners toggled.
+  - **Actions on the hotbar,** while the yoke's held, as a spectator's is its menu: a number key or the wheel picks one, the
+    same key again (or a click) does it, and one may open a page of more: stage, SAS and its modes, RCS, dampeners, gimbal
+    lock, engine groups, docking clamps, warp, the autopilot's plans; each lit when on, and greyed when the ship has
+    nothing for it. Let go, the hotbar's the player's own again.
+  - **Modules worked by hand:** levers (throttle, a group of engines), switches (SAS, its mode, dampeners, RCS, gimbal lock)
+    and buttons (stage, cut, warp) are clicked where they are on the panel, by anyone at it. (The
+    pilot, the mouse the yoke's, has them on the hotbar, or lets go first.)
+  - **Read:** gauges (altitude, vertical speed, speed over the ground or the orbit, apoapsis and periapsis, Δv, a tank, an
+    engine's thrust) and the flight computer's displays; and **holographic boxes** floating above the panel, each set up by
+    the player: what it shows, where it floats, how big.
   - **With Extra Gauges installed** (an optional dependency: nothing of ours needs it): it extends Create's factory
     gauges to arbitrary logic, so orbital quantities are offered there as gauges too, readable by its logic like any
     other: altitude, vertical and orbital speed, apoapsis and periapsis and the time to each, period, inclination, the
@@ -643,9 +679,9 @@ push that way. For KSP's flight, by roles:
   Fired, it's spent (removed, a little debris): Sable's connectivity check splits the ship there, as tides tear one
   (SableSpacetimeForces), each half keeping its velocity, and the two are pushed apart, equal and opposite along the
   plate (impulses along each ship's own axes), by a configured force. Each half counts its own parts again; a spent
-  stage, no controller aboard, coasts, and far from players goes on rails or is cleared as debris. Still one ship after
+  stage, no yoke aboard, coasts, and far from players goes on rails or is cleared as debris. Still one ship after
   (something else joining the stages), it tells the pilot. **Staging** is an order of these and engines' ignitions,
-  each stage fired in turn by one button (the controller's, a panel's, redstone, ComputerCraft). To check: whether a
+  each stage fired in turn by one button (a panel's, redstone, ComputerCraft). To check: whether a
   block can stop joining without going (KSP's decoupler stays on one stage); whether Sable merges ships (docking ports;
   until then a docked ship is held fast to the other, not one with it).
 
@@ -660,7 +696,7 @@ push that way. For KSP's flight, by roles:
   - **Landing gear** (Space Engineers'): a pad that, touching ground or another ship and locked (a key, redstone, or
     on contact), holds fast by a Sable fixed joint to what it touches (the world, or the other body): a parked ship
     can't slide, tip or be shoved; a shuttle locked in a moving station's hangar rides with it; a ship locks onto an
-    asteroid or a hull. Unlocked, the joint's gone. Shown with the other switches (the controller, a panel). To check:
+    asteroid or a hull. Unlocked, the joint's gone. Shown with the other switches (on a panel). To check:
     a joint to the world (a static anchor) as well as between bodies.
   Down from orbit: slowed at impulse to the ground's motion under it; through the shell (its motion over the ground
   carried, small by then); under the plane, over the place it aimed for, a block for a block; antigravity on,
@@ -796,14 +832,15 @@ written as a plan.
       sky still to be seen in game).
    2. Biomes bigger, in two scales, and weather by region (built).
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
-   4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic.
+   4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic; giants as thick air.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
 8. Stars' lives and supernovae.
-9. The flight computer, and with it the controls' rework (Ships: engines, RCS and reaction wheels; Dampeners and orbital
-   mechanics).
-10. Time warp for coasting (sleeping's clock, 4.1, run by choice); aerodynamics, Mach effects and sound; planets' surfaces.
+9. The flight computer, and with it the controls' rework: modular control panels based on Loconautics' (Ships: engines, RCS
+   and reaction wheels; Dampeners and orbital mechanics).
+10. Time warp for coasting (sleeping's clock, 4.1, run by choice); hull shapes (Ships), then aerodynamics
+    by their faces, Mach effects and sound; planets' surfaces.
 
 **To do besides:**
 - **A world's warmth by its star** (built: PlanetClass.warmth, PlanetNoise.Latitude): its class comes of its star's light and
@@ -830,11 +867,15 @@ written as a plan.
     its edges of itself, as far terrain and noise have it; Grieger's triptychial, this same map with the globe tilted: its
     poles off the folds, and the folds across warm land instead.)
   - Latitude and longitude are the globe's, not z and x: climate, the Sun, weather, day and compasses by GuyouMap. Past 60°
-    is 13% of the ground, as of a sphere's. What's as wide as the planet (continents, ranges, climate's regions) is
-    generated on the globe, so its shapes are true from orbit; hills, rivers and biomes on the ground, at their own size,
-    blended where an edge meets itself.
-  - The crossing to orbit: one even scale at any place (a patch at the ground's own size under what crosses, eased into the
-    globe round it), by its true place, not the way it's flown.
+    is 13% of the ground, as of a sphere's. All that lays out the land (the user's: continents, ranges, hills,
+    rivers, climate, biomes: every noise the same at every height) is sampled on the globe, so its shapes are true from orbit,
+    land or sea, and there's no edge or corner in it. What differs with height (caves, overhangs) is on the ground, up being
+    up, its lattice folding with it; by a corner, over a plane laid on the globe there, as craters are (WholeNoise.Corner).
+  - The crossing to orbit (built, GlobeChart over a GuyouMap): by the true place under what crosses, not the way it's flown,
+    turned as the ground is there, its speed over the ground the same in blocks. The globe (globe.glsl, LodGpu.OnGlobe) at the
+    ground's own scale round the camera at its orbit boundary, just as its surface shows it, eased by height into where the
+    ground truly is, all of it so from 8 times as high (Earth's: some 250 000 blocks). Toward a corner it's the true globe at
+    any height, or the ground past it would be seen twice over: crossing within some 24° of one, the sea that way shifts.
   - On F3 (the user's idea): the planet, latitude and longitude, and how far true north is from the map's (PlanetNoise.latitude,
     GuyouMap); from orbit, the place under the ship and its height. On older worlds too, by theirs. Hidden with the
     coordinates (reducedDebugInfo). Two norths, so named (the user's; mapmakers' names): on a ground that folds the game's
@@ -894,6 +935,13 @@ written as a plan.
   held back (worse with Terralith and Tectonic), its cut edges hanging down round it. The nearest is asked for
   first now, which fills it no sooner (timed: some 25 to 35 s for 600 blocks round, either way): rough ground there meanwhile
   is next.
+  The same from orbit: a stretch of sea is shown as its dark floor till its water's section, over the floor's, has come too.
+- Frames nobody's in are never let go (only merged with one near): gone, once they've been empty a while of players, ships,
+  things and blocks.
+- **Earthrise** (the user's), as a picture test: from some 22 000 blocks over the Moon (Apollo 8's 110 km, in proportion),
+  Earth's 1.9° across, as in the photograph. It was through a long lens (some 12° across): a spyglass's zoom. Seen
+  through one it should be Earth's voxels: whether a globe's drawn in them (Globes.VOXELS_FROM, just over Earth's size
+  from there) should go by its size on the screen, zoom and all, not the angle alone.
 - The Moon's voxel LOD made and seen from Earth's surface, and Earth's from the Moon's (any system's bodies from any other's
   ground): the server only gives another world's tiles to those out in space (LodTiles.starOf: null on a surface), so from
   the ground they're plain globes. To see to with it: the ground's own LOD and a globe's drawn at once.

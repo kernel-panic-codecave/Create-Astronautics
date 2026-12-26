@@ -91,7 +91,6 @@ class GlobeClientTest {
 				check(computeOnClient { VoxelLod.lastView?.first } == "globe $level") { "${target.name} not drawn in voxels: ${computeOnClient { VoxelLod.lastView?.first }}" }
 			}
 			for ((name, lit) in shots) check(lit > 0.05) { "$name fills only $lit of the view" }
-			check(computeOnClient { GlobeMaps.received.isEmpty() } == true) { "a painted globe's map asked for, though it's drawn in voxels" }
 			// (Far terrain off: painted, as below.)
 			runOnClient { AstronauticsConfig.Client.Render.farTerrain = false }
 			// (Earth's map made on the server from its generator: asked for when Earth's first drawn, waited for.)
@@ -188,7 +187,7 @@ class GlobeClientTest {
 				val map = SphereFrames.mapKey(galaxy.home.id, earth.path)
 				val grid = Grid.scale(galaxy, map)
 				val shape = GlobeMaps.shapeOf(earth)
-				val chart = GlobeChart().also { it.startAt((px - (shape.centreX - shape.half)) / shape.side, (3000.0 - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
+				val chart = GlobeChart(shape.globe).also { it.startAt((px - (shape.centreX - shape.half)) / shape.side, (3000.0 - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
 				val f = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, earth, LocalFrames.now(server)), it) }
 				val r = SphereFrames.shell(server, galaxy.home.id, earth)!! + 300.0
 				val at = Vec3(f[0] * r, f[1] * r, f[2] * r)
@@ -224,6 +223,68 @@ class GlobeClientTest {
 			check(moved.all { kotlin.math.abs(it) < 60.0 }) { "the surface is seen from ${moved.toList()} blocks away from where its globe was" }
 			check(turn < 0.5) { "the surface is seen turned $turn degrees from its globe" }
 			check((0..2).all { kotlin.math.abs(a.sun[it] - b.sun[it]) < 0.01 }) { "the sun over the surface is ${a.sun.toList()}, over its globe ${b.sun.toList()}" }
+		}
+	}
+
+	/**
+	 * Folding globes, Earth's and the Moon's (all land), from over places on their ground, from low orbit up to where it's all
+	 * as it truly is: a pole, and by a corner. Shot straight down, for the eye: round, whole, nothing seen twice over.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.foldedGlobe() {
+		if (!ClientTestInput.selected("foldedGlobe")) return
+		if (!java.lang.Boolean.getBoolean("astronautics.folded")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			val play = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)) }
+			runOnClient { Globes.litFromCamera = true }
+			/** A place on a body's map ([u] of its width, [v] of its height), and how far up (blocks) to see it from. */
+			class Look(val body: String, val name: String, val u: Double, val v: Double, val up: Double, val wait: Int = 900)
+			val looks = listOf(Look("Earth", "corner", 0.72, 0.06, 260_000.0, 3000), Look("Earth", "corner", 0.72, 0.06, 2_000_000.0),
+				Look("Earth", "pole", 0.5, 0.0, 90_000.0, 2400), Look("Moon", "corner", 0.72, 0.06, 90_000.0, 3000), Look("Moon", "corner", 0.72, 0.06, 700_000.0))
+			for (look in looks) {
+				val (name, u, v) = Triple(look.name, look.u, look.v)
+				val up = look.up
+				val body = play.bodies.first { if (look.body == "Earth") it.body?.overworld == true else it.name == look.body }
+				val shape = GlobeMaps.shapeOf(body)
+				onServer { server ->
+					val galaxy = GalaxyWorld.of(server)
+					val map = SphereFrames.mapKey(galaxy.home.id, body.path)
+					val grid = Grid.scale(galaxy, map)
+					val t = LocalFrames.now(server)
+					val chart = GlobeChart(shape.globe).also { it.startAt(u, v) }
+					val f = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, body, t), it) }
+					val r = SphereFrames.trueRadius(body) + up
+					// (Held over the ground there: nothing pulls its frame, and it goes round with the ground. The one it was in is let go.)
+					val at = DoubleArray(3) { f[it] * r / grid }
+					val ground = SurfaceCrossing.ground(Vec3(f[0] * r, f[1] * r, f[2] * r), SphereFrames.day(body)).scale(20.0 / grid)
+					val with = doubleArrayOf(ground.x, ground.y, ground.z)
+					val (frame, level) = LocalFrames.make(server, map, at, with)
+					LocalFrames.hold(server, frame, at, with)
+					val player = server.playerList.players.first()
+					val left = LocalFrames.frame(server, player.serverLevel().dimension())
+					player.teleportTo(level, 0.5, 0.0, 0.5, setOf(), 180f, 90f)
+					PlayerOrientation.reset(player, level.dimension())
+					PlayerOrientation.turn(player, Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(f).transpose()), level.dimension())
+					left?.let { LocalFrames.remove(server, it.id) }
+				}
+				// (Looking down before anything's waited for: what's loaded is what's in view. Each look round, as the
+				// teleport, when it comes, turns the player its own way.)
+				waitTicks(20)
+				fun down() = runOnClient { it.player!!.yRot = 180f; it.player!!.xRot = 90f }
+				down()
+				val level = if (look.body == "Earth") "minecraft:overworld" else "astronautics:planet/home_${body.path}"
+				var waited = 0; var still = 0
+				// (Still for ten seconds: finer ground's only asked for once what's over it has come, with a moment of nothing between.)
+				while (waited < look.wait && still < 10) { down(); waitTicks(20); waited += 20; still = if (computeOnClient { VoxelLod.progress(level).let { it.first > 0 && it.second == 0 } }) still + 1 else 0 }
+				check(computeOnClient { it.player!!.xRot } == 90f) { "$name from $up: the camera turned away" }
+				waitTicks(2)
+				val view = computeOnClient { VoxelLod.lastView }
+				CreateAstronautics.LOGGER.info("Folded globe: {} {} from {} up, after {} ticks: over ({}, {}), {} of it true; {}", level, name, up, waited, view?.second?.cx, view?.second?.cz, view?.second?.globe?.much, computeOnClient { VoxelLod.progress(level) })
+				check(view?.first == "globe $level" && view.second.globe != null) { "$name from $up: not drawn as a globe" }
+				takeScreenshot("folded_globe_${look.body.lowercase()}_${name}_${(up / 1000).toInt()}")
+			}
+			runOnClient { Globes.litFromCamera = false }
 		}
 	}
 }

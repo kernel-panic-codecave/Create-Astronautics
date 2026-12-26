@@ -88,6 +88,29 @@ class GuyouMap(val half: Double) {
 		return atan2(across, along)
 	}
 
+	/**
+	 * The ground's axes on the globe at ([x], [z]), wherever past the edges it's asked, into [out]: out, then the ground's east,
+	 * then its north (unit vectors, square to one another: by a corner, where it's squashed, turned as the ground is on the whole).
+	 */
+	fun frame(x: Double, z: Double, out: DoubleArray) {
+		val step = half * 1e-6
+		fun at(x: Double, z: Double) = DoubleArray(3).also { toGlobe(x, z, it) }
+		val s = at(x, z)
+		val (e, w) = at(x + step, z) to at(x - step, z)
+		val (n, o) = at(x, z - step) to at(x, z + step)
+		fun flat(v: DoubleArray) { val d = v[0] * s[0] + v[1] * s[1] + v[2] * s[2]; for (k in 0..2) v[k] -= d * s[k] }
+		val a = DoubleArray(3) { e[it] - w[it] }.also(::flat)
+		val north = DoubleArray(3) { n[it] - o[it] }.also(::flat)
+		val far = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+		for (k in 0..2) a[k] /= far
+		val b = doubleArrayOf(s[1] * a[2] - s[2] * a[1], s[2] * a[0] - s[0] * a[2], s[0] * a[1] - s[1] * a[0])
+		// (The turn nearest to what the ground does there.)
+		val turn = atan2(-(0..2).sumOf { north[it] * a[it] }, far + (0..2).sumOf { north[it] * b[it] })
+		val c = cos(turn)
+		val sn = sin(turn)
+		for (k in 0..2) { out[k] = s[k]; out[3 + k] = c * a[k] + sn * b[k]; out[6 + k] = c * b[k] - sn * a[k] }
+	}
+
 	/** ([x], [z]) as it is inside the edges ([out]: x, z, and 1, or −1 if what's there is turned half round to meet it). */
 	fun home(x: Double, z: Double, out: DoubleArray) {
 		var u = x / half

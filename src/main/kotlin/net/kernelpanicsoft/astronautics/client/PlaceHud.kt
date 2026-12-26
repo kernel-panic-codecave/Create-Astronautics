@@ -35,9 +35,9 @@ object PlaceHud {
 
 	/** The lines for block ([x], [z]) of [name], its ground [shape], looking [yaw] degrees round (the game's: 0 south, clockwise). */
 	fun lines(name: String, shape: PlanetNoise.Shape, x: Int, z: Int, yaw: Double): List<String> {
-		val way = Math.floorMod(Math.round(yaw + 180.0 - Math.toDegrees(PlanetNoise.north(shape, x, z))), 360L).toInt()
-		val latitude = Math.toDegrees(PlanetNoise.latitude(shape, x, z))
-		val longitude = Math.toDegrees(PlanetNoise.longitude(shape, x, z))
+		val way = Math.floorMod(Math.round(yaw + 180.0 - Math.toDegrees(PlanetNoise.north(shape, x.toDouble(), z.toDouble()))), 360L).toInt()
+		val latitude = Math.toDegrees(PlanetNoise.latitude(shape, x.toDouble(), z.toDouble()))
+		val longitude = Math.toDegrees(PlanetNoise.longitude(shape, x.toDouble(), z.toDouble()))
 		return listOf(
 			"Facing (true): ${WINDS[Math.floorMod(Math.round(way / 22.5).toInt(), 16)]}, $way°",
 			"$name: %.3f° %s, %.3f° %s".format(abs(latitude), if (latitude < 0.0) "S" else "N", abs(longitude), if (longitude < 0.0) "W" else "E"),

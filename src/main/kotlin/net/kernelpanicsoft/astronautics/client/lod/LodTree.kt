@@ -164,6 +164,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val lambda = (key.x * span + side - view.cx) / radius
 		val phi = -(key.z * span + side - view.cz) / radius
 		val spread = side / radius
+		view.globe?.let { return onGlobe(key, view, it, round, frustum) }
 		if (kotlin.math.abs(phi) - spread > Math.PI / 2 || kotlin.math.abs(lambda) - spread > Math.PI) return -1.0
 		val up = kotlin.math.cos(phi) * kotlin.math.cos(lambda)
 		if (kotlin.math.acos(up.coerceIn(-1.0, 1.0)) > round.horizon + sqrt(2.0) * spread) return -1.0
@@ -172,6 +173,31 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val r = radius + 0.5 * (low + high) - view.sea
 		val x = r * kotlin.math.cos(phi) * kotlin.math.sin(lambda); val y = r * up - (radius + view.cy - view.sea); val z = -r * kotlin.math.sin(phi)
 		val ball = sqrt(2.0) * side + 0.5 * (high - low) + span / 16.0
+		if (frustum != null && !frustum.testSphere(x.toFloat(), y.toFloat(), z.toFloat(), ball.toFloat())) return -1.0
+		return max(sqrt(x * x + y * y + z * z) - ball, max(view.cy - round.top, 1.0))
+	}
+
+	/** [around] where the ground's a map of its globe ([globe]). */
+	private fun onGlobe(key: LodKey, view: LodGpu.View, globe: LodGpu.OnGlobe, round: LodGpu.Round, frustum: FrustumIntersection?): Double {
+		val span = key.span.toDouble()
+		val side = 0.5 * span
+		val radius = view.radius.toDouble()
+		val dx = key.x * span + side - view.cx; val dz = key.z * span + side - view.cz
+		if (globe.elsewhere(dx, dz, side)) return -1.0
+		val off = DoubleArray(3).also { globe.laid(dx, dz, radius, it) }
+		val c = DoubleArray(3)
+		var across = 0.0
+		for (i in -1..1 step 2) for (j in -1..1 step 2) {
+			globe.laid(dx + i * side, dz + j * side, radius, c)
+			across = max(across, sqrt((0..2).sumOf { (c[it] - off[it]) * (c[it] - off[it]) }))
+		}
+		across *= 1.25
+		if (kotlin.math.acos((1.0 + off[1]).coerceIn(-1.0, 1.0)) > round.horizon + 1.1 * across) return -1.0
+		val low = max(key.y * span, round.bottom.toDouble())
+		val high = max(minOf((key.y + 1) * span, round.top.toDouble()), low)
+		val r = radius + 0.5 * (low + high) - view.sea
+		val x = r * off[0]; val y = r * off[1] + 0.5 * (low + high) - view.cy; val z = r * off[2]
+		val ball = r * across + 0.5 * (high - low) + span / 16.0
 		if (frustum != null && !frustum.testSphere(x.toFloat(), y.toFloat(), z.toFloat(), ball.toFloat())) return -1.0
 		return max(sqrt(x * x + y * y + z * z) - ball, max(view.cy - round.top, 1.0))
 	}
@@ -399,8 +425,24 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val setting = net.minecraft.client.Minecraft.getInstance().options.biomeBlendRadius().get()
 		val blend = if (key.level == 0) setting else minOf(setting, 1)
 		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it).let { k ->
-			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
+			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend, minOf(widest(key.level, top), byCorner(key))) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
 		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
+	}
+
+	/** Half its ground's width, if its planet's folds (GuyouMap; else 0). */
+	@Volatile
+	var foldedHalf = 0
+
+	/**
+	 * How many voxels wide a quad of [key]'s may be for how near a folding ground's corner it is: straight lines there are bent
+	 * on the globe, round it, and a wide quad's side would stand off its neighbours' (by its square over four times how far).
+	 */
+	private fun byCorner(key: LodKey): Int {
+		if (foldedHalf == 0) return 16
+		val span = key.span.toDouble()
+		fun off(at: Int): Double { val a = at * span / foldedHalf; val b = (at + 1) * span / foldedHalf; val c = floor((a + b) / 2.0) + 0.5; return if (c in a..b) 0.0 else minOf(kotlin.math.abs(a - c), kotlin.math.abs(b - c)) }
+		val dx = off(key.x); val dz = off(key.z)
+		return sqrt(sqrt(dx * dx + dz * dz) * foldedHalf / (span / LodFormat.SIZE)).toInt().coerceIn(1, 16)
 	}
 
 	/** The slice of [key]'s neighbour past [face] against it, if it's there. */
@@ -559,6 +601,15 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		fun capFor(side: Int): Int = (Math.round(kotlin.math.log2(side / AROUND)).toInt() + FIRST).coerceIn(0, TOP)
 
 		private const val FIRST = 3
+
+		/**
+		 * How many voxels wide a level-[level] quad may be on a planet capped at [top]: laid on its sphere it's still flat, so its
+		 * corners stand over its middle; so wide, by no more than a 32nd of a voxel (its finest height), or a sea's surface
+		 * would dip under its floor. (Two corners apart by n√2 voxels v: n² v² / 4R under a v/32; R from the level it's
+		 * capped at ([capFor]), the least it can be.)
+		 */
+		fun widest(level: Int, top: Int): Int =
+			sqrt((1 shl (top - level).coerceIn(0, 12)) * AROUND / (1 shl FIRST) / sqrt(2.0) / (2.0 * Math.PI) / 8.0).toInt().coerceIn(1, 16)
 
 		/** How far the camera goes before the roots are moved. */
 		const val RECENTRE = 4096.0

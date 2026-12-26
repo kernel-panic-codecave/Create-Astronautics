@@ -48,6 +48,7 @@ out vec2 maskPlace;
 out float vertexDistance;
 out vec3 way;
 out float sunlight;
+out float beyond;
 
 void main() {
 	int q = gl_VertexID >> 2;
@@ -100,9 +101,10 @@ void main() {
 	ivec3 origin = (s.xyz << (5 + level)) - CamBlock;
 	// (A top half a pixel or so wider all round than it is: a merged quad's edge against several shorter ones' would let
 	// specks of what's behind through. Not a side: one in deep water, dark, would show over the shore on it. Nor a
-	// fluid's: blended, it'd show twice there.)
+	// fluid's from near: blended, it'd show twice there. From high up the specks, the sea's dark floor, are the
+	// worse: a tenth of a pixel, that hides most of them and shows twice at few.)
 	vec3 p = vec3(v);
-	float wider = fluid || face != 1 ? 0.0 : 0.0005 * length(vec3(origin) / float(1 << level) + p);
+	float wider = face != 1 || (fluid && CameraHeight < 4096.0) ? 0.0 : (fluid ? 0.0001 : 0.0005) * length(vec3(origin) / float(1 << level) + p);
 	float pa = ua + ((corner == 1 || corner == 2) ? wider : -wider);
 	float pb = vb + (corner >= 2 ? wider : -wider);
 	if (axis == 0) { p.y += along; p.x += pa; p.z += pb; }
@@ -118,18 +120,13 @@ void main() {
 	vec3 rel = vec3(origin) + p * float(1 << level) - CamFrac;
 	// (Its place on the map from the chunk mask's corner, in blocks: which chunk it's over, for the fragment.)
 	maskPlace = vec2(origin.xz - MaskOrigin) + p.xz * float(1 << level);
-	// (On the sphere: the camera's place its equator and meridian; as far_terrain.vsh.)
-	float lambda = rel.x / Radius;
-	float phi = -rel.z / Radius;
-	float r = Radius + CameraHeight + rel.y;
-	float s1 = sin(0.5 * phi);
-	float s2 = sin(0.5 * lambda);
-	float drop = r * (2.0 * s1 * s1 + cos(phi) * 2.0 * s2 * s2);
-	vec3 at = vec3(r * cos(phi) * sin(lambda), rel.y - drop, -r * sin(phi));
+	// (On the sphere: globe.glsl.)
+	vec3 off = laid(rel.xz, Radius, beyond);
+	vec3 at = (Radius + CameraHeight + rel.y) * off + vec3(0.0, rel.y, 0.0);
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
 	vertexDistance = length(at);
 	way = at;
-	sunlight = dot(vec3(cos(phi) * sin(lambda), cos(phi) * cos(lambda), -sin(phi)), Sun.xyz);
+	sunlight = dot(off + vec3(0.0, 1.0, 0.0), Sun.xyz);
 
 	int cellIndex = block % 2048;
 	cell = vec3(float((cellIndex % 64) * 48 + axis * 16), float((cellIndex / 64) * 32 + side * 16), float(block / 2048));

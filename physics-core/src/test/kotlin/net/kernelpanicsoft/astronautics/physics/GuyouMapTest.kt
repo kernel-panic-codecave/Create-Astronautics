@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.physics
 
+import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import org.junit.jupiter.api.Test
 import java.util.Random
@@ -136,5 +137,38 @@ class GuyouMapTest {
 			assertTrue(up(north) > globe(x, z)[2])
 			assertEquals(up(north + 0.3), up(north - 0.3), 2e-9)
 		}
+	}
+
+	/** A chart over ground that folds: whichever way it came, over what's under it, its axes the ground's; and at the ground's middle as one over ground that doesn't. */
+	@Test
+	fun chartsAreTheGroundUnderThem() {
+		val random = Random(5)
+		val frame = DoubleArray(9)
+		repeat(2_000) {
+			val u = random.nextDouble()
+			val v = random.nextDouble()
+			val x = (u - 0.5) * 2 * half
+			val z = (v - 0.5) * half
+			val spin = random.nextDouble() * 6
+			val from = GlobeChart(map).also { it.startAt(u, v) }
+			from.frame(spin, frame)
+			val there = GlobeChart(map).also { it.startAt(random.nextDouble(), random.nextDouble()); it.follow(DoubleArray(3) { k -> frame[k] * 1e6 }, spin) }
+			assertEquals(u, there.u, 1e-8)
+			assertEquals(v, there.v, 1e-8)
+			// (A little off its corners, where the ground's axes swing round in no way at all.)
+			if (hypot(abs(x) - half / 2, abs(z) - half / 2) > half * 0.01) assertTrue(there.apart(from) < 1e-4, "${there.apart(from)} apart at $x, $z")
+			// (Out, east and north: square, and right-handed; ground to its east is that way on the globe, but by a corner.)
+			assertEquals(0.0, (0..2).sumOf { from.s[it] * from.e[it] }, 1e-9)
+			for (k in 0..2) assertEquals(from.s[k], from.e[(k + 1) % 3] * from.n[(k + 2) % 3] - from.e[(k + 2) % 3] * from.n[(k + 1) % 3], 1e-9)
+			if (hypot(abs(x) - half / 2, abs(z) - half / 2) > half * 0.4) {
+				val on = GlobeChart(map).also { it.startAt((x + 1000) / (2 * half) + 0.5, v) }
+				val way = DoubleArray(3) { on.s[it] - from.s[it] }
+				val far = sqrt(way.sumOf { it * it })
+				assertTrue((0..2).sumOf { way[it] / far * from.e[it] } > 0.999, "east is off at $x, $z")
+			}
+		}
+		val folded = GlobeChart(map).also { it.startAt(0.5, 0.5) }
+		val plain = GlobeChart().also { it.startAt(0.5, 0.5) }
+		assertTrue(folded.apart(plain) < 1e-6 && (0..2).all { abs(folded.s[it] - plain.s[it]) < 1e-9 }, "the ground's middle isn't the same place")
 	}
 }
