@@ -237,6 +237,43 @@ class LodTerrainClientTest {
 		}
 	}
 
+	/**
+	 * One of the four places a fold turns about (-Dastronautics.folded=true, else passed by): a floor laid round it, a red
+	 * pillar south of it, a blue one west and a yellow one east, shot standing by it looking over the edge, back, and
+	 * along it. (To be looked at: each is seen again over the edge, turned half round.)
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.foldCorner() {
+		if (!ClientTestInput.selected("foldCorner")) return
+		if (!java.lang.Boolean.getBoolean("astronautics.folded")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
+			command("gamemode creative @a")
+			command("effect give @a minecraft:night_vision infinite 0 true")
+			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			val shape = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.PlanetGravity.of(mc.level!!)!!.shape }
+			check(shape.folded) { "the overworld doesn't fold" }
+			val x = shape.half / 2; val z = -shape.halfZ
+			runOnClient { it.player!!.abilities.flying = true; it.player!!.onUpdateAbilities() }
+			command("execute in minecraft:overworld run tp @p $x 90 ${z + 6} 180 10")
+			waitTicks(200)
+			fun fill(x0: Int, x1: Int, y0: Int, y1: Int, z0: Int, z1: Int, block: String) = command("execute in minecraft:overworld run fill ${x + x0} $y0 ${z + z0} ${x + x1} $y1 ${z + z1} minecraft:$block")
+			fill(-20, 19, 80, 80, 0, 19, "white_concrete")
+			for (d in 0 until 20 step 4) fill(-20, 19, 80, 80, d, d, "gray_concrete")
+			fill(-1, 0, 81, 86, 14, 15, "red_concrete")
+			fill(-14, -13, 81, 86, 5, 6, "blue_concrete")
+			fill(12, 13, 81, 86, 5, 6, "yellow_concrete")
+			fun shot(name: String, dx: Double, y: Double, dz: Double, yaw: Int, pitch: Int) {
+				command("execute in minecraft:overworld run tp @p ${x + dx} $y ${z + dz} $yaw $pitch")
+				waitTicks(200)
+				CreateAstronautics.LOGGER.info("Fold corner: {} from {}", name, computeOnClient { it.player!!.position() })
+				takeScreenshot("fold_corner_$name")
+			}
+			shot("over_the_edge", 0.0, 81.0, 7.0, 180, 5)
+			shot("back", 0.0, 81.0, 1.0, 0, 5)
+			shot("along", -9.0, 83.0, 1.0, -90, 15)
+		}
+	}
+
 	/** The ground's top at [x], 0 in the overworld (its chunk made if it isn't). */
 	private fun TestSingleplayerContext.groundAt(x: Int): Int {
 		var y = 64

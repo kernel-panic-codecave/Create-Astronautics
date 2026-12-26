@@ -16,8 +16,9 @@ import kotlin.math.sqrt
  * the globe is a unit vector: x out through the ground's middle (latitude and longitude 0), y east of it, z north.
  *
  * Shapes are true everywhere but by four corners, 45° north and south a quarter of the way round either way, where the
- * ground would grow without end against the globe: within [SQUASHED] of one (some 6° of the globe) it's laid evenly
- * instead, as far along the globe as along the ground, so it's at most some five times the globe's one way and half that the other. Its east and west edges meet; its north edge meets itself turned half round
+ * ground would grow without end against the globe: out to [SQUASHED] of one (some 24° of the globe) it's squashed toward
+ * it instead ([along]), so it's at most some two and a half times the globe's one way and half that the other. (Half a turn
+ * round one on the ground is a whole one on the globe: two to one is the least it can be out of shape there.) Its east and west edges meet; its north edge meets itself turned half round
  * about a corner (x with [half] − x), and so its south one ([home]): a sphere. Its poles are half way between the corners
  * on their edges: ordinary places.
  *
@@ -49,7 +50,8 @@ class GuyouMap(val half: Double) {
 		val north = (out[1] - out[0]) * EIGHTH / SIDE
 		val cu = if (east < 0.0) -0.5 else 0.5
 		val cv = if (north < 0.0) -0.5 else 0.5
-		val by = minOf(1.0, hypot(east - cu, north - cv) / SQUASHED)
+		val off = hypot(east - cu, north - cv)
+		val by = if (off < SQUASHED && off > 0.0) SQUASHED * back((off / SQUASHED) * (off / SQUASHED)) / off else 1.0
 		val u = cu + (east - cu) * by
 		out[0] = half * (if (front) u else if (u > 0.0) u - 1.0 else u + 1.0)
 		out[1] = -half * (cv + (north - cv) * by)
@@ -65,8 +67,8 @@ class GuyouMap(val half: Double) {
 		val b = 2.0 * re * im
 		// (dz/dw = √(1 − z⁴); the globe's length 2|dz| / (1 + |z|²), of a globe 2 half round.)
 		val slope = sqrt(hypot(1.0 - (a * a - b * b), -2.0 * a * b))
-		// (Squashed by a corner: √(d₀/d) times as fast round it as it would be, half that toward it.)
-		return PI * (1.0 + re * re + im * im) / (2.0 * slope * SIDE) * if (at[3] > 1.0) sqrt(2.0) / at[3] else 1.0
+		// (And by how much the ground's squashed by a corner.)
+		return PI * (1.0 + re * re + im * im) / (2.0 * slope * SIDE) * at[3]
 	}
 
 	/** Which way the globe's north is on the ground at ([x], [z]): radians clockwise from the ground's own (−z). */
@@ -98,18 +100,19 @@ class GuyouMap(val half: Double) {
 		out[2] = if (turned) -1.0 else 1.0
 	}
 
-	/** Where ([x], [z]) is on its half's disc ([out]: east, north, and 1 for the half round the ground's middle, −1 for the other; if there's room, how much further from its corner it's taken as). */
+	/** Where ([x], [z]) is on its half's disc ([out]: east, north, and 1 for the half round the ground's middle, −1 for the other; if there's room, how much bigger the ground is there for being squashed by a corner, the mean of the two ways). */
 	private fun disc(x: Double, z: Double, out: DoubleArray) {
 		home(x, z, out)
 		var u = out[0] / half
 		var v = -out[1] / half
 		val front = abs(u) <= 0.5
 		if (!front) u -= if (u > 0.0) 1.0 else -1.0
-		// (By a corner a way along the ground's its square root's along the globe's square: undone first.)
+		// (Squashed by a corner: undone first. On the globe a way from one's as its square, unsquashed.)
 		val cu = if (u < 0.0) -0.5 else 0.5
 		val cv = if (v < 0.0) -0.5 else 0.5
 		val off = hypot(u - cu, v - cv)
-		val by = if (off < SQUASHED && off > 0.0) sqrt(SQUASHED / off) else 1.0
+		val t = off / SQUASHED
+		val by = if (t < 1.0 && t > 0.0) sqrt(along(t)) / t else 1.0
 		u = cu + (u - cu) * by
 		v = cv + (v - cv) * by
 		val a = (u - v) * EIGHTH * SIDE
@@ -127,12 +130,23 @@ class GuyouMap(val half: Double) {
 		out[0] = (re + im) * EIGHTH
 		out[1] = (im - re) * EIGHTH
 		out[2] = if (front) 1.0 else -1.0
-		if (out.size > 3) out[3] = by
+		if (out.size > 3) out[3] = if (t < 1.0) sqrt(2.0 * t / speed(t)) else 1.0
 	}
 
 	companion object {
-		/** How near a corner the ground's squashed, of its half's width: some 6.4° of the globe, where it's three times as big against it as in the middle. */
-		const val SQUASHED = 0.18
+		/** How near a corner the ground's squashed, of its half's width: some 24° of the globe, the squash easing off over the last 9° or so of them. */
+		const val SQUASHED = 0.36
+
+		/** How far along the globe it goes evenly by a corner, of what it'd be were it even all the way out; how far out that is; and how it eases from there into what's unsquashed, at the same speed as it. */
+		private const val EVEN = 0.85
+		private const val EASES = 1.0 - 2.0 * (1.0 - EVEN) / (2.0 - EVEN)
+		private const val EASE = (2.0 - EVEN) / (2.0 * (1.0 - EASES))
+
+		/** How far along the globe from a corner the ground [t] of the way out of its squash is, of the same (t² with no squash); how fast that grows; and the way out it is, from it. */
+		private fun along(t: Double): Double = EVEN * t + if (t > EASES) EASE * (t - EASES) * (t - EASES) else 0.0
+		private fun speed(t: Double): Double = EVEN + if (t > EASES) 2.0 * EASE * (t - EASES) else 0.0
+		private fun back(f: Double): Double =
+			if (f <= EVEN * EASES) f / EVEN else EASES + (sqrt(EVEN * EVEN + 4.0 * EASE * (f - EVEN * EASES)) - EVEN) / (2.0 * EASE)
 
 		private val EIGHTH = sqrt(0.5)
 

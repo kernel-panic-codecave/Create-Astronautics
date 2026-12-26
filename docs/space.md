@@ -819,18 +819,16 @@ written as a plan.
   - East and west meet as now. The north edge meets itself turned half round (x with half the width less x), and the south
     one: a sphere, right-handed. A pole's a place like any other, half way along its edge.
   - The four corners the edges turn about, at 45° north and south on two meridians: the ground there far bigger than the
-    globe's (1 000 blocks from one, a quarter of a block), and only half a turn round. Deep ocean, under a storm that never
-    ends (a base there can't be seen from orbit: earned, the user's joke, and let be). Only
-    where there's sea and air for it: elsewhere by what the world is (thick air: its storm over bare ground; ice: a sheet
-    broken into crevasses; none: a great dark crater, hard to land in and to live in), still to be thought out. No crossing to orbit right by one.
-    Within some 6° of the globe of one the ground's squashed evenly to it instead (the user's: as far along the globe as
-    along the ground, not as its square), so it's never past some 5 times the globe's one way and 2.5 the other: shapes two
-    to one off, under the sea, and nothing without end for maps and far terrain (nor for hidden bases). The half turn round
-    it is there whatever's stretched: a closed flat ground has two whole turns to lose, here in four halves.
-  - Built: the edges joined for things and ships; far terrain over them, what's past a fold turned half round (MapMove),
-    flown over with nothing made again. No world folds yet but with `-Dastronautics.folded=true`, till the globe, the
-    Sun and the clouds are its ground's too. (A folded column takes the generator about 1.3 times as long as one that
-    doesn't fold, twice the game's own.)
+    globe's were it left, and only half a turn round. Deep ocean, its weather any other sea's (no storm without end: the
+    user's), and nothing made of them on worlds with no sea. Standing by one, what's behind you is ahead as well, you too,
+    turned half round (`foldCorner` has pictures); from some way off, nothing to see. No crossing to orbit right by one.
+    Within some 24° of the globe of one the ground's squashed toward it, all but evenly to 15° and easing off from there
+    (under the sea, which is out to 17°, but for its capes), so it's never past some 2.5 times the globe's one way and 1.3
+    the other. Two to one is the least there can be: half a turn on the ground is a whole one on the globe. The half turn
+    round it is there whatever's stretched: a closed flat ground has two whole turns to lose, here in four halves. (Looked
+    at: Lee's, the four spread evenly, 2% better; a cube's eight of a quarter turn, milder, but its ground doesn't go on past
+    its edges of itself, as far terrain and noise have it; Grieger's triptychial, this same map with the globe tilted: its
+    poles off the folds, and the folds across warm land instead.)
   - Latitude and longitude are the globe's, not z and x: climate, the Sun, weather, day and compasses by GuyouMap. Past 60°
     is 13% of the ground, as of a sphere's. What's as wide as the planet (continents, ranges, climate's regions) is
     generated on the globe, so its shapes are true from orbit; hills, rivers and biomes on the ground, at their own size,

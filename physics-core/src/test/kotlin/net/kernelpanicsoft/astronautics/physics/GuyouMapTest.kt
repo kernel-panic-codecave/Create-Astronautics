@@ -93,7 +93,7 @@ class GuyouMapTest {
 		}
 	}
 
-	/** By a corner too the ground's never past some five times the globe's any way, nor two to one out of shape. */
+	/** By a corner too the ground's never past some three times the globe's any way (of a globe as far round as it's wide), nor two to one out of shape; and that eases off to nothing. */
 	@Test
 	fun cornersAreNotWithoutEnd() {
 		for (away in listOf(20.0, 1_000.0, 50_000.0, 400_000.0, 700_000.0)) for (turn in listOf(0.3, 1.0, 2.2, 3.0)) {
@@ -102,10 +102,22 @@ class GuyouMapTest {
 			val toward = apart(globe(x - step * Math.cos(turn), z - step * Math.sin(turn)), globe(x + step * Math.cos(turn), z + step * Math.sin(turn)))
 			val round = apart(globe(x + step * Math.sin(turn), z - step * Math.cos(turn)), globe(x - step * Math.sin(turn), z + step * Math.cos(turn)))
 			val big = 2 * step / (half / Math.PI)
-			assertTrue(big / toward < 5.6 && big / round < 2.9, "$away off: ${big / toward}, ${big / round}")
+			assertTrue(big / toward < 3.4 && big / round < 1.8, "$away off: ${big / toward}, ${big / round}")
 			assertEquals(2.0, round / toward, 0.1, "$away off")
 			assertEquals(map.scale(x, z), sqrt(big / toward * big / round), 0.02 * map.scale(x, z))
 		}
+		// (Out from one, a little at a time: no step in how big it is, and less and less out of shape.)
+		var last = 2.05
+		var size = map.scale(half / 2 + 1_000_000.0, 0.0 - half / 2 + 1.0)
+		for (away in 1_000_000..1_500_000 step 10_000) {
+			val x = half / 2 + away; val z = -half / 2 + 1.0
+			val shape = apart(globe(x, z - 50), globe(x, z + 50)) / apart(globe(x - 50, z), globe(x + 50, z))
+			assertTrue(shape < last + 0.01 && shape > 0.99, "$shape out of shape $away off, after $last")
+			val now = map.scale(x, z)
+			assertTrue(abs(now - size) < 0.03 * size, "$now times the globe $away off, after $size")
+			last = shape; size = now
+		}
+		assertEquals(1.0, last, 0.01)
 	}
 
 	/** North on the ground is the way to more latitude: a step that way goes up the globe by as much as any does. */
