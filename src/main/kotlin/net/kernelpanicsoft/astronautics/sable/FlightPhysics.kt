@@ -31,7 +31,7 @@ import kotlin.math.min
  * A ship with no cockpit, or whose controls are neutral with the dampeners off, coasts.
  */
 object FlightPhysics {
-	private val DEBUG = System.getProperty("relativity.flightDebug") != null
+	private val DEBUG = System.getProperty("astronautics.flightDebug") != null
 
 	/**
 	 * What each ship's dampeners hold it to, in the world's frame: how far it's moved ([offset], blocks) and turned

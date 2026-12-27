@@ -48,7 +48,7 @@ class ShipGameTest {
 	 * Regression: a spinning ship's clock stays at ≈ 1. Its velocity was taken at its world position read as plot
 	 * coordinates (millions of blocks from its pivot), so any spin gave a speed past c and froze the ship.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_ship_clock", timeoutTicks = 60)
+	@GameTest(template = SMALL, batch = "astronautics_ship_clock", timeoutTicks = 60)
 	fun GameTestHelper.spinningShipKeepsTime() {
 		clearHoles()
 		val ship = assembleRod(5)
@@ -62,7 +62,7 @@ class ShipGameTest {
 	}
 
 	/** The twin paradox: a ship moving at v keeps time at √(1 − v²/c²). */
-	@GameTest(template = SMALL, batch = "relativity_ship_clock", timeoutTicks = 60)
+	@GameTest(template = SMALL, batch = "astronautics_ship_clock", timeoutTicks = 60)
 	fun GameTestHelper.fastShipClockRunsSlow() {
 		keepChunksLoaded()
 		clearHoles()
@@ -84,7 +84,7 @@ class ShipGameTest {
 	 * Gravity-gradient torque turns a ship's long axis toward a hole. A rod along x with the hole 20 blocks off at 45°
 	 * toward +z: τ = (3GM/r³) r̂ × (I·r̂) points along −y. Without it the rod has no reason to turn either way.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_ship_torque", timeoutTicks = 60)
+	@GameTest(template = SMALL, batch = "astronautics_ship_torque", timeoutTicks = 60)
 	fun GameTestHelper.shipTurnsTowardHole() {
 		val ship = assembleRod(9)
 		val center = Vec3(4.5, 5.5, 5.5)

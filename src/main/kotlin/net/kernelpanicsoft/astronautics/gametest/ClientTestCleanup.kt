@@ -14,8 +14,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   at the next start.
  */
 object ClientTestCleanup {
-	/** The test worlds' name (their folders: "Relativity Test", "Relativity Test (1)"...). */
-	const val WORLD_NAME = "Relativity Test"
+	/** The test worlds' name (their folders: "Astronautics Test", "Astronautics Test (1)"...). */
+	const val WORLD_NAME = "Astronautics Test"
 
 	private val OPTIONS = Path.of("options.txt")
 	private val OPTIONS_BACKUP = Path.of("options.txt.before-gametests")

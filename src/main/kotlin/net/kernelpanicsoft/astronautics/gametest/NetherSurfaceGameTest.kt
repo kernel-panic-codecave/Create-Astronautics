@@ -15,7 +15,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
  */
 @Suppress("unused")
 class NetherSurfaceGameTest {
-	@GameTest(template = SMALL, batch = "relativity_nether_check", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_nether_check", timeoutTicks = 400)
 	fun GameTestHelper.surfaceIsTerrainNotLava() {
 		val nether = level.server.getLevel(Level.NETHER)!!
 		var solid = 0

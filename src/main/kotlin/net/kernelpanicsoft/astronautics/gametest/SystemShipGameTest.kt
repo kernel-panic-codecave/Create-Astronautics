@@ -46,7 +46,7 @@ class SystemShipGameTest {
 	 * again relative to the frame (its true speed in it: the system's times its grid's scale), till the frame's recentred
 	 * on it (its velocity taken into the frame's orbit): it comes back into the system, the ship again near its origin.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_ships", timeoutTicks = 800)
+	@GameTest(template = SMALL, batch = "astronautics_space_ships", timeoutTicks = 800)
 	fun GameTestHelper.frameCarriesShipAcrossSystemBoundary() {
 		val server = level.server
 		val made = ArrayList<ResourceKey<Level>>()
@@ -147,7 +147,7 @@ class SystemShipGameTest {
 	 * the top plane comes out in a frame just over the shell over that place's own latitude and longitude, going out.
 	 * (Places and motions over the shell from Earth's centre: a frame's origin's and its own in it.)
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_shell_ship", timeoutTicks = 600)
+	@GameTest(template = SMALL, batch = "astronautics_space_shell_ship", timeoutTicks = 600)
 	fun GameTestHelper.shipThroughTheShell() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -339,7 +339,7 @@ class SystemShipGameTest {
 	 * A ship (a 3 × 3 × 3 block of iron) put in home's cell, far from its system's boundary, and let be: after [FLOAT_TICKS]
 	 * it hasn't fallen or drifted (space has no gravity), its speed under [STILL] blocks a second.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_weightless", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_space_weightless", timeoutTicks = 200)
 	fun GameTestHelper.shipFloatsInSpace() {
 		val server = level.server
 		val made = ArrayList<ResourceKey<Level>>()
@@ -383,7 +383,7 @@ class SystemShipGameTest {
 	 * A ship put in home's cell and moved 20 000 blocks down: still there after a second (Sable removes ships past its
 	 * heights, −10 000 by default; in space, y is just a way, and none does: SpaceShipHeightMixin).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_deep", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_space_deep", timeoutTicks = 200)
 	fun GameTestHelper.shipFarDownInSpaceStays() {
 		val server = level.server
 		val made = ArrayList<ResourceKey<Level>>()
@@ -425,7 +425,7 @@ class SystemShipGameTest {
 	 * the stock physics leaves it where it was (Sable's ships froze past ±500 000: logged, not failed); an f64 build moves
 	 * it (-Dastronautics.physicsLibrary, PhysicsLibraryMixin; tools/ipa-rapier-f64), and is held to it.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_far", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_space_far", timeoutTicks = 200)
 	fun GameTestHelper.shipMovesFarOut() {
 		val server = level.server
 		val made = ArrayList<ResourceKey<Level>>()

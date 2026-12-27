@@ -35,7 +35,7 @@ import kotlin.math.sqrt
  */
 object Accretion {
 	val GROWTH: GameRules.Key<GameRules.BooleanValue> =
-		GameRules.register("relativityBlackHoleGrowth", GameRules.Category.MISC, GameRules.BooleanValue.create(true))
+		GameRules.register("astronauticsBlackHoleGrowth", GameRules.Category.MISC, GameRules.BooleanValue.create(true))
 
 	private const val TICKS_PER_SECOND = 20.0
 	/** Smoothing time of the accretion rate the disk and radiation pressure see. */

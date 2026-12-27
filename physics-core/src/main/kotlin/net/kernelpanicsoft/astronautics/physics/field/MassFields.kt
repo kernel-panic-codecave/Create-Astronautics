@@ -11,7 +11,7 @@ import space.kscience.kmath.expressions.MstExtendedField
  * Light bends twice as Newton says; a negative mass pushes away. (physics-core's PointMass.)
  */
 object WeakMass : FieldType {
-	override val id = "relativity:weak_mass"
+	override val id = "astronautics:weak_mass"
 	val mass = FieldParameter("m")
 	val softening = FieldParameter("softening")
 	override val parameters = listOf(mass, softening)
@@ -31,7 +31,7 @@ object WeakMass : FieldType {
  * physics-core's Kerr.) Captures inside its outer horizon, r < M + √(M² − a²).
  */
 object KerrHole : FieldType {
-	override val id = "relativity:kerr_hole"
+	override val id = "astronautics:kerr_hole"
 	override val winding = true
 
 	/** M (blocks: half its Schwarzschild radius). */

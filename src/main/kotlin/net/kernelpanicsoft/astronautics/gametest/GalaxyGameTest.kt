@@ -14,7 +14,7 @@ class GalaxyGameTest {
 	 * thread, and its answer comes back on the server thread, with home among them and its system Sol with the overworld.
 	 * The inspector commands run without failing.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_galaxy", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_galaxy", timeoutTicks = 200)
 	fun GameTestHelper.queriedOffThread() {
 		val server = level.server
 		assertTrue(GalaxyWorld.of(server) === GalaxyWorld.of(server), "the galaxy was made twice")

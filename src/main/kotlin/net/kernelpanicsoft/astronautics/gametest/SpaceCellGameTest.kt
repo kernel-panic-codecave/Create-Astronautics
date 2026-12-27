@@ -27,7 +27,7 @@ class SpaceCellGameTest {
 	 * neighbour's dimension. The portal faces into the cell and takes a point on the face to the same place in light years
 	 * in the neighbour's blocks. Removed after (portals, dimensions, files).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_cells", timeoutTicks = 60)
+	@GameTest(template = SMALL, batch = "astronautics_space_cells", timeoutTicks = 60)
 	fun GameTestHelper.facesLeadToTheirNeighbours() {
 		val server = level.server
 		var tick = 0
@@ -77,7 +77,7 @@ class SpaceCellGameTest {
 	 * just outside the system's boundary, falling in, is in the system the moment it's crossed, as far from the star and
 	 * as fast in true blocks (a second) as it was in the cell (the star's pull over that moment aside).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_systems", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_space_systems", timeoutTicks = 200)
 	fun GameTestHelper.systemBoundaryByGrids() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)

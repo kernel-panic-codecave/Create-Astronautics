@@ -28,7 +28,7 @@ class FarFeaturesGameTest {
 	 * a half either way.
 	 * (Many ticks for it: the test server's go by as fast as they can, the tiles' threads don't.)
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 60000)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 60000)
 	fun GameTestHelper.farTreesAreTheChunks() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, NAME, PlanetNoise.Shape(0, 0, HALF, 256, climateScale = 1.0))

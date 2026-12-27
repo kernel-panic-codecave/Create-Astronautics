@@ -49,7 +49,7 @@ class WormholeGameTest {
 	 * the throat (falling sand slows by its drag, 2% a tick, wherever it is).
 	 * Found near each place by looking (it's a new entity each time it changes level).
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_wormhole_pass", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_wormhole_pass", timeoutTicks = 120)
 	fun GameTestHelper.throughTheThroat() {
 		val a = Vec3(5.5, 4.5, 5.5)
 		// (It comes out of B's far side going the same way, +x: room for that.)
@@ -111,7 +111,7 @@ class WormholeGameTest {
 	 * A wormhole into the nether: debris thrown at its mouth here goes through its throat and comes out of the nether mouth's
 	 * far side, going on the same way.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_wormhole_levels", timeoutTicks = 200)
+	@GameTest(template = MEDIUM, batch = "astronautics_wormhole_levels", timeoutTicks = 200)
 	fun GameTestHelper.throughToTheNether() {
 		val a = Vec3(5.5, 4.5, 5.5)
 		val b = Vec3(200.5, 80.5, 200.5)
@@ -165,7 +165,7 @@ class WormholeGameTest {
 	 * mirrored about its middle, turned half round); a WRAP square's go through the opposite edge. Its dimension's made
 	 * with the wormhole and removed with it.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_wormhole_layout", timeoutTicks = 40)
+	@GameTest(template = SMALL, batch = "astronautics_wormhole_layout", timeoutTicks = 40)
 	fun GameTestHelper.throatLayout() {
 		val level = level as ServerLevel
 		var tick = 0
@@ -231,7 +231,7 @@ class WormholeGameTest {
 	}
 
 	/** A mouth with redshift pulls what's at rest beside it toward it (and in: then out of the other mouth). */
-	@GameTest(template = MEDIUM, batch = "relativity_wormhole_pull", timeoutTicks = 60)
+	@GameTest(template = MEDIUM, batch = "astronautics_wormhole_pull", timeoutTicks = 60)
 	fun GameTestHelper.mouthPulls() {
 		val a = Vec3(8.5, 4.5, 8.5)
 		val b = Vec3(30.5, 4.5, 30.5)
@@ -261,7 +261,7 @@ class WormholeGameTest {
 	}
 
 	/** Clocks near a mouth with redshift run slow (e^Φ, Φ = −μ / r); far off, at world time; with none, at world time. */
-	@GameTest(template = MEDIUM, batch = "relativity_wormhole_clock", timeoutTicks = 20)
+	@GameTest(template = MEDIUM, batch = "astronautics_wormhole_clock", timeoutTicks = 20)
 	fun GameTestHelper.clocksNearAMouth() {
 		var tick = 0
 		onEachTick {
@@ -288,7 +288,7 @@ class WormholeGameTest {
 	 * A wormhole is its mouths' portals: added, both are in the level with its throat, tunnel and pull, one wormhole
 	 * between them; a mouth's saved data (what's sent to clients too) reads back the same.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_wormhole_entities", timeoutTicks = 40)
+	@GameTest(template = SMALL, batch = "astronautics_wormhole_entities", timeoutTicks = 40)
 	fun GameTestHelper.wormholeIsItsPortals() {
 		val level = level as ServerLevel
 		var tick = 0
@@ -334,7 +334,7 @@ class WormholeGameTest {
 	 * be kept, which reverses what's across ω (−R on it), never nothing for every ω. Turning mouth B half round about a
 	 * line undoes it for crossings along that line, and for those across it leaves a half turn about the third way.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_wormhole_turn", timeoutTicks = 20)
+	@GameTest(template = SMALL, batch = "astronautics_wormhole_turn", timeoutTicks = 20)
 	fun GameTestHelper.crossingTurnsHalfRound() {
 		val space = ThroatSpace(Throat(1.0, 10.0, WormholePortal.MOUTH))
 		val problems = ArrayList<String>()

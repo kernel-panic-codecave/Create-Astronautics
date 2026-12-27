@@ -34,7 +34,7 @@ import kotlin.math.sqrt
 /** The warp drive: formed when its core is wrapped in coils, set on its control coil, throttled by redstone. */
 @Suppress("unused")
 class WarpDriveGameTest {
-	@GameTest(template = MEDIUM, batch = "relativity_warp", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_warp", timeoutTicks = 120)
 	fun GameTestHelper.formsSetsAndThrottles() {
 		val core = BlockPos(6, 3, 6)
 		setBlock(core, AstronauticsBlocks.WARP_CORE.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.NORTH))
@@ -80,7 +80,7 @@ class WarpDriveGameTest {
 	 * A ship carrying a running drive (warp 1, facing east) is carried east, spooling up, inside a warp bubble round it,
 	 * its clock slowed by its own motion through the bubble alone.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_warp_ship", timeoutTicks = 100)
+	@GameTest(template = MEDIUM, batch = "astronautics_warp_ship", timeoutTicks = 100)
 	fun GameTestHelper.carriesAShip() {
 		keepChunksLoaded()
 		clearHoles()

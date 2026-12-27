@@ -24,7 +24,7 @@ class ProceduralPlacesGameTest {
 	 * a world; room to orbit inside its reach; a moon's orbit and reach inside its planet's reach, clear of its globe.
 	 * What breaks is counted by kind, with the worst case of each logged.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_procedural_places", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_procedural_places", timeoutTicks = 200)
 	fun GameTestHelper.proceduralSystemsFit() {
 		val galaxy = GalaxyWorld.of(level.server)
 		val at = DoubleArray(3).also { galaxy.position(galaxy.home, 0.0, it) }

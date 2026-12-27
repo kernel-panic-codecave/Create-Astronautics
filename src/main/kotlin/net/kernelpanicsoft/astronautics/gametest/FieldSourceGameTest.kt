@@ -68,7 +68,7 @@ class FieldSourceGameTest {
 	 * The field types' registry holds this mod's Kerr hole, and in the running game (KMath loaded from the mod's own
 	 * jar) it compiles: δH and its gradients finite near the hole, and its GLSL generated.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_field_types", timeoutTicks = 20)
+	@GameTest(template = MEDIUM, batch = "astronautics_field_types", timeoutTicks = 20)
 	fun GameTestHelper.fieldTypesCompile() {
 		val types = CompiledFieldTypes.all()
 		assertTrue(types.any { it.first == CreateAstronautics.id("kerr_hole") }) { "No kerr_hole among the field types: ${types.map { it.first }}" }
@@ -86,13 +86,13 @@ class FieldSourceGameTest {
 		succeed()
 	}
 
-	@GameTest(template = MEDIUM, batch = "relativity_mass_positive", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_mass_positive", timeoutTicks = 40)
 	fun GameTestHelper.positiveMassAttractsAndSlowsClocks() = fallNear(mass = 0.01, distance = 4.0, ticks = 6) { d, rate ->
 		assertTrue(d != null && d < 3.9) { "Debris let go 4 blocks from a positive mass ended $d blocks away; expected pulled in" }
 		assertTrue(rate < 1.0) { "A clock 4 blocks from a positive mass ran at $rate; expected slower than 1" }
 	}
 
-	@GameTest(template = MEDIUM, batch = "relativity_mass_negative", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_mass_negative", timeoutTicks = 40)
 	fun GameTestHelper.negativeMassRepels() = fallNear(mass = -0.01, distance = 4.0, ticks = 6) { d, _ ->
 		assertTrue(d != null && d > 4.1) { "Debris let go 4 blocks from a negative mass ended $d blocks away; expected pushed out" }
 	}
@@ -102,7 +102,7 @@ class FieldSourceGameTest {
 	 * metric's own geodesic at rest, a = −(1 + 2Φ) ∇Φ / (1 − 2Φ)²: the source's parameters, axes and the acceleration's
 	 * path through FieldPhysics end to end.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_mass_grid", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_mass_grid", timeoutTicks = 40)
 	fun GameTestHelper.freeFallMatchesTheMass() {
 		val level = level as ServerLevel
 		val center = absoluteVec(Vec3(10.5, 4.5, 10.5))
@@ -134,7 +134,7 @@ class FieldSourceGameTest {
 	 * its warp: at points all through it, corners included, the field pulls nothing to speak of (under a hundredth of a
 	 * block/s², against the hundreds of thousands its wall can), at warp 0.5 and at warp 5.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_bubble_flat", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_bubble_flat", timeoutTicks = 40)
 	fun GameTestHelper.bubbleBoxIsFlat() {
 		val level = level as ServerLevel
 		val centre = absoluteVec(Vec3(10.5, 4.5, 10.5))
@@ -165,7 +165,7 @@ class FieldSourceGameTest {
 	 * nothing past c: it never moves faster than that. And clocks inside run (at rest against a push faster than light,
 	 * they ride it instead): one at rest at the centre, and one moving with the push, run at world time.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_bubble_fall", timeoutTicks = 80)
+	@GameTest(template = MEDIUM, batch = "astronautics_bubble_fall", timeoutTicks = 80)
 	fun GameTestHelper.bubbleDoesNotFling() {
 		val level = level as ServerLevel
 		val centre = absoluteVec(Vec3(10.5, 4.5, 10.5))

@@ -137,7 +137,7 @@ class FlightGameTest {
 	}
 
 	/** A large thruster fills its 3 x 3 x 3; breaking any of it breaks all of it, and a full space refuses it. */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_multiblock", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_multiblock", timeoutTicks = 40)
 	fun GameTestHelper.largeThrusterIsOneBlock() {
 		val level = level as ServerLevel
 		val block = AstronauticsBlocks.LARGE_HYDROGEN_THRUSTER.get()
@@ -175,7 +175,7 @@ class FlightGameTest {
 	}
 
 	/** A large thruster used on a block's top: it sits on it (main block two up, its 3 x 3 x 3 all filled), not refused. */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_place", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_place", timeoutTicks = 40)
 	fun GameTestHelper.largeThrusterPlacesAgainstWhatsClicked() {
 		val level = level as ServerLevel
 		val ground = BlockPos(10, 2, 10)
@@ -195,7 +195,7 @@ class FlightGameTest {
 	}
 
 	/** Using a control seat's other spaces sits you in it (forwarded to the seat), not round and round. */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_sit", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_sit", timeoutTicks = 40)
 	fun GameTestHelper.usingASeatsSpaceSitsYouInIt() {
 		val level = level as ServerLevel
 		val block = AstronauticsBlocks.CONTROL_SEAT.get()
@@ -215,7 +215,7 @@ class FlightGameTest {
 	}
 
 	/** A block used on a gyroscope styles it (taken in); used again sneaking, empty handed, it's given back. */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_copycat", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_copycat", timeoutTicks = 40)
 	fun GameTestHelper.partsStyleAsOtherBlocks() {
 		val level = level as ServerLevel
 		val at = absolutePos(BlockPos(10, 2, 10))
@@ -242,7 +242,7 @@ class FlightGameTest {
 	 * Dampeners on, no input, and no RCS jets: it doesn't hold itself up. The dampeners fire the RCS jets alone (a fine
 	 * hold, for docking and landing); a ship's main thrust is its pilot's, so it falls.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_hover", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_hover", timeoutTicks = 120)
 	fun GameTestHelper.dampenersDontHoverOnMainThrusters() {
 		clearHoles()
 		val ship = buildShip()
@@ -257,7 +257,7 @@ class FlightGameTest {
 	 * Dampeners and SAS on, in space (home's cell: no gravity), a ship with an RCS jet pushing each way along each of
 	 * its axes kicked sideways and spun: its RCS jets take out its drift, its gyroscopes its spin, as for docking.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_hold", timeoutTicks = 260)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_hold", timeoutTicks = 260)
 	fun GameTestHelper.dampenersTakeOutDriftInSpace() {
 		val server = level.server
 		val made = ArrayList<ResourceKey<Level>>()
@@ -299,7 +299,7 @@ class FlightGameTest {
 	 * An iron block slid at 4 blocks a second along a stone floor: friction slows it (logged, to set one physics build
 	 * against another: Sable's f32 and an f64 one), at a plausible rate.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_slide", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_slide", timeoutTicks = 120)
 	fun GameTestHelper.slidingBlockSlowsDown() {
 		clearHoles()
 		keepChunksLoaded()
@@ -333,7 +333,7 @@ class FlightGameTest {
 	}
 
 	/** SAS on, dampeners off, spun: it turns back to its heading (friction alone would leave it turned). */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_sas", timeoutTicks = 200)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_sas", timeoutTicks = 200)
 	fun GameTestHelper.sasHoldsHeading() {
 		clearHoles()
 		val ship = buildShip()
@@ -359,7 +359,7 @@ class FlightGameTest {
 	}
 
 	/** Forward: it speeds up along the cockpit's forward (north, −z). */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_forward", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_forward", timeoutTicks = 120)
 	fun GameTestHelper.fliesForward() {
 		clearHoles()
 		val ship = buildShip()
@@ -375,7 +375,7 @@ class FlightGameTest {
 	 * Turned a quarter left (its nose west) before flying forward: it goes its own forward, west, not the world's north
 	 * (forces are in the ship's frame).
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_turned", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_turned", timeoutTicks = 120)
 	fun GameTestHelper.fliesItsOwnForwardWhenTurned() {
 		clearHoles()
 		val ship = buildShip()
@@ -396,7 +396,7 @@ class FlightGameTest {
 	}
 
 	/** Tilted (nose up, right wing down) and yawing right: it turns about its own up, not the world's. */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_tilted_turn", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_tilted_turn", timeoutTicks = 120)
 	fun GameTestHelper.turnsAboutItsOwnUpWhenTilted() {
 		clearHoles()
 		val ship = buildShip()
@@ -431,14 +431,14 @@ class FlightGameTest {
 		}
 	}
 
-	@GameTest(template = MEDIUM, batch = "relativity_flight_nose_up", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_nose_up", timeoutTicks = 120)
 	fun GameTestHelper.fliesForwardNoseUp() = fliesForwardTilted(0.25)
 
-	@GameTest(template = MEDIUM, batch = "relativity_flight_nose_down", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_nose_down", timeoutTicks = 120)
 	fun GameTestHelper.fliesForwardNoseDown() = fliesForwardTilted(-0.25)
 
 	/** Yaw right: it turns clockwise seen from above (spin about y negative). */
-	@GameTest(template = MEDIUM, batch = "relativity_flight_turn", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_turn", timeoutTicks = 120)
 	fun GameTestHelper.turnsRight() {
 		clearHoles()
 		val ship = buildShip()

@@ -34,7 +34,7 @@ class PlanetGravityGameTest {
 	 * the equator, going east at orbital speed round the centre (the ground's turning taken off), the lift is the pull
 	 * (to 0.1 %), while at rest over the ground it's the ground's turning's own, under 1 % of it.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet_gravity", timeoutTicks = 20)
+	@GameTest(template = SMALL, batch = "astronautics_planet_gravity", timeoutTicks = 20)
 	fun GameTestHelper.orbitHoldsYouUpOnTheSurface() {
 		val overworld = level.server.overworld()
 		val planet = PlanetGravity.of(overworld)!!
@@ -72,7 +72,7 @@ class PlanetGravityGameTest {
 	 * far out over ground nothing's loaded ([FAR]), set going east at [SPEED]: some [TICKS] ticks on it's there still,
 	 * moved on as it went (Sable keeps it whatever's under it: HighShipChunksMixin), and nothing's been loaded under it.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet_high_ship", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_planet_high_ship", timeoutTicks = 200)
 	fun GameTestHelper.shipHighIsKept() {
 		val overworld = level.server.overworld()
 		val high = overworld.maxBuildHeight + PlanetGravity.HIGH + 400.0

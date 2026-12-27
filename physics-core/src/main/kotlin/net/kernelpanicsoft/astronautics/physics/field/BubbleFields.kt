@@ -33,7 +33,7 @@ private object BubbleParameters {
  * length squared (so s² = Σ (x · axis)²). (physics-core's WarpEllipsoid, its tanh wall.)
  */
 object WarpBubble : FieldType {
-	override val id = "relativity:warp_bubble"
+	override val id = "astronautics:warp_bubble"
 	val sigma = FieldParameter("sigma")
 	override val parameters = BubbleParameters.all + sigma
 	override val metric: InverseMetric = BubbleParameters.metric(wall(BubbleParameters.radius(), num(1.0), sigma.scalar))
@@ -45,7 +45,7 @@ object WarpBubble : FieldType {
  * inner > 0.)
  */
 object CompactWarpBubble : FieldType {
-	override val id = "relativity:compact_warp_bubble"
+	override val id = "astronautics:compact_warp_bubble"
 	val inner = FieldParameter("inner")
 	override val parameters = BubbleParameters.all + inner
 	override val metric: InverseMetric = mst {

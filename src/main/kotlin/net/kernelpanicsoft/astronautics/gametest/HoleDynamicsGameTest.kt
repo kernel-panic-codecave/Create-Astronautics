@@ -22,7 +22,7 @@ import kotlin.math.sqrt
 @Suppress("unused")
 class HoleDynamicsGameTest {
 	/** A body held where the tide is several times its tolerance stretches past λ = 1.5 and dies of spaghettification. */
-	@GameTest(template = SMALL, batch = "relativity_spaghetti", timeoutTicks = 100)
+	@GameTest(template = SMALL, batch = "astronautics_spaghetti", timeoutTicks = 100)
 	fun GameTestHelper.heldZombieIsSpaghettified() {
 		placeHole(Vec3(5.5, 3.0, 5.5), 2.0)
 		val zombie = spawnWithNoFreeWill(EntityType.ZOMBIE, Vec3(5.5, 3.0 - 0.975, 1.0)) // centre 4.5 blocks out
@@ -48,10 +48,10 @@ class HoleDynamicsGameTest {
 	 * A creative player held where the zombie above is spaghettified isn't stretched or hurt. (A FakePlayer driven
 	 * through the tidal step directly: a mock player joining the server trips another mod's login sync.)
 	 */
-	@GameTest(template = SMALL, batch = "relativity_creative", timeoutTicks = 140)
+	@GameTest(template = SMALL, batch = "astronautics_creative", timeoutTicks = 140)
 	fun GameTestHelper.creativePlayerIsUnhurt() {
 		placeHole(Vec3(5.5, 3.0, 5.5), 2.0)
-		val player = FakePlayerFactory.get(level, GameProfile(UUID.randomUUID(), "relativity_creative"))
+		val player = FakePlayerFactory.get(level, GameProfile(UUID.randomUUID(), "astronautics_creative"))
 		player.setGameMode(GameType.CREATIVE)
 		val at = absoluteVec(Vec3(5.5, 3.0 - 0.975, 1.0)) // the zombie's spot: centre 4.5 blocks out
 		player.setPos(at)
@@ -73,7 +73,7 @@ class HoleDynamicsGameTest {
 	 * Regression for debris being flung out: loose debris launched on a circular orbit stays bound. Per-tick kicks
 	 * pumped energy into tight orbits; the sub-stepped integrator (plus disk drag) only lets it spiral inward.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_orbit", timeoutTicks = 120)
+	@GameTest(template = MEDIUM, batch = "astronautics_orbit", timeoutTicks = 120)
 	fun GameTestHelper.orbitingDebrisStaysBound() {
 		val rs = 1.0
 		val center = Vec3(10.5, 4.5, 10.5)

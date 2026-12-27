@@ -71,7 +71,7 @@ class KerrGameTest {
 	 * its equator just inside r₋ has reached its end, one between the horizons hasn't yet; without spin, the
 	 * singularity's 0.15 r_s as before.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_inner_horizon", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_inner_horizon", timeoutTicks = 40)
 	fun GameTestHelper.innerHorizonDestroys() {
 		val rs = 4.0
 		val center = Vec3(10.5, 4.5, 10.5)
@@ -110,18 +110,18 @@ class KerrGameTest {
 	 * spin is counter-clockwise about physics +z (game up): +x turns toward −z, so its game angle atan2(z, x) goes negative.
 	 */
 
-	@GameTest(template = MEDIUM, batch = "relativity_drag_prograde", timeoutTicks = 60)
+	@GameTest(template = MEDIUM, batch = "astronautics_drag_prograde", timeoutTicks = 60)
 	fun GameTestHelper.positiveSpinDragsMatterAround() = dragDrift(0.9, 8) { angle ->
 		assertTrue(angle < -0.05) { "Debris reached the horizon of a +0.9 hole at angle $angle; expected swept toward −z (negative)" }
 	}
 
-	@GameTest(template = MEDIUM, batch = "relativity_drag_retrograde", timeoutTicks = 60)
+	@GameTest(template = MEDIUM, batch = "astronautics_drag_retrograde", timeoutTicks = 60)
 	fun GameTestHelper.negativeSpinDragsTheOtherWay() = dragDrift(-0.9, 8) { angle ->
 		assertTrue(angle > 0.05) { "Debris reached the horizon of a −0.9 hole at angle $angle; expected swept toward +z (positive)" }
 	}
 
 	/** Control: a non-spinning hole pulls straight in. */
-	@GameTest(template = MEDIUM, batch = "relativity_drag_none", timeoutTicks = 60)
+	@GameTest(template = MEDIUM, batch = "astronautics_drag_none", timeoutTicks = 60)
 	fun GameTestHelper.nonSpinningHolePullsStraightIn() = dragDrift(0.0, 8) { angle ->
 		assertTrue(abs(angle) < 1e-3) { "Debris reached the horizon of a non-spinning hole at angle $angle; expected straight in" }
 	}

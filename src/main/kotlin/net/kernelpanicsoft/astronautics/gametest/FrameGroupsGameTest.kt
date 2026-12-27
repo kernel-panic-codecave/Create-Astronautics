@@ -28,7 +28,7 @@ class FrameGroupsGameTest {
 	 * the two still where they were against each other, moving apart at [SPEED] (each its frame's motion and its own
 	 * in it, in true blocks).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_frame_groups", timeoutTicks = 600)
+	@GameTest(template = SMALL, batch = "astronautics_frame_groups", timeoutTicks = 600)
 	fun GameTestHelper.shipsNearEachOtherShareAFrame() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)

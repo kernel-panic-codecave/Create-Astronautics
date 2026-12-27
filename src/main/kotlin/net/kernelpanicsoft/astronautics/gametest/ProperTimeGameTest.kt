@@ -20,7 +20,7 @@ import kotlin.math.sqrt
 @Suppress("unused")
 class ProperTimeGameTest {
 	/** A furnace's cook progress advances at its dτ/dt, which matches Schwarzschild's √(1 − r_s/r) for a static clock. */
-	@GameTest(template = SMALL, batch = "relativity_furnace", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_furnace", timeoutTicks = 200)
 	fun GameTestHelper.furnaceCooksAtItsClockRate() {
 		val rs = 2.0
 		placeHole(Vec3(5.5, 3.5, 5.5), rs)
@@ -46,7 +46,7 @@ class ProperTimeGameTest {
 	}
 
 	/** A button's release is a scheduled tick: near a hole it stays pressed 1/(dτ/dt) times longer. */
-	@GameTest(template = SMALL, batch = "relativity_button", timeoutTicks = 120)
+	@GameTest(template = SMALL, batch = "astronautics_button", timeoutTicks = 120)
 	fun GameTestHelper.scheduledTicksWaitInLocalTime() {
 		val rs = 2.0
 		placeHole(Vec3(5.5, 3.5, 5.5), rs)

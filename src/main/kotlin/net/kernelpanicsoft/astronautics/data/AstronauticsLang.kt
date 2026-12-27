@@ -120,7 +120,7 @@ internal object AstronauticsLang {
 		add("config.astronautics.render.lod_threads.comment", "Threads the client builds far terrain's voxels and meshes with. More come in sooner; fewer keep a laptop cooler.")
 		add("config.astronautics.black_holes", "Black Holes")
 		add("config.astronautics.black_holes.eat_budget", "Blocks Eaten per Tick")
-		add("config.astronautics.black_holes.eat_budget.comment", "Most blocks inside a horizon removed per tick, per hole (their mass is swallowed). Growth needs the relativityBlackHoleGrowth gamerule.")
+		add("config.astronautics.black_holes.eat_budget.comment", "Most blocks inside a horizon removed per tick, per hole (their mass is swallowed). Growth needs the astronauticsBlackHoleGrowth gamerule.")
 		add("config.astronautics.black_holes.rip_budget", "Blocks Ripped per Tick")
 		add("config.astronautics.black_holes.rip_budget.comment", "Most blocks per tick, per hole, torn loose by tides into falling debris that spirals in. Scales down as the hole nears its Eddington limit.")
 		add("config.astronautics.black_holes.rip_acceleration", "Ground Hold Strength (blocks/s²)")
@@ -279,7 +279,7 @@ internal object AstronauticsLang {
 	}
 
 	private fun ALanguageProvider.gamerules() {
-		add("gamerule.relativityBlackHoleGrowth", "Black holes eat blocks and grow")
+		add("gamerule.astronauticsBlackHoleGrowth", "Black holes eat blocks and grow")
 	}
 
 	private fun ALanguageProvider.entities() {

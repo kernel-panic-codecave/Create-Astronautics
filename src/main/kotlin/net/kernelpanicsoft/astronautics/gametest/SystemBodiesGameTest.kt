@@ -42,7 +42,7 @@ class SystemBodiesGameTest {
 	 * it at rest: times 1 + 6Φ, Φ the potential there (−Σ GM/c²r: at 1 AU the Sun's −0.003, as (v/c)² for Earth's 3.5
 	 * blocks a second at c = 64, so about 2% less), within 1% (the softening, under 1% just above Earth).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_space_bodies", timeoutTicks = 200)
 	fun GameTestHelper.bodiesPullAsNewtonSays() {
 		val server = level.server
 		clearHomeSystem(server)
@@ -82,7 +82,7 @@ class SystemBodiesGameTest {
 	 * room (Earth's reaching some 145 of its radii); a body with ground's globe its system's times the system's grid (to
 	 * its surface's rounding).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 20)
+	@GameTest(template = SMALL, batch = "astronautics_space_bodies", timeoutTicks = 20)
 	fun GameTestHelper.mapsInTheirGrids() {
 		val galaxy = GalaxyWorld.of(level.server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
@@ -107,7 +107,7 @@ class SystemBodiesGameTest {
 	 * The Moon's map is in Earth's (SphereFrames: containerOf), its origin its offset from Earth in Earth's map's grid;
 	 * a place in it carried out through Earth's map (outward, lyAt) is where that place is in the system.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 20)
+	@GameTest(template = SMALL, batch = "astronautics_space_bodies", timeoutTicks = 20)
 	fun GameTestHelper.moonsMapIsInItsPlanets() {
 		val galaxy = GalaxyWorld.of(level.server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
@@ -139,7 +139,7 @@ class SystemBodiesGameTest {
 	 * Mars's map is on its rails (its place and velocity in the system); a place in it carried out is that over the
 	 * system's grid from it there; and a frame in it falls round Mars (LocalFrames.pull: its true GM in the map's grid).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 20)
+	@GameTest(template = SMALL, batch = "astronautics_space_bodies", timeoutTicks = 20)
 	fun GameTestHelper.mapFollowsItsPlanet() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -175,7 +175,7 @@ class SystemBodiesGameTest {
 	 * place's own latitude and longitude, as high over the shell as it went over the plane, still going out. (Places
 	 * and motions from Earth's centre: a frame's origin's and its own in it.)
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_space_bodies", timeoutTicks = 400)
 	fun GameTestHelper.throughTheShell() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -299,7 +299,7 @@ class SystemBodiesGameTest {
 	 * nothing's kept, so a world left never waits on its maps, nor the next one gets them. (Timed by the clock, not
 	 * ticks: the test server ticks as fast as it can when idle, hundreds a second, while the map's made off its thread.)
 	 */
-	@GameTest(template = SMALL, batch = "relativity_space_bodies", timeoutTicks = 1_000_000)
+	@GameTest(template = SMALL, batch = "astronautics_space_bodies", timeoutTicks = 1_000_000)
 	fun GameTestHelper.globeMapsStopWithTheServer() {
 		val server = level.server
 		val home = GalaxyWorld.of(server).home.id

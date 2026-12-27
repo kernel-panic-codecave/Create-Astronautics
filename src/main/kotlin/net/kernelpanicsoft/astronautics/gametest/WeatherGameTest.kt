@@ -53,7 +53,7 @@ class WeatherGameTest {
 	 * it as the climate has; /weather over all of that planet and no other for its time, then its own again; standing
 	 * still with the gamerule off; and a storm by day slept through to its end.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_weather", timeoutTicks = 1200)
+	@GameTest(template = SMALL, batch = "astronautics_weather", timeoutTicks = 1200)
 	fun GameTestHelper.weatherByPlace() {
 		val server = level.server
 		val planet = planet("MO")

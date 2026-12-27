@@ -17,12 +17,12 @@ object ClientTestInput {
 	private var pausedOnFocusLoss = true
 
 	/**
-	 * Whether to run the test named [name]: all of them, unless `-Drelativity.clientTestsOnly=a,b` names some (that
+	 * Whether to run the test named [name]: all of them, unless `-Dastronautics.clientTestsOnly=a,b` names some (that
 	 * first: a run chosen so leaves the file be), or `gametest-only.txt` in the game directory (run/) lists some (one name
 	 * per line; for iterating on one test without the whole suite).
 	 */
 	fun selected(name: String): Boolean {
-		System.getProperty("relativity.clientTestsOnly")?.let { only -> return name in only.split(',').map { it.trim() } }
+		System.getProperty("astronautics.clientTestsOnly")?.let { only -> return name in only.split(',').map { it.trim() } }
 		val file = Path.of("gametest-only.txt")
 		if (!Files.exists(file)) return true
 		val names = Files.readAllLines(file).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }

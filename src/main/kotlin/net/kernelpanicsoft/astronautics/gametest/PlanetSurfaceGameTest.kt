@@ -85,11 +85,11 @@ class PlanetSurfaceGameTest {
 	 * blended: so crossing the seam is as crossing anywhere in an unwrapped world. Along both edges and at the corner (and
 	 * its terrain isn't flat: there's something to meet).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
 	fun GameTestHelper.terrainMeetsItselfAcrossTheEdges() = meets(NAME, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
 
 	/** The same, of noises that go round of themselves (PlanetNoise.Shape.whole), nothing blended. */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
 	fun GameTestHelper.wholeTerrainMeetsItselfAcrossTheEdges() = meets(NAME + "_whole", PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0, split = true, whole = true))
 
 	private fun GameTestHelper.meets(name: String, shape: PlanetNoise.Shape) {
@@ -158,7 +158,7 @@ class PlanetSurfaceGameTest {
 	 * anywhere; the test world makes no structures of itself) started in the middle of a [HALF]-wide planet is kept; one
 	 * started in the chunk against any of its edges, which would reach across (or within the margin), is turned away.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 200)
 	fun GameTestHelper.structuresStayWholeInside() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, STRUCTURES, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
@@ -191,7 +191,7 @@ class PlanetSurfaceGameTest {
 	 * the style's blocks, no grass, no water lying: its seas' fluid is air); its biomes are the style's at the surface
 	 * and the overworld's below it; and the overworld's ores are in its ground.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 600)
 	fun GameTestHelper.styledPlanetKeepsTheOverworldUnderground() {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.K)!!
@@ -249,7 +249,7 @@ class PlanetSurfaceGameTest {
 	 * Planet styles are data (PlanetStyles' registry): class M's (gaia) and class Y's (hell) are the overworld and the
 	 * nether as they are; class K's (rust) and class H's (hot) restyle the overworld; their biomes are registered.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 100)
 	fun GameTestHelper.planetStylesAreData() {
 		val biomes = level.server.registryAccess().registryOrThrow(Registries.BIOME)
 		val k = PlanetStyles.of(level.server.registryAccess(), PlanetClass.K)
@@ -284,7 +284,7 @@ class PlanetSurfaceGameTest {
 	 * them, next to no open water on a glacial one (its seas frozen), no water at all on a greenhouse one or a
 	 * planetoid. Class O's (ocean) is the overworld sunk (its style's climate shift): most of it is sea.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 900)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 900)
 	fun GameTestHelper.newStylesMakeTheirSurfaces() {
 		val server = level.server
 		val left = HashMap<PlanetClass, String>()
@@ -335,7 +335,7 @@ class PlanetSurfaceGameTest {
 	 * body's (Europa, class P); both listed, each its own level with its own seed; their shapes and seeds saved
 	 * (PlanetSurfaces.Data) and read back as they were; then removed.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 200)
 	fun GameTestHelper.planetCommandsMakeAndKeepPlanets() {
 		val server = level.server
 		val source = server.createCommandSourceStack().withSuppressedOutput()
@@ -366,7 +366,7 @@ class PlanetSurfaceGameTest {
 	 * climate (land where its biomes have it, sea floor where they're ocean), and its noise router the pack's own functions
 	 * still: of the classes they were.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 200)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 200)
 	fun GameTestHelper.continentsHaveSeasBetween() {
 		val access = level.server.registryAccess()
 		val settings = access.registryOrThrow(Registries.NOISE_SETTINGS)
@@ -445,7 +445,7 @@ class PlanetSurfaceGameTest {
 	}
 
 	/** A planet warm for its kind has less snow than the usual, one cold for it more, but some mild land left ([PlanetNoise.Shape.warmth]). */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 1200)
 	fun GameTestHelper.warmPlanetsHaveLessSnow() {
 		val access = level.server.registryAccess()
 		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
@@ -473,7 +473,7 @@ class PlanetSurfaceGameTest {
 	}
 
 	/** A ground that folds (GuyouMap) meets itself turned half round over its north and south edges, and across its east and west: its terrain and its climate. */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 2400)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 2400)
 	fun GameTestHelper.foldedGroundMeetsItself() {
 		val access = level.server.registryAccess()
 		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
@@ -540,7 +540,7 @@ class PlanetSurfaceGameTest {
 	 * A planet's chunks have the biomes its generator answers with (its globe's and far terrain's), from pole to pole
 	 * and across its edges: made from the noise router, those from the climate sampler, its latitudes in both.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
 	fun GameTestHelper.chunksHaveTheirLatitudesBiomes() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, LATITUDES, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
@@ -570,7 +570,7 @@ class PlanetSurfaceGameTest {
 	 * A planet goes round (PlanetSurfaces.edges): its square's four edges are teleporting portals, and an arrow flying
 	 * out over the east edge comes in at the west one, still flying east, the same height and as far north.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 300)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 300)
 	fun GameTestHelper.planetWrapsRound() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
@@ -615,7 +615,7 @@ class PlanetSurfaceGameTest {
 	 * east, turned half round: an arrow and a ship going north over it come in there going south, with their own ground's
 	 * ticking area carried round.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 4000)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 4000)
 	fun GameTestHelper.foldedEdgeTurnsWhatCrosses() {
 		val server = level.server
 		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0, halfZ = HALF / 2, split = true, whole = true, folded = true)
@@ -677,7 +677,7 @@ class PlanetSurfaceGameTest {
 	 * planet of 8192 blocks, its ground (from the noise, a 64 by 64 grid) is above the sea at a few places in a hundred
 	 * to a quarter of them: islands, not continents, nor none.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 600)
 	fun GameTestHelper.oceanWorldHasIslands() {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.O)!!
@@ -702,7 +702,7 @@ class PlanetSurfaceGameTest {
 	 * A ship goes round a planet too: a Sable ship launched east over the east edge comes in at the west one (Immersive
 	 * Portals' ships through portals, PlanetSurfaces.edges' being teleporting ones), still heading east.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
 	fun GameTestHelper.shipWrapsRound() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, SHIP_WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
@@ -746,7 +746,7 @@ class PlanetSurfaceGameTest {
 	 * (from the noise, a grid over a 2048-block square) is lower or higher by the craters' field there, to within a few
 	 * blocks; and there are craters to see, deep ones among them.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 600)
 	fun GameTestHelper.planetoidHasCraters() {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.D)!!
@@ -783,7 +783,7 @@ class PlanetSurfaceGameTest {
 	 * Ice caps (PlanetNoise.Cap): on Mars, its poles are its cap's biome and nowhere below 60° is, nor on the Moon; on Earth, warm
 	 * for its kind or cold, its poles are snowy, and the farther its caps come the colder it is.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 1200)
 	fun GameTestHelper.icecapsAreAtThePoles() {
 		val access = level.server.registryAccess()
 		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
@@ -822,7 +822,7 @@ class PlanetSurfaceGameTest {
 	}
 
 	/** The Moon's land (without its craters) rolls gently, and Mars's is between it and the overworld's hills, on a ground of the same size ([PlanetNoise.Shape.relief]). */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 1200)
 	fun GameTestHelper.moonsLandIsGentle() {
 		val access = level.server.registryAccess()
 		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
@@ -856,7 +856,7 @@ class PlanetSurfaceGameTest {
 	 * craters and one without, ground that folds and ground that doesn't: as solid at every height, the same climate, as high roughly, and the same
 	 * blocks put on it, whether its columns are taken to be apart or not. How long each way takes, logged.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 6000)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 6000)
 	fun GameTestHelper.columnsKeptAreTheGenerators() {
 		val access = level.server.registryAccess()
 		val biomes = access.registryOrThrow(Registries.BIOME)
@@ -902,7 +902,7 @@ class PlanetSurfaceGameTest {
 	}
 
 	/** Regolith's recipes are there and come out as they should: four of any make gravel, and each can be washed. */
-	@GameTest(template = SMALL, batch = "relativity_planet")
+	@GameTest(template = SMALL, batch = "astronautics_planet")
 	fun GameTestHelper.regolithIsGoodForGravel() {
 		val recipes = level.recipeManager
 		val stacks = AstronauticsBlocks.REGOLITH_ITEMS.map { ItemStack(it.get()) }
@@ -922,7 +922,7 @@ class PlanetSurfaceGameTest {
 	 * the ground's never more than a few higher or lower, by the corners its ground turns about least of all. And what its ground's
 	 * patches are by (PlanetStyles.GROUND) is spread as its mixes take it to be, so its blocks are in the shares they're given.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 600)
 	fun GameTestHelper.moonsCratersAreWhole() {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.D)!!
@@ -987,7 +987,7 @@ class PlanetSurfaceGameTest {
 	 */
 	// (Time enough for its edges' chunks to be made, late in a full run on a busy machine: it waits on them, and a server
 	// that's fallen behind runs hundreds of ticks at once.)
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 4000)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 4000)
 	fun GameTestHelper.tickingAreaGoesRound() {
 		val server = level.server
 		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0)
@@ -1037,7 +1037,7 @@ class PlanetSurfaceGameTest {
 	 * nothing wanders off past them, should its portals not carry it), and not the overworld's: the overworld's
 	 * changing doesn't move it.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 100)
 	fun GameTestHelper.planetHasItsOwnBorder() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, BORDER, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
@@ -1060,7 +1060,7 @@ class PlanetSurfaceGameTest {
 	 * nether portals near one's seam lead near the other's and the two squares wrap together; both on the 16-block grid
 	 * whole (GlobeMaps.shapeOf).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 20)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 20)
 	fun GameTestHelper.vulkanIsAnEighthOfEarth() {
 		val galaxy = GalaxyWorld.of(level.server)
 		val bodies = SystemDimensions.play(galaxy.system(galaxy.home)).bodies
@@ -1076,7 +1076,7 @@ class PlanetSurfaceGameTest {
 	 * nether, a giant's none; Mars's its own level, made of its plan (the shape and seed its globe's map is sampled
 	 * with: what you land on is what the globe shows), and the same level again when asked again.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 100)
 	fun GameTestHelper.surfacesComeFromTheGalaxy() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -1118,7 +1118,7 @@ class PlanetSurfaceGameTest {
 	 * A point of interest a chunk left for a planet's level, come to once the level's removed, is passed over: it isn't
 	 * waited for from storage that's closed (on a thread of its own here, as the server's would never come back).
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 4000)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 4000)
 	fun GameTestHelper.removedPlanetTakesNoMore() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, REMOVED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
@@ -1144,7 +1144,7 @@ class PlanetSurfaceGameTest {
 	 * A new world's players start on land, whatever its seed (PlanetSpawn), with whichever packs are in: the overworld as
 	 * a new world has it, made for Earth's shape, from the place the game finds near the map's middle.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 1200)
 	fun GameTestHelper.spawnsOnLand() {
 		val access = level.server.registryAccess()
 		val generator = access.registryOrThrow(Registries.WORLD_PRESET)
@@ -1177,7 +1177,7 @@ class PlanetSurfaceGameTest {
 	 * they do, everything the generator asks of them (a pack's functions too) the same a side's width over, either way,
 	 * on Earth's shape and on a small one's; and what they cost against those blended at the edges.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
 	fun GameTestHelper.noisesGoRound() {
 		val access = level.server.registryAccess()
 		val noises = access.lookupOrThrow(Registries.NOISE)

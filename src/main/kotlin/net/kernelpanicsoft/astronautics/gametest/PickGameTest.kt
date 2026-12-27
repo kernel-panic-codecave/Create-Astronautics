@@ -24,7 +24,7 @@ class PickGameTest {
 	 * Sight line passing a hole just outside the capture impact parameter (3√3 M): the light bends round it, so a block
 	 * on the bent path is picked although the straight line misses it.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_pick", timeoutTicks = 40)
+	@GameTest(template = MEDIUM, batch = "astronautics_pick", timeoutTicks = 40)
 	fun GameTestHelper.pickFollowsBentLight() {
 		var tick = 0
 		onEachTick {

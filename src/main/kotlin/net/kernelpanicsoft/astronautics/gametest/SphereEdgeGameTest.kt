@@ -22,7 +22,7 @@ class SphereEdgeGameTest {
 	 * map, where it is and how it goes there Earth's place and velocity and its own over the grids' ratio (the same
 	 * place, the same motion: within a block and [OUT]'s 0.1%). Sent back in, it's in Earth's map again, going in.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_sphere_edge", timeoutTicks = 400)
+	@GameTest(template = SMALL, batch = "astronautics_sphere_edge", timeoutTicks = 400)
 	fun GameTestHelper.frameOutOfASphereAndBack() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)

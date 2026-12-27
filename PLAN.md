@@ -53,7 +53,7 @@ a given size pulls (its mass scales with c²). Wormholes between dimensions keep
 
 ### Gradle layout
 ```
-create-relativity/
+create-astronautics/
 ├─ physics-core/        # pure Kotlin: metrics, geodesics, tidal tensors, SR kinematics. Fully unit-tested.
 ├─ src/main/kotlin/net/kernelpanicsoft/astronautics/
 │  ├─ spacetime/        # sources registry, SavedData, spatial index, field sampling
@@ -247,7 +247,7 @@ multiplayer would mean showing events that haven't happened yet. So:
   blocks). At c = 64, l_P = 1/64: r_s = 2 lasts ~12 days of real time, r_s = 0.2 ~17 min, r_s = 0.1 ~2 min.
   When **r_s reaches l_P** the hole is gone: a final burst of the remaining energy (light, heat, an explosion scaled
   by what's left) and the source is removed. Shrinking holes get hotter and brighter, as they should.
-- **Griefing guards**: gamerule `relativityBlackHoleGrowth`, a max-mass config, protected-block tag, claim-mod hooks.
+- **Griefing guards**: gamerule `astronauticsBlackHoleGrowth`, a max-mass config, protected-block tag, claim-mod hooks.
 
 ### Exotic gameplay
 - **Penrose process power plant**: throw items into the ergosphere on a Create launcher, catch the escaping half → net

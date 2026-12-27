@@ -6,14 +6,14 @@ import space.kscience.kmath.expressions.Symbol
 /**
  * A kind of field source: what it adds to spacetime's inverse metric, written as KMath expressions ([MST]) and
  * compiled at runtime for the physics and the lens alike (compile/FieldCompiler). Mods add their own (the mod's
- * relativity:field_type registry holds them); nothing else is needed: no shader to write, no physics to hand-code.
+ * astronautics:field_type registry holds them); nothing else is needed: no shader to write, no physics to hand-code.
  *
  * The expressions are in the source's own terms: [X], [Y], [Z] the place relative to its centre (physics axes,
  * geometric units: blocks), and its [parameters]' symbols ([FieldParameter.symbols]). Static: what's here is the field
  * at one moment (a moving source is placed afresh each moment).
  */
 interface FieldType {
-	/** Its id, namespaced (`relativity:kerr_hole`). */
+	/** Its id, namespaced (`astronautics:kerr_hole`). */
 	val id: String
 
 	/** Its parameters besides its centre, in the order a source's values list them. */

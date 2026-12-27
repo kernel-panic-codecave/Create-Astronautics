@@ -39,7 +39,7 @@ class LocalTimeGameTest {
 	 * full when it's opposite the Sun, new when it's before it, every phase in turn, and the brightness and what a dimension's type
 	 * makes of the level's day time agree with it.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_moon_phase", timeoutTicks = 40)
+	@GameTest(template = SMALL, batch = "astronautics_moon_phase", timeoutTicks = 40)
 	fun GameTestHelper.moonsPhaseIsTheSkys() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -77,7 +77,7 @@ class LocalTimeGameTest {
 	 * Noon on one side of Mars's midnight on the other; the Sun overhead at the equator at noon and along the
 	 * horizon at the pole; whatever's asking (a place entered) told its own; /time turns the planet to the hour asked.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_local_time", timeoutTicks = 40)
+	@GameTest(template = SMALL, batch = "astronautics_local_time", timeoutTicks = 40)
 	fun GameTestHelper.oppositeSidesHaveOppositeHours() {
 		val mars = mars()
 		val shape = PlanetGravity.of(mars)!!.shape
@@ -115,7 +115,7 @@ class LocalTimeGameTest {
 	 * The Moon keeps its map's middle to Earth, and Vulkan its to the Sun, all round their orbits (as far off as their
 	 * orbits are stretched and tipped); Mercury turns three times in two years; Earth turns as it did.
 	 */
-	@GameTest(template = SMALL, batch = "relativity_tidal_locking", timeoutTicks = 40)
+	@GameTest(template = SMALL, batch = "astronautics_tidal_locking", timeoutTicks = 40)
 	fun GameTestHelper.closeBodiesKeepOneFace() {
 		val galaxy = GalaxyWorld.of(level.server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
@@ -143,7 +143,7 @@ class LocalTimeGameTest {
 	}
 
 	/** Two asleep on opposite sides: the clock runs to the morning of the one whose night it is and stops, evening for the other; then to theirs. */
-	@GameTest(template = SMALL, batch = "relativity_sleep_warp", timeoutTicks = 1600)
+	@GameTest(template = SMALL, batch = "astronautics_sleep_warp", timeoutTicks = 1600)
 	fun GameTestHelper.sleepRunsToTheFirstMorning() {
 		val mars = mars()
 		val shape = PlanetGravity.of(mars)!!.shape
@@ -180,7 +180,7 @@ class LocalTimeGameTest {
 	}
 
 	/** Asleep by day: the clock runs to nightfall there and no farther, and it can be slept on from to the morning. */
-	@GameTest(template = SMALL, batch = "relativity_sleep_by_day", timeoutTicks = 1600)
+	@GameTest(template = SMALL, batch = "astronautics_sleep_by_day", timeoutTicks = 1600)
 	fun GameTestHelper.sleepByDayRunsToNightfall() {
 		val mars = mars()
 		val shape = PlanetGravity.of(mars)!!.shape

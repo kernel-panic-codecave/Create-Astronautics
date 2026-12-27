@@ -33,7 +33,7 @@ class MaglevGameTest {
 	 * Laid by a player (facing along z): maglev in line with Create's track isn't placed, beside it or on its own it is;
 	 * no curve joins the two.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_maglev", timeoutTicks = 20)
+	@GameTest(template = MEDIUM, batch = "astronautics_maglev", timeoutTicks = 20)
 	fun GameTestHelper.joinsOnlyMaglev() {
 		val standard = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:track")).defaultBlockState()
 			.setValue(TrackBlock.SHAPE, TrackShape.ZO)
@@ -74,7 +74,7 @@ class MaglevGameTest {
 	}
 
 	/** A train casing on maglev track lays a maglev bogey (on Create's, Create's), and it runs only on maglev track. */
-	@GameTest(template = MEDIUM, batch = "relativity_maglev", timeoutTicks = 20)
+	@GameTest(template = MEDIUM, batch = "astronautics_maglev", timeoutTicks = 20)
 	fun GameTestHelper.maglevBogey() {
 		val maglev = AstronauticsBlocks.MAGLEV_TRACK.get().defaultBlockState()
 		val standard = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:track")).defaultBlockState()
@@ -93,7 +93,7 @@ class MaglevGameTest {
 	}
 
 	/** A curve laid as a player lays one: maglev selected, then the ground where the curve ends clicked. */
-	@GameTest(template = MEDIUM, batch = "relativity_maglev", timeoutTicks = 20)
+	@GameTest(template = MEDIUM, batch = "astronautics_maglev", timeoutTicks = 20)
 	fun GameTestHelper.laysMaglevCurve() {
 		for (x in 0..19) for (z in 0..19) setBlock(BlockPos(x, 0, z), Blocks.STONE)
 		setBlock(BlockPos(4, 1, 2), AstronauticsBlocks.MAGLEV_TRACK.get().defaultBlockState().setValue(TrackBlock.SHAPE, TrackShape.ZO))

@@ -8,7 +8,7 @@ import space.kscience.kmath.expressions.MST
  * What reaches the throat goes through to the twin (a portal: carried across by the game). (MorrisThorneMouth.)
  */
 object WormholeMouth : FieldType {
-	override val id = "relativity:wormhole_mouth"
+	override val id = "astronautics:wormhole_mouth"
 	override val winding = true
 	val throat = FieldParameter("b")
 	val redshift = FieldParameter("mu")

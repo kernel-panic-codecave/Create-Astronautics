@@ -261,8 +261,8 @@ class GlobeClientTest {
 			val looks = listOf(Look("Earth", "corner", 0.72, 0.06, 260_000.0, 3000), Look("Earth", "corner", 0.72, 0.06, 2_000_000.0),
 				Look("Earth", "pole", 0.5, 0.0, 90_000.0, 2400), Look("Moon", "corner", 0.72, 0.06, 90_000.0, 8000), Look("Moon", "corner", 0.72, 0.06, 700_000.0),
 				Look("Moon", "middle", 0.5, 0.5, 20_000.0, 2400), Look("Moon", "middle", 0.5, 0.5, 700_000.0), Look("Mars", "middle", 0.5, 0.5, 90_000.0, 2400), Look("Mars", "middle", 0.5, 0.5, 1_400_000.0), Look("Mars", "pole", 0.5, 0.0, 1_400_000.0))
-				// (Only some bodies', by name: `-Drelativity.looks=Moon,…`.)
-				.filter { look -> System.getProperty("relativity.looks")?.let { look.body in it.split(',') } != false }
+				// (Only some bodies', by name: `-Dastronautics.looks=Moon,…`.)
+				.filter { look -> System.getProperty("astronautics.looks")?.let { look.body in it.split(',') } != false }
 			for (look in looks) {
 				val (name, u, v) = Triple(look.name, look.u, look.v)
 				val up = look.up

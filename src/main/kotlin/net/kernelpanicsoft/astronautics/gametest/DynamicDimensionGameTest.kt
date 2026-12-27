@@ -24,7 +24,7 @@ class DynamicDimensionGameTest {
 	 * A throat dimension made: a level of the throat type, empty, that holds blocks set in it and takes an entity moved
 	 * there; removed (files too) at the end of the tick: the level gone, the entity back in the overworld, its folder deleted.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_dimensions", timeoutTicks = 60)
+	@GameTest(template = MEDIUM, batch = "astronautics_dimensions", timeoutTicks = 60)
 	fun GameTestHelper.madeAndRemoved() {
 		val server = level.server
 		val key = DynamicDimensions.key(CreateAstronautics.id("gametest_throat"))
@@ -69,7 +69,7 @@ class DynamicDimensionGameTest {
 	 * Immersive Portals' dimension id table drops many levels at once and keeps the rest (DimIntIdMapMixin): its own
 	 * walk removed from the map it walked, which broke on some layouts and stopped the server as dimensions went.
 	 */
-	@GameTest(template = MEDIUM, batch = "relativity_dimensions", timeoutTicks = 20)
+	@GameTest(template = MEDIUM, batch = "astronautics_dimensions", timeoutTicks = 20)
 	fun GameTestHelper.dimensionIdsDropManyAtOnce() {
 		val table = DimIntIdMap()
 		val keys = (0 until 64).map { ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("id_test_$it")) }

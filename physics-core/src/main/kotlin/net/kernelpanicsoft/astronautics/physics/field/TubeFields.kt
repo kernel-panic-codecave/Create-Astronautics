@@ -53,7 +53,7 @@ private object TubeParameters {
  * as a union (the strongest where they overlap: one smooth tube). (physics-core's WarpTube.)
  */
 object WarpTubeSegment : FieldType {
-	override val id = "relativity:warp_tube"
+	override val id = "astronautics:warp_tube"
 	val speed = FieldParameter("v")
 	override val parameters = TubeParameters.all + speed
 	override val combine = Combine.UNION
@@ -74,7 +74,7 @@ object WarpTubeSegment : FieldType {
  * union. (physics-core's KrasnikovTube.)
  */
 object KrasnikovSegment : FieldType {
-	override val id = "relativity:krasnikov_tube"
+	override val id = "astronautics:krasnikov_tube"
 	val tiltStart = FieldParameter("kStart")
 	val tiltEnd = FieldParameter("kEnd")
 	override val parameters = TubeParameters.all + listOf(tiltStart, tiltEnd)

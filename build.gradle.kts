@@ -45,20 +45,20 @@ loom {
             property("archie.gametest.modid", modId)
             // Only ours: other mods on the dev runtime ship gametests whose structures aren't here.
             property("neoforge.enabledGameTestNamespaces", modId)
-            // (Switches passed on from Gradle's own, every relativity.* one: `./gradlew runGametest -Drelativity.compiledPhysics=false`.)
-            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") || it.startsWith("astronautics.") }.forEach { property(it, System.getProperty(it)) }
+            // (Switches passed on from Gradle's own, every astronautics.* one: `./gradlew runGametest -Dastronautics.compiledPhysics=false`.)
+            System.getProperties().stringPropertyNames().filter { it.startsWith("astronautics.") }.forEach { property(it, System.getProperty(it)) }
         }
         create("gametestClient") {
             client()
             name("Minecraft GameTest Client")
             property("neoforge.enableGameTest", "true")
             property("archie.gametest.side", "client")
-            // (Lens switches passed on from Gradle's own, every relativity.* one:
-            // `./gradlew runGametestClient -Drelativity.imageStage=true`.)
-            System.getProperties().stringPropertyNames().filter { it.startsWith("relativity.") || it.startsWith("astronautics.") }.forEach { property(it, System.getProperty(it)) }
-            // (RenderDoc preloaded, for frame captures from the tests: `-Drelativity.renderdoc`, after
+            // (Lens switches passed on from Gradle's own, every astronautics.* one:
+            // `./gradlew runGametestClient -Dastronautics.imageStage=true`.)
+            System.getProperties().stringPropertyNames().filter { it.startsWith("astronautics.") }.forEach { property(it, System.getProperty(it)) }
+            // (RenderDoc preloaded, for frame captures from the tests: `-Dastronautics.renderdoc`, after
             // `./gradlew downloadRenderDoc extractRenderDoc`; captured with RenderDoc's own key, F12.)
-            if (System.getProperty("relativity.renderdoc") != null) {
+            if (System.getProperty("astronautics.renderdoc") != null) {
                 val renderDoc = file("build/renderdoc").listFiles()?.firstOrNull { it.name.startsWith("renderdoc_") }
                     ?: throw GradleException("RenderDoc not found under build/renderdoc: run downloadRenderDoc extractRenderDoc first")
                 // (By name, found on the library path: LD_PRELOAD splits on spaces, and this project's path has one.)

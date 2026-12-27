@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3
 @Suppress("unused")
 class CreateTorsionGameTest {
 	/** A shaft line running down a gravity well twists: its network carries torsion stress though shafts have none. */
-	@GameTest(template = SMALL, batch = "relativity_torsion", timeoutTicks = 100)
+	@GameTest(template = SMALL, batch = "astronautics_torsion", timeoutTicks = 100)
 	fun GameTestHelper.shaftDownAWellTwists() {
 		placeHole(Vec3(5.5, 3.5, 0.5), 2.0)
 		// Motor at the far end (z = 9), shafts running toward the hole down to z = 3 (3 blocks from it).

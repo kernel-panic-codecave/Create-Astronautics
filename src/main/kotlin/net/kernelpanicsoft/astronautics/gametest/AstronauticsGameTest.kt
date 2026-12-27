@@ -28,8 +28,8 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 		// (The test rigs are in the overworld, sized for light at 64 blocks/s: GR scales with c, and at the default
 		// 16 384 a hole a few blocks across pulls 65 536 times as hard. Space and systems keep the real one.)
 		AstronauticsConfig.testSpeedOfLight["minecraft:overworld"] = 64.0
-		// (Only some test classes, by name: `./gradlew runGametest -Drelativity.gametestOnly=SphereEdgeGameTest,…`.)
-		val only = System.getProperty("relativity.gametestOnly")?.split(',')?.map { it.trim() }?.toSet()
+		// (Only some test classes, by name: `./gradlew runGametest -Dastronautics.gametestOnly=SphereEdgeGameTest,…`.)
+		val only = System.getProperty("astronautics.gametestOnly")?.split(',')?.map { it.trim() }?.toSet()
 		server {
 			if (wants<ProperTimeGameTest>(only)) register<ProperTimeGameTest>()
 			if (wants<HoleDynamicsGameTest>(only)) register<HoleDynamicsGameTest>()
