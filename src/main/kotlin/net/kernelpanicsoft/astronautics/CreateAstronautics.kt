@@ -89,6 +89,7 @@ object CreateAstronautics {
 		AstronauticsBlocks.register()
 		PonderflatGenerator.register()
 		PlanetBiomeSource.register()
+		net.kernelpanicsoft.astronautics.world.Craters.register()
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		AstronauticsForceGroups.register()

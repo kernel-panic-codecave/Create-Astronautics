@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.data
 
 import net.minecraft.core.Direction
+import com.simibubi.create.content.decoration.palettes.AllPaletteStoneTypes
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlock
 import net.createmod.ponder.foundation.PonderIndex
 import net.kernelpanicsoft.archie.data.ADataGenerator
@@ -52,9 +53,19 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 			addProvider(isServer) { output, _ ->
 				object : PlanetStyleProvider(output, CreateAstronautics.MOD, true) {
 					override fun generate() {
+						// (Create's stones, as freely as the game's own.)
+						val scoria = AllPaletteStoneTypes.SCORIA.baseBlock.get()
+						val scorchia = AllPaletteStoneTypes.SCORCHIA.baseBlock.get()
+						val crimsite = AllPaletteStoneTypes.CRIMSITE.baseBlock.get()
+						val regolith = AstronauticsBlocks.REGOLITH.get()
+						val darkRegolith = AstronauticsBlocks.DARK_REGOLITH.get()
+						val paleRegolith = AstronauticsBlocks.PALE_REGOLITH.get()
+						val redRegolith = AstronauticsBlocks.RED_REGOLITH.get()
+						val ochrum = AllPaletteStoneTypes.OCHRUM.baseBlock.get()
 						style("gaia") {
 							forClasses(PlanetClass.M)
 							weather(rain = 0.16, storms = 0.1, cloud = 0.55)
+							caps(72.0)
 							generator(LevelStem.OVERWORLD)
 						}
 						style("hell") {
@@ -65,9 +76,12 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							forClasses(PlanetClass.K)
 							weather(rain = 0.0, storms = 0.0, cloud = 0.08)
 							generator(LevelStem.OVERWORLD)
-							rule(RustBiomes.POLAR_CAP, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
-							rule(RustBiomes.SALT_FLATS, Tags.Biomes.IS_DEEP_OCEAN)
-							rule(RustBiomes.SEABED, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_SWAMP)
+							caps(76.0, RustBiomes.POLAR_CAP, only = true)
+							// (Dry for ages: worn plains, some highlands and a few of its old rivers' canyons left.)
+							relief(0.4)
+							// (Salt where the last of its water dried: only in what little would be swamp.)
+							rule(RustBiomes.SALT_FLATS, Tags.Biomes.IS_SWAMP)
+							rule(RustBiomes.SEABED, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN)
 							rule(RustBiomes.CHANNEL, Tags.Biomes.IS_RIVER)
 							rule(RustBiomes.HIGHLANDS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
 								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
@@ -75,13 +89,13 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 								Tags.Biomes.IS_SAVANNA, Tags.Biomes.IS_BEACH)
 							default(RustBiomes.PLAINS)
 							fluid(Blocks.AIR)
-							layers(RustBiomes.POLAR_CAP, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE)
-							layers(RustBiomes.DUNES, Blocks.RED_SAND, Blocks.RED_SAND, Blocks.RED_SANDSTONE)
-							layers(RustBiomes.SALT_FLATS, Blocks.CALCITE, AstronauticsBlocks.DRY_CLAY.get(), PlanetStyles.STRATA)
-							layers(RustBiomes.SEABED, Blocks.RED_SAND, AstronauticsBlocks.DRY_CLAY.get(), PlanetStyles.STRATA)
-							layers(RustBiomes.CHANNEL, Blocks.GRAVEL, Blocks.GRAVEL, Blocks.SAND)
-							layers(RustBiomes.HIGHLANDS, Blocks.TERRACOTTA, Blocks.RED_TERRACOTTA)
-							layers(RustBiomes.PLAINS, Blocks.RED_SAND, Blocks.RED_SAND, Blocks.GRAVEL)
+							layers(RustBiomes.POLAR_CAP, mix(Blocks.RED_SAND to 0.12, Blocks.PACKED_ICE to 0.13, Blocks.SNOW_BLOCK to 0.75), Blocks.PACKED_ICE)
+							layers(RustBiomes.DUNES, mix(Blocks.RED_SAND to 0.85, Blocks.ORANGE_TERRACOTTA to 0.15), Blocks.RED_SAND, Blocks.RED_SANDSTONE)
+							layers(RustBiomes.SALT_FLATS, mix(AstronauticsBlocks.DRY_CLAY.get() to 0.2, Blocks.CALCITE to 0.8), AstronauticsBlocks.DRY_CLAY.get(), PlanetStyles.STRATA)
+							layers(RustBiomes.SEABED, mix(Blocks.BROWN_TERRACOTTA to 0.02, Blocks.TERRACOTTA to 0.3, redRegolith to 0.48, Blocks.RED_SAND to 0.2), AstronauticsBlocks.DRY_CLAY.get(), PlanetStyles.STRATA)
+							layers(RustBiomes.CHANNEL, mix(Blocks.COARSE_DIRT to 0.08, Blocks.TERRACOTTA to 0.22, redRegolith to 0.4, Blocks.RED_SAND to 0.3), Blocks.GRAVEL, Blocks.RED_SANDSTONE)
+							layers(RustBiomes.HIGHLANDS, mix(crimsite to 0.25, Blocks.TERRACOTTA to 0.2, Blocks.GRANITE to 0.2, Blocks.RED_SANDSTONE to 0.35), Blocks.RED_SANDSTONE, Blocks.GRANITE)
+							layers(RustBiomes.PLAINS, mix(Blocks.BROWN_TERRACOTTA to 0.02, Blocks.TERRACOTTA to 0.1, redRegolith to 0.56, Blocks.RED_SAND to 0.32), redRegolith, Blocks.RED_SANDSTONE)
 						}
 						style("hot") {
 							forClasses(PlanetClass.H)
@@ -96,16 +110,17 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 								Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_FOREST)
 							default(HotBiomes.PLAINS)
 							fluid(Blocks.WATER)
-							layers(HotBiomes.ICE, Blocks.GRANITE, Blocks.STONE)
-							layers(HotBiomes.MOUNTAINS, Blocks.TERRACOTTA, Blocks.RED_TERRACOTTA, Blocks.STONE)
-							layers(HotBiomes.MESA, Blocks.RED_SAND, Blocks.RED_SAND, Blocks.RED_SANDSTONE)
+							layers(HotBiomes.ICE, mix(Blocks.BROWN_TERRACOTTA to 0.4, Blocks.GRANITE to 0.6), Blocks.STONE)
+							layers(HotBiomes.MOUNTAINS, mix(Blocks.BASALT to 0.2, scoria to 0.3, Blocks.BROWN_TERRACOTTA to 0.3, Blocks.TERRACOTTA to 0.2), Blocks.TERRACOTTA, Blocks.STONE)
+							layers(HotBiomes.MESA, mix(Blocks.ORANGE_TERRACOTTA to 0.3, Blocks.RED_SAND to 0.7), PlanetStyles.STRATA, PlanetStyles.STRATA)
 							layers(HotBiomes.DUNES, Blocks.SAND, Blocks.SAND, Blocks.SANDSTONE)
-							layers(HotBiomes.OASIS, Blocks.GRASS_BLOCK, Blocks.DIRT)
-							layers(HotBiomes.PLAINS, Blocks.SAND, Blocks.SANDSTONE)
+							layers(HotBiomes.OASIS, mix(Blocks.GRASS_BLOCK to 0.75, Blocks.SAND to 0.17, Blocks.CALCITE to 0.08), Blocks.DIRT)
+							layers(HotBiomes.PLAINS, mix(Blocks.GRAVEL to 0.15, Blocks.SMOOTH_SANDSTONE to 0.2, Blocks.SAND to 0.65), Blocks.SANDSTONE)
 						}
 						style("marginal") {
 							forClasses(PlanetClass.L)
 							weather(rain = 0.06, storms = 0.05, cloud = 0.35)
+							caps(68.0, MarginalBiomes.ICE_CAP)
 							generator(LevelStem.OVERWORLD)
 							rule(MarginalBiomes.TUNDRA, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY, Tags.Biomes.IS_COLD_OVERWORLD)
 							rule(MarginalBiomes.SEA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN)
@@ -116,12 +131,13 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							rule(MarginalBiomes.SCRUB, Tags.Biomes.IS_DESERT, Tags.Biomes.IS_BADLANDS, Tags.Biomes.IS_SANDY, Tags.Biomes.IS_SAVANNA)
 							default(MarginalBiomes.STEPPE)
 							fluid(Blocks.WATER)
-							layers(MarginalBiomes.STEPPE, Blocks.GRASS_BLOCK, Blocks.DIRT)
-							layers(MarginalBiomes.TUNDRA, Blocks.GRASS_BLOCK, Blocks.DIRT)
-							layers(MarginalBiomes.SCRUB, Blocks.COARSE_DIRT, Blocks.DIRT)
-							layers(MarginalBiomes.HIGHLANDS, Blocks.STONE, Blocks.STONE)
-							layers(MarginalBiomes.SHORE, Blocks.GRAVEL, Blocks.GRAVEL)
-							layers(MarginalBiomes.WETLAND, Blocks.MUD, Blocks.CLAY)
+							layers(MarginalBiomes.STEPPE, mix(Blocks.ROOTED_DIRT to 0.08, Blocks.COARSE_DIRT to 0.2, Blocks.GRASS_BLOCK to 0.65, Blocks.GRAVEL to 0.07), Blocks.DIRT)
+							layers(MarginalBiomes.TUNDRA, mix(Blocks.COARSE_DIRT to 0.2, Blocks.GRASS_BLOCK to 0.6, Blocks.GRAVEL to 0.2), Blocks.DIRT)
+							layers(MarginalBiomes.SCRUB, mix(Blocks.ROOTED_DIRT to 0.15, Blocks.COARSE_DIRT to 0.6, Blocks.GRAVEL to 0.25), Blocks.DIRT)
+							layers(MarginalBiomes.HIGHLANDS, mix(Blocks.TUFF to 0.25, Blocks.STONE to 0.45, Blocks.ANDESITE to 0.3), Blocks.STONE)
+							layers(MarginalBiomes.SHORE, mix(Blocks.PACKED_MUD to 0.2, Blocks.GRAVEL to 0.8), Blocks.GRAVEL)
+							layers(MarginalBiomes.WETLAND, mix(Blocks.MUD to 0.12, Blocks.COARSE_DIRT to 0.28, Blocks.GRASS_BLOCK to 0.3, Blocks.PACKED_MUD to 0.3), Blocks.CLAY)
+							layers(MarginalBiomes.ICE_CAP, mix(Blocks.PACKED_ICE to 0.1, Blocks.SNOW_BLOCK to 0.9), Blocks.PACKED_ICE)
 							layers(MarginalBiomes.SEA, Blocks.GRAVEL, Blocks.GRAVEL)
 						}
 						style("glacial") {
@@ -135,10 +151,10 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							rule(GlacialBiomes.SPIKES, Tags.Biomes.IS_PLAINS, Tags.Biomes.IS_DESERT)
 							default(GlacialBiomes.ICE_SHEET)
 							fluid(Blocks.WATER)
-							layers(GlacialBiomes.ICE_SHEET, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE, Blocks.PACKED_ICE)
+							layers(GlacialBiomes.ICE_SHEET, mix(Blocks.BLUE_ICE to 0.03, Blocks.PACKED_ICE to 0.12, Blocks.SNOW_BLOCK to 0.85), Blocks.PACKED_ICE, Blocks.PACKED_ICE)
 							layers(GlacialBiomes.SHELF, Blocks.GRAVEL, Blocks.GRAVEL)
-							layers(GlacialBiomes.PEAKS, Blocks.PACKED_ICE, Blocks.PACKED_ICE, Blocks.BLUE_ICE)
-							layers(GlacialBiomes.SPIKES, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE)
+							layers(GlacialBiomes.PEAKS, mix(Blocks.DEEPSLATE to 0.15, Blocks.STONE to 0.2, Blocks.PACKED_ICE to 0.3, Blocks.SNOW_BLOCK to 0.35), Blocks.PACKED_ICE, Blocks.STONE)
+							layers(GlacialBiomes.SPIKES, mix(Blocks.PACKED_ICE to 0.2, Blocks.SNOW_BLOCK to 0.8), Blocks.PACKED_ICE)
 							layers(GlacialBiomes.RIVER, Blocks.GRAVEL, Blocks.GRAVEL)
 						}
 						style("ocean") {
@@ -153,19 +169,21 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							forClasses(PlanetClass.D)
 							generator(LevelStem.OVERWORLD)
 							shift(Noises.CONTINENTALNESS, 0.3)
-							// (Big ones 144 blocks across, their cells 192 apart; a third and a ninth as big, nine and 81 times as many.)
-							craters(Craters(spacing = 192, radius = 72.0))
-							rule(PlanetoidBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
-							rule(PlanetoidBiomes.MARIA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER,
-								Tags.Biomes.IS_SWAMP, Tags.Biomes.IS_BEACH)
+							// (No rain or rivers cut it: rolling ground, its craters what there is of it.)
+							relief(0.2)
+							// (Nor has water opened its caves to the sky.)
+							shift(Noises.CAVE_ENTRANCE, 1.0)
+							craters(Craters(), PlanetoidBiomes.MARIA, mix(Blocks.ANDESITE to 0.1, paleRegolith to 0.75, Blocks.DIORITE to 0.15), paleRegolith)
 							rule(PlanetoidBiomes.MOUNTAINS, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
 								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
+							// (No air to bring frost anywhere: only what's lain in its poles' craters, out of the sunlight.)
+							caps(86.0, PlanetoidBiomes.ICE, only = true)
 							default(PlanetoidBiomes.HIGHLANDS)
 							fluid(Blocks.AIR)
-							layers(PlanetoidBiomes.HIGHLANDS, Blocks.CALCITE, Blocks.DIORITE)
-							layers(PlanetoidBiomes.MARIA, Blocks.SMOOTH_BASALT, Blocks.BASALT)
-							layers(PlanetoidBiomes.MOUNTAINS, Blocks.ANDESITE, Blocks.STONE)
-							layers(PlanetoidBiomes.ICE, Blocks.PACKED_ICE, Blocks.PACKED_ICE)
+							layers(PlanetoidBiomes.HIGHLANDS, mix(darkRegolith to 0.04, Blocks.STONE to 0.1, Blocks.GRAVEL to 0.1, Blocks.ANDESITE to 0.08, regolith to 0.58, paleRegolith to 0.1), regolith, mix(Blocks.STONE to 0.5, Blocks.ANDESITE to 0.5))
+							layers(PlanetoidBiomes.MARIA, mix(Blocks.SMOOTH_BASALT to 0.15, darkRegolith to 0.7, Blocks.TUFF to 0.08, regolith to 0.07), darkRegolith, Blocks.BASALT)
+							layers(PlanetoidBiomes.MOUNTAINS, mix(Blocks.STONE to 0.35, Blocks.ANDESITE to 0.25, regolith to 0.3, paleRegolith to 0.1), Blocks.STONE)
+							layers(PlanetoidBiomes.ICE, mix(Blocks.STONE to 0.1, regolith to 0.65, Blocks.PACKED_ICE to 0.07, Blocks.SNOW_BLOCK to 0.18), mix(regolith to 0.6, Blocks.PACKED_ICE to 0.4))
 						}
 						style("greenhouse") {
 							forClasses(PlanetClass.N)
@@ -178,10 +196,10 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							rule(GreenhouseBiomes.DUNES, Tags.Biomes.IS_DESERT, Tags.Biomes.IS_BADLANDS, Tags.Biomes.IS_SANDY, Tags.Biomes.IS_SAVANNA)
 							default(GreenhouseBiomes.PLAINS)
 							fluid(Blocks.AIR)
-							layers(GreenhouseBiomes.PLAINS, Blocks.SMOOTH_BASALT, Blocks.BASALT)
-							layers(GreenhouseBiomes.TESSERAE, Blocks.TUFF, Blocks.TUFF)
-							layers(GreenhouseBiomes.LOWLANDS, Blocks.BLACKSTONE, Blocks.BASALT)
-							layers(GreenhouseBiomes.DUNES, Blocks.YELLOW_TERRACOTTA, Blocks.TERRACOTTA)
+							layers(GreenhouseBiomes.PLAINS, mix(Blocks.BLACKSTONE to 0.2, scorchia to 0.25, Blocks.SMOOTH_BASALT to 0.55), Blocks.BASALT)
+							layers(GreenhouseBiomes.TESSERAE, mix(Blocks.BASALT to 0.25, Blocks.TUFF to 0.75), Blocks.TUFF)
+							layers(GreenhouseBiomes.LOWLANDS, mix(Blocks.BLACKSTONE to 0.7, scorchia to 0.3), Blocks.BASALT)
+							layers(GreenhouseBiomes.DUNES, mix(ochrum to 0.6, Blocks.YELLOW_TERRACOTTA to 0.4), Blocks.TERRACOTTA)
 						}
 					}
 				}

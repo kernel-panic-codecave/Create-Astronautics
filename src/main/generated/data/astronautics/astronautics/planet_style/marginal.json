@@ -1,17 +1,60 @@
 {
+  "cap": {
+    "latitude": 68.0
+  },
   "classes": [
     "L"
   ],
   "default": "astronautics:marginal_steppe",
   "fluid": "minecraft:water",
+  "frozen": "astronautics:marginal_ice_cap",
   "generator": "minecraft:overworld",
   "layers": {
     "astronautics:marginal_highlands": {
-      "top": "minecraft:stone",
+      "top": [
+        {
+          "block": "minecraft:tuff",
+          "share": 0.25
+        },
+        {
+          "block": "minecraft:stone",
+          "share": 0.45
+        },
+        {
+          "block": "minecraft:andesite",
+          "share": 0.3
+        }
+      ],
       "under": "minecraft:stone"
     },
+    "astronautics:marginal_ice_cap": {
+      "top": [
+        {
+          "block": "minecraft:packed_ice",
+          "share": 0.1
+        },
+        {
+          "block": "minecraft:snow_block",
+          "share": 0.9
+        }
+      ],
+      "under": "minecraft:packed_ice"
+    },
     "astronautics:marginal_scrub": {
-      "top": "minecraft:coarse_dirt",
+      "top": [
+        {
+          "block": "minecraft:rooted_dirt",
+          "share": 0.15
+        },
+        {
+          "block": "minecraft:coarse_dirt",
+          "share": 0.6
+        },
+        {
+          "block": "minecraft:gravel",
+          "share": 0.25
+        }
+      ],
       "under": "minecraft:dirt"
     },
     "astronautics:marginal_sea": {
@@ -19,19 +62,75 @@
       "under": "minecraft:gravel"
     },
     "astronautics:marginal_shore": {
-      "top": "minecraft:gravel",
+      "top": [
+        {
+          "block": "minecraft:packed_mud",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:gravel",
+          "share": 0.8
+        }
+      ],
       "under": "minecraft:gravel"
     },
     "astronautics:marginal_steppe": {
-      "top": "minecraft:grass_block",
+      "top": [
+        {
+          "block": "minecraft:rooted_dirt",
+          "share": 0.08
+        },
+        {
+          "block": "minecraft:coarse_dirt",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:grass_block",
+          "share": 0.65
+        },
+        {
+          "block": "minecraft:gravel",
+          "share": 0.07
+        }
+      ],
       "under": "minecraft:dirt"
     },
     "astronautics:marginal_tundra": {
-      "top": "minecraft:grass_block",
+      "top": [
+        {
+          "block": "minecraft:coarse_dirt",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:grass_block",
+          "share": 0.6
+        },
+        {
+          "block": "minecraft:gravel",
+          "share": 0.2
+        }
+      ],
       "under": "minecraft:dirt"
     },
     "astronautics:marginal_wetland": {
-      "top": "minecraft:mud",
+      "top": [
+        {
+          "block": "minecraft:mud",
+          "share": 0.12
+        },
+        {
+          "block": "minecraft:coarse_dirt",
+          "share": 0.28
+        },
+        {
+          "block": "minecraft:grass_block",
+          "share": 0.3
+        },
+        {
+          "block": "minecraft:packed_mud",
+          "share": 0.3
+        }
+      ],
       "under": "minecraft:clay"
     }
   },

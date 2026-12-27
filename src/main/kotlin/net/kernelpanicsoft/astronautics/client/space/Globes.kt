@@ -26,14 +26,22 @@ import net.minecraft.client.Camera
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.GameRenderer
+import net.minecraft.client.renderer.ShaderInstance
+import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.neoforged.neoforge.common.Tags
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.packs.resources.ResourceManager
+import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import org.joml.Matrix4f
+import org.joml.Vector3f
 import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL12
+import org.lwjgl.opengl.GL30
+import org.lwjgl.system.MemoryUtil
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -55,7 +63,7 @@ import kotlin.math.sqrt
  * Near enough to make out ([VOXELS_FROM]), it's its surface itself: its far terrain's own voxels
  * (VoxelLod.globe), drawn from the place on its map its chart has under the camera, so coming down through its boundary
  * (SurfaceCrossing) what was its globe is the ground, where it was. With far terrain off (the client's config), it's the
- * painted one from near too, its relief raised.
+ * painted one from near too: a smooth ball, its ground's relief in its light alone ([Slopes]).
  */
 object Globes {
 	/** Where globes are put in scaled space: this far from the camera (inside SpaceSky's dome, 100). */
@@ -85,6 +93,14 @@ object Globes {
 	private const val HIGH = 128
 
 	private val textures = HashMap<String, ResourceLocation>()
+
+	/** What a globe painted from its map is drawn with (globe.fsh: lit pixel by pixel, by the lie of its ground), once loaded. */
+	private var SHADER: ShaderInstance? = null
+
+	/** Loads [SHADER] with the game's others. */
+	fun registerShaders(event: RegisterShadersEvent) {
+		event.registerShader(ShaderInstance(event.resourceProvider, CreateAstronautics.id("globe"), DefaultVertexFormat.POSITION_TEX_COLOR)) { SHADER = it }
+	}
 
 	/** Draws the globes round the camera (in SpaceSky's sky pass: [modelView] the camera's turn only). */
 	fun render(level: ClientLevel, camera: Camera, modelView: Matrix4f, projection: Matrix4f, partialTick: Float) {
@@ -148,7 +164,7 @@ object Globes {
 			val spin = SphereFrames.spin(play, body, t)
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
-			// (Finer the bigger it looks: from a few degrees across, its relief shows.)
+			// (Finer the bigger it looks: its edge round.)
 			val across = body.radius / d
 			val voxels = VoxelLod.on
 			val chart = charts.getOrPut(name) { GlobeChart(body.body?.let { GlobeMaps.shapeOf(body).globe }) }
@@ -160,9 +176,9 @@ object Globes {
 			run {
 				RenderSystem.setShaderTexture(0, texture(play, body))
 				val bands = when { globe?.covered == true -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
-				val faces = faces[name]
-				if (faces == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
-				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, if (globe == null) faces else null, bands / 2)
+				val slopes = slopes[name]
+				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
+				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, bands / 2, slopes)
 			}
 			if (globe != null) {
 				RenderSystem.enableDepthTest()
@@ -317,11 +333,23 @@ object Globes {
 		}
 	}
 
-	/** A globe as [drawSphere]'s, its texture its map's faces' (GlobeFaces, [mapTexture]), each [cells] a side, its ground raised by [relief]'s if there's one. */
+	/** A globe as [drawSphere]'s, its texture its map's faces' (GlobeFaces, [mapTexture]), each [cells] a side, lit by the lie of its ground ([slopes]: its [Slopes]). */
 	private fun drawFaces(
-		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f, relief: Relief?, cells: Int,
+		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f, cells: Int, slopes: ResourceLocation,
 	) {
-		for (face in 0 until GlobeFaces.FACES) drawPatch(centre, radius, light, spin, ambient, modelView, projection, 0xFFFFFF, cells, cells, relief) { i, j, n, uv ->
+		val shader = SHADER.takeIf { light != null }
+		if (shader != null) {
+			RenderSystem.setShaderTexture(1, slopes)
+			val c = cos(spin); val s = sin(spin)
+			val middle = modelView.transformPosition(Vector3f(centre[0].toFloat(), centre[1].toFloat(), centre[2].toFloat()))
+			val seen = modelView.transformDirection(Vector3f(light!![0].toFloat(), light[1].toFloat(), light[2].toFloat()))
+			// (The star's way along the globe's own axes: turned back as it's turned.)
+			shader.safeGetUniform("Light").set((light[0] * c - light[2] * s).toFloat(), light[1].toFloat(), (light[2] * c + light[0] * s).toFloat())
+			shader.safeGetUniform("LightSeen").set(seen.x, seen.y, seen.z)
+			shader.safeGetUniform("Middle").set(middle.x, middle.y, middle.z)
+			shader.safeGetUniform("Ambient").set(ambient.toFloat())
+		}
+		for (face in 0 until GlobeFaces.FACES) drawPatch(centre, radius, if (shader != null) null else light, spin, ambient, modelView, projection, 0xFFFFFF, cells, cells, shader) { i, j, n, uv ->
 			val p = 2.0 * j / cells - 1.0; val q = 2.0 * i / cells - 1.0
 			GlobeFaces.out(face, p, q, n)
 			uv[0] = ((p + 1.0) * 0.5 * GlobeFaces.SIZE + EDGE) / WITH_EDGE
@@ -331,30 +359,28 @@ object Globes {
 
 	/**
 	 * A piece of a ball, [down] cells by [across]: each corner's way out along the ball's own axes and its texture's place
-	 * told by [place] (its row and column). Only the cells facing the camera (at the origin) drawn.
+	 * told by [place] (its row and column), drawn with [shader] (the game's own for a textured, coloured face without one). Only the cells facing the camera (at the origin) drawn.
 	 */
 	private inline fun drawPatch(
 		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f, rgb: Int,
-		down: Int, across: Int, relief: Relief?, place: (Int, Int, DoubleArray, DoubleArray) -> Unit,
+		down: Int, across: Int, shader: ShaderInstance?, place: (Int, Int, DoubleArray, DoubleArray) -> Unit,
 	) {
-		RenderSystem.setShader { GameRenderer.getPositionTexColorShader() }
+		RenderSystem.setShader { shader ?: GameRenderer.getPositionTexColorShader() }
 		val cr = ((rgb shr 16) and 0xFF) / 255.0; val cg = ((rgb shr 8) and 0xFF) / 255.0; val cb = (rgb and 0xFF) / 255.0
 		val points = (down + 1) * (across + 1)
 		val at = DoubleArray(points * 3)
 		val lit = DoubleArray(points)
 		val uvs = DoubleArray(points * 2)
-		val n = DoubleArray(3); val up = DoubleArray(3); val uv = DoubleArray(2)
+		val n = DoubleArray(3); val uv = DoubleArray(2)
 		val c = cos(spin); val s = sin(spin)
 		for (i in 0..down) for (j in 0..across) {
 			val k = i * (across + 1) + j
 			place(i, j, n, uv)
-			val raise = 1.0 + (relief?.at(n, up) ?: 0.0)
-			if (relief == null) for (a in 0..2) up[a] = n[a]
 			// (Turned with the planet, about its axis.)
-			at[k * 3] = (n[0] * c + n[2] * s) * raise; at[k * 3 + 1] = n[1] * raise; at[k * 3 + 2] = (n[2] * c - n[0] * s) * raise
+			at[k * 3] = n[0] * c + n[2] * s; at[k * 3 + 1] = n[1]; at[k * 3 + 2] = n[2] * c - n[0] * s
 			uvs[k * 2] = uv[0]; uvs[k * 2 + 1] = uv[1]
 			lit[k] = if (light == null) 1.0
-				else ambient + (1.0 - ambient) * maxOf(0.0, (up[0] * c + up[2] * s) * light[0] + up[1] * light[1] + (up[2] * c - up[0] * s) * light[2])
+				else ambient + (1.0 - ambient) * maxOf(0.0, at[k * 3] * light[0] + at[k * 3 + 1] * light[1] + at[k * 3 + 2] * light[2])
 		}
 		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
 		var drawn = 0
@@ -381,32 +407,68 @@ object Globes {
 	private var chartsIn: net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>? = null
 
 	/**
-	 * How far a globe's ground (or the fluid on it) stands above its sea (below it, negative), by a fraction of its radius
-	 * ([bump]: its map's faces', each [EDGE] texels wider all round, its neighbours').
+	 * Which way a globe's ground is up at each texel of its map's faces (their edges with them), along the globe's own axes, as a
+	 * texture: its normal map, from its ground's (or the fluid on it's) [heights] in blocks, on a world [radius] blocks to its middle. Its slopes [STEEPER] than they are, as the voxels' are from afar.
 	 */
-	private class Relief(val bump: FloatArray) {
-		private val on = DoubleArray(2)
-
-		/** At the way out [n], sampled smoothly; which way the ground's up there put in [up]. */
-		fun at(n: DoubleArray, up: DoubleArray): Double {
-			val face = GlobeFaces.on(n, on)
-			val x = on[0] + EDGE - 0.5; val y = on[1] + EDGE - 0.5
-			val x0 = floor(x).toInt(); val y0 = floor(y).toInt()
-			val fx = x - x0; val fy = y - y0
-			fun b(px: Int, py: Int) = bump[(face * WITH_EDGE + py) * WITH_EDGE + px].toDouble()
-			val a = b(x0, y0); val e = b(x0 + 1, y0); val s = b(x0, y0 + 1); val se = b(x0 + 1, y0 + 1)
-			// (How steep it is either way, a face being a quarter of the way round.)
-			val a0 = face shr 1; val a1 = (a0 + 1) % 3; val a2 = (a0 + 2) % 3
-			val by = GlobeFaces.SIZE / (PI / 2)
-			for (k in 0..2) up[k] = n[k]
-			up[a1] -= ((e - a) * (1 - fy) + (se - s) * fy) * by
-			up[a2] -= ((s - a) * (1 - fx) + (se - e) * fx) * by
-			normalise(up)
-			return (a * (1 - fx) + e * fx) * (1 - fy) + (s * (1 - fx) + se * fx) * fy
+	private class Slopes(heights: FloatArray, radius: Double) : AbstractTexture() {
+		init {
+			val pixels = MemoryUtil.memAllocFloat(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES * 3)
+			val n = DoubleArray(3); val a = DoubleArray(3); val b = DoubleArray(3)
+			val step = 2.0 / GlobeFaces.SIZE
+			for (face in 0 until GlobeFaces.FACES) for (j in 0 until WITH_EDGE) for (i in 0 until WITH_EDGE) {
+				fun at(i: Int, j: Int) = heights[(face * WITH_EDGE + j) * WITH_EDGE + i].toDouble()
+				val i0 = maxOf(i - 1, 0); val i1 = minOf(i + 1, WITH_EDGE - 1)
+				val j0 = maxOf(j - 1, 0); val j1 = minOf(j + 1, WITH_EDGE - 1)
+				val rise = (at(i1, j) - at(i0, j)) / (i1 - i0)
+				val fall = (at(i, j1) - at(i, j0)) / (j1 - j0)
+				// (How far along the globe a texel's step goes either way, not quite square to each other but at a face's middle.)
+				val p = GlobeFaces.middle(i - EDGE); val q = GlobeFaces.middle(j - EDGE)
+				GlobeFaces.out(face, p + step, q, a); GlobeFaces.out(face, p, q + step, b)
+				GlobeFaces.out(face, p - step, q, n); for (k in 0..2) a[k] = (a[k] - n[k]) / 2.0
+				GlobeFaces.out(face, p, q - step, n); for (k in 0..2) b[k] = (b[k] - n[k]) / 2.0
+				GlobeFaces.out(face, p, q, n)
+				val aa = a[0] * a[0] + a[1] * a[1] + a[2] * a[2]; val bb = b[0] * b[0] + b[1] * b[1] + b[2] * b[2]
+				val ab = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+				val by = STEEPER / radius / (aa * bb - ab * ab)
+				val alongA = (bb * rise - ab * fall) * by; val alongB = (aa * fall - ab * rise) * by
+				for (k in 0..2) n[k] -= alongA * a[k] + alongB * b[k]
+				normalise(n)
+				for (k in 0..2) pixels.put(n[k].toFloat())
+			}
+			pixels.flip()
+			bind()
+			GlStateManager._pixelStore(GL11.GL_UNPACK_ROW_LENGTH, 0)
+			GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_ROWS, 0)
+			GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_PIXELS, 0)
+			GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, 4)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGB16F, WITH_EDGE, WITH_EDGE * GlobeFaces.FACES, 0, GL11.GL_RGB, GL11.GL_FLOAT, pixels)
+			MemoryUtil.memFree(pixels)
+			smaller(GL11.GL_LINEAR)
 		}
+
+		override fun load(manager: ResourceManager) {}
 	}
 
-	/** How many of its neighbours' texels a face has all round in a texture or a relief (as far as EdgeScaler looks, and one), and its side with them. */
+	/** Each mapped world's [Slopes], by name (made with their maps' textures). */
+	private val slopes = HashMap<String, ResourceLocation>()
+
+	/** How much steeper than they are a painted globe's slopes are lit as. */
+	private const val STEEPER = 6.0
+
+	/**
+	 * The texture that's bound given its smaller sizes, for when it's seen small (the Moon from the ground, a few pixels
+	 * across, would sparkle with whichever of its texels they fell on); seen large, as [large] has it.
+	 */
+	private fun smaller(large: Int) {
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 8)
+		GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D)
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR)
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, large)
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
+		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE)
+	}
+
+	/** How many of its neighbours' texels a face has all round in a texture (as far as EdgeScaler looks, and one), and its side with them. */
 	private const val EDGE = 3
 	private const val WITH_EDGE = GlobeFaces.SIZE + 2 * EDGE
 
@@ -423,16 +485,6 @@ object Globes {
 			put(i, face * WITH_EDGE + j, (f * GlobeFaces.SIZE + y) * GlobeFaces.SIZE + x)
 		}
 	}
-
-	/** The mapped worlds' reliefs, by name (made with their maps' textures). */
-	private val faces = HashMap<String, Relief>()
-
-	/**
-	 * How much a globe's relief is raised: its ground's height over its sea, in blocks, times this, by a fraction of
-	 * its radius. (True to scale, a mountain on an Earth-sized world is a ten-thousandth of it: unseen. This many times
-	 * that: its highest peaks a few hundredths.)
-	 */
-	private const val BUMP = 0.04 / 256
 
 	/** [builder]'s quads drawn (their vertices already turned by the camera: the model view left plain), through [projection]. */
 	private fun upload(builder: com.mojang.blaze3d.vertex.BufferBuilder, projection: Matrix4f) {
@@ -469,7 +521,7 @@ object Globes {
 	private fun texture(play: PlaySystem, body: PlayBody): ResourceLocation {
 		val name = "${play.system.star.id}/${body.path}"
 		val planet = body.body
-		if (planet != null && GlobeMaps.mapped(planet)) GlobeMaps.clientMap(play.system.star.id, body.path)?.let { map -> return mapTexture(name, map) }
+		if (planet != null && GlobeMaps.mapped(planet)) GlobeMaps.clientMap(play.system.star.id, body.path)?.let { map -> return mapTexture(name, map, SphereFrames.trueRadius(body)) }
 		textures[name]?.let { return it }
 		val image = NativeImage(WIDE, HIGH, false)
 		val seed = (play.system.star.id * 31 + body.path.hashCode()).toInt()
@@ -491,9 +543,10 @@ object Globes {
 	/**
 	 * A texture painted from [map], its faces one under another, each with an edge of its neighbours' texels: the block on
 	 * top of the ground, or the fluid over it, in the colour the voxels have it from afar (BlockColours), its biome's; under
-	 * trees, half their leaves'. Crisp, each texel a cell, its edges smoothed (EdgeScaler). And its heights the globe's bumps ([faces]).
+	 * trees, half their leaves'. Crisp, each texel a cell, its edges smoothed (EdgeScaler). And from its heights, for a
+	 * world [radius] blocks to its middle, its [slopes].
 	 */
-	private fun mapTexture(name: String, map: GlobeMaps.Map): ResourceLocation {
+	private fun mapTexture(name: String, map: GlobeMaps.Map, radius: Double): ResourceLocation {
 		textures["$name#map"]?.let { return it }
 		val biomes = Minecraft.getInstance().level!!.registryAccess().registryOrThrow(Registries.BIOME)
 		val texels = map.texels()
@@ -517,21 +570,23 @@ object Globes {
 			}
 		}
 		val colours = Array(GlobeFaces.FACES) { IntArray(WITH_EDGE * WITH_EDGE) }
-		val bump = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES)
+		val heights = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES)
 		eachWithEdge { i, j, texel ->
 			colours[j / WITH_EDGE][(j % WITH_EDGE) * WITH_EDGE + i] = colour(texel)
 			// (A fluid's flat at its top; ground stands as high as it is (a dry basin sunk below the sea).)
 			val surface = map.y(texels[texel * t + if (texels[texel * t + 2].toInt() != 0) 3 else 1])
-			bump[j * WITH_EDGE + i] = ((surface - map.seaLevel).coerceAtLeast(-64) * BUMP).toFloat()
+			heights[j * WITH_EDGE + i] = surface.toFloat()
 		}
 		val side = WITH_EDGE * EdgeScaler.SCALE
 		val image = NativeImage(side, side * GlobeFaces.FACES, false)
 		for ((face, own) in colours.withIndex()) for ((k, rgb) in EdgeScaler.scale(own, WITH_EDGE, WITH_EDGE).withIndex())
 			image.setPixelRGBA(k % side, face * side + k / side, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
 		val id = CreateAstronautics.id("globe/map/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
-		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(false, false) })
+		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.bind(); smaller(GL11.GL_NEAREST) })
 		textures["$name#map"] = id
-		faces[name] = Relief(bump)
+		val lie = CreateAstronautics.id("globe/slopes/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
+		Minecraft.getInstance().textureManager.register(lie, Slopes(heights, radius))
+		slopes[name] = lie
 		return id
 	}
 

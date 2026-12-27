@@ -1,6 +1,10 @@
 {
   "replace": false,
   "values": [
-    "astronautics:dry_clay"
+    "astronautics:dry_clay",
+    "astronautics:regolith",
+    "astronautics:dark_regolith",
+    "astronautics:pale_regolith",
+    "astronautics:red_regolith"
   ]
 }

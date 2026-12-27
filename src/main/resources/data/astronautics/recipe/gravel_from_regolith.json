@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": {
+      "tag": "astronautics:regolith"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "minecraft:gravel"
+  }
+}

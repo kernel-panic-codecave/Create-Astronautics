@@ -42,6 +42,11 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.S
 		val biome = inner.getNoiseBiome(x, y, z, sampler)
 		val depth = sampler.depth().compute(DensityFunction.SinglePointContext(QuartPos.toBlock(x), QuartPos.toBlock(y), QuartPos.toBlock(z)))
 		if (depth > UNDERGROUND) return biome
+		// (Its basins' old lava, over whatever climate they're in.)
+		style.value().lava?.let { lava ->
+			if ((sampler.depth() as? Craters.Depth)?.field?.lava(QuartPos.toBlock(x) + 2, QuartPos.toBlock(z) + 2) == true) return biomes.getOrThrow(lava)
+		}
+		style.value().frozen?.let { if (PlanetNoise.capped(sampler, QuartPos.toBlock(x), QuartPos.toBlock(z))) return biomes.getOrThrow(it) }
 		return surfaces.computeIfAbsent(biome) { biomes.getOrThrow(style.value().surface(it)) }
 	}
 

@@ -71,6 +71,11 @@ abstract class PlanetStyleProvider(
 		private val grounds = LinkedHashMap<ResourceKey<Biome>, PlanetStyles.Layers>()
 		private val shifts = LinkedHashMap<ResourceLocation, Double>()
 		private var crater: net.kernelpanicsoft.astronautics.world.Craters? = null
+		private var flooded: ResourceKey<Biome>? = null
+		private var rubble: PlanetStyles.Layers? = null
+		private var cap: net.kernelpanicsoft.astronautics.world.PlanetNoise.Cap? = null
+		private var frozen: ResourceKey<Biome>? = null
+		private var hilly = 1.0
 		private var climate = net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField.Climate.NONE
 
 		/** The planet classes ([PlanetClass]) the style is for. */
@@ -111,9 +116,25 @@ abstract class PlanetStyleProvider(
 			shifts[noise.location()] = by
 		}
 
-		/** Its planets' ground pocked with [craters]. */
-		fun craters(craters: net.kernelpanicsoft.astronautics.world.Craters) {
+		/** A layer of a few blocks in patches, each with its share of the ground: from the darkest to the lightest. */
+		fun mix(vararg blocks: Pair<Block, Double>) = PlanetStyles.Mix(blocks.toList())
+
+		/** Its planets' ground pocked with [craters], old [lava]'s biome in their basins, rubble of [top] and [under] round the fresh. */
+		fun craters(craters: net.kernelpanicsoft.astronautics.world.Craters, lava: ResourceKey<Biome>, top: Any, under: Any) {
 			crater = craters
+			flooded = lava
+			rubble = PlanetStyles.Layers(top, under)
+		}
+
+		/** How hilly its planets' land is: 1 as its generator's, 0 one plain. */
+		fun relief(much: Double) {
+			hilly = much
+		}
+
+		/** Its planets' ice caps: from [latitude] (degrees) to the poles, near enough, [biome]'s if it's restyled; [only]: there's no ice or snow anywhere else. */
+		fun caps(latitude: Double, biome: ResourceKey<Biome>? = null, only: Boolean = false) {
+			cap = net.kernelpanicsoft.astronautics.world.PlanetNoise.Cap(latitude, only)
+			frozen = biome
 		}
 
 		/** Its planets' weather: it rains [rain] of the time and thunders [storms] of that, and [cloud] of the sky's covered. */
@@ -126,9 +147,9 @@ abstract class PlanetStyleProvider(
 			val biome = defaultBiome
 			require(biome != null || world != null) { "a style needs a generator or a default biome" }
 			require(biome != null || (rules.isEmpty() && grounds.isEmpty())) { "a style without a default biome can't restyle its generator" }
-			val missing = biome?.let { (rules.map { it.biome } + it).filterNot { biome -> biome in grounds } }.orEmpty()
+			val missing = biome?.let { (rules.map { it.biome } + listOfNotNull(it, flooded, frozen)).filterNot { biome -> biome in grounds } }.orEmpty()
 			require(missing.isEmpty()) { "no layers for $missing" }
-			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater, climate)
+			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater, flooded, rubble, climate, cap, frozen, hilly)
 		}
 	}
 }

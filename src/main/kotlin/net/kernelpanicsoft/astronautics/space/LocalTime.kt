@@ -51,6 +51,34 @@ object LocalTime {
 
 		val solar = SphereFrames.solarDay(planet.body)
 
+		/** What's biggest in its sky by night: of its moons and, if it's one itself, its planet. None if there's neither. */
+		private val moon = (play.bodies.filter { it.parent?.path == planet.body.path } + listOfNotNull(planet.body.parent?.takeIf { it.star < 0 }))
+			.map { it to it.radius / rel(it, 0.0).let { d -> sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) } }.maxByOrNull { it.second }?.first
+
+		@Volatile
+		private var phase: Pair<Double, Int>? = null
+
+		private fun rel(body: net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody, t: Double): DoubleArray {
+			val at = DoubleArray(3).also { play.position(body, t, it) }
+			val from = DoubleArray(3).also { play.position(planet.body, t, it) }
+			return DoubleArray(3) { at[it] - from[it] }
+		}
+
+		/** Its moon's phase at play time [t], as the game counts them: 0 full, 2 the last quarter, 4 new, 6 the first; always new if it has none. */
+		fun phase(t: Double): Int {
+			val moon = moon ?: return NEW
+			phase?.let { (then, phase) -> if (then == t) return phase }
+			val m = rel(moon, t)
+			val on = rel(moon, t + 1.0)
+			val s = rel(play.bodies[0], t)
+			// (Round from the star to it, the way it goes round: measured about its orbit's axis.)
+			val h = doubleArrayOf(m[1] * on[2] - m[2] * on[1], m[2] * on[0] - m[0] * on[2], m[0] * on[1] - m[1] * on[0])
+			val far = sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2])
+			val across = ((s[1] * m[2] - s[2] * m[1]) * h[0] + (s[2] * m[0] - s[0] * m[2]) * h[1] + (s[0] * m[1] - s[1] * m[0]) * h[2]) / far
+			val gone = atan2(across, s[0] * m[0] + s[1] * m[1] + s[2] * m[2]) / (2.0 * PI)
+			return Math.floorMod(round((gone - 0.5) * 8.0).toInt(), 8).also { phase = t to it }
+		}
+
 		fun way(t: Double): DoubleArray {
 			at?.let { (then, way) -> if (then == t) return way }
 			val body = DoubleArray(3).also { play.position(planet.body, t, it) }
@@ -143,6 +171,23 @@ object LocalTime {
 		return null
 	}
 
+	/** When night next falls at ([x], [z]) in [level] (play time, to a second), whatever its weather, or null if it doesn't within [within] seconds. */
+	fun nightfall(level: Level, x: Double, z: Double, within: Double): Double? {
+		val now = SpaceClock.seconds(level)
+		fun dark(t: Double) = at(level, x, z, t)?.dark == true
+		var before = now
+		if (dark(before)) return now
+		while (before < now + within) {
+			var after = before + LOOK_AHEAD
+			if (dark(after)) {
+				while (after - before > 1.0) (0.5 * (before + after)).let { if (dark(it)) after = it else before = it }
+				return after
+			}
+			before = after
+		}
+		return null
+	}
+
 	/** How far on (play time, seconds) it's [clock] at ([x], [z]) in [level], or null where that never comes, or not within a year of days. */
 	fun until(level: Level, x: Double, z: Double, clock: Double): Double? {
 		val solar = sun(level)?.solar?.takeIf { it.isFinite() } ?: return null
@@ -174,9 +219,26 @@ object LocalTime {
 		return at(level, spawn.x.toDouble(), spawn.z.toDouble(), partialTick)
 	}
 
+	/** The new moon, of the game's phases. */
+	private const val NEW = 4
+
+	/** The last day time told on each thread, and by which level. */
+	private val told = ThreadLocal<Pair<Long, Level>?>()
+
 	/** [level]'s day time for whoever's asking, [time] the game's own. */
 	@JvmStatic
-	fun dayTime(level: Level, time: Long): Long = here(level)?.ticks ?: time
+	fun dayTime(level: Level, time: Long): Long = here(level)?.ticks?.also { told.set(it to level) } ?: time
+
+	/**
+	 * [level]'s moon's phase, as the game counts them (0 full, 4 new), or [own] if it goes by the game's day: where its moon really
+	 * is (on a moon, its planet), so what goes by it, slimes and cats and other mods', goes by the one in the sky.
+	 */
+	@JvmStatic
+	fun moonPhase(level: Level, own: Int): Int = sun(level)?.phase(SpaceClock.seconds(level)) ?: own
+
+	/** The phase a dimension's type, which knows no level, makes of the day time [time] ([own]): its level's, if [time]'s what that was just told. */
+	@JvmStatic
+	fun moonPhase(time: Long, own: Int): Int = told.get()?.takeIf { it.first == time }?.let { moonPhase(it.second, own) } ?: own
 
 	/** How the game has the Sun's angle in [level] for whoever's asking ([Time.angle]), or [own] if it goes by the game's day. */
 	@JvmStatic

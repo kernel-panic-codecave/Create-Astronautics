@@ -1,63 +1,162 @@
 {
+  "cap": {
+    "latitude": 76.0,
+    "only": true
+  },
   "classes": [
     "K"
   ],
   "default": "astronautics:rust_plains",
+  "frozen": "astronautics:rust_polar_cap",
   "generator": "minecraft:overworld",
   "layers": {
     "astronautics:rust_channel": {
-      "deep": "minecraft:sand",
-      "top": "minecraft:gravel",
+      "deep": "minecraft:red_sandstone",
+      "top": [
+        {
+          "block": "minecraft:coarse_dirt",
+          "share": 0.08
+        },
+        {
+          "block": "minecraft:terracotta",
+          "share": 0.22
+        },
+        {
+          "block": "astronautics:red_regolith",
+          "share": 0.4
+        },
+        {
+          "block": "minecraft:red_sand",
+          "share": 0.3
+        }
+      ],
       "under": "minecraft:gravel"
     },
     "astronautics:rust_dunes": {
       "deep": "minecraft:red_sandstone",
-      "top": "minecraft:red_sand",
+      "top": [
+        {
+          "block": "minecraft:red_sand",
+          "share": 0.85
+        },
+        {
+          "block": "minecraft:orange_terracotta",
+          "share": 0.15
+        }
+      ],
       "under": "minecraft:red_sand"
     },
     "astronautics:rust_highlands": {
-      "top": "minecraft:terracotta",
-      "under": "minecraft:red_terracotta"
+      "deep": "minecraft:granite",
+      "top": [
+        {
+          "block": "create:crimsite",
+          "share": 0.25
+        },
+        {
+          "block": "minecraft:terracotta",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:granite",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:red_sandstone",
+          "share": 0.35
+        }
+      ],
+      "under": "minecraft:red_sandstone"
     },
     "astronautics:rust_plains": {
-      "deep": "minecraft:gravel",
-      "top": "minecraft:red_sand",
-      "under": "minecraft:red_sand"
+      "deep": "minecraft:red_sandstone",
+      "top": [
+        {
+          "block": "minecraft:brown_terracotta",
+          "share": 0.02
+        },
+        {
+          "block": "minecraft:terracotta",
+          "share": 0.1
+        },
+        {
+          "block": "astronautics:red_regolith",
+          "share": 0.56
+        },
+        {
+          "block": "minecraft:red_sand",
+          "share": 0.32
+        }
+      ],
+      "under": "astronautics:red_regolith"
     },
     "astronautics:rust_polar_cap": {
-      "top": "minecraft:snow_block",
+      "top": [
+        {
+          "block": "minecraft:red_sand",
+          "share": 0.12
+        },
+        {
+          "block": "minecraft:packed_ice",
+          "share": 0.13
+        },
+        {
+          "block": "minecraft:snow_block",
+          "share": 0.75
+        }
+      ],
       "under": "minecraft:packed_ice"
     },
     "astronautics:rust_salt_flats": {
       "deep": "strata",
-      "top": "minecraft:calcite",
+      "top": [
+        {
+          "block": "astronautics:dry_clay",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:calcite",
+          "share": 0.8
+        }
+      ],
       "under": "astronautics:dry_clay"
     },
     "astronautics:rust_seabed": {
       "deep": "strata",
-      "top": "minecraft:red_sand",
+      "top": [
+        {
+          "block": "minecraft:brown_terracotta",
+          "share": 0.02
+        },
+        {
+          "block": "minecraft:terracotta",
+          "share": 0.3
+        },
+        {
+          "block": "astronautics:red_regolith",
+          "share": 0.48
+        },
+        {
+          "block": "minecraft:red_sand",
+          "share": 0.2
+        }
+      ],
       "under": "astronautics:dry_clay"
     }
   },
+  "relief": 0.4,
   "rules": [
-    {
-      "biome": "astronautics:rust_polar_cap",
-      "tags": [
-        "c:is_icy",
-        "c:is_snowy"
-      ]
-    },
     {
       "biome": "astronautics:rust_salt_flats",
       "tags": [
-        "c:is_deep_ocean"
+        "c:is_swamp"
       ]
     },
     {
       "biome": "astronautics:rust_seabed",
       "tags": [
         "c:is_ocean",
-        "c:is_swamp"
+        "c:is_deep_ocean"
       ]
     },
     {

@@ -6,19 +6,59 @@
   "generator": "minecraft:overworld",
   "layers": {
     "astronautics:greenhouse_dunes": {
-      "top": "minecraft:yellow_terracotta",
+      "top": [
+        {
+          "block": "create:ochrum",
+          "share": 0.6
+        },
+        {
+          "block": "minecraft:yellow_terracotta",
+          "share": 0.4
+        }
+      ],
       "under": "minecraft:terracotta"
     },
     "astronautics:greenhouse_lowlands": {
-      "top": "minecraft:blackstone",
+      "top": [
+        {
+          "block": "minecraft:blackstone",
+          "share": 0.7
+        },
+        {
+          "block": "create:scorchia",
+          "share": 0.3
+        }
+      ],
       "under": "minecraft:basalt"
     },
     "astronautics:greenhouse_plains": {
-      "top": "minecraft:smooth_basalt",
+      "top": [
+        {
+          "block": "minecraft:blackstone",
+          "share": 0.2
+        },
+        {
+          "block": "create:scorchia",
+          "share": 0.25
+        },
+        {
+          "block": "minecraft:smooth_basalt",
+          "share": 0.55
+        }
+      ],
       "under": "minecraft:basalt"
     },
     "astronautics:greenhouse_tesserae": {
-      "top": "minecraft:tuff",
+      "top": [
+        {
+          "block": "minecraft:basalt",
+          "share": 0.25
+        },
+        {
+          "block": "minecraft:tuff",
+          "share": 0.75
+        }
+      ],
       "under": "minecraft:tuff"
     }
   },

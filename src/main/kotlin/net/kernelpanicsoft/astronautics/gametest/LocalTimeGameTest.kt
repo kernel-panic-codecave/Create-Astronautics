@@ -31,6 +31,45 @@ class LocalTimeGameTest {
 	private fun gone(level: ServerLevel) = PlanetSurfaces.remove(level.server, level.dimension().location().path.substringAfter('/'))
 
 	/**
+	 * The Moon's phase is what it really is: on the Moon's own ground, Earth's in its sky, over a month of Earth's going round:
+	 * full when it's opposite the Sun, new when it's before it, every phase in turn, and the brightness and what a dimension's type
+	 * makes of the level's day time agree with it.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_moon_phase", timeoutTicks = 40)
+	fun GameTestHelper.moonsPhaseIsTheSkys() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.home))
+		val moon = play.bodies.single { it.name == "Moon" }
+		val earth = moon.parent!!
+		val ground = PlanetSurfaces.surface(server, galaxy.home.id, moon.body!!)!!
+		val seen = ArrayList<Int>()
+		fun at(body: net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody, t: Double) = DoubleArray(3).also { play.position(body, t, it) }.let { Vec3(it[0], it[1], it[2]) }
+		var turned = 0.0
+		var last = at(earth, SpaceClock.seconds(ground)).subtract(at(moon, SpaceClock.seconds(ground))).normalize()
+		var days = 0.0
+		while (turned < 2.2 * Math.PI) {
+			val t = SpaceClock.seconds(ground)
+			val way = at(earth, t).subtract(at(moon, t)).normalize()
+			turned += acos(way.dot(last).coerceIn(-1.0, 1.0)); last = way
+			val apart = acos(way.dot(at(play.bodies[0], t).subtract(at(moon, t)).normalize()).coerceIn(-1.0, 1.0))
+			val phase = ground.moonPhase
+			// (How far from full, of 4, either side of it.)
+			val from = minOf(phase, 8 - phase)
+			// (Its phase goes by how far round it is, half of one off at most; its orbit's five degrees' tilt has it that much farther off the Sun's line.)
+			assertTrue(abs(from - 4.0 * (1.0 - apart / Math.PI)) <= 0.5 + 0.05, "phase $phase, but it's ${Math.toDegrees(apart)} degrees from the Sun")
+			assertTrue(ground.dimensionType().moonPhase(ground.dayTime) == phase, "a dimension's type has it another")
+			assertTrue(ground.moonBrightness == net.minecraft.world.level.dimension.DimensionType.MOON_BRIGHTNESS_PER_PHASE[phase], "its brightness is another's")
+			if (seen.lastOrNull() != phase) seen += phase
+			SpaceClock.skip(server, 20.0 * 1800.0); days += 1800.0
+		}
+		CreateAstronautics.LOGGER.info("Moon's phases: {} over {} hours", seen, days / 3600.0)
+		assertTrue(seen.toSet().size == 8 && seen.zipWithNext().all { (a, b) -> b == (a + 1) % 8 }, "in turn: $seen")
+		gone(ground)
+		succeed()
+	}
+
+	/**
 	 * Noon on one side of Mars's midnight on the other; the Sun overhead at the equator at noon and along the
 	 * horizon at the pole; whatever's asking (a place entered) told its own; /time turns the planet to the hour asked.
 	 */
@@ -133,6 +172,32 @@ class LocalTimeGameTest {
 				gone(mars)
 				succeed()
 			} else sleeping = other
+		}
+	}
+
+	/** Asleep by day: the clock runs to nightfall there and no farther, and it can be slept on from to the morning. */
+	@GameTest(template = SMALL, batch = "relativity_sleep_by_day", timeoutTicks = 1600)
+	fun GameTestHelper.sleepByDayRunsToNightfall() {
+		val mars = mars()
+		val shape = PlanetGravity.of(mars)!!.shape
+		val at = Vec3(shape.centreX.toDouble(), 64.0, shape.centreZ.toDouble())
+		LocalTime.set(mars, at.x, at.z, 1000L)
+		var ticks = 0
+		onEachTick {
+			val here = LocalTime.at(mars, at.x, at.z)!!
+			if (!here.dark) {
+				ticks++
+				assertTrue(SleepWarp.toNight(mars, listOf(at)), "there's a night to wait for")
+				return@onEachTick
+			}
+			SleepWarp.stop(level.server)
+			CreateAstronautics.LOGGER.info("Sleep by day: nightfall ({}) after {} ticks", here.clock, ticks)
+			// (Dark enough for a bed a little before the Sun's down, as it's light enough a little after it's up.)
+			assertTrue(here.clock in 0.48..0.5, "stopped at nightfall, not past it: ${here.clock}")
+			assertTrue(SpaceClock.rate == 0.0, "the clock's at the game's pace again")
+			assertTrue(LocalTime.morning(mars, at.x, at.z, SleepWarp.LONGEST) != null, "a morning after it")
+			gone(mars)
+			succeed()
 		}
 	}
 }

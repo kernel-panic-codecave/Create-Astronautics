@@ -21,6 +21,7 @@ import net.minecraft.world.item.CreativeModeTab
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.SoundType
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockBehaviour
@@ -95,6 +96,22 @@ object AstronauticsBlocks {
 		DryClayBlock(BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_WHITE).strength(0.8f).sound(SoundType.PACKED_MUD))
 	}
 	val DRY_CLAY_ITEM = ITEMS.register("dry_clay") { -> BlockItem(DRY_CLAY.get(), Item.Properties()) }
+
+	/**
+	 * Regolith: rock broken to dust by ages of impacts, on worlds with little or no air. Grey on an airless world's highlands, dark
+	 * over its old lava, pale where a crater's fresh, red on a rusted world. It packs under its own weight, so it doesn't fall.
+	 */
+	val REGOLITH = regolith("regolith", MapColor.STONE)
+	val DARK_REGOLITH = regolith("dark_regolith", MapColor.DEEPSLATE)
+	val PALE_REGOLITH = regolith("pale_regolith", MapColor.QUARTZ)
+	val RED_REGOLITH = regolith("red_regolith", MapColor.COLOR_ORANGE)
+	val REGOLITH_ITEMS = listOf(REGOLITH, DARK_REGOLITH, PALE_REGOLITH, RED_REGOLITH).map { block ->
+		ITEMS.register(block.id.path) { -> BlockItem(block.get(), Item.Properties()) }
+	}
+
+	private fun regolith(name: String, color: MapColor): DeferredBlock<Block> = BLOCKS.register(name) { ->
+		Block(BlockBehaviour.Properties.of().mapColor(color).strength(0.5f).sound(SoundType.SAND))
+	}
 
 	val WARP_CORE_ITEM = ITEMS.register("warp_core") { -> BlockItem(WARP_CORE.get(), Item.Properties()) }
 	val WARP_COIL_ITEM = ITEMS.register("warp_coil") { -> BlockItem(WARP_COIL.get(), Item.Properties()) }
@@ -177,6 +194,7 @@ object AstronauticsBlocks {
 				output.accept(MAGLEV_TRACK_ITEM.get())
 				output.accept(KRASNIKOV_TRACK_ITEM.get())
 				output.accept(DRY_CLAY_ITEM.get())
+				REGOLITH_ITEMS.forEach { output.accept(it.get()) }
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())
 				output.accept(ION_THRUSTER_ITEM.get())

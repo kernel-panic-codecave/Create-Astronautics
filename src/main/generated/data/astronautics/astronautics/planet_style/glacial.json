@@ -8,12 +8,42 @@
   "layers": {
     "astronautics:glacial_ice_sheet": {
       "deep": "minecraft:packed_ice",
-      "top": "minecraft:snow_block",
+      "top": [
+        {
+          "block": "minecraft:blue_ice",
+          "share": 0.03
+        },
+        {
+          "block": "minecraft:packed_ice",
+          "share": 0.12
+        },
+        {
+          "block": "minecraft:snow_block",
+          "share": 0.85
+        }
+      ],
       "under": "minecraft:packed_ice"
     },
     "astronautics:glacial_peaks": {
-      "deep": "minecraft:blue_ice",
-      "top": "minecraft:packed_ice",
+      "deep": "minecraft:stone",
+      "top": [
+        {
+          "block": "minecraft:deepslate",
+          "share": 0.15
+        },
+        {
+          "block": "minecraft:stone",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:packed_ice",
+          "share": 0.3
+        },
+        {
+          "block": "minecraft:snow_block",
+          "share": 0.35
+        }
+      ],
       "under": "minecraft:packed_ice"
     },
     "astronautics:glacial_river": {
@@ -25,7 +55,16 @@
       "under": "minecraft:gravel"
     },
     "astronautics:glacial_spikes": {
-      "top": "minecraft:snow_block",
+      "top": [
+        {
+          "block": "minecraft:packed_ice",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:snow_block",
+          "share": 0.8
+        }
+      ],
       "under": "minecraft:packed_ice"
     }
   },

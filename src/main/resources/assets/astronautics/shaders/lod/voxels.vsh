@@ -138,6 +138,9 @@ void main() {
 		ivec2 steps = ivec2(int(extra & 15u), int((extra >> 4) & 15u));
 		steps -= 16 * ivec2(greaterThan(steps, ivec2(7)));
 		vec2 rise = vec2(steps * abs(steps)) * (2.0 / 49.0);
+		// (As steep as it is, the mesher's own scale for its level taken out (LodMesher.finer); then as many times steeper as it's
+		// lit as from this high up, whatever its level: from afar it would look flat. At its most the painted globe's: Globes.STEEPER.)
+		rise *= clamp(sqrt(CameraHeight / 5000.0), 1.0, 6.0) / clamp(exp2(0.5 * float(level - SLOPED)), 1.0, 16.0);
 		float apart = max(float(1 << level), 0.002 * Radius);
 		float unused;
 		vec3 east = normalize(laid(rel.xz + vec2(apart, 0.0), Radius, unused) - off);

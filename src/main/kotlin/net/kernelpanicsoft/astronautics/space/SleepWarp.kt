@@ -12,13 +12,16 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.CanContinueSleepingEvent
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.ceil
 import kotlin.math.sqrt
 
 /**
  * Sleeping on a planet (docs/space.md: day and night by place): no jump to the morning, which isn't everyone's, but the
- * space clock run fast ([SpaceClock.run]) till it's morning where the first of the sleepers is. One in daylight may lie
- * down to help another through their night; then it's the other way about. Slowed to the game's own pace while a ship on
+ * space clock run fast ([SpaceClock.run]) till it's morning where the first of the sleepers is. A bed's for any hour, days being
+ * as long as they are: with nobody's night to sleep through, it runs till the first of the sleepers' nightfall. One in
+ * daylight may so lie down to help another through their night; then it's the other way about. Slowed to the game's own pace while a ship on
  * its orbit is about to meet a planet or cross into another's reach, so that's met as it would be awake.
  */
 object SleepWarp {
@@ -38,19 +41,27 @@ object SleepWarp {
 	/** Whether it's running for players' sleep, last looked. */
 	private var kept = false
 
-	/** When the morning being slept to comes (play time), and where: looked for once for each set of sleepers. */
-	private var morning: Pair<List<Vec3>, Double?>? = null
+	/** What's being slept to: whether it's a morning or a nightfall, of whom, and when it comes (play time): looked for once for each set of sleepers. */
+	private class Till(val morning: Boolean, val of: List<Vec3>, val at: Double?)
+
+	private var till: Till? = null
+
+	/** Who lay down by day (to be left asleep in it). */
+	private val byDay = Collections.newSetFromMap(WeakHashMap<Player, Boolean>())
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
-		// (Asked with the sleeper's own time: LocalTimePlayerMixin. By day, only to keep another company.)
+		// (Asked with the sleeper's own time: LocalTimePlayerMixin. By day too, on a planet.)
 		NeoForge.EVENT_BUS.addListener<CanPlayerSleepEvent> { event ->
 			val player = event.entity
-			if (event.problem == Player.BedSleepingProblem.NOT_POSSIBLE_NOW && LocalTime.has(player.serverLevel()) && othersNight(player)) event.problem = null
+			if (event.problem == Player.BedSleepingProblem.NOT_POSSIBLE_NOW && LocalTime.has(player.serverLevel())) {
+				event.problem = null
+				byDay.add(player)
+			}
 		}
 		NeoForge.EVENT_BUS.addListener<CanContinueSleepingEvent> { event ->
 			val player = event.entity as? ServerPlayer ?: return@addListener
-			if (event.problem == Player.BedSleepingProblem.NOT_POSSIBLE_NOW && LocalTime.has(player.serverLevel()) && othersNight(player)) event.setContinueSleeping(true)
+			if (event.problem == Player.BedSleepingProblem.NOT_POSSIBLE_NOW && LocalTime.has(player.serverLevel()) && (player in byDay || othersNight(player))) event.setContinueSleeping(true)
 		}
 	}
 
@@ -60,8 +71,14 @@ object SleepWarp {
 
 	private fun tick(server: MinecraftServer) {
 		var asleep = false
+		byDay.removeIf { !it.isSleeping }
 		for (level in server.allLevels) {
 			if (level.players().none { it.isSleeping } || !LocalTime.has(level)) continue
+			// (What they slept to has come: a morning's sleeper may be up already, of themselves; whoever kept them company gets up too.)
+			if (running && kept && till?.at?.let { SpaceClock.now(server) >= it - 1.0 } == true) {
+				wake(level.players().filter { it.isSleeping })
+				continue
+			}
 			val awake = level.players().filter { !it.isSpectator }
 			val asked = level.gameRules.getInt(GameRules.RULE_PLAYERS_SLEEPING_PERCENTAGE)
 			val sleepers = awake.filter { it.isSleepingLongEnough }
@@ -70,12 +87,10 @@ object SleepWarp {
 			// day is dark enough to sleep, and slept through as a night is.)
 			if (level.gameRules.getBoolean(GameRules.RULE_WEATHER_CYCLE)) Weather.ungive(level)
 			val nights = sleepers.filter { LocalTime.at(level, it.x, it.z)?.dark == true || Weather.storms(level, it.x, it.z, SpaceClock.now(server)) }
-			if (nights.isEmpty()) continue
-			if (!level.gameRules.getBoolean(GameRules.RULE_DAYLIGHT) || !toMorning(level, nights.map { it.position() })) {
-				for (sleeper in sleepers) {
-					sleeper.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST))
-					sleeper.stopSleepInBed(false, true)
-				}
+			val on = level.gameRules.getBoolean(GameRules.RULE_DAYLIGHT) &&
+				if (nights.isEmpty()) toNight(level, sleepers.map { it.position() }) else toMorning(level, nights.map { it.position() })
+			if (!on) {
+				wake(sleepers)
 				continue
 			}
 			asleep = true
@@ -85,14 +100,28 @@ object SleepWarp {
 		kept = asleep
 	}
 
+	private fun wake(sleepers: List<ServerPlayer>) {
+		for (sleeper in sleepers) {
+			sleeper.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST))
+			sleeper.stopSleepInBed(false, true)
+		}
+	}
+
 	/**
 	 * Runs the clock on toward the first morning at any of [places] in [level] (a tick's worth: called each tick, till it's
 	 * day there); whether there's one to wait for.
 	 */
-	fun toMorning(level: ServerLevel, places: List<Vec3>): Boolean {
+	fun toMorning(level: ServerLevel, places: List<Vec3>): Boolean = run(level, places, true)
+
+	/** The same toward the first nightfall at any of [places], where it's day. */
+	fun toNight(level: ServerLevel, places: List<Vec3>): Boolean = run(level, places, false)
+
+	private fun run(level: ServerLevel, places: List<Vec3>, morning: Boolean): Boolean {
 		val now = SpaceClock.now(level.server)
-		val known = morning?.takeIf { (of, at) -> of == places && (at == null || at > now - 1.0) }
-		val at = (known ?: (places to places.mapNotNull { LocalTime.morning(level, it.x, it.z, LONGEST) }.minOrNull()).also { morning = it }).second
+		val known = till?.takeIf { it.morning == morning && it.of == places && (it.at == null || it.at > now - 1.0) }
+		val at = (known ?: Till(morning, places, places.mapNotNull {
+			if (morning) LocalTime.morning(level, it.x, it.z, LONGEST) else LocalTime.nightfall(level, it.x, it.z, LONGEST)
+		}.minOrNull()).also { till = it }).at
 		if (at == null) {
 			stop(level.server)
 			return false
@@ -109,7 +138,7 @@ object SleepWarp {
 	fun stop(server: MinecraftServer) {
 		if (running) SpaceClock.run(server, 0.0)
 		running = false
-		morning = null
+		till = null
 	}
 
 	/** How many ticks ahead at a pace nothing in flight may meet anything, looked at [LOOKS] times. */

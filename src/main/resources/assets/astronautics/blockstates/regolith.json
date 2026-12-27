@@ -1,0 +1,21 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "astronautics:block/regolith"
+      },
+      {
+        "model": "astronautics:block/regolith",
+        "y": 90
+      },
+      {
+        "model": "astronautics:block/regolith",
+        "y": 180
+      },
+      {
+        "model": "astronautics:block/regolith",
+        "y": 270
+      }
+    ]
+  }
+}

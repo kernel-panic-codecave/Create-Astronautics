@@ -12,25 +12,86 @@
       "under": "minecraft:sand"
     },
     "astronautics:hot_ice": {
-      "top": "minecraft:granite",
+      "top": [
+        {
+          "block": "minecraft:brown_terracotta",
+          "share": 0.4
+        },
+        {
+          "block": "minecraft:granite",
+          "share": 0.6
+        }
+      ],
       "under": "minecraft:stone"
     },
     "astronautics:hot_mesa": {
-      "deep": "minecraft:red_sandstone",
-      "top": "minecraft:red_sand",
-      "under": "minecraft:red_sand"
+      "deep": "strata",
+      "top": [
+        {
+          "block": "minecraft:orange_terracotta",
+          "share": 0.3
+        },
+        {
+          "block": "minecraft:red_sand",
+          "share": 0.7
+        }
+      ],
+      "under": "strata"
     },
     "astronautics:hot_mountains": {
       "deep": "minecraft:stone",
-      "top": "minecraft:terracotta",
-      "under": "minecraft:red_terracotta"
+      "top": [
+        {
+          "block": "minecraft:basalt",
+          "share": 0.2
+        },
+        {
+          "block": "create:scoria",
+          "share": 0.3
+        },
+        {
+          "block": "minecraft:brown_terracotta",
+          "share": 0.3
+        },
+        {
+          "block": "minecraft:terracotta",
+          "share": 0.2
+        }
+      ],
+      "under": "minecraft:terracotta"
     },
     "astronautics:hot_oasis": {
-      "top": "minecraft:grass_block",
+      "top": [
+        {
+          "block": "minecraft:grass_block",
+          "share": 0.75
+        },
+        {
+          "block": "minecraft:sand",
+          "share": 0.17
+        },
+        {
+          "block": "minecraft:calcite",
+          "share": 0.08
+        }
+      ],
       "under": "minecraft:dirt"
     },
     "astronautics:hot_plains": {
-      "top": "minecraft:sand",
+      "top": [
+        {
+          "block": "minecraft:gravel",
+          "share": 0.15
+        },
+        {
+          "block": "minecraft:smooth_sandstone",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:sand",
+          "share": 0.65
+        }
+      ],
       "under": "minecraft:sandstone"
     }
   },

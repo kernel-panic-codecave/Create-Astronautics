@@ -54,7 +54,7 @@ object GlobeMaps {
 	 * map of what its planet was planned as before (another seed, shape or style) is made again too. (What the plan
 	 * can't say, a change to how worlds are generated, needs this raised.)
 	 */
-	private const val FORMAT = 5
+	private const val FORMAT = 6
 
 	const val WIDE = GlobeFaces.SIZE
 	const val HIGH = GlobeFaces.SIZE * GlobeFaces.FACES
@@ -223,8 +223,10 @@ object GlobeMaps {
 		val minY = columns.minY
 		val step = (generator.genDepth + 255) / 256
 		// (Row by row on its own threads ([rows]); each row first checks its server's still running ([generation]).)
-		val all = (0 until HIGH).map { v -> CompletableFuture.runAsync({
-			if (generation.get() != mine) return@runAsync
+		// (Craters less than a texel left out: seen every so many blocks, they'd be specks.)
+		val texel = shape.side / 4.0 / GlobeFaces.SIZE
+		val all = (0 until HIGH).map { v -> CompletableFuture.runAsync({ net.kernelpanicsoft.astronautics.world.Craters.over(texel) {
+			if (generation.get() != mine) return@over
 			val guess = intArrayOf(generator.seaLevel + 32)
 			val out = DoubleArray(3)
 			val at = DoubleArray(2)
@@ -251,7 +253,7 @@ object GlobeMaps {
 				val kind = blocks.computeIfAbsent(BuiltInRegistries.BLOCK.getKey(block.block).toString()) { synchronized(blocks) { blocks.size } }
 				if (kind < 255) texels[t + 4] = (kind + 1).toByte()
 			}
-		}, rows) }
+		} }, rows) }
 		CompletableFuture.allOf(*all.toTypedArray()).join()
 		if (generation.get() != mine) throw java.util.concurrent.CancellationException("its server's stopped")
 		val names = palette.entries.sortedBy { it.value }.map { it.key }

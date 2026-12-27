@@ -276,6 +276,17 @@ as you cross the boundary):
   and programs, so a pack's passes can come between them and each take its own code, and the opaque depth copied there;
   in the fragment shader, what a quad is (its texel, tint, face, light, block) apart from how it's lit, the part a pack
   replaces. Not tried with a pack yet.
+- **A normal map for the voxels** (the user's; to build, after the even detail from orbit and before the patcher): each piece of far
+  ground's lie in a texture, in place of the few bits its tops have now (LodMesher.slope: fifteen steps each way): one tilt a voxel first,
+  from the heights it already has, smoothly from each to the next, its neighbours' at its edges, so no seam between pieces or levels; then
+  two by two a voxel tried, from finer samples, if what's seen's worth the time to make them. As steep as it is: how much steeper it's lit
+  stays the camera's height's (voxels.vsh). Laid out as packs read them (labPBR's), for those that light by one; the rest by the patch below.
+- **Shader packs: slope lighting** (to build with the contract; the user asked whether the Sun's way is enough: it isn't). A
+  pack lights by the Sun's way against which way a face faces, and Voxy's contract tells it only which of six (a top's straight up):
+  so level ground is lit rightly by our Sun, but far slopes flat. The patch gives it our ground's lie in the face's place (the
+  voxels' normal map, above, turned to the view), as steep as we'd light it from that high up, and the world's own shadow's edge, so
+  there's one slope for both. Low down none: the pack's own light and shadows on real blocks. Painted globes are ours (globe.fsh),
+  lit as without one. Whether a pack's shadow map reaches so far, and what it does past its edge: to look at.
 - **Shader packs: where the Sun is** (to build, with the patcher; read in Iris 1.8.14's and Complementary's code, not
   tried). Iris has only the game's time of day and the pack's own tilt (`sunPathRotation`) to place the Sun by: a circle
   from east to west. So its answers are ours instead wherever we've a sky: the way to the star from the camera, in the
@@ -509,6 +520,7 @@ terminator seen from orbit is where dusk is below. A world whose overworld doesn
   sleeps, so two on opposite sides of a planet help each other through their nights in turn. It ends early if a sleeper's
   hurt or gets up, or before a coasting ship meets an air or crosses a sphere's edge. Where the night's too long, or
   never ends (below), a bed gives its rest and sets the spawn, and nothing's warped.
+  **At any hour** (the user's, days being 9 hours): by day, with nobody's night to sleep through, it runs to nightfall there.
 - **/time** turns the planet on to that hour where it's asked; a new world starts in its spawn's morning.
 - **Tidal locking:** a body near enough what it goes round keeps one face to it, by one rule from masses, distance, age
   and how stretched its orbit is, for the home system and made ones alike. The Moon (Earth all but still in its sky,
@@ -567,7 +579,7 @@ the weather's field on the surface, on the climb and as a shell round the globe,
   Photon...). Each edit has to match just as often as it says, or the patch is left out whole and that's logged; one
   that won't compile, the pack's loaded without it. Our uniforms (altitude, the Sun's and the planet's places) given it.
 
-**Giants drawn as thick air** (the user's idea; to do with the clouds seen from orbit, order 4.4): no painted ball, but air
+**Giants drawn as thick air** (the user's idea; to do with the clouds seen from orbit, order 4.5): no painted ball, but air
 marched through (as SpaceAir's and the clouds are) down to where nothing's seen through it: cloud decks at a few depths,
 their bands by latitude blowing past each other at their own speeds, wavering and curling where they meet, with an oval
 storm or two; the hazes above softening it all, so its edge is a soft dark limb, not a line, and its day's edge wide and
@@ -725,6 +737,36 @@ push that way. For KSP's flight, by roles:
     the others: a wide one (two slots), a ball really turning, drawn by Flywheel; or a holographic box, for a ship with no room, or in a
     pilot's view. What the present cockpit's hologram has (pitch, roll, heading, speed) goes into it. Clicking a mark on it
     sets SAS to hold that, if the ship can.
+  - **A viewscreen** (the user's, after Star Trek's): a bridge needn't be at the hull, behind a window: it can be deep in the ship, a
+    camera outside and a big screen before the seats. A block of our own, any number of them side by side one screen (as Create's
+    display boards join), showing one **view**, or a few side by side, each view a kind in a registry
+    (`astronautics:screen_view`), so other mods can add theirs:
+    - the flight computer's (the user's): the map of the system and the ship's orbit, with its nodes; the navball large; approach to a
+      target, for docking; the ground beneath, for landing; the staging and its Δv; the ship's state (tanks, power, engines, hull);
+      any of the panel's gauges, large; a survey satellite's map;
+    - **a camera's**: what one sees, with the way it's going and what it's aimed at drawn over it. Every ship has some with none
+      built (the user's idea): ahead, astern, to either side, above and below, each just off the middle of that side of its
+      bounds, where its own hull isn't in the way (found again when its blocks change), and one going round it from outside; which way is
+      ahead is its helm's. They're nothing in the world, only places to look from. **Camera blocks** placed by hand are listed with
+      them, by the names they're given: one on a docking port looks out along it, and with a port for its target the
+      docking view's marks are drawn on its picture (how far, how fast, how far off line and turned). Only the ship's own, and those of
+      ships docked to it; none sees anything while no screen shows it.
+      A second view of the world has to draw our sky, globes and far terrain: to be tried first, and what it costs (fewer
+      frames a second, and coarser far terrain, for it), drawn as the portals' other sides are. *Vista* (MehVahdJukaar's), whose
+      televisions show live what a viewfinder sees: if it's there, its viewfinders on the ship are listed as cameras too, not
+      needed; if its licence and what it lets other mods do allow.
+    Which it shows is picked at the screen, by a module on the panel (which also turns and zooms a camera), or by a program:
+  - **ComputerCraft** (the user's; optional): a screen is a peripheral. A program can pick its view (`getViews()`, `setView(name,
+    options)`), split it, and aim and zoom its camera; and draw on it what's its own (the user's):
+    - **overlays**, over whatever view's shown, a camera's or the flight computer's: text, lines, boxes, bars and icons, each a thing
+      with a name, changed or taken away by it, so nothing's redrawn that hasn't changed. Placed on the screen; or **in the world**,
+      at a place, a ship or a body, and then drawn where that is in the picture, following it, an arrow at the edge if it's out of view;
+    - **statuses**: a line with a name, a value and how it stands (good, warning, alarm), listed by the ship's state view among our own, so
+      a program's reactor is read where the tanks and engines are; an alarm shows on every screen of the ship, whatever its view;
+    - **a view of its own**: drawn on as CC's monitor is (its `term` calls), so a program written for a monitor runs on it as it is, and
+      picked from the list like any other, by the name the program gives it.
+    What's drawn is kept by the screen's own ship and sent to those who see it, so many to a screen and so often at most; it goes when
+    its computer's off or taken away. (The guidance computer's a peripheral already planned: below.)
   - **With Extra Gauges installed** (an optional dependency: nothing of ours needs it): it extends Create's factory
     gauges to arbitrary logic, so orbital quantities are offered there as gauges too, readable by its logic like any
     other: altitude, vertical and orbital speed, apoapsis and periapsis and the time to each, period, inclination, the
@@ -890,7 +932,9 @@ written as a plan.
       sky still to be seen in game).
    2. Biomes bigger, in two scales, and weather by region (built).
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
-   4. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic; giants as thick air.
+   4. Far ground from orbit: as fine out to the horizon as under the camera (LodTree.evenly); then the voxels' normal map, one tilt a
+      voxel, and two by two tried. Both before the pack patcher, which gives packs that map.
+   5. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic; giants as thick air.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
@@ -945,8 +989,10 @@ written as a plan.
 - **Better ground for every type of world** (the user's; each class's style, and so every world of it), of vanilla's blocks
   and Create's stones wherever they do (the user's: no reinventing the wheel): what's wrong now is which are picked, and that
   a layer's one block all over. So first, layers that mix two to four blocks in patches by noise; then the mixes; then
-  pictures, from the ground and from orbit; and a block of our own only for what's still missing (likeliest the Moon's
-  pale dust: vanilla's greys that light are all rock, or concrete powder, which falls).
+  pictures, from the ground and from orbit. And regolith (the user's), the one ground vanilla has nothing for, its greys all
+  rock or gravel: grey for highlands, dark over old lava, pale round fresh craters, red for rust worlds; it doesn't fall.
+  It's made into gravel (the user's): four of any pressed
+  into one, or washed, with a little iron or quartz besides (the red into red sand). Later: bricks of it, and glass, as real plans for the Moon have.
   - **Airless (D):** greys, none white or black. Highlands andesite, stone and gravel, a little diorite; maria tuff, smooth
     basalt and deepslate; mountains stone and andesite; its poles the same with a little snow and packed ice in it, no
     sheets of blue.
@@ -970,12 +1016,27 @@ written as a plan.
     with a peak in the middle of the large.
   - **Their blocks:** pale rubble round a fresh one, and rays out from a few of the big; dark lava in the old basins' floors
     (the Moon's maria are that: maria where basins are, not where an overworld's seas would be). What shows most from orbit.
+  - **Ice caps** (the user's): a style says where they are (`cap`: from so many degrees, nearer the poles on a planet warm for its
+    kind), all ice inside a ragged edge; on dry worlds (Mars, the Moon's few frosted poles) there's none anywhere else. Earth's,
+    Mars's, marginal worlds'. Still to see: Earth's polar sea, which vanilla freezes only in patches.
+  - **Mars's dark specks** (the user's: too noticeable): its old seabeds' nearly black blocks nearly gone, its ground's patches up to
+    tens of thousands of blocks wide, so from orbit it's shaded, not speckled.
+  - **Gentle ground on airless worlds** (the user's: the Moon's was too rough): a style says how hilly its land is (`relief`: the
+    planetoids' a fifth of the overworld's, Mars's two fifths: too rough as well), so no river valleys or steep hills, and their craters stand out. To look at: cave
+    mouths and ravines, still the overworld's.
+  - **Maria as the Moon's** (the user asked whether they looked right: they didn't, round blobs evenly over it): most basins of lava
+    together on one side, running into one another, a few small ones elsewhere; their shores ragged, bays and islands down to some
+    hundreds of blocks (built: Craters.Field.place, rough). To check: that side is the one toward Earth.
+  - **Their tone** (the user's: lit head on, a full Moon's, slopes show nothing): every crater's rim paler than the ground round it
+    and its floor darker, the plainer the younger, by moving what its ground's patches are picked by (built: Craters.Field.tone,
+    PlanetStyles.Patch), so it's in the blocks themselves, from the ground and from orbit alike.
   - **Light by slope** in the globes, voxels (built: LodMesher.SLOPED) and painted, more the coarser they are: a rim's
     sunward side bright, the other dark, longest at the day's edge. (Every world's mountains as well.) Only from high up,
     where the ground's lit by its star: low down it's lit as the game's blocks are, and light by the sun's place is a shader
     pack's to do (the user's). A pack drawing the globe is given the slope as the ground's normal: from the voxels' faces alone, all flat
     tops, it couldn't tell.
-  - **A normal map for the painted globe** (the user's idea): made with its picture, from the same heights (Globes.Relief),
+  - **A normal map for the painted globe** (the user's idea; built: Globes.Slopes, globe.fsh, so the Moon's craters are lit in
+    Earth's sky too, the user's): made with its picture, from the same heights,
     a texel for a texel, its light worked out at each pixel, not at the mesh's corners (64 cells a face to the picture's 160).
     The voxels' slopes are one already, a texel a voxel, kept in the mesh: no texture, and never out of step with it. Later,
     perhaps, finer than a voxel: what's too small for its heights (small craters) in its light alone.

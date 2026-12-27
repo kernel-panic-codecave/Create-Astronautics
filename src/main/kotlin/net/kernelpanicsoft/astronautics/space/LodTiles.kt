@@ -40,7 +40,7 @@ object LodTiles {
 	const val TOP = 20
 
 	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks; 4, features). */
-	private const val FORMAT = 5
+	private const val FORMAT = 6
 
 	/** The highest level whose features are each where they'll be ([Run]s); coarser, each cell's drawn from its biome's ([Samples.canopy]). */
 	const val FEATURES_EXACT = 1
@@ -290,7 +290,7 @@ object LodTiles {
 			val tile = runCatching {
 				read(file, name, level, tx, tz) ?: run {
 					val start = System.nanoTime()
-					make(ground, level, tx, tz, biomes).also { write(file, it); timed(System.nanoTime() - start) }
+					net.kernelpanicsoft.astronautics.world.Craters.over(cell(level).toDouble()) { make(ground, level, tx, tz, biomes) }.also { write(file, it); timed(System.nanoTime() - start) }
 				}
 			}
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: couldn't make {}", key, it) }.getOrNull()

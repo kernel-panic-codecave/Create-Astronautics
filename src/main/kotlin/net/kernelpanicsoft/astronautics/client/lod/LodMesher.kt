@@ -35,7 +35,7 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
  *
  * From level [SLOPED] up (voxels of 16 blocks), an opaque column's top has its ground's slope in place of its corners' shading (which
  * says little of ground so far off): how steeply it rises east (the low four bits) and south (the high four), from its
- * neighbours' heights, [steeper] the coarser it is ([slope]); the shader lights it by it.
+ * neighbours' heights, kept [finer] the coarser it is ([slope]); the shader takes that out again, and lights it by it.
  *
  * A fluid's faces aren't shaded; their shading's bits say instead (all of them, 0x55) that a side face is its fluid's
  * topmost voxel's, to end where its lowered surface is, not stand up past it.
@@ -87,7 +87,7 @@ object LodMesher {
 		}
 		// (How high each column's opaque part stands, for its ground's slope.)
 		val tops = if (level < SLOPED) null else IntArray(SIZE * SIZE) { n -> top { y -> voxels[LodFormat.index(n % SIZE, y, n / SIZE)].let { v -> if (kindOf(v) == Kind.OPAQUE) height(v) else 0 } } }
-		val steeper = steeper(level)
+		val finer = finer(level)
 		/** The slope at column (x, z), as it's kept. */
 		fun slopeAt(x: Int, z: Int): Int {
 			val here = tops!![z * SIZE + x]
@@ -98,7 +98,7 @@ object LodMesher {
 			}
 			fun rise(before: Int, after: Int): Int {
 				val over = (if (before >= 0) 1 else 0) + (if (after >= 0) 1 else 0)
-				return if (over == 0) 0 else slope(((if (after >= 0) after else here) - (if (before >= 0) before else here)) / (32f * over) * steeper)
+				return if (over == 0) 0 else slope(((if (after >= 0) after else here) - (if (before >= 0) before else here)) / (32f * over) * finer)
 			}
 			return (rise(at(x - 1, z), at(x + 1, z)) and 15) or ((rise(at(x, z - 1), at(x, z + 1)) and 15) shl 4)
 		}
@@ -244,8 +244,8 @@ object LodMesher {
 		return 0
 	}
 
-	/** How many times steeper than it is ground's lit as at [level]: ground's gentler taken over wider voxels, and would look flat from afar. */
-	private fun steeper(level: Int): Float = Math.pow(2.0, 0.5 * (level - SLOPED)).coerceIn(1.0, 8.0).toFloat()
+	/** How many times over a rise at [level] is kept as: ground's gentler taken over wider voxels, and would be lost in [slope]'s few steps. The shader's the same, to take it out: how steep ground's lit as goes by the camera's height alone, one for every level. */
+	private fun finer(level: Int): Float = Math.pow(2.0, 0.5 * (level - SLOPED)).coerceIn(1.0, 16.0).toFloat()
 
 	/** A rise of [by] a voxel as it's kept: −7 to 7, by its square root, 7 a rise of two. */
 	private fun slope(by: Float): Int = Math.round(7f * Math.sqrt((Math.abs(by) / 2f).coerceAtMost(1f).toDouble()).toFloat()).let { if (by < 0) -it else it }

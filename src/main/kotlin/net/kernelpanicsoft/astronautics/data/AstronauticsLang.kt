@@ -48,6 +48,7 @@ internal object AstronauticsLang {
 		add("biome.astronautics.hot_ice", "Frozen Peak")
 		add("biome.astronautics.marginal_steppe", "Steppe")
 		add("biome.astronautics.marginal_tundra", "Tundra")
+		add("biome.astronautics.marginal_ice_cap", "Ice Cap")
 		add("biome.astronautics.marginal_scrub", "Scrubland")
 		add("biome.astronautics.marginal_highlands", "Barren Highlands")
 		add("biome.astronautics.marginal_shore", "Shingle Shore")
@@ -366,6 +367,10 @@ internal object AstronauticsLang {
 		add(AstronauticsBlocks.WARP_CORE.get(), "Warp Core")
 		add(AstronauticsBlocks.WARP_COIL.get(), "Warp Coil")
 		add(AstronauticsBlocks.DRY_CLAY.get(), "Dry Clay")
+		add(AstronauticsBlocks.REGOLITH.get(), "Regolith")
+		add(AstronauticsBlocks.DARK_REGOLITH.get(), "Dark Regolith")
+		add(AstronauticsBlocks.PALE_REGOLITH.get(), "Pale Regolith")
+		add(AstronauticsBlocks.RED_REGOLITH.get(), "Red Regolith")
 		add(AstronauticsBlocks.KRASNIKOV_TRACK.get(), "Krasnikov Track")
 	}
 

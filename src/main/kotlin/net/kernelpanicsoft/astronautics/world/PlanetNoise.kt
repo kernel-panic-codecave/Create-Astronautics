@@ -7,6 +7,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.PI
 import com.mojang.serialization.MapCodec
+import com.mojang.serialization.codecs.RecordCodecBuilder
+import com.mojang.serialization.Codec
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import net.minecraft.core.registries.Registries
@@ -67,7 +69,8 @@ object PlanetNoise {
 	 * its land as wide as its biomes, and what moves its noises about not to their scale, [moved]: a world made before them);
 	 * and how warm it is for its kind, −1 to 1 ([warmth]: by its star, PlanetClass.warmth; its temperature's, [Latitude]);
 	 * and whether its ground's its globe's, folded ([folded]: GuyouMap): what's as wide as the planet is then sampled on
-	 * the globe, the rest on the ground, each of its north and south edges meeting itself turned half round.
+	 * the globe, the rest on the ground, each of its north and south edges meeting itself turned half round; and its ice
+	 * caps, if it has them ([cap]: its style's); and how hilly its land is ([relief]: its style's; 1 as the overworld's, 0 one plain, [Sampled.calm]).
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -86,6 +89,8 @@ object PlanetNoise {
 		val ranges: Double = 0.0,
 		val warmth: Double = 0.0,
 		val folded: Boolean = false,
+		val cap: Cap? = null,
+		val relief: Double = 1.0,
 	) {
 		/** Its ground as its globe's, if it's [folded]. */
 		val globe: GuyouMap? = if (folded) GuyouMap(half.toDouble()) else null
@@ -192,15 +197,21 @@ object PlanetNoise {
 
 	private val VANILLA_LANDFORMS = setOf("erosion", "erosion_large", "ridge").map { ResourceLocation.withDefaultNamespace(it) }.toSet()
 
-	/** [router] (wired: its noises made) for a planet of [shape]: its own functions, tagged. */
-	fun router(router: NoiseRouter, shape: Shape, seed: Long = 0L): NoiseRouter = router.mapAll(Tagger(shape, seed, mirrors(router.continents())))
+	/** [router] (wired: its noises made) for a planet of [shape]: its own functions, tagged; [craters] put in, if it has them. */
+	fun router(router: NoiseRouter, shape: Shape, craters: Craters.Field? = null): NoiseRouter {
+		val r = router.mapAll(Tagger(shape, craters, mirrors(router.continents())))
+		if (craters == null) return r
+		return NoiseRouter(r.barrierNoise(), r.fluidLevelFloodednessNoise(), r.fluidLevelSpreadNoise(), r.lavaNoise(), r.temperature(), r.vegetation(),
+			r.continents(), r.erosion(), Craters.Depth(r.depth(), craters), r.ridges(), r.initialDensityWithoutJaggedness(), r.finalDensity(),
+			r.veinToggle(), r.veinRidged(), r.veinGap())
+	}
 
-	/** [sampler] (the biome source's climate) for a planet of [shape]: its own functions, tagged, and it by latitude. */
-	fun sampler(sampler: Climate.Sampler, shape: Shape, seed: Long = 0L): Climate.Sampler {
-		val tag = Tagger(shape, seed, mirrors(sampler.continentalness()))
+	/** [sampler] (the biome source's climate) for a planet of [shape]: its own functions, tagged, and it by latitude; [craters] put in, if it has them. */
+	fun sampler(sampler: Climate.Sampler, shape: Shape, craters: Craters.Field? = null): Climate.Sampler {
+		val tag = Tagger(shape, craters, mirrors(sampler.continentalness()))
 		return Climate.Sampler(
 			sampler.temperature().mapAll(tag), sampler.humidity().mapAll(tag), sampler.continentalness().mapAll(tag),
-			sampler.erosion().mapAll(tag), sampler.depth().mapAll(tag), sampler.weirdness().mapAll(tag), sampler.spawnTarget(),
+			sampler.erosion().mapAll(tag), sampler.depth().mapAll(tag).let { if (craters != null) Craters.Depth(it, craters) else it }, sampler.weirdness().mapAll(tag), sampler.spawnTarget(),
 		).also { tag(it, shape) }
 	}
 
@@ -237,12 +248,12 @@ object PlanetNoise {
 	/** How a planet of [shape] has a noise sampled: [scale] times faster across, moved by [shift], and, [split], as continents; [bare], not blended itself: what it's part of is, as a whole;
 	 * [mirrored], a pack's continents that it mirrors ([mirrors]): moved from zero or to it, either side, not up or down. */
 	class Sampled(val shape: Shape, val scale: Double, val shift: Double, val split: Boolean, val bare: Boolean = false, val mirrored: Boolean = false,
-			val landform: Boolean = false, val region: Boolean = false, val detail: Double = 1.0) {
+			val landform: Boolean = false, val region: Boolean = false, val detail: Double = 1.0, val ridge: Boolean = false) {
 		/** Whether it's as wide as the planet: on one whose ground folds, sampled on its globe. */
 		val wide: Boolean get() = split || mirrored || landform || region || shape.folded && scale < WIDEST
 
 		/** The same, [bare]. */
-		fun bared(): Sampled = Sampled(shape, scale, shift, split, bare = true, mirrored, landform, region, detail)
+		fun bared(): Sampled = Sampled(shape, scale, shift, split, bare = true, mirrored, landform, region, detail, ridge)
 
 		/**
 		 * Continents apart, of a continents noise of no mean: how far [value] is from zero, either way, is how far inland,
@@ -264,6 +275,9 @@ object PlanetNoise {
 		 */
 		fun landform(value: Double, range: Double, detail: Double): Double = LAND * value + RANGE * range + HILLS * detail
 
+		/** A landform's noise [value], no farther from a worn plain's than its planet's land is hilly ([Shape.relief]): its ridges' between a river's valley (0) and a crest, its erosion's well worn. */
+		fun calm(value: Double): Double = if (!landform || shape.relief == 1.0) value else (1.0 - shape.relief) * (if (ridge) PLAIN else WORN) + shape.relief * value.let { if (ridge) it else it.coerceAtMost(MOST_WORN) }
+
 		/** A landform's noise of a planet without ranges: [value] as wide as its lands, and [detail], the same noise at its own scale (as wide as its biomes, where they're wider), in it; spread as far as either. */
 		fun landform(value: Double, detail: Double): Double = WIDE * value + LOCAL * detail
 
@@ -284,6 +298,14 @@ object PlanetNoise {
 			/** How much of a landform is the planet's and how much the place's (their squares sum to 1). */
 			const val WIDE = 0.8
 			const val LOCAL = 0.6
+
+			/**
+			 * A worn plain's ridges and erosion: where the overworld's ground is at its gentlest (TerrainProvider's factor), short of
+			 * the crests, and of its broken, windswept hills (erosion 0.45 to 0.55; [MOST_WORN] keeps out of them).
+			 */
+			const val PLAIN = 0.36
+			const val WORN = 0.25
+			const val MOST_WORN = 0.4
 
 			/** How much of one is the planet's, its ranges' and its hills', where it has ranges. */
 			const val LAND = 0.4
@@ -332,9 +354,7 @@ object PlanetNoise {
 	private const val SALT = 89
 
 	/** Tags what's a planet's with it; puts its craters in, if it has them; the rest as it was. */
-	private class Tagger(val shape: Shape, seed: Long, val mirrored: Boolean) : DensityFunction.Visitor {
-		/** Its craters' field (from the planet's [seed]), if it has craters. */
-		private val craters = shape.craters?.field(shape, seed)
+	private class Tagger(val shape: Shape, private val craters: Craters.Field?, val mirrored: Boolean) : DensityFunction.Visitor {
 		private val bare = Barer()
 
 		override fun visitNoise(holder: DensityFunction.NoiseHolder): DensityFunction.NoiseHolder {
@@ -355,7 +375,7 @@ object PlanetNoise {
 			// (A style's shift for vanilla's continents is for a pack's own, whatever it calls them.)
 			val shift = shape.shifts[id] ?: (if (continents) shape.shifts[Noises.CONTINENTALNESS.location()] else null) ?: 0.0
 			tag(noise, Sampled(shape, scale, shift, apart, mirrored = continents && mirrored, landform = landform, region = region,
-				detail = if (region) shape.biomeScale else if (landform && shape.regions > 0.0 && shape.ranges == 0.0) shape.biomeScale else 1.0))
+				detail = if (region) shape.biomeScale else if (landform && shape.regions > 0.0 && shape.ranges == 0.0) shape.biomeScale else 1.0, ridge = landform && id != null && "ridge" in id.path))
 			return holder
 		}
 
@@ -498,7 +518,7 @@ object PlanetNoise {
 			else if (planet.landform) planet.landform(value, detail(xzScale * planet.detail))
 			else if (planet.region) planet.climate(value, detail(xzScale * planet.detail)) else value
 		if (context is Across && context.leaf === function) return own
-		val met = if (planet.bare) own else blend(function, planet.shape, own, context, planet.split, leaf = function)
+		val met = planet.calm(if (planet.bare) own else blend(function, planet.shape, own, context, planet.split, leaf = function))
 		return when {
 			planet.shift == 0.0 -> met
 			planet.mirrored -> (abs(met) + planet.shift).coerceIn(0.0, 1.0).let { if (met < 0.0) -it else it }
@@ -506,10 +526,10 @@ object PlanetNoise {
 		}
 	}
 
-	/** The terrain's base noise [function]'s [value] at [context], blended across the edges of the planet it's tagged with. */
+	/** The terrain's base noise [function]'s [value] at [context] (its lumps, overhangs and hollows), blended across the edges of the planet it's tagged with; as much less as its land's less hilly ([Shape.relief]). */
 	@JvmStatic
 	fun blended(function: DensityFunction, planet: Any, value: Double, context: DensityFunction.FunctionContext): Double =
-		if ((planet as Sampled).bare || context is Across && context.leaf === function) value else blend(function, planet.shape, value, context, linear = false, leaf = function)
+		(planet as Sampled).let { val own = value * it.shape.relief; if (it.bare || context is Across && context.leaf === function) own else blend(function, it.shape, own, context, linear = false, leaf = function) }
 
 	/** What's interpolated, [function]'s [value] at [context], blended as a whole across the edges of its [planet] (its [Shape]). */
 	@JvmStatic
@@ -546,13 +566,72 @@ object PlanetNoise {
 		return if (linear) sum else sum / sqrt(squares)
 	}
 
-	/** [value] of temperature at block [x], [z] of [planet] (its [Shape]), by latitude. */
+	/** [value] of temperature at block [x], [z] of [planet] (its [Shape]), by latitude; in its ice caps as cold as can be, and nowhere else ([Cap]). */
 	@JvmStatic
-	fun temperature(planet: Any, value: Double, x: Int, z: Int): Double = latitude(planet as Shape, x.toDouble(), z.toDouble()).let { Latitude.TEMPERATURE.at(value, it) + Latitude.warmed(planet, it) }
+	fun temperature(planet: Any, value: Double, x: Int, z: Int): Double {
+		val latitude = latitude(planet as Shape, x.toDouble(), z.toDouble())
+		val cap = planet.cap
+		if (cap != null && cap.covers(latitude, value, planet.warmth)) return Cap.COLD
+		val own = Latitude.TEMPERATURE.at(value, latitude) + Latitude.warmed(planet, latitude)
+		return if (cap == null) own else own.coerceAtLeast(if (cap.only) Cap.MILD else Cap.COLDEST)
+	}
 
-	/** [value] of humidity at block [x], [z] of [planet] (its [Shape]), by latitude. */
+	/** Whether the ground at block [x], [z] is in the ice cap of the planet [sampler]'s for, if that has one. */
+	fun capped(sampler: Climate.Sampler, x: Int, z: Int): Boolean {
+		val shape = (sampler as PlanetTagged).`astronautics$planet`() as? Shape ?: return false
+		val cap = shape.cap ?: return false
+		val latitude = latitude(shape, x.toDouble(), z.toDouble())
+		return cap.reaches(latitude, shape.warmth) && cap.covers(latitude, sampler.temperature().compute(DensityFunction.SinglePointContext(x, 0, z)), shape.warmth)
+	}
+
+	/**
+	 * A planet's ice caps: all that's farther from the equator than [latitude] (degrees), their edge wandering with its climate's
+	 * noise, nearer the poles on a warm planet and farther out on a cold one. Whether they're the [only] ice it has: elsewhere,
+	 * then, it's never cold enough for snow, however its noise falls (a dry world, its frost all at its poles).
+	 */
+	data class Cap(val latitude: Double, val only: Boolean = false) {
+		private fun edge(warmth: Double) = latitude + BY_WARMTH * warmth
+
+		/** Whether they could be at [at] (radians), wherever their edge wanders. */
+		fun reaches(at: Double, warmth: Double): Boolean = Math.toDegrees(abs(at)) > edge(warmth) - WANDER
+
+		/** Whether they're at [at] (radians), its temperature's noise [value] there. */
+		fun covers(at: Double, value: Double, warmth: Double): Boolean = Math.toDegrees(abs(at)) > edge(warmth) + WANDER * value.coerceIn(-1.0, 1.0)
+
+		companion object {
+			/** How far (degrees) their edge goes toward the poles on the warmest planet of its kind, and how far it wanders either way. */
+			private const val BY_WARMTH = 12.0
+			private const val WANDER = 10.0
+
+			/** The temperature in them; the coldest it is out of them, where there's other snow, and where there isn't (vanilla's snowy biomes are below −0.45). */
+			const val COLD = -1.0
+			const val COLDEST = -0.9
+			const val MILD = -0.4
+
+			val CODEC: Codec<Cap> = RecordCodecBuilder.create { instance ->
+				instance.group(
+					Codec.doubleRange(0.0, 90.0).fieldOf("latitude").forGetter { it.latitude },
+					Codec.BOOL.optionalFieldOf("only", false).forGetter { it.only },
+				).apply(instance, ::Cap)
+			}
+		}
+	}
+
+	/** [value] of humidity at block [x], [z] of [planet] (its [Shape]), by latitude; dry in its ice caps, so no forest stands on them. */
 	@JvmStatic
-	fun humidity(planet: Any, value: Double, x: Int, z: Int): Double = Latitude.HUMIDITY.at(value, latitude(planet as Shape, x.toDouble(), z.toDouble()))
+	fun humidity(planet: Any, value: Double, x: Int, z: Int): Double {
+		val latitude = latitude(planet as Shape, x.toDouble(), z.toDouble())
+		val own = Latitude.HUMIDITY.at(value, latitude)
+		return if (planet.cap?.covers(latitude, value, planet.warmth) == true) own.coerceAtMost(-0.2) else own
+	}
+
+	/** [value] of erosion at block [x], [z] of [planet] (its [Shape]) as its biomes have it: in its ice caps never a windswept hill's (0.45 to 0.55), which has no snow. */
+	@JvmStatic
+	fun erosion(planet: Any, value: Double, x: Int, z: Int): Double {
+		val cap = (planet as Shape).cap
+		if (cap == null || value < 0.4 || value > 0.6) return value
+		return if (cap.covers(latitude(planet, x.toDouble(), z.toDouble()), 0.0, planet.warmth)) 0.35 else value
+	}
 
 	/** Block ([x], [z])'s latitude (radians, north) on a planet of [shape]: its globe's, where its ground's that; else as far as it is north. */
 	fun latitude(shape: Shape, x: Double, z: Double): Double {

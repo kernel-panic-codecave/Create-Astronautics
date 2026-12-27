@@ -1,0 +1,19 @@
+{
+  "type": "create:splashing",
+  "ingredients": [
+    {
+      "item": "astronautics:red_regolith"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.75,
+      "id": "minecraft:red_sand"
+    },
+    {
+      "chance": 0.25,
+      "count": 2,
+      "id": "minecraft:iron_nugget"
+    }
+  ]
+}

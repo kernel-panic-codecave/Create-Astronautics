@@ -1,0 +1,18 @@
+{
+  "type": "create:splashing",
+  "ingredients": [
+    {
+      "item": "astronautics:pale_regolith"
+    }
+  ],
+  "results": [
+    {
+      "chance": 0.75,
+      "id": "minecraft:gravel"
+    },
+    {
+      "chance": 0.1,
+      "id": "minecraft:quartz"
+    }
+  ]
+}

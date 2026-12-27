@@ -82,6 +82,8 @@ object PlanetSurfaces {
 				putBoolean("Folded", shape.folded)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
+				putDouble("Relief", shape.relief)
+				shape.cap?.let { c -> PlanetNoise.Cap.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Cap", it) } }
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
 				putLong("Seed", seed)
 			})
@@ -105,7 +107,9 @@ object PlanetSurfaces {
 							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"),
 							// (As it was made: one before continents were split, its climate all at one scale.)
 							biomeScale = planet.getDouble(if (planet.contains("BiomeScale")) "BiomeScale" else "ClimateScale"),
-							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"), warmth = planet.getDouble("Warmth"), folded = planet.getBoolean("Folded"))
+							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"), warmth = planet.getDouble("Warmth"), folded = planet.getBoolean("Folded"),
+							relief = if (planet.contains("Relief")) planet.getDouble("Relief") else 1.0,
+							cap = planet.get("Cap")?.let { PlanetNoise.Cap.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) })
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -243,6 +247,7 @@ object PlanetSurfaces {
 	private val shaped: MutableMap<RandomState, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
 
 	/** Each planet's noises (those its surface rules sample), its shape. */
+	private val cratered: MutableMap<RandomState, Craters.Field> = Collections.synchronizedMap(WeakHashMap())
 	private val noiseShapes: MutableMap<NormalNoise, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
 
 	/** How far inside the square a structure's bounds keep (blocks): the beardifier's reach and a little. */
@@ -258,6 +263,9 @@ object PlanetSurfaces {
 	@JvmStatic
 	fun shapeOf(state: RandomState): PlanetNoise.Shape? = shaped[state]
 
+	/** The craters of the planet [state] was made for ([shape]), if it's one that has them. */
+	fun craters(state: RandomState): Craters.Field? = cratered[state]
+
 	/** [state], made for [key]'s planet if it's one (its router and climate sampler remapped); else as it was. */
 	@JvmStatic
 	fun shape(state: RandomState, key: ResourceKey<Level>): RandomState {
@@ -271,8 +279,10 @@ object PlanetSurfaces {
 	 */
 	fun shape(state: RandomState, shape: PlanetNoise.Shape, seed: Long = 0L): RandomState {
 		val access = state as RandomStateAccessor
-		access.`astronautics$setRouter`(PlanetNoise.router(state.router(), shape, seed))
-		access.`astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape, seed))
+		val craters = shape.craters?.field(shape, seed)
+		access.`astronautics$setRouter`(PlanetNoise.router(state.router(), shape, craters))
+		access.`astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape, craters))
+		if (craters != null) cratered[state] = craters
 		// (Aquifers' cells (16 blocks) and ores' blocks: their randoms wrap round, so water levels and ore meet.)
 		access.`astronautics$setAquiferRandom`(shape.wrapped(state.aquiferRandom(), 16))
 		access.`astronautics$setOreRandom`(shape.wrapped(state.oreRandom(), 1))
@@ -447,10 +457,10 @@ object PlanetSurfaces {
 		return NoiseBasedChunkGenerator(biomes, Holder.direct(settings))
 	}
 
-	/** [shape] with [style]'s climate shifts and craters (PlanetStyles.Style.shifts, craters), if it has a style. */
+	/** [shape] with [style]'s climate shifts, craters, ice caps and relief (PlanetStyles.Style.shifts, craters, cap, relief), if it has a style. */
 	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape {
 		val value = style?.value() ?: return shape
-		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters)
+		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief)
 	}
 
 	/** How far past a planet's edges (blocks: two chunks) its world border stands. */

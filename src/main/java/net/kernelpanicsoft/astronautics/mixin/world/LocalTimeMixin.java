@@ -11,6 +11,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
+import net.minecraft.world.level.dimension.DimensionType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -23,6 +24,17 @@ public abstract class LocalTimeMixin implements LevelAccessor {
 	@Override
 	public float getTimeOfDay(float partialTick) {
 		return LocalTime.angle((Level) (Object) this, partialTick, dimensionType().timeOfDay(dayTime()));
+	}
+
+	/** Its moon's phase, from where that is; and how bright it is by that (the interface's, given bodies here). */
+	@Override
+	public int getMoonPhase() {
+		return LocalTime.moonPhase((Level) (Object) this, dimensionType().moonPhase(dayTime()));
+	}
+
+	@Override
+	public float getMoonBrightness() {
+		return DimensionType.MOON_BRIGHTNESS_PER_PHASE[getMoonPhase()];
 	}
 
 	@ModifyReturnValue(method = "getDayTime", at = @At("RETURN"))

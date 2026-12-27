@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** A climate sampler, a planet's by latitude (PlanetNoise.temperature, humidity): its level's own, and each chunk's as it's made. */
+/** A climate sampler, a planet's by latitude (PlanetNoise.temperature, humidity, erosion): its level's own, and each chunk's as it's made. */
 @Mixin(Climate.Sampler.class)
 public abstract class ClimateSamplerMixin implements PlanetTagged {
 	@Unique
@@ -40,5 +40,10 @@ public abstract class ClimateSamplerMixin implements PlanetTagged {
 	@ModifyExpressionValue(method = "sample", at = @At(value = "INVOKE", target = COMPUTE, ordinal = 1))
 	private double astronautics$humidity(double value, @Local DensityFunction.SinglePointContext at) {
 		return astronautics$planet == null ? value : PlanetNoise.humidity(astronautics$planet, value, at.blockX(), at.blockZ());
+	}
+
+	@ModifyExpressionValue(method = "sample", at = @At(value = "INVOKE", target = COMPUTE, ordinal = 3))
+	private double astronautics$erosion(double value, @Local DensityFunction.SinglePointContext at) {
+		return astronautics$planet == null ? value : PlanetNoise.erosion(astronautics$planet, value, at.blockX(), at.blockZ());
 	}
 }

@@ -1,49 +1,149 @@
 {
+  "cap": {
+    "latitude": 86.0,
+    "only": true
+  },
   "classes": [
     "D"
   ],
-  "craters": {
-    "radius": 72.0,
-    "spacing": 192
-  },
+  "craters": {},
   "default": "astronautics:planetoid_highlands",
+  "frozen": "astronautics:planetoid_ice",
   "generator": "minecraft:overworld",
+  "lava": "astronautics:planetoid_maria",
   "layers": {
     "astronautics:planetoid_highlands": {
-      "top": "minecraft:calcite",
-      "under": "minecraft:diorite"
+      "deep": [
+        {
+          "block": "minecraft:stone",
+          "share": 0.5
+        },
+        {
+          "block": "minecraft:andesite",
+          "share": 0.5
+        }
+      ],
+      "top": [
+        {
+          "block": "astronautics:dark_regolith",
+          "share": 0.04
+        },
+        {
+          "block": "minecraft:stone",
+          "share": 0.1
+        },
+        {
+          "block": "minecraft:gravel",
+          "share": 0.1
+        },
+        {
+          "block": "minecraft:andesite",
+          "share": 0.08
+        },
+        {
+          "block": "astronautics:regolith",
+          "share": 0.58
+        },
+        {
+          "block": "astronautics:pale_regolith",
+          "share": 0.1
+        }
+      ],
+      "under": "astronautics:regolith"
     },
     "astronautics:planetoid_ice": {
-      "top": "minecraft:packed_ice",
-      "under": "minecraft:packed_ice"
+      "top": [
+        {
+          "block": "minecraft:stone",
+          "share": 0.1
+        },
+        {
+          "block": "astronautics:regolith",
+          "share": 0.65
+        },
+        {
+          "block": "minecraft:packed_ice",
+          "share": 0.07
+        },
+        {
+          "block": "minecraft:snow_block",
+          "share": 0.18
+        }
+      ],
+      "under": [
+        {
+          "block": "astronautics:regolith",
+          "share": 0.6
+        },
+        {
+          "block": "minecraft:packed_ice",
+          "share": 0.4
+        }
+      ]
     },
     "astronautics:planetoid_maria": {
-      "top": "minecraft:smooth_basalt",
-      "under": "minecraft:basalt"
+      "deep": "minecraft:basalt",
+      "top": [
+        {
+          "block": "minecraft:smooth_basalt",
+          "share": 0.15
+        },
+        {
+          "block": "astronautics:dark_regolith",
+          "share": 0.7
+        },
+        {
+          "block": "minecraft:tuff",
+          "share": 0.08
+        },
+        {
+          "block": "astronautics:regolith",
+          "share": 0.07
+        }
+      ],
+      "under": "astronautics:dark_regolith"
     },
     "astronautics:planetoid_mountains": {
-      "top": "minecraft:andesite",
+      "top": [
+        {
+          "block": "minecraft:stone",
+          "share": 0.35
+        },
+        {
+          "block": "minecraft:andesite",
+          "share": 0.25
+        },
+        {
+          "block": "astronautics:regolith",
+          "share": 0.3
+        },
+        {
+          "block": "astronautics:pale_regolith",
+          "share": 0.1
+        }
+      ],
       "under": "minecraft:stone"
     }
   },
+  "relief": 0.2,
+  "rubble": {
+    "top": [
+      {
+        "block": "minecraft:andesite",
+        "share": 0.1
+      },
+      {
+        "block": "astronautics:pale_regolith",
+        "share": 0.75
+      },
+      {
+        "block": "minecraft:diorite",
+        "share": 0.15
+      }
+    ],
+    "under": "astronautics:pale_regolith"
+  },
   "rules": [
-    {
-      "biome": "astronautics:planetoid_ice",
-      "tags": [
-        "c:is_icy",
-        "c:is_snowy"
-      ]
-    },
-    {
-      "biome": "astronautics:planetoid_maria",
-      "tags": [
-        "c:is_ocean",
-        "c:is_deep_ocean",
-        "c:is_river",
-        "c:is_swamp",
-        "c:is_beach"
-      ]
-    },
     {
       "biome": "astronautics:planetoid_mountains",
       "tags": [
@@ -57,6 +157,7 @@
     }
   ],
   "shifts": {
+    "minecraft:cave_entrance": 1.0,
     "minecraft:continentalness": 0.3
   }
 }

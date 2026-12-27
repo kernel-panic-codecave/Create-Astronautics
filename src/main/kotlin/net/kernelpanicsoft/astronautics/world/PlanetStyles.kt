@@ -1,7 +1,9 @@
 package net.kernelpanicsoft.astronautics.world
 
+import com.mojang.datafixers.util.Either
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
+import com.mojang.serialization.MapCodec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
@@ -15,14 +17,20 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.tags.TagKey
+import net.minecraft.util.KeyDispatchDataCodec
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.dimension.LevelStem
 import net.minecraft.world.level.levelgen.SurfaceRules
+import net.minecraft.world.level.levelgen.synth.NormalNoise
 import net.neoforged.neoforge.registries.DataPackRegistryEvent
 import java.util.Optional
+import kotlin.math.PI
+import kotlin.math.ln
+import kotlin.math.sign
+import kotlin.math.sqrt
 
 /**
  * How each kind of planet's surface is generated: which world's generator it takes (the overworld's, the nether's), and
@@ -45,7 +53,10 @@ object PlanetStyles {
 	 * [default]), its surface rule ([rule], put ahead of the generator's, near the surface only), and its seas' fluid
 	 * ([fluid]: air for none, its basins dry). Either way, its [shifts]: how far each climate noise is moved, by the
 	 * noise's key (`minecraft:continentalness` down sinks the land, an ocean world; `minecraft:temperature` up warms it),
-	 * which its terrain, biomes and globe all follow (PlanetNoise); its [craters], if it has them (an airless world's); and
+	 * which its terrain, biomes and globe all follow (PlanetNoise); its [craters], if it has them (an airless world's), the biome of the old lava in
+	 * their basins ([lava]) and the ground of the rubble round the fresh ([rubble]); its ice caps
+	 * ([cap]: where they are, which its climate has as cold as can be) and, restyled, their biome ([frozen]); how hilly
+	 * its land is ([relief]: 1 as its generator's, 0 one plain); and
 	 * its [weather] (Weather): `rain` the share of the time it rains, `storms` the share of that it thunders, `cloud` how
 	 * much of its sky's covered, none of them if it doesn't say.
 	 *
@@ -64,9 +75,14 @@ object PlanetStyles {
 		val layers: Map<ResourceKey<Biome>, Layers>,
 		val shifts: Map<ResourceLocation, Double> = emptyMap(),
 		val craters: Craters? = null,
+		val lava: ResourceKey<Biome>? = null,
+		val rubble: Layers? = null,
 		val weather: WeatherField.Climate = WeatherField.Climate.NONE,
+		val cap: PlanetNoise.Cap? = null,
+		val frozen: ResourceKey<Biome>? = null,
+		val relief: Double = 1.0,
 	) {
-		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default)).distinct()
+		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default, lava, frozen)).distinct()
 
 		/** Whether it makes its own surface (biomes and layers) over its [generator], rather than taking that world as it is. */
 		val restyles: Boolean get() = default != null
@@ -86,6 +102,7 @@ object PlanetStyles {
 			SurfaceRules.ifTrue(
 				SurfaceRules.abovePreliminarySurface(),
 				SurfaceRules.sequence(
+					*listOfNotNull(rubble?.let { SurfaceRules.ifTrue(Craters.Fresh, it.rule()) }).toTypedArray(),
 					*layers.map { (biome, layers) -> SurfaceRules.ifTrue(SurfaceRules.isBiome(biome), layers.rule()) }.toTypedArray(),
 					layers.getValue(fallback).rule(),
 				),
@@ -103,12 +120,18 @@ object PlanetStyles {
 					Codec.unboundedMap(ResourceKey.codec(Registries.BIOME), Layers.CODEC).optionalFieldOf("layers", emptyMap()).forGetter { it.layers },
 					Codec.unboundedMap(ResourceLocation.CODEC, Codec.doubleRange(-2.0, 2.0)).optionalFieldOf("shifts", emptyMap()).forGetter { it.shifts },
 					Craters.CODEC.optionalFieldOf("craters").forGetter { Optional.ofNullable(it.craters) },
+					ResourceKey.codec(Registries.BIOME).optionalFieldOf("lava").forGetter { Optional.ofNullable(it.lava) },
+					Layers.CODEC.optionalFieldOf("rubble").forGetter { Optional.ofNullable(it.rubble) },
 					WEATHER.optionalFieldOf("weather", WeatherField.Climate.NONE).forGetter { it.weather },
-				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters, weather ->
-					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts, craters.orElse(null), weather)
+					PlanetNoise.Cap.CODEC.optionalFieldOf("cap").forGetter { Optional.ofNullable(it.cap) },
+					ResourceKey.codec(Registries.BIOME).optionalFieldOf("frozen").forGetter { Optional.ofNullable(it.frozen) },
+					Codec.doubleRange(0.0, 1.0).optionalFieldOf("relief", 1.0).forGetter { it.relief },
+				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters, lava, rubble, weather, cap, frozen, relief ->
+					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts, craters.orElse(null), lava.orElse(null), rubble.orElse(null), weather,
+						cap.orElse(null), frozen.orElse(null), relief)
 				}
 			}.flatXmap({ style ->
-				val missing = style.default?.let { (style.rules.map { it.biome } + it).filterNot { biome -> biome in style.layers } } ?: emptyList()
+				val missing = style.default?.let { (style.rules.map { it.biome } + listOfNotNull(it, style.lava, style.frozen)).filterNot { biome -> biome in style.layers } } ?: emptyList()
 				when {
 					style.default == null && style.generator == null -> DataResult.error { "a style needs a generator or a default biome" }
 					style.default == null && (style.rules.isNotEmpty() || style.layers.isNotEmpty()) -> DataResult.error { "a style without a default biome can't restyle its generator" }
@@ -133,7 +156,7 @@ object PlanetStyles {
 
 	/**
 	 * A biome's ground: its [top] block, the few [under] it, and the [deep]er layer under those (if not just stone);
-	 * each a block ([Block]), or [STRATA].
+	 * each a block ([Block]), a few of them in patches ([Mix]), or [STRATA].
 	 */
 	class Layers(val top: Any, val under: Any, val deep: Any? = null) {
 		fun rule(): SurfaceRules.RuleSource = SurfaceRules.sequence(
@@ -144,9 +167,13 @@ object PlanetStyles {
 			).toTypedArray(),
 		)
 
+		/** Every block it's made of (but [STRATA]'s). */
+		val blocks: Set<Block> get() = listOfNotNull(top, under, deep).flatMap { if (it is Mix) it.blocks.map { b -> b.first } else listOfNotNull(it as? Block) }.toSet()
+
 		private fun of(layer: Any): SurfaceRules.RuleSource = when (layer) {
 			STRATA -> SurfaceRules.bandlands()
 			is Block -> SurfaceRules.state(layer.defaultBlockState())
+			is Mix -> layer.rule()
 			else -> error("Not a layer: $layer")
 		}
 
@@ -160,6 +187,71 @@ object PlanetStyles {
 			}
 		}
 	}
+
+	/**
+	 * A layer of a few [blocks], each with how much of the ground it is (of what they come to together): in patches, by
+	 * one noise ([GROUND]) from its lowest to its highest, so each lies between the ones it's listed between. Listed by how
+	 * light they are, then, they shade into one another; and a crater's pale rim has more of the last, its floor of the first ([Patch]).
+	 */
+	class Mix(val blocks: List<Pair<Block, Double>>) {
+		fun rule(): SurfaceRules.RuleSource {
+			val whole = blocks.sumOf { it.second }
+			var below = 0.0
+			return SurfaceRules.sequence(*blocks.mapIndexed { k, (block, share) ->
+				val rule = SurfaceRules.state(block.defaultBlockState())
+				below += share / whole
+				// (The first of them whose highest it's under: the last, whatever it is.)
+				if (k == blocks.lastIndex) rule else SurfaceRules.ifTrue(Patch(SPREAD * normal(below)), rule)
+			}.toTypedArray())
+		}
+
+		companion object {
+			/** How widely [GROUND]'s values are spread: their standard deviation. */
+			const val SPREAD = 0.33
+
+			val CODEC: Codec<Mix> = RecordCodecBuilder.create<Pair<Block, Double>> { instance ->
+				instance.group(
+					BLOCK.fieldOf("block").forGetter { it.first },
+					Codec.doubleRange(0.0, 1e6).fieldOf("share").forGetter { it.second },
+				).apply(instance) { block, share -> block to share }
+			}.listOf(1, 16).xmap(::Mix) { it.blocks }
+
+			/** What a normal distribution's values (of deviation 1) are under [share] of the time, by Winitzki's inverse of the error function. */
+			private fun normal(share: Double): Double {
+				val x = 2.0 * share.coerceIn(1e-6, 1.0 - 1e-6) - 1.0
+				val l = ln(1.0 - x * x)
+				val a = 2.0 / (PI * 0.147) + l / 2.0
+				return sign(x) * sqrt(2.0 * (sqrt(a * a - l / 0.147) - a))
+			}
+		}
+	}
+
+	/** Whether [GROUND] is under [below] at a column, moved by how pale the craters there make it (Craters.Field.tone), as a surface rule asks. */
+	class Patch(val below: Double) : SurfaceRules.ConditionSource {
+		override fun codec(): KeyDispatchDataCodec<out SurfaceRules.ConditionSource> = KeyDispatchDataCodec.of(CODEC)
+
+		override fun apply(context: SurfaceRules.Context): SurfaceRules.Condition {
+			val noise = context.randomState.getOrCreateNoise(GROUND)
+			val craters = PlanetSurfaces.craters(context.randomState)
+			// (Asked block after block down the same column: worked out once for each.)
+			var x = Int.MIN_VALUE; var z = Int.MIN_VALUE; var under = false
+			return SurfaceRules.Condition {
+				if (context.blockX != x || context.blockZ != z) {
+					x = context.blockX; z = context.blockZ
+					val at = PlanetSurfaces.surfaceNoise(noise, x.toDouble(), 0.0, z.toDouble(), 1.0) { nx, nz -> noise.getValue(nx, 0.0, nz) }
+					under = at + (craters?.tone(x, z) ?: 0.0) < below
+				}
+				under
+			}
+		}
+
+		companion object {
+			val CODEC: MapCodec<Patch> = Codec.DOUBLE.fieldOf("below").xmap(::Patch) { it.below }
+		}
+	}
+
+	/** What a layer's blocks lie in patches by ([Mix]): patches of patches, from a few blocks across to tens of thousands (so what's seen from orbit, a block every few hundred, has patches too, not specks). */
+	val GROUND: ResourceKey<NormalNoise.NoiseParameters> = ResourceKey.create(Registries.NOISE, CreateAstronautics.id("ground"))
 
 	/** A layer of strata: vanilla's bands of coloured terracotta, by height (as the badlands' are), sediments laid down. */
 	val STRATA = Any()
@@ -183,8 +275,10 @@ object PlanetStyles {
 		else DataResult.error { "${BuiltInRegistries.BLOCK.getKey(block)} isn't a fluid" }
 	}, { it.block })
 
-	/** A layer: a block's id, or [STRATA_NAME]. */
-	private val LAYER: Codec<Any> = Codec.STRING.comapFlatMap({ name ->
+	/** A layer: a block's id, [STRATA_NAME], or a [Mix]'s blocks. */
+	private val LAYER: Codec<Any> by lazy { Codec.either(ONE, Mix.CODEC).xmap({ e -> e.map({ it }, { it }) }, { if (it is Mix) Either.right(it) else Either.left(it) }) }
+
+	private val ONE: Codec<Any> = Codec.STRING.comapFlatMap({ name ->
 		if (name == STRATA_NAME) DataResult.success(STRATA)
 		else ResourceLocation.tryParse(name)?.let { id ->
 			BuiltInRegistries.BLOCK.getOptional(id).map { DataResult.success(it as Any) }
@@ -252,7 +346,7 @@ object PlanetStyles {
 	/**
 	 * Class L's biomes, the marginal style's (`planet_style/marginal.json`): cool or dry, barely livable. The overworld's
 	 * ground with its life thinned to what's hardy: sparse grass and dead bushes on steppe and scrub, tundra where it's
-	 * cold, bare rock up high, mud in its wetlands; no trees, no animals. Its seas are water, cold and grey.
+	 * cold, bare rock up high, a little mud in its wetlands, ice at its poles; no trees, no animals. Its seas are water, cold and grey.
 	 */
 	object MarginalBiomes {
 		val STEPPE = biome("marginal_steppe")
@@ -262,6 +356,7 @@ object PlanetStyles {
 		val SHORE = biome("marginal_shore")
 		val WETLAND = biome("marginal_wetland")
 		val SEA = biome("marginal_sea")
+		val ICE_CAP = biome("marginal_ice_cap")
 	}
 
 	/**
@@ -291,8 +386,8 @@ object PlanetStyles {
 
 	/**
 	 * Class D's biomes, the planetoid style's (`planet_style/planetoid.json`): airless rock under a black sky, as the
-	 * Moon. Bright highlands of calcite, dark maria of basalt where its basins are (dry: no air, no seas), bare grey
-	 * mountains, ice where it's cold. (Its land raised: few basins.)
+	 * Moon. Pale grey highlands, dark maria of old lava in its craters' biggest basins (Craters: not where an overworld's
+	 * seas would be; there are none), bare grey mountains, a little ice and frost where it's cold.
 	 */
 	object PlanetoidBiomes {
 		val HIGHLANDS = biome("planetoid_highlands")

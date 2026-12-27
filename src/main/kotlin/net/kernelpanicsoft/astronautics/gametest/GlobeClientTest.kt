@@ -6,6 +6,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
+import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
@@ -19,6 +20,7 @@ import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4d
 import org.joml.Quaterniond
@@ -245,7 +247,10 @@ class GlobeClientTest {
 			/** A place on a body's map ([u] of its width, [v] of its height), and how far up (blocks) to see it from. */
 			class Look(val body: String, val name: String, val u: Double, val v: Double, val up: Double, val wait: Int = 900)
 			val looks = listOf(Look("Earth", "corner", 0.72, 0.06, 260_000.0, 3000), Look("Earth", "corner", 0.72, 0.06, 2_000_000.0),
-				Look("Earth", "pole", 0.5, 0.0, 90_000.0, 2400), Look("Moon", "corner", 0.72, 0.06, 90_000.0, 3000), Look("Moon", "corner", 0.72, 0.06, 700_000.0))
+				Look("Earth", "pole", 0.5, 0.0, 90_000.0, 2400), Look("Moon", "corner", 0.72, 0.06, 90_000.0, 3000), Look("Moon", "corner", 0.72, 0.06, 700_000.0),
+				Look("Moon", "middle", 0.5, 0.5, 20_000.0, 2400), Look("Moon", "middle", 0.5, 0.5, 700_000.0), Look("Mars", "middle", 0.5, 0.5, 90_000.0, 2400), Look("Mars", "middle", 0.5, 0.5, 1_400_000.0), Look("Mars", "pole", 0.5, 0.0, 1_400_000.0))
+				// (Only some bodies', by name: `-Drelativity.looks=Moon,…`.)
+				.filter { look -> System.getProperty("relativity.looks")?.let { look.body in it.split(',') } != false }
 			for (look in looks) {
 				val (name, u, v) = Triple(look.name, look.u, look.v)
 				val up = look.up
@@ -292,9 +297,102 @@ class GlobeClientTest {
 				runOnClient { Globes.litAside = ASIDE }
 				waitTicks(5)
 				takeScreenshot("${shot}_aside")
+				// (And painted from its map, as it's seen from too far for voxels: the Moon from Earth.)
+				if (up > 500_000.0) {
+					runOnClient { AstronauticsConfig.Client.Render.farTerrain = false }
+					waitTicks(20)
+					takeScreenshot("${shot}_painted")
+					runOnClient { AstronauticsConfig.Client.Render.farTerrain = true }
+				}
 				runOnClient { Globes.litAside = 0.0 }
 			}
 			runOnClient { Globes.litAside = null }
 		}
+	}
+
+	/**
+	 * Pictures of other worlds' grounds from low over them: the Moon by a fresh crater some way across (found in its craters'
+	 * field), and in one of its seas of lava; and Mars.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.otherGrounds() {
+		if (!ClientTestInput.selected("otherGrounds")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			// (The Moon from Earth's ground at night, through a spyglass's narrow view: lit from the side, whatever its phase.)
+			moonFromEarth(this)
+			for ((name, what) in listOf("Moon" to "fresh", "Moon" to "lava", "Moon" to "highlands", "Mars" to "plains")) {
+				onServer { server ->
+					val galaxy = GalaxyWorld.of(server)
+					val body = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.first { it.name == name }.body!!
+					val level = PlanetSurfaces.surface(server, galaxy.home.id, body)!!
+					val field = PlanetSurfaces.craters(level.chunkSource.randomState())
+					val random = java.util.Random(5)
+					var x = 0; var z = 0
+					// (The rim of a fresh one: rubble, higher than its floor sixty blocks on by a few.)
+					for (n in 0 until 2_000_000) {
+						x = random.nextInt(400_000) - 200_000; z = random.nextInt(300_000) - 150_000
+						if (when (what) {
+							"fresh" -> field!!.fresh(x, z) > 0.8 && field.height(x, z) - field.height(x, z - 60) > 14.0
+							"lava" -> field!!.lava(x, z) && field.fresh(x, z) == 0.0
+							"highlands" -> !field!!.lava(x, z) && field.fresh(x, z) == 0.0
+							else -> true
+						}) break
+					}
+					val top = level.chunkSource.generator.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, level.chunkSource.randomState())
+					CreateAstronautics.LOGGER.info("Other grounds: {} {} at {}, {}, {}", name, what, x, top, z)
+					server.playerList.players.first().teleportTo(level, x + 0.5, top + 35.0, z + 30.5, setOf(), 180f, 30f)
+				}
+				waitTicks(100)
+				val level = computeOnClient { it.level!!.dimension().location().toString() }
+				var waited = 0; var still = 0
+				while (waited < 1600 && still < 5) { waitTicks(20); waited += 20; still = if (computeOnClient { VoxelLod.progress(level).let { it.first > 0 && it.second == 0 } }) still + 1 else 0 }
+				CreateAstronautics.LOGGER.info("Other grounds: {} {} seen after {} ticks", name, what, waited)
+				takeScreenshot("other_ground_${name.lowercase()}_$what")
+			}
+		}
+	}
+
+	/** The Moon from where on Earth it's high and the Sun's down, seen as through a telescope: as it is, lit from its side, and full. */
+	private fun ClientGameTestContext.moonFromEarth(world: net.kernelpanicsoft.archie.gametest.TestSingleplayerContext) {
+		// (Where it's to be seen from: tried all round the ground.)
+		val place = computeOnClient { mc ->
+			val level = mc.level!!
+			val shape = PlanetGravity.of(level)!!.shape
+			var best = Vec3.ZERO; var most = -2.0
+			for (i in 0 until 48) for (j in 0 until 16) {
+				val at = Vec3((i / 48.0 - 0.5) * shape.side, 200.0, ((j + 0.5) / 16.0 - 0.5) * shape.sideZ)
+				val good = minOf(SurfaceSky.wayTo(level, at, "Moon")!![1], 0.3 - SurfaceSky.wayTo(level, at, SystemDimensions.play(GalaxyWorld.client!!.let { it.system(it.home) }).bodies[0].name)!![1])
+				if (good > most) { most = good; best = at }
+			}
+			best
+		}
+		world.onServer { server -> server.playerList.players.first().teleportTo(server.overworld(), place.x, place.y, place.z, setOf(), 0f, 0f) }
+		waitTicks(100)
+		narrow = 0.8
+		try {
+			// (Its map's to be made first.)
+			for (n in 0 until 60) { waitTicks(20); if (computeOnClient { GlobeMaps.clientMap(GalaxyWorld.client!!.home.id, "3.1") != null }) break }
+			for ((name, light) in listOf("moon_from_earth" to null, "moon_from_earth_aside" to 80.0, "moon_from_earth_full" to 0.0)) {
+				runOnClient { mc ->
+					Globes.litAside = light
+					val (east, up, south) = SurfaceSky.wayTo(mc.level!!, mc.player!!.eyePosition, "Moon")!!
+					mc.player!!.yRot = Math.toDegrees(atan2(-east, south)).toFloat(); mc.player!!.xRot = Math.toDegrees(-asin(up)).toFloat()
+				}
+				waitTicks(3)
+				takeScreenshot("other_ground_$name")
+			}
+			CreateAstronautics.LOGGER.info("Other grounds: the Moon from Earth at {}, {} across", place, computeOnClient { SurfaceSky.wayTo(it.level!!, it.player!!.eyePosition, "Moon")!![3] })
+		} finally {
+			narrow = null
+			runOnClient { Globes.litAside = null }
+		}
+	}
+
+	/** How wide the client sees (degrees), if it isn't as it's set. */
+	@Volatile private var narrow: Double? = null
+
+	init {
+		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFov::class.java) { event -> narrow?.let { event.fov = it } }
 	}
 }

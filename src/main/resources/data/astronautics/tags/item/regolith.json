@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "astronautics:regolith",
+    "astronautics:dark_regolith",
+    "astronautics:pale_regolith",
+    "astronautics:red_regolith"
+  ]
+}

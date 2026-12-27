@@ -60,6 +60,7 @@
     "world.StuckChunkSaveMixin",
     "world.SpawnOnLandMixin",
     "world.LocalTimeMixin",
+    "world.DimensionTypeMixin",
     "world.LocalTimeServerMixin",
     "world.LocalTimePlayerMixin",
     "world.PhantomSpawnerMixin",

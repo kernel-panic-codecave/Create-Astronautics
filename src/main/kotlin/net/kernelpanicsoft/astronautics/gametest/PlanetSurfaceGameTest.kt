@@ -4,6 +4,7 @@ import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
@@ -144,7 +145,7 @@ class PlanetSurfaceGameTest {
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.K)!!
 		val planet = PlanetSurfaces.level(server, STYLED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
 		val source = planet.chunkSource
-		val styleBlocks = setOf(Blocks.RED_SAND, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE, Blocks.RED_SANDSTONE, Blocks.CALCITE, Blocks.GRAVEL, AstronauticsBlocks.DRY_CLAY.get(), Blocks.SAND) +
+		val styleBlocks = style.value().layers.values.flatMap { it.blocks }.toSet() +
 			BuiltInRegistries.BLOCK.filter { BuiltInRegistries.BLOCK.getKey(it).path.endsWith("terracotta") && "glazed" !in BuiltInRegistries.BLOCK.getKey(it).path }
 		val tops = HashMap<String, Int>()
 		val dug = HashMap<String, Int>()
@@ -240,7 +241,7 @@ class PlanetSurfaceGameTest {
 				PlanetClass.D to "planetoid_test", PlanetClass.O to "ocean_test")) {
 			val style = PlanetStyles.of(server.registryAccess(), planetClass)!!
 			val planet = PlanetSurfaces.level(server, name, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
-			val ground = style.value().layers.values.flatMap { listOfNotNull(it.top, it.under, it.deep) }.filterIsInstance<net.minecraft.world.level.block.Block>().toSet()
+			val ground = (style.value().layers.values + listOfNotNull(style.value().rubble)).flatMap { it.blocks }.toSet()
 			var columns = 0; var styled = 0; var woody = 0; var openWater = 0
 			val tops = HashMap<String, Int>()
 			// (An ocean world's all over it: any one place may be an island.)
@@ -723,6 +724,156 @@ class PlanetSurfaceGameTest {
 		PlanetSurfaces.remove(server, "crater_base_test")
 		assertTrue(deep > points / 50) { "only $deep of $points points in a deep crater" }
 		assertTrue(misses.size > 100 && median < 3.0) { "the ground's off the craters' field by a median $median at ${misses.size} points" }
+		succeed()
+	}
+
+	/**
+	 * Ice caps (PlanetNoise.Cap): on Mars, its poles are its cap's biome and nowhere below 60° is, nor on the Moon; on Earth, warm
+	 * for its kind or cold, its poles are snowy, and the farther its caps come the colder it is.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	fun GameTestHelper.icecapsAreAtThePoles() {
+		val access = level.server.registryAccess()
+		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
+			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val side = 4_000_000
+		/** How much of the ground, by tens of degrees from the equator, is icy. */
+		fun icy(planetClass: PlanetClass, warmth: Double): List<Double> {
+			val style = PlanetStyles.of(access, planetClass)!!
+			val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
+				split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = warmth, folded = true), style)
+			assertTrue(shape.cap != null) { "class ${planetClass.letter} has no caps" }
+			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+			val biomes = if (style.value().restyles) PlanetBiomeSource(overworld.biomeSource, style, access.lookupOrThrow(Registries.BIOME)) else overworld.biomeSource
+			val ice = IntArray(9); val all = IntArray(9)
+			val bare = HashMap<String, Int>()
+			for (z in -side / 4 until side / 4 step side / 200) for (x in -side / 2 until side / 2 step side / 200) {
+				val band = (Math.toDegrees(abs(PlanetNoise.latitude(shape, x.toDouble(), z.toDouble()))) / 10.0).toInt().coerceAtMost(8)
+				val biome = biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(200), QuartPos.fromBlock(z), state.sampler())
+				all[band]++
+				if (style.value().frozen?.let { biome.`is`(it) } ?: (biome.`is`(Tags.Biomes.IS_ICY) || biome.`is`(Tags.Biomes.IS_SNOWY) || "frozen" in biome.registeredName)) ice[band]++
+				else if (band == 8) bare.merge(biome.registeredName, 1, Int::plus)
+			}
+			CreateAstronautics.LOGGER.info("Ice caps: class {} ({}), past 80° not icy: {}", planetClass.letter, warmth, bare)
+			return List(9) { ice[it] / all[it].toDouble() }
+		}
+		val mars = icy(PlanetClass.K, 0.0); val moon = icy(PlanetClass.D, 0.0); val marginal = icy(PlanetClass.L, 0.0)
+		val earth = icy(PlanetClass.M, 0.0); val cold = icy(PlanetClass.M, -1.0); val warm = icy(PlanetClass.M, 1.0)
+		CreateAstronautics.LOGGER.info("Ice caps, by tens of degrees: Mars {}, Moon {}, marginal {}, Earth {}, cold {}, warm {}",
+			*listOf(mars, moon, marginal, earth, cold, warm).map { l -> l.map { "%.2f".format(it) } }.toTypedArray())
+		assertTrue(mars[8] > 0.9 && mars.take(6).all { it == 0.0 }) { "Mars: $mars" }
+		assertTrue(moon.take(7).all { it == 0.0 }) { "the Moon: $moon" }
+		assertTrue(marginal[8] > 0.9 && marginal.take(5).all { it == 0.0 }) { "marginal: $marginal" }
+		assertTrue(earth[8] > 0.8) { "Earth: $earth" }
+		assertTrue(cold[6] > earth[6] && earth[7] > warm[7]) { "cold $cold, usual $earth, warm $warm" }
+		succeed()
+	}
+
+	/** The Moon's land (without its craters) rolls gently, and Mars's is between it and the overworld's hills, on a ground of the same size ([PlanetNoise.Shape.relief]). */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
+	fun GameTestHelper.moonsLandIsGentle() {
+		val access = level.server.registryAccess()
+		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
+			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val side = 2_180_096
+		val moon = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
+			split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true), PlanetStyles.of(access, PlanetClass.D)).copy(craters = null)
+		/** How much the ground rises, of a block a block, over 16 blocks: usually, and at the steepest twentieth of places. */
+		fun steepness(shape: PlanetNoise.Shape): Pair<Double, Double> {
+			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+			val random = java.util.Random(7)
+			val rises = List(400) {
+				val x = random.nextInt(side) - side / 2; val z = random.nextInt(side / 2) - side / 4
+				fun at(x: Int) = overworld.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, state)
+				abs(at(x + 16) - at(x)) / 16.0
+			}.sorted()
+			return rises.average() to rises[rises.size * 19 / 20]
+		}
+		val gentle = steepness(moon); val hilly = steepness(moon.copy(relief = 1.0))
+		val open = steepness(moon.copy(shifts = moon.shifts - net.minecraft.world.level.levelgen.Noises.CAVE_ENTRANCE.location()))
+		CreateAstronautics.LOGGER.info("Moon's land, its caves open: rises {} ({})", open.first, open.second)
+		val mars = steepness(moon.copy(relief = PlanetStyles.of(access, PlanetClass.K)!!.value().relief))
+		CreateAstronautics.LOGGER.info("Moon's land: rises {} (its steepest twentieth over {}); Mars's {} ({}); as hilly as the overworld, {} ({})", gentle.first, gentle.second, mars.first, mars.second, hilly.first, hilly.second)
+		assertTrue(gentle.first < 0.6 * hilly.first && gentle.second < 0.35) { "rises $gentle, the overworld's $hilly" }
+		assertTrue(mars.first < 0.8 * hilly.first) { "Mars rises $mars, the overworld's $hilly" }
+		succeed()
+	}
+
+	/** Regolith's recipes are there and come out as they should: four of any make gravel, and each can be washed. */
+	@GameTest(template = SMALL, batch = "relativity_planet")
+	fun GameTestHelper.regolithIsGoodForGravel() {
+		val recipes = level.recipeManager
+		val stacks = AstronauticsBlocks.REGOLITH_ITEMS.map { net.minecraft.world.item.ItemStack(it.get()) }
+		val made = recipes.getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, net.minecraft.world.item.crafting.CraftingInput.of(2, 2, stacks), level)
+		assertTrue(made.isPresent && made.get().value().getResultItem(level.registryAccess()).`is`(Blocks.GRAVEL.asItem())) { "four regolith make $made" }
+		for (stack in stacks) {
+			val id = CreateAstronautics.id("splashing/" + BuiltInRegistries.ITEM.getKey(stack.item).path)
+			val wash = recipes.byKey(id).orElse(null)?.value()
+			assertTrue(wash != null && wash.ingredients.any { it.test(stack) }) { "$id is $wash" }
+		}
+		succeed()
+	}
+
+	/**
+	 * The Moon's craters over all of it (Craters' field, places picked evenly over its globe): lava in some of it, as much as
+	 * is to be, and fresh rubble in a little; the same either side of a fold, lava and rubble too; and nowhere cut: a block on,
+	 * the ground's never more than a few higher or lower, by the corners its ground turns about least of all. And what its ground's
+	 * patches are by (PlanetStyles.GROUND) is spread as its mixes take it to be, so its blocks are in the shares they're given.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 600)
+	fun GameTestHelper.moonsCratersAreWhole() {
+		val server = level.server
+		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.D)!!
+		val side = 2_180_096
+		val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, whole = true, folded = true), style)
+		val field = shape.craters!!.field(shape, 77L)
+		val random = java.util.Random(3)
+		var lava = 0; var fresh = 0; var low = 0.0; var high = 0.0; var step = 0.0; var where = ""
+		val places = 60_000
+		val at = DoubleArray(2)
+		fun walk(x: Int, z: Int) {
+			val off = maxOf(abs(field.height(x + 1, z) - field.height(x, z)), abs(field.height(x, z + 1) - field.height(x, z)))
+			if (off > step) { step = off; where = "$x, $z" }
+		}
+		val started = System.nanoTime()
+		repeat(places) {
+			val up = 2.0 * random.nextDouble() - 1.0
+			val turn = 2.0 * Math.PI * random.nextDouble()
+			val across = kotlin.math.sqrt(1.0 - up * up)
+			shape.globe!!.toGround(across * kotlin.math.cos(turn), across * kotlin.math.sin(turn), up, at)
+			val x = kotlin.math.floor(at[0]).toInt(); val z = kotlin.math.floor(at[1]).toInt()
+			val h = field.height(x, z)
+			low = minOf(low, h); high = maxOf(high, h)
+			if (field.lava(x, z)) lava++
+			if (field.fresh(x, z) > 0.5) fresh++
+			walk(x, z)
+		}
+		val each = (System.nanoTime() - started) / 3 / places
+		// (Along lines through a corner, a block at a time and a stride between: where craters on the globe and the ground's meet.)
+		repeat(60_000) {
+			val out = random.nextDouble() * 0.36 * side / 4
+			val turn = 2.0 * Math.PI * random.nextDouble()
+			walk((side / 4 + out * kotlin.math.cos(turn)).toInt(), (side / 8 + out * kotlin.math.sin(turn)).toInt())
+		}
+		var apart = 0.0
+		repeat(20_000) {
+			val x = random.nextInt(side) - side / 2
+			val over = random.nextInt(30_000)
+			val there = side / 2 - 1 - x; val edge = -side / 4
+			apart = maxOf(apart, abs(field.height(x, edge - 1 - over) - field.height(there + 1, edge + 1 + over)), abs(field.fresh(x, edge - 1 - over) - field.fresh(there + 1, edge + 1 + over)))
+		}
+		val state = net.minecraft.world.level.levelgen.RandomState.create(net.minecraft.world.level.levelgen.NoiseGeneratorSettings.dummy(),
+			server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), 5L)
+		val noise = state.getOrCreateNoise(PlanetStyles.GROUND)
+		val values = DoubleArray(40_000) { noise.getValue(random.nextInt(4_000_000).toDouble(), 0.0, random.nextInt(4_000_000).toDouble()) }
+		val spread = kotlin.math.sqrt(values.sumOf { it * it } / values.size)
+		CreateAstronautics.LOGGER.info("Moon's craters: {} of it lava, {} fresh rubble, from {} to {} blocks; at most {} a block (at {}); {} apart over a fold; {} ns a column; its patches' noise spread {}",
+			lava / places.toDouble(), fresh / places.toDouble(), low, high, step, where, apart, each, spread)
+		assertTrue(lava in places / 20..places * 3 / 10) { "$lava of $places are lava" }
+		assertTrue(fresh in places / 200..places / 8) { "$fresh of $places are rubble" }
+		assertTrue(step < 6.0) { "the ground's $step up or down in a block at $where" }
+		assertTrue(apart < 1e-6) { "it's $apart apart over a fold" }
+		assertTrue(abs(spread - PlanetStyles.Mix.SPREAD) < 0.04) { "the patches' noise is spread by $spread" }
 		succeed()
 	}
 
