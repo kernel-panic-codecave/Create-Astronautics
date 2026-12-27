@@ -6,6 +6,7 @@ import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.physics.galaxy.CloudDrift
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
@@ -96,9 +97,8 @@ object Weather {
 	}
 
 	/** A level's planet and its weather; and what it was at the chunks last asked about. */
-	private class Sky(val planet: PlanetGravity.Planet, val field: WeatherField, seed: Long) {
+	private class Sky(val planet: PlanetGravity.Planet, val field: WeatherField, val clouds: CloudField) {
 		val chunks = arrayOfNulls<Chunk>(CHUNKS)
-		val clouds = CloudField(seed, planet.shape.side.toDouble(), planet.shape.sideZ.toDouble())
 	}
 
 	/** The weather at chunk ([x], [z])'s middle at play time [t]. */
@@ -117,7 +117,8 @@ object Weather {
 		val galaxy = if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client ?: return null
 		val climate = climate(level, planet.body)
 		val seed = seed(galaxy, planet.star, planet.body)
-		return Sky(planet, WeatherField(seed, planet.shape.side.toDouble(), climate), seed).also { skies[level] = it }
+		val field = WeatherField(seed, planet.shape.side.toDouble(), climate)
+		return Sky(planet, field, clouds(seed, planet.shape, field)).also { skies[level] = it }
 	}
 
 	/** Whether [level]'s places each have their own weather. */
@@ -157,9 +158,17 @@ object Weather {
 		if (climate.cloud <= 0.0) return null
 		val seed = seed(galaxy, star, body)
 		val field = WeatherField(seed, shape.side.toDouble(), climate)
-		return Above(CloudField(seed, shape.side.toDouble(), shape.sideZ.toDouble()), dimension) { x, z, t ->
+		return Above(clouds(seed, shape, field), dimension) { x, z, t ->
 			field.at(PlanetNoise.latitude(shape, x, z), PI + PlanetNoise.longitude(shape, x, z), t)
 		}
+	}
+
+	/** The clouds over a map's [shape], from its middle, carried by its [field]'s winds. */
+	private fun clouds(seed: Long, shape: PlanetNoise.Shape, field: WeatherField): CloudField {
+		val side = shape.side.toDouble(); val sideZ = shape.sideZ.toDouble()
+		return CloudField(seed, side, sideZ, CloudDrift(side, sideZ, field.winds) { x, z ->
+			PlanetNoise.latitude(shape, shape.centreX + x, shape.centreZ + z) to PI + PlanetNoise.longitude(shape, shape.centreX + x, shape.centreZ + z)
+		})
 	}
 
 	private fun climate(level: Level, body: PlayBody): WeatherField.Climate =

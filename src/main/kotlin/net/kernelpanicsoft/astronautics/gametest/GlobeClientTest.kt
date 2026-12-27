@@ -352,6 +352,11 @@ class GlobeClientTest {
 				takeScreenshot("${shot}_none")
 				runOnClient { it.options.cloudStatus().set(CloudStatus.FANCY) }
 				CreateAstronautics.LOGGER.info("Clouds from space: {} from {} up: {} fps, {} without", look.name, look.up, fps, without)
+				// (Half a minute on: gone with the wind.)
+				if (look.up < 100_000.0) {
+					waitTicks(600); down(); waitTicks(2)
+					takeScreenshot("${shot}_later")
+				}
 				if (look.up in 500_000.0..3_000_000.0) {
 					runOnClient { Globes.litAside = ASIDE }
 					waitTicks(5)

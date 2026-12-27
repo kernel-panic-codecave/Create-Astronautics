@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.physics.galaxy.CloudDrift
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField.Layer
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
@@ -80,10 +81,17 @@ object CloudShell {
 		var painting: Picture<ByteArray>? = null
 		var whole = 0
 
+		/** The winds of the rounds the whole map's clouds are drawn in ([CloudDrift]), those being worked out, and the texture they're in. */
+		var blowing: Picture<FloatArray>? = null
+		var coming: Array<CloudDrift.Round>? = null
+		var rounds: Array<CloudDrift.Round>? = null
+		var winds = 0
+
 		fun drop() {
 			Clouds.drop(squares)
 			if (weather != 0) RenderSystem.deleteTexture(weather)
 			if (whole != 0) RenderSystem.deleteTexture(whole)
+			if (winds != 0) RenderSystem.deleteTexture(winds)
 		}
 	}
 
@@ -92,7 +100,7 @@ object CloudShell {
 	}
 
 	/** Whether the planet [name] (its star's number and path)'s clouds are drawn with all that's seen of them there (tests). */
-	fun drawn(name: String): Boolean = shells[name]?.let { it.weather != 0 && it.whole != 0 && it.squares.middles.last() != null } == true
+	fun drawn(name: String): Boolean = shells[name]?.let { it.weather != 0 && it.whole != 0 && it.winds != 0 && it.squares.middles.last() != null } == true
 
 	/** Every planet's let go (a world left). */
 	fun forget() {
@@ -123,20 +131,16 @@ object CloudShell {
 		// (Its place on the ground, in blocks from the map's middle, and in each layer's cells.)
 		val x = (chart.u - 0.5) * shape.side
 		val z = (chart.v - 0.5) * shape.sideZ
-		val at = DoubleArray(6)
-		for (layer in Layer.entries) {
-			val (east, south) = field.blown(layer, t)
-			at[2 * layer.ordinal] = (x + shape.half) / field.cellX - east
-			at[2 * layer.ordinal + 1] = (z + shape.halfZ) / field.cellZ - south
-		}
+		val at = Clouds.carried(shell.squares, x, z, t)
 		val pixel = 2.0 / (abs(projection.m11().toDouble()) * mc.mainRenderTarget.height)
 		// (The squares fine enough to be of use from this high up, if any cell's to be seen at all.)
 		val cells = height * pixel < BLURRED * WHOLE * field.cellX
 		val first = ceil(log2(maxOf(height / field.cellX / Clouds.USED, 1.0))).toInt().coerceIn(0, Clouds.LEVELS - 1)
 		Clouds.take(shell.squares)
 		if (cells) {
-			Clouds.make(shell.squares, at, first)
+			Clouds.make(shell.squares, at, t, first)
 			if (shell.whole == 0 && shell.painting == null) paint(shell, field)
+			blow(shell, t)
 		}
 		look(shell, level, shape.side, shape.sideZ, t)
 		take(shell)
@@ -167,6 +171,7 @@ object CloudShell {
 		RenderSystem.setShaderTexture(0, shell.squares.cells)
 		RenderSystem.setShaderTexture(1, shell.weather)
 		RenderSystem.setShaderTexture(2, shell.whole)
+		RenderSystem.setShaderTexture(3, shell.winds)
 		if (depth != null) RenderSystem.enableDepthTest() else RenderSystem.disableDepthTest()
 		RenderSystem.depthFunc(GL11.GL_LEQUAL)
 		RenderSystem.depthMask(false)
@@ -175,12 +180,17 @@ object CloudShell {
 		RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA)
 		val top = (radius + Layer.HIGH.base) / far
 		val (low, middle, highest) = Layer.entries
-		val blown = Layer.entries.map { field.blown(it, t) }
 		shader.safeGetUniform("CloudBase").set(low.base.toFloat(), middle.base.toFloat(), highest.base.toFloat(), pixel.toFloat())
 		shader.safeGetUniform("CloudShare").set(low.share.toFloat(), middle.share.toFloat(), highest.share.toFloat(), 0f)
-		shader.safeGetUniform("CloudEast").set(blown[0].first.toFloat(), blown[1].first.toFloat(), blown[2].first.toFloat(), 0f)
-		shader.safeGetUniform("CloudSouth").set(blown[0].second.toFloat(), blown[1].second.toFloat(), blown[2].second.toFloat(), 0f)
-		shader.safeGetUniform("CloudThere").set(there.toFloat(), if (shell.whole != 0) 1f else 0f, 0f, 0f)
+		shader.safeGetUniform("CloudBlown").set(low.blown.toFloat(), middle.blown.toFloat(), highest.blown.toFloat(), 0f)
+		shell.rounds?.forEachIndexed { of, round ->
+			shader.safeGetUniform("CloudRound$of").set(round.age(t).coerceIn(-CloudDrift.LASTS, CloudDrift.LASTS).toFloat(), maxOf(round.much(t), 1.0e-3).toFloat(), 0f, 0f)
+			for ((way, axis) in listOf("East" to field.across, "South" to field.down).withIndex()) {
+				val from = Layer.entries.map { round.start(it, way).mod(axis.second).toFloat() }
+				shader.safeGetUniform("Cloud${axis.first}$of").set(from[0], from[1], from[2], 0f)
+			}
+		}
+		shader.safeGetUniform("CloudThere").set(there.toFloat(), if (shell.whole != 0 && shell.winds != 0) 1f else 0f, 0f, 0f)
 		shader.safeGetUniform("CloudSun").set(along(3), along(0), -along(6), shell.stands)
 		for (c in 0..2) {
 			val from = FloatArray(Clouds.LEVELS * 2)
@@ -211,6 +221,15 @@ object CloudShell {
 			}
 			out
 		})
+	}
+
+	/** The winds of the rounds there are at [t] over the whole map, if they aren't those that are drawn. */
+	private fun blow(shell: Shell, t: Double) {
+		val drift = shell.sky.clouds.drift ?: return
+		val now = drift.rounds(t)
+		if (shell.blowing != null || shell.rounds?.get(0)?.number == now[0].number) return
+		shell.coming = now
+		shell.blowing = Picture(CloudDrift.ACROSS, CloudDrift.DOWN + 1, t, all { drift.picture(t) })
 	}
 
 	/** The weather over the whole map looked at again, if it's time. */
@@ -251,6 +270,16 @@ object CloudShell {
 			RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT)
 			RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL, 1000)
 			RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR)
+		}
+		shell.blowing?.takeIf { it.made.isDone }?.let {
+			shell.blowing = null
+			val values = it.made.join()
+			if (shell.winds == 0) shell.winds = Clouds.texture(GL30.GL_RGBA32F, it.wide, it.high, GL11.GL_RGBA, GL11.GL_FLOAT, GL11.GL_LINEAR)
+			RenderSystem.bindTexture(shell.winds)
+			Clouds.unpack()
+			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, it.wide, it.high, GL11.GL_RGBA, GL11.GL_FLOAT, BufferUtils.createFloatBuffer(values.size).put(values).flip())
+			RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT)
+			shell.rounds = shell.coming
 		}
 		shell.painting?.takeIf { it.made.isDone }?.let {
 			shell.painting = null

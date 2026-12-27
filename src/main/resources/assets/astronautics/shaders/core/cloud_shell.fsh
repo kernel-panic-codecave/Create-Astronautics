@@ -13,6 +13,8 @@ uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
 // Each layer's pattern over all the map, a texel to [WHOLE] cells.
 uniform sampler2D Sampler2;
+// The winds that carry them over all the map (blocks a second, east and south), each of the two rounds there are.
+uniform sampler2D Sampler3;
 uniform mat4 ModelViewMat;
 // What puts the globe's voxels on the screen, by whose depth these are hidden.
 uniform mat4 CloudDepth;
@@ -30,9 +32,15 @@ uniform vec4 CloudMap;
 // The layers' bases over the sea, and how wide a pixel is (radians); and their shares of the cloud there is.
 uniform vec4 CloudBase;
 uniform vec4 CloudShare;
-// How far the layers have been blown (cells), east and south.
-uniform vec4 CloudEast;
-uniform vec4 CloudSouth;
+// How much of the wind each layer goes with; how long each round's been carried (seconds, from half way through it) and how
+// much of it's to be seen; and how far each layer's pattern in it is taken from its own start (cells), east and south.
+uniform vec4 CloudBlown;
+uniform vec4 CloudRound0;
+uniform vec4 CloudRound1;
+uniform vec4 CloudEast0;
+uniform vec4 CloudEast1;
+uniform vec4 CloudSouth0;
+uniform vec4 CloudSouth1;
 // The first of the squares there is, and 1 if there's the picture of all the map's.
 uniform vec4 CloudThere;
 // The star's way, along the ground's east, up and south at the camera's place; and the highest the low clouds stand.
@@ -159,6 +167,15 @@ vec2 fromOf(int layer, int level) {
 	return c.zw;
 }
 
+// (An even spread's as a bell's, near enough, and back.)
+float bell(float n) { float c = clamp(n, 0.002, 0.998); return log(c / (1.0 - c)); }
+
+// [layer]'s pattern at [at] (cells), from the picture of all the map's.
+float wholeAt(int layer, vec2 at, vec2 cells) {
+	at -= cells * floor(at / cells);
+	return bell(texelFetch(Sampler2, min(ivec2(at / WHOLE), textureSize(Sampler2, 0) - 1), 0)[layer]);
+}
+
 // [layer]'s pattern at [place] (blocks from the map's middle), in cells as big as square [level]'s; below 0 if it isn't there.
 float patternAt(int layer, vec2 place, int level) {
 	vec2 size = vec2(2.0, 1.0) * CloudMap.x;
@@ -170,13 +187,16 @@ float patternAt(int layer, vec2 place, int level) {
 	}
 	if (CloudThere.y < 0.5) return -1.0;
 	vec2 cells = floor(size / CloudCell.xy + 0.5);
-	vec2 at = (place + 0.5 * size) / CloudCell.xy - vec2(CloudEast[layer], CloudSouth[layer]);
-	at -= cells * floor(at / cells);
-	return texelFetch(Sampler2, min(ivec2(at / WHOLE), textureSize(Sampler2, 0) - 1), 0)[layer];
+	vec2 at = (place + 0.5 * size) / CloudCell.xy;
+	// (Each round's carried as far as its own wind has it: CloudDrift, whose corners begin at the map's own edge.)
+	vec2 corners = vec2(textureSize(Sampler3, 0));
+	vec2 share = place / size + 0.5;
+	share.y -= floor(share.y);
+	vec4 wind = textureLod(Sampler3, vec2(share.x + 0.5 / corners.x, (share.y * (corners.y - 1.0) + 0.5) / corners.y), 0.0) * CloudBlown[layer];
+	float a = wholeAt(layer, at - wind.xy * CloudRound0.x / CloudCell.xy + vec2(CloudEast0[layer], CloudSouth0[layer]), cells);
+	float b = wholeAt(layer, at - wind.zw * CloudRound1.x / CloudCell.xy + vec2(CloudEast1[layer], CloudSouth1[layer]), cells);
+	return 1.0 / (1.0 + exp(-(a * CloudRound0.y + b * CloudRound1.y) / length(vec2(CloudRound0.y, CloudRound1.y))));
 }
-
-// (An even spread's as a bell's, near enough, and back.)
-float bell(float n) { float c = clamp(n, 0.002, 0.998); return log(c / (1.0 - c)); }
 
 // [patternAt], with what's over the edge where the map meets itself gone into it by that: the same either side.
 float meeting(int layer, vec2 place, int level) {

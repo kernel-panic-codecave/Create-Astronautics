@@ -570,8 +570,11 @@ up on after sleep or time's warp: the trades, the jets in waves and the polar wi
 carried along and go, turning as they do in their half of the globe. Air's followed back along them (two goings round of it,
 one fading as the other comes) to where it had its cloud from, so that's wound into the lows and drawn out along the jets; air
 come toward a pole has risen and clouds over, what's from there has sunk and is dry: fronts. The same angles round a small
-world as a large one. Still to use: the wind at a place, for the clouds' own drift (each layer's is one speed all over),
-sails, windmills and flight.
+world as a large one. Still to use: the wind at a place, for sails,
+windmills and flight.
+- **The clouds' own drift** (built: CloudDrift): each place's small clouds go with its wind (the low ones at 0.4 of it, the middle
+  0.7, the high all), for an hour's round, another's forming as it thins, so they change as they go and aren't drawn out into
+  streaks. A layer's cells all slide together by the wind over the camera, and which are cloud is asked again each minute.
 
 Clouds (from the ground and from space, built; the rest to build). The game's are replaced altogether, by our own, drawn by us so that they can be seen from orbit too:
 the weather's field on the surface, on the climb and as a shell round the globe, the same clouds from either side.

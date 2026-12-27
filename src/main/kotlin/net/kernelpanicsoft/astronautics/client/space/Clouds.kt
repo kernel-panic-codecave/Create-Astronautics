@@ -55,6 +55,9 @@ object Clouds {
 	/** How far (cells) the camera may be from a square's middle before it's made again. */
 	private const val STRAY = 32
 
+	/** How long (seconds of play) a square's cells go by before they're made again: those far from the camera go by the wind there, not over it. */
+	private const val STALE = 60.0
+
 	/** How often (seconds of play) the weather over them is looked at again. */
 	private const val LOOKED = 1.0
 
@@ -67,8 +70,8 @@ object Clouds {
 		event.registerShader(ShaderInstance(event.resourceProvider, CreateAstronautics.id("clouds"), DefaultVertexFormat.POSITION)) { SHADER = it }
 	}
 
-	/** One level's square: the middle cell of each layer's (its own cells, i then j), and their patterns, and each block of them's most, being made. */
-	internal class Making(val middle: LongArray, val cells: CompletableFuture<Array<ByteArray>>)
+	/** One level's square, as its clouds were at [t]: the middle cell of each layer's (its own cells, i then j), and their patterns, and each block of them's most, being made. */
+	internal class Making(val middle: LongArray, val t: Double, val cells: CompletableFuture<Array<ByteArray>>)
 
 	/** The weather over every square, round ([x], [z]), at [t]; and how high the clouds stand in it ([tops], each layer). */
 	internal class Skies(val x: Double, val z: Double, val t: Double, val states: FloatArray, val worst: FloatArray, val tops: FloatArray)
@@ -76,6 +79,11 @@ object Clouds {
 	/** A level's clouds, as they are on the GPU. */
 	internal class Over(val field: CloudField) {
 		val middles = arrayOfNulls<LongArray>(LEVELS)
+		val made = DoubleArray(LEVELS)
+
+		/** How far (cells) each layer's cells have been carried since they were first drawn, east then south, and when that was so. */
+		val gone = DoubleArray(6)
+		var last = Double.NaN
 		val making = arrayOfNulls<Making>(LEVELS)
 		var cells = 0
 		var blocks = 0
@@ -134,14 +142,9 @@ object Clouds {
 		val partial = Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)
 		val t = SpaceClock.seconds(level, partial)
 		// (Where the camera is in each layer's cells.)
-		val at = DoubleArray(6)
-		for (layer in Layer.entries) {
-			val (east, south) = field.blown(layer, t)
-			at[2 * layer.ordinal] = (camera.x - (shape.centreX - shape.half)) / field.cellX - east
-			at[2 * layer.ordinal + 1] = (camera.z - (shape.centreZ - shape.halfZ)) / field.cellZ - south
-		}
+		val at = carried(over, camera.x - shape.centreX, camera.z - shape.centreZ, t)
 		take(over)
-		make(over, at)
+		make(over, at, t)
 		look(level, over, camera, t)
 		if (!over.ready) return false
 		val skies = over.skies!!
@@ -198,6 +201,21 @@ object Clouds {
 	/** How far the clouds follow the game's own as those darken (1: wholly). */
 	private const val DIMMED = 0.6
 
+	/**
+	 * Where ([x], [z]) (blocks from the map's middle) is in each layer's own cells at [t], those carried on since they were
+	 * last looked at by the wind there: all of a layer's go together, so they glide, each still whole. Which clouds are in
+	 * them is the field's own say, wherever they've got to: made again before the wind elsewhere has put them far out.
+	 */
+	internal fun carried(over: Over, x: Double, z: Double, t: Double): DoubleArray {
+		val field = over.field
+		if (!over.last.isNaN() && t != over.last) {
+			val speed = DoubleArray(6).also { field.blown(x, z, t, it) }
+			for (k in 0 until 6) over.gone[k] += speed[k] * (t - over.last)
+		}
+		over.last = t
+		return DoubleArray(6) { k -> (if (k and 1 == 0) x / field.cellX + field.across / 2 else z / field.cellZ + field.down / 2) - over.gone[k] }
+	}
+
 	/** What's been made since, put on the GPU. */
 	internal fun take(over: Over) {
 		for (l in 0 until LEVELS) over.making[l]?.takeIf { it.cells.isDone }?.let {
@@ -211,6 +229,7 @@ object Clouds {
 			RenderSystem.bindTexture(over.blocks)
 			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, l * BLOCKS, BLOCKS, BLOCKS, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, BufferUtils.createByteBuffer(most.size).put(most).flip())
 			over.middles[l] = it.middle
+			over.made[l] = it.t
 		}
 		over.looking?.takeIf { it.isDone }?.let {
 			over.looking = null
@@ -226,17 +245,18 @@ object Clouds {
 		}
 	}
 
-	/** Squares the camera's left the middle of, from the [first] of any use, begun again round it. */
-	internal fun make(over: Over, at: DoubleArray, first: Int = 0) {
+	/** Squares the camera's left the middle of, or made too long before [t], from the [first] of any use, begun again round it. */
+	internal fun make(over: Over, at: DoubleArray, t: Double, first: Int = 0) {
+		val gone = over.gone.copyOf()
 		for (l in first until LEVELS) {
 			if (over.making[l] != null) continue
 			val step = 1L shl l
 			val middle = over.middles[l]
-			if (middle != null && (0 until 6).all { abs(at[it] - middle[it]) <= STRAY * step }) continue
+			if (middle != null && abs(t - over.made[l]) < STALE && (0 until 6).all { abs(at[it] - middle[it]) <= STRAY * step }) continue
 			// (On whole cells of the square's, so a far cell's the same one wherever it's seen from.)
 			val now = LongArray(6) { (floor(at[it]).toLong()).floorDiv(step) * step }
-			val corner = LongArray(6) { now[it] - WIDE / 2 * step }
-			over.making[l] = Making(now, GalaxyWorld.async { over.field.patterns(corner, step, WIDE).let { arrayOf(it, blocks(it)) } })
+			val corner = DoubleArray(6) { now[it] - WIDE / 2 * step + gone[it] }
+			over.making[l] = Making(now, t, GalaxyWorld.async { over.field.patterns(corner, step, WIDE, t).let { arrayOf(it, blocks(it)) } })
 		}
 	}
 

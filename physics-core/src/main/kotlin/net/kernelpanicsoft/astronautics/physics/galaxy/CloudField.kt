@@ -13,12 +13,12 @@ import kotlin.math.sqrt
 /**
  * A planet's clouds (docs/space.md: clouds): what cloud is over a place on its map at a time, in cells some [CELL] blocks
  * across, a pure function of its [seed] and its [weather], so what rains is under cloud, and the ground and orbit see the
- * same ones. Three layers, each blown along by its own wind: low (heaps, sheets where it's overcast, and storms rising
+ * same ones. Three layers, blown along by the planet's winds ([drift]; none: they stand still), the higher the faster: low (heaps, sheets where it's overcast, and storms rising
  * through all of it), middle, and high (thin, of ice).
  *
  * Its map is [side] by [sideZ] blocks and wraps both ways; the cells and their patterns fit it whole, so there's no seam.
  */
-class CloudField(private val seed: Long, side: Double, sideZ: Double) {
+class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift: CloudDrift? = null) {
 	private val own = Hash.mix(seed)
 
 	/** How many cells the map is across each way (whole patterns of the largest), and how big one is. */
@@ -27,17 +27,22 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double) {
 	val cellX: Double = side / across
 	val cellZ: Double = sideZ / down
 
-	/** A layer: its base over the sea (blocks), how fast it's blown (cells a second, east and south), and how much of the cloud it has. */
-	enum class Layer(val base: Double, val east: Double, val south: Double, val share: Double) {
-		LOW(130.0, 0.05, 0.01, 1.0),
-		MIDDLE(620.0, 0.11, -0.02, 0.75),
-		HIGH(1500.0, 0.2, 0.03, 0.6),
+	/** A layer: its base over the sea (blocks), how much of the wind it goes with (the ground holds back what's near it), and how much of the cloud it has. */
+	enum class Layer(val base: Double, val blown: Double, val share: Double) {
+		LOW(130.0, 0.4, 1.0),
+		MIDDLE(620.0, 0.7, 0.75),
+		HIGH(1500.0, 1.0, 0.6),
 	}
 
-	/** How far [layer]'s pattern has been blown by play time [t], in cells. */
-	fun blown(layer: Layer, t: Double): Pair<Double, Double> = (t * layer.east).mod(across.toDouble()) to (t * layer.south).mod(down.toDouble())
+	/** How fast every layer goes at ([x], [z]) (blocks from the map's middle) at [t], in cells a second, into [out]: a layer after another, east then south. */
+	fun blown(x: Double, z: Double, t: Double, out: DoubleArray) {
+		if (drift == null) return out.fill(0.0)
+		drift.wind(x, z, t, out)
+		val east = out[0] / cellX; val south = out[1] / cellZ
+		for (layer in Layer.entries) { out[2 * layer.ordinal] = east * layer.blown; out[2 * layer.ordinal + 1] = south * layer.blown }
+	}
 
-	/** How thick (blocks; 0: none) [layer]'s cloud is in its own cell ([i], [j]) (before it's blown), in weather [state]. */
+	/** How thick (blocks; 0: none) [layer]'s cloud is in the pattern's cell ([i], [j]) (before it's blown), in weather [state]. */
 	fun thick(layer: Layer, i: Long, j: Long, state: WeatherField.State): Double {
 		val cover = (state.cloud * layer.share).coerceIn(0.0, 1.0)
 		if (cover <= 0.0) return 0.0
@@ -58,18 +63,39 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double) {
 	}
 
 	/**
-	 * Every layer's [pattern] in a square of [n] by [n] cells, each [step] cells of the map across and taken as the one in
-	 * its middle is, without what's too small to be seen in them, from each layer's own corner ([from]: i then j, a layer after another); three bytes to a cell, as a
-	 * shader reads them (0 to 1).
+	 * Every layer's pattern as the winds have it at [t], in a square of [n] by [n] cells, each [step] cells of the map across
+	 * and taken as its middle is, without what's too small to be seen in them, from each layer's own corner ([from]: cells of
+	 * the map from its west and north edges, a layer after another); three bytes to a cell, as a shader reads them (0 to 1).
 	 */
-	fun patterns(from: LongArray, step: Long, n: Int): ByteArray {
+	fun patterns(from: DoubleArray, step: Long, n: Int, t: Double): ByteArray {
 		val out = ByteArray(n * n * 3)
+		val rounds = drift?.rounds(t)
+		val wind = DoubleArray(2)
 		for (layer in Layer.entries) {
 			val c = layer.ordinal
 			for (y in 0 until n) for (x in 0 until n)
-				out[(y * n + x) * 3 + c] = (pattern(layer, from[2 * c] + x * step + step / 2, from[2 * c + 1] + y * step + step / 2, step) * 255.0 + 0.5).toInt().toByte()
+				out[(y * n + x) * 3 + c] = (at(layer, from[2 * c] + (x + 0.5) * step, from[2 * c + 1] + (y + 0.5) * step, step, t, rounds, wind) * 255.0 + 0.5).toInt().toByte()
 		}
 		return out
+	}
+
+	/** [layer]'s pattern as the winds have it at [t], [x] and [y] cells from the map's west and north edges (as [pattern]). */
+	fun at(layer: Layer, x: Double, y: Double, t: Double, step: Long = 1L): Double = at(layer, x, y, step, t, drift?.rounds(t), DoubleArray(2))
+
+	private fun at(layer: Layer, x: Double, y: Double, step: Long, t: Double, rounds: Array<CloudDrift.Round>?, wind: DoubleArray): Double {
+		if (rounds == null) return under(bell(layer, x, y, step))
+		var sum = 0.0
+		var all = 0.0
+		for (round in rounds) {
+			val much = round.much(t)
+			if (much <= 0.0) continue
+			round.wind((x - across / 2) * cellX, (y - down / 2) * cellZ, wind)
+			val gone = round.age(t) * layer.blown
+			sum += much * bell(layer, x - wind[0] * gone / cellX + round.start(layer, 0), y - wind[1] * gone / cellZ + round.start(layer, 1), step)
+			all += much * much
+		}
+		// (Two bells' mix, as wide as one.)
+		return under(sum / sqrt(all))
 	}
 
 	/** The highest [layer]'s cloud can stand over its base in weather no worse than [state]. */
@@ -80,7 +106,10 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double) {
 	}
 
 	/** [layer]'s pattern in cell ([i], [j]), spread evenly from 0 to 1; seen [step] cells at a time, only what of it's wider than that. */
-	fun pattern(layer: Layer, i: Long, j: Long, step: Long = 1L): Double {
+	fun pattern(layer: Layer, i: Long, j: Long, step: Long = 1L): Double = under(bell(layer, i + 0.5, j + 0.5, step))
+
+	/** [pattern] at ([i], [j]), anywhere in its cells, before it's spread evenly: as a bell is, one wide. */
+	private fun bell(layer: Layer, i: Double, j: Double, step: Long): Double {
 		// (What kind of cloud it is there: 0, broad and whole; 1, broken into small ones.)
 		val broken = smooth(noise(layer.ordinal * KINDS + 1L, i, j, KIND) / (2.0 * SPREAD) + 0.5)
 		var sum = 0.0
@@ -92,17 +121,18 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double) {
 			all += much * much
 		}
 		// (Normal, near enough, of a known spread; to even by the normal's own share under it.)
-		return under(sum / (SPREAD * sqrt(all)))
+		return sum / (SPREAD * sqrt(all))
 	}
 
 	/** Gradient noise [size] cells to a cell of its own, wrapping with the map. */
-	private fun noise(kind: Long, i: Long, j: Long, size: Long): Double {
-		val x = i.mod(across); val y = j.mod(down)
-		val a = x / size; val b = y / size
-		val u = (x - a * size + 0.5) / size; val v = (y - b * size + 0.5) / size
+	private fun noise(kind: Long, i: Double, j: Double, size: Long): Double {
+		val x = i / size; val y = j / size
+		val left = floor(x); val over = floor(y)
+		val u = x - left; val v = y - over
+		val a = left.toLong(); val b = over.toLong()
 		val w = across / size; val h = down / size
 		fun corner(p: Long, q: Long, dx: Double, dy: Double): Double {
-			val way = (Hash.mix(Hash.mix(Hash.mix(own xor kind) xor (p % w)) xor (q % h)) and WAYS - 1L).toInt()
+			val way = (Hash.mix(Hash.mix(Hash.mix(own xor kind) xor p.mod(w)) xor q.mod(h)) and WAYS - 1L).toInt()
 			return EAST[way] * dx + SOUTH[way] * dy
 		}
 		val su = u * u * u * (u * (u * 6 - 15) + 10); val sv = v * v * v * (v * (v * 6 - 15) + 10)

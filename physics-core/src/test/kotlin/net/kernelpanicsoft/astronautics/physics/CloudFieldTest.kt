@@ -1,12 +1,17 @@
 package net.kernelpanicsoft.astronautics.physics
 
+import net.kernelpanicsoft.astronautics.physics.galaxy.CloudDrift
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField.Layer
+import net.kernelpanicsoft.astronautics.physics.galaxy.WindField
 import net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField.State
 import java.awt.image.BufferedImage
 import java.io.File
+import java.util.Random
 import javax.imageio.ImageIO
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -14,6 +19,10 @@ import kotlin.test.assertTrue
 /** A planet's clouds (CloudField): as much of the sky as its weather has, over all that rains, taller in storms, with no seam round the map. */
 class CloudFieldTest {
 	private val clouds = CloudField(42L, 8_000_000.0, 4_000_000.0)
+
+	/** The same, carried by winds over a plain map of the globe, its equator across the middle. */
+	private val drift = CloudDrift(8_000_000.0, 4_000_000.0, WindField(42L)) { x, z -> -z / 4_000_000.0 * PI to x / 4_000_000.0 * PI }
+	private val blown = CloudField(42L, 8_000_000.0, 4_000_000.0, drift)
 
 	/** The share of [layer]'s cells with cloud in weather [state], and their mean thickness, over cells spread wide. */
 	private fun over(layer: Layer, state: State): Pair<Double, Double> {
@@ -61,6 +70,49 @@ class CloudFieldTest {
 		}
 	}
 
+	/** Still as much of the sky as there should be, all through a round as one pattern gives way to the next. */
+	@Test
+	fun coversAsMuchWhileItsBlown() {
+		for (t in listOf(0.0, 450.0, 900.0, 1350.0, 1.0e6)) for (layer in Layer.entries) for (cover in listOf(0.2, 0.5)) {
+			var some = 0
+			for (a in 0 until 300) for (b in 0 until 300) if (blown.at(layer, a * 1731.0, b * 837.0, t) > 1.0 - cover) some++
+			assertTrue(abs(some / 90_000.0 - cover) < 0.03, "$layer at $t: ${some / 90_000.0} for $cover")
+		}
+	}
+
+	/** Clouds go the way the wind there blows and as fast, as much as their layer does: a while later, found that far on, not where they were. */
+	@Test
+	fun goesWithItsWind() {
+		val random = Random(4)
+		val speed = DoubleArray(6)
+		for (layer in Layer.entries) {
+			var on = 0.0; var still = 0.0; var fastest = 0.0; var n = 0
+			repeat(4000) {
+				val x = (random.nextDouble() - 0.5) * 8.0e6; val z = (random.nextDouble() - 0.5) * 3.0e6
+				val t = random.nextDouble() * 1.0e5
+				val a = x / blown.cellX + blown.across / 2; val b = z / blown.cellZ + blown.down / 2
+				blown.blown(x, z, t, speed)
+				val east = speed[2 * layer.ordinal] * 60.0; val south = speed[2 * layer.ordinal + 1] * 60.0
+				fastest = maxOf(fastest, sqrt(east * east + south * south) / 60.0 * blown.cellX)
+				if (sqrt(east * east + south * south) < 16.0) return@repeat
+				val was = blown.at(layer, a, b, t)
+				on += abs(blown.at(layer, a + east, b + south, t + 60.0) - was); still += abs(blown.at(layer, a, b, t + 60.0) - was); n++
+			}
+			println("Clouds: $layer a minute on: ${on / n} off with the wind, ${still / n} where they were ($n places), at most $fastest blocks a second")
+			assertTrue(n > 100 && on < 0.35 * still, "$layer: ${on / n} and ${still / n}")
+			assertTrue(fastest in 5.0..80.0, "$layer goes $fastest")
+		}
+	}
+
+	/** Nothing leaps as a round ends and another begins. */
+	@Test
+	fun roundsRunOn() {
+		val turn = 40 * CloudDrift.LASTS / 2
+		var most = 0.0
+		for (k in 0 until 5000) most = maxOf(most, abs(blown.at(Layer.LOW, k * 1331.0 + 0.5, k * 77.0 + 0.5, turn + 1.0e-3) - blown.at(Layer.LOW, k * 1331.0 + 0.5, k * 77.0 + 0.5, turn - 1.0e-3)))
+		assertTrue(most < 1.0e-3, "$most from one moment to the next")
+	}
+
 	@Test
 	fun quick() {
 		val start = System.nanoTime()
@@ -69,7 +121,7 @@ class CloudFieldTest {
 		println("Clouds: ${(System.nanoTime() - start) / 250_000} ns a cell ($sum)")
 		repeat(3) {
 			val then = System.nanoTime()
-			clouds.patterns(LongArray(6) { k -> k * 1000L + it }, 4L, 512)
+			blown.patterns(DoubleArray(6) { k -> k * 1000.0 + it }, 4L, 512, 1.0e5)
 			println("Clouds: a square of every layer's in ${(System.nanoTime() - then) / 1_000_000} ms")
 		}
 	}
