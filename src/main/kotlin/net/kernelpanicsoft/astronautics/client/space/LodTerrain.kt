@@ -129,6 +129,7 @@ object LodTerrain {
 			asked.clear()
 			arrived.clear()
 			Clouds.forget()
+			CloudShell.forget()
 		}
 	}
 

@@ -565,10 +565,21 @@ pack's own; and none in the Nether, under its ceiling.
 - **One light** for all of it: the fog, the ground far off and the clouds take theirs from this sky, or the horizon has
   a seam.
 
-Clouds (to build). The game's are replaced altogether, by our own, drawn by us so that they can be seen from orbit too:
+Winds (built: WindField). A weather simulation that can be asked for any moment by itself, so nothing's kept, sent or caught
+up on after sleep or time's warp: the trades, the jets in waves and the polar winds, with lows and highs that come, are
+carried along and go, turning as they do in their half of the globe. Air's followed back along them (two goings round of it,
+one fading as the other comes) to where it had its cloud from, so that's wound into the lows and drawn out along the jets; air
+come toward a pole has risen and clouds over, what's from there has sunk and is dry: fronts. The same angles round a small
+world as a large one. Still to use: the wind at a place, for the clouds' own drift (each layer's is one speed all over),
+sails, windmills and flight.
+
+Clouds (from the ground and from space, built; the rest to build). The game's are replaced altogether, by our own, drawn by us so that they can be seen from orbit too:
 the weather's field on the surface, on the climb and as a shell round the globe, the same clouds from either side.
 - **Layers and kinds,** their thickness real: low (fog, flat grey sheets, fair-weather heaps), middle (ripples, grey
   veils), high (wisps of ice), and storms rising through all of them, spreading at the top. Their shadows on the ground.
+- **From space** (built: CloudShell): each layer a shell round the globe with its real bottom and top, the same cells and
+  weather as its ground has. The low one's followed through cell by cell where storms stand in it; elsewhere they're all
+  thinner than a cell's wide, and met as they lie. From far off, how much cloud there is.
 - **Three styles,** a client's choice, all drawing the same clouds: **vanilla** (the game's flat blocks, in layers, taller
   where it's thicker; the default, and cheapest), **stylized** (soft and rounded, clean shapes, after the manner of
   Complementary's, our own work) and **realistic** (fine wisps, light scattered through). The last two at a reduced
@@ -938,7 +949,7 @@ written as a plan.
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
-   5. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic; giants as thick air.
+   5. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit (built); stylized; realistic; giants as thick air.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).

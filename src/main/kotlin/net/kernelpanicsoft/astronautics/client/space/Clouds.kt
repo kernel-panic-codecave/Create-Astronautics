@@ -42,8 +42,11 @@ import kotlin.math.pow
 object Clouds {
 	/** How many cells across a square of them is, how many of those there are, and how much weather there is over one. */
 	private const val WIDE = 512
-	private const val LEVELS = 8
+	internal const val LEVELS = 8
 	private const val SKY = 32
+
+	/** How far from the camera a square's cells are used, in its own (clouds.fsh's). */
+	internal const val USED = 200.0
 
 	/** How many cells across a block of them is, passed over whole where there's nothing in it. */
 	private const val BLOCK = 16
@@ -65,13 +68,13 @@ object Clouds {
 	}
 
 	/** One level's square: the middle cell of each layer's (its own cells, i then j), and their patterns, and each block of them's most, being made. */
-	private class Making(val middle: LongArray, val cells: CompletableFuture<Array<ByteArray>>)
+	internal class Making(val middle: LongArray, val cells: CompletableFuture<Array<ByteArray>>)
 
 	/** The weather over every square, round ([x], [z]), at [t]; and how high the clouds stand in it ([tops], each layer). */
-	private class Skies(val x: Double, val z: Double, val t: Double, val states: FloatArray, val worst: FloatArray, val tops: FloatArray)
+	internal class Skies(val x: Double, val z: Double, val t: Double, val states: FloatArray, val worst: FloatArray, val tops: FloatArray)
 
 	/** A level's clouds, as they are on the GPU. */
-	private class Over(val field: CloudField) {
+	internal class Over(val field: CloudField) {
 		val middles = arrayOfNulls<LongArray>(LEVELS)
 		val making = arrayOfNulls<Making>(LEVELS)
 		var cells = 0
@@ -196,7 +199,7 @@ object Clouds {
 	private const val DIMMED = 0.6
 
 	/** What's been made since, put on the GPU. */
-	private fun take(over: Over) {
+	internal fun take(over: Over) {
 		for (l in 0 until LEVELS) over.making[l]?.takeIf { it.cells.isDone }?.let {
 			over.making[l] = null
 			if (over.cells == 0) over.cells = texture(GL30.GL_RGB8, WIDE, WIDE * LEVELS, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, GL11.GL_NEAREST)
@@ -223,9 +226,9 @@ object Clouds {
 		}
 	}
 
-	/** Squares the camera's left the middle of, begun again round it. */
-	private fun make(over: Over, at: DoubleArray) {
-		for (l in 0 until LEVELS) {
+	/** Squares the camera's left the middle of, from the [first] of any use, begun again round it. */
+	internal fun make(over: Over, at: DoubleArray, first: Int = 0) {
+		for (l in first until LEVELS) {
 			if (over.making[l] != null) continue
 			val step = 1L shl l
 			val middle = over.middles[l]
@@ -286,21 +289,21 @@ object Clouds {
 		most
 	}
 
-	private fun drop(over: Over) {
+	internal fun drop(over: Over) {
 		if (over.blocks != 0) RenderSystem.deleteTexture(over.blocks)
 		if (over.worst != 0) RenderSystem.deleteTexture(over.worst)
 		if (over.cells != 0) RenderSystem.deleteTexture(over.cells)
 		if (over.weather != 0) RenderSystem.deleteTexture(over.weather)
 	}
 
-	private fun unpack() {
+	internal fun unpack() {
 		GlStateManager._pixelStore(GL11.GL_UNPACK_ROW_LENGTH, 0)
 		GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_ROWS, 0)
 		GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_PIXELS, 0)
 		GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, 1)
 	}
 
-	private fun texture(kind: Int, wide: Int, high: Int, format: Int, type: Int, filter: Int): Int {
+	internal fun texture(kind: Int, wide: Int, high: Int, format: Int, type: Int, filter: Int): Int {
 		val texture = GL11.glGenTextures()
 		RenderSystem.bindTexture(texture)
 		unpack()

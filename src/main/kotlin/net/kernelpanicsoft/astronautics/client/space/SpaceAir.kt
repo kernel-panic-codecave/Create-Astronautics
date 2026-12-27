@@ -120,7 +120,7 @@ object SpaceAir {
 	}
 
 	/** A square facing the camera, toward the middle of a globe it's [from], [half] as big each way as it's far. */
-	private fun square(from: DoubleArray, far: Double, half: Double, modelView: Matrix4f, projection: Matrix4f) {
+	internal fun square(from: DoubleArray, far: Double, half: Double, modelView: Matrix4f, projection: Matrix4f) {
 		val n = DoubleArray(3) { -from[it] / far }
 		val a = if (abs(n[1]) < 0.9) doubleArrayOf(-n[2], 0.0, n[0]) else doubleArrayOf(0.0, n[2], -n[1])
 		val l = sqrt(a.sumOf { it * it })

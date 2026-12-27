@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.client.space.Clouds
+import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
@@ -14,6 +16,7 @@ import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
@@ -255,7 +258,8 @@ class GlobeClientTest {
 		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
 			val play = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)) }
-			runOnClient { Globes.litAside = 0.0 }
+			// (The ground's what's looked at: no clouds over it.)
+			runOnClient { Globes.litAside = 0.0; it.options.cloudStatus().set(CloudStatus.OFF) }
 			/** A place on a body's map ([u] of its width, [v] of its height), and how far up (blocks) to see it from. */
 			class Look(val body: String, val name: String, val u: Double, val v: Double, val up: Double, val wait: Int = 900)
 			val looks = listOf(Look("Earth", "corner", 0.72, 0.06, 260_000.0, 3000), Look("Earth", "corner", 0.72, 0.06, 2_000_000.0),
@@ -268,27 +272,7 @@ class GlobeClientTest {
 				val up = look.up
 				val body = play.bodies.first { if (look.body == "Earth") it.body?.overworld == true else it.name == look.body }
 				val shape = GlobeMaps.shapeOf(body)
-				onServer { server ->
-					val galaxy = GalaxyWorld.of(server)
-					val map = SphereFrames.mapKey(galaxy.home.id, body.path)
-					val grid = Grid.scale(galaxy, map)
-					val t = LocalFrames.now(server)
-					val chart = GlobeChart(shape.globe).also { it.startAt(u, v) }
-					val f = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, body, t), it) }
-					val r = SphereFrames.trueRadius(body) + up
-					// (Held over the ground there: nothing pulls its frame, and it goes round with the ground. The one it was in is let go.)
-					val at = DoubleArray(3) { f[it] * r / grid }
-					val ground = SurfaceCrossing.ground(Vec3(f[0] * r, f[1] * r, f[2] * r), SphereFrames.day(body)).scale(20.0 / grid)
-					val with = doubleArrayOf(ground.x, ground.y, ground.z)
-					val (frame, level) = LocalFrames.make(server, map, at, with)
-					LocalFrames.hold(server, frame, at, with)
-					val player = server.playerList.players.first()
-					val left = LocalFrames.frame(server, player.serverLevel().dimension())
-					player.teleportTo(level, 0.5, 0.0, 0.5, setOf(), 180f, 90f)
-					PlayerOrientation.reset(player, level.dimension())
-					PlayerOrientation.turn(player, Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(f).transpose()), level.dimension())
-					left?.let { LocalFrames.remove(server, it.id) }
-				}
+				holdOver(play, body, u, v, up)
 				// (Looking down before anything's waited for: what's loaded is what's in view. Each look round, as the
 				// teleport, when it comes, turns the player its own way.)
 				waitTicks(20)
@@ -325,6 +309,83 @@ class GlobeClientTest {
 				runOnClient { Globes.litAside = 0.0 }
 			}
 			runOnClient { Globes.litAside = null }
+		}
+	}
+
+	/**
+	 * Earth's clouds from space (CloudShell): over one place at the height its ground's sky ends, from under it and over it, the
+	 * same clouds either side; over a corner of its map and its edge, no seam; and from farther and farther off, by day and at its edge.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.cloudsFromSpace() {
+		if (!ClientTestInput.selected("cloudsFromSpace")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			val play = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)) }
+			val earth = play.bodies.first { it.body?.overworld == true }
+			val name = "${play.system.star.id}/${earth.path}"
+			val shape = GlobeMaps.shapeOf(earth)
+			runOnClient { Globes.litAside = 0.0; it.options.cloudStatus().set(CloudStatus.FANCY) }
+			fun down() = runOnClient { it.player!!.yRot = 180f; it.player!!.xRot = 90f }
+			class Look(val name: String, val u: Double, val v: Double, val up: Double)
+			val edge = PlanetGravity.BOUNDARY_SHARE * SphereFrames.trueRadius(earth)
+			// (The same place from just under its boundary, on its own ground's side.)
+			command("tp @a ${(0.45 - 0.5) * shape.side} ${(0.95 * edge).toInt()} ${(0.4 - 0.5) * shape.sideZ} 180 90")
+			var waited = 0
+			while (waited < 600 && !computeOnClient { Clouds.drawn(it.level!!) }) { waitTicks(20); waited += 20 }
+			waitTicks(300); down(); waitTicks(5)
+			takeScreenshot("clouds_space_under")
+			for (look in listOf(Look("over", 0.45, 0.4, 1.05 * edge), Look("over", 0.45, 0.4, 150_000.0), Look("over", 0.45, 0.4, 600_000.0), Look("over", 0.45, 0.4, 2_500_000.0), Look("over", 0.45, 0.4, 12_000_000.0),
+					Look("corner", 0.72, 0.06, 260_000.0), Look("edge", 0.4, 0.003, 150_000.0), Look("edge", 0.4, 0.003, 600_000.0))) {
+				holdOver(play, earth, look.u, look.v, look.up)
+				waitTicks(20)
+				waited = 0
+				val far = look.up > 10_000_000.0
+				while (waited < 1200 && !(waited >= 300 && (far || computeOnClient { CloudShell.drawn(name) }))) { down(); waitTicks(20); waited += 20 }
+				check(far || computeOnClient { CloudShell.drawn(name) }) { "${look.name} from ${look.up}: no clouds" }
+				val shot = "clouds_space_${look.name}_${(look.up / 1000).toInt()}"
+				takeScreenshot(shot)
+				val fps = List(3) { waitTicks(20); computeOnClient { it.fps } }
+				runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
+				val without = List(3) { waitTicks(20); computeOnClient { it.fps } }
+				takeScreenshot("${shot}_none")
+				runOnClient { it.options.cloudStatus().set(CloudStatus.FANCY) }
+				CreateAstronautics.LOGGER.info("Clouds from space: {} from {} up: {} fps, {} without", look.name, look.up, fps, without)
+				if (look.up in 500_000.0..3_000_000.0) {
+					runOnClient { Globes.litAside = ASIDE }
+					waitTicks(5)
+					takeScreenshot("${shot}_aside")
+					runOnClient { Globes.litAside = 0.0 }
+				}
+			}
+			runOnClient { Globes.litAside = null }
+		}
+	}
+
+	/** The player held over the place ([u] of its width, [v] of its height) of [body]'s map, [up] blocks over its sea, looking down. */
+	private fun TestSingleplayerContext.holdOver(play: PlaySystem, body: PlayBody, u: Double, v: Double, up: Double) {
+		val shape = GlobeMaps.shapeOf(body)
+		onServer { server ->
+			val galaxy = GalaxyWorld.of(server)
+			val map = SphereFrames.mapKey(galaxy.home.id, body.path)
+			val grid = Grid.scale(galaxy, map)
+			val t = LocalFrames.now(server)
+			val chart = GlobeChart(shape.globe).also { it.startAt(u, v) }
+			val f = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, body, t), it) }
+			val r = SphereFrames.trueRadius(body) + up
+			// (Held over the ground there: nothing pulls its frame, and it goes round with the ground. The one it was in is let go.)
+			val at = DoubleArray(3) { f[it] * r / grid }
+			val ground = SurfaceCrossing.ground(Vec3(f[0] * r, f[1] * r, f[2] * r), SphereFrames.day(body)).scale(20.0 / grid)
+			val with = doubleArrayOf(ground.x, ground.y, ground.z)
+			val (frame, level) = LocalFrames.make(server, map, at, with)
+			LocalFrames.hold(server, frame, at, with)
+			val player = server.playerList.players.first()
+			val left = LocalFrames.frame(server, player.serverLevel().dimension())
+			player.teleportTo(level, 0.5, 0.0, 0.5, setOf(), 180f, 90f)
+			PlayerOrientation.reset(player, level.dimension())
+			PlayerOrientation.turn(player, Quaterniond().setFromNormalized(SurfaceCrossing.shellToPlane(f).transpose()), level.dimension())
+			left?.let { LocalFrames.remove(server, it.id) }
 		}
 	}
 

@@ -7,8 +7,11 @@ import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField
+import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
@@ -112,8 +115,8 @@ object Weather {
 		val planet = LocalTime.planet(level) ?: return null
 		skies[level]?.let { if (it.planet === planet) return it }
 		val galaxy = if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client ?: return null
-		val climate = planet.body.body?.planetClass?.let { PlanetStyles.of(level.registryAccess(), it) }?.value()?.weather ?: WeatherField.Climate.NONE
-		val seed = Hash.of(galaxy.seed, planet.star, planet.body.path.hashCode().toLong())
+		val climate = climate(level, planet.body)
+		val seed = seed(galaxy, planet.star, planet.body)
 		return Sky(planet, WeatherField(seed, planet.shape.side.toDouble(), climate), seed).also { skies[level] = it }
 	}
 
@@ -137,6 +140,33 @@ object Weather {
 	/** The clouds of [level]'s planet, or null if it has the game's. */
 	fun clouds(level: Level): CloudField? = sky(level)?.clouds
 
+	/** [body]'s weather and [clouds] over all its map, from off it: [at] each place by its planet's own, under what's been given its surface [dimension] (if it's known). */
+	class Above internal constructor(val clouds: CloudField, private val dimension: String?, private val at: (Double, Double, Double) -> WeatherField.State) {
+		/** The weather as it is now, by [level]'s clock: that at (x, z) on the map, to be asked anywhere. */
+		fun now(level: Level): (Double, Double) -> WeatherField.State {
+			val t = time(level)
+			val much = given(level, dimension)
+			return { x, z -> over(much) { at(x, z, t) } }
+		}
+	}
+
+	/** The weather over [star]'s [body], its map's [shape], as [level]'s side knows it; null if it hasn't any. */
+	fun above(level: Level, star: Long, body: PlayBody, shape: PlanetNoise.Shape, dimension: String?): Above? {
+		val galaxy = if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client ?: return null
+		val climate = climate(level, body)
+		if (climate.cloud <= 0.0) return null
+		val seed = seed(galaxy, star, body)
+		val field = WeatherField(seed, shape.side.toDouble(), climate)
+		return Above(CloudField(seed, shape.side.toDouble(), shape.sideZ.toDouble()), dimension) { x, z, t ->
+			field.at(PlanetNoise.latitude(shape, x, z), PI + PlanetNoise.longitude(shape, x, z), t)
+		}
+	}
+
+	private fun climate(level: Level, body: PlayBody): WeatherField.Climate =
+		body.body?.planetClass?.let { PlanetStyles.of(level.registryAccess(), it) }?.value()?.weather ?: WeatherField.Climate.NONE
+
+	private fun seed(galaxy: Galaxy, star: Long, body: PlayBody): Long = Hash.of(galaxy.seed, star, body.path.hashCode().toLong())
+
 	private fun time(level: Level): Double = now(level).stopped.let { if (it >= 0.0) it else SpaceClock.seconds(level) }
 
 	/** [now] for all of the chunk ([x], [z]) is in: kept a second, as every chunk asks each tick. */
@@ -149,11 +179,22 @@ object Weather {
 		return at(sky, cx * 16.0 + 8.0, cz * 16.0 + 8.0, t).also { sky.chunks[i] = Chunk(cx, cz, t, it) }
 	}
 
-	/** [own], or [level]'s given weather over it, coming on and going off as the game's does. */
-	private inline fun over(level: Level, own: () -> WeatherField.State): WeatherField.State {
+	/** Weather given a level's planet, and how much of it there is yet (0 to 1). */
+	private class Over(val given: Given, val on: Double)
+
+	/** What's been given the level named [dimension], as [level]'s clock has it, coming on and going off as the game's does; null if nothing. */
+	private fun given(level: Level, dimension: String?): Over? {
 		val now = now(level)
-		val given = now.given[level.dimension().location().toString()] ?: return own()
-		val on = minOf(level.gameTime - given.from, if (now.stopped >= 0.0) TURNS else given.until - level.gameTime).coerceIn(0L, TURNS) / TURNS.toDouble()
+		val given = now.given[dimension ?: return null] ?: return null
+		return Over(given, minOf(level.gameTime - given.from, if (now.stopped >= 0.0) TURNS else given.until - level.gameTime).coerceIn(0L, TURNS) / TURNS.toDouble())
+	}
+
+	/** [own], or [level]'s given weather over it. */
+	private inline fun over(level: Level, own: () -> WeatherField.State): WeatherField.State = over(given(level, level.dimension().location().toString()), own)
+
+	private inline fun over(over: Over?, own: () -> WeatherField.State): WeatherField.State {
+		val given = over?.given ?: return own()
+		val on = over.on
 		if (on <= 0.0) return own()
 		val rain = if (given.rain) 1.0 else 0.0
 		val thunder = if (given.thunder) 1.0 else 0.0

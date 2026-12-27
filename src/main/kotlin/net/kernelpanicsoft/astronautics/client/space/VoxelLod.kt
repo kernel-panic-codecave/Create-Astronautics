@@ -726,7 +726,7 @@ object VoxelLod {
 	}
 
 	/** How much of where its ground really is on its globe a planet of [radius]'s seen by from [height]: none at its orbit boundary, as its surface has it there; all from [TRUE_FROM] times as high. */
-	private fun trueFrom(height: Double, radius: Double): Double {
+	internal fun trueFrom(height: Double, radius: Double): Double {
 		val t = (ln(height / (PlanetGravity.BOUNDARY_SHARE * radius)) / ln(TRUE_FROM)).coerceIn(0.0, 1.0)
 		return t * t * (3.0 - 2.0 * t)
 	}
@@ -791,8 +791,8 @@ object VoxelLod {
 		d.tree.drawTranslucent(view)
 	}
 
-	/** A planet's globe ready to be [draw]n: [covered], all of it that's in sight here (else what isn't is left empty). */
-	class Globe(val covered: Boolean, val draw: () -> Unit)
+	/** A planet's globe ready to be [draw]n: [covered], all of it that's in sight here (else what isn't is left empty); put on the screen by [projection]. */
+	class Globe(val covered: Boolean, val projection: Matrix4f, val draw: () -> Unit)
 
 	/**
 	 * Planet [surface]'s globe seen from space, from its surface's own sections: the same tree the surface itself is drawn
@@ -819,7 +819,7 @@ object VoxelLod {
 		val covered = d.tree.covered(view)
 		if (covered) d.shown = true
 		if (!d.shown) return null
-		return Globe(covered) {
+		return Globe(covered, far) {
 			d.gpu.noMask()
 			d.tree.draw(view, focal)
 			d.tree.drawTranslucent(view)

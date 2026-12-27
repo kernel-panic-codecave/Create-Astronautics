@@ -186,18 +186,20 @@ object Globes {
 				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
 				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, bands / 2, slopes)
 			}
+			fun clouds(depth: Matrix4f?) = CloudShell.over(level, play.system.star.id, body, name, charts.getValue(name), toCamera, spin, light, modelView, projection, depth)
 			if (globe != null) {
 				RenderSystem.enableDepthTest()
 				RenderSystem.depthFunc(GL11.GL_LEQUAL)
 				RenderSystem.depthMask(true)
 				RenderSystem.disableBlend()
 				globe.draw()
+				clouds(globe.projection)
 				// (What's nearer drawn over it, whatever its depth.)
 				farthest()
 				RenderSystem.depthMask(false)
 				RenderSystem.disableCull()
 				RenderSystem.enableBlend()
-			}
+			} else clouds(null)
 			SpaceAir.over(play.system.star.id, body, DoubleArray(3) { toCamera[it] * SphereFrames.SYSTEM_GRID / SphereFrames.trueRadius(body) }, light, modelView, projection)
 		}
 		RenderSystem.defaultBlendFunc()
