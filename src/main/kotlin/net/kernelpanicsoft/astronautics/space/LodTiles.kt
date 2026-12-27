@@ -70,7 +70,7 @@ object LodTiles {
 	const val TOP = 20
 
 	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks; 4, features). */
-	private const val FORMAT = 7
+	private const val FORMAT = 8
 
 	/** The highest level whose features are each where they'll be ([Run]s); coarser, each cell's drawn from its biome's ([Samples.canopy]). */
 	const val FEATURES_EXACT = 1

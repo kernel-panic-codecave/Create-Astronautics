@@ -465,9 +465,12 @@ object PlanetSurfaces {
 		if (generator !is NoiseBasedChunkGenerator) return generator
 		val value = style.value()
 		val s = generator.generatorSettings().value()
+		// (No aquifers on a dry world: they'd wall their cells off from one another, each with its own level of nothing, and
+		// those walls stand up out of the ground by several blocks, a patchwork of them all over it.)
+		val aquifers = s.aquifersEnabled() && !value.fluid.isAir
 		val settings = NoiseGeneratorSettings(
 			s.noiseSettings(), s.defaultBlock(), value.fluid, s.noiseRouter(), SurfaceRules.sequence(value.rule, s.surfaceRule()),
-			s.spawnTarget(), s.seaLevel(), s.disableMobGeneration(), s.aquifersEnabled(), s.oreVeinsEnabled(), s.useLegacyRandomSource(),
+			s.spawnTarget(), s.seaLevel(), s.disableMobGeneration(), aquifers, s.oreVeinsEnabled(), s.useLegacyRandomSource(),
 		)
 		val biomes = PlanetBiomeSource(generator.biomeSource, style, server.registryAccess().lookupOrThrow(Registries.BIOME))
 		return NoiseBasedChunkGenerator(biomes, Holder.direct(settings))

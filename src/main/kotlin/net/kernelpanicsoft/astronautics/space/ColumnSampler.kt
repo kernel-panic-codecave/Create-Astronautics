@@ -108,7 +108,8 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 			var ly = minOf(guess + 1, highest)
 			while (ly < highest && at(lx, ly, lz) > 0.0) ly += 2
 			while (ly > lowest && at(lx, ly, lz) <= 0.0) ly--
-			guess = ly
+			// (Down a hole, the next is looked for from near its rim still: from its floor, what's beside it would be found under its roof.)
+			guess = maxOf(ly, guess - 1)
 			ly
 		}
 		val biomeCache = HashMap<Long, String>()
