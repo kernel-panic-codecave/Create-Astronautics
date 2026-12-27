@@ -680,13 +680,11 @@ push that way. For KSP's flight, by roles:
     cockpit's place. A subclass of Create's SeatBlock, with Create's own SeatEntity in it, not one of ours: the portals' mod
     (IPShipRiderCarry, read in its bytecode) carries whatever's ridden in a ship's plot over with its rider, and tries for a
     while to sit back down one who's come off, where there's a SeatBlock with nobody's seat left in it, by Create's
-    sitDown, which makes Create's entity. So nothing of that's done again by us. The present two are SeatBlocks as well,
-    and still let go between space and a planet (the user's finding), so it's not that they aren't known for seats: first a
-    test that crosses that boundary, each way, in a Create seat, a control seat and a cockpit, with that mod's log on, to
-    find what does. That crossing (SurfaceCrossing.moveShip) moves the ship by that mod's own move, riders and all, so
-    they should be carried. To look at: their being multiblocks (their other blocks taken down and put up as the ship's
-    moved); and, if a rider does come off and waits (10 ticks a try) to be sat down again, that they're then a player on foot
-    to our own crossing, which may send them off by themselves, and a ship going fast has left them behind by then.
+    sitDown, which makes Create's entity. The two present seats let go between space and a planet (the user's
+    finding), and Create's own did too: the move takes the ship's old blocks away, the seat's entity with them, before its
+    riders are moved, and only sits them down again half a second on. So our crossings sit them down themselves, at once
+    (Seated), and their look aboard is put back (SeatedLook); the mod's own later tries are left for when that can't be done.
+    A test crosses each way in all three (seatedAcrossTheShell). Through ordinary portals it's still that mod's half second.
   - **The yoke** module is how a ship is flown. Clicked, seated or standing, it captures the mouse and centres it: the mouse
     then moves the yoke, not the view; Escape lets go (and doesn't open the game's menu). While it's held, the pilot's keys
     are the ship's: pitch, yaw and roll on WASD and QE; throttle up and down, full and cut (notched, set and left); RCS
@@ -718,6 +716,15 @@ push that way. For KSP's flight, by roles:
   - **Read:** gauges (altitude, vertical speed, speed over the ground or the orbit, apoapsis and periapsis, Δv, a tank, an
     engine's thrust) and the flight computer's displays; and **holographic boxes** floating above the panel, each set up by
     the player: what it shows, where it floats, how big.
+  - **The navball** (the user's idea, KSP's): a ball in a housing, the ship's attitude at a glance: sky's half over the
+    ground's, the horizon between, pitch lines and headings on it, true north's (as F3's), turning behind a fixed mark for
+    the way the ship's nose points. Its horizon's that of the body whose sphere the ship's in, in orbit too; far from any,
+    the star's. On it the marks SAS holds to: prograde and retrograde, normal and its opposite, radial in and out, the
+    target and away from it, and the next node's burn. Its speed's under it, and what that's against, which the marks
+    follow: the ground, the orbit or the target, changed by a click, and by itself on the way up and down. A module like
+    the others: a wide one (two slots), a ball really turning, drawn by Flywheel; or a holographic box, for a ship with no room, or in a
+    pilot's view. What the present cockpit's hologram has (pitch, roll, heading, speed) goes into it. Clicking a mark on it
+    sets SAS to hold that, if the ship can.
   - **With Extra Gauges installed** (an optional dependency: nothing of ours needs it): it extends Create's factory
     gauges to arbitrary logic, so orbital quantities are offered there as gauges too, readable by its logic like any
     other: altitude, vertical and orbital speed, apoapsis and periapsis and the time to each, period, inclination, the

@@ -49,6 +49,7 @@ import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
+		SeatedLook.init()
 		net.kernelpanicsoft.astronautics.space.LocalTime.camera = { net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera.takeIf { it.isInitialized }?.position }
 		net.kernelpanicsoft.astronautics.client.space.LodTerrain.init()
 		net.kernelpanicsoft.astronautics.client.space.VoxelLod.init()

@@ -28,6 +28,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			net.kernelpanicsoft.astronautics.space.Weather.Told::class,
 			Throats.Records::class,
 			PlayerOrientation.Turn::class,
+			net.kernelpanicsoft.astronautics.space.Seated.Kept::class,
 			SpacetimeSync.Payload::class,
 			KrasnikovSync.Payload::class,
 			WarpTrainSync.Payload::class,

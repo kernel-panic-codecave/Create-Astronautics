@@ -380,7 +380,7 @@ object LocalFrames {
 			val at = origin.add(p.x(), p.y(), p.z())
 			val linear = body.getLinearVelocity(Vector3d())
 			net.kernelpanicsoft.astronautics.throat.Throats.warm(to, at)
-			qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.moveThroughPortal(ship, from, to, at, null,
+			Seated.move(ship, from, to, at, null,
 				qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z),
 					body.getAngularVelocity(Vector3d())))
 		}

@@ -369,7 +369,7 @@ object SurfaceCrossing {
 		val aboard = from.players().filter { !it.isPassenger && box.contains(it.position()) }
 		Throats.warm(to, at)
 		val spin = handle.getAngularVelocity(org.joml.Vector3d()).also { turn.transform(it) }
-		val moved = qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.moveThroughPortal(ship, from, to, at, q,
+		val moved = Seated.move(ship, from, to, at, q,
 			qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.Velocity(org.joml.Vector3d(velocity.x, velocity.y, velocity.z), spin))
 		if (moved == null) return net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.warn("Crossing: ship {} couldn't be moved from {}", ship.uniqueId, from.dimension().location())
 		for (player in aboard) if (player.level() === to) PlayerOrientation.turn(player, q, to.dimension())
