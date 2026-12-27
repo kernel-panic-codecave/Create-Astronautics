@@ -247,11 +247,11 @@ class PlanetSurfaceGameTest {
 	}
 
 	/**
-	 * No lush caves on worlds with no water (PlanetBiomeSource.LIVING): the Moon's kind, Mars's and Venus's; where the overworld's
+	 * No lush or dripstone caves on worlds with no water (PlanetBiomeSource.WET): the Moon's kind, Mars's and Venus's; where the overworld's
 	 * ground would have them, another of its own, so its ores are there still.
 	 */
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 600)
-	fun GameTestHelper.dryWorldsHaveNoLushCaves() {
+	fun GameTestHelper.dryWorldsHaveNoWetCaves() {
 		val server = level.server
 		val found = listOf(PlanetClass.D, PlanetClass.K, PlanetClass.N).map { kind ->
 			val style = PlanetStyles.of(server.registryAccess(), kind)!!
@@ -260,20 +260,24 @@ class PlanetSurfaceGameTest {
 			val source = planet.chunkSource.generator.biomeSource as PlanetBiomeSource
 			val sampler = planet.chunkSource.randomState().sampler()
 			val instead = HashMap<String, Int>()
-			var living = 0; var lush = 0
+			val there = HashMap<String, Int>()
+			var found = 0; var still = 0
 			for (x in -960..960 step 24) for (z in -960..960 step 24) for (y in -10..10 step 5) {
-				if (!source.inner.getNoiseBiome(x, y, z, sampler).`is`(PlanetBiomeSource.LIVING)) continue
+				val was = source.inner.getNoiseBiome(x, y, z, sampler)
+				if (!was.`is`(PlanetBiomeSource.WET)) continue
+				there.merge(was.unwrapKey().map { it.location().toString() }.orElse("?"), 1, Int::plus)
 				val biome = source.getNoiseBiome(x, y, z, sampler)
-				living++
-				if (biome.`is`(PlanetBiomeSource.LIVING)) lush++
+				found++
+				if (biome.`is`(PlanetBiomeSource.WET)) still++
 				instead.merge(biome.unwrapKey().map { it.location().toString() }.orElse("?"), 1, Int::plus)
 			}
 			PlanetSurfaces.remove(server, name)
-			CreateAstronautics.LOGGER.info("Dry caves: class {}: {} places the overworld's lush, {} still; instead {}", kind, living, lush, instead.entries.sortedByDescending { it.value }.take(6))
-			Triple(kind, living, lush)
+			CreateAstronautics.LOGGER.info("Dry caves: class {}: the overworld's wet at {} places ({}), {} still; instead {}", kind.name, found, there, still, instead.entries.sortedByDescending { it.value }.take(6))
+			Triple(kind.name, there, still)
 		}
-		for ((kind, living, lush) in found) assertTrue(lush == 0) { "lush caves at $lush of $living places in a class $kind world" }
-		assertTrue(found.any { it.second > 0 }) { "no lush caves in the overworld's ground to look for" }
+		for ((kind, there, still) in found) assertTrue(still == 0) { "wet caves still at $still places of $there in a class $kind world" }
+		// (Both kinds among what was looked at, or it shows nothing.)
+		for (cave in listOf("minecraft:lush_caves", "minecraft:dripstone_caves")) assertTrue(found.any { cave in it.second }) { "no $cave in the overworld's ground to look for" }
 		succeed()
 	}
 

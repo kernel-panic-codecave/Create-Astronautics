@@ -377,8 +377,9 @@ mushroom islands) and raises temperature: islands and warm seas, about a fifth o
 carry vanilla features, listed in an order some vanilla biome has them in, so the features' order stays consistent. A pack adds or
 changes a style without code. Styles are a datapack registry, synced to clients, and a generator names its style by key,
 so both sides make the same surface. The overworld's own biomes take over from a style's where vanilla's cave biomes
-begin (some 25 blocks below the climate's surface), so its caves and ores stay; but no lush caves on a world with no water
-(the Moon, Mars, Venus: the biomes tagged `living_caves`), where it's what the overworld would have there in drier air.
+begin (some 25 blocks below the climate's surface), so its caves and ores stay; but no lush or dripstone
+caves on a world with no water (the Moon, Mars, Venus: the biomes tagged `wet_caves`), where it's what the overworld would have there in
+drier air, or nearer a coast.
 
 **Going round:** a planet's level wraps both ways at its square's edges: four Immersive Portals global portals
 (StitchedSquare, WRAP), from the bottom of the level to its top, each showing the far edge and carrying through it what

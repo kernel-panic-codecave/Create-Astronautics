@@ -31,8 +31,8 @@ import java.util.stream.Stream
  * has it, so the overworld's ores take in the ground, its trees and flowers don't on the surface, and the style's own
  * surface features only there.
  *
- * But nothing lives in a dry world's caves (one with no fluid in its seas): where [inner] has a biome of [LIVING]'s (its lush caves),
- * the one it would have there in dry air.
+ * But a dry world (one with no fluid in its seas) has none of the caves water makes: where [inner] has a biome of [WET]'s (its lush
+ * caves, its dripstone's), the one it would have there in drier air, or nearer a coast.
  */
 class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.Style>, private val biomes: HolderGetter<Biome>) : BiomeSource() {
 	/** The style's biome for each of [inner]'s (worked out once each). */
@@ -46,7 +46,7 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.S
 	override fun getNoiseBiome(x: Int, y: Int, z: Int, sampler: Climate.Sampler): Holder<Biome> {
 		val biome = inner.getNoiseBiome(x, y, z, sampler)
 		val depth = sampler.depth().compute(DensityFunction.SinglePointContext(QuartPos.toBlock(x), QuartPos.toBlock(y), QuartPos.toBlock(z)))
-		if (depth > UNDERGROUND) return if (style.value().fluid.isAir && biome.`is`(LIVING)) dry(x, y, z, sampler) ?: biome else biome
+		if (depth > UNDERGROUND) return if (style.value().fluid.isAir && biome.`is`(WET)) dry(x, y, z, sampler) ?: biome else biome
 		// (Its basins' old lava, over whatever climate they're in.)
 		style.value().lava?.let { lava ->
 			if ((sampler.depth() as? Craters.Depth)?.field?.lava(QuartPos.toBlock(x) + 2, QuartPos.toBlock(z) + 2) == true) return biomes.getOrThrow(lava)
@@ -55,19 +55,19 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.S
 		return surfaces.computeIfAbsent(biome) { biomes.getOrThrow(style.value().surface(it)) }
 	}
 
-	/** [inner]'s biome there were its air middling dry, or if that's living too, as dry as it comes; null if there's none but those. */
+	/** [inner]'s biome there were its air middling dry; or if that's wet too, not far inland besides (where dripstone is); or as dry as it comes; null if there's none but those. */
 	private fun dry(x: Int, y: Int, z: Int, sampler: Climate.Sampler): Holder<Biome>? {
-		for (humidity in doubleArrayOf(0.0, -1.0)) {
-			val air = Climate.Sampler(sampler.temperature(), DensityFunctions.constant(humidity), sampler.continentalness(), sampler.erosion(),
-				sampler.depth(), sampler.weirdness(), sampler.spawnTarget())
-			inner.getNoiseBiome(x, y, z, air).let { if (!it.`is`(LIVING)) return it }
+		for ((humidity, inland) in listOf(0.0 to null, 0.0 to 0.1, -1.0 to 0.1)) {
+			val air = Climate.Sampler(sampler.temperature(), DensityFunctions.constant(humidity), inland?.let(DensityFunctions::constant) ?: sampler.continentalness(),
+				sampler.erosion(), sampler.depth(), sampler.weirdness(), sampler.spawnTarget())
+			inner.getNoiseBiome(x, y, z, air).let { if (!it.`is`(WET)) return it }
 		}
 		return null
 	}
 
 	companion object {
-		/** Biomes underground that are alive (`astronautics:living_caves`): none on a dry world. */
-		val LIVING: TagKey<Biome> = TagKey.create(Registries.BIOME, CreateAstronautics.id("living_caves"))
+		/** Biomes underground that water makes (`astronautics:wet_caves`): none on a dry world. */
+		val WET: TagKey<Biome> = TagKey.create(Registries.BIOME, CreateAstronautics.id("wet_caves"))
 
 		/**
 		 * How deep (in the climate's depth: 0 at the surface, about 1 every 128 blocks down) the overworld's biomes
