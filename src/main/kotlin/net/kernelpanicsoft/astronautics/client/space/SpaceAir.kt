@@ -83,8 +83,13 @@ object SpaceAir {
 		draw(airOf(star, body), from, sun, 1.0, false, modelView, projection)
 
 	/** Over the ground of [planet]'s own surface, from [height] over its sea, [much] of it (0 to 1); [sun] its star's way there (east, up, south). */
-	fun overGround(planet: PlanetGravity.Planet, height: Double, sun: FloatArray, much: Double, modelView: Matrix4f, projection: Matrix4f) =
+	fun overGround(planet: PlanetGravity.Planet, height: Double, sun: FloatArray, much: Double, modelView: Matrix4f, projection: Matrix4f) {
 		draw(airOf(planet.star, planet.body), doubleArrayOf(0.0, 1.0 + height / planet.radius, 0.0), DoubleArray(3) { sun[it].toDouble() }, much, true, modelView, projection)
+		// (The world's blocks and ships are drawn next, as the state's left: without these, far faces over near ones.)
+		RenderSystem.enableCull()
+		RenderSystem.disableBlend()
+		RenderSystem.depthMask(true)
+	}
 
 	private fun draw(of: Air, from: DoubleArray, sun: DoubleArray, much: Double, ground: Boolean, modelView: Matrix4f, projection: Matrix4f) {
 		val shader = SHADER ?: return
