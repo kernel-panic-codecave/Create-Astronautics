@@ -970,8 +970,15 @@ written as a plan.
     with a peak in the middle of the large.
   - **Their blocks:** pale rubble round a fresh one, and rays out from a few of the big; dark lava in the old basins' floors
     (the Moon's maria are that: maria where basins are, not where an overworld's seas would be). What shows most from orbit.
-  - **Light by slope** in the far terrain, voxels and painted globe, more the coarser they are: a rim's sunward side
-    bright, the other dark, longest at the day's edge. (Every world's mountains as well.)
+  - **Light by slope** in the globes, voxels (built: LodMesher.SLOPED) and painted, more the coarser they are: a rim's
+    sunward side bright, the other dark, longest at the day's edge. (Every world's mountains as well.) Only from high up,
+    where the ground's lit by its star: low down it's lit as the game's blocks are, and light by the sun's place is a shader
+    pack's to do (the user's). A pack drawing the globe is given the slope as the ground's normal: from the voxels' faces alone, all flat
+    tops, it couldn't tell.
+  - **A normal map for the painted globe** (the user's idea): made with its picture, from the same heights (Globes.Relief),
+    a texel for a texel, its light worked out at each pixel, not at the mesh's corners (64 cells a face to the picture's 160).
+    The voxels' slopes are one already, a texel a voxel, kept in the mesh: no texture, and never out of step with it. Later,
+    perhaps, finer than a voxel: what's too small for its heights (small craters) in its light alone.
   - Each level of far terrain has craters some voxels across; ones smaller than a voxel left out of it, or its heights would
     be noise. Checked by pictures from the ground, low orbit and far off.
 - **Lagrange points.** A frame falls round one body at a time (a conic), so of a pair's five points L3, L4 and L5 are only

@@ -32,6 +32,9 @@ uniform int LeavesCut;
 // its own, falling on each place as the globe has it there, not the camera's level's lightmap: 1 from space.)
 uniform vec4 Sun;
 
+// (From this level up, a top's own corners' shading is its ground's slope instead: LodMesher.SLOPED.)
+const int SLOPED = 4;
+
 // (The translucent pass draws the same quads twice, its depth first: at exactly the same places.)
 invariant gl_Position;
 
@@ -113,7 +116,8 @@ void main() {
 	// (A side face short of its voxel's top: its picture's top part, so its top edge is the picture's.)
 	tileUv = vec2(ua, vb + (1.0 - upTo));
 	// (Its corner's shading: 0 to 3 voxels hiding its light, each a fifth darker.)
-	int occluders = fluid ? 0 : int((extra >> uint(corner * 2)) & 3u);
+	bool sloped = level >= SLOPED && face == 1 && !fluid;
+	int occluders = fluid || sloped ? 0 : int((extra >> uint(corner * 2)) & 3u);
 	occlusion = 1.0 - 0.2 * float(occluders);
 
 	// (From the camera, in blocks: the section's corner's whole, its voxels', less the camera's fraction.)
@@ -126,7 +130,23 @@ void main() {
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
 	vertexDistance = length(at);
 	way = at;
-	sunlight = dot(off + vec3(0.0, 1.0, 0.0), Sun.xyz);
+	vec3 up = off + vec3(0.0, 1.0, 0.0);
+	sunlight = dot(up, Sun.xyz);
+	// (Only where it's lit by its star, from high up: low down it's lit as the game's blocks are, whichever way it slopes.)
+	if (Sun.w > 0.0 && sloped && (extra & 0xFFu) != 0u) {
+		// (How steeply it rises east and south, from the mesher; which ways those are there, from places a little that way.)
+		ivec2 steps = ivec2(int(extra & 15u), int((extra >> 4) & 15u));
+		steps -= 16 * ivec2(greaterThan(steps, ivec2(7)));
+		vec2 rise = vec2(steps * abs(steps)) * (2.0 / 49.0);
+		float apart = max(float(1 << level), 0.002 * Radius);
+		float unused;
+		vec3 east = normalize(laid(rel.xz + vec2(apart, 0.0), Radius, unused) - off);
+		vec3 south = normalize(laid(rel.xz + vec2(0.0, apart), Radius, unused) - off);
+		float there = dot(normalize(up - rise.x * east - rise.y * south), Sun.xyz);
+		// (Its star under the horizon, the planet's own shadow's over it, whichever way it slopes.)
+		float risen = smoothstep(-0.06, 0.10, sunlight);
+		sunlight = mix(sunlight, there, risen);
+	}
 
 	int cellIndex = block % 2048;
 	cell = vec3(float((cellIndex % 64) * 48 + axis * 16), float((cellIndex / 64) * 32 + side * 16), float(block / 2048));

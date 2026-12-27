@@ -226,6 +226,11 @@ class GlobeClientTest {
 		}
 	}
 
+	private companion object {
+		/** How far to the side the folded globes' slopes are lit from (degrees). */
+		const val ASIDE = 60.0
+	}
+
 	/**
 	 * Folding globes, Earth's and the Moon's (all land), from over places on their ground, from low orbit up to where it's all
 	 * as it truly is: a pole, and by a corner. Shot straight down, for the eye: round, whole, nothing seen twice over.
@@ -236,7 +241,7 @@ class GlobeClientTest {
 		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
 			val play = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)) }
-			runOnClient { Globes.litFromCamera = true }
+			runOnClient { Globes.litAside = 0.0 }
 			/** A place on a body's map ([u] of its width, [v] of its height), and how far up (blocks) to see it from. */
 			class Look(val body: String, val name: String, val u: Double, val v: Double, val up: Double, val wait: Int = 900)
 			val looks = listOf(Look("Earth", "corner", 0.72, 0.06, 260_000.0, 3000), Look("Earth", "corner", 0.72, 0.06, 2_000_000.0),
@@ -281,9 +286,15 @@ class GlobeClientTest {
 				val view = computeOnClient { VoxelLod.lastView }
 				CreateAstronautics.LOGGER.info("Folded globe: {} {} from {} up, after {} ticks: over ({}, {}), {} of it true; {}", level, name, up, waited, view?.second?.cx, view?.second?.cz, view?.second?.globe?.much, computeOnClient { VoxelLod.progress(level) })
 				check(view?.first == "globe $level" && view.second.globe != null) { "$name from $up: not drawn as a globe" }
-				takeScreenshot("folded_globe_${look.body.lowercase()}_${name}_${(up / 1000).toInt()}")
+				val shot = "folded_globe_${look.body.lowercase()}_${name}_${(up / 1000).toInt()}"
+				takeScreenshot(shot)
+				// (Lit from the side: its ground's slopes.)
+				runOnClient { Globes.litAside = ASIDE }
+				waitTicks(5)
+				takeScreenshot("${shot}_aside")
+				runOnClient { Globes.litAside = 0.0 }
 			}
-			runOnClient { Globes.litFromCamera = false }
+			runOnClient { Globes.litAside = null }
 		}
 	}
 }

@@ -405,9 +405,11 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		// it is under there, and some voxels further down ([FLOOR_SKIRT]): it's steeper than land, and nothing's past it but sky. Not a clear fluid's: its surface is at one height at every level, and its side would be seen
 		// through the water beside it.)
 		val besides = arrayOfNulls<IntArray>(4)
+		val highs = arrayOfNulls<IntArray>(4)
 		val borders = Array(6) { f ->
 			val there = border(key, f)
 			if (f >= 2 && there != null) besides[f - 2] = topBiomes(there)
+			if (f >= 2 && there != null && key.level >= LodMesher.SLOPED) highs[f - 2] = topHeights(there)
 			val past = there ?: slice(voxels, f, own = true)
 			if (f >= 2) {
 				val edge = slice(voxels, f, own = true)
@@ -429,7 +431,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val setting = net.minecraft.client.Minecraft.getInstance().options.biomeBlendRadius().get()
 		val blend = setting shr key.level
 		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it).let { k ->
-			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend, minOf(widest(key.level, top), byCorner(key)),
+			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend, minOf(widest(key.level, top), byCorner(key)), key.level,
+			{ face, along -> highs[face - 2]?.get(along) ?: -1 },
 			{ face, along -> besides[face - 2]?.get(along) ?: -1 }) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
 		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
 	}
@@ -437,6 +440,15 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	/** Each column's biome along a side's [slice]: its top's, −1 where there's nothing in it. */
 	private fun topBiomes(slice: LongArray): IntArray = IntArray(LodFormat.SIZE) { a ->
 		(LodFormat.SIZE - 1 downTo 0).firstOrNull { b -> LodFormat.block(slice[b * LodFormat.SIZE + a]) != 0 }?.let { b -> LodFormat.biome(slice[b * LodFormat.SIZE + a]) } ?: -1
+	}
+
+	/** How high each column along a side's [slice] stands (LodMesher.top). */
+	private fun topHeights(slice: LongArray): IntArray = IntArray(LodFormat.SIZE) { a ->
+		LodMesher.top { b ->
+			val v = slice[b * LodFormat.SIZE + a]
+			val block = LodFormat.block(v)
+			if (block != 0 && source.kind(dimension, block).let { it == LodMesher.Kind.OPAQUE || it == LodMesher.Kind.LEAVES }) LodMesher.height(v) else 0
+		}
 	}
 
 	/** Half its ground's width, if its planet's folds (GuyouMap; else 0). */

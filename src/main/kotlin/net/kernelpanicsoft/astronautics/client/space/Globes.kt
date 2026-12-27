@@ -144,7 +144,7 @@ object Globes {
 			}
 			// (Lit from the primary star: its direction from the body; turned as it turns in its sphere (SphereFrames.spin),
 			// seen from there or anywhere.)
-			val light = (if (litFromCamera) DoubleArray(3) { cam[it] - at[it] } else DoubleArray(3) { sun[it] - at[it] }).also { normalise(it) }
+			val light = (litAside?.let { aside(DoubleArray(3) { k -> cam[k] - at[k] }, it) } ?: DoubleArray(3) { sun[it] - at[it] }).also { normalise(it) }
 			val spin = SphereFrames.spin(play, body, t)
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
@@ -233,9 +233,17 @@ object Globes {
 		return along(DoubleArray(9).also { chart.frame(SphereFrames.spin(play, planet.body, t), it) }, light, much)
 	}
 
-	/** Whether globes are lit from where they're seen, not by their star (for tests: a pole's never well lit). */
+	/** How far (degrees) to the side of where they're seen from globes are lit from, not by their star (for tests: a pole's never well lit); null: by it. */
 	@Volatile
-	var litFromCamera = false
+	var litAside: Double? = null
+
+	/** The way [out] (a globe's middle to the camera), [by] degrees round toward a side of it. */
+	private fun aside(out: DoubleArray, by: Double): DoubleArray {
+		normalise(out)
+		val side = (if (abs(out[1]) < 0.9) doubleArrayOf(-out[2], 0.0, out[0]) else doubleArrayOf(1.0, 0.0, 0.0)).also { normalise(it) }
+		val c = cos(Math.toRadians(by)); val s = sin(Math.toRadians(by))
+		return DoubleArray(3) { out[it] * c + side[it] * s }
+	}
 
 	/** The chart last heard from the server. */
 	private var heard: SurfaceCrossing.Chart? = null
