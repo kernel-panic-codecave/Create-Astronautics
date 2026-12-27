@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
 import net.kernelpanicsoft.astronautics.physics.toRadians
+import kotlin.math.exp
+import kotlin.math.asin
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -12,9 +14,12 @@ import kotlin.math.sqrt
 /**
  * A planet's weather (docs/space.md: weather by region): how much cloud, rain and thunder there is at a place on it at a
  * time, a pure function of its [seed], so a server and its clients, the ground and the globe from orbit all have the
- * same without a word sent. Wide systems, seen from space, and showers in them that pass over a place in minutes, both
- * carried by the winds of their latitudes: west in the tropics and by the poles, east between. Noise over the globe
- * itself, so there's no seam in it, each pattern fading into the next as time goes on.
+ * same without a word sent. Its air's followed back through
+ * its winds ([WindField]) to where it came from, and the cloud there was in it with it, so it's wound into the lows and drawn
+ * out along the jets; air that's come toward a pole has risen over the colder and clouds over, what's come from there has sunk
+ * and is dry, and between the two there's a front. Over that the belt of cloud round the equator, the clear ones either side,
+ * and showers in it all that pass over a place in minutes. Noise over the globe itself, so there's no seam in
+ * it, each pattern fading into the next as time goes on.
  *
  * [round] is how far round the planet is at its equator (blocks), [climate] how wet it is.
  */
@@ -36,26 +41,62 @@ class WeatherField(private val seed: Long, private val round: Double, val climat
 	}
 
 	private val radius = round / (2.0 * PI)
-	private val systems = Pattern(1L, minOf(SYSTEMS, round / 8.0), SYSTEMS_LAST)
+	private val sheets = SHEETS.map { (size, _) -> radius / minOf(size, round * size / SMALLEST) }
+	private val belts = Pattern(1L, minOf(BELTS, round / 8.0), SYSTEMS_LAST)
 	private val showers = Pattern(2L, minOf(SHOWERS, round / 16.0), SHOWERS_LAST)
 	private val finer = Pattern(3L, minOf(SHOWERS, round / 16.0) / 2.0, SHOWERS_LAST / 2.0)
 	private val unrest = Pattern(4L, minOf(UNREST, round / 12.0), SYSTEMS_LAST / 4.0)
 
-	/** How high the noise is where it begins to rain, to cloud over, and to storm. */
-	private val rains = above(climate.rain)
-	private val clouds = above(climate.cloud)
+	/** How high the wet is where it begins to rain and to cloud over, and the unrest where it storms. */
+	private val rains = RAIN_MEAN + RAIN_SPREAD * above(climate.rain)
+	private val clouds = CLOUD_MEAN + CLOUD_SPREAD * above(climate.cloud)
 	private val storms = above(climate.storms / HEAVY)
+
+	/** Its winds. */
+	val winds = WindField(seed)
 
 	/** The weather at [latitude] and [longitude] (radians, north and east) at play time [t] (seconds). */
 	fun at(latitude: Double, longitude: Double, t: Double): State {
 		if (climate.rain <= 0.0 && climate.cloud <= 0.0) return State.CLEAR
-		val wet = REGION * sample(systems, latitude, longitude, t) +
-			SHOWER * (sample(showers, latitude, longitude, t) + 0.5 * sample(finer, latitude, longitude, t)) / FINER + wetness(latitude)
-		val rain = if (climate.rain <= 0.0) 0.0 else smooth((wet - rains) / GATHERS + 0.29)
-		val cloud = if (climate.cloud <= 0.0) 0.0 else if (climate.cloud >= 1.0) 1.0 else smooth(wet - clouds + 0.5)
-		val thunder = if (climate.storms <= 0.0 || wet < rains + GATHERS * 0.7) 0.0
+		val (cloudy, rainy) = wet(latitude, longitude, t)
+		val rain = if (climate.rain <= 0.0) 0.0 else smooth((rainy - rains) / GATHERS + 0.29)
+		// (Where it's clear, a few small ones, none where it's driest; and gaps in all but what rains.)
+		val fair = minOf(FAIR, climate.cloud * 0.2) * smooth((cloudy - clouds) / FAIR_FROM + 1.0)
+		val cloud = if (climate.cloud <= 0.0) 0.0 else if (climate.cloud >= 1.0) 1.0 else fair + (FULL - fair) * smooth((cloudy - clouds) / CLOUDS_OVER + 0.5)
+		val thunder = if (climate.storms <= 0.0 || rainy < rains + GATHERS * 0.7) 0.0
 			else smooth((sample(unrest, latitude, longitude, t) + STORMY * cos(2.0 * latitude) - storms) / GATHERS + 0.8)
 		return State(maxOf(cloud, rain), rain, thunder)
+	}
+
+	/** How wet it is there and then, for cloud and for rain. */
+	internal fun wet(latitude: Double, longitude: Double, t: Double): Pair<Double, Double> {
+		val x = cos(latitude) * cos(longitude)
+		val y = sin(latitude)
+		val z = cos(latitude) * sin(longitude)
+		val far = DoubleArray(3); val near = DoubleArray(3); val much = DoubleArray(1)
+		// (Two goings round of the air, one fading as the other comes.)
+		var sum = 0.0; var all = 0.0; var rises = 0.0; var brought = 0.0; var weights = 0.0
+		for (of in 0..1) {
+			val which = winds.from(x, y, z, t, of, far, near, much)
+			val w = smooth(much[0])
+			if (w <= 0.0) continue
+			var own = 0.0
+			for (i in sheets.indices) {
+				val from = if (i < BROAD) far else near
+				own += SHEETS[i].second * noise(Hash.of(seed, 16L + i, which), from[0] * sheets[i], from[1] * sheets[i], from[2] * sheets[i]) / SPREAD
+			}
+			val was = abs(asin(far[1].coerceIn(-1.0, 1.0)))
+			sum += w * own; all += w * w
+			rises += w * (abs(latitude) - was); brought += w * wetness(was); weights += w
+		}
+		rises /= weights
+		// (Not without end, however far it's come.)
+		val lifted = LIFTED * rises / (LIFTED_BY + abs(rises))
+		val shower = (sample(showers, latitude, longitude, t) + 0.5 * sample(finer, latitude, longitude, t)) / FINER
+		// (The equator's belt wanders north and south.)
+		val belt = (latitude - BELT_WANDERS * sample(belts, 0.0, longitude, t)) / BELT_WIDE
+		val wet = sum / (SHEETS_SPREAD * sqrt(all)) + lifted + 0.5 * (brought / weights + wetness(latitude)) + BELT * exp(-belt * belt)
+		return wet to REGION * wet + SHOWER * shower
 	}
 
 	/** One of the noises: [size] blocks to a cell of it, each pattern lasting about [lasts] seconds. */
@@ -86,8 +127,37 @@ class WeatherField(private val seed: Long, private val round: Double, val climat
 	}
 
 	companion object {
-		/** How far across a system, a shower and a stormy stretch are (blocks to a cell of their noise; less on a planet too small for them). */
-		private const val SYSTEMS = 700_000.0
+		/** Sheets of cloud: how far across (blocks to a cell of their noise; as much of a planet smaller round than [SMALLEST]), and how strong. */
+		private val SHEETS = listOf(800_000.0 to 0.7, 350_000.0 to 0.9, 150_000.0 to 0.9, 70_000.0 to 0.75, 32_000.0 to 0.6)
+		private val SHEETS_SPREAD = sqrt(SHEETS.sumOf { it.second * it.second })
+		private const val SMALLEST = 8.0e6
+
+		/** How many of the sheets' sizes are followed as far back as their air goes. */
+		private const val BROAD = 3
+
+		/** How much cloudier air is for having come toward a pole (as much drier, for from it), and how far (radians) for half of that. */
+		private const val LIFTED = 2.4
+		private const val LIFTED_BY = 0.16
+
+		/** The belt of cloud round the equator: how much it adds, how wide it is and how far it wanders (radians). */
+		private const val BELT = 1.0
+		private const val BELTS = 1.0e6
+		private val BELT_WIDE = toRadians(5.0)
+		private val BELT_WANDERS = toRadians(5.0)
+
+		/** How much wetter it gets from clear to clouded over; the most cloud there is without rain; how much where it's clear, and how much drier than cloud there's none. */
+		private const val CLOUDS_OVER = 1.8
+		private const val FULL = 0.93
+		private const val FAIR = 0.08
+		private const val FAIR_FROM = 2.0
+
+		/** The wet's middle and spread, for cloud and for rain (measured: WeatherFieldTest). */
+		internal const val CLOUD_MEAN = -0.07
+		internal const val CLOUD_SPREAD = 1.26
+		internal const val RAIN_MEAN = -0.04
+		internal const val RAIN_SPREAD = 1.11
+
+		/** How far across a shower and a stormy stretch are (blocks to a cell of their noise; less on a planet too small for them). */
 		private const val SHOWERS = 24_000.0
 		private const val UNREST = 60_000.0
 
@@ -116,7 +186,7 @@ class WeatherField(private val seed: Long, private val round: Double, val climat
 		private val MIDDLES = doubleArrayOf(0.0, toRadians(45.0), toRadians(70.0))
 
 		/** How wet each latitude is, every 15 degrees from the equator: the tropics' rains, the dry belts, the middle latitudes', the poles'. */
-		private val WETNESS = doubleArrayOf(0.4, 0.0, -0.35, 0.1, 0.25, 0.0, -0.3)
+		private val WETNESS = doubleArrayOf(0.1, -0.35, -0.6, 0.1, 0.35, 0.1, -0.2)
 
 		/** The noise's own spread (its standard deviation, measured: WeatherFieldTest). */
 		internal const val SPREAD = 0.27

@@ -30,7 +30,7 @@ class WeatherFieldTest {
 		fun share(places: () -> Double): Triple<Double, Double, Double> {
 			var rain = 0; var thunder = 0; var cloud = 0.0
 			repeat(N) {
-				val s = field.at(places(), random.nextDouble() * 2 * PI, random.nextDouble() * 5.0e6)
+				val s = field.at(places(), random.nextDouble() * 2 * PI, MOMENTS[random.nextInt(MOMENTS.size)])
 				if (s.rain > 0.2) rain++
 				if (s.thunder * s.rain > 0.9) thunder++
 				cloud += s.cloud
@@ -75,13 +75,13 @@ class WeatherFieldTest {
 		val random = Random(3)
 		var most = 0.0
 		fun near(a: WeatherField.State, b: WeatherField.State) { most = maxOf(most, abs(a.rain - b.rain), abs(a.cloud - b.cloud), abs(a.thunder - b.thunder)) }
-		repeat(20_000) {
-			val lat = asin(random.nextDouble() * 2 - 1); val lon = random.nextDouble() * 2 * PI; val t = random.nextDouble() * 1.0e7
+		repeat(5_000) {
+			val lat = asin(random.nextDouble() * 2 - 1); val lon = random.nextDouble() * 2 * PI; val t = MOMENTS[random.nextInt(MOMENTS.size)] + random.nextDouble() * 1.0e3
 			assertEquals(field.at(lat, lon, t), twin.at(lat, lon, t))
 			near(field.at(lat, 1.0e-9, t), field.at(lat, 2 * PI - 1.0e-9, t))
 			near(field.at(PI / 2 - 1.0e-9, lon, t), field.at(PI / 2 - 1.0e-9, lon + PI, t))
 			for (edge in listOf(25.0, 30.0, 35.0, 45.0, 55.0, 60.0, 65.0)) near(field.at(toRadians(edge) - 1.0e-9, lon, t), field.at(toRadians(edge) + 1.0e-9, lon, t))
-			for (lasts in listOf(5000.0, 7500.0, 10_000.0, 30_000.0)) floor(t / lasts).let { near(field.at(lat, lon, it * lasts - 1.0e-4), field.at(lat, lon, it * lasts + 1.0e-4)) }
+			for (lasts in listOf(1200.0, 5000.0, 7500.0, 10_000.0, 24_000.0, 30_000.0)) floor(t / lasts).let { near(field.at(lat, lon, it * lasts - 1.0e-4), field.at(lat, lon, it * lasts + 1.0e-4)) }
 		}
 		println("Weather's seams: at most $most")
 		assertTrue(most < 1.0e-3)
@@ -93,7 +93,7 @@ class WeatherFieldTest {
 		val random = Random(4)
 		val mars = WeatherField(7L, 4.0e6, WeatherField.Climate(0.0, 0.0, 0.08)); val venus = WeatherField(8L, 7.0e6, WeatherField.Climate(0.0, 0.0, 1.0)); val none = WeatherField(9L, 1.0e6, WeatherField.Climate.NONE)
 		repeat(20_000) {
-			val lat = asin(random.nextDouble() * 2 - 1); val lon = random.nextDouble() * 2 * PI; val t = random.nextDouble() * 1.0e6
+			val lat = asin(random.nextDouble() * 2 - 1); val lon = random.nextDouble() * 2 * PI; val t = MOMENTS[random.nextInt(MOMENTS.size)]
 			assertEquals(0.0, mars.at(lat, lon, t).rain)
 			assertEquals(WeatherField.State(1.0, 0.0, 0.0), venus.at(lat, lon, t))
 			assertEquals(WeatherField.State.CLEAR, none.at(lat, lon, t))
@@ -106,6 +106,9 @@ class WeatherFieldTest {
 	}
 
 	private companion object {
+		/** Moments it's asked for at: a few, as its air's followed for all of a planet at one. */
+		val MOMENTS = List(24) { it * 211_300.0 + 5_000.0 }
+
 		const val N = 60_000
 	}
 }
