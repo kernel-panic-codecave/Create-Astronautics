@@ -137,6 +137,8 @@ void main() {
 		}
 		for (int p = 0; p < 5; p++) if (dot(Planes[p].xyz, middle) + Planes[p].w < -ball * length(Planes[p].xyz)) return;
 		d = max(length(middle) - ball, max(-Heights.y, 1.0));
+		// (By a folded map's corners it's much less wide on the globe than on the map: split by how wide it's seen, so as if so much farther.)
+		if (Globe.x > 0.0) d *= max(1.0, span / max(1.1313708 * r * across, 1.0e-3));
 	} else {
 		vec2 dxz = max(vec2(0.0), max(lo.xz, -hi.xz));
 		if (length(dxz) > Reach) return;

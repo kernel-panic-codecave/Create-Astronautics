@@ -199,7 +199,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val x = r * off[0]; val y = r * off[1] + 0.5 * (low + high) - view.cy; val z = r * off[2]
 		val ball = r * across + 0.5 * (high - low) + span / 16.0
 		if (frustum != null && !frustum.testSphere(x.toFloat(), y.toFloat(), z.toFloat(), ball.toFloat())) return -1.0
-		return max(sqrt(x * x + y * y + z * z) - ball, max(view.cy - round.top, 1.0))
+		// (By a folded map's corners it's much less wide on the globe than on the map: split by how wide it's seen, so as if so much farther.)
+		return max(sqrt(x * x + y * y + z * z) - ball, max(view.cy - round.top, 1.0)) * max(1.0, span / max(1.1313708 * r * across, 1.0e-3))
 	}
 
 	/**
