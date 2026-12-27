@@ -9,10 +9,12 @@ import net.minecraft.core.QuartPos
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.RegistryFixedCodec
 import net.minecraft.resources.RegistryOps
+import net.minecraft.tags.TagKey
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.BiomeSource
 import net.minecraft.world.level.biome.Climate
 import net.minecraft.world.level.levelgen.DensityFunction
+import net.minecraft.world.level.levelgen.DensityFunctions
 import net.neoforged.neoforge.registries.DeferredRegister
 import dev.nyon.klf.MOD_BUS
 import java.util.concurrent.ConcurrentHashMap
@@ -28,6 +30,9 @@ import java.util.stream.Stream
  * its ores (any mod's too, added to the overworld's biomes): a feature's placed only where the biome at its own place
  * has it, so the overworld's ores take in the ground, its trees and flowers don't on the surface, and the style's own
  * surface features only there.
+ *
+ * But nothing lives in a dry world's caves (one with no fluid in its seas): where [inner] has a biome of [LIVING]'s (its lush caves),
+ * the one it would have there in dry air.
  */
 class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.Style>, private val biomes: HolderGetter<Biome>) : BiomeSource() {
 	/** The style's biome for each of [inner]'s (worked out once each). */
@@ -41,7 +46,7 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.S
 	override fun getNoiseBiome(x: Int, y: Int, z: Int, sampler: Climate.Sampler): Holder<Biome> {
 		val biome = inner.getNoiseBiome(x, y, z, sampler)
 		val depth = sampler.depth().compute(DensityFunction.SinglePointContext(QuartPos.toBlock(x), QuartPos.toBlock(y), QuartPos.toBlock(z)))
-		if (depth > UNDERGROUND) return biome
+		if (depth > UNDERGROUND) return if (style.value().fluid.isAir && biome.`is`(LIVING)) dry(x, y, z, sampler) ?: biome else biome
 		// (Its basins' old lava, over whatever climate they're in.)
 		style.value().lava?.let { lava ->
 			if ((sampler.depth() as? Craters.Depth)?.field?.lava(QuartPos.toBlock(x) + 2, QuartPos.toBlock(z) + 2) == true) return biomes.getOrThrow(lava)
@@ -50,7 +55,20 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.S
 		return surfaces.computeIfAbsent(biome) { biomes.getOrThrow(style.value().surface(it)) }
 	}
 
+	/** [inner]'s biome there were its air middling dry, or if that's living too, as dry as it comes; null if there's none but those. */
+	private fun dry(x: Int, y: Int, z: Int, sampler: Climate.Sampler): Holder<Biome>? {
+		for (humidity in doubleArrayOf(0.0, -1.0)) {
+			val air = Climate.Sampler(sampler.temperature(), DensityFunctions.constant(humidity), sampler.continentalness(), sampler.erosion(),
+				sampler.depth(), sampler.weirdness(), sampler.spawnTarget())
+			inner.getNoiseBiome(x, y, z, air).let { if (!it.`is`(LIVING)) return it }
+		}
+		return null
+	}
+
 	companion object {
+		/** Biomes underground that are alive (`astronautics:living_caves`): none on a dry world. */
+		val LIVING: TagKey<Biome> = TagKey.create(Registries.BIOME, CreateAstronautics.id("living_caves"))
+
 		/**
 		 * How deep (in the climate's depth: 0 at the surface, about 1 every 128 blocks down) the overworld's biomes
 		 * begin: where vanilla's cave biomes do, some 25 blocks down. (Any shallower and water lying in a dip below the

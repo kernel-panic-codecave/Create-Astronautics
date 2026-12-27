@@ -279,8 +279,8 @@ as you cross the boundary):
 - **A normal map for the voxels** (the user's; built: LodMesher.Mesh.lie, voxels.fsh): each piece of far ground's lie in a
   buffer of its own on the GPU (LodGpu), in place of the few bits its tops had: how steeply it rises east and south where each four of its
   columns meet, from the heights it already has, its neighbours' at its edges, and smoothly from each to the next at every pixel, so
-  no seam between pieces of one level. As steep as it is: how much steeper it's lit stays the camera's height's (voxels.vsh). To
-  try: two by two a voxel, from finer samples, if what's seen's worth the time to make them. For packs that light by a normal map, the
+  no seam between pieces of one level. As steep as it is: how much steeper it's lit stays the camera's height's (voxels.vsh). Two
+  by two a voxel, from finer samples, not built: heights are 64 of a tile's 108 ms, so four times as many would make far ground load 2.8 times slower. For packs that light by a normal map, the
   patch below turns it into one as they read them (labPBR's).
 - **Shader packs: slope lighting** (to build with the contract; the user asked whether the Sun's way is enough: it isn't). A
   pack lights by the Sun's way against which way a face faces, and Voxy's contract tells it only which of six (a top's straight up):
@@ -377,7 +377,8 @@ mushroom islands) and raises temperature: islands and warm seas, about a fifth o
 carry vanilla features, listed in an order some vanilla biome has them in, so the features' order stays consistent. A pack adds or
 changes a style without code. Styles are a datapack registry, synced to clients, and a generator names its style by key,
 so both sides make the same surface. The overworld's own biomes take over from a style's where vanilla's cave biomes
-begin (some 25 blocks below the climate's surface), so its caves and ores stay.
+begin (some 25 blocks below the climate's surface), so its caves and ores stay; but no lush caves on a world with no water
+(the Moon, Mars, Venus: the biomes tagged `living_caves`), where it's what the overworld would have there in drier air.
 
 **Going round:** a planet's level wraps both ways at its square's edges: four Immersive Portals global portals
 (StitchedSquare, WRAP), from the bottom of the level to its top, each showing the far edge and carrying through it what
@@ -935,7 +936,7 @@ written as a plan.
    2. Biomes bigger, in two scales, and weather by region (built).
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
-      voxel (built), and two by two tried. Before the pack patcher, which gives packs that map.
+      voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic; giants as thick air.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.

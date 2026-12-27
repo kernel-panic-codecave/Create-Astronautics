@@ -261,8 +261,8 @@ class GlobeClientTest {
 			val looks = listOf(Look("Earth", "corner", 0.72, 0.06, 260_000.0, 3000), Look("Earth", "corner", 0.72, 0.06, 2_000_000.0),
 				Look("Earth", "pole", 0.5, 0.0, 90_000.0, 2400), Look("Moon", "corner", 0.72, 0.06, 90_000.0, 8000), Look("Moon", "corner", 0.72, 0.06, 700_000.0),
 				Look("Moon", "middle", 0.5, 0.5, 20_000.0, 2400), Look("Moon", "middle", 0.5, 0.5, 700_000.0), Look("Mars", "middle", 0.5, 0.5, 90_000.0, 2400), Look("Mars", "middle", 0.5, 0.5, 1_400_000.0), Look("Mars", "pole", 0.5, 0.0, 1_400_000.0))
-				// (Only some bodies', by name: `-Dastronautics.looks=Moon,…`.)
-				.filter { look -> System.getProperty("astronautics.looks")?.let { look.body in it.split(',') } != false }
+				// (Only some bodies', by name, or only one look at one: `-Dastronautics.looks=Moon,Mars_middle_90,…`.)
+				.filter { look -> System.getProperty("astronautics.looks")?.let { only -> only.split(',').any { it == look.body || it == "${look.body}_${look.name}_${(look.up / 1000).toInt()}" } } != false }
 			for (look in looks) {
 				val (name, u, v) = Triple(look.name, look.u, look.v)
 				val up = look.up
@@ -306,6 +306,9 @@ class GlobeClientTest {
 				val view = computeOnClient { VoxelLod.lastView }
 				CreateAstronautics.LOGGER.info("Folded globe: {} {} from {} up, after {} ticks: over ({}, {}), {} of it true; {}", level, name, up, waited, view?.second?.cx, view?.second?.cz, view?.second?.globe?.much, computeOnClient { VoxelLod.progress(level) })
 				check(view?.first == "globe $level" && view.second.globe != null) { "$name from $up: not drawn as a globe" }
+				// (How fast it's drawn with all of it there: over five seconds, each its own second's count.)
+				val fps = List(5) { waitTicks(20); computeOnClient { it.fps } }
+				CreateAstronautics.LOGGER.info("Folded globe: {} {} from {} up, all there: {} fps", level, name, up, fps)
 				val shot = "folded_globe_${look.body.lowercase()}_${name}_${(up / 1000).toInt()}"
 				takeScreenshot(shot)
 				// (Lit from the side: its ground's slopes.)

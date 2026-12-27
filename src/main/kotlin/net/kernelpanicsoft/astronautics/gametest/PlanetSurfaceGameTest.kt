@@ -247,6 +247,37 @@ class PlanetSurfaceGameTest {
 	}
 
 	/**
+	 * No lush caves on worlds with no water (PlanetBiomeSource.LIVING): the Moon's kind, Mars's and Venus's; where the overworld's
+	 * ground would have them, another of its own, so its ores are there still.
+	 */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 600)
+	fun GameTestHelper.dryWorldsHaveNoLushCaves() {
+		val server = level.server
+		val found = listOf(PlanetClass.D, PlanetClass.K, PlanetClass.N).map { kind ->
+			val style = PlanetStyles.of(server.registryAccess(), kind)!!
+			val name = "dry_caves_${kind.name.lowercase()}"
+			val planet = PlanetSurfaces.level(server, name, PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, 4096, 256, climateScale = 1.0), style), style, 7L)
+			val source = planet.chunkSource.generator.biomeSource as PlanetBiomeSource
+			val sampler = planet.chunkSource.randomState().sampler()
+			val instead = HashMap<String, Int>()
+			var living = 0; var lush = 0
+			for (x in -960..960 step 24) for (z in -960..960 step 24) for (y in -10..10 step 5) {
+				if (!source.inner.getNoiseBiome(x, y, z, sampler).`is`(PlanetBiomeSource.LIVING)) continue
+				val biome = source.getNoiseBiome(x, y, z, sampler)
+				living++
+				if (biome.`is`(PlanetBiomeSource.LIVING)) lush++
+				instead.merge(biome.unwrapKey().map { it.location().toString() }.orElse("?"), 1, Int::plus)
+			}
+			PlanetSurfaces.remove(server, name)
+			CreateAstronautics.LOGGER.info("Dry caves: class {}: {} places the overworld's lush, {} still; instead {}", kind, living, lush, instead.entries.sortedByDescending { it.value }.take(6))
+			Triple(kind, living, lush)
+		}
+		for ((kind, living, lush) in found) assertTrue(lush == 0) { "lush caves at $lush of $living places in a class $kind world" }
+		assertTrue(found.any { it.second > 0 }) { "no lush caves in the overworld's ground to look for" }
+		succeed()
+	}
+
+	/**
 	 * Planet styles are data (PlanetStyles' registry): class M's (gaia) and class Y's (hell) are the overworld and the
 	 * nether as they are; class K's (rust) and class H's (hot) restyle the overworld; their biomes are registered.
 	 */
