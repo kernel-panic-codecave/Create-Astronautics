@@ -22,6 +22,17 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.dimension.LevelStem
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures
 import net.minecraft.world.level.levelgen.Heightmap
+import java.util.Random
+import net.kernelpanicsoft.astronautics.space.ColumnSampler
+import net.kernelpanicsoft.astronautics.space.SurfaceProbe
+import net.minecraft.world.level.levelgen.Aquifer
+import net.minecraft.world.level.levelgen.DensityFunction
+import net.minecraft.world.level.levelgen.DensityFunctions
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+import net.minecraft.world.level.levelgen.NoiseChunk
+import net.minecraft.world.level.levelgen.RandomState
+import net.minecraft.world.level.levelgen.blending.Blender
+import net.minecraft.world.level.levelgen.presets.WorldPresets
 import kotlin.math.abs
 
 /** Planets' surfaces (PlanetSurfaces, PlanetNoise): terrain and biomes that meet themselves across the wrapping edges. */
@@ -796,6 +807,56 @@ class PlanetSurfaceGameTest {
 		CreateAstronautics.LOGGER.info("Moon's land: rises {} (its steepest twentieth over {}); Mars's {} ({}); as hilly as the overworld, {} ({})", gentle.first, gentle.second, mars.first, mars.second, hilly.first, hilly.second)
 		assertTrue(gentle.first < 0.6 * hilly.first && gentle.second < 0.35) { "rises $gentle, the overworld's $hilly" }
 		assertTrue(mars.first < 0.8 * hilly.first) { "Mars rises $mars, the overworld's $hilly" }
+		succeed()
+	}
+
+	/**
+	 * Ground read a column at a time keeping what's the same all the way up it (ColumnNoise) is the generator's own, on a world with
+	 * craters and one without, ground that folds and ground that doesn't: as solid at every height, the same climate, as high roughly, and the same
+	 * blocks put on it, whether its columns are taken to be apart or not. How long each way takes, logged.
+	 */
+	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 6000)
+	fun GameTestHelper.columnsKeptAreTheGenerators() {
+		val access = level.server.registryAccess()
+		val biomes = access.registryOrThrow(Registries.BIOME)
+		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
+			.overworld().get().generator() as NoiseBasedChunkGenerator
+		val settings = overworld.generatorSettings().value()
+		val side = 2_180_096
+		val folds = PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
+			split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true)
+		val kinds = mapOf("a moon" to PlanetSurfaces.shaped(folds, PlanetStyles.of(access, PlanetClass.D)), "folded" to folds, "blended" to PlanetNoise.Shape(0, 0, 2048, 256, climateScale = 1.0))
+		for ((kind, shape) in kinds) {
+			val state = PlanetSurfaces.shape(RandomState.create(settings, access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+			val sampler = ColumnSampler(overworld, state)
+			val kept = sampler.noise!!
+			val probe = SurfaceProbe.of(sampler, biomes)!!
+			val apart = SurfaceProbe.of(sampler, biomes, apart = true)!!
+			val chunk = NoiseChunk.forChunk(level.getChunk(0, 0), state, DensityFunctions.BeardifierMarker.INSTANCE, settings,
+				{ _, _, _ -> Aquifer.FluidStatus(overworld.seaLevel, settings.defaultFluid()) }, Blender.empty())
+			val random = Random(11)
+			val density = state.router().finalDensity()
+			var own = 0L; var ours = 0L
+			repeat(300) {
+				// (On chunks' corners, as far tiles' are; far enough from chunk 0, 0 that its caches have no part.)
+				val x = (random.nextInt(shape.side / 16) - shape.side / 32) * 16; val z = (random.nextInt(shape.sideZ / 16) - shape.sideZ / 32) * 16
+				val at = (-56..248 step 16).map { DensityFunction.SinglePointContext(x, it, z) }
+				val a = System.nanoTime()
+				val solid = at.map { density.compute(it) }
+				val climate = state.sampler().sample(x shr 2, 16, z shr 2)
+				val b = System.nanoTime()
+				val solidKept = at.map { kept.density.compute(it) }
+				val climateKept = kept.climate.sample(x shr 2, 16, z shr 2)
+				own += b - a; ours += System.nanoTime() - b
+				assertTrue(solid == solidKept) { "$kind at $x, $z: solid $solid, kept $solidKept" }
+				assertTrue(climate == climateKept) { "$kind at $x, $z: climate $climate, kept $climateKept" }
+				if (abs(x) > 64 || abs(z) > 64) assertTrue(chunk.preliminarySurfaceLevel(x, z) == probe.rough(x, z)) { "$kind at $x, $z: roughly ${chunk.preliminarySurfaceLevel(x, z)}, kept ${probe.rough(x, z)}" }
+				val column = sampler.sample(x, z, intArrayOf(96))
+				fun blocks(p: SurfaceProbe) = p.layers(x, z, column.top, column.fluid != null, column.fluidTop, 0.0, 0.0).let { listOf(it.top, it.under, it.deep) }
+				assertTrue(blocks(probe) == blocks(apart)) { "$kind at $x, $z: ${blocks(probe)}, apart ${blocks(apart)}" }
+			}
+			CreateAstronautics.LOGGER.info("Columns kept: {}: {} us a column at twenty heights and its climate, {} without", kind, ours / 300_000, own / 300_000)
+		}
 		succeed()
 	}
 

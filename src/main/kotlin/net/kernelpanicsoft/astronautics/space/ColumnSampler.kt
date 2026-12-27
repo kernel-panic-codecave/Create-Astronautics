@@ -15,7 +15,7 @@ import net.minecraft.world.level.levelgen.RandomState
  * ground where its final density turns solid, searched down from the air above (so a cave can't be met before the
  * ground), and over it the fluid its picker puts there (its default fluid up to its sea, lava deep down; none where its
  * default fluid's air: a dry world's basins stay dry); any other generator's own column (ChunkGenerator.getBaseColumn).
- * Safe to use from several threads at once, each with its own guess.
+ * Safe to use from several threads at once, each with its own guess (and its own of the generator's functions: [noise]).
  */
 class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	/** A column: its ground's [top], the [fluid] lying on it (null for none) up to [fluidTop], and its [biome]'s name. */
@@ -25,8 +25,10 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	val minY = generator.minY
 	val maxY = minY + generator.genDepth - 1
 	private val heights = LevelHeightAccessor.create(minY, generator.genDepth)
-	private val density = (generator as? NoiseBasedChunkGenerator)?.let { state.router().finalDensity() }
-	private val sampler = state.sampler()
+	private val own: ThreadLocal<ColumnNoise>? = if (generator is NoiseBasedChunkGenerator) ThreadLocal.withInitial { ColumnNoise(state) } else null
+
+	/** The asking thread's own of the generator's functions; null for a generator that has none. */
+	val noise: ColumnNoise? get() = own?.get()
 	private val biomes = generator.biomeSource
 	private val netherAug = generator.genDepth == 256 && generator.seaLevel == 144
 
@@ -35,6 +37,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	 * the search.
 	 */
 	fun sample(x: Int, z: Int, guess: IntArray): Column {
+		val density = noise?.density
 		var fluid: BlockState? = null
 		var fluidTop = 0
 		val top = if (density != null) {
@@ -43,7 +46,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 			fun at(y: Int) = density.compute(DensityFunction.SinglePointContext(x, y, z))
 			// (On worldgen's lattice (8 blocks up): from just over the last column's ground, up while it's solid, then down to
 			// the first solid; the block where it turns between that and the air over it, as worldgen interpolates.)
-			var y = Math.floorDiv(guess[0], 8) * 8 + 8
+			var y = guess[0].floorDiv(8) * 8 + 8
 			var d = at(y)
 			while (y < maxY && d > 0.0) { y += 16; d = at(y) }
 			var over = d
@@ -81,7 +84,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	}
 
 	private fun biomeAt(x: Int, top: Int, z: Int): String =
-		biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(maxOf(top, generator.seaLevel)), QuartPos.fromBlock(z), sampler)
+		biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(maxOf(top, generator.seaLevel)), QuartPos.fromBlock(z), noise?.climate ?: state.sampler())
 			.unwrapKey().map { it.location().toString() }.orElse("minecraft:plains")
 
 	/**
@@ -91,16 +94,16 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	 * [wrapZ]: where a place really is, round a planet). Null for a generator with no density (sample those).
 	 */
 	fun sampleGrid(x0: Long, z0: Long, step: Int, n: Int, wrapX: (Long) -> Int, wrapZ: (Long) -> Int): Array<Column>? {
-		val density = density ?: return null
+		val density = noise?.density ?: return null
 		val values = HashMap<Long, Double>()
 		fun at(lx: Long, ly: Int, lz: Long): Double = values.getOrPut((lx shl 40) xor (lz shl 12) xor (ly.toLong() and 0xFFF)) {
 			density.compute(DensityFunction.SinglePointContext(wrapX(lx * 4), ly * 8, wrapZ(lz * 4)))
 		}
-		val lowest = Math.floorDiv(minY, 8)
-		val highest = Math.floorDiv(maxY, 8)
+		val lowest = minY.floorDiv(8)
+		val highest = maxY.floorDiv(8)
 		// (Each lattice column's highest solid corner, found down from over its neighbour's.)
 		val tops = HashMap<Long, Int>()
-		var guess = Math.floorDiv(generator.seaLevel, 8) + 2
+		var guess = generator.seaLevel.floorDiv(8) + 2
 		fun latticeTop(lx: Long, lz: Long): Int = tops.getOrPut((lx shl 32) xor (lz and 0xFFFFFFFFL)) {
 			var ly = minOf(guess + 1, highest)
 			while (ly < highest && at(lx, ly, lz) > 0.0) ly += 2
@@ -112,7 +115,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 		return Array(n * n) { k ->
 			val x = x0 + (k % n) * step
 			val z = z0 + (k / n) * step
-			val lx = Math.floorDiv(x, 4L); val lz = Math.floorDiv(z, 4L)
+			val lx = x.floorDiv(4L); val lz = z.floorDiv(4L)
 			val fx = (x - lx * 4) / 4.0; val fz = (z - lz * 4) / 4.0
 			fun lerp2(ly: Int): Double {
 				val a = at(lx, ly, lz) + (at(lx + 1, ly, lz) - at(lx, ly, lz)) * fx
@@ -139,7 +142,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 			}
 			val wx = wrapX(x); val wz = wrapZ(z)
 			val fluid = fluidOver(top)
-			val biome = biomeCache.getOrPut((Math.floorDiv(x, 4L) shl 32) xor (Math.floorDiv(z, 4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) }
+			val biome = biomeCache.getOrPut((x.floorDiv(4L) shl 32) xor (z.floorDiv(4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) }
 			Column(top, fluid?.first, fluid?.second ?: 0, biome)
 		}
 	}

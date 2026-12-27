@@ -348,7 +348,8 @@ object LodTiles {
 		val surface = Array(3) { ByteArray(n) }
 		val blocks = LinkedHashMap<Int, Int>()
 		val probing = System.nanoTime()
-		val probe = SurfaceProbe.of(sampler, biomeRegistry)
+		val apart = cell >= 16
+		val probe = SurfaceProbe.of(sampler, biomeRegistry, apart)
 		fun block(state: net.minecraft.world.level.block.state.BlockState): Int = blocks.getOrPut(net.minecraft.world.level.block.Block.getId(state)) { blocks.size }
 		probe?.let {
 			for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
@@ -377,8 +378,10 @@ object LodTiles {
 			if (level <= FEATURES_EXACT) runs = exact(features, probe, level, x0, z0, ::block) { k, state -> val at = block(state); if (at < 255) surface[0][k] = (at + 1).toByte() }
 			else {
 				val places = names.indices.map { ArrayList<Pair<Int, Int>>() }
+				// (Features are tried a whole chunk at a time: its columns aren't apart.)
+				val standing = if (apart) SurfaceProbe.of(sampler, biomeRegistry) ?: probe else probe
 				for (k in 0 until n) places[biomes[k].toInt() and 0xFF] += wrapX(x0 + (k % SAMPLES) * cell) to wrapZ(z0 + (k / SAMPLES) * cell)
-				for ((b, at) in places.withIndex()) features.prepare(names[b], at, probe)
+				for ((b, at) in places.withIndex()) features.prepare(names[b], at, standing)
 				val snow = net.minecraft.world.level.block.Blocks.SNOW_BLOCK.defaultBlockState()
 				for (k in 0 until n) {
 					val x = wrapX(x0 + (k % SAMPLES) * cell); val z = wrapZ(z0 + (k / SAMPLES) * cell)
