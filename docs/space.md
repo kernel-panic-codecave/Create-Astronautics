@@ -1093,10 +1093,10 @@ written as a plan.
   voxel globes.
 - Black specks in the voxel LOD: plants shaded as walls are, and only those round a patch's edge drawn (put right: to be seen
   whether any are left).
-- The far terrain near the player comes slowly: a hole between the game's chunks and it, minutes long with the processor
-  held back (worse with Terralith and Tectonic), its cut edges hanging down round it. The nearest is asked for
-  first now, which fills it no sooner (timed: some 25 to 35 s for 600 blocks round, either way): rough ground there meanwhile
-  is next.
+- The far terrain near the player comes slowly (timed: some 20 to 40 s for what's round it; more with Terralith and Tectonic, or the
+  processor held back): rough ground there meanwhile, not a hole (built: LodTree.standInMost). Its first, coarsest pieces can be
+  another biome's altogether (a desert where badlands are to be), and there's a small hole yet, a few seconds long, where they
+  lie lower than the edge of the game's chunks: to look at.
   The same from orbit: a stretch of sea is shown as its dark floor till its water's section, over the floor's, has come too.
 - Frames nobody's in are never let go (only merged with one near): gone, once they've been empty a while of players, ships,
   things and blocks.

@@ -675,13 +675,14 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		const val SPLIT_MADE = 128.0
 
 		/**
-		 * How big on screen (pixels) a section's voxels may be for it to stand in for its children while they come: past
-		 * it, nothing's drawn there till they do, not a block far coarser than the ground round it.
+		 * How big on screen (pixels) a section's voxels may be for it to stand in for its children while they come: any size,
+		 * from space (a globe seen whole but coarse) and on the ground alike, rough ground by the player's chunks sooner than a hole
+		 * there. (Not over those chunks: the shader leaves them be.)
 		 */
-		const val STAND_IN = 32.0
+		@Volatile
+		var standInMost = 1.0e9
 
-		/** [STAND_IN] in [view]; from space, whatever their size: a globe seen whole but coarse, no holes in it. */
-		private fun standIn(view: LodGpu.View): Double = if (view.globe != null) 1.0e9 else STAND_IN
+		private fun standIn(view: LodGpu.View): Double = if (view.globe != null) 1.0e9 else standInMost
 
 		/** Quads made on the GPU a frame, and the most kept before folding. */
 		const val UPLOAD_A_FRAME = 300_000
