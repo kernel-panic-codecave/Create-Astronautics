@@ -8,6 +8,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lod.BlockColours
+import net.kernelpanicsoft.astronautics.space.GlobeFaces
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
@@ -27,7 +29,6 @@ import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
-import net.minecraft.tags.FluidTags
 import net.minecraft.resources.ResourceKey
 import net.neoforged.neoforge.common.Tags
 import net.minecraft.resources.ResourceLocation
@@ -159,10 +160,9 @@ object Globes {
 			run {
 				RenderSystem.setShaderTexture(0, texture(play, body))
 				val bands = when { globe?.covered == true -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
-				// (A world mapped from its generator: its map charted round the camera ([GlobeChart]), unless its ground folds and its map's by true latitude; else as it's painted.)
-				val mapped = textures.containsKey("$name#map")
-				drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF,
-					relief = if (mapped && globe == null) reliefs[name] else null, bands = bands, chart = if (mapped && chart.globe == null) chart else null)
+				val faces = faces[name]
+				if (faces == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
+				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, if (globe == null) faces else null, bands / 2)
 			}
 			if (globe != null) {
 				RenderSystem.enableDepthTest()
@@ -293,89 +293,75 @@ object Globes {
 	}
 
 	/**
-	 * A globe at [centre] of [radius] (scaled space) in [bands] latitude bands (twice as many in longitude), its texture
-	 * (longitude across, north at the top) turned [spin] about the up axis, and its ground raised by [relief] if it has
-	 * one; each vertex's colour [rgb] times its light: [ambient] plus the sun's ([light]: its direction, null for none:
-	 * full) on the ground there (its slope's, where it's bumpy). Only the quads facing the camera (at the origin) drawn.
+	 * A ball at [centre] of [radius] (scaled space) in [bands] latitude bands (twice as many in longitude), its texture
+	 * (longitude across, north at the top) turned [spin] about the up axis; each vertex's colour [rgb] times its light:
+	 * [ambient] plus the sun's ([light]: its direction, null for none: full).
 	 */
 	private fun drawSphere(
-		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f,
-		rgb: Int, relief: Relief? = null, bands: Int = BANDS, chart: GlobeChart? = null,
+		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f, rgb: Int, bands: Int = BANDS,
+	) {
+		val lon = 2 * bands
+		drawPatch(centre, radius, light, spin, ambient, modelView, projection, rgb, bands, lon, null) { i, j, n, uv ->
+			val phi = PI / 2 - PI * i / bands
+			val lambda = -2 * PI * j / lon
+			n[0] = cos(phi) * cos(lambda); n[1] = sin(phi); n[2] = cos(phi) * sin(lambda)
+			uv[0] = j.toDouble() / lon; uv[1] = i.toDouble() / bands
+		}
+	}
+
+	/** A globe as [drawSphere]'s, its texture its map's faces' (GlobeFaces, [mapTexture]), each [cells] a side, its ground raised by [relief]'s if there's one. */
+	private fun drawFaces(
+		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f, relief: Relief?, cells: Int,
+	) {
+		for (face in 0 until GlobeFaces.FACES) drawPatch(centre, radius, light, spin, ambient, modelView, projection, 0xFFFFFF, cells, cells, relief) { i, j, n, uv ->
+			val p = 2.0 * j / cells - 1.0; val q = 2.0 * i / cells - 1.0
+			GlobeFaces.out(face, p, q, n)
+			uv[0] = ((p + 1.0) * 0.5 * GlobeFaces.SIZE + EDGE) / WITH_EDGE
+			uv[1] = (face + ((q + 1.0) * 0.5 * GlobeFaces.SIZE + EDGE) / WITH_EDGE) / GlobeFaces.FACES
+		}
+	}
+
+	/**
+	 * A piece of a ball, [down] cells by [across]: each corner's way out along the ball's own axes and its texture's place
+	 * told by [place] (its row and column). Only the cells facing the camera (at the origin) drawn.
+	 */
+	private inline fun drawPatch(
+		centre: DoubleArray, radius: Double, light: DoubleArray?, spin: Double, ambient: Double, modelView: Matrix4f, projection: Matrix4f, rgb: Int,
+		down: Int, across: Int, relief: Relief?, place: (Int, Int, DoubleArray, DoubleArray) -> Unit,
 	) {
 		RenderSystem.setShader { GameRenderer.getPositionTexColorShader() }
 		val cr = ((rgb shr 16) and 0xFF) / 255.0; val cg = ((rgb shr 8) and 0xFF) / 255.0; val cb = (rgb and 0xFF) / 255.0
-		val lon = 2 * bands
-		val across = lon + 1
-		val grid = grids.getOrPut(bands) { Grid(bands) }
-		// (Each grid point's place on a globe of radius 1 (raised by the relief), and its light.)
-		val at = grid.at
-		val lit = grid.lit
-		val uv = grid.uv
-		val full = grid.full
-		// (Each grid point's way out, and its texture's place: by the planet's own latitude and longitude; or charted, by
-		// the chart's, its middle under the camera and its poles at the top and bottom as the camera sees it. Either's
-		// a·A + b·B + h·C, from its latitude's and longitude's cosines and sines, A, B and C the frame's axes along the
-		// level's: the planet's own x, z and y turned by its spin; or the chart's s, e and n.)
-		val frame = DoubleArray(9)
-		if (chart == null) {
-			val c = cos(spin); val sn = sin(spin)
-			frame[0] = c; frame[2] = -sn; frame[3] = sn; frame[5] = c; frame[7] = 1.0
-		} else chart.frame(spin, frame)
-		val lambdaCos = if (chart == null) grid.paintedCos else grid.chartedCos
-		val lambdaSin = if (chart == null) grid.paintedSin else grid.chartedSin
-		// (Only what can be seen is worked out in full: the cap the camera sees over the globe's horizon, and a few cells
-		// past it. Beyond, a plain sphere, unlit: its quads face away, and aren't drawn.)
-		val distance = sqrt(centre[0] * centre[0] + centre[1] * centre[1] + centre[2] * centre[2]).coerceAtLeast(1e-9)
-		val reach = kotlin.math.acos((radius / distance).coerceIn(-1.0, 1.0)) + HORIZON_CELLS * PI / bands
-		val seen = if (reach >= PI) -2.0 else cos(reach)
-		val tx = -centre[0] / distance; val ty = -centre[1] / distance; val tz = -centre[2] / distance
-		for (i in 0..bands) for (j in 0..lon) {
-			val p = i * across + j
-			val a = grid.latitudeCos[i] * lambdaCos[j]; val b = grid.latitudeCos[i] * lambdaSin[j]; val h = grid.latitudeSin[i]
-			val wx = a * frame[0] + b * frame[3] + h * frame[6]
-			val wy = a * frame[1] + b * frame[4] + h * frame[7]
-			val wz = a * frame[2] + b * frame[5] + h * frame[8]
-			if (chart == null) { uv[p * 2] = j.toDouble() / lon; uv[p * 2 + 1] = i.toDouble() / bands }
-			else { uv[p * 2] = chart.u - 0.5 + j.toDouble() / lon; uv[p * 2 + 1] = chart.v - 0.5 + i.toDouble() / bands }
-			full[p] = wx * tx + wy * ty + wz * tz > seen
-			val raise = if (full[p]) 1.0 + (relief?.at(uv[p * 2], uv[p * 2 + 1]) ?: 0.0) else 1.0
-			val k = p * 3
-			at[k] = wx * raise; at[k + 1] = wy * raise; at[k + 2] = wz * raise
-		}
-		val n = DoubleArray(3)
-		for (i in 0..bands) for (j in 0..lon) {
-			val k = (i * across + j) * 3
-			if (!full[i * across + j]) { lit[i * across + j] = 0.0; continue }
-			// (The ground's way up: plainly outward, or on a bumpy globe across its neighbours (east-west by north-south;
-			// at the poles, where they meet in a point, outward).)
-			for (c in 0..2) n[c] = at[k + c]
-			if (relief != null && i in 1 until bands) {
-				val east = (i * across + (if (j == lon) 1 else j + 1)) * 3
-				val west = (i * across + (if (j == 0) lon - 1 else j - 1)) * 3
-				val north = ((i - 1) * across + j) * 3
-				val south = ((i + 1) * across + j) * 3
-				val ex = at[east] - at[west]; val ey = at[east + 1] - at[west + 1]; val ez = at[east + 2] - at[west + 2]
-				val nx = at[north] - at[south]; val ny = at[north + 1] - at[south + 1]; val nz = at[north + 2] - at[south + 2]
-				n[0] = ey * nz - ez * ny; n[1] = ez * nx - ex * nz; n[2] = ex * ny - ey * nx
-				if (n[0] * at[k] + n[1] * at[k + 1] + n[2] * at[k + 2] < 0) for (c in 0..2) n[c] = -n[c]
-			}
-			normalise(n)
-			lit[i * across + j] = if (light == null) 1.0 else ambient + (1.0 - ambient) * maxOf(0.0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2])
+		val points = (down + 1) * (across + 1)
+		val at = DoubleArray(points * 3)
+		val lit = DoubleArray(points)
+		val uvs = DoubleArray(points * 2)
+		val n = DoubleArray(3); val up = DoubleArray(3); val uv = DoubleArray(2)
+		val c = cos(spin); val s = sin(spin)
+		for (i in 0..down) for (j in 0..across) {
+			val k = i * (across + 1) + j
+			place(i, j, n, uv)
+			val raise = 1.0 + (relief?.at(n, up) ?: 0.0)
+			if (relief == null) for (a in 0..2) up[a] = n[a]
+			// (Turned with the planet, about its axis.)
+			at[k * 3] = (n[0] * c + n[2] * s) * raise; at[k * 3 + 1] = n[1] * raise; at[k * 3 + 2] = (n[2] * c - n[0] * s) * raise
+			uvs[k * 2] = uv[0]; uvs[k * 2 + 1] = uv[1]
+			lit[k] = if (light == null) 1.0
+				else ambient + (1.0 - ambient) * maxOf(0.0, (up[0] * c + up[2] * s) * light[0] + up[1] * light[1] + (up[2] * c - up[0] * s) * light[2])
 		}
 		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
 		var drawn = 0
-		for (i in 0 until bands) for (j in 0 until lon) {
+		for (i in 0 until down) for (j in 0 until across) {
+			val first = i * (across + 1) + j
+			val corners = intArrayOf(first, first + across + 1, first + across + 2, first + 1)
 			// (Facing the camera: its middle's way out against the way from it to the camera.)
-			if (!full[i * across + j] && !full[(i + 1) * across + j] && !full[i * across + j + 1] && !full[(i + 1) * across + j + 1]) continue
 			var mx = 0.0; var my = 0.0; var mz = 0.0
-			for ((a, b) in CORNERS) { val p = ((i + a) * across + j + b) * 3; mx += at[p]; my += at[p + 1]; mz += at[p + 2] }
+			for (p in corners) { mx += at[p * 3]; my += at[p * 3 + 1]; mz += at[p * 3 + 2] }
 			val ml = sqrt(mx * mx + my * my + mz * mz).coerceAtLeast(1e-9); mx /= ml; my /= ml; mz /= ml
 			if (-(mx * (centre[0] + mx * radius) + my * (centre[1] + my * radius) + mz * (centre[2] + mz * radius)) <= 0.0) continue
-			for ((a, b) in CORNERS) {
-				val p = (i + a) * across + j + b
+			for (p in corners) {
 				val l = lit[p]
 				builder.addVertex(modelView, (centre[0] + at[p * 3] * radius).toFloat(), (centre[1] + at[p * 3 + 1] * radius).toFloat(), (centre[2] + at[p * 3 + 2] * radius).toFloat())
-					.setUv(uv[p * 2].toFloat(), uv[p * 2 + 1].toFloat()).setColor((cr * l).toFloat(), (cg * l).toFloat(), (cb * l).toFloat(), 1f)
+					.setUv(uvs[p * 2].toFloat(), uvs[p * 2 + 1].toFloat()).setColor((cr * l).toFloat(), (cg * l).toFloat(), (cb * l).toFloat(), 1f)
 			}
 			drawn++
 		}
@@ -387,78 +373,51 @@ object Globes {
 	private var chartsIn: net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>? = null
 
 	/**
-	 * A sphere's grid in [bands] latitude bands (twice as many in longitude): its latitudes' and longitudes' cosines and
-	 * sines (longitude painted, from 0 west round; or charted, from a half turn back, the chart's middle at its middle),
-	 * and room for its points' places, light, texture places and whether each is worked out in full, kept from frame to
-	 * frame (drawn on the render thread alone).
+	 * How far a globe's ground (or the fluid on it) stands above its sea (below it, negative), by a fraction of its radius
+	 * ([bump]: its map's faces', each [EDGE] texels wider all round, its neighbours').
 	 */
-	private class Grid(bands: Int) {
-		private val lon = 2 * bands
-		private val points = (bands + 1) * (lon + 1)
-		val latitudeCos = DoubleArray(bands + 1) { cos(PI / 2 - PI * it / bands) }
-		val latitudeSin = DoubleArray(bands + 1) { sin(PI / 2 - PI * it / bands) }
-		val paintedCos = DoubleArray(lon + 1) { cos(-2 * PI * it / lon) }
-		val paintedSin = DoubleArray(lon + 1) { sin(-2 * PI * it / lon) }
-		val chartedCos = DoubleArray(lon + 1) { cos(-PI + 2 * PI * it / lon) }
-		val chartedSin = DoubleArray(lon + 1) { sin(-PI + 2 * PI * it / lon) }
-		val at = DoubleArray(points * 3)
-		val lit = DoubleArray(points)
-		val uv = DoubleArray(points * 2)
-		val full = BooleanArray(points)
-	}
+	private class Relief(val bump: FloatArray) {
+		private val on = DoubleArray(2)
 
-	private val grids = HashMap<Int, Grid>()
-
-	/** How many cells past a globe's horizon it's worked out in full (its relief stands a little over it). */
-	private const val HORIZON_CELLS = 3
-
-	/** A quad's corners, as (band, longitude) steps from its first. */
-	private val CORNERS = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1)
-
-	/**
-	 * How far a globe's ground (or the fluid on it) stands above its sea (below it, negative), by a fraction of its radius ([bump], a map's texels: longitude
-	 * across, north at the top), sampled smoothly.
-	 */
-	private class Relief(val width: Int, val height: Int, val bump: FloatArray) {
-		/**
-		 * At [u] round (0..1 from longitude 0) and [v] down (0 north, 1 south); either past its ends wrapping round, as
-		 * its world does (a planet's surface wraps both ways).
-		 */
-		fun at(u: Double, v: Double): Double {
-			val x = u * width - 0.5
-			val y = v * height - 0.5
+		/** At the way out [n], sampled smoothly; which way the ground's up there put in [up]. */
+		fun at(n: DoubleArray, up: DoubleArray): Double {
+			val face = GlobeFaces.on(n, on)
+			val x = on[0] + EDGE - 0.5; val y = on[1] + EDGE - 0.5
 			val x0 = floor(x).toInt(); val y0 = floor(y).toInt()
 			val fx = x - x0; val fy = y - y0
-			fun b(px: Int, py: Int) = bump[Math.floorMod(py, height) * width + Math.floorMod(px, width)].toDouble()
-			return (b(x0, y0) * (1 - fx) + b(x0 + 1, y0) * fx) * (1 - fy) + (b(x0, y0 + 1) * (1 - fx) + b(x0 + 1, y0 + 1) * fx) * fy
+			fun b(px: Int, py: Int) = bump[(face * WITH_EDGE + py) * WITH_EDGE + px].toDouble()
+			val a = b(x0, y0); val e = b(x0 + 1, y0); val s = b(x0, y0 + 1); val se = b(x0 + 1, y0 + 1)
+			// (How steep it is either way, a face being a quarter of the way round.)
+			val a0 = face shr 1; val a1 = (a0 + 1) % 3; val a2 = (a0 + 2) % 3
+			val by = GlobeFaces.SIZE / (PI / 2)
+			for (k in 0..2) up[k] = n[k]
+			up[a1] -= ((e - a) * (1 - fy) + (se - s) * fy) * by
+			up[a2] -= ((s - a) * (1 - fx) + (se - e) * fx) * by
+			normalise(up)
+			return (a * (1 - fx) + e * fx) * (1 - fy) + (s * (1 - fx) + se * fx) * fy
 		}
 	}
 
-	/** How far a relief's blurred (its Gaussian's standard deviation, in map texels). */
-	private const val RELIEF_BLUR = 1.0
+	/** How many of its neighbours' texels a face has all round in a texture or a relief (as far as EdgeScaler looks, and one), and its side with them. */
+	private const val EDGE = 3
+	private const val WITH_EDGE = GlobeFaces.SIZE + 2 * EDGE
 
-	/** [field] ([w] by [h]) blurred by a Gaussian of standard deviation [sigma] texels, across then down, wrapping round both ways. */
-	private fun blur(field: FloatArray, w: Int, h: Int, sigma: Double): FloatArray {
-		val reach = kotlin.math.ceil(3 * sigma).toInt()
-		val weights = DoubleArray(2 * reach + 1) { kotlin.math.exp(-((it - reach) * (it - reach)) / (2 * sigma * sigma)) }
-		val total = weights.sum()
-		val across = FloatArray(w * h)
-		for (y in 0 until h) for (x in 0 until w) {
-			var sum = 0.0
-			for (k in weights.indices) sum += weights[k] * field[y * w + Math.floorMod(x + k - reach, w)]
-			across[y * w + x] = (sum / total).toFloat()
+	/** Each texel of the faces with their edges (as [WITH_EDGE] lays them), told with the map's texel that's there. */
+	private inline fun eachWithEdge(put: (Int, Int, Int) -> Unit) {
+		val n = DoubleArray(3); val on = DoubleArray(2)
+		for (face in 0 until GlobeFaces.FACES) for (j in 0 until WITH_EDGE) for (i in 0 until WITH_EDGE) {
+			var f = face; var x = i - EDGE; var y = j - EDGE
+			if (x !in 0 until GlobeFaces.SIZE || y !in 0 until GlobeFaces.SIZE) {
+				GlobeFaces.out(face, GlobeFaces.middle(x), GlobeFaces.middle(y), n)
+				f = GlobeFaces.on(n, on)
+				x = on[0].toInt().coerceIn(0, GlobeFaces.SIZE - 1); y = on[1].toInt().coerceIn(0, GlobeFaces.SIZE - 1)
+			}
+			put(i, face * WITH_EDGE + j, (f * GlobeFaces.SIZE + y) * GlobeFaces.SIZE + x)
 		}
-		val out = FloatArray(w * h)
-		for (y in 0 until h) for (x in 0 until w) {
-			var sum = 0.0
-			for (k in weights.indices) sum += weights[k] * across[Math.floorMod(y + k - reach, h) * w + x]
-			out[y * w + x] = (sum / total).toFloat()
-		}
-		return out
 	}
 
-	/** The worlds' reliefs, by name (made with their maps' textures). */
-	private val reliefs = HashMap<String, Relief>()
+	/** The mapped worlds' reliefs, by name (made with their maps' textures). */
+	private val faces = HashMap<String, Relief>()
 
 	/**
 	 * How much a globe's relief is raised: its ground's height over its sea, in blocks, times this, by a fraction of
@@ -522,94 +481,56 @@ object Globes {
 	}
 
 	/**
-	 * A texture painted from [map]: where a fluid lies, that (water in its biome's own colour, darker the deeper, pale
-	 * where icy; lava glowing; any other its block's map colour); elsewhere the ground by what its biome's tags say it is
-	 * (so a mod's biomes are painted too, as their tags have it): sand, red sand, snow, bare rock or mycelium where it's
-	 * that, a dry sea's or river's bed, else its own grass, darker under forest. Its heights give it relief: rock then
-	 * snow up high, slopes shaded against light from the north-west; and the globe its bumps (the [reliefs]).
+	 * A texture painted from [map], its faces one under another, each with an edge of its neighbours' texels: the block on
+	 * top of the ground, or the fluid over it, in the colour the voxels have it from afar (BlockColours), its biome's; under
+	 * trees, half their leaves'. Crisp, each texel a cell, its edges smoothed (EdgeScaler). And its heights the globe's bumps ([faces]).
 	 */
 	private fun mapTexture(name: String, map: GlobeMaps.Map): ResourceLocation {
 		textures["$name#map"]?.let { return it }
-		val registry = Minecraft.getInstance().level?.registryAccess()?.registryOrThrow(Registries.BIOME)
+		val biomes = Minecraft.getInstance().level!!.registryAccess().registryOrThrow(Registries.BIOME)
 		val texels = map.texels()
-		val w = map.width
-		val h = map.height
-		val sea = map.seaLevel
 		val t = GlobeMaps.TEXEL
-		fun y(u: Int, v: Int): Int = map.y(texels[((v.coerceIn(0, h - 1)) * w + Math.floorMod(u, w)) * t + 1])
-		/** A biome's look: its ground's colour, and its water's. */
-		class Look(val rgb: Int, val waterRgb: Int)
-		val looks = map.palette.map { key ->
-			val biome = registry?.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(key)))?.orElse(null)
-				?: return@map Look(0x8A8A86, 0x3F76E4)
-			val b = biome.value()
-			val icy = biome.`is`(Tags.Biomes.IS_ICY) || biome.`is`(Tags.Biomes.IS_SNOWY) || b.baseTemperature < 0.15f
-			val water = if (icy) mix(b.waterColor, 0xDCE8F0, 0.6) else b.waterColor
-			when {
-				biome.`is`(Tags.Biomes.IS_OCEAN) || biome.`is`(Tags.Biomes.IS_RIVER) -> Look(0xA89C80, water)
-				biome.`is`(Tags.Biomes.IS_BADLANDS) -> Look(0xB5652E, water)
-				biome.`is`(Tags.Biomes.IS_SANDY) || biome.`is`(Tags.Biomes.IS_DESERT) || biome.`is`(Tags.Biomes.IS_BEACH) -> Look(0xDBCFA3, water)
-				icy -> Look(0xEEF2F6, water)
-				biome.`is`(Tags.Biomes.IS_STONY_SHORES) || biome.`is`(Tags.Biomes.IS_MOUNTAIN_PEAK) -> Look(0x8A8A86, water)
-				biome.`is`(Tags.Biomes.IS_MUSHROOM) -> Look(0x6F6265, water)
-				biome.`is`(Tags.Biomes.IS_FOREST) || biome.`is`(Tags.Biomes.IS_JUNGLE) || biome.`is`(Tags.Biomes.IS_TAIGA) ||
-					biome.`is`(Tags.Biomes.IS_DENSE_VEGETATION) -> Look(shade(mix(b.getGrassColor(0.0, 0.0), b.foliageColor, 0.5), 0.8), water)
-				else -> Look(b.getGrassColor(0.0, 0.0), water)
+		val palette = map.palette.map { key -> biomes.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(key))).orElse(null) ?: biomes.holders().findFirst().get() }
+		fun states(names: List<String>) = names.map { BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState() }
+		val fluids = states(map.fluids)
+		val blocks = states(map.blocks)
+		val wooded = palette.map { b -> listOf(Tags.Biomes.IS_FOREST, Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_TAIGA, Tags.Biomes.IS_DENSE_VEGETATION).any { b.`is`(it) } }
+		val known = HashMap<Int, Int>()
+		fun colour(texel: Int): Int {
+			val biome = texels[texel * t].toInt() and 0xFF
+			val fluid = texels[texel * t + 2].toInt() and 0xFF
+			val block = texels[texel * t + 4].toInt() and 0xFF
+			return known.getOrPut((biome shl 16) or (fluid shl 8) or block) {
+				val at = palette[biome]
+				// (Water's seen through, to its dark floor: that much darker, as the voxels have it.)
+				if (fluid != 0) return@getOrPut BlockColours.above(fluids[fluid - 1], at).let { if (fluids[fluid - 1].`is`(net.minecraft.world.level.block.Blocks.WATER)) shade(it, WATER_OVER_DARK) else it }
+				val ground = blocks.getOrNull(block - 1)?.let { BlockColours.above(it, at) } ?: 0x7F7F7F
+				if (wooded[biome]) mix(ground, shade(at.value().foliageColor, 0.45), 0.5) else ground
 			}
 		}
-		// (The fluids: water by its biome (null here), lava glowing, others in their blocks' map colours.)
-		val fluids = map.fluids.map { key ->
-			val block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(key))
-			when {
-				block.defaultBlockState().fluidState.`is`(FluidTags.WATER) -> null
-				block.defaultBlockState().fluidState.`is`(FluidTags.LAVA) -> 0xE8641E
-				else -> block.defaultMapColor().col
-			}
-		}
-		val colours = IntArray(w * h)
-		val bump = FloatArray(w * h)
-		for (v in 0 until h) for (u in 0 until w) {
-			val texel = (v * w + u) * t
-			val look = looks.getOrElse(texels[texel].toInt() and 0xFF) { Look(0x8A8A86, 0x3F76E4) }
-			val top = y(u, v)
-			val fluid = texels[texel + 2].toInt() and 0xFF
+		val colours = Array(GlobeFaces.FACES) { IntArray(WITH_EDGE * WITH_EDGE) }
+		val bump = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES)
+		eachWithEdge { i, j, texel ->
+			colours[j / WITH_EDGE][(j % WITH_EDGE) * WITH_EDGE + i] = colour(texel)
 			// (A fluid's flat at its top; ground stands as high as it is (a dry basin sunk below the sea).)
-			val surface = if (fluid != 0) map.y(texels[texel + 3]) else top
-			bump[v * w + u] = ((surface - sea).coerceAtLeast(-64) * BUMP).toFloat()
-			val rgb = if (fluid != 0) {
-				val own = fluids.getOrNull(fluid - 1)
-				if (own != null) own else mix(mix(look.waterRgb, 0x0E2A5A, ((surface - top) / 40.0).coerceIn(0.0, 1.0)), 0x0A1E44, 0.15)
-			} else {
-				// (Mountains: rock, then snow, the higher; the slope's light and shade.)
-				val high = mix(look.rgb, if (top > sea + 97) 0xF4F6F8 else 0x8A8A86, ((top - sea - 57) / 60.0).coerceIn(0.0, 1.0))
-				val slope = ((y(u - 1, v) - y(u + 1, v)) + (y(u, v - 1) - y(u, v + 1))) / 24.0
-				shade(high, (1.0 + slope).coerceIn(0.65, 1.3))
-			}
-			colours[v * w + u] = rgb
+			val surface = map.y(texels[texel * t + if (texels[texel * t + 2].toInt() != 0) 3 else 1])
+			bump[j * WITH_EDGE + i] = ((surface - map.seaLevel).coerceAtLeast(-64) * BUMP).toFloat()
 		}
-		// (Its colours crisp, each texel a cell, its edges smoothed (EdgeScaler); its relief blurred smooth.)
-		val big = EdgeScaler.scale(colours, w, h)
-		val bw = w * EdgeScaler.SCALE
-		val image = NativeImage(bw, h * EdgeScaler.SCALE, false)
-		for (k in big.indices) {
-			val rgb = big[k]
-			image.setPixelRGBA(k % bw, k / bw, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
-		}
+		val side = WITH_EDGE * EdgeScaler.SCALE
+		val image = NativeImage(side, side * GlobeFaces.FACES, false)
+		for ((face, own) in colours.withIndex()) for ((k, rgb) in EdgeScaler.scale(own, WITH_EDGE, WITH_EDGE).withIndex())
+			image.setPixelRGBA(k % side, face * side + k / side, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
 		val id = CreateAstronautics.id("globe/map/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
 		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(false, false) })
-		// (Its world wraps both ways, and a chart's texture places run past its ends: repeated.)
-		Minecraft.getInstance().textureManager.getTexture(id).bind()
-		RenderSystem.texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S, org.lwjgl.opengl.GL11.GL_REPEAT)
-		RenderSystem.texParameter(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T, org.lwjgl.opengl.GL11.GL_REPEAT)
 		textures["$name#map"] = id
-		reliefs[name] = Relief(w, h, blur(bump, w, h, RELIEF_BLUR))
+		faces[name] = Relief(bump)
 		return id
 	}
 
-	private fun shade(rgb: Int, by: Double): Int {
-		fun ch(s: Int) = (((rgb shr s) and 0xFF) * by).toInt().coerceIn(0, 255) shl s
-		return ch(16) or ch(8) or ch(0)
-	}
+	/** How bright water is over its floor, too deep for light, against its own colour (measured from the voxels'). */
+	private const val WATER_OVER_DARK = 0.8
+
+	private fun shade(rgb: Int, by: Double): Int = mix(0, rgb, by)
 
 	/** A giant's colour where it faces along [n] (latitude [phi]): bands by latitude, wavering with longitude, tan and orange for gas, cyan and blue for ice. */
 	private fun banded(planet: Body, n: DoubleArray, phi: Double, seed: Int): Int {

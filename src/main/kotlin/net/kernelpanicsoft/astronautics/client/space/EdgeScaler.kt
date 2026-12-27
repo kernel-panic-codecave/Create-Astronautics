@@ -5,8 +5,8 @@ import kotlin.math.sqrt
 
 /**
  * Pixel art scaled up with its edges smoothed, after the xBR family of scalers (Hyllian's xBR; the line shapes and
- * the care for lone texels that xBRZ added): written for the globes' maps (Globes), an opaque image whose reads wrap
- * round both ways (a planet's map is a torus), [SCALE] times bigger, each cell kept crisp where no edge crosses it.
+ * the care for lone texels that xBRZ added): written for the globes' maps (Globes), an opaque image, a face of one with some
+ * of its neighbours' texels round it, [SCALE] times bigger, each cell kept crisp where no edge crosses it.
  *
  * First each texel's four corners are weighed ([wants]): at its bottom right, say (F to its right, H below, I
  * diagonally), whether colour runs on more smoothly along "/" (F to H, and the pairs beside them) than along "\" (E to I,

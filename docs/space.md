@@ -276,6 +276,17 @@ as you cross the boundary):
   and programs, so a pack's passes can come between them and each take its own code, and the opaque depth copied there;
   in the fragment shader, what a quad is (its texel, tint, face, light, block) apart from how it's lit, the part a pack
   replaces. Not tried with a pack yet.
+- **Shader packs: where the Sun is** (to build, with the patcher; read in Iris 1.8.14's and Complementary's code, not
+  tried). Iris has only the game's time of day and the pack's own tilt (`sunPathRotation`) to place the Sun by: a circle
+  from east to west. So its answers are ours instead wherever we've a sky: the way to the star from the camera, in the
+  level's axes, for `sunPosition`, `moonPosition` and `shadowLightPosition` (CelestialUniforms), and the same for the
+  shadow map's own view (ShadowMatrices), or the shadows wouldn't fall away from the light. On the ground too: the real
+  Sun's height by latitude, which the time of day alone hasn't got.
+  - A pack that works the Sun out for itself from the time (Complementary's GetSunVector) takes `sunPosition` by a patch.
+  - In space there's no night and no up: the light's always the star's, its colour noon's (by the time of day it would
+    go red, or be swapped for the Moon's), and in a planet's shadow it's put out by a uniform of ours the patch uses.
+  - Star's colour and strength the same way, by patch; without one, the pack's own daylight, from the right side.
+  - Each view its own: a portal's other side has another Sun, so it's asked for by the level being drawn, not once a frame.
 - **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its
   own little voxel world: its blocks in sections, mipped by distance, meshed and lit as the terrain's, drawn at its
   pose (from its frame's orbit) through the same shaders (a pack's too); taken again as it changes.
@@ -653,6 +664,29 @@ push that way. For KSP's flight, by roles:
   a frequency). The throttle and switches are the ship's, so whatever sets one, the others show it. A big ship's bridge is
   these, one station each (helm, with the yoke; navigation; engineering); a small one's, one panel before its seat.
   (ComputerCraft can drive the same.)
+  - **Panels turn corners,** as stairs do, shaping themselves to their neighbours: a U round a seat, say, the throttle on
+    the left, the yoke in the middle, warp on the right. A block's four quarters are where its slots can be, as a stair's
+    raised part is: a straight panel has 2 side by side; a corner 3, in an L, or 1, by which way it bends. A small module
+    takes one slot, a wide one (the yoke) two side by side in one block: a straight panel's, or an arm of an L, a small one
+    beside it; never a corner of 1. The slots are on the half away from the one who sits there (room for their legs), so a
+    U's own corners are the 3s. A module faces the way its arm does; the one in the L's bend, half way between. A panel
+    that a neighbour's coming or going would bend, its modules not fitting any more, keeps its shape: nothing's dropped.
+  - **As Loconautics does it** (its source read, at github.com/Creators-of-Locomotion/Create-Loconautics; MIT but for its art,
+    which is all rights reserved: ours our own): a block's face in four quadrants, as Create's factory gauges have it, but
+    its own classes, not Create's; each a part or empty, clicks going to the quadrant nearest; a part alone may sit in the middle; its
+    parts drawn by Flywheel; frequencies bound as a redstone link's. Its kinds of part are a fixed list (an enum): ours are
+    a registry. If any of its code is used, its notice is kept.
+  - **The seat** (the user's idea): a plain one of ours, no controls in it, before any panel, in the control seat's and the
+    cockpit's place. A subclass of Create's SeatBlock, with Create's own SeatEntity in it, not one of ours: the portals' mod
+    (IPShipRiderCarry, read in its bytecode) carries whatever's ridden in a ship's plot over with its rider, and tries for a
+    while to sit back down one who's come off, where there's a SeatBlock with nobody's seat left in it, by Create's
+    sitDown, which makes Create's entity. So nothing of that's done again by us. The present two are SeatBlocks as well,
+    and still let go between space and a planet (the user's finding), so it's not that they aren't known for seats: first a
+    test that crosses that boundary, each way, in a Create seat, a control seat and a cockpit, with that mod's log on, to
+    find what does. That crossing (SurfaceCrossing.moveShip) moves the ship by that mod's own move, riders and all, so
+    they should be carried. To look at: their being multiblocks (their other blocks taken down and put up as the ship's
+    moved); and, if a rider does come off and waits (10 ticks a try) to be sat down again, that they're then a player on foot
+    to our own crossing, which may send them off by themselves, and a ship going fast has left them behind by then.
   - **The yoke** module is how a ship is flown. Clicked, seated or standing, it captures the mouse and centres it: the mouse
     then moves the yoke, not the view; Escape lets go (and doesn't open the game's menu). While it's held, the pilot's keys
     are the ship's: pitch, yaw and roll on WASD and QE; throttle up and down, full and cut (notched, set and left); RCS
@@ -664,6 +698,23 @@ push that way. For KSP's flight, by roles:
   - **Modules worked by hand:** levers (throttle, a group of engines), switches (SAS, its mode, dampeners, RCS, gimbal lock)
     and buttons (stage, cut, warp) are clicked where they are on the panel, by anyone at it. (The
     pilot, the mouse the yoke's, has them on the hotbar, or lets go first.)
+  - **Their models** are made in Blockbench, to go with Create's, whatever moves a part of its own turning or sliding about
+    its own pivot: the yoke's column (pitch) and wheel (roll), a throttle's handle, a lever's arm, a switch's toggle, a
+    button's cap, a guard's lid, a gauge's needle. Drawn over the still housing as Create draws its moving parts, each
+    where what it's bound to is, eased there; so set from the hotbar, by another player or by the autopilot, it's seen to
+    move. What's clicked is the part where it is then.
+  - **Drawn with Flywheel,** as Create's moving parts are: a panel one visual, its modules' parts instances of shared
+    models, a part's place changed only when it moves; so a bridge of a hundred switches costs little. Without it (its
+    backend off, or a shader pack it can't draw under) a plain renderer draws the same parts. To check: a panel on a
+    Sable ship, and one seen through a portal.
+  - **Modules are a registry** (`astronautics:control_module`), so other mods add their own; ours are registered the same
+    way, by nothing they can't use. A module's type says: whether it's small or wide (one slot or two); what it holds and saves (a codec) and sends;
+    what it can be bound to; what a click, a drag or the wheel does to it, on the server; the shape clicked, as it is then;
+    and, registered on the client alone, its parts (models, pivots, and where each is for a state) and its settings'
+    screen. From the parts both the Flywheel visual and the plain renderer are made, so a mod writes neither unless it
+    wants to. What's bound to is a registry too (`astronautics:control_channel`: throttle, SAS, stage, an altitude...: its kind
+    of value, whether it's read or set too), so a mod's lever can work our engines, or our lever its machine. A module
+    whose mod is gone is kept as it was saved, and shown as a blank plate.
   - **Read:** gauges (altitude, vertical speed, speed over the ground or the orbit, apoapsis and periapsis, Δv, a tank, an
     engine's thrust) and the flight computer's displays; and **holographic boxes** floating above the panel, each set up by
     the player: what it shows, where it floats, how big.
@@ -884,6 +935,38 @@ written as a plan.
   - In order: the projection; the generator, and pictures of the ground and the globe; the edges, players and ships turned
     half round over them, with far terrain; the globe and the crossing; the Sun, weather and compasses. Were turning ships
     to prove too hard: the ground wrapping twice round the globe, no edge turned, two of every place.
+- **Better ground for every type of world** (the user's; each class's style, and so every world of it), of vanilla's blocks
+  and Create's stones wherever they do (the user's: no reinventing the wheel): what's wrong now is which are picked, and that
+  a layer's one block all over. So first, layers that mix two to four blocks in patches by noise; then the mixes; then
+  pictures, from the ground and from orbit; and a block of our own only for what's still missing (likeliest the Moon's
+  pale dust: vanilla's greys that light are all rock, or concrete powder, which falls).
+  - **Airless (D):** greys, none white or black. Highlands andesite, stone and gravel, a little diorite; maria tuff, smooth
+    basalt and deepslate; mountains stone and andesite; its poles the same with a little snow and packed ice in it, no
+    sheets of blue.
+  - **Rust (K):** red sand, with coarse dirt, packed mud and orange and brown terracotta through it; dark regions basalt and
+    Create's scoria; highlands red sandstone, granite and Create's crimsite (iron's, as it should be there); sea beds
+    layered as now; poles snow over packed ice, red sand showing through.
+  - **Hot (H):** sand, with gravel and smooth sandstone; mountains scoria, brown terracotta and basalt; mesas strata; calcite
+    as salt round its oases.
+  - **Marginal (L):** grass broken by coarse dirt, rooted dirt and gravel; highlands stone, tuff and andesite; shores mud and gravel.
+  - **Glacial (P):** snow, with packed and blue ice bared in patches; peaks stone and deepslate through the ice.
+  - **Greenhouse (N):** basalt, blackstone and Create's scorchia; Create's ochrum and yellow terracotta in its deserts only.
+  - **Ocean (O):** the game's own; its islands' shores basalt, tuff and gravel in patches, being volcanoes.
+  - **Earth-like and hell (M, Y):** the game's own ground (and a worldgen mod's, if there's one), as it is.
+  - Each world a little its own: which of its class's patches are common there, from its seed. Create's
+    stones as freely as any (they give metals, crushed, but metals are renewable in Create anyway: the user's).
+- **Craters seen from afar** (the user's). They're in the far terrain's heights already (it asks the same density), but the
+  biggest is 144 blocks across, less than one of its voxels from orbit; and from above a voxel's top is as bright whichever
+  way the ground there slopes, so even a big one wouldn't show. To do, with the ground's blocks:
+  - **Sizes as they really come:** many small, few big, from a few blocks to basins some thousands across, the biggest a few
+    to a world. Deep for their width when small, ever shallower as they're bigger (a world's only so high), flat-floored,
+    with a peak in the middle of the large.
+  - **Their blocks:** pale rubble round a fresh one, and rays out from a few of the big; dark lava in the old basins' floors
+    (the Moon's maria are that: maria where basins are, not where an overworld's seas would be). What shows most from orbit.
+  - **Light by slope** in the far terrain, voxels and painted globe, more the coarser they are: a rim's sunward side
+    bright, the other dark, longest at the day's edge. (Every world's mountains as well.)
+  - Each level of far terrain has craters some voxels across; ones smaller than a voxel left out of it, or its heights would
+    be noise. Checked by pictures from the ground, low orbit and far off.
 - **Lagrange points.** A frame falls round one body at a time (a conic), so of a pair's five points L3, L4 and L5 are only
   places on the smaller's own orbit (a ship put there keeps its distance, but isn't drawn back), and L1 and L2 aren't
   there: what's at them has another period, and drifts off. To build: points kept with each pair (a planet and its star, a

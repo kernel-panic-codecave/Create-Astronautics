@@ -24,7 +24,7 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
  * same (else each its own quad: shading's spread over a quad, not repeated in its tiles).
  *
  * A face of a block tinted by biome its tint blended as the game blends it: the mean of its block's colour in the biomes
- * round it ([blend] columns either way, each column's its top's in the section), beside its shading ([Mesh.extra]: the
+ * round it ([blend] columns either way, each column's its top's in the section; past its sides, the neighbour's first there), beside its shading ([Mesh.extra]: the
  * shading the low byte, the tint's red, green and blue six bits each from bit 8; none, 0). Faces merge only where
  * they're tinted alike too.
  *
@@ -63,10 +63,11 @@ object LodMesher {
 
 	/**
 	 * [voxels] (Voxy's longs) made into quads. [kind] of each block id; [neighbour]: for a face (0–5), the voxel past the
-	 * section's border at the in-plane place (a, b) (as [faceUV] lays them), or [LodFormat.OPEN_AIR] if none's known.
+	 * section's border at the in-plane place (a, b) (as [faceUV] lays them), or [LodFormat.OPEN_AIR] if none's known;
+	 * [beside]: the biome of the column past a side face at a place along it, −1 if that's not known.
 	 */
 	fun mesh(voxels: LongArray, kind: (Int) -> Kind, tint: (block: Int, biome: Int) -> Int, blend: Int, widest: Int,
-			neighbour: (face: Int, a: Int, b: Int) -> Long): Mesh {
+			beside: (face: Int, along: Int) -> Int, neighbour: (face: Int, a: Int, b: Int) -> Long): Mesh {
 		val kinds = HashMap<Int, Kind>()
 		fun kindOf(v: Long): Kind { val b = LodFormat.block(v); return if (b == 0) Kind.AIR else kinds.getOrPut(b) { kind(b) } }
 		val buckets = Array(8) { LongArrayList() }
@@ -86,7 +87,13 @@ object LodMesher {
 			var r = 0; var g = 0; var bl = 0; var n = 0
 			for (dz in -blend..blend) for (dx in -blend..blend) {
 				val cx = (x + dx).coerceIn(0, SIZE - 1); val cz = (z + dz).coerceIn(0, SIZE - 1)
-				val biome = columnBiome[cz * SIZE + cx].let { if (it < 0) own else it }
+				// (Past a side, the column just over it: the neighbour blends the same two there, so they meet. Past a corner, the side's further past.)
+				val over = when {
+					x + dx != cx && (z + dz == cz || Math.abs(x + dx - cx) >= Math.abs(z + dz - cz)) -> beside(if (dx < 0) 4 else 5, cz)
+					z + dz != cz -> beside(if (dz < 0) 2 else 3, cx)
+					else -> -1
+				}
+				val biome = if (over >= 0) over else columnBiome[cz * SIZE + cx].let { if (it < 0) own else it }
 				val c = tint(block, biome)
 				if (c == -1) continue
 				r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; bl += c and 0xFF; n++

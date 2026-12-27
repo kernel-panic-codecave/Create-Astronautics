@@ -233,7 +233,6 @@ class GlobeClientTest {
 	@ClientGameTest
 	fun ClientGameTestContext.foldedGlobe() {
 		if (!ClientTestInput.selected("foldedGlobe")) return
-		if (!java.lang.Boolean.getBoolean("astronautics.folded")) return
 		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
 			val play = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)) }

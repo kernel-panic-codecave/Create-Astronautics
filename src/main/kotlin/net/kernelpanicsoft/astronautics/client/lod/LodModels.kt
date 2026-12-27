@@ -129,7 +129,7 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 		val registry = Minecraft.getInstance().level?.registryAccess()?.registryOrThrow(Registries.BIOME) ?: return
 		for (biome in entry[1] until minOf(biomes, 512)) {
 			val holder = biomeName(biome)?.let { registry.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(it))).orElse(null) }
-			val c = if (holder == null) -1 else colourIn(state, holder, tintIndexes[id] ?: 0)
+			val c = if (holder == null) -1 else BlockColours.colourIn(state, holder, tintIndexes[id] ?: 0)
 			lut[entry[0] + biome, 0] = abgr(c)
 		}
 		entry[1] = minOf(biomes, 512)
@@ -201,8 +201,8 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 			val plains = registry?.getHolder(net.minecraft.world.level.biome.Biomes.PLAINS)?.orElse(null)
 			val swamp = registry?.getHolder(net.minecraft.world.level.biome.Biomes.SWAMP)?.orElse(null)
 			if (plains != null && swamp != null) {
-				val a = colourIn(state, plains, tintIndex)
-				val b = colourIn(state, swamp, tintIndex)
+				val a = BlockColours.colourIn(state, plains, tintIndex)
+				val b = BlockColours.colourIn(state, swamp, tintIndex)
 				if (a != b) byBiome = true else if (a != -1) tint = abgr(a)
 			}
 		}
@@ -215,7 +215,6 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 		companion object {
 			/** How bright what's seen in leaves' gaps is, against them. */
 			private const val GAPS = 0.55
-			private val MEANS = ConcurrentHashMap<ResourceLocation, Int>()
 		}
 
 		val colour = IntArray(256)
@@ -269,7 +268,7 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 					var colour = image.getPixelRGBA(sx, sy)
 					val alpha = colour ushr 24
 					// (Leaves' clear texels nearly clear, so they can be cut out, and their sprite's mean colour (theirs as they are is black), darker.)
-					if (leaves) colour = if (alpha < 26) gapOf(meanOf(sprite)) else colour or (0xFF shl 24)
+					if (leaves) colour = if (alpha < 26) gapOf(BlockColours.meanOf(sprite)) else colour or (0xFF shl 24)
 					else if (!translucent && alpha < 26) continue
 					put(i, colour, depthHere, tinted)
 				}
@@ -280,18 +279,6 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 		private fun gapOf(c: Int): Int {
 			fun part(shift: Int) = (((c ushr shift) and 0xFF) * GAPS).toInt() shl shift
 			return (1 shl 24) or part(16) or part(8) or part(0)
-		}
-
-		/** [sprite]'s mean colour over its texels that aren't clear (opaque ABGR). */
-		private fun meanOf(sprite: TextureAtlasSprite): Int = MEANS.computeIfAbsent(sprite.contents().name()) {
-			val image = (sprite.contents() as SpriteContentsAccessor).`astronautics$image`()
-			var r = 0L; var g = 0L; var b = 0L; var n = 0
-			for (y in 0 until sprite.contents().height()) for (x in 0 until sprite.contents().width()) {
-				val c = image.getPixelRGBA(x, y)
-				if ((c ushr 24) < 26) continue
-				r += c and 0xFF; g += (c shr 8) and 0xFF; b += (c shr 16) and 0xFF; n++
-			}
-			if (n == 0) 0xFF000000.toInt() else (0xFF shl 24) or ((b / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (r / n).toInt()
 		}
 
 		/** The few texels of it with nothing in them, where they aren't cut out, its others' mean colour (they'd be black). */
@@ -334,25 +321,6 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 			return minU or (maxU shl 4) or (minV shl 8) or (maxV shl 12) or (sixtyFourths shl 16) or
 				((if (cutout) 1 else 0) shl 22) or ((if (cutoutMerged) 1 else 0) shl 23) or (tint shl 24)
 		}
-	}
-
-	/** [state]'s colour (tint [index]) in [biome] (ARGB; -1 none). */
-	private fun colourIn(state: BlockState, biome: Holder<Biome>, index: Int): Int {
-		val world = OneBiome(biome)
-		return if (state.block is LiquidBlock) IClientFluidTypeExtensions.of(state.fluidState).getTintColor(state.fluidState, world, BlockPos.ZERO)
-		else Minecraft.getInstance().blockColors.getColor(state, world, BlockPos.ZERO, index)
-	}
-
-	/** A world of nothing but [biome], for colour providers to ask its colours of. */
-	private class OneBiome(private val biome: Holder<Biome>) : BlockAndTintGetter {
-		override fun getShade(direction: Direction, shade: Boolean) = 1f
-		override fun getLightEngine(): LevelLightEngine = Minecraft.getInstance().level!!.lightEngine
-		override fun getBlockTint(pos: BlockPos, resolver: ColorResolver) = resolver.getColor(biome.value(), pos.x.toDouble(), pos.z.toDouble())
-		override fun getBlockEntity(pos: BlockPos) = null
-		override fun getBlockState(pos: BlockPos): BlockState = Blocks.AIR.defaultBlockState()
-		override fun getFluidState(pos: BlockPos): FluidState = Fluids.EMPTY.defaultFluidState()
-		override fun getHeight() = 384
-		override fun getMinBuildHeight() = -64
 	}
 
 	/** The atlas made again with room for [n] layers, every block's pictures in it. */

@@ -209,7 +209,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	fun draw(view: LodGpu.View, focal: Double) {
 		val walk = walk
 		if (walk != null) {
-			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), SPLIT_MADE.toFloat(), STAND_IN.toFloat(), this.reach.toFloat(), top + 1) { id ->
+			walk.frame(nodeTable, nextId, rootTable, roots.size, frame, view, focal.toFloat(), SPLIT.toFloat(), SPLIT_MADE.toFloat(), standIn(view).toFloat(), this.reach.toFloat(), top + 1) { id ->
 				val n = byId[id] ?: return@frame
 				if (n.children == null && n.childMask != 0) askChildren(n)
 				write(n)
@@ -286,17 +286,17 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 				if (children != null) { stack.addAll(children); continue }
 				if (node.childMask != 0) askChildren(node)
 				// (Standing in for its children while they come only if its voxels aren't too big on screen.)
-				if (span / LodFormat.SIZE * focal > STAND_IN * max(d, 1e-3)) continue
+				if (span / LodFormat.SIZE * focal > standIn(view) * max(d, 1e-3)) continue
 			}
-			emit(node, view.bx.toLong(), view.by.toLong(), view.bz.toLong())
+			emit(node, view.bx.toLong(), view.by.toLong(), view.bz.toLong(), view.globe != null)
 		}
 		gpu.begin(view)
 		gpu.drawRuns(opaque.firsts, opaque.sizes, opaque.count)
 		gpu.end()
 	}
 
-	/** [node]'s buckets that can face the camera (at its section's place against the camera's at its level) to be drawn. */
-	private fun emit(node: Node, bx: Long, by: Long, bz: Long) {
+	/** [node]'s buckets that can face the camera (at its section's place against the camera's at its level; [allSides], every side: on a globe, turned past its folds) to be drawn. */
+	private fun emit(node: Node, bx: Long, by: Long, bz: Long, allSides: Boolean) {
 		val m = node.mesh ?: return
 		val key = node.key
 		val shift = 5 + key.level
@@ -305,7 +305,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		for (bucket in 0 until 8) {
 			val n = m.counts[bucket]
 			val facing = when (bucket) {
-				2 -> ry >= 0; 3 -> ry <= 0; 4 -> rz >= 0; 5 -> rz <= 0; 6 -> rx >= 0; 7 -> rx <= 0
+				2 -> ry >= 0; 3 -> ry <= 0; 4 -> allSides || rz >= 0; 5 -> allSides || rz <= 0; 6 -> allSides || rx >= 0; 7 -> allSides || rx <= 0
 				else -> true
 			}
 			if (n > 0 && facing) (if (bucket == 0) clear else opaque).add(at, n)
@@ -404,8 +404,11 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		// gap between them, and nothing's walled off below the ground. The same for a sea's floor (seen through it), lit as
 		// it is under there, and some voxels further down ([FLOOR_SKIRT]): it's steeper than land, and nothing's past it but sky. Not a clear fluid's: its surface is at one height at every level, and its side would be seen
 		// through the water beside it.)
+		val besides = arrayOfNulls<IntArray>(4)
 		val borders = Array(6) { f ->
-			val past = border(key, f) ?: slice(voxels, f, own = true)
+			val there = border(key, f)
+			if (f >= 2 && there != null) besides[f - 2] = topBiomes(there)
+			val past = there ?: slice(voxels, f, own = true)
 			if (f >= 2) {
 				val edge = slice(voxels, f, own = true)
 				val n = LodFormat.SIZE
@@ -421,12 +424,19 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 			}
 			past
 		}
-		// (Tints blended as the game's setting has them at level 0; coarser, a voxel either way (a voxel's already as wide).)
+		// (Tints blended as wide as the game's setting has them, in blocks, at every level: so no wider where tiles are coarser,
+		// a biome's edge crisp in one and a smear in the next. A few levels out that's less than a voxel: not at all.)
 		val setting = net.minecraft.client.Minecraft.getInstance().options.biomeBlendRadius().get()
-		val blend = if (key.level == 0) setting else minOf(setting, 1)
+		val blend = setting shr key.level
 		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it).let { k ->
-			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend, minOf(widest(key.level, top), byCorner(key))) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
+			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend, minOf(widest(key.level, top), byCorner(key)),
+			{ face, along -> besides[face - 2]?.get(along) ?: -1 }) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
 		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
+	}
+
+	/** Each column's biome along a side's [slice]: its top's, −1 where there's nothing in it. */
+	private fun topBiomes(slice: LongArray): IntArray = IntArray(LodFormat.SIZE) { a ->
+		(LodFormat.SIZE - 1 downTo 0).firstOrNull { b -> LodFormat.block(slice[b * LodFormat.SIZE + a]) != 0 }?.let { b -> LodFormat.biome(slice[b * LodFormat.SIZE + a]) } ?: -1
 	}
 
 	/** Half its ground's width, if its planet's folds (GuyouMap; else 0). */
@@ -635,6 +645,9 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		 * it, nothing's drawn there till they do, not a block far coarser than the ground round it.
 		 */
 		const val STAND_IN = 32.0
+
+		/** [STAND_IN] in [view]; from space, whatever their size: a globe seen whole but coarse, no holes in it. */
+		private fun standIn(view: LodGpu.View): Double = if (view.globe != null) 1.0e9 else STAND_IN
 
 		/** Quads made on the GPU a frame, and the most kept before folding. */
 		const val UPLOAD_A_FRAME = 300_000

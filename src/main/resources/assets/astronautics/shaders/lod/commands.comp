@@ -18,6 +18,8 @@ layout(std430, binding = 11) readonly buffer Sections { int sections[]; };
 
 uniform uint Frame;
 uniform ivec3 CamBlock;
+// (1: on a globe, its ground a map of it, turned round past a fold: a side may face the camera whichever way it's off.)
+uniform int AllSides;
 uniform uint CommandRoom;
 uniform uint FreshRoom;
 uniform uint ClearRoom;
@@ -64,6 +66,7 @@ void main() {
 		uint n = (b & 1) == 0 ? (word & 0xFFFFu) : (word >> 16);
 		bool facing = true;
 		if (b == 2) facing = rel.y >= 0; else if (b == 3) facing = rel.y <= 0;
+		else if (AllSides == 1) facing = true;
 		else if (b == 4) facing = rel.z >= 0; else if (b == 5) facing = rel.z <= 0;
 		else if (b == 6) facing = rel.x >= 0; else if (b == 7) facing = rel.x <= 0;
 		if (n > 0u && facing) {

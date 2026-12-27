@@ -155,6 +155,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 11, gpu.sections.buffer)
 		GL30.glUniform1ui(u(commands, "Frame"), frame.toInt())
 		GL20.glUniform3i(u(commands, "CamBlock"), view.bx, view.by, view.bz)
+		GL20.glUniform1i(u(commands, "AllSides"), if (view.globe != null) 1 else 0)
 		GL30.glUniform1ui(u(commands, "CommandRoom"), COMMANDS)
 		GL30.glUniform1ui(u(commands, "FreshRoom"), FRESH)
 		GL30.glUniform1ui(u(commands, "ClearRoom"), LIST)
