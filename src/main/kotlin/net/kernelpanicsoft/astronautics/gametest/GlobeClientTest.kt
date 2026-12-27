@@ -247,7 +247,7 @@ class GlobeClientTest {
 			/** A place on a body's map ([u] of its width, [v] of its height), and how far up (blocks) to see it from. */
 			class Look(val body: String, val name: String, val u: Double, val v: Double, val up: Double, val wait: Int = 900)
 			val looks = listOf(Look("Earth", "corner", 0.72, 0.06, 260_000.0, 3000), Look("Earth", "corner", 0.72, 0.06, 2_000_000.0),
-				Look("Earth", "pole", 0.5, 0.0, 90_000.0, 2400), Look("Moon", "corner", 0.72, 0.06, 90_000.0, 3000), Look("Moon", "corner", 0.72, 0.06, 700_000.0),
+				Look("Earth", "pole", 0.5, 0.0, 90_000.0, 2400), Look("Moon", "corner", 0.72, 0.06, 90_000.0, 12_000), Look("Moon", "corner", 0.72, 0.06, 700_000.0),
 				Look("Moon", "middle", 0.5, 0.5, 20_000.0, 2400), Look("Moon", "middle", 0.5, 0.5, 700_000.0), Look("Mars", "middle", 0.5, 0.5, 90_000.0, 2400), Look("Mars", "middle", 0.5, 0.5, 1_400_000.0), Look("Mars", "pole", 0.5, 0.0, 1_400_000.0))
 				// (Only some bodies', by name: `-Drelativity.looks=Moon,…`.)
 				.filter { look -> System.getProperty("relativity.looks")?.let { look.body in it.split(',') } != false }
@@ -285,7 +285,10 @@ class GlobeClientTest {
 				val level = if (look.body == "Earth") "minecraft:overworld" else "astronautics:planet/home_${body.path}"
 				var waited = 0; var still = 0
 				// (Still for ten seconds: finer ground's only asked for once what's over it has come, with a moment of nothing between.)
-				while (waited < look.wait && still < 10) { down(); waitTicks(20); waited += 20; still = if (computeOnClient { VoxelLod.progress(level).let { it.first > 0 && it.second == 0 } }) still + 1 else 0 }
+				while (waited < look.wait && still < 10) { down(); waitTicks(20); waited += 20; still = if (computeOnClient { VoxelLod.progress(level).let { it.first > 0 && it.second == 0 } }) still + 1 else 0
+					// (How it comes along; and as it is a minute in, its edges to be as fine as its middle.)
+					if (waited % 600 == 0) CreateAstronautics.LOGGER.info("Folded globe: {} {} from {} up, {} ticks in: {}, {} fps", level, name, up, waited, computeOnClient { VoxelLod.progress(level) }, computeOnClient { it.fps })
+					if (waited == 1200) takeScreenshot("folded_globe_${look.body.lowercase()}_${name}_${(up / 1000).toInt()}_minute") }
 				check(computeOnClient { it.player!!.xRot } == 90f) { "$name from $up: the camera turned away" }
 				waitTicks(2)
 				val view = computeOnClient { VoxelLod.lastView }

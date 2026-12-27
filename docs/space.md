@@ -276,7 +276,7 @@ as you cross the boundary):
   and programs, so a pack's passes can come between them and each take its own code, and the opaque depth copied there;
   in the fragment shader, what a quad is (its texel, tint, face, light, block) apart from how it's lit, the part a pack
   replaces. Not tried with a pack yet.
-- **A normal map for the voxels** (the user's; to build, after the even detail from orbit and before the patcher): each piece of far
+- **A normal map for the voxels** (the user's; to build, before the patcher): each piece of far
   ground's lie in a texture, in place of the few bits its tops have now (LodMesher.slope: fifteen steps each way): one tilt a voxel first,
   from the heights it already has, smoothly from each to the next, its neighbours' at its edges, so no seam between pieces or levels; then
   two by two a voxel tried, from finer samples, if what's seen's worth the time to make them. As steep as it is: how much steeper it's lit
@@ -497,8 +497,9 @@ The plane at 384 as built:
   error on screen warrants, and further where the camera looks; toward the edge of the view and behind it, a level or
   two coarser, made finer over a few frames as the view turns there. Most of a globe seen from low is its horizon,
   foreshortened: what's spared there is most of it. (Built: the order tiles are made in, the nearest and the most looked at
-  first, the coarse before the fine, told to the server again as the view moves: LodGenerated.rank. To build: the levels
-  themselves coarser toward the view's edge.)
+  first, the coarse before the fine, told to the server again as the view moves: LodGenerated.rank; from space, what looks coarsest first, so a globe's edges aren't left till last. As fine all the way to
+  the horizon from orbit was tried, and let go: more to make and to draw than it's worth. To
+  build: the levels themselves coarser toward the view's edge.)
 - **Chunks by heading.** Coming down, real chunks are made first where it'll come down (warmed, built) and ahead along
   its path and where it looks (the client tells the server its view's direction now and then; else its heading), the
   rest LOD till it's near: generation's spent where it'll be seen up close, never on ground sliding past.
@@ -932,8 +933,8 @@ written as a plan.
       sky still to be seen in game).
    2. Biomes bigger, in two scales, and weather by region (built).
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
-   4. Far ground from orbit: as fine out to the horizon as under the camera (LodTree.evenly); then the voxels' normal map, one tilt a
-      voxel, and two by two tried. Both before the pack patcher, which gives packs that map.
+   4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
+      voxel, and two by two tried. Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic; giants as thick air.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.

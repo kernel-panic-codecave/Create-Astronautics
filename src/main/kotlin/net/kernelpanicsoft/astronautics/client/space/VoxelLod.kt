@@ -637,9 +637,9 @@ object VoxelLod {
 		trim()
 	}
 
-	/** Level [name]'s drawing made ready for a frame round ([x], [z]) on its map, [height] over its sea: tiles asked for, blocks and colours up to date. */
+	/** Level [name]'s drawing made ready for a frame round ([x], [z]) on its map, [height] over its sea: tiles asked for, blocks and colours up to date. From [space], the coarsest looking first. */
 	private fun drawing(name: String, place: Place, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?, side: Int?,
-			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double, radius: Double, modelView: Matrix4f): Drawing {
+			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double, radius: Double, modelView: Matrix4f, space: Boolean = false): Drawing {
 		val top = side?.let { LodTree.capFor(it) } ?: LodTree.TOP
 		val d = drawings.getOrPut(name) { Drawing(name, place, top) }
 		d.last = System.nanoTime()
@@ -649,7 +649,7 @@ object VoxelLod {
 		// (The finest level drawn from this high, the finest wanted under the camera.)
 		val near = maxOf(1.0, height - (roof - sea))
 		val least = floor(kotlin.math.log2(LodTree.SPLIT_MADE * near / focal / SIZE)).toInt().coerceIn(0, top)
-		made.tick(x, z, top, height, least, radius, org.joml.Vector3f(-modelView.m02(), -modelView.m12(), -modelView.m22()))
+		made.tick(x, z, top, height, least, radius, org.joml.Vector3f(-modelView.m02(), -modelView.m12(), -modelView.m22()), space)
 		d.gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
 		d.gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
 		// (Sections over tiles just come made again: they're more than what was seen of them now.)
@@ -774,7 +774,7 @@ object VoxelLod {
 		keep()
 		val place = placeOf(surface.dimension, surface.seed)
 		val focal = focal(projection)
-		val d = drawing(surface.dimension, place, shape, shape.side, x, z, height, surface.bottom, surface.top, surface.sea, focal, radius, modelView)
+		val d = drawing(surface.dimension, place, shape, shape.side, x, z, height, surface.bottom, surface.top, surface.sea, focal, radius, modelView, space = true)
 		val round = round(radius, height, surface.bottom, surface.top, surface.sea)
 		// (Its depths: from what's nearest under the camera, wherever in view it is, to the planet's middle.)
 		val far = Matrix4f(projection)

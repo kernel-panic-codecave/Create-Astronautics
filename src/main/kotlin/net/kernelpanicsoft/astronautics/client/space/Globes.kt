@@ -453,7 +453,7 @@ object Globes {
 	private val slopes = HashMap<String, ResourceLocation>()
 
 	/** How much steeper than they are a painted globe's slopes are lit as. */
-	private const val STEEPER = 6.0
+	private const val STEEPER = 12.0
 
 	/**
 	 * The texture that's bound given its smaller sizes, for when it's seen small (the Moon from the ground, a few pixels

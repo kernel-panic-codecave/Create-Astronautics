@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.state.BlockState
 import org.joml.Vector3f
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.sqrt
 
 /**
  * The voxel LOD where nothing's been seen, made from the planet's own generator (docs/space.md: voxels all the way out):
@@ -88,6 +89,13 @@ class LodGenerated(private val dimension: String) {
 		tiles[key] = Gen(tile.samples(), tile)
 	}
 
+	/** Whether it's a globe seen from space: made by how coarse it looks, wherever that is ([rank]). */
+	private var space = false
+
+	/** Tiles' middles on their planet's globe (its radius 1), for [rank]: where they are doesn't change. */
+	private val middles = HashMap<TileKey, DoubleArray>()
+	private val under = DoubleArray(3)
+
 	/**
 	 * Tiles wanted asked for (render thread), a few at a time, the nearest first (from the camera over
 	 * [cx], [cz] on the map, [height] over its sea: [rank], so the ground by the player isn't left behind those far off asked for
@@ -95,11 +103,14 @@ class LodGenerated(private val dimension: String) {
 	 * it, up to level 4) wanted at once, before the tree
 	 * comes down to them: its walk down is a tile a level, and this way they're there as it comes.
 	 */
-	fun tick(cx: Double, cz: Double, top: Int, height: Double, least: Int, radius: Double, look: Vector3f) {
+	fun tick(cx: Double, cz: Double, top: Int, height: Double, least: Int, radius: Double, look: Vector3f, space: Boolean = false) {
+		this.space = space
+		if (middles.size > MIDDLES) middles.clear()
 		clock++
 		this.radius = radius
 		lookX = look.x.toDouble(); lookY = look.y.toDouble(); lookZ = look.z.toDouble()
 		camX = cx; camZ = cz; camHeight = maxOf(0.0, height)
+		shape?.globe?.toGlobe(cx, cz, under)
 		val here = Math.floorDiv(cx.toLong(), SIZE.toLong()) to Math.floorDiv(cz.toLong(), SIZE.toLong())
 		if (here != lastHere) {
 			lastHere = here
@@ -166,11 +177,20 @@ class LodGenerated(private val dimension: String) {
 	 * How soon [key]'s tile is wanted, least first: the nearest (to its nearest edge, the short way round where the map
 	 * wraps), a coarser one before the finer ones as near, since those are only drawn once it's there; and what's looked at
 	 * before what's off to the side, or behind, or past the planet's edge. By its distance over its width's root: by its size
-	 * on screen alone, ground far off would come as soon as the ground by the player, and leave a gap there.
+	 * on screen alone, ground far off would come as soon as the ground by the player, and leave a gap there. From space there's none by the
+	 * player: by its size on screen alone, on the globe itself (by a folded map's corners what's near on it is far on the map), so what
+	 * looks coarsest is made finer first, and its edges aren't left till last.
 	 */
 	private fun rank(key: TileKey): Double {
 		val span = (SIZE.toLong() shl key.level).toDouble()
 		val mx = (key.tx + 0.5) * span; val mz = (key.tz + 0.5) * span
+		val globe = shape?.globe
+		if (space && globe != null) {
+			val middle = middles.getOrPut(key) { DoubleArray(3).also { globe.toGlobe(mx, mz, it) } }
+			val up = radius + camHeight
+			val x = radius * middle[0] - up * under[0]; val y = radius * middle[1] - up * under[1]; val z = radius * middle[2] - up * under[2]
+			return maxOf(sqrt(x * x + y * y + z * z) - span / 2, camHeight, 1.0) / span
+		}
 		val move = shape?.near(mx, mz, camX, camZ) ?: MapMove.NONE
 		val ox = move.x(mx) - camX; val oz = move.z(mz) - camZ
 		val dx = maxOf(0.0, Math.abs(ox) - span / 2); val dz = maxOf(0.0, Math.abs(oz) - span / 2)
@@ -429,6 +449,9 @@ class LodGenerated(private val dimension: String) {
 		/** The highest ground reckoned to show over a horizon (blocks), and how many times as long what's past it waits. */
 		private const val PEAKS = 1500.0
 		private const val UNSEEN = 10.0
+
+		/** How many tiles' middles are kept at most. */
+		private const val MIDDLES = 20_000
 
 		/** The most tiles left wanted (not yet asked for): past it, half of it kept. */
 		private const val WANTED = 4000
