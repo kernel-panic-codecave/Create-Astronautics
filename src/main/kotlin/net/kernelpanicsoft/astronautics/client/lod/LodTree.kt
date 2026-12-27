@@ -414,11 +414,12 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		// it is under there, and some voxels further down ([FLOOR_SKIRT]): it's steeper than land, and nothing's past it but sky. Not a clear fluid's: its surface is at one height at every level, and its side would be seen
 		// through the water beside it.)
 		val besides = arrayOfNulls<IntArray>(4)
+		val sloped = key.level >= LodMesher.SLOPED
 		val highs = arrayOfNulls<IntArray>(4)
 		val borders = Array(6) { f ->
 			val there = border(key, f)
 			if (f >= 2 && there != null) besides[f - 2] = topBiomes(there)
-			if (f >= 2 && there != null && key.level >= LodMesher.SLOPED) highs[f - 2] = topHeights(there)
+			if (f >= 2 && there != null && sloped) highs[f - 2] = topHeights(there)
 			val past = there ?: slice(voxels, f, own = true)
 			if (f >= 2) {
 				val edge = slice(voxels, f, own = true)
@@ -441,7 +442,12 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val blend = setting shr key.level
 		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it).let { k ->
 			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend, minOf(widest(key.level, top), byCorner(key)), key.level,
-			{ face, along -> highs[face - 2]?.get(along) ?: -1 },
+			{ x, z ->
+				val n = LodFormat.SIZE
+				if (z in 0 until n) highs[if (x < 0) 2 else 3]?.get(z) ?: -1
+				else if (x in 0 until n) highs[if (z < 0) 0 else 1]?.get(x) ?: -1
+				else cornerHeight(key, if (x < 0) -1 else 1, if (z < 0) -1 else 1)
+			},
 			{ face, along -> besides[face - 2]?.get(along) ?: -1 }) { face, a, b -> borders[face][b * LodFormat.SIZE + a] }
 		return Built(key, mesh, if (key.level == 0) 0 else got.mask, seen = got.seen)
 	}
@@ -452,12 +458,19 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	}
 
 	/** How high each column along a side's [slice] stands (LodMesher.top). */
-	private fun topHeights(slice: LongArray): IntArray = IntArray(LodFormat.SIZE) { a ->
-		LodMesher.top { b ->
-			val v = slice[b * LodFormat.SIZE + a]
-			val block = LodFormat.block(v)
-			if (block != 0 && source.kind(dimension, block).let { it == LodMesher.Kind.OPAQUE || it == LodMesher.Kind.LEAVES }) LodMesher.height(v) else 0
-		}
+	private fun topHeights(slice: LongArray): IntArray = IntArray(LodFormat.SIZE) { a -> LodMesher.top { b -> filled(slice[b * LodFormat.SIZE + a]) } }
+
+	/** How high the column just past [key]'s corner ([dx], [dz]: which) stands, in the section across it; −1 if that's not there. */
+	private fun cornerHeight(key: LodKey, dx: Int, dz: Int): Int {
+		val voxels = source.section(LodKey(key.dimension, key.level, key.x + dx, key.y, key.z + dz), ask = false).voxels ?: return -1
+		val last = LodFormat.SIZE - 1
+		return LodMesher.top { y -> filled(voxels[LodFormat.index(if (dx < 0) last else 0, y, if (dz < 0) last else 0)]) }
+	}
+
+	/** How much of voxel [v] is its column's ground (32nds of it). */
+	private fun filled(v: Long): Int {
+		val block = LodFormat.block(v)
+		return if (block != 0 && source.kind(dimension, block).let { it == LodMesher.Kind.OPAQUE || it == LodMesher.Kind.LEAVES }) LodMesher.height(v) else 0
 	}
 
 	/** Half its ground's width, if its planet's folds (GuyouMap; else 0). */
@@ -540,7 +553,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		node.childMask = b.childMask
 		val mesh = b.mesh ?: return 0
 		if (mesh.size == 0) return 0
-		val slot = gpu.slot(b.key.x, b.key.y, b.key.z, b.key.level)
+		val slot = gpu.slot(b.key.x, b.key.y, b.key.z, b.key.level, mesh.lie)
 		val span = gpu.allocate(mesh.size, slot) ?: run { gpu.releaseSlot(slot); return 0 }
 		gpu.upload(span, mesh.quads, mesh.extra)
 		gpu.mesh(slot, span.first, mesh.counts)

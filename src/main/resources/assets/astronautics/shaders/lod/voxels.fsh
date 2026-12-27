@@ -23,6 +23,8 @@ uniform sampler2D SkyTable;
 uniform vec4 SkySun;
 uniform vec4 SkyTint;
 uniform vec4 SkyRain;
+// (The sections' grounds' lies, their normal maps: LodMesher.Mesh.lie, LIE by LIE places each.)
+uniform samplerBuffer Lies;
 
 flat in int faceWord;
 flat in int flags;
@@ -38,10 +40,15 @@ in float vertexDistance;
 in vec3 way;
 in float sunlight;
 in float beyond;
+flat in int lie;
+in vec2 lieAt;
+in vec2 sunAlong;
+flat in float steeper;
 
 out vec4 fragColor;
 
 const vec2 ATLAS = vec2(3072.0, 1024.0);
+const int LIE = 33;
 
 // What's at this fragment: its texel's colour, tinted (nothing there: discarded).
 vec4 surface() {
@@ -60,6 +67,25 @@ vec4 surface() {
 	bool grey = abs(first.r - first.g) < 0.02 && abs(first.g - first.b) < 0.02;
 	if (tintMode == 2 || (tintMode == 1 && grey)) colour.rgb *= tint;
 	return colour;
+}
+
+// How steeply the ground rises here, east and south (blocks a block): its lie, smoothly from each place it's known to the next.
+vec2 rise() {
+	vec2 at = clamp(lieAt, vec2(0.0), vec2(float(LIE) - 1.001));
+	ivec2 i = ivec2(at);
+	vec2 f = at - vec2(i);
+	int n = lie * LIE * LIE + i.y * LIE + i.x;
+	return mix(mix(texelFetch(Lies, n).xy, texelFetch(Lies, n + 1).xy, f.x),
+		mix(texelFetch(Lies, n + LIE).xy, texelFetch(Lies, n + LIE + 1).xy, f.x), f.y);
+}
+
+// How the star stands over the ground here (the cosine of how far off its straight up): as it lies, or level if that's not known.
+float sunHeight() {
+	if (lie < 0) return sunlight;
+	vec2 by = rise() * steeper;
+	float there = (sunlight - dot(by, sunAlong)) / sqrt(1.0 + dot(by, by));
+	// (Its star under the horizon, the planet's own shadow's over it, whichever way it slopes.)
+	return mix(sunlight, there, smoothstep(-0.06, 0.10, sunlight));
 }
 
 // How bright the game has a light (0 to 15), as its lightmap does.
@@ -82,7 +108,7 @@ vec3 haze() {
 vec3 lit(vec3 colour) {
 	vec3 by = texelFetch(Lightmap, light, 0).rgb;
 	if (Sun.w > 0.0) {
-		float day = 0.04 + 0.96 * max(sunlight, 0.0);
+		float day = 0.04 + 0.96 * max(sunHeight(), 0.0);
 		vec3 there = max(vec3((0.04 + 0.96 * bright(light.y)) * day), bright(light.x) * vec3(1.0, 0.86, 0.62));
 		by = mix(by, there, Sun.w);
 	}

@@ -2,10 +2,8 @@ package net.kernelpanicsoft.astronautics.client.lod
 
 import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
+import java.lang.Float.floatToFloat16
 import kotlin.math.abs
-import kotlin.math.pow
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * A voxel section made into quads, Voxy's way (written from a description of its design, none of its code): each face of
@@ -37,9 +35,10 @@ import kotlin.math.sqrt
  * neighbour's lower than it, even if that's solid (below the neighbour's top it's inside it, never seen, so drawn from
  * the voxel's bottom). Faces merge only at one height; a side face short of its voxel's top, never upward.
  *
- * From level [SLOPED] up (voxels of 16 blocks), an opaque column's top has its ground's slope in place of its corners' shading (which
- * says little of ground so far off): how steeply it rises east (the low four bits) and south (the high four), from its
- * neighbours' heights, kept [finer] the coarser it is ([slope]); the shader takes that out again, and lights it by it.
+ * From level [SLOPED] up (voxels of 16 blocks), a section has its ground's lie besides ([Mesh.lie]), its normal map: how steeply it
+ * rises where each four of its columns meet, so its light goes smoothly over it, and on into the next section's, which has the
+ * same along their side. An opaque column's top has a mark there, that it's lit by it, in place of its corners' shading (which
+ * says little of ground so far off).
  *
  * A fluid's faces aren't shaded; their shading's bits say instead (all of them, 0x55) that a side face is its fluid's
  * topmost voxel's, to end where its lowered surface is, not stand up past it.
@@ -61,7 +60,12 @@ object LodMesher {
 		val wet: Boolean get() = this == FLUID || this == CLEAR_FLUID || this == WATERLOGGED
 	}
 
-	class Mesh(val quads: LongArray, val extra: IntArray, val counts: IntArray) {
+	/**
+	 * [quads], what's beside each ([extra]), how many are in each bucket ([counts]); and the ground's [lie], if any of it's lit by it:
+	 * [LIE] by [LIE] places (east, then south), a voxel apart, how steeply it rises at each (blocks a block) east in the low half, south
+	 * in the high, both half floats.
+	 */
+	class Mesh(val quads: LongArray, val extra: IntArray, val counts: IntArray, val lie: IntArray? = null) {
 		val size: Int get() = quads.size
 	}
 
@@ -72,10 +76,10 @@ object LodMesher {
 	/**
 	 * [voxels] (Voxy's longs) made into quads. [kind] of each block id; [neighbour]: for a face (0–5), the voxel past the
 	 * section's border at the in-plane place (a, b) (as [faceUV] lays them), or [LodFormat.OPEN_AIR] if none's known;
-	 * [level] its own, and [high]: how high the column past a side face stands (32nds of a voxel up the section), −1 if not known;
+	 * [level] its own, and [high]: how high a column just past its sides or corners stands (at x, z from −1 to [SIZE]; 32nds of a voxel up the section), −1 if not known;
 	 * [beside]: the biome of the column past a side face at a place along it, −1 if that's not known.
 	 */
-	fun mesh(voxels: LongArray, kind: (Int) -> Kind, tint: (block: Int, biome: Int) -> Int, blend: Int, widest: Int, level: Int, high: (face: Int, along: Int) -> Int,
+	fun mesh(voxels: LongArray, kind: (Int) -> Kind, tint: (block: Int, biome: Int) -> Int, blend: Int, widest: Int, level: Int, high: (x: Int, z: Int) -> Int,
 			beside: (face: Int, along: Int) -> Int, neighbour: (face: Int, a: Int, b: Int) -> Long): Mesh {
 		val kinds = HashMap<Int, Kind>()
 		fun kindOf(v: Long): Kind { val b = LodFormat.block(v); return if (b == 0) Kind.AIR else kinds.getOrPut(b) { kind(b) } }
@@ -89,23 +93,9 @@ object LodMesher {
 			for (y in SIZE - 1 downTo 0) { val v = voxels[LodFormat.index(n % SIZE, y, n / SIZE)]; if (LodFormat.block(v) != 0) { biome = LodFormat.biome(v); break } }
 			biome
 		}
-		// (How high each column's opaque part stands, for its ground's slope.)
+		// (How high each column's opaque part stands, for its ground's lie.)
 		val tops = if (level < SLOPED) null else IntArray(SIZE * SIZE) { n -> top { y -> voxels[LodFormat.index(n % SIZE, y, n / SIZE)].let { v -> if (kindOf(v) == Kind.OPAQUE) height(v) else 0 } } }
-		val finer = finer(level)
-		/** The slope at column (x, z), as it's kept. */
-		fun slopeAt(x: Int, z: Int): Int {
-			val here = tops!![z * SIZE + x]
-			fun at(cx: Int, cz: Int): Int = when {
-				cx < 0 -> high(4, z); cx >= SIZE -> high(5, z)
-				cz < 0 -> high(2, x); cz >= SIZE -> high(3, x)
-				else -> tops[cz * SIZE + cx]
-			}
-			fun rise(before: Int, after: Int): Int {
-				val over = (if (before >= 0) 1 else 0) + (if (after >= 0) 1 else 0)
-				return if (over == 0) 0 else slope(((if (after >= 0) after else here) - (if (before >= 0) before else here)) / (32f * over) * finer)
-			}
-			return (rise(at(x - 1, z), at(x + 1, z)) and 15) or ((rise(at(x, z - 1), at(x, z + 1)) and 15) shl 4)
-		}
+		var lies = false
 		val blended = HashMap<Long, Int>()
 		/** [block]'s tint at column (x, z), blended (0: not tinted by biome). */
 		fun blendedTint(block: Int, x: Int, z: Int, own: Int): Int = blended.getOrPut((block.toLong() shl 10) or (z * SIZE + x).toLong()) {
@@ -178,7 +168,7 @@ object LodMesher {
 					}
 					val sloped = tops != null && face == 1 && k == Kind.OPAQUE
 					val ao = when {
-						sloped -> if (tops!![p[2] * SIZE + p[0]] == p[1] * 32 + height(v)) slopeAt(p[0], p[2]) else 0
+						sloped -> if (tops!![p[2] * SIZE + p[0]] == p[1] * 32 + height(v)) 1.also { lies = true } else 0
 						(k == Kind.OPAQUE || k == Kind.LEAVES) && !byHeight -> shadeOf(voxels, ::kindOf, neighbour, face, axis, side, slice, a, b, p)
 						// (A fluid's side, nothing of it over it: up to its surface.)
 						axis != 1 && (k == Kind.FLUID || k == Kind.CLEAR_FLUID) -> {
@@ -207,7 +197,7 @@ object LodMesher {
 			System.arraycopy(extras[i].data, 0, extra, at, bk.size)
 			at += bk.size
 		}
-		return Mesh(out, extra, counts)
+		return Mesh(out, extra, counts, if (lies) lie(tops!!, high) else null)
 	}
 
 	/**
@@ -239,7 +229,7 @@ object LodMesher {
 	/** How high [v]'s filled, in 32nds (a whole voxel, or nothing there, 32). */
 	fun height(v: Long): Int = LodFormat.fill(v).let { if (it == 0) 32 else it }
 
-	/** The level from which a top has its slope (the shader's the same). */
+	/** The level from which a top's lit by its ground's lie (the shader's the same). */
 	const val SLOPED = 4
 
 	/** How high a column stands (32nds of a voxel up the section), [filled] its voxels' own heights there (0: not its ground); 0 for none. */
@@ -248,11 +238,36 @@ object LodMesher {
 		return 0
 	}
 
-	/** How many times over a rise at [level] is kept as: ground's gentler taken over wider voxels, and would be lost in [slope]'s few steps. The shader's the same, to take it out: how steep ground's lit as goes by the camera's height alone, one for every level. */
-	private fun finer(level: Int): Float = 2.0.pow(0.5 * (level - SLOPED)).coerceIn(1.0, 16.0).toFloat()
+	/** How many places a side a section's lie ([Mesh.lie]) is known at: its columns' corners. The shader's the same. */
+	const val LIE = SIZE + 1
 
-	/** A rise of [by] a voxel as it's kept: −7 to 7, by its square root, 7 a rise of two. */
-	private fun slope(by: Float): Int = (7f * sqrt((abs(by) / 2f).coerceAtMost(1f).toDouble()).toFloat()).roundToInt().let { if (by < 0) -it else it }
+	/** The steepest ground's kept as (blocks a block). */
+	private const val STEEPEST = 2f
+
+	/** The lie of ground whose columns stand at [tops], those just past its sides at [high] ([Mesh.lie]). */
+	private fun lie(tops: IntArray, high: (x: Int, z: Int) -> Int): IntArray {
+		val wide = SIZE + 2
+		val all = IntArray(wide * wide)
+		fun at(x: Int, z: Int) = all[(z + 1) * wide + x + 1]
+		fun put(x: Int, z: Int, h: Int) { all[(z + 1) * wide + x + 1] = h }
+		for (z in 0 until SIZE) for (x in 0 until SIZE) put(x, z, tops[z * SIZE + x])
+		// (Past a side that's not known, the ground going on as it was.)
+		fun past(x: Int, z: Int, on: () -> Int) = put(x, z, high(x, z).let { if (it >= 0) it else on() })
+		for (n in 0 until SIZE) {
+			past(-1, n) { 2 * at(0, n) - at(1, n) }; past(SIZE, n) { 2 * at(SIZE - 1, n) - at(SIZE - 2, n) }
+			past(n, -1) { 2 * at(n, 0) - at(n, 1) }; past(n, SIZE) { 2 * at(n, SIZE - 1) - at(n, SIZE - 2) }
+		}
+		for (x in intArrayOf(-1, SIZE)) for (z in intArrayOf(-1, SIZE)) {
+			val ix = x.coerceIn(0, SIZE - 1); val iz = z.coerceIn(0, SIZE - 1)
+			past(x, z) { at(x, iz) + at(ix, z) - at(ix, iz) }
+		}
+		fun half(by: Int): Int = floatToFloat16((by / 64f).coerceIn(-STEEPEST, STEEPEST)).toInt() and 0xFFFF
+		return IntArray(LIE * LIE) { n ->
+			val x = n % LIE; val z = n / LIE
+			val nw = at(x - 1, z - 1); val ne = at(x, z - 1); val sw = at(x - 1, z); val se = at(x, z)
+			half(ne + se - nw - sw) or (half(sw + se - nw - ne) shl 16)
+		}
+	}
 
 	/** The corners round a face, as the shader numbers them: which way each is along a and b. */
 	private val CORNERS = arrayOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)

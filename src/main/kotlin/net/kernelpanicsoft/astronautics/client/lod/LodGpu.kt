@@ -50,6 +50,11 @@ class LodGpu : AutoCloseable {
 	/** Each quad's corners' shading and blended tint, an int a quad beside the quads (LodMesher.Mesh.extra). */
 	private var shadeBuffer = 0
 	private var shadeTexture = 0
+	/** The sections' grounds' lies (LodMesher.Mesh.lie), those that have one, one after another: how many there's room for, and those free. */
+	private var lieBuffer = 0
+	private var lieTexture = 0
+	private var lieRoom = 0
+	private val freeLies = ArrayDeque<Int>()
 	private var capacity = 0
 	/** Free runs of blocks: start → length. */
 	private val free = TreeMap<Int, Int>()
@@ -146,10 +151,10 @@ class LodGpu : AutoCloseable {
 		MemoryUtil.memFree(ints)
 	}
 
-	/** A section's slot: its place (in sections of its level) and level. */
-	fun slot(x: Int, y: Int, z: Int, level: Int): Int {
+	/** A section's slot: its place (in sections of its level) and level (the low byte), and which of the lies is its ground's [lie] (over that, from 1; 0, it has none). */
+	fun slot(x: Int, y: Int, z: Int, level: Int, lie: IntArray? = null): Int {
 		val s = freeSlots.removeFirstOrNull() ?: slotCount++
-		sections[s, 0] = x; sections[s, 1] = y; sections[s, 2] = z; sections[s, 3] = level
+		sections[s, 0] = x; sections[s, 1] = y; sections[s, 2] = z; sections[s, 3] = level or ((if (lie == null) 0 else keep(lie) + 1) shl 8)
 		return s
 	}
 
@@ -159,8 +164,28 @@ class LodGpu : AutoCloseable {
 		for (i in 0 until 4) meshes[s, 1 + i] = (counts[2 * i] and 0xFFFF) or (counts[2 * i + 1] shl 16)
 	}
 
+	/** [lie] onto the GPU, and which it is there. */
+	private fun keep(lie: IntArray): Int {
+		if (freeLies.isEmpty()) {
+			val room = maxOf(256, lieRoom * 2)
+			lieBuffer = grown(lieBuffer, lieRoom * LIE_BYTES, room * LIE_BYTES)
+			lieTexture = seen(lieTexture, lieBuffer, GL30.GL_RG16F)
+			freeLies.addAll(lieRoom until room)
+			lieRoom = room
+		}
+		val at = freeLies.removeFirst()
+		val data = MemoryUtil.memAllocInt(lie.size).put(lie).flip()
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, lieBuffer)
+		GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, at * LIE_BYTES, data)
+		GL15.glBindBuffer(GL31.GL_TEXTURE_BUFFER, 0)
+		MemoryUtil.memFree(data)
+		return at
+	}
+
 	fun releaseSlot(s: Int) {
 		mesh(s, 0, IntArray(8))
+		val lie = sections[s, 3] ushr 8
+		if (lie != 0) { freeLies.addLast(lie - 1); sections[s, 3] = sections[s, 3] and 0xFF }
 		freeSlots.addLast(s)
 	}
 
@@ -323,6 +348,8 @@ class LodGpu : AutoCloseable {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, t)
 		}
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 11)
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, lieTexture)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 7)
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, models.atlas)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 8)
@@ -372,7 +399,7 @@ class LodGpu : AutoCloseable {
 	/** GL's state put back as the game had it. */
 	fun end() {
 		GL30.glBindVertexArray(0)
-		for (i in 0 until 7) {
+		for (i in (0 until 7) + 11) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
 		}
@@ -398,53 +425,51 @@ class LodGpu : AutoCloseable {
 
 	private fun u(name: String): Int = program.at(name)
 
-	/** The quad buffer [quads] quads big (what's in it kept). */
-	private fun grow(quads: Int) {
+	/** A buffer of [bytes], what's in [old] (its first [had] bytes; 0: there's none) in it, and [old] let go. */
+	private fun grown(old: Int, had: Long, bytes: Long): Int {
 		val buffer = GL15.glGenBuffers()
 		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, buffer)
-		GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, quads * 8L, GL15.GL_DYNAMIC_DRAW)
-		if (quadBuffer != 0) {
-			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, quadBuffer)
-			GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, capacity * 8L)
+		GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, bytes, GL15.GL_DYNAMIC_DRAW)
+		if (old != 0) {
+			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, old)
+			GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, had)
 			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0)
-			GL15.glDeleteBuffers(quadBuffer)
+			GL15.glDeleteBuffers(old)
 		}
 		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0)
+		return buffer
+	}
+
+	/** [buffer] as shaders read it, in [format]: by [texture], or a new one if that's 0. */
+	private fun seen(texture: Int, buffer: Int, format: Int): Int {
+		val by = if (texture == 0) GL11.glGenTextures() else texture
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, by)
+		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, format, buffer)
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
+		return by
+	}
+
+	/** The quad buffer [quads] quads big (what's in it kept), and the shading beside them. */
+	private fun grow(quads: Int) {
+		quadBuffer = grown(quadBuffer, capacity * 8L, quads * 8L)
+		shadeBuffer = grown(shadeBuffer, capacity * 4L, quads * 4L)
+		quadTexture = seen(quadTexture, quadBuffer, GL30.GL_RG32UI)
+		shadeTexture = seen(shadeTexture, shadeBuffer, GL30.GL_R32UI)
 		val oldBlocks = capacity / BLOCK
 		val newBlocks = quads / BLOCK
 		// (The new room free, joined to a free run at the old end.)
 		val last = free.lastEntry()
 		if (last != null && last.key + last.value == oldBlocks) free[last.key] = last.value + newBlocks - oldBlocks
 		else free[oldBlocks] = newBlocks - oldBlocks
-		// (The shading beside them, grown alike.)
-		val shades = GL15.glGenBuffers()
-		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, shades)
-		GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, quads * 4L, GL15.GL_DYNAMIC_DRAW)
-		if (shadeBuffer != 0) {
-			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, shadeBuffer)
-			GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, capacity * 4L)
-			GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0)
-			GL15.glDeleteBuffers(shadeBuffer)
-		}
-		GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0)
-		shadeBuffer = shades
-		quadBuffer = buffer
 		capacity = quads
-		if (quadTexture == 0) quadTexture = GL11.glGenTextures()
-		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, quadTexture)
-		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RG32UI, quadBuffer)
-		if (shadeTexture == 0) shadeTexture = GL11.glGenTextures()
-		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, shadeTexture)
-		GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_R32UI, shadeBuffer)
-		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
 		owners.ensure(newBlocks)
 		CreateAstronautics.LOGGER.debug("Voxel LOD: room for {} quads", quads)
 	}
 
 	override fun close() {
 		RenderSystem.assertOnRenderThread()
-		GL15.glDeleteBuffers(intArrayOf(quadBuffer, shadeBuffer, indexBuffer))
-		GL11.glDeleteTextures(intArrayOf(quadTexture, shadeTexture, maskTexture))
+		GL15.glDeleteBuffers(intArrayOf(quadBuffer, shadeBuffer, lieBuffer, indexBuffer))
+		GL11.glDeleteTextures(intArrayOf(quadTexture, shadeTexture, lieTexture, maskTexture))
 		listOf(owners, sections, meshes, colours).forEach { it.close() }
 		if (::models.isInitialized) models.close()
 		GL30.glDeleteVertexArrays(vao)
@@ -459,12 +484,15 @@ class LodGpu : AutoCloseable {
 		/** The most the quad buffer's let grow to (bytes). */
 		const val MAX_BYTES = 768L shl 20
 
+		/** How big a section's ground's lie is (bytes). */
+		private const val LIE_BYTES = LodMesher.LIE * LodMesher.LIE * 4L
+
 		/** The first texture unit ours are bound to (past those the game uses). */
 		private const val UNIT = 8
 		private val NO_SKY = FloatArray(4)
 
 		/** Our shader's samplers, bound from [UNIT] on. */
-		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable")
+		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable", "Lies")
 
 		/** Whether this GL has multi-draws counted on the GPU in its core (4.6), not only by the ARB's extension. */
 		private val core46: Boolean get() = GL.getCapabilities().OpenGL46

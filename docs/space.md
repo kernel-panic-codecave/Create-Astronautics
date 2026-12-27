@@ -276,11 +276,12 @@ as you cross the boundary):
   and programs, so a pack's passes can come between them and each take its own code, and the opaque depth copied there;
   in the fragment shader, what a quad is (its texel, tint, face, light, block) apart from how it's lit, the part a pack
   replaces. Not tried with a pack yet.
-- **A normal map for the voxels** (the user's; to build, before the patcher): each piece of far
-  ground's lie in a texture, in place of the few bits its tops have now (LodMesher.slope: fifteen steps each way): one tilt a voxel first,
-  from the heights it already has, smoothly from each to the next, its neighbours' at its edges, so no seam between pieces or levels; then
-  two by two a voxel tried, from finer samples, if what's seen's worth the time to make them. As steep as it is: how much steeper it's lit
-  stays the camera's height's (voxels.vsh). Laid out as packs read them (labPBR's), for those that light by one; the rest by the patch below.
+- **A normal map for the voxels** (the user's; built: LodMesher.Mesh.lie, voxels.fsh): each piece of far ground's lie in a
+  buffer of its own on the GPU (LodGpu), in place of the few bits its tops had: how steeply it rises east and south where each four of its
+  columns meet, from the heights it already has, its neighbours' at its edges, and smoothly from each to the next at every pixel, so
+  no seam between pieces of one level. As steep as it is: how much steeper it's lit stays the camera's height's (voxels.vsh). To
+  try: two by two a voxel, from finer samples, if what's seen's worth the time to make them. For packs that light by a normal map, the
+  patch below turns it into one as they read them (labPBR's).
 - **Shader packs: slope lighting** (to build with the contract; the user asked whether the Sun's way is enough: it isn't). A
   pack lights by the Sun's way against which way a face faces, and Voxy's contract tells it only which of six (a top's straight up):
   so level ground is lit rightly by our Sun, but far slopes flat. The patch gives it our ground's lie in the face's place (the
@@ -934,7 +935,7 @@ written as a plan.
    2. Biomes bigger, in two scales, and weather by region (built).
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
-      voxel, and two by two tried. Before the pack patcher, which gives packs that map.
+      voxel (built), and two by two tried. Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit; stylized; realistic; giants as thick air.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
@@ -1039,7 +1040,7 @@ written as a plan.
   - **A normal map for the painted globe** (the user's idea; built: Globes.Slopes, globe.fsh, so the Moon's craters are lit in
     Earth's sky too, the user's): made with its picture, from the same heights,
     a texel for a texel, its light worked out at each pixel, not at the mesh's corners (64 cells a face to the picture's 160).
-    The voxels' slopes are one already, a texel a voxel, kept in the mesh: no texture, and never out of step with it. Later,
+    The voxels have one too, a place a voxel (LodMesher.Mesh.lie), made with their mesh, so never out of step with it. Later,
     perhaps, finer than a voxel: what's too small for its heights (small craters) in its light alone.
   - Each level of far terrain has craters some voxels across; ones smaller than a voxel left out of it, or its heights would
     be noise. Checked by pictures from the ground, low orbit and far off.

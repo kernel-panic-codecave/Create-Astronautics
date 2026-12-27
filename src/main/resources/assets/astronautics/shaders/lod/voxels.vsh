@@ -32,7 +32,7 @@ uniform int LeavesCut;
 // its own, falling on each place as the globe has it there, not the camera's level's lightmap: 1 from space.)
 uniform vec4 Sun;
 
-// (From this level up, a top's own corners' shading is its ground's slope instead: LodMesher.SLOPED.)
+// (From this level up, a top's lit by its ground's lie, not its own corners' shading: LodMesher.SLOPED.)
 const int SLOPED = 4;
 
 // (The translucent pass draws the same quads twice, its depth first: at exactly the same places.)
@@ -52,6 +52,12 @@ out float vertexDistance;
 out vec3 way;
 out float sunlight;
 out float beyond;
+// (Which of the lies its ground's is, or none, -1; where in it this is, in voxels; how the Sun stands to its east and south;
+// and how many times as steep as it is it's lit as.)
+flat out int lie;
+out vec2 lieAt;
+out vec2 sunAlong;
+flat out float steeper;
 
 void main() {
 	int q = gl_VertexID >> 2;
@@ -59,7 +65,7 @@ void main() {
 	uvec2 d = texelFetch(Quads, q).xy;
 	int slot = texelFetch(Owners, q >> 7).x;
 	ivec4 s = texelFetch(Sections, slot);
-	int level = s.w;
+	int level = s.w & 255;
 	int face = int(d.x & 7u);
 	int w = int((d.x >> 3) & 15u) + 1;
 	int h = int((d.x >> 7) & 15u) + 1;
@@ -133,22 +139,20 @@ void main() {
 	vec3 up = off + vec3(0.0, 1.0, 0.0);
 	sunlight = dot(up, Sun.xyz);
 	// (Only where it's lit by its star, from high up: low down it's lit as the game's blocks are, whichever way it slopes.)
-	if (Sun.w > 0.0 && sloped && (extra & 0xFFu) != 0u) {
-		// (How steeply it rises east and south, from the mesher; which ways those are there, from places a little that way.)
-		ivec2 steps = ivec2(int(extra & 15u), int((extra >> 4) & 15u));
-		steps -= 16 * ivec2(greaterThan(steps, ivec2(7)));
-		vec2 rise = vec2(steps * abs(steps)) * (2.0 / 49.0);
-		// (As steep as it is, the mesher's own scale for its level taken out (LodMesher.finer); then as many times steeper as it's
-		// lit as from this high up, whatever its level: from afar it would look flat. At its most the painted globe's: Globes.STEEPER.)
-		rise *= clamp(sqrt(CameraHeight / 5000.0), 1.0, 12.0) / clamp(exp2(0.5 * float(level - SLOPED)), 1.0, 16.0);
+	lie = Sun.w > 0.0 && sloped && (extra & 1u) != 0u ? (s.w >> 8) - 1 : -1;
+	lieAt = p.xz;
+	sunAlong = vec2(0.0);
+	steeper = 1.0;
+	if (lie >= 0) {
+		// (As many times steeper as it's lit as from this high up, whatever its level: from afar it would look flat. At its
+		// most the painted globe's: Globes.STEEPER.)
+		steeper = clamp(sqrt(CameraHeight / 5000.0), 1.0, 12.0);
+		// (Which ways east and south are there, from places a little that way.)
 		float apart = max(float(1 << level), 0.002 * Radius);
 		float unused;
 		vec3 east = normalize(laid(rel.xz + vec2(apart, 0.0), Radius, unused) - off);
 		vec3 south = normalize(laid(rel.xz + vec2(0.0, apart), Radius, unused) - off);
-		float there = dot(normalize(up - rise.x * east - rise.y * south), Sun.xyz);
-		// (Its star under the horizon, the planet's own shadow's over it, whichever way it slopes.)
-		float risen = smoothstep(-0.06, 0.10, sunlight);
-		sunlight = mix(sunlight, there, risen);
+		sunAlong = vec2(dot(east, Sun.xyz), dot(south, Sun.xyz));
 	}
 
 	int cellIndex = block % 2048;
