@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.gametest
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.kernelpanicsoft.astronautics.lod.LodLight
 import net.kernelpanicsoft.astronautics.lod.LodStore
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
@@ -62,6 +63,26 @@ class LodStoreGameTest {
 		// (0..7: mean 3.5, sky up to 4, block light down to 3.)
 		if (LodFormat.block(a) != 0 || LodFormat.sky(a) != 4 || LodFormat.light(a) != 3) problems += "air mipped to sky ${LodFormat.sky(a)}, light ${LodFormat.light(a)}"
 		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+		succeed()
+	}
+
+	/**
+	 * The sky light a chunk's blocks are given till its own is known (LodLight): all of it in the open, a level less a block in under a
+	 * ledge from its side, none shut in, less through leaves.
+	 */
+	@GameTest(template = SMALL, batch = "lod_store_format", timeoutTicks = 20)
+	fun GameTestHelper.lightComesInFromBeside() {
+		fun at(x: Int, y: Int, z: Int) = (y * 16 + z) * 16 + x
+		// (Ground at 0; over it a roof at 5 over all with x under 8; a leaf at (12, 5, 8); a shut box round (12, 2, 3).)
+		val dims = ByteArray(16 * 256)
+		for (z in 0 until 16) for (x in 0 until 16) { dims[at(x, 0, z)] = 15; if (x < 8) dims[at(x, 5, z)] = 15 }
+		dims[at(12, 5, 8)] = 1
+		for ((dx, dy, dz) in listOf(Triple(1, 0, 0), Triple(-1, 0, 0), Triple(0, 1, 0), Triple(0, -1, 0), Triple(0, 0, 1), Triple(0, 0, -1))) dims[at(12 + dx, 2 + dy, 3 + dz)] = 15
+		val light = LodLight.sky(dims, 16)
+		val wrong = listOf(Triple(12, 1, 12) to 15, Triple(8, 1, 8) to 15, Triple(7, 1, 8) to 14, Triple(4, 3, 8) to 11, Triple(0, 1, 8) to 7, Triple(3, 6, 8) to 15,
+			Triple(12, 5, 8) to 14, Triple(12, 4, 8) to 14, Triple(12, 2, 3) to 0, Triple(5, 0, 5) to 0)
+			.filter { (p, l) -> light[at(p.first, p.second, p.third)].toInt() != l }.map { (p, l) -> "$p lit ${light[at(p.first, p.second, p.third)]}, not $l" }
+		assertTrue(wrong.isEmpty()) { wrong.joinToString("; ") }
 		succeed()
 	}
 

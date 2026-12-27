@@ -13,6 +13,7 @@ import net.kernelpanicsoft.astronautics.client.lod.LodModels
 import net.kernelpanicsoft.astronautics.client.lod.LodTree
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.kernelpanicsoft.astronautics.lod.LodLight
 import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.LodFormat.VOLUME
 import net.kernelpanicsoft.astronautics.lod.LodMapper
@@ -414,27 +415,26 @@ object VoxelLod {
 		val airSections = chunk.sections.indices.filter { chunk.sections[it].hasOnlyAir() }.map { chunk.getSectionYFromSectionIndex(it) }
 		workers.execute {
 			val biomeIds = HashMap<Holder<Biome>, Int>()
-			// (Sky light straight down each column, from the top: less by what each block stops (leaves and water a
-			// little, opaque all), as the game's does at least: the light to fall back on.)
-			val column = IntArray(256) { 15 }
-			for (c in copies.sortedByDescending { it.sy }) {
+			// (Sky light as it falls on this chunk's blocks alone, less by what each stops (leaves and water a little, opaque
+			// all): the light to fall back on.)
+			val low = (copies.minOfOrNull { it.sy } ?: 0) * 16
+			val height = ((copies.maxOfOrNull { it.sy } ?: 0) + 1) * 16 - low
+			val dims = ByteArray(height * 256)
+			for (c in copies) for (y in 0 until 16) for (i in 0 until 256)
+				dims[(c.sy * 16 - low + y) * 256 + i] = c.states.get(i and 15, y, i shr 4).getLightBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).toByte()
+			val fallen = LodLight.sky(dims, height)
+			for (c in copies) {
 				val ox = (pos.x and 1) * 16; val oy = (c.sy and 1) * 16; val oz = (pos.z and 1) * 16
 				val voxels = LongArray(16 * 16 * 16)
-				val straight = IntArray(16 * 16 * 16)
-				for (y in 15 downTo 0) for (i in 0 until 256) {
-					straight[y * 256 + i] = column[i]
-					val dims = c.states.get(i and 15, y, i shr 4).getLightBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
-					column[i] = maxOf(0, column[i] - dims)
-				}
 				for (y in 0 until 16) for (z in 0 until 16) for (x in 0 until 16) {
 					// (A plant standing in water's surface, the water: only a block's own faces are drawn, the water in it isn't.)
 					val state = c.states.get(x, y, z).let { s ->
 						if (!s.fluidState.isEmpty && s.block !is LiquidBlock && !s.blocksMotion() && y < 15 && c.states.get(x, y + 1, z).isAir)
 							s.fluidState.createLegacyBlock() else s
 					}
-					// (Sky light at least what falls straight down to it (a chunk's light isn't there yet as it comes, and is
+					// (Sky light at least what gets to it past the chunk's own blocks (a chunk's light isn't there yet as it comes, and is
 					// gone as it goes: its layers there, but empty), more where it's been lit.)
-					val sky = maxOf(straight[y * 256 + z * 16 + x], c.sky?.get(x, y, z) ?: 0)
+					val sky = maxOf(fallen[(c.sy * 16 - low + y) * 256 + z * 16 + x].toInt(), c.sky?.get(x, y, z) ?: 0)
 					val blockLight = c.block?.get(x, y, z) ?: 0
 					val id = place.mapper.block(state)
 					val biome = if (id == 0) 0 else biomeIds.getOrPut(c.biomes.get(x shr 2, y shr 2, z shr 2)) {
