@@ -44,7 +44,7 @@ import kotlin.math.floor
  * its model's own quads and sprites, from each of its six sides at 16 × 16 (looking straight at the block, the nearest
  * thing over each texel kept); from each face's picture, what it is: whether there's anything (none: the face isn't
  * drawn), the bounds of what's there, how far in it's set (slabs, carpets, paths), whether it needs its gaps cut out,
- * whether it's tinted (all, or some: only its grey texels then). Its faces into an atlas (a texture array, a block a
+ * whether it's tinted (all, or some: those texels marked, by their alpha: [Picture.mark]). Its faces into an atlas (a texture array, a block a
  * 48 × 32 cell, four mips); its data into [table] (a block four ivec4s: its six faces' words, flags, tint); a block
  * tinted by biome its colour a biome in [lut] (from the game's own colour providers, asked of a world of one biome).
  *
@@ -143,6 +143,14 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 	private val statesById = ConcurrentHashMap<Int, BlockState>()
 	private val tintIndexes = ConcurrentHashMap<Int, Int>()
 
+	/** How [state]'s six faces are tinted (0 not, 1 some of it, 2 all), and the share of each that is (for tests); null if it can't be drawn. */
+	fun tinted(state: BlockState): List<Pair<Int, Double>>? = bake(0, state)?.let { b ->
+		List(6) { f ->
+			val mode = if (b.words[f] == -1) 0 else (b.words[f] ushr 24) and 3
+			mode to when (mode) { 0 -> 0.0; 2 -> 1.0; else -> b.faces[f]!!.count { it ushr 24 == 0xFF } / 256.0 }
+		}
+	}
+
 	/** [state] drawn from its six sides (off the thread); null if it can't be. */
 	private fun bake(id: Int, state: BlockState): Baked? = runCatching {
 		statesById[id] = state
@@ -195,6 +203,7 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 			if (p.written == 0) continue
 			words[f] = p.word(translucent, solidLayer)
 			if (!translucent && words[f] and CUT_OUT == 0) p.close()
+			if (!translucent && (words[f] ushr 24) and 3 == 1) p.mark()
 			faces[f] = p.colour.copyOf()
 		}
 		if (tintIndex >= 0) tintIndexes[id] = tintIndex
@@ -265,7 +274,8 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 					if (wa < -1e-4f || wb < -1e-4f || wc < -1e-4f) continue
 					val depthHere = wa * d[a] + wb * d[b] + wc * d[c]
 					val i = py * 16 + px
-					if (depthHere >= depth[i]) continue
+					// (One laid right on another, as a grass block's sides' tinted grass on their dirt: the later over the earlier, as the game draws them.)
+					if (depthHere > depth[i] + 1e-4f) continue
 					val u = wa * us[a] + wb * us[b] + wc * us[c]
 					val v = wa * vs[a] + wb * vs[b] + wc * vs[c]
 					val sx = ((u - sprite.u0) / (sprite.u1 - sprite.u0) * w).toInt().coerceIn(0, w - 1)
@@ -294,6 +304,11 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 			for (i in 0 until 256) if (depth[i] <= 1.5f) { val c = colour[i]; r += c and 0xFF; g += (c shr 8) and 0xFF; b += (c shr 16) and 0xFF; some = some || tinted[i] }
 			val mean = (0xFF shl 24) or ((b / written) shl 16) or ((g / written) shl 8) or (r / written)
 			for (i in 0 until 256) if (depth[i] > 1.5f) { colour[i] = mean; tinted[i] = some }
+		}
+
+		/** Which of its texels are tinted, where only some are, told by their alpha: all there for those, half for the others (what's opaque's not drawn by it). */
+		fun mark() {
+			for (i in 0 until 256) if (colour[i] ushr 24 >= 26) colour[i] = (colour[i] and 0xFFFFFF) or ((if (tinted[i]) 0xFF else 0x80) shl 24)
 		}
 
 		private fun put(i: Int, c: Int, d: Float, t: Boolean) {

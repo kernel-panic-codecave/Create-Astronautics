@@ -4,17 +4,24 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lod.LodModels
+import net.kernelpanicsoft.astronautics.client.lod.LodTree
 import net.kernelpanicsoft.astronautics.client.space.LodTerrain
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.client.CloudStatus
+import net.minecraft.core.BlockPos
 import net.minecraft.util.Mth
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.levelgen.DensityFunction
 import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.Vec3
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
+import java.util.Random
+import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /** A planet's far terrain (VoxelLod, LodGenerated, LodTiles: voxels all the way out) seen from high over its ground and near it. */
 @Suppress("unused")
@@ -99,6 +106,66 @@ class LodTerrainClientTest {
 			CreateAstronautics.LOGGER.info("Far terrain: let go and read back: {} sections read in, {} drawn", readAfter - readBefore, drawnAfter)
 			takeScreenshot("far_terrain_voxels_read_back")
 			check(readAfter > readBefore && drawnAfter > 0) { "${readAfter - readBefore} sections read back, $drawnAfter drawn" }
+		}
+	}
+
+	/**
+	 * What's tinted by biome of a grass block in the far terrain is what the game tints: all its top, the grass along the top of
+	 * its sides (laid over their dirt), none of its bottom.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.grassSidesTakeTheirBiome() {
+		if (!ClientTestInput.selected("grassSidesTakeTheirBiome")) return
+		withTestWorld(seed = "20", ponderflat = false) {
+			val worker = Executors.newSingleThreadExecutor()
+			val faces = computeOnClient { LodModels(worker).use { it.tinted(Blocks.GRASS_BLOCK.defaultBlockState()) } }
+			worker.shutdown()
+			CreateAstronautics.LOGGER.info("Far grass: how its faces are tinted: {}", faces)
+			check(faces != null && faces[0].first == 0 && faces[1].first == 2) { "a grass block's bottom and top: $faces" }
+			check(faces.drop(2).all { it.first == 1 && it.second in 0.1..0.6 }) { "a grass block's sides: $faces" }
+		}
+	}
+
+	/**
+	 * Come down on ground nobody's been to, what's seen of it 5, 10, 20 and 40 seconds on: rough ground past the player's chunks till
+	 * finer comes, not a hole (LodTree.standInMost). Shot at a few places on land, far apart, and at others as it would be with nothing rougher than
+	 * 32 pixels a voxel drawn, to be held against one another.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.groundComesSoon() {
+		if (!ClientTestInput.selected("groundComesSoon")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
+			val usual = computeOnClient { LodTree.standInMost }
+			try {
+				// (Hills, each at least 60 000 blocks from the last.)
+				val places = ArrayList<BlockPos>()
+				onServer { server ->
+					val level = server.overworld()
+					val random = Random(3)
+					for (tried in 0 until 20_000) {
+						if (places.size == 4) break
+						val x = random.nextInt(1_200_000) - 600_000; val z = random.nextInt(800_000) - 400_000
+						if (places.any { hypot((it.x - x).toDouble(), (it.z - z).toDouble()) < 60_000.0 }) continue
+						fun top(x: Int, z: Int) = level.chunkSource.generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, level.chunkSource.randomState())
+						val y = top(x, z)
+						if (y in 80..130 && listOf(-300, 0, 300).all { top(x + it, z + 300) > 68 }) places += BlockPos(x, y, z)
+					}
+				}
+				check(places.size == 4) { "only ${places.size} hills found" }
+				for ((n, most) in listOf(32.0, usual, usual, 32.0).withIndex()) {
+					runOnClient { LodTree.standInMost = most }
+					val x = places[n].x
+					command("execute in minecraft:overworld run tp @p $x.5 ${places[n].y + LOW} ${places[n].z}.5 0 12")
+					var waited = 0
+					for (seconds in listOf(5, 10, 20, 40)) {
+						waitTicks(seconds * 20 - waited); waited = seconds * 20
+						CreateAstronautics.LOGGER.info("Ground comes: {} at {}, {} s in: {}", if (most == usual) "rough" else "none", x, seconds, computeOnClient { mc -> VoxelLod.progress(mc.level!!) })
+						takeScreenshot("ground_comes_${n / 2}_${if (most == usual) "rough" else "none"}_${"%02d".format(seconds)}")
+					}
+				}
+			} finally { runOnClient { LodTree.standInMost = usual } }
 		}
 	}
 

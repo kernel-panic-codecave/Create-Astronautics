@@ -3,7 +3,7 @@
 // The voxel LOD's colour (LodModels' atlas, Voxy's way): its texel in its block's face's picture, the tile it's in
 // across a merged quad repeated, read at the mip its size on screen asks for (from the whole quad's place, so no seam
 // where tiles meet); where the face doesn't reach (between a merged quad's tiles) or it's cut out (by its first mip),
-// nothing; tinted (all of it, or only its grey texels); lit by the game's lightmap (block and sky light), its face's
+// nothing; tinted (all of it, or only the texels marked); lit by the game's lightmap (block and sky light), its face's
 // shade and its corners' (their occlusion, spread across it); hazed toward the sky with distance. A block not drawn yet: its map colour.
 //
 // Two programs of it (LodGpu): the opaque pass's, and (TRANSLUCENT defined) the translucent one's, which keeps its
@@ -64,8 +64,13 @@ vec4 surface() {
 	if (colour.a <= 0.01) discard;
 #endif
 	int tintMode = (faceWord >> 24) & 3;
-	bool grey = abs(first.r - first.g) < 0.02 && abs(first.g - first.b) < 0.02;
-	if (tintMode == 2 || (tintMode == 1 && grey)) colour.rgb *= tint;
+#ifdef TRANSLUCENT
+	bool tinted = abs(first.r - first.g) < 0.02 && abs(first.g - first.b) < 0.02;
+#else
+	// (Those that are, marked by their alpha: LodModels.Picture.mark.)
+	bool tinted = first.a > 0.75;
+#endif
+	if (tintMode == 2 || (tintMode == 1 && tinted)) colour.rgb *= tint;
 	return colour;
 }
 
