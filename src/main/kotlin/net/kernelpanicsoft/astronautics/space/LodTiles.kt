@@ -365,11 +365,13 @@ object LodTiles {
 		fun wrapZ(z: Long): Int = shape?.let { ((z - (it.centreZ - it.halfZ)).mod(it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 		val guess = intArrayOf(sampler.generator.seaLevel + 32)
 		// (Fine tiles (cells within worldgen's lattice) from its lattice, as worldgen makes them; coarser, column by column.)
+		val said = arrayOfNulls<SurfaceProbe.Layers>(n)
 		val grid = if (cell <= 4) sampler.sampleGrid(x0, z0, cell.toInt(), SAMPLES, ::wrapX, ::wrapZ) else null
 		for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
 			val column = grid?.get(j * SAMPLES + i) ?: sampler.sample(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), guess)
 			val k = j * SAMPLES + i
 			heights[k] = column.top.toShort()
+			said[k] = column.layers
 			tops[k] = column.fluidTop.toShort()
 			biomes[k] = palette.getOrPut(column.biome) { palette.size }.toByte()
 			fluids[k] = (column.fluid?.let { 1 + fluidNames.getOrPut(BuiltInRegistries.BLOCK.getKey(it.block).toString()) { fluidNames.size } } ?: 0).toByte()
@@ -381,6 +383,14 @@ object LodTiles {
 		val apart = cell >= 16
 		val probe = SurfaceProbe.of(sampler, biomeRegistry, apart)
 		fun block(state: BlockState): Int = blocks.getOrPut(Block.getId(state)) { blocks.size }
+		fun lay(k: Int, layers: SurfaceProbe.Layers) {
+			for ((l, state) in listOf(layers.top, layers.under, layers.deep).withIndex()) {
+				val at = block(state)
+				surface[l][k] = if (at < 255) (at + 1).toByte() else 0
+			}
+		}
+		// (Or its own generator's, if it has no rules: a flat world's.)
+		if (probe == null) for (k in 0 until n) said[k]?.let { lay(k, it) }
 		probe?.let {
 			for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
 				val k = j * SAMPLES + i
@@ -390,10 +400,7 @@ object LodTiles {
 				val layers = runCatching {
 					probe.layers(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), heights[k].toInt(), fluids[k] != 0.toByte(), tops[k].toInt(), east / span, south / span)
 				}.getOrNull() ?: continue
-				for ((l, state) in listOf(layers.top, layers.under, layers.deep).withIndex()) {
-					val at = block(state)
-					surface[l][k] = if (at < 255) (at + 1).toByte() else 0
-				}
+				lay(k, layers)
 			}
 		}
 		probeTime.addAndGet(System.nanoTime() - probing)

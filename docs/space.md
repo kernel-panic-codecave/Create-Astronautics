@@ -964,6 +964,7 @@ written as a plan.
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit (built); stylized; realistic; giants as thick air.
+   6. The Realistic world type (A planet's land, below).
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).

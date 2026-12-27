@@ -301,15 +301,15 @@ class LodGenerated(private val dimension: String) {
 
 	/**
 	 * Column [n]'s voxel from [yb], [v] blocks tall, its top where the column's is ([LodFormat.fill]: a voxel's 32nds, a
-	 * block or finer up to 32-block voxels, so a plain lies at one height at every level; coarser, its height rounded to
-	 * the nearest 32nd, the same for every column). Under the ground's surface, ground (its surface block if its top's
+	 * block or finer up to 32-block voxels, so a plain lies at one height at every level; coarser, its height rounded
+	 * down to a 32nd, the same for every column: to the nearest, a low plain could be hundreds of blocks up, over whoever's on it). Under the ground's surface, ground (its surface block if its top's
 	 * the surface, its filler just under, rock further down); over it, a fluid's surface higher (the sea, a lake) makes it
 	 * fluid up to there (so a coarse voxel holding the sea's floor and the water over it is the water, seen from above
 	 * as it is: the floor's under it), lit by how deep it is; over that, what stands on it, as high as it does; else air.
 	 */
 	private fun voxel(c: Columns, n: Int, yb: Long, v: Int): Long {
 		val q = maxOf(1, v / 32).toLong()
-		fun quantized(y: Long) = (y + q / 2).floorDiv(q) * q
+		fun quantized(y: Long) = y.floorDiv(q) * q
 		// (Wet or not decided before rounding: rounded alike, shallow water and its floor would meet and the coast go.)
 		val fluid = if (c.fluid[n] != 0 && c.fluidTop[n] > c.top[n]) quantized(c.fluidTop[n] + 1L) else null
 		val ground = quantized(c.top[n] + 1L).let { if (fluid != null) minOf(it, fluid - q) else it }

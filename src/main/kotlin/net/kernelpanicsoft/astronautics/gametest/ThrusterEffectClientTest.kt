@@ -41,7 +41,10 @@ class ThrusterEffectClientTest {
 			}
 			waitTicks(40)
 			settle()
-			takeScreenshot("thrusters_off")
+			val offShot = takeScreenshot("thrusters_off")
+			// (Its far ground its own concrete too, and never over it: no grass in it anywhere.)
+			val green = fraction(offShot) { r, g, b -> g > 1.4 * r && g > 1.4 * b }
+			check(green < 0.001) { "far ground that isn't the world's own: $green of the picture green" }
 			fun fire(value: Double) = onServer { server ->
 				for (pos in placed) (server.overworld().getBlockEntity(pos) as? ThrusterBlockEntity)?.fire(value)
 			}

@@ -18,8 +18,11 @@ import net.minecraft.world.level.levelgen.RandomState
  * Safe to use from several threads at once, each with its own guess (and its own of the generator's functions: [noise]).
  */
 class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
-	/** A column: its ground's [top], the [fluid] lying on it (null for none) up to [fluidTop], and its [biome]'s name. */
-	class Column(val top: Int, val fluid: BlockState?, val fluidTop: Int, val biome: String)
+	/**
+	 * A column: its ground's [top], the [fluid] lying on it (null for none) up to [fluidTop], and its [biome]'s name; its
+	 * blocks ([layers]) where its generator says them itself (null for a noise generator's: its surface rules' to say, SurfaceProbe).
+	 */
+	class Column(val top: Int, val fluid: BlockState?, val fluidTop: Int, val biome: String, val layers: SurfaceProbe.Layers? = null)
 
 	private val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value()
 	val minY = generator.minY
@@ -40,6 +43,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 		val density = noise?.density
 		var fluid: BlockState? = null
 		var fluidTop = 0
+		var layers: SurfaceProbe.Layers? = null
 		val top = if (density != null) {
 			// (The ground: from air above the last column's (up in long strides while it's solid: past any cave), down to
 			// the first solid, then to the block.)
@@ -67,9 +71,11 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 				fluid = surface; fluidTop = y
 				while (y > minY && (!column.getBlock(y).fluidState.isEmpty || column.getBlock(y).isAir)) y--
 			}
+			fun under(depth: Int) = column.getBlock(maxOf(y - depth, minY))
+			layers = SurfaceProbe.Layers(under(0), under(2), under(8))
 			y
 		}
-		return Column(top, fluid, fluidTop, biomeAt(x, top, z))
+		return Column(top, fluid, fluidTop, biomeAt(x, top, z), layers)
 	}
 
 	/** The fluid its picker lays over ground topped at [top], and its top (null for none). */
