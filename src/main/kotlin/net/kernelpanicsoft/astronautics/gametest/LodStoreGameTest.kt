@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lod.LodMesher
 import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.lod.LodLight
 import net.kernelpanicsoft.astronautics.lod.LodStore
@@ -11,10 +12,12 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.SlabBlock
 import net.minecraft.world.level.block.state.properties.SlabType
 import net.minecraft.world.level.storage.LevelResource
+import java.lang.Float.float16ToFloat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.math.abs
 
 /** The voxel LOD's own format and store (lod/: LodFormat, LodMapper, LodStore). */
 @Suppress("unused")
@@ -83,6 +86,24 @@ class LodStoreGameTest {
 			Triple(12, 5, 8) to 14, Triple(12, 4, 8) to 14, Triple(12, 2, 3) to 0, Triple(5, 0, 5) to 0)
 			.filter { (p, l) -> light[at(p.first, p.second, p.third)].toInt() != l }.map { (p, l) -> "$p lit ${light[at(p.first, p.second, p.third)]}, not $l" }
 		assertTrue(wrong.isEmpty()) { wrong.joinToString("; ") }
+		succeed()
+	}
+
+	/** Far ground by water's lit as a shore, no cliff: a column of water stands as high as its surface, whatever voxels it's all in. */
+	@GameTest(template = SMALL, batch = "lod_store_format", timeoutTicks = 20)
+	fun GameTestHelper.shoresAreNoCliffs() {
+		val size = LodFormat.SIZE
+		val voxels = LongArray(LodFormat.VOLUME)
+		// (Voxels so tall that land and sea are both in the lowest: the sea eight 32nds up it, the land nine.)
+		for (z in 0 until size) for (x in 0 until size) {
+			val land = x < 10 || z < 7
+			voxels[LodFormat.index(x, 0, z)] = LodFormat.withFill(LodFormat.voxel(if (land) 1 else 2, 0, 15, 0), if (land) 9 else 8)
+		}
+		val mesh = LodMesher.mesh(voxels, { if (it == 1) LodMesher.Kind.OPAQUE else LodMesher.Kind.CLEAR_FLUID }, { _, _ -> -1 }, 0, 16, 8, { _, _ -> -1 }, { _, _ -> -1 }) { _, _, _ -> LodFormat.OPEN_AIR }
+		val lie = mesh.lie
+		assertTrue(lie != null) { "the land's lit by its lie" }
+		val steepest = lie!!.maxOf { maxOf(abs(float16ToFloat(it.toShort())), abs(float16ToFloat((it shr 16).toShort()))) }
+		assertTrue(steepest in 0.001f..0.04f) { "a shore a 32nd high rises $steepest a block" }
 		succeed()
 	}
 

@@ -467,10 +467,10 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		return LodMesher.top { y -> filled(voxels[LodFormat.index(if (dx < 0) last else 0, y, if (dz < 0) last else 0)]) }
 	}
 
-	/** How much of voxel [v] is its column's ground (32nds of it). */
+	/** How much of voxel [v] its column stands in (32nds of it). */
 	private fun filled(v: Long): Int {
 		val block = LodFormat.block(v)
-		return if (block != 0 && source.kind(dimension, block).let { it == LodMesher.Kind.OPAQUE || it == LodMesher.Kind.LEAVES }) LodMesher.height(v) else 0
+		return if (block != 0 && source.kind(dimension, block).stands) LodMesher.height(v) else 0
 	}
 
 	/** Half its ground's width, if its planet's folds (GuyouMap; else 0). */

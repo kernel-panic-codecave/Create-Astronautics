@@ -58,6 +58,9 @@ object LodMesher {
 
 		/** Whether a clear fluid's face against this is inside the fluid. */
 		val wet: Boolean get() = this == FLUID || this == CLEAR_FLUID || this == WATERLOGGED
+
+		/** Whether a column stands as high as this in it, to its ground's lie: ground, and water and ice at their surface (its floor's seen through it, but a shore's no cliff). */
+		val stands: Boolean get() = this == OPAQUE || this == LEAVES || this == CLEAR || wet
 	}
 
 	/**
@@ -93,8 +96,8 @@ object LodMesher {
 			for (y in SIZE - 1 downTo 0) { val v = voxels[LodFormat.index(n % SIZE, y, n / SIZE)]; if (LodFormat.block(v) != 0) { biome = LodFormat.biome(v); break } }
 			biome
 		}
-		// (How high each column's opaque part stands, for its ground's lie.)
-		val tops = if (level < SLOPED) null else IntArray(SIZE * SIZE) { n -> top { y -> voxels[LodFormat.index(n % SIZE, y, n / SIZE)].let { v -> if (kindOf(v) == Kind.OPAQUE) height(v) else 0 } } }
+		// (How high each column stands, its water with it, for its ground's lie.)
+		val tops = if (level < SLOPED) null else IntArray(SIZE * SIZE) { n -> top { y -> voxels[LodFormat.index(n % SIZE, y, n / SIZE)].let { v -> if (kindOf(v).stands) height(v) else 0 } } }
 		var lies = false
 		val blended = HashMap<Long, Int>()
 		/** [block]'s tint at column (x, z), blended (0: not tinted by biome). */
