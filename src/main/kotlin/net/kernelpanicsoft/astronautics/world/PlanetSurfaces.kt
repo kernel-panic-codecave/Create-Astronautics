@@ -97,6 +97,7 @@ object PlanetSurfaces {
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				putDouble("Relief", shape.relief)
+				putBoolean("Faces", shape.faces)
 				shape.cap?.let { c -> PlanetNoise.Cap.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Cap", it) } }
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
 				putLong("Seed", seed)
@@ -123,7 +124,8 @@ object PlanetSurfaces {
 							biomeScale = planet.getDouble(if (planet.contains("BiomeScale")) "BiomeScale" else "ClimateScale"),
 							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"), warmth = planet.getDouble("Warmth"), folded = planet.getBoolean("Folded"),
 							relief = if (planet.contains("Relief")) planet.getDouble("Relief") else 1.0,
-							cap = planet.get("Cap")?.let { PlanetNoise.Cap.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) })
+							cap = planet.get("Cap")?.let { PlanetNoise.Cap.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
+							faces = planet.getBoolean("Faces"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}

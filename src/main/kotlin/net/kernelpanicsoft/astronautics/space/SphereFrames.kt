@@ -116,6 +116,9 @@ object SphereFrames {
 	/** How many times [body] turns for each time round its orbit, where the two are tied (Body.turning, Body.locked), or null. */
 	private fun tied(body: PlayBody): Double? = body.body?.let { it.turning ?: it.locked }
 
+	/** Whether [body]'s a moon that keeps one face to its planet: its map's middle ([spin]). (Not a planet that does to its star.) */
+	fun faces(body: PlayBody): Boolean = body.parent?.let { it.star < 0 } == true && tied(body) == 1.0
+
 	/**
 	 * How long [body] takes to turn once against the stars (seconds; less than none: it turns west): one tied to its orbit
 	 * ([tied]), as that has it; any other, its ground at its equator going [GROUND_SHARE] of low orbit's speed. */

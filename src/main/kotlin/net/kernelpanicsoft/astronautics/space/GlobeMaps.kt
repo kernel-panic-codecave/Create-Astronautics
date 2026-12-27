@@ -68,7 +68,7 @@ object GlobeMaps {
 	 * map of what its planet was planned as before (another seed, shape or style) is made again too. (What the plan
 	 * can't say, a change to how worlds are generated, needs this raised.)
 	 */
-	private const val FORMAT = 6
+	private const val FORMAT = 7
 
 	const val WIDE = GlobeFaces.SIZE
 	const val HIGH = GlobeFaces.SIZE * GlobeFaces.FACES
@@ -213,7 +213,7 @@ object GlobeMaps {
 			else ((2.0 * PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
 			biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = body.warmth,
-			folded = true)
+			folded = true, faces = SphereFrames.faces(play))
 	}
 
 	/** Whether any map's kept or being made (for tests). */

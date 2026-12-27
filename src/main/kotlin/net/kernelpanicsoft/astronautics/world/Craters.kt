@@ -282,16 +282,16 @@ data class Craters(
 		/** The [bigs], each size's scattered over the globe, none two of a size much one in another. */
 		private fun place(): List<Big> {
 			val all = ArrayList<Big>()
-			// (The basins the lava filled: most of them together about the middle of the ground, running into one another, as the Moon's
-			// are on the side toward Earth; a few small ones anywhere.)
+			// (The basins the lava filled, running into one another: on a moon that keeps one side to its planet (PlanetNoise.Shape.faces)
+			// most of them together on that side, as our Moon's are, and a few small ones anywhere; on any other world, all anywhere.)
 			for (n in 0 until SEAS + STRAY) for (attempt in 0 until 12) {
 				val r = random(-1 - BIGS, n, attempt)
 				val stray = n >= SEAS
-				val up = if (stray) 2.0 * unit(r, 2) - 1.0 else 1.0 - (1.0 - SIDE) * unit(r, 2)
+				val up = if (stray || !shape.faces) 2.0 * unit(r, 2) - 1.0 else 1.0 - (1.0 - SIDE) * unit(r, 2)
 				val turn = 2.0 * PI * unit(r, 3)
 				val across = sqrt(1.0 - up * up)
 				val y = across * cos(turn); val z = across * sin(turn)
-				val wide = radius * BIGGEST * if (stray) 0.12 + 0.2 * unit(r, 1) else 0.3 + 0.7 * unit(r, 1) * unit(r, 1)
+				val wide = radius * BIGGEST * if (stray) 0.1 + 0.18 * unit(r, 1) else LEAST_SEA + (1.0 - LEAST_SEA) * unit(r, 1) * unit(r, 1)
 				val clear = all.all { o ->
 					val apart = 0.6 * (o.radius + wide) / radius
 					(o.x - up) * (o.x - up) + (o.y - y) * (o.y - y) + (o.z - z) * (o.z - z) > apart * apart
@@ -300,6 +300,7 @@ data class Craters(
 				all += Big(r, wide, up, y, z, null, basin = true)
 				break
 			}
+			if (shape.faces) toMiddle(all)
 			for (octave in 0 until BIGS) {
 				val biggest = radius * BIGGEST / 3.0.pow(octave.toDouble())
 				val from = all.size
@@ -323,6 +324,23 @@ data class Craters(
 				}
 			}
 			return all.sortedByDescending { it.radius }
+		}
+
+		/** Turns [seas] (but the strays) over the globe together, the least they can be, so that as a whole they're about its ground's middle: chance has them well off to one side of it on some worlds. */
+		private fun toMiddle(seas: MutableList<Big>) {
+			val together = seas.filter { it.radius >= radius * BIGGEST * LEAST_SEA }
+			var x = 0.0; var y = 0.0; var z = 0.0
+			for (o in together) { val by = o.radius * o.radius; x += by * o.x; y += by * o.y; z += by * o.z }
+			val far = sqrt(x * x + y * y + z * z)
+			x /= far; y /= far; z /= far
+			// (Half a turn about the way half way from there to the middle, then half a turn about the middle.)
+			val half = sqrt((x + 1.0) * (x + 1.0) + y * y + z * z)
+			val hx = (x + 1.0) / half; val hy = y / half; val hz = z / half
+			seas.replaceAll { o ->
+				if (o !in together) return@replaceAll o
+				val along = 2.0 * (o.x * hx + o.y * hy + o.z * hz)
+				Big(o.r, o.radius, along * hx - o.x, o.y - along * hy, o.z - along * hz, null, basin = true)
+			}
 		}
 
 		/** How ragged a shore is at the way out ([x], [y], [z]): from bays as wide as a small basin down to a thousandth of the world's radius, about 0. */
@@ -476,9 +494,13 @@ data class Craters(
 		/** How much paler than the ground round it a young crater's rim is ([Field.tone]). */
 		private const val PALE = 0.5
 
-		/** How many basins of lava there are together on one side of a globe, how much of it that side is (the cosine of how far out it goes), and how many are anywhere. */
+		/**
+		 * How many basins of lava there are together on the side of a moon toward its planet, how much of it that side is (the
+		 * cosine of how far out their middles are), the least of them (of [BIGGEST]), and how many smaller are anywhere.
+		 */
 		private const val SEAS = 16
-		private const val SIDE = 0.35
+		private const val SIDE = 0.55
+		private const val LEAST_SEA = 0.3
 		private const val STRAY = 4
 
 		/** How far down the ground goes as its craters have it, and how much farther it can at all (blocks): the lowest ground there is (a sea bed, some 20 up) still over the depth where the game puts molten lava (54 down). */

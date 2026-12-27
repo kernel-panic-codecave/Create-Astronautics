@@ -71,6 +71,7 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -976,6 +977,45 @@ class PlanetSurfaceGameTest {
 		assertTrue(step < 6.0) { "the ground's $step up or down in a block at $where" }
 		assertTrue(apart < 1e-6) { "it's $apart apart over a fold" }
 		assertTrue(abs(spread - PlanetStyles.Mix.SPREAD) < 0.04) { "the patches' noise is spread by $spread" }
+		succeed()
+	}
+
+	/**
+	 * A moon that keeps one side to its planet has its seas of lava there (Craters): whatever its seed, about its ground's
+	 * middle as a whole, and hardly any on its far side. Of the home system's, the Moon's one and Mercury and Vulkan aren't;
+	 * and a world that isn't has them anywhere, as many in one half as the other over a few seeds.
+	 */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 600)
+	fun GameTestHelper.lockedMoonsSeasFaceTheirPlanet() {
+		val galaxy = GalaxyWorld.of(level.server)
+		val bodies = SystemDimensions.play(galaxy.system(galaxy.home)).bodies
+		val facing = bodies.filter { it.body != null && !it.body!!.build.giant && GlobeMaps.shapeOf(it).faces }.map { it.name }
+		assertTrue("Moon" in facing && listOf("Mercury", "Venus", "Earth", "Mars", "Vulkan").none { it in facing }) { "seas gathered on $facing" }
+		val moon = PlanetSurfaces.shaped(GlobeMaps.shapeOf(bodies.single { it.name == "Moon" }), PlanetStyles.of(level.server.registryAccess(), PlanetClass.D)!!)
+		val at = DoubleArray(2)
+		// (How much of the half round the middle's lava, how much of the other, and how far off the middle it is as a whole, in degrees.)
+		fun seas(shape: PlanetNoise.Shape, seed: Long): Triple<Double, Double, Double> {
+			val field = shape.craters!!.field(shape, seed)
+			val random = Random(seed)
+			val places = 6_000
+			var near = 0; var far = 0; var x = 0.0; var y = 0.0; var z = 0.0
+			repeat(places) {
+				val up = 2.0 * random.nextDouble() - 1.0
+				val turn = 2.0 * PI * random.nextDouble()
+				val across = sqrt(1.0 - up * up)
+				shape.globe!!.toGround(across * cos(turn), across * sin(turn), up, at)
+				if (!field.lava(floor(at[0]).toInt(), floor(at[1]).toInt())) return@repeat
+				if (across * cos(turn) > 0.0) near++ else far++
+				x += across * cos(turn); y += across * sin(turn); z += up
+			}
+			return Triple(near * 2.0 / places, far * 2.0 / places, toDegrees(acos(x / sqrt(x * x + y * y + z * z))))
+		}
+		val gathered = (1L..12L).map { seas(moon, it * 7919L) }
+		val anywhere = (1L..12L).map { seas(moon.copy(faces = false), it * 7919L) }
+		CreateAstronautics.LOGGER.info("Seas: a locked moon's (near side, far side, degrees off): {}; another world's: {}",
+			gathered.joinToString { "%.2f %.2f %.0f".format(it.first, it.second, it.third) }, anywhere.joinToString { "%.2f %.2f %.0f".format(it.first, it.second, it.third) })
+		assertTrue(gathered.all { it.first > 0.1 && it.second < 0.04 && it.third < 15.0 }) { "a locked moon's seas: $gathered" }
+		assertTrue(anywhere.sumOf { it.first } / anywhere.sumOf { it.second } in 0.5..2.0) { "another world's seas: $anywhere" }
 		succeed()
 	}
 
