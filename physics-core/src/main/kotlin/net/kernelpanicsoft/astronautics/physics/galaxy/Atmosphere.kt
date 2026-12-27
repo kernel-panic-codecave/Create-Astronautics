@@ -21,7 +21,7 @@ import kotlin.math.sqrt
  * What's seen from a place is worked out into a small table ([view]), not at every pixel: the star moves slowly, and
  * the same table's the sky from the ground, the rim of the globe from orbit, and the haze over what's far off.
  */
-class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val dust: Double, rust: Double = 0.0) {
+class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val dust: Double, val rust: Double = 0.0) {
 	/** The top of the air: nothing to speak of over it. */
 	val top: Double = radius + scale * HEIGHTS
 
@@ -31,6 +31,12 @@ class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val d
 
 	/** How much of what falls on its haze is given back. */
 	val given = doubleArrayOf(1.0, 1.0 - 0.32 * rust, 1.0 - 0.62 * rust)
+
+	/**
+	 * How strongly its haze scatters each onward. (Iron's dust is coarse, and what's red goes round it wider than what's blue: so a rusty
+	 * world's sky is tan all over, with a small blue glow at its star.)
+	 */
+	val onward = doubleArrayOf(G - 0.28 * rust, G - 0.25 * rust, G - 0.08 * rust)
 
 	/** How deep its ozone is to each. */
 	val ozone = DoubleArray(3) { OZONE[it] * min(thick, 1.0) }
@@ -100,6 +106,7 @@ class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val d
 		val r = radius + max(height, 1.0)
 		val level = horizon(height)
 		val sx = cos(sun); val sy = sin(sun)
+		val hazy = DoubleArray(3)
 		val light = DoubleArray(3); val lost = DoubleArray(3); val gone = DoubleArray(3)
 		for (j in 0 until HIGH) for (i in 0 until WIDE) {
 			val round = PI * i / (WIDE - 1)
@@ -116,7 +123,7 @@ class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val d
 			val low = (-b).coerceIn(from, end)
 			val towards = dx * sx + dy * sy
 			val pa = 3.0 / (16.0 * PI) * (1.0 + towards * towards)
-			val pz = 3.0 / (8.0 * PI) * (1 - G * G) * (1 + towards * towards) / ((2 + G * G) * (1 + G * G - 2 * G * towards).pow(1.5))
+			for (p in 0..2) onward[p].let { g -> hazy[p] = 3.0 / (8.0 * PI) * (1 - g * g) * (1 + towards * towards) / ((2 + g * g) * (1 + g * g - 2 * g * towards).pow(1.5)) }
 			light.fill(0.0); lost.fill(0.0)
 			fun leg(a: Double, c: Double) {
 				if (c - a <= 0.0) return
@@ -143,7 +150,7 @@ class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val d
 						// (What's scattered more than once, by how high the star is there: even all round, and on into the
 						// planet's shadow, where the air over it is still lit: redder low down, blue by the ozone's keeping the rest.)
 						val again = (air[p] * da + hz * given[p]) * twice * exp(-(air[p] * under + ozone[p] * 2.0) * long)
-						light[p] += exp(-lost[p] - 0.5 * extinct) * (gone[p] * (air[p] * da * pa + hz * given[p] * pz) + again)
+						light[p] += exp(-lost[p] - 0.5 * extinct) * (gone[p] * (air[p] * da * pa + hz * given[p] * hazy[p]) + again)
 						lost[p] += extinct
 					}
 				}

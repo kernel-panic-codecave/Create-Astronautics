@@ -8,10 +8,13 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.pack.PackSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Atmosphere
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
+import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SpaceClock
@@ -119,12 +122,16 @@ object SurfaceSky {
 	}.getOrElse { { false } }
 
 	/** Which way the body [name] of [level]'s planet's system is from [pos]: east, up and south, and how wide it looks (radians), for tests. */
-	fun wayTo(level: ClientLevel, pos: Vec3, name: String): List<Double>? {
+	fun wayTo(level: ClientLevel, pos: Vec3, name: String): List<Double>? = wayTo(level, pos, SpaceClock.seconds(level)) { it.name == name }
+
+	/** Which way [level]'s planet's star is from [pos] at play time [t], and how wide it looks: as [wayTo]. */
+	fun wayToStar(level: ClientLevel, pos: Vec3, t: Double): List<Double>? = wayTo(level, pos, t) { it.star == 0 }
+
+	private fun wayTo(level: ClientLevel, pos: Vec3, t: Double, which: (PlayBody) -> Boolean): List<Double>? {
 		val planet = PlanetGravity.of(level) ?: return null
 		val galaxy = GalaxyWorld.client ?: return null
 		val play = SystemDimensions.play(galaxy.system(galaxy.star(planet.star) ?: return null))
-		val body = play.bodies.firstOrNull { it.name == name } ?: return null
-		val t = SpaceClock.seconds(level)
+		val body = play.bodies.firstOrNull(which) ?: return null
 		val f = frame(planet, play, pos, t)
 		val at = DoubleArray(3).also { play.position(planet.body, t, it) }
 		val to = DoubleArray(3).also { play.position(body, t, it) }
@@ -152,11 +159,21 @@ object SurfaceSky {
 		skies.remove(level)?.let { if (it.texture != 0) RenderSystem.deleteTexture(it.texture) }
 	}
 
+	/** How strong [star]'s light is at [body], beside the Sun's at Earth: by its true orbit (its planet's, a moon's), not the played one. */
+	private fun strength(star: Star, body: PlayBody): Double {
+		val planet = generateSequence(body) { it.parent }.last { it.star < 0 }
+		val far = planet.body?.orbit?.a ?: return 1.0
+		return star.totalLuminosity / (far * far)
+	}
+
 	/** The sky drawn round [camera] in [level] ([modelView] the camera's turn only); false if it's the game's to draw. */
 	@JvmStatic
 	fun render(level: ClientLevel, partialTick: Float, modelView: Matrix4f, projection: Matrix4f, camera: Camera): Boolean {
 		val shader = SHADER
-		if (shader == null || !LocalTime.has(level) || packed()) { drop(level); return false }
+		// (A shader pack's, unless it takes ours.)
+		val pack = packed()
+		if (pack && PackSky.takes()) PackSky.none()
+		if (shader == null || !LocalTime.has(level) || pack && !PackSky.takes()) { drop(level); return false }
 		// (Under a ceiling, as the Nether's: no sky.)
 		if (level.dimensionType().hasCeiling() && camera.position.y < level.minBuildHeight + level.dimensionType().logicalHeight()) { drop(level); return false }
 		val planet = PlanetGravity.of(level) ?: return false
@@ -185,23 +202,36 @@ object SurfaceSky {
 		val sky = skyOf(level, planet)
 		val now = sky.air?.let { seen(sky, it, height, high) }
 		// (Stars outshone by how bright it is overhead.)
-		val under = EXPOSURE * (1.0 + (OPENED - 1.0) * smooth(0.5 - high / 0.35)) * DARK.pow(smooth((-0.01 - high) / 0.22))
+		// (Eyes make up for some of a far star's weaker light, not all; and in dust, bright all about a low star, open less.)
+		val rust = now?.air?.rust ?: 0.0
+		val strong = strength(star, planet.body)
+		val under = EXPOSURE * sqrt(strong).coerceIn(0.4, 1.5) * (1.0 + (OPENED - 1.0) * (1.0 - 0.7 * rust) * smooth(0.5 - high / 0.35)) * DARK.pow(smooth((-0.01 - high) / 0.22))
 		// (From high up, as it's taken from space: the same either side of its boundary.)
 		val exposure = under + (SpaceAir.EXPOSURE - under) * above(planet, height)
 		val overhead = now?.let { val k = ((Atmosphere.HIGH - 1) * Atmosphere.WIDE + Atmosphere.WIDE / 2) * 4; (it.table[k] + it.table[k + 1] + it.table[k + 2]) / 3.0 * exposure } ?: 0.0
 		val rain = if (now == null) 0.0 else level.getRainLevel(partialTick).toDouble()
-		val shine = (1.0 - rain) / (1.0 + (overhead * 60.0).pow(2))
+		// (And by its star, while it's up: under air, however thin, eyes are closed to them. Not from over most of it.)
+		val day = if (now == null) 0.0 else smooth((high + 0.06) / 0.10) * (1.0 - smooth(height / (6.0 * now.air.scale)))
+		val shine = (1.0 - rain) * (1.0 - day) / (1.0 + (overhead * 60.0).pow(2))
 		val passed = doubleArrayOf(1.0, 1.0, 1.0)
 		now?.air?.through(now.air.radius + height, sunY, passed)
-		black()
-		if (shine > 0.004) SpaceSky.stars(galaxy, galaxy.position(star, 0.0), turned, projection, shine.toFloat())
-		Globes.draw(level, play, cam, turned, projection, t, planet.body, passed)
-		if (now == null) return true
+		val beyond = {
+			black()
+			if (shine > 0.004) SpaceSky.stars(galaxy, galaxy.position(star, 0.0), turned, projection, shine.toFloat())
+			Globes.draw(level, play, cam, turned, projection, t, planet.body, passed)
+		}
+		if (pack) PackSky.beyond(beyond) else beyond()
+		if (now == null) { if (pack) PackSky.draw(null, sunY, 1.0, modelView, projection, strong); return true }
 		val flat = sqrt(sunX * sunX + sunZ * sunZ).coerceAtLeast(1.0e-9)
 		val here = Drawn(now, sunX / flat, sunZ / flat, now.air.horizon(now.height), exposure,
 			// (The biome's say over what's near it: none from well up.)
-			tint(level, camera.position).lerp(Vec3(1.0, 1.0, 1.0), smooth(height / (4.0 * now.air.scale))), rain * RAINY)
+			tint(level, camera.position, rust).lerp(Vec3(1.0, 1.0, 1.0), smooth(height / (4.0 * now.air.scale))), rain * RAINY)
 		sky.drawn = here
+		if (pack) {
+			val clear = ((Atmosphere.HIGH - 1) * Atmosphere.WIDE + Atmosphere.WIDE / 2) * 4 + 3
+			PackSky.draw(Seen(sky.texture, here.sun, here.tints, here.rains), sunY, now.table[clear].toDouble(), modelView, projection, strong)
+			return true
+		}
 		shader.safeGetUniform("SkySun").set(here.sun)
 		shader.safeGetUniform("SkyTint").set(here.tints)
 		shader.safeGetUniform("SkyRain").set(here.rains)
@@ -258,11 +288,11 @@ object SurfaceSky {
 		return texture
 	}
 
-	/** How the biomes' skies round [at] differ from the plains', blended as the game blends them. */
-	private fun tint(level: ClientLevel, at: Vec3): Vec3 {
+	/** How the biomes' skies round [at] differ from the plains', blended as the game blends them; less of it in air already coloured by its [rust]. */
+	private fun tint(level: ClientLevel, at: Vec3, rust: Double): Vec3 {
 		val biomes = level.biomeManager
 		val sky = CubicSampler.gaussianSampleVec3(at.subtract(2.0, 2.0, 2.0).scale(0.25)) { x, y, z -> Vec3.fromRGB24(biomes.getNoiseBiomeAtQuart(x, y, z).value().skyColor) }
-		fun part(a: Double, b: Double) = ((a + 0.02) / (b + 0.02)).pow(2.2).coerceIn(0.05, 6.0)
+		fun part(a: Double, b: Double) = ((a + 0.02) / (b + 0.02)).pow(2.2).coerceIn(0.05, 6.0).pow(1.0 - 0.7 * rust)
 		return Vec3(part(sky.x, PLAINS.x), part(sky.y, PLAINS.y), part(sky.z, PLAINS.z))
 	}
 

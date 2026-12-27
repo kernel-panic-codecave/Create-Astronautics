@@ -144,6 +144,8 @@ internal object AstronauticsLang {
 		add("config.astronautics.render.light_delay.comment", "See distant things as they were when their light left them: block and entity updates are held for distance / c. At the default c, 16 384 blocks/s, something 1 000 blocks away is 0.06 s in the past.")
 		add("config.astronautics.time.shaft_torsion", "Shaft Torsion (su per rpm)")
 		add("config.astronautics.time.shaft_torsion.comment", "Create networks spanning different clock rates twist: each block adds this × |its dτ/dt − the source's| stress per rpm. Long shafts down a gravity well overstress. 0 turns it off.")
+		add("config.astronautics.render.cloud_style", "Cloud Style")
+		add("config.astronautics.render.cloud_style.comment", "How planets' clouds look; the same clouds, in the same weather, either way. Vanilla: flat blocks, as the game's. Stylized: blocks with rounded edges, softly lit. Realistic: smooth and soft, with no blocks to them. The last two take more of the graphics card.")
 		add("config.astronautics.render.disk_scheme", "Accretion Disk Colours")
 		add("config.astronautics.render.disk_scheme.comment", "Realistic: blackbody light, shifted and beamed by the gas's motion and gravity (bluer and brighter where it comes toward you). Movie: the film look, warm orange to white by heat alone. Custom: the gradient below.")
 		add("config.astronautics.render.disk_gradient", "Custom Disk Gradient")

@@ -235,6 +235,12 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.render.far_terrain.comment"),
 				default = true,
 			)
+			var cloudStyle by enumSelector(
+				title = Component.translatable("config.astronautics.render.cloud_style"),
+				comment = Component.translatable("config.astronautics.render.cloud_style.comment"),
+				kclass = CloudStyle::class,
+				default = CloudStyle.VANILLA,
+			)
 			val lodThreads by intSlider(
 				title = Component.translatable("config.astronautics.render.lod_threads"),
 				comment = Component.translatable("config.astronautics.render.lod_threads.comment"),
@@ -247,6 +253,10 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 			)
 		}
 	}
+
+	/** How a planet's clouds look, the same clouds in each: [VANILLA] the game's flat blocks; [STYLIZED] its blocks, taller, round at their edges and
+	 * softly lit; [REALISTIC] no blocks, but smooth and soft, domed over. */
+	enum class CloudStyle { VANILLA, STYLIZED, REALISTIC }
 
 	/**
 	 * How the accretion disk is coloured: [REALISTIC] its blackbody light, Doppler and gravitationally shifted and

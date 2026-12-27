@@ -6,6 +6,9 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
+import net.kernelpanicsoft.astronautics.client.pack.PackFar
+import dev.nyon.klf.MOD_BUS
+import net.kernelpanicsoft.astronautics.client.pack.PackPatches
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
@@ -26,6 +29,7 @@ import net.minecraft.tags.TagKey
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.material.FogType
 import net.minecraft.world.phys.Vec3
+import net.neoforged.fml.ModList
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
@@ -118,6 +122,10 @@ object LodTerrain {
 		LodTiles.received = { if (HEIGHTFIELD) arrived += it; VoxelLod.tileArrived(it) }
 		NeoForge.EVENT_BUS.addListener(::render)
 		NeoForge.EVENT_BUS.addListener(::fog)
+		if (ModList.get().isLoaded("iris")) {
+			PackFar.init()
+			MOD_BUS.addListener(PackPatches::registerReload)
+		}
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { forget() }
 	}
 
@@ -336,6 +344,7 @@ object LodTerrain {
 		// (What's been seen near, in voxels, over the far terrain: where it's there, it's nearer the truth.)
 		Minecraft.getInstance().level?.let {
 			val haze = floatArrayOf(fog[0], fog[1], fog[2])
+			if (SurfaceSky.packed()) PackFar.seen(modelView, far, projection, reach, frame)
 			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round, across)
 			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round)
 		}

@@ -214,10 +214,11 @@ object CloudShell {
 		val wide = (field.across / WHOLE).toInt()
 		val high = (field.down / WHOLE).toInt()
 		shell.painting = Picture(wide, high, 0.0, all {
-			val out = ByteArray(wide * high * 3)
+			val out = ByteArray(wide * high * 4)
 			IntStream.range(0, high).parallel().forEach { y ->
 				for (layer in Layer.entries) for (x in 0 until wide)
-					out[(y * wide + x) * 3 + layer.ordinal] = (field.pattern(layer, x * WHOLE + WHOLE / 2, y * WHOLE + WHOLE / 2, WHOLE) * 255.0 + 0.5).toInt().toByte()
+					out[(y * wide + x) * 4 + layer.ordinal] = (field.pattern(layer, x * WHOLE + WHOLE / 2, y * WHOLE + WHOLE / 2, WHOLE) * 255.0 + 0.5).toInt().toByte()
+				for (x in 0 until wide) out[(y * wide + x) * 4 + 3] = (field.broad(x * WHOLE + WHOLE / 2, y * WHOLE + WHOLE / 2, WHOLE) * 255.0 + 0.5).toInt().toByte()
 			}
 			out
 		})
@@ -284,9 +285,9 @@ object CloudShell {
 		shell.painting?.takeIf { it.made.isDone }?.let {
 			shell.painting = null
 			val bytes = it.made.join()
-			shell.whole = Clouds.texture(GL30.GL_RGB8, it.wide, it.high, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, GL11.GL_NEAREST)
+			shell.whole = Clouds.texture(GL30.GL_RGBA8, it.wide, it.high, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, GL11.GL_NEAREST)
 			Clouds.unpack()
-			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, it.wide, it.high, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, BufferUtils.createByteBuffer(bytes.size).put(bytes).flip())
+			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, it.wide, it.high, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, BufferUtils.createByteBuffer(bytes.size).put(bytes).flip())
 		}
 	}
 }

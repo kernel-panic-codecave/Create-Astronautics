@@ -4,6 +4,9 @@ import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.pack.PackClouds
+import net.kernelpanicsoft.astronautics.client.pack.PackPatches
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField.Layer
@@ -37,7 +40,7 @@ import kotlin.math.pow
  * The cells near the camera are had one by one, farther ones 2, 4, 8 at a time: [LEVELS] squares of [WIDE] cells round
  * it, each layer's own (each is blown its own way), made again as the camera leaves the middle; and over each, the
  * weather. What's past the real chunks is drawn with the far ground ([far]), so it's behind its mountains; the rest over
- * the real ones ([near]). With a shader pack the game's are left to it.
+ * the real ones ([near]). With a shader pack that's patched for them (PackPatches) they're drawn by its own program ([PackClouds]); with another, the game's are left to it.
  */
 object Clouds {
 	/** How many cells across a square of them is, how many of those there are, and how much weather there is over one. */
@@ -95,6 +98,10 @@ object Clouds {
 		val ready get() = skies != null && middles.all { it != null }
 	}
 
+	/** How they look: the player's setting. */
+	val style: AstronauticsConfig.CloudStyle
+		get() = runCatching { AstronauticsConfig.Client.Render.cloudStyle }.getOrDefault(AstronauticsConfig.CloudStyle.VANILLA)
+
 	private val overs = WeakHashMap<ClientLevel, Over>()
 
 	/** Where far clouds have been drawn from lately: from there, only the rest are left to draw. */
@@ -112,11 +119,12 @@ object Clouds {
 	private fun split(): Double = Minecraft.getInstance().options.renderDistance().get() * 16.0
 
 	private fun ours(level: ClientLevel): CloudField? =
-		if (SHADER == null || SurfaceSky.packed() || level.dimensionType().hasCeiling() || SurfaceSky.airless(level)) null else Weather.clouds(level)
+		if (SHADER == null || SurfaceSky.packed() && PackPatches.patched == null || level.dimensionType().hasCeiling() || SurfaceSky.airless(level)) null else Weather.clouds(level)
 
 	/** The clouds past the real chunks, over the far ground just drawn (its depth still there), from [camera]. */
 	fun far(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, camera: Vec3) {
-		if (Minecraft.getInstance().options.cloudsType == CloudStatus.OFF) return
+		// (A pack draws them all at once, over its own ground.)
+		if (Minecraft.getInstance().options.cloudsType == CloudStatus.OFF || SurfaceSky.packed()) return
 		val field = ours(level) ?: return
 		if (!draw(level, field, modelView, projection, camera, split(), FAR)) return
 		if (from.size >= VIEWS) from.removeFirst()
@@ -126,7 +134,14 @@ object Clouds {
 	/** The clouds over the real chunks, from [camera] (all of them, if none's been drawn with the far ground); false if they're the game's to draw. */
 	@JvmStatic
 	fun near(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, camera: Vec3): Boolean {
+		// (No air, no clouds: not the game's either.)
+		if (SurfaceSky.airless(level)) return true
 		val field = ours(level) ?: return false
+		if (SurfaceSky.packed()) {
+			val pack = PackClouds.now() ?: return false
+			draw(level, field, modelView, projection, camera, 0.0, FAR, pack)
+			return true
+		}
 		draw(level, field, modelView, projection, camera, 0.0, if (from.remove(camera)) split() else FAR)
 		return true
 	}
@@ -134,7 +149,7 @@ object Clouds {
 	private const val FAR = 1.0e7
 
 	/** Those between [a] and [b] off; false if they aren't made yet. */
-	private fun draw(level: ClientLevel, field: CloudField, modelView: Matrix4f, projection: Matrix4f, camera: Vec3, a: Double, b: Double): Boolean {
+	private fun draw(level: ClientLevel, field: CloudField, modelView: Matrix4f, projection: Matrix4f, camera: Vec3, a: Double, b: Double, pack: PackClouds? = null): Boolean {
 		val shader = SHADER ?: return false
 		val planet = PlanetGravity.of(level) ?: return false
 		val shape = planet.shape
@@ -149,6 +164,23 @@ object Clouds {
 		if (!over.ready) return false
 		val skies = over.skies!!
 		val height = camera.y - planet.sea
+		val star = SurfaceSky.wayToStar(level, camera, t) ?: listOf(0.0, 1.0, 0.0)
+		val look = floatArrayOf(style.ordinal.toFloat(), star[0].toFloat(), star[1].toFloat(), star[2].toFloat())
+		if (pack != null) {
+			pack.set("CloudCell", field.cellX.toFloat(), field.cellZ.toFloat(), planet.radius.toFloat(), height.toFloat())
+			pack.set("CloudSky", (camera.x - skies.x).toFloat(), (camera.z - skies.z).toFloat(), a.toFloat(), b.toFloat())
+			pack.set("CloudStyle", *look)
+			blended(true)
+			pack.with(mapOf("CloudCells" to over.cells, "CloudWeather" to over.weather, "CloudBlocks" to over.blocks, "CloudWorst" to over.worst), modelView, projection) {
+				for (layer in farthest(height)) {
+					pack.set("CloudLayer", *layerOf(layer, skies))
+					pack.set("CloudFrom", from(over, at, layer))
+					pack.cube(modelView, projection)
+				}
+			}
+			unblended()
+			return true
+		}
 		val given = level.getCloudColor(partial)
 		// (Lit from under as their star goes down, not dark as soon as the ground is.)
 		val light = Vec3(given.x.pow(DIMMED), given.y.pow(DIMMED), given.z.pow(DIMMED))
@@ -159,6 +191,7 @@ object Clouds {
 		shader.safeGetUniform("CloudLight").set((light.x * sun[0]).toFloat(), (light.y * sun[1]).toFloat(), (light.z * sun[2]).toFloat(), 1f)
 		shader.safeGetUniform("CloudCell").set(field.cellX.toFloat(), field.cellZ.toFloat(), planet.radius.toFloat(), height.toFloat())
 		shader.safeGetUniform("CloudSky").set((camera.x - skies.x).toFloat(), (camera.z - skies.z).toFloat(), a.toFloat(), b.toFloat())
+		shader.safeGetUniform("CloudStyle").set(look)
 		shader.safeGetUniform("SkySun").set(seen?.sun ?: NONE)
 		shader.safeGetUniform("SkyTint").set(seen?.tint ?: NONE)
 		shader.safeGetUniform("SkyRain").set(seen?.rain ?: floatArrayOf(fog[0], fog[1], fog[2], 1f))
@@ -169,28 +202,49 @@ object Clouds {
 		RenderSystem.setShaderTexture(3, over.blocks)
 		RenderSystem.setShaderTexture(4, over.worst)
 		val start = if (measured) { GL11.glFinish(); System.nanoTime() } else 0L
-		RenderSystem.enableDepthTest()
-		RenderSystem.depthFunc(GL11.GL_LEQUAL)
-		RenderSystem.depthMask(a <= 0.0)
-		RenderSystem.disableCull()
-		RenderSystem.enableBlend()
-		RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA)
-		// (The farthest layer first.)
-		for (layer in Layer.entries.sortedByDescending { abs(it.base - height) }) {
-			val c = layer.ordinal
-			shader.safeGetUniform("CloudLayer").set(c.toFloat(), layer.base.toFloat(), skies.tops[c], layer.share.toFloat())
-			// (The camera's cells from each square's middle, in cells of that square's: exact near, whatever the map's size.)
-			val from = FloatArray(LEVELS * 2)
-			for (l in 0 until LEVELS) for (k in 0..1) from[2 * l + k] = ((at[2 * c + k] - over.middles[l]!![2 * c + k]) / (1L shl l)).toFloat()
-			shader.safeGetUniform("CloudFrom").set(Matrix4f().set(from))
+		blended(a <= 0.0)
+		for (layer in farthest(height)) {
+			shader.safeGetUniform("CloudLayer").set(layerOf(layer, skies))
+			shader.safeGetUniform("CloudFrom").set(from(over, at, layer))
 			SurfaceSky.cube(modelView, projection)
 		}
 		if (measured) { GL11.glFinish(); cost[if (a > 0.0) 0 else 1] = (System.nanoTime() - start) / 1.0e6 }
+		unblended()
+		return true
+	}
+
+	/** The layers, the farthest from a camera [height] up first. */
+	private fun farthest(height: Double): List<Layer> = Layer.entries.sortedByDescending { abs(it.base - height) }
+
+	private fun layerOf(layer: Layer, skies: Skies): FloatArray = floatArrayOf(layer.ordinal.toFloat(), layer.base.toFloat(),
+		skies.tops[layer.ordinal] + if (style == AstronauticsConfig.CloudStyle.VANILLA) 0f else BODIED, layer.share.toFloat())
+
+	/** How much higher than the game's flat ones a cloud of the other styles can stand (blocks). */
+	private const val BODIED = 48f
+
+	/** The camera's cells of [layer]'s ([at]) from each square's middle, in cells of that square's: exact near, whatever the map's size. */
+	private fun from(over: Over, at: DoubleArray, layer: Layer): Matrix4f {
+		val c = layer.ordinal
+		val from = FloatArray(LEVELS * 2)
+		for (l in 0 until LEVELS) for (k in 0..1) from[2 * l + k] = ((at[2 * c + k] - over.middles[l]!![2 * c + k]) / (1L shl l)).toFloat()
+		return Matrix4f().set(from)
+	}
+
+	/** Drawn over what's there, hidden by what's nearer; [deep]: and hiding what's drawn after. */
+	private fun blended(deep: Boolean) {
+		RenderSystem.enableDepthTest()
+		RenderSystem.depthFunc(GL11.GL_LEQUAL)
+		RenderSystem.depthMask(deep)
+		RenderSystem.disableCull()
+		RenderSystem.enableBlend()
+		RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA)
+	}
+
+	private fun unblended() {
 		RenderSystem.depthMask(true)
 		RenderSystem.enableCull()
 		RenderSystem.disableBlend()
 		RenderSystem.defaultBlendFunc()
-		return true
 	}
 
 	private val NONE = floatArrayOf(0f, 0f, 0f, 0f)
@@ -220,14 +274,14 @@ object Clouds {
 	internal fun take(over: Over) {
 		for (l in 0 until LEVELS) over.making[l]?.takeIf { it.cells.isDone }?.let {
 			over.making[l] = null
-			if (over.cells == 0) over.cells = texture(GL30.GL_RGB8, WIDE, WIDE * LEVELS, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, GL11.GL_NEAREST)
+			if (over.cells == 0) over.cells = texture(GL30.GL_RGBA8, WIDE, WIDE * LEVELS, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, GL11.GL_NEAREST)
 			RenderSystem.bindTexture(over.cells)
 			unpack()
 			val (bytes, most) = it.cells.join()
-			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, l * WIDE, WIDE, WIDE, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, BufferUtils.createByteBuffer(bytes.size).put(bytes).flip())
-			if (over.blocks == 0) over.blocks = texture(GL30.GL_RGB8, BLOCKS, BLOCKS * LEVELS, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, GL11.GL_NEAREST)
+			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, l * WIDE, WIDE, WIDE, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, BufferUtils.createByteBuffer(bytes.size).put(bytes).flip())
+			if (over.blocks == 0) over.blocks = texture(GL30.GL_RGBA8, BLOCKS, BLOCKS * LEVELS, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, GL11.GL_NEAREST)
 			RenderSystem.bindTexture(over.blocks)
-			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, l * BLOCKS, BLOCKS, BLOCKS, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, BufferUtils.createByteBuffer(most.size).put(most).flip())
+			GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, l * BLOCKS, BLOCKS, BLOCKS, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, BufferUtils.createByteBuffer(most.size).put(most).flip())
 			over.middles[l] = it.middle
 			over.made[l] = it.t
 		}
@@ -292,10 +346,10 @@ object Clouds {
 
 	/** The most of each layer's pattern in each block of a square's [cells]. */
 	private fun blocks(cells: ByteArray): ByteArray {
-		val out = ByteArray(BLOCKS * BLOCKS * 3)
-		for (y in 0 until WIDE) for (x in 0 until WIDE) for (c in 0..2) {
-			val i = (y / BLOCK * BLOCKS + x / BLOCK) * 3 + c
-			val v = cells[(y * WIDE + x) * 3 + c]
+		val out = ByteArray(BLOCKS * BLOCKS * 4)
+		for (y in 0 until WIDE) for (x in 0 until WIDE) for (c in 0..3) {
+			val i = (y / BLOCK * BLOCKS + x / BLOCK) * 4 + c
+			val v = cells[(y * WIDE + x) * 4 + c]
 			if ((v.toInt() and 255) > (out[i].toInt() and 255)) out[i] = v
 		}
 		return out

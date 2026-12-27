@@ -274,6 +274,8 @@ val withSodium = withIris || withVoxy || providers.gradleProperty("withSodium").
 dependencies {
     if (withSodium) compatMods("maven.modrinth:sodium:mc$mcVersion-0.8.13-neoforge")
     if (withIris) compatMods("maven.modrinth:iris:1.8.14-beta.1+$mcVersion-neoforge")
+    // (Flywheel under a shader pack: without it, it turns itself off there.)
+    if (withIris) compatMods("maven.modrinth:colorwheel:1.3.3+mc$mcVersion")
     if (withDH) compatMods("maven.modrinth:distanthorizons:3.3.3-$mcVersion")
     if (withVoxy) {
         compatMods("maven.modrinth:roxy:0.4.1-neoforge+mc$mcVersion")

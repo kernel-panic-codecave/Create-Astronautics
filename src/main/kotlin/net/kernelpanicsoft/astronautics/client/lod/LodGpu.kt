@@ -9,6 +9,7 @@ import net.kernelpanicsoft.astronautics.mixin.client.LightTextureAccessor
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import net.minecraft.client.GraphicsStatus
 import net.minecraft.client.Minecraft
+import net.minecraft.world.level.block.state.BlockState
 import org.joml.Matrix4f
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11
@@ -70,6 +71,13 @@ class LodGpu : AutoCloseable {
 	var slotCount = 0
 		private set
 	private var coloursKnown = 0
+	/** The numbers a shader pack knows blocks by ([LodLit.number]), whose they are, and how many are known. */
+	private val numbers = GpuTable(1, GL30.GL_R32I)
+	private var numbersOf: Any? = null
+	private var numbersKnown = 0
+	/** What draws in place of our own programs now, if anything (set before each view's drawn). */
+	var lit: LodLit? = null
+	private val litPrograms = HashMap<Int, Program>()
 
 	private val indexBuffer = GL15.glGenBuffers()
 	private val vao = GL30.glGenVertexArrays()
@@ -200,6 +208,15 @@ class LodGpu : AutoCloseable {
 		coloursKnown = count
 	}
 
+	/** Block ids' numbers in the pack that's drawing them ([lit]), by the states [state] says they are, up to [count]. */
+	fun numbers(count: Int, state: (Int) -> BlockState) {
+		val lit = lit ?: return
+		val whose = lit.numbers
+		if (numbersOf !== whose) { numbersOf = whose; numbersKnown = 0 }
+		for (id in numbersKnown until count) numbers[id, 0] = if (id == 0) 0 else lit.number(state(id))
+		numbersKnown = maxOf(numbersKnown, count)
+	}
+
 	/** The chunks the game's drawing itself, round the camera: [size] a side from chunk ([x], [z]), a byte each (0 not its; [WATER], only its water's surface; [ALL], its ground too). */
 	class ChunkMask(val x: Int, val z: Int, val size: Int, val shown: ByteArray) {
 		companion object {
@@ -210,7 +227,8 @@ class LodGpu : AutoCloseable {
 	}
 
 	private val maskTexture = GL11.glGenTextures()
-	private var mask: ChunkMask? = null
+	var mask: ChunkMask? = null
+		private set
 
 	/** No chunks are the game's (its planet seen from space). */
 	fun noMask() { mask = null }
@@ -240,7 +258,7 @@ class LodGpu : AutoCloseable {
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
 		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray,
 		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null,
-		val sky: SurfaceSky.Seen? = null, val globe: OnGlobe? = null) {
+		val sky: SurfaceSky.Seen? = null, val globe: OnGlobe? = null, val turned: Boolean = false) {
 		val bx = floor(cx).toInt()
 		val by = floor(cy).toInt()
 		val bz = floor(cz).toInt()
@@ -297,7 +315,7 @@ class LodGpu : AutoCloseable {
 
 	/** What's changed onto the GPU. */
 	fun flush() {
-		owners.flush(); sections.flush(); meshes.flush(); colours.flush()
+		owners.flush(); sections.flush(); meshes.flush(); colours.flush(); numbers.flush()
 	}
 
 	/**
@@ -313,9 +331,10 @@ class LodGpu : AutoCloseable {
 		RenderSystem.colorMask(true, true, true, true)
 		RenderSystem.depthMask(false)
 		RenderSystem.enableBlend()
-		RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+		if (lit != null) lit!!.blend() else RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
 			GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA)
 		draw()
+		lit?.blended()
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.disableBlend()
 		RenderSystem.depthMask(true)
@@ -327,8 +346,19 @@ class LodGpu : AutoCloseable {
 
 	private fun begin(view: LodGpu.View, with: Program) {
 		flush()
-		program = with
-		GlStateManager._glUseProgram(with.id)
+		val lit = lit
+		if (lit != null) {
+			// (Its program, with our samplers where they always are.)
+			val id = lit.begin(with === translucentProgram)
+			program = litPrograms.getOrPut(id) { Program(id).also { p -> for ((i, name) in (SAMPLERS + "Numbers").withIndex()) GL20.glUniform1i(p.at(name), UNIT + i) } }
+			for (i in PLAIN) { GlStateManager._activeTexture(GL20.GL_TEXTURE0 + i); had[i - PLAIN.first] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) }
+			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + SAMPLERS.size)
+			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, numbers.texture)
+			GL20.glUniform1i(u("Turned"), if (view.turned) 1 else 0)
+		} else {
+			program = with
+			GlStateManager._glUseProgram(with.id)
+		}
 		MemoryStack.stackPush().use { stack ->
 			val m = stack.mallocFloat(16)
 			GL20.glUniformMatrix4fv(u("ModelViewMat"), false, view.modelView.get(m))
@@ -411,8 +441,11 @@ class LodGpu : AutoCloseable {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		}
+		// (The pack's own keeps count of what's on each: as it left them.)
+		if (lit != null) for (i in PLAIN) { GlStateManager._activeTexture(GL20.GL_TEXTURE0 + i); GL11.glBindTexture(GL11.GL_TEXTURE_2D, had[i - PLAIN.first]) }
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GlStateManager._glUseProgram(0)
+		lit?.end()
 		BufferUploader.invalidate()
 	}
 
@@ -424,6 +457,8 @@ class LodGpu : AutoCloseable {
 	}
 
 	private fun u(name: String): Int = program.at(name)
+
+	private val had = IntArray(PLAIN.count())
 
 	/** A buffer of [bytes], what's in [old] (its first [had] bytes; 0: there's none) in it, and [old] let go. */
 	private fun grown(old: Int, had: Long, bytes: Long): Int {
@@ -470,7 +505,7 @@ class LodGpu : AutoCloseable {
 		RenderSystem.assertOnRenderThread()
 		GL15.glDeleteBuffers(intArrayOf(quadBuffer, shadeBuffer, lieBuffer, indexBuffer))
 		GL11.glDeleteTextures(intArrayOf(quadTexture, shadeTexture, lieTexture, maskTexture))
-		listOf(owners, sections, meshes, colours).forEach { it.close() }
+		listOf(owners, sections, meshes, colours, numbers).forEach { it.close() }
 		if (::models.isInitialized) models.close()
 		GL30.glDeleteVertexArrays(vao)
 		GL20.glDeleteProgram(opaqueProgram.id)
@@ -494,6 +529,10 @@ class LodGpu : AutoCloseable {
 		/** Our shader's samplers, bound from [UNIT] on. */
 		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable", "Lies")
 
+		/** Those of our units that have plain textures, and all of them (a pack's own go elsewhere). */
+		private val PLAIN = UNIT + 8..UNIT + 10
+		val UNITS: IntRange = UNIT..UNIT + SAMPLERS.size
+
 		/** Whether this GL has multi-draws counted on the GPU in its core (4.6), not only by the ARB's extension. */
 		private val core46: Boolean get() = GL.getCapabilities().OpenGL46
 
@@ -506,18 +545,21 @@ class LodGpu : AutoCloseable {
 			!System.getProperty("astronautics.lod.cpu").toBoolean() && caps.OpenGL43 && (caps.OpenGL46 || caps.GL_ARB_indirect_parameters)
 		}
 
+		/** One of our shaders' source, each of [defines] defined in it (after the version's line, which has to be the first), and [more] put before the rest. */
+		fun source(name: String, vararg defines: String, more: String = ""): String {
+			val resources = Minecraft.getInstance().resourceManager
+			fun text(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
+			return text(name).let { s -> s.substringBefore('\n') + "\n" + defines.joinToString("") { "#define $it\n" } + more +
+				(if (name in ON_GLOBE) text("globe.glsl") else "") + s.substringAfter('\n') }
+		}
+
 		/** A program of our shaders (assets/astronautics/shaders/lod/), by stage, each of [defines] defined in them. */
 		private val ON_GLOBE = setOf("voxels.vsh", "traverse.comp")
 
 		fun compileProgram(stages: Map<Int, String>, vararg defines: String): Int {
-			val resources = Minecraft.getInstance().resourceManager
-			// (Defined after the version's line, which has to be the first.)
-			fun text(name: String) = resources.getResourceOrThrow(CreateAstronautics.id("shaders/lod/$name")).open().use { String(it.readAllBytes()) }
-			fun source(name: String) = text(name).let { s -> s.substringBefore('\n') + "\n" + defines.joinToString("") { "#define $it\n" } +
-				(if (name in ON_GLOBE) text("globe.glsl") else "") + s.substringAfter('\n') }
 			val shaders = stages.map { (type, name) ->
 				val s = GL20.glCreateShader(type)
-				GL20.glShaderSource(s, source(name))
+				GL20.glShaderSource(s, source(name, *defines))
 				GL20.glCompileShader(s)
 				if (GL20.glGetShaderi(s, GL20.GL_COMPILE_STATUS) == 0) error("voxel LOD shader $name: ${GL20.glGetShaderInfoLog(s)}")
 				s

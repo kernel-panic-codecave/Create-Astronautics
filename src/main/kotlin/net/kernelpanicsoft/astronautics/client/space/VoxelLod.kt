@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.client.lod.LodGpuWalk
+import net.kernelpanicsoft.astronautics.client.lod.LodLit
 import net.kernelpanicsoft.astronautics.client.lod.LodGenerated
 import net.kernelpanicsoft.astronautics.client.lod.LodKey as Key
 import net.kernelpanicsoft.astronautics.client.lod.LodMesher
@@ -751,11 +752,12 @@ object VoxelLod {
 		val d = drawing(name, place, shape, planet?.shape?.side, cx, cz, cy - level.seaLevel, level.minBuildHeight, level.maxBuildHeight, level.seaLevel, focal, radius, modelView)
 		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
 		val view = LodGpu.View(turned(modelView, d.move.turned), projection, d.move.x(cx), cy, d.move.z(cz), level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level),
-			turned(sun, d.move.turned), round, turned(SurfaceSky.seen(level), d.move.turned))
+			turned(sun, d.move.turned), round, turned(SurfaceSky.seen(level), d.move.turned), turned = d.move.turned)
 		d.gpu.chunkMask(moved(chunksShown(level, cx, cz), d.move))
+		lit(d.gpu, place)
 		d.tree.prepare(view, level.minBuildHeight, level.maxBuildHeight, if (round != null) across(round, radius) else hazeEnd.toDouble())
 		d.tree.draw(view, focal)
-		d.tree.drawTranslucent(view)
+		translucent(d, view)
 		drawnLast = d.tree.drawn
 		lastView = name to view
 	}
@@ -786,9 +788,27 @@ object VoxelLod {
 		// (The view's and the sky's from the far side's axes, the sun's from ours.)
 		val turn = across.turned != d.move.turned
 		val view = LodGpu.View(turned(modelView, turn), projection, d.move.x(cx), cy, d.move.z(cz), level.seaLevel, radius.toFloat(), hazeStart * clear, hazeEnd * clear, haze, shade(level),
-			turned(sun, d.move.turned), round, turned(SurfaceSky.seen(level), turn))
+			turned(sun, d.move.turned), round, turned(SurfaceSky.seen(level), turn), turned = turn)
+		lit(d.gpu, placeOf(level))
 		d.tree.redraw(view)
-		d.tree.drawTranslucent(view)
+		translucent(d, view)
+	}
+
+	/** Whether it's a shader pack's to draw, asked anew. */
+	private fun lit(gpu: LodGpu, place: Place) {
+		gpu.lit = LodLit.now()
+		gpu.numbers(place.mapper.blockCount + 1, place.mapper::state)
+	}
+
+	/** What's translucent of what's just been drawn: now, or when the pack that's drawing it says, over the same chunks then as now. */
+	private fun translucent(d: Drawing, view: LodGpu.View) {
+		val lit = d.gpu.lit ?: return d.tree.drawTranslucent(view)
+		val mask = d.gpu.mask
+		lit.later {
+			mask?.let(d.gpu::chunkMask)
+			d.gpu.lit = lit
+			d.tree.drawTranslucent(view)
+		}
 	}
 
 	/** A planet's globe ready to be [draw]n: [covered], all of it that's in sight here (else what isn't is left empty); put on the screen by [projection]. */
@@ -821,6 +841,8 @@ object VoxelLod {
 		if (!d.shown) return null
 		return Globe(covered, far) {
 			d.gpu.noMask()
+			// (A globe from space: ours, with a pack or none.)
+			d.gpu.lit = null
 			d.tree.draw(view, focal)
 			d.tree.drawTranslucent(view)
 			drawnLast = d.tree.drawn

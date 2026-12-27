@@ -268,28 +268,27 @@ as you cross the boundary):
   kept only to level 4 (voxels of 16 blocks), so builds don't show from orbit yet.
 - **Without it** (the client's `farTerrain` setting off): no voxels are asked for, made or drawn, on the ground or from
   space, and globes are the painted heightmap ones.
-- **Shader packs: Voxy's contract** (to build): a pack's `voxy.json` and its `voxy_opaque`/`voxy_translucent`
+- **Shader packs: Voxy's contract** (built: PackFar, LodLit): a pack's `voxy.json` and its `voxy_opaque`/`voxy_translucent`
   fragment code, compiled with our vertex shader (the sphere's mapping stays ours), its `VOXY` define, `vx*` uniforms
   and depth samplers, through Iris (packs that support Voxy on 1.21.1, Complementary among them, work unchanged);
   Distant Horizons' (`dh_terrain`...) maybe later. Our own shader without a pack.
   What the renderer keeps ready for it: opaque and translucent drawn by separate calls (LodTree.draw, drawTranslucent)
   and programs, so a pack's passes can come between them and each take its own code, and the opaque depth copied there;
   in the fragment shader, what a quad is (its texel, tint, face, light, block) apart from how it's lit, the part a pack
-  replaces. Not tried with a pack yet.
+  replaces. With a pack, water's drawn later in the frame and from both sides: its quads don't all turn as the game's do.
 - **A normal map for the voxels** (the user's; built: LodMesher.Mesh.lie, voxels.fsh): each piece of far ground's lie in a
   buffer of its own on the GPU (LodGpu), in place of the few bits its tops had: how steeply it rises east and south where each four of its
   columns meet, from the heights it already has, its neighbours' at its edges, and smoothly from each to the next at every pixel, so
   no seam between pieces of one level. As steep as it is: how much steeper it's lit stays the camera's height's (voxels.vsh). Two
   by two a voxel, from finer samples, not built: heights are 64 of a tile's 108 ms, so four times as many would make far ground load 2.8 times slower. For packs that light by a normal map, the
   patch below turns it into one as they read them (labPBR's).
-- **Shader packs: slope lighting** (to build with the contract; the user asked whether the Sun's way is enough: it isn't). A
+- **Shader packs: slope lighting** (to finish with the contract; the user asked whether the Sun's way is enough: it isn't). A
   pack lights by the Sun's way against which way a face faces, and Voxy's contract tells it only which of six (a top's straight up):
   so level ground is lit rightly by our Sun, but far slopes flat. The patch gives it our ground's lie in the face's place (the
   voxels' normal map, above, turned to the view), as steep as we'd light it from that high up, and the world's own shadow's edge, so
   there's one slope for both. Low down none: the pack's own light and shadows on real blocks. Painted globes are ours (globe.fsh),
   lit as without one. Whether a pack's shadow map reaches so far, and what it does past its edge: to look at.
-- **Shader packs: where the Sun is** (to build, with the patcher; read in Iris 1.8.14's and Complementary's code, not
-  tried). Iris has only the game's time of day and the pack's own tilt (`sunPathRotation`) to place the Sun by: a circle
+- **Shader packs: where the Sun is** (built: PackSun, by the patcher; read in Iris 1.8.14's and Complementary's code). Iris has only the game's time of day and the pack's own tilt (`sunPathRotation`) to place the Sun by: a circle
   from east to west. So its answers are ours instead wherever we've a sky: the way to the star from the camera, in the
   level's axes, for `sunPosition`, `moonPosition` and `shadowLightPosition` (CelestialUniforms), and the same for the
   shadow map's own view (ShadowMatrices), or the shadows wouldn't fall away from the light. On the ground too: the real
@@ -584,18 +583,30 @@ the weather's field on the surface, on the climb and as a shell round the globe,
   weather as its ground has. The low one's followed through cell by cell where storms stand in it; elsewhere they're all
   thinner than a cell's wide, and met as they lie. From far off, how much cloud there is.
 - **Three styles,** a client's choice, all drawing the same clouds: **vanilla** (the game's flat blocks, in layers, taller
-  where it's thicker; the default, and cheapest), **stylized** (soft and rounded, clean shapes, after the manner of
+  where it's thicker; the default, and cheapest), **stylized** (the same blocks, taller, their edges and corners rounded, softly lit, after the manner of
   Complementary's, our own work) and **realistic** (fine wisps, light scattered through). The last two at a reduced
   resolution, with a quality setting.
 - **With a shader pack:** its own clouds are turned off, by setting its option as Iris loads it (the player's saved
   settings left alone; Iris has no way to tell a pack there are none), and ours take its light and fog near the ground
   through its gbuffers_clouds. Their shape, place and reach are never the pack's; from orbit they're ours alone.
   Complementary's set to its "Vanilla" clouds: at any other setting its gbuffers_clouds draws nothing.
-- **The patcher:** edits a pack's GLSL in memory as Iris loads it, its files untouched. One general patch (our colour,
-  density and depth put through gbuffers_clouds), and small ones for packs by name and version, as data: the options to
-  set, what to find and put in its place (Complementary first: its clouds' fading out 375 blocks off; then BSL,
-  Photon...). Each edit has to match just as often as it says, or the patch is left out whole and that's logged; one
-  that won't compile, the pack's loaded without it. Our uniforms (altitude, the Sun's and the planet's places) given it.
+- **The patcher** (built: PackPatches): edits a pack's GLSL in memory as Iris loads it, its files untouched. Each patch is data, in any
+  mod's or resource pack's assets (`assets/<namespace>/shader_patches/<name>/`): a `patch.json` that says which pack it's for (a
+  file, and what's in it), what to find and what to put in its place, and the code it puts there beside it. Iris loads its pack
+  before the game has its resource packs, so the mods' own are read out of their files first, and the pack's loaded again if a
+  resource pack's patch differs. Each edit has to match just as often as it says, or the patch is left out whole and that's logged;
+  one that won't compile, the pack's loaded without it. Complementary's is built (made for r5.9.3; r5.10.1's Reimagined and Unbound run with it too).
+- **Which packs are to have patches** (the user's wish: the ten most downloaded of Modrinth and of CurseForge, looked up on 27 December 2026; fourteen
+  between them). Only Complementary's for now, Reimagined and Unbound (one patch); **the others later**, in this order: Rethinking Voxels (made from Complementary);
+  BSL; Solas; MakeUp Ultra Fast; Photon; Bliss; Sildur's Vibrant; Mellow; Super Duper Vanilla; Insanity and Pastel; Hysteria. All but Bliss,
+  Rethinking Voxels, Insanity, Pastel and Hysteria have Voxy's programs, so take our far ground; those five need another way to
+  it. Only short anchors of a pack's code go in our data, whatever its licence.
+- **Our sky in a pack** (built: PackSky; Complementary's sky.glsl): what's beyond the air (stars, Sun, moons, planets) drawn to a
+  picture of its own, and the air as its table, for the pack's sky, haze and reflections; no air, and it's black, with no haze or shafts of
+  light, and a white Sun. The pack's own last step to the screen is undone for it, so it's the sky there is without one. Rain's the pack's own.
+  Haze is the planet's own: as thick as its air is there, thinner the higher you are (in place of the pack's, made for a world that ends at its render distance).
+  Dust (Mars's) scatters each colour its own way, so it's tan by day and pale about a low Sun; how bright a day is follows the star's light at that orbit.
+  The pack's fading toward caves is off where there's no air: it takes space for a deep one.
 
 **Giants drawn as thick air** (the user's idea; to do with the clouds seen from orbit, order 4.5): no painted ball, but air
 marched through (as SpaceAir's and the clouds are) down to where nothing's seen through it: cloud decks at a few depths,
@@ -952,7 +963,7 @@ written as a plan.
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
-   5. Clouds: the vanilla style and the pack patcher (Complementary first); the shell seen from orbit (built); stylized; realistic; giants as thick air.
+   5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit (built); stylized; realistic; giants as thick air.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).

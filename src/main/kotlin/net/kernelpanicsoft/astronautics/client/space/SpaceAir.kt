@@ -104,6 +104,7 @@ object SpaceAir {
 		shader.safeGetUniform("AirSun").set(sun[0].toFloat(), sun[1].toFloat(), sun[2].toFloat(), EXPOSURE.toFloat())
 		shader.safeGetUniform("AirDepth").set(air.air[0].toFloat(), air.air[1].toFloat(), air.air[2].toFloat(), (air.scale / air.radius).toFloat())
 		shader.safeGetUniform("AirHaze").set(air.given[0].toFloat(), air.given[1].toFloat(), air.given[2].toFloat(), air.haze.toFloat())
+		shader.safeGetUniform("AirOnward").set(air.onward[0].toFloat(), air.onward[1].toFloat(), air.onward[2].toFloat())
 		shader.safeGetUniform("AirOzone").set(air.ozone[0].toFloat(), air.ozone[1].toFloat(), air.ozone[2].toFloat(), if (ground) 1f else 0f)
 		RenderSystem.setShader { shader }
 		RenderSystem.setShaderTexture(0, of.texture)

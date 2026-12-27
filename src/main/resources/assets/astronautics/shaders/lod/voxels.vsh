@@ -59,6 +59,14 @@ out vec2 lieAt;
 out vec2 sunAlong;
 flat out float steeper;
 
+#ifdef PACKED
+// (A shader pack's, PackFar: which way its face looks and the number the pack knows its block by; and packOffset, how far it
+// has every frame shifted.)
+uniform isamplerBuffer Numbers;
+flat out int facing;
+flat out int number;
+#endif
+
 void main() {
 	int q = gl_VertexID >> 2;
 	int corner = gl_VertexID & 3;
@@ -134,6 +142,11 @@ void main() {
 	vec3 off = laid(rel.xz, Radius, beyond);
 	vec3 at = (Radius + CameraHeight + rel.y) * off + vec3(0.0, rel.y, 0.0);
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
+#ifdef PACKED
+	gl_Position.xy += packOffset() * gl_Position.w;
+	facing = face;
+	number = texelFetch(Numbers, block).x;
+#endif
 	vertexDistance = length(at);
 	way = at;
 	vec3 up = off + vec3(0.0, 1.0, 0.0);

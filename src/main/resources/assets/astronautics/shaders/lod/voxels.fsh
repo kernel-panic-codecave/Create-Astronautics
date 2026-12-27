@@ -8,7 +8,7 @@
 //
 // Two programs of it (LodGpu): the opaque pass's, and (TRANSLUCENT defined) the translucent one's, which keeps its
 // texel's alpha to be blended by. What a quad is (surface) is apart from how it's lit (lit), as Voxy's shader packs
-// have it: theirs, a pack's opaque or translucent code, would take lit's place.
+// have it: with one (PACKED defined: PackFar), its opaque or translucent code takes lit's place.
 
 uniform sampler2DArray Atlas;
 uniform sampler2D Lightmap;
@@ -45,13 +45,24 @@ in vec2 lieAt;
 in vec2 sunAlong;
 flat in float steeper;
 
+#ifdef PACKED
+flat in int facing;
+flat in int number;
+// (1: the ground's drawn turned half round, its sides' ways with it.)
+uniform int Turned;
+// (What the game's drawn, and its projection's two numbers that tell how far off that is.)
+uniform sampler2D GameDepth;
+uniform vec2 GameFar;
+#else
 out vec4 fragColor;
+#endif
 
 const vec2 ATLAS = vec2(3072.0, 1024.0);
 const int LIE = 33;
 
-// What's at this fragment: its texel's colour, tinted (nothing there: discarded).
-vec4 surface() {
+// What's at this fragment: its texel's colour, and what it's tinted [by] (nothing there: discarded).
+vec4 surface(out vec3 by) {
+	by = vec3(1.0);
 	if ((flags & 1) == 0) return fallback;
 	vec2 texel = fract(tileUv) * 16.0;
 	ivec2 t = ivec2(texel);
@@ -70,10 +81,11 @@ vec4 surface() {
 	// (Those that are, marked by their alpha: LodModels.Picture.mark.)
 	bool tinted = first.a > 0.75;
 #endif
-	if (tintMode == 2 || (tintMode == 1 && tinted)) colour.rgb *= tint;
+	if (tintMode == 2 || (tintMode == 1 && tinted)) by = tint;
 	return colour;
 }
 
+#ifndef PACKED
 // How steeply the ground rises here, east and south (blocks a block): its lie, smoothly from each place it's known to the next.
 vec2 rise() {
 	vec2 at = clamp(lieAt, vec2(0.0), vec2(float(LIE) - 1.001));
@@ -119,6 +131,7 @@ vec3 lit(vec3 colour) {
 	}
 	return mix(colour * by * shade * occlusion, haze(), smoothstep(HazeStart, HazeEnd, vertexDistance) * (1.0 - Sun.w));
 }
+#endif
 
 void main() {
 	// (Seen nearer the other way round the planet: left to what's drawn there.)
@@ -131,10 +144,26 @@ void main() {
 #endif
 	ivec2 chunk = ivec2(floor(maskPlace / 16.0));
 	if (chunk.x >= 0 && chunk.y >= 0 && chunk.x < MaskSize && chunk.y < MaskSize && texelFetch(ChunkMask, chunk, 0).r > its) discard;
-	vec4 colour = surface();
+	vec3 by;
+	vec4 colour = surface(by);
+#ifdef PACKED
+	colour.rgb *= occlusion;
+#ifdef TRANSLUCENT
+	// (Its depth's its own, not the game's: behind what that's drawn, left out.)
+	float there = texelFetch(GameDepth, ivec2(gl_FragCoord.xy), 0).r;
+	if (there < 1.0 && GameFar.y / (there * 2.0 - 1.0 + GameFar.x) < 1.0 / gl_FragCoord.w) discard;
+#else
+	colour.a = 1.0;
+#endif
+	int way6 = Turned == 1 && facing > 1 ? facing ^ 1 : facing;
+	voxy_emitFragment(VoxyFragmentParameters(colour, fract(tileUv), tileUv, uint(way6), uint(max(number, 0)),
+		(vec2(light) + 0.5) / 16.0, vec4(by, 1.0), uint(max(number, 0))));
+#else
+	colour.rgb *= by;
 #ifdef TRANSLUCENT
 	fragColor = vec4(lit(colour.rgb), colour.a);
 #else
 	fragColor = vec4(lit(colour.rgb), 1.0);
+#endif
 #endif
 }

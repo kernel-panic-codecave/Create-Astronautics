@@ -54,7 +54,9 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift:
 			Layer.LOW -> {
 				// (Taller the farther in from its edge, taller still the more it rains; a storm's towers up to the high cloud.)
 				val heap = LEAST + HEAP * min(over / 0.5, 1.0) * (1.0 + 2.0 * state.rain)
-				val tower = state.thunder * state.rain * STORM * smooth((over - 0.25) / 0.6)
+				// (By the broad shapes alone: one mass, steep at its sides and flat over, billowing a little; not a pillar to each cell.)
+				val mass = state.thunder * state.rain * smooth((under(bell(layer, i + 0.5, j + 0.5, 1L, BROAD)) - MASSED) / WALLED)
+				val tower = mass * (STORM + BILLOW * over)
 				floor((heap + tower) / STEP + 1.0) * STEP
 			}
 			Layer.MIDDLE -> STEP * (1.0 + floor(3.0 * min(over / 0.6, 1.0)))
@@ -65,16 +67,20 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift:
 	/**
 	 * Every layer's pattern as the winds have it at [t], in a square of [n] by [n] cells, each [step] cells of the map across
 	 * and taken as its middle is, without what's too small to be seen in them, from each layer's own corner ([from]: cells of
-	 * the map from its west and north edges, a layer after another); three bytes to a cell, as a shader reads them (0 to 1).
+	 * the map from its west and north edges, a layer after another); a byte each to a cell, as a shader reads them (0 to 1), and a fourth, of
+	 * the low one's broad shapes alone, which a storm stands by.
 	 */
 	fun patterns(from: DoubleArray, step: Long, n: Int, t: Double): ByteArray {
-		val out = ByteArray(n * n * 3)
+		val out = ByteArray(n * n * 4)
 		val rounds = drift?.rounds(t)
 		val wind = DoubleArray(2)
 		for (layer in Layer.entries) {
 			val c = layer.ordinal
-			for (y in 0 until n) for (x in 0 until n)
-				out[(y * n + x) * 3 + c] = (at(layer, from[2 * c] + (x + 0.5) * step, from[2 * c + 1] + (y + 0.5) * step, step, t, rounds, wind) * 255.0 + 0.5).toInt().toByte()
+			for (y in 0 until n) for (x in 0 until n) {
+				val i = from[2 * c] + (x + 0.5) * step; val j = from[2 * c + 1] + (y + 0.5) * step
+				out[(y * n + x) * 4 + c] = (at(layer, i, j, step, t, rounds, wind) * 255.0 + 0.5).toInt().toByte()
+				if (layer == Layer.LOW) out[(y * n + x) * 4 + 3] = (at(layer, i, j, step, t, rounds, wind, BROAD) * 255.0 + 0.5).toInt().toByte()
+			}
 		}
 		return out
 	}
@@ -82,8 +88,8 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift:
 	/** [layer]'s pattern as the winds have it at [t], [x] and [y] cells from the map's west and north edges (as [pattern]). */
 	fun at(layer: Layer, x: Double, y: Double, t: Double, step: Long = 1L): Double = at(layer, x, y, step, t, drift?.rounds(t), DoubleArray(2))
 
-	private fun at(layer: Layer, x: Double, y: Double, step: Long, t: Double, rounds: Array<CloudDrift.Round>?, wind: DoubleArray): Double {
-		if (rounds == null) return under(bell(layer, x, y, step))
+	private fun at(layer: Layer, x: Double, y: Double, step: Long, t: Double, rounds: Array<CloudDrift.Round>?, wind: DoubleArray, least: Long = 1L): Double {
+		if (rounds == null) return under(bell(layer, x, y, step, least))
 		var sum = 0.0
 		var all = 0.0
 		for (round in rounds) {
@@ -91,7 +97,7 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift:
 			if (much <= 0.0) continue
 			round.wind((x - across / 2) * cellX, (y - down / 2) * cellZ, wind)
 			val gone = round.age(t) * layer.blown
-			sum += much * bell(layer, x - wind[0] * gone / cellX + round.start(layer, 0), y - wind[1] * gone / cellZ + round.start(layer, 1), step)
+			sum += much * bell(layer, x - wind[0] * gone / cellX + round.start(layer, 0), y - wind[1] * gone / cellZ + round.start(layer, 1), step, least)
 			all += much * much
 		}
 		// (Two bells' mix, as wide as one.)
@@ -100,7 +106,7 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift:
 
 	/** The highest [layer]'s cloud can stand over its base in weather no worse than [state]. */
 	fun most(layer: Layer, state: WeatherField.State): Double = when (layer) {
-		Layer.LOW -> LEAST + HEAP * (1.0 + 2.0 * state.rain) + state.thunder * state.rain * STORM + STEP
+		Layer.LOW -> LEAST + HEAP * (1.0 + 2.0 * state.rain) + state.thunder * state.rain * (STORM + BILLOW) + STEP
 		Layer.MIDDLE -> 4.0 * STEP
 		Layer.HIGH -> 0.5 * STEP
 	}
@@ -108,14 +114,17 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift:
 	/** [layer]'s pattern in cell ([i], [j]), spread evenly from 0 to 1; seen [step] cells at a time, only what of it's wider than that. */
 	fun pattern(layer: Layer, i: Long, j: Long, step: Long = 1L): Double = under(bell(layer, i + 0.5, j + 0.5, step))
 
-	/** [pattern] at ([i], [j]), anywhere in its cells, before it's spread evenly: as a bell is, one wide. */
-	private fun bell(layer: Layer, i: Double, j: Double, step: Long): Double {
+	/** The low layer's [pattern] by its broad shapes alone, as a storm stands by. */
+	fun broad(i: Long, j: Long, step: Long = 1L): Double = under(bell(Layer.LOW, i + 0.5, j + 0.5, step, BROAD))
+
+	/** [pattern] at ([i], [j]), anywhere in its cells, before it's spread evenly: as a bell is, one wide; of its shapes [least] cells across or more. */
+	private fun bell(layer: Layer, i: Double, j: Double, step: Long, least: Long = 1L): Double {
 		// (What kind of cloud it is there: 0, broad and whole; 1, broken into small ones.)
 		val broken = smooth(noise(layer.ordinal * KINDS + 1L, i, j, KIND) / (2.0 * SPREAD) + 0.5)
 		var sum = 0.0
 		var all = 0.0
 		for ((size, whole, puffs) in SIZES[layer.ordinal]) {
-			if (size < 2L * step) continue
+			if (size < 2L * step || size < least) continue
 			val much = whole + (puffs - whole) * broken
 			sum += much * noise(layer.ordinal * KINDS + size, i, j, size)
 			all += much * much
@@ -171,6 +180,14 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double, val drift:
 		private const val LEAST = 4.0
 		private const val HEAP = 28.0
 		private const val STORM = 1300.0
+
+		/** How much higher (blocks) a storm's top is where its pattern's highest. */
+		private const val BILLOW = 80.0
+
+		/** What's a broad shape (cells across, or more); the share of a storm's sky under its masses' sides; and how much of the pattern those take. */
+		private const val BROAD = 64L
+		private const val MASSED = 0.5
+		private const val WALLED = 0.12
 
 		/** The ways the noise's slopes face. */
 		private const val WAYS = 256

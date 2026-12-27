@@ -1,7 +1,19 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.minecraft.client.Minecraft
+import java.nio.file.Files
+import net.kernelpanicsoft.astronautics.physics.toRadians
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.cos
+import org.joml.Vector3f
+import net.neoforged.fml.ModList
+import net.kernelpanicsoft.astronautics.client.lod.LodLit
+import net.kernelpanicsoft.astronautics.client.pack.PackPatches
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.client.PlaceHud
+import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.astronautics.client.space.Clouds
 import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
@@ -354,6 +366,208 @@ class PlanetUpClientTest {
 			shot("f_rain", "rain", 130, 90, -8, 6000)
 			shot("g_storm_over", "thunder", 2500, 90, 25, 8000)
 			shot("h_high", "clear", 12_000, 90, 30, 8000)
+			try {
+				for (style in listOf(AstronauticsConfig.CloudStyle.STYLIZED, AstronauticsConfig.CloudStyle.REALISTIC)) {
+					runOnClient { AstronauticsConfig.Client.Render.cloudStyle = style }
+					for ((name, weather, y, pitch, time) in listOf(Styled("up", "clear", 130, -60, 6000), Styled("over", "clear", 420, 40, 8000),
+						Styled("rain", "rain", 130, -8, 6000), Styled("rain_over", "rain", 420, 25, 8000), Styled("storm_over", "thunder", 2500, 25, 8000)))
+						shot("${style.name.lowercase()}_$name", weather, y, 90, pitch, time)
+				}
+			} finally {
+				runOnClient { AstronauticsConfig.Client.Render.cloudStyle = AstronauticsConfig.CloudStyle.VANILLA }
+			}
+		}
+	}
+
+	private data class Styled(val name: String, val weather: String, val y: Int, val pitch: Int, val time: Int)
+
+	private data class PackLook(val name: String, val weather: String, val y: Int, val pitch: Int)
+
+	/**
+	 * Under a shader pack (Iris's, with one chosen: -PwithIris), as it is and patched (PackPatches): Iris told where the star
+	 * truly is, its shadows from there, and the pack patched compiling; pictures of both at a few times of day.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.underAPack() {
+		if (!ClientTestInput.selected("underAPack") || !ModList.get().isLoaded("iris")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			waitTicks(60)
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			command("weather clear")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.FANCY) }
+			val at = computeOnClient { it.player!!.blockPosition() }
+			val problems = ArrayList<String>()
+			for (patched in listOf(false, true)) {
+				PackPatches.on = patched
+				PackSeen.reload()
+				waitTicks(100)
+				if (!computeOnClient { PackSeen.inUse() }) { problems += "patched $patched: no pack in use"; continue }
+				if (patched && computeOnClient { PackPatches.patched } == null) problems += "the pack's not patched"
+				for ((name, time, yaw) in listOf(Triple("morning", 1500, -90), Triple("noon", 6000, 180), Triple("evening", 10500, 90))) {
+					command("execute positioned ${at.x} 80 ${at.z} run time set $time")
+					command("tp @p ${at.x} 100 ${at.z} $yaw 5")
+					waitTicks(80)
+					settle()
+					takeScreenshot("pack_${name}_${if (patched) "patched" else "own"}")
+					val told = computeOnClient { mc ->
+						val level = mc.level!!
+						val star = SurfaceSky.wayToStar(level, mc.gameRenderer.mainCamera.position, SpaceClock.seconds(level))!!
+						val way = Vector3f(star[0].toFloat(), star[1].toFloat(), star[2].toFloat())
+						val light = PackSeen.light(); val shadow = PackSeen.shadowsFrom()
+						CreateAstronautics.LOGGER.info("Pack: {} patched {}: the star {}, the light {}, shadows from {}, {} fps", name, patched, way, light, shadow, mc.fps)
+						light.dot(way) to shadow.dot(way)
+					}
+					if (told.first < 0.9999f || told.second < 0.9999f) problems += "$name, patched $patched: off the star by $told"
+				}
+			}
+			PackPatches.on = true
+			check(problems.isEmpty()) { problems.joinToString("; ") }
+		}
+	}
+
+	/** Under a shader pack, patched: our clouds and far ground drawn by its own code, from the ground and from higher and higher. */
+	@ClientGameTest
+	fun ClientGameTestContext.packLooks() {
+		if (!ClientTestInput.selected("packLooks") || !ModList.get().isLoaded("iris")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.FANCY) }
+			val at = computeOnClient { it.player!!.blockPosition() }
+			val problems = ArrayList<String>()
+			if (!computeOnClient { PackSeen.inUse() } || PackPatches.patched == null) problems += "no pack in use, or it's not patched"
+			if (computeOnClient { LodLit.now() } == null) problems += "the far ground's not the pack's"
+			// (Over a sea, the game's own water and ours past it in one view: found from the start outward.)
+			onServer { server ->
+				val level = server.overworld()
+				val generator = level.chunkSource.generator; val random = level.chunkSource.randomState()
+				val sea = (1..400).asSequence().flatMap { n -> listOf(BlockPos(at.x + n * 200, 0, at.z), BlockPos(at.x - n * 200, 0, at.z), BlockPos(at.x, 0, at.z + n * 200), BlockPos(at.x, 0, at.z - n * 200)) }
+					.first { p -> (-1..1).all { generator.getBaseHeight(p.x + it * 150, p.z, Heightmap.Types.OCEAN_FLOOR_WG, level, random) < level.seaLevel - 12 } }
+				server.playerList.players.forEach { it.teleportTo(level, sea.x + 0.5, 200.0, sea.z + 0.5, setOf(), 90f, 35f) }
+			}
+			command("weather clear")
+			command("execute as @p at @s run time set 8000")
+			waitTicks(100)
+			settle(1600)
+			takeScreenshot("pack_look_sea")
+			CreateAstronautics.LOGGER.info("Pack: sea, far ground {}", computeOnClient { VoxelLod.progress(it.level!!) })
+			for (look in listOf(PackLook("ground", "clear", 130, 5), PackLook("up", "clear", 130, -60), PackLook("over", "clear", 420, 25), PackLook("high", "clear", 2500, 25), PackLook("rain", "rain", 130, -8))) {
+				command("weather ${look.weather}")
+				command("execute positioned ${at.x} 80 ${at.z} run time set 8000")
+				command("tp @p ${at.x} ${look.y} ${at.z} 90 ${look.pitch}")
+				waitTicks(100)
+				settle()
+				takeScreenshot("pack_look_${look.name}")
+				CreateAstronautics.LOGGER.info("Pack: {}, {} fps", look.name, computeOnClient { it.fps })
+				if (!computeOnClient { Clouds.drawn(it.level!!) }) problems += "${look.name}: no clouds"
+			}
+			runOnClient { AstronauticsConfig.Client.Render.cloudStyle = AstronauticsConfig.CloudStyle.STYLIZED }
+			try {
+				for (look in listOf(PackLook("styled_ground", "clear", 130, -12), PackLook("styled_up", "clear", 130, -60), PackLook("styled_over", "clear", 420, 25))) {
+					command("weather ${look.weather}")
+					command("tp @p ${at.x} ${look.y} ${at.z} 90 ${look.pitch}")
+					waitTicks(100)
+					settle()
+					takeScreenshot("pack_look_${look.name}")
+					CreateAstronautics.LOGGER.info("Pack: {}, {} fps", look.name, computeOnClient { it.fps })
+				}
+			} finally {
+				runOnClient { AstronauticsConfig.Client.Render.cloudStyle = AstronauticsConfig.CloudStyle.VANILLA }
+			}
+			check(problems.isEmpty()) { problems.joinToString("; ") }
+		}
+	}
+
+	/** A resource pack's patch for the shader pack in use, in place of ours of the same name; and ours again without it. */
+	@ClientGameTest
+	fun ClientGameTestContext.packPatchFromResources() {
+		if (!ClientTestInput.selected("packPatchFromResources") || !ModList.get().isLoaded("iris")) return
+		val pack = Minecraft.getInstance().resourcePackDirectory.resolve("astronautics_test_patch")
+		check(!Files.exists(pack)) { "$pack is there already" }
+		val before = PackPatches.patched
+		try {
+			val patch = pack.resolve("assets/astronautics/shader_patches/complementary/patch.json")
+			Files.createDirectories(patch.parent)
+			Files.writeString(pack.resolve("pack.mcmeta"), """{ "pack": { "pack_format": 34, "description": "A test's" } }""")
+			Files.writeString(patch, """{ "name": "A resource pack's", "file": "/lib/util/commonFunctions.glsl", "has": "#define GetSunVector()", "edits": [ { "file": "/lib/util/commonFunctions.glsl", "end": "// Nothing." } ] }""")
+			PackSeen.repack { it.addPack("file/astronautics_test_patch") }
+			val with = PackPatches.patched
+			PackSeen.repack { it.removePack("file/astronautics_test_patch") }
+			val after = PackPatches.patched
+			CreateAstronautics.LOGGER.info("Pack: patched for {}, with a resource pack's {}, then {}", before, with, after)
+			check(before != null && with == "A resource pack's" && after == before) { "$before, $with, $after" }
+		} finally {
+			pack.toFile().deleteRecursively()
+		}
+	}
+
+	/** Under a shader pack, patched, our sky on every kind of world: Earth's at night, the Moon's, with no air, Mars's, and space by Earth. */
+	@ClientGameTest
+	fun ClientGameTestContext.packWorlds() {
+		if (!ClientTestInput.selected("packWorlds") || !ModList.get().isLoaded("iris")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			runOnClient { it.options.cloudStatus().set(CloudStatus.FANCY) }
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			command("weather clear")
+			val at = computeOnClient { it.player!!.blockPosition() }
+			val problems = ArrayList<String>()
+			fun look(name: String) {
+				waitTicks(60)
+				settle()
+				takeScreenshot("pack_world_$name")
+				CreateAstronautics.LOGGER.info("Pack: {}, {} fps, up {}", name, computeOnClient { it.fps }, computeOnClient { it.player!!.position() })
+				if (!computeOnClient { PackSeen.inUse() } || PackPatches.patched == null) problems += "$name: no pack in use, or it's not patched"
+			}
+			for ((name, time) in listOf("earth_dusk" to 12300, "earth_night" to 18000)) {
+				command("execute positioned ${at.x} 80 ${at.z} run time set $time")
+				command("tp @p ${at.x} 130 ${at.z} 90 -15")
+				look(name)
+			}
+			val galaxy = computeOnClient { GalaxyWorld.client!! }
+			val play = SystemDimensions.play(galaxy.system(galaxy.home))
+			for ((name, time) in listOf("Moon" to 1500, "Mars" to 3000, "Mars" to 11800)) {
+				var there = ""
+				onServer { server ->
+					val level = PlanetSurfaces.surface(server, galaxy.home.id, play.bodies.first { it.name == name }.body!!)!!
+					val shape = PlanetGravity.of(level)!!.shape
+					val x = shape.centreX + shape.side / 6.0
+					there = level.dimension().location().toString()
+					val top = level.chunkSource.generator.getBaseHeight(x.toInt(), shape.centreZ, Heightmap.Types.WORLD_SURFACE_WG, level, level.chunkSource.randomState())
+					server.playerList.players.forEach { it.teleportTo(level, x, top + 20.0, shape.centreZ.toDouble(), setOf(), 90f, -5f) }
+				}
+				PackSeen.arrived(there)
+				command("execute as @p at @s run time set $time")
+				look("${name.lowercase()}_$time")
+			}
+			// (Three radii off Earth, half of it lit, and then toward the Sun.)
+			val key = SystemDimensions.key(galaxy.home.id).location()
+			onServer { server -> SystemDimensions.level(server, galaxy.home.id) }
+			val earth = play.bodies.first { it.name == "Earth" }
+			for ((name, off) in listOf("space_earth" to 0.0, "space_sun" to 90.0)) {
+				for (pass in 0..1) {
+					var seconds = 0.0
+					onServer { server -> seconds = LocalFrames.now(server) + if (pass == 0) 1.0 else 0.8 }
+					val middle = DoubleArray(3).also { play.position(earth, seconds, it) }
+					val sun = DoubleArray(3).also { play.position(play.stars[0], seconds, it) }
+					val b = atan2(sun[2] - middle[2], sun[0] - middle[0]) + PI / 2
+					val towards = b + PI + toRadians(off)
+					command("execute in $key run tp @p ${middle[0] + cos(b) * 3 * earth.radius} ${middle[1]} ${middle[2] + sin(b) * 3 * earth.radius} ${"%.3f".format(toDegrees(atan2(-cos(towards), sin(towards))))} 0")
+					if (pass == 0) { PackSeen.arrived(key.toString()); waitTicks(100) } else waitTicks(15)
+				}
+				// (Its clouds' weather and winds are worked out on arrival.)
+				if (name == "space_earth") {
+					val globe = "${play.system.star.id}/${earth.path}"
+					var waited = 0
+					while (waited < 1200 && !(waited >= 300 && computeOnClient { CloudShell.drawn(globe) })) { waitTicks(20); waited += 20 }
+					if (!computeOnClient { CloudShell.drawn(globe) }) problems += "$name: no clouds"
+					CreateAstronautics.LOGGER.info("Pack: {} clouds {} after {} ticks, setting {}", name, computeOnClient { CloudShell.drawn(globe) }, waited, computeOnClient { it.options.cloudsType })
+				}
+				takeScreenshot("pack_world_$name")
+				if (!computeOnClient { PackSeen.inUse() }) problems += "$name: no pack in use"
+			}
+			check(problems.isEmpty()) { problems.joinToString("; ") }
 		}
 	}
 

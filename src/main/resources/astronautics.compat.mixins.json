@@ -4,7 +4,20 @@
   "package": "net.kernelpanicsoft.astronautics.mixin.compat",
   "plugin": "net.kernelpanicsoft.astronautics.mixin.compat.CompatMixinPlugin",
   "compatibilityLevel": "JAVA_21",
-  "client": [],
+  "client": [
+    "iris.CelestialUniformsMixin",
+    "iris.IrisMixin",
+    "iris.IrisRenderingPipelineMixin",
+    "iris.PackBuffersMixin",
+    "iris.PackFilesMixin",
+    "iris.PackPropertiesMixin",
+    "iris.PackSamplersMixin",
+    "iris.PackSkyMixin",
+    "iris.PackStartsMixin",
+    "iris.PackUniformsMixin",
+    "iris.ProgramSetMixin",
+    "iris.ShadowMatricesMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   },

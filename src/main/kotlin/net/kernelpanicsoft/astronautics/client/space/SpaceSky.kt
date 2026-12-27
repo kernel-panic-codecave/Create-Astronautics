@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
+import net.kernelpanicsoft.astronautics.client.pack.PackSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
@@ -79,9 +80,16 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	override fun renderSky(level: ClientLevel, ticks: Int, partialTick: Float, modelViewMatrix: Matrix4f, camera: Camera, projectionMatrix: Matrix4f, isFoggy: Boolean, setupFog: Runnable): Boolean {
 		val galaxy = GalaxyWorld.client ?: return true
 		val at = SpaceDimensions.lyAt(galaxy, level, camera.position) ?: return true
-		stars(galaxy, at, modelViewMatrix, projectionMatrix, 1f)
-		// (In a star system: its bodies, in front of the stars.)
-		Globes.render(level, camera, modelViewMatrix, projectionMatrix, partialTick)
+		val beyond = {
+			stars(galaxy, at, modelViewMatrix, projectionMatrix, 1f)
+			// (In a star system: its bodies, in front of the stars.)
+			Globes.render(level, camera, modelViewMatrix, projectionMatrix, partialTick)
+		}
+		// (Under a shader pack that takes our sky, its own to draw: there's no air, and always day.)
+		if (SurfaceSky.packed() && PackSky.takes()) {
+			PackSky.beyond(beyond)
+			PackSky.draw(null, 1.0, 1.0, modelViewMatrix, projectionMatrix)
+		} else beyond()
 		return true
 	}
 

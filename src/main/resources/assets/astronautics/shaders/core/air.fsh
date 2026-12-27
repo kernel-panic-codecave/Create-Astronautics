@@ -23,7 +23,8 @@ out vec4 fragColor;
 
 const float PI = 3.14159265;
 const float HEIGHTS = 10.0;
-const float G = 0.78;
+// (How strongly its haze scatters each colour onward.)
+uniform vec3 AirOnward;
 const int STEPS = 14;
 const vec2 SIZE = vec2(128.0, 48.0);
 
@@ -37,7 +38,7 @@ vec3 passed(float h, float m) {
 }
 
 // From [a] to [c] along [d] from the way's lowest place [low]; steps closest together at the end nearest it ([down]: the last).
-void leg(vec3 low, vec3 d, float a, float c, bool down, float pa, float pz) {
+void leg(vec3 low, vec3 d, float a, float c, bool down, float pa, vec3 pz) {
 	float before = a;
 	for (int n = 1; n <= STEPS; n++) {
 		float f = float(n) / float(STEPS);
@@ -76,7 +77,8 @@ void main() {
 	if (!ground && AirOzone.w > 0.5) discard;
 	float towards = dot(d, AirSun.xyz);
 	float pa = 3.0 / (16.0 * PI) * (1.0 + towards * towards);
-	float pz = 3.0 / (8.0 * PI) * (1.0 - G * G) * (1.0 + towards * towards) / ((2.0 + G * G) * pow(1.0 + G * G - 2.0 * G * towards, 1.5));
+	vec3 g = AirOnward;
+	vec3 pz = 3.0 / (8.0 * PI) * (1.0 - g * g) * (1.0 + towards * towards) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * towards, vec3(1.5)));
 	if (ground) leg(low, d, a, -sqrt(1.0 - near2), true, pa, pz);
 	else {
 		if (a < 0.0) leg(low, d, a, 0.0, true, pa, pz);

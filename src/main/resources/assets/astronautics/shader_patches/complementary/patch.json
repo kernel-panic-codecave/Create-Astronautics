@@ -1,0 +1,34 @@
+{
+	"name": "Complementary",
+	"file": "/lib/util/commonFunctions.glsl",
+	"has": "#define GetSunVector()",
+	"edits": [
+		{ "file": "/lib/util/commonFunctions.glsl", "end": "@sun.glsl" },
+		{ "file": "/lib/common.glsl", "find": "#define CLOUD_STYLE CLOUD_STYLE_DEFAULT", "put": "#define CLOUD_STYLE 50" },
+		{ "file": "/lib/common.glsl", "find": "#define CLOUD_STYLE CLOUD_STYLE_DEFINE", "put": "#define CLOUD_STYLE 50" },
+		{ "file": "/shaders.properties", "find": "#if CLOUD_STYLE_DEFINE != 50", "put": "#if 50 != 50" },
+		{ "file": "/program/gbuffers_clouds.glsl", "find": "CLOUD_STYLE_DEFINE", "put": "50", "times": 8 },
+		{ "file": "/program/gbuffers_clouds.glsl", "find": "texture2D(tex, texCoord) * vec4(vec3(1.0), glColor.a);", "put": "astronauticsCloud();" },
+		{ "file": "/program/gbuffers_clouds.glsl", "find": "//Program//", "put": "@clouds.glsl", "times": 2 },
+		{ "file": "/program/gbuffers_clouds.glsl", "find": "float cloudDistance = 375.0;", "put": "float cloudDistance = 375.0; if (CloudOurs > 0.5) cloudDistance = 1.0e9;" },
+		{ "file": "/lib/atmospherics/sky.glsl", "find": "vec3 GetSky(float VdotU", "put": "vec3 GetPackSky(float VdotU" },
+		{ "file": "/lib/atmospherics/sky.glsl", "find": "vec3 GetLowQualitySky(float VdotU", "put": "vec3 GetPackLowQualitySky(float VdotU" },
+		{ "file": "/lib/atmospherics/sky.glsl", "find": "#endif //INCLUDE_SKY", "put": "@sky.glsl" },
+		{ "file": "/lib/atmospherics/stars.glsl", "find": "vec3 GetStars(vec2 starCoord, float VdotU, float VdotS) {", "put": "vec3 GetStars(vec2 starCoord, float VdotU, float VdotS) { if (astroSky.w > 0.5) return vec3(0.0);" },
+		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "        DoAtmosphericFog(color, playerPos, lViewPosAtm, VdotS, dither);", "put": "        if (astroSky.w < 1.5) DoAtmosphericFog(color, playerPos, lViewPosAtm, VdotS, dither);" },
+		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "        DoBorderFog(color, skyFade, max(", "put": "        if (astroSky.w < 1.5) DoBorderFog(color, skyFade, max(" },
+		{ "file": "/program/gbuffers_skybasic.glsl", "find": "GetStars(starCoord, VdotU, VdotS)", "put": "GetStars(starCoord, VdotU, VdotS) + AstroBeyond(screenPos.xy, VdotU, VdotS)" },
+		{ "file": "/program/gbuffers_skybasic.glsl", "find": "if (absVdotS > sunSizeFactor1) {", "put": "if (absVdotS > sunSizeFactor1 && astroSky.w < 0.5) {" },
+		{ "file": "/lib/colors/lightAndAmbientColors.glsl", "find": "vec3 lightColor   = mix(clearLightColor, rainLightColor, rainFactor);", "put": "vec3 lightColor   = mix(mix(nightClearLightColor, vec3(GetLuminance(noonClearLightColor)), sunVisibility2), mix(clearLightColor, rainLightColor, rainFactor), astroAir);" },
+		{ "file": "/lib/colors/lightAndAmbientColors.glsl", "find": "vec3 ambientColor = mix(clearAmbientColor, rainAmbientColor, rainFactor);", "put": "vec3 ambientColor = mix(vec3(0.02) + 0.03 * sunVisibility2, mix(clearAmbientColor, rainAmbientColor, rainFactor), astroAir);" },
+		{ "file": "/lib/atmospherics/auroraBorealis.glsl", "find": "vec3 GetAuroraBorealis(vec3 viewPos, float VdotU, float dither) {", "put": "vec3 GetAuroraBorealis(vec3 viewPos, float VdotU, float dither) { if (astroSky.w > 1.5) return vec3(0.0);" },
+		{ "file": "/lib/atmospherics/nightNebula.glsl", "find": "vec3 GetNightNebula(vec3 viewPos, float VdotU, float VdotS) {", "put": "vec3 GetNightNebula(vec3 viewPos, float VdotU, float VdotS) { if (astroSky.w > 0.5) return vec3(0.0);" },
+		{ "file": "/lib/atmospherics/volumetricLight/volumetricLight.glsl", "find": "    float vlMult = 1.0 - maxBlindnessDarkness;", "put": "    float vlMult = (1.0 - maxBlindnessDarkness) * astroAir;" },
+		{ "file": "/lib/atmospherics/fog/caveFactor.glsl", "find": "float GetCaveFactor() {", "put": "float GetCaveFactor() {\n    if (astroSky.w > 1.5) return 0.0;" },
+		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "        fog *= altitudeFactor;", "put": "        fog *= altitudeFactor;\n#if defined INCLUDE_SKY && defined OVERWORLD\n        fog = AstroThick(fog, playerPos, lViewPos);\n#endif" },
+		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);", "put": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);\n#ifdef INCLUDE_SKY\n                fogColorM = AstroHaze(fogColorM, VdotS);\n#endif" }
+	],
+	"files": {
+		"/lib/astronautics/clouds.glsl": "@astronautics:shaders/include/clouds.glsl"
+	}
+}

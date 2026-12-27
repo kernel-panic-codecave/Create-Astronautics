@@ -176,7 +176,7 @@ float wholeAt(int layer, vec2 at, vec2 cells) {
 	return bell(texelFetch(Sampler2, min(ivec2(at / WHOLE), textureSize(Sampler2, 0) - 1), 0)[layer]);
 }
 
-// [layer]'s pattern at [place] (blocks from the map's middle), in cells as big as square [level]'s; below 0 if it isn't there.
+// [layer]'s pattern (3: the low one's broad shapes alone) at [place] (blocks from the map's middle), in cells as big as square [level]'s; below 0 if it isn't there.
 float patternAt(int layer, vec2 place, int level) {
 	vec2 size = vec2(2.0, 1.0) * CloudMap.x;
 	vec2 rel = place - CloudMap.yz;
@@ -186,15 +186,16 @@ float patternAt(int layer, vec2 place, int level) {
 		if (p.x >= 0 && p.y >= 0 && p.x < WIDE && p.y < WIDE) return texelFetch(Sampler0, ivec2(p.x, p.y + l * WIDE), 0)[layer];
 	}
 	if (CloudThere.y < 0.5) return -1.0;
+	int blown = layer % 3;
 	vec2 cells = floor(size / CloudCell.xy + 0.5);
 	vec2 at = (place + 0.5 * size) / CloudCell.xy;
 	// (Each round's carried as far as its own wind has it: CloudDrift, whose corners begin at the map's own edge.)
 	vec2 corners = vec2(textureSize(Sampler3, 0));
 	vec2 share = place / size + 0.5;
 	share.y -= floor(share.y);
-	vec4 wind = textureLod(Sampler3, vec2(share.x + 0.5 / corners.x, (share.y * (corners.y - 1.0) + 0.5) / corners.y), 0.0) * CloudBlown[layer];
-	float a = wholeAt(layer, at - wind.xy * CloudRound0.x / CloudCell.xy + vec2(CloudEast0[layer], CloudSouth0[layer]), cells);
-	float b = wholeAt(layer, at - wind.zw * CloudRound1.x / CloudCell.xy + vec2(CloudEast1[layer], CloudSouth1[layer]), cells);
+	vec4 wind = textureLod(Sampler3, vec2(share.x + 0.5 / corners.x, (share.y * (corners.y - 1.0) + 0.5) / corners.y), 0.0) * CloudBlown[blown];
+	float a = wholeAt(layer, at - wind.xy * CloudRound0.x / CloudCell.xy + vec2(CloudEast0[blown], CloudSouth0[blown]), cells);
+	float b = wholeAt(layer, at - wind.zw * CloudRound1.x / CloudCell.xy + vec2(CloudEast1[blown], CloudSouth1[blown]), cells);
 	return 1.0 / (1.0 + exp(-(a * CloudRound0.y + b * CloudRound1.y) / length(vec2(CloudRound0.y, CloudRound1.y))));
 }
 
@@ -216,11 +217,12 @@ vec3 weather(vec2 place, float wide) {
 	return textureLod(Sampler1, place / (vec2(2.0, 1.0) * CloudMap.x) + 0.5, max(log2(wide / texel), 0.0)).rgb;
 }
 
-// How thick a low cloud is [past] where it begins, in weather [state] (clouds.fsh's).
-float standing(float past, vec3 state) {
+// How thick a low cloud is [past] where it begins, its broad shapes' pattern [broad], in weather [state] (clouds.glsl's).
+float standing(float past, float broad, vec3 state) {
 	if (past <= 0.0) return 0.0;
 	float heap = 4.0 + 28.0 * min(past / 0.5, 1.0) * (1.0 + 2.0 * state.g);
-	float tower = state.b * state.g * 1300.0 * smoothstep(0.0, 1.0, (past - 0.25) / 0.6);
+	float mass = state.b * state.g * smoothstep(0.0, 1.0, (broad - 0.5) / 0.12);
+	float tower = mass * (1300.0 + 80.0 * past);
 	return (floor((heap + tower) / STEP) + 1.0) * STEP;
 }
 
@@ -277,7 +279,7 @@ Met storms(vec3 d, float t, vec2 place, vec2 start, float turned, int level, flo
 		vec2 middle = place + (cell + 0.5 - grid) * size;
 		vec3 here = weather(middle, wide);
 		float past = meeting(0, middle, level) - 1.0 + here.r * CloudShare.x;
-		float tall = standing(past, here);
+		float tall = standing(past, meeting(3, middle, level), here);
 		if (tall > 0.0 && min(h, then) <= base + tall) {
 			float f = s;
 			if (h > base + tall) { top = true; f = mix(s, next, clamp((h - base - tall) / max(h - then, 1.0e-3), 0.0, 1.0)); }
@@ -293,7 +295,7 @@ Met storms(vec3 d, float t, vec2 place, vec2 start, float turned, int level, flo
 				float dark = 0.0;
 				for (int k = 1; k <= SHADED; k++) {
 					float off = float(k) * size.x;
-					float other = standing(meeting(0, middle + toward * off, level) - 1.0 + here.r * CloudShare.x, here);
+					float other = standing(meeting(0, middle + toward * off, level) - 1.0 + here.r * CloudShare.x, meeting(3, middle + toward * off, level), here);
 					dark = max(dark, clamp((base + other - at - off * high / along) / (0.4 * size.x), 0.0, 1.0));
 				}
 				shade *= 1.0 - 0.45 * dark;
