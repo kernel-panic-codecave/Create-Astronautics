@@ -10,6 +10,11 @@ import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.Seated
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
+import net.kernelpanicsoft.astronautics.space.Weather
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
@@ -24,22 +29,22 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			GalaxyWorld.Made::class,
 			DynamicDimensions.Changed::class,
 			LocalFrames.Synced::class,
-			net.kernelpanicsoft.astronautics.space.SpaceClock.Told::class,
-			net.kernelpanicsoft.astronautics.space.Weather.Told::class,
+			SpaceClock.Told::class,
+			Weather.Told::class,
 			Throats.Records::class,
 			PlayerOrientation.Turn::class,
-			net.kernelpanicsoft.astronautics.space.Seated.Kept::class,
+			Seated.Kept::class,
 			SpacetimeSync.Payload::class,
 			KrasnikovSync.Payload::class,
 			WarpTrainSync.Payload::class,
 			KrasnikovWarpControl.Show::class,
 			GlobeMaps.Map::class,
-			net.kernelpanicsoft.astronautics.space.LodTiles.Tile::class,
-			net.kernelpanicsoft.astronautics.space.LodTiles.Surface::class,
-			net.kernelpanicsoft.astronautics.space.SurfaceCrossing.Chart::class,
+			LodTiles.Tile::class,
+			LodTiles.Surface::class,
+			SurfaceCrossing.Chart::class,
 		)
 		serverbound(PilotInput::class, PlayerOrientation.Frame::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
-			net.kernelpanicsoft.astronautics.space.LodTiles.Ask::class, net.kernelpanicsoft.astronautics.space.LodTiles.Sooner::class, net.kernelpanicsoft.astronautics.space.LodTiles.Find::class)
+			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class)
 		register()
 	}
 }

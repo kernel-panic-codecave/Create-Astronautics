@@ -4,10 +4,22 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.capture.LensCaptures
+import net.kernelpanicsoft.astronautics.client.lens.look.FrameClock
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.throat.Throats
 import com.mojang.blaze3d.platform.NativeImage
 import net.minecraft.client.Minecraft
 import net.minecraft.world.phys.Vec3
+import org.joml.Vector3f
+import qouteall.imm_ptl.core.ClientWorldLoader
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.floor
+import kotlin.math.sqrt
 
 /** A player through a wormhole's throat (Throats: the one crossing, the server's, players' too). */
 @Suppress("unused")
@@ -32,7 +44,7 @@ class ThroatClientTest {
 			// (Near the mouth, the throat's already here, its middle loaded: going in is seamless.)
 			var preloaded = false
 			for (i in 0 until 100) {
-				runOnClient { preloaded = qouteall.imm_ptl.core.ClientWorldLoader.getClientWorlds().any { Throats.isThroat(it) && it.hasChunk(0, 0) } }
+				runOnClient { preloaded = ClientWorldLoader.getClientWorlds().any { Throats.isThroat(it) && it.hasChunk(0, 0) } }
 				if (preloaded) break
 				waitTicks(1)
 			}
@@ -70,11 +82,11 @@ class ThroatClientTest {
 			command("astronautics wormhole clear")
 			CreateAstronautics.LOGGER.info("Throat crossing: in at {} (yaw {}), out at {} (yaw {}); path {}", inThroat, throatYaw, out, outYaw, trace)
 			val entered = checkNotNull(inThroat) { "never came into the throat; path $trace" }
-			check(kotlin.math.abs(entered.x) < 1.0 && entered.y < 2.0 && kotlin.math.abs(entered.z) < 1.0) {
+			check(abs(entered.x) < 1.0 && entered.y < 2.0 && abs(entered.z) < 1.0) {
 				"came into the throat at $entered, not on A's plane at +z's place (its middle); path $trace" }
 			val exit = checkNotNull(out) { "never came out of the throat; path $trace" }
 			val fromB = exit.subtract(b)
-			check(fromB.z > 4.0 && fromB.length() < 7.0 && kotlin.math.abs(fromB.x) < 1.0) {
+			check(fromB.z > 4.0 && fromB.length() < 7.0 && abs(fromB.x) < 1.0) {
 				"came out at $fromB from B, not just outside its far side (+z, R 5); path $trace" }
 		}
 	}
@@ -108,14 +120,14 @@ class ThroatClientTest {
 			}
 			check(inside) { "never came into the throat" }
 			// (Its middle: H = 8 + sqrt(25 - 4) from each plane; the player's centre there.)
-			val middle = 8.0 + Math.sqrt(21.0)
+			val middle = 8.0 + sqrt(21.0)
 			command("execute as @p at @p run tp @s 0 ${middle - 0.9} 0")
 			// (Its look is its own, its frame turned: looking along the slab's way is looking its own way for that.)
 			fun lookAlong(x: Double, y: Double, z: Double) = runOnClient {
 				val player = Minecraft.getInstance().player!!
-				val own = net.kernelpanicsoft.astronautics.entity.PlayerOrientation.toOwn(player, Vec3(x, y, z)).normalize()
-				player.yRot = Math.toDegrees(kotlin.math.atan2(-own.x, own.z)).toFloat()
-				player.xRot = Math.toDegrees(-kotlin.math.asin(own.y.coerceIn(-1.0, 1.0))).toFloat()
+				val own = PlayerOrientation.toOwn(player, Vec3(x, y, z)).normalize()
+				player.yRot = toDegrees(atan2(-own.x, own.z)).toFloat()
+				player.xRot = toDegrees(-asin(own.y.coerceIn(-1.0, 1.0))).toFloat()
 				player.yRotO = player.yRot
 				player.xRotO = player.xRot
 			}
@@ -181,29 +193,29 @@ class ThroatClientTest {
 			val turnAfter = turn()
 			// On through: its view's up, a tick at a time, in the throat's level.
 			var worst = 0.0
-			var lastUp: org.joml.Vector3f? = null
+			var lastUp: Vector3f? = null
 			var outAt = -1
 			// (How fast it drew meanwhile: up's read as last drawn, so slow frames show as bigger turns a tick.)
 			var framesAt = 0L
 			var passesAt = 0L
-			runOnClient { framesAt = net.kernelpanicsoft.astronautics.client.lens.look.FrameClock.frames; passesAt = net.kernelpanicsoft.astronautics.client.lens.look.FrameClock.passes }
+			runOnClient { framesAt = FrameClock.frames; passesAt = FrameClock.passes }
 			for (i in 0 until 200) {
 				forward()
 				waitTicks(1)
-				var up: org.joml.Vector3f? = null
+				var up: Vector3f? = null
 				var here = true
 				runOnClient {
 					here = Throats.isThroat(Minecraft.getInstance().level!!)
 					val camera = Minecraft.getInstance().gameRenderer.mainCamera
-					up = org.joml.Vector3f(camera.upVector)
+					up = Vector3f(camera.upVector)
 				}
 				if (!here) { outAt = i; break }
-				lastUp?.let { worst = maxOf(worst, Math.toDegrees(it.angle(up!!).toDouble())) }
+				lastUp?.let { worst = maxOf(worst, toDegrees(it.angle(up!!).toDouble())) }
 				lastUp = up
 			}
 			stop()
 			runOnClient {
-				val clock = net.kernelpanicsoft.astronautics.client.lens.look.FrameClock
+				val clock = FrameClock
 				val (mean, p95) = clock.since(framesAt)
 				CreateAstronautics.LOGGER.info("Seamless crossing: through the throat {} frames, {} ms mean, {} ms p95, the lens {} ms on the GPU",
 					clock.frames - framesAt, "%.2f".format(mean), "%.2f".format(p95), "%.2f".format(clock.passSince(passesAt)))
@@ -216,7 +228,7 @@ class ThroatClientTest {
 			runOnClient {
 				val minecraft = Minecraft.getInstance()
 				upright = minecraft.gameRenderer.mainCamera.upVector.y.toDouble() / minecraft.gameRenderer.mainCamera.upVector.length()
-				plain = net.kernelpanicsoft.astronautics.entity.PlayerOrientation.frame(minecraft.player!!) == null
+				plain = PlayerOrientation.frame(minecraft.player!!) == null
 				level = minecraft.level!!.dimension().location().toString()
 			}
 			command("astronautics wormhole clear")
@@ -224,9 +236,9 @@ class ThroatClientTest {
 			val far = middleColour(after)
 			CreateAstronautics.LOGGER.info("Seamless crossing: yaw/pitch {} -> {}; middle {} -> {}; worst turn of up a tick {}°; out after {} ticks into {}, up·y {}, frame plain {}",
 				turnBefore, turnAfter, near.toList(), far.toList(), worst, outAt, level, upright, plain)
-			check(kotlin.math.abs(turnAfter.first - turnBefore.first) < 0.5f && kotlin.math.abs(turnAfter.second - turnBefore.second) < 0.5f) {
+			check(abs(turnAfter.first - turnBefore.first) < 0.5f && abs(turnAfter.second - turnBefore.second) < 0.5f) {
 				"going in turned the player's look: $turnBefore -> $turnAfter" }
-			check((0..2).all { kotlin.math.abs(near[it] - far[it]) < 40.0 }) { "what's ahead changed going in: ${near.toList()} -> ${far.toList()}" }
+			check((0..2).all { abs(near[it] - far[it]) < 40.0 }) { "what's ahead changed going in: ${near.toList()} -> ${far.toList()}" }
 			check(worst < 12.0) { "its view's up turned ${"%.1f".format(worst)}° in a tick in the throat" }
 			check(level == "minecraft:the_nether") { "came out into $level, not the Nether" }
 			check(upright > 0.98 && plain) { "out of the Nether mouth not upright: up·y $upright, frame plain $plain" }
@@ -251,13 +263,13 @@ class ThroatClientTest {
 			command("tp @p 0.5 -40 20.5 180 0")
 			command("fill -12 -38 -12 12 -13 12 minecraft:air")
 			val places = LensCaptures.FACES.map { (look, up) ->
-				val right = org.joml.Vector3f(look).cross(up).normalize()
+				val right = Vector3f(look).cross(up).normalize()
 				Vec3(look.x * 6.0 + right.x * 3.0, look.y * 6.0 + right.y * 3.0, look.z * 6.0 + right.z * 3.0)
 			}
 			for ((k, at) in places.withIndex()) {
 				val p = centre.add(at)
-				command("fill ${Math.floor(p.x).toInt() - 1} ${Math.floor(p.y).toInt() - 1} ${Math.floor(p.z).toInt() - 1} " +
-					"${Math.floor(p.x).toInt() + 1} ${Math.floor(p.y).toInt() + 1} ${Math.floor(p.z).toInt() + 1} minecraft:${colours[k]}_concrete")
+				command("fill ${floor(p.x).toInt() - 1} ${floor(p.y).toInt() - 1} ${floor(p.z).toInt() - 1} " +
+					"${floor(p.x).toInt() + 1} ${floor(p.y).toInt() + 1} ${floor(p.z).toInt() + 1} minecraft:${colours[k]}_concrete")
 			}
 			waitTicks(20)
 			settle()
@@ -271,7 +283,7 @@ class ThroatClientTest {
 			runOnClient {
 				LensCaptures.read(capture!!).use { image ->
 					for ((k, at) in places.withIndex()) {
-						val (u, v) = LensCaptures.atlasCoord(org.joml.Vector3f(at.x.toFloat(), at.y.toFloat(), at.z.toFloat()))
+						val (u, v) = LensCaptures.atlasCoord(Vector3f(at.x.toFloat(), at.y.toFloat(), at.z.toFloat()))
 						val c = image.getPixelRGBA((u * image.width).toInt().coerceIn(0, image.width - 1), (v * image.height).toInt().coerceIn(0, image.height - 1))
 						val rgb = intArrayOf(c and 0xFF, c shr 8 and 0xFF, c shr 16 and 0xFF)
 						fun chroma(x: IntArray) = x.sum().coerceAtLeast(1).let { n -> DoubleArray(3) { x[it].toDouble() / n } }
@@ -288,7 +300,7 @@ class ThroatClientTest {
 	}
 
 	/** The mean colour (RGB 0-255) of [shot]'s middle tenth. */
-	private fun middleColour(shot: java.nio.file.Path): DoubleArray = java.nio.file.Files.newInputStream(shot).use { NativeImage.read(it) }.use { image ->
+	private fun middleColour(shot: Path): DoubleArray = Files.newInputStream(shot).use { NativeImage.read(it) }.use { image ->
 		val sum = DoubleArray(3)
 		var n = 0
 		for (y in image.height * 9 / 20 until image.height * 11 / 20) for (x in image.width * 9 / 20 until image.width * 11 / 20) {

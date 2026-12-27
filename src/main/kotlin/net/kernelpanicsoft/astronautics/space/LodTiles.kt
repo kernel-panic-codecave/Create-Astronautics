@@ -1,16 +1,46 @@
 package net.kernelpanicsoft.astronautics.space
 
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap
+import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.server.ServerStoppingEvent
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.networking.ServerboundPacket
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.physics.galaxy.Body
+import net.kernelpanicsoft.astronautics.world.Craters
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.core.registries.Registries
+import net.minecraft.resources.ResourceKey
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.biome.BiomeManager
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
+import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.storage.LevelResource
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -122,7 +152,7 @@ object LodTiles {
 			// (The surface it's on, or one it may see the globe of.)
 			val ground = if (level.dimension().location().toString() == dimension) { if (PlanetGravity.of(level) == null) return; ground(level) }
 				else {
-					val key = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.minecraft.resources.ResourceLocation.tryParse(dimension) ?: return)
+					val key = ResourceKey.create(Registries.DIMENSION, ResourceLocation.tryParse(dimension) ?: return)
 					val (star, body) = PlanetSurfaces.bodyOf(player.server, key) ?: return
 					if (star != starOf(player)) return
 					ground(player.server, star, body) ?: return
@@ -143,10 +173,10 @@ object LodTiles {
 			val player = context.player as? ServerPlayer ?: return
 			if (star != starOf(player)) return
 			val server = player.server
-			val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server)
+			val galaxy = GalaxyWorld.of(server)
 			val body = galaxy.system(galaxy.star(star) ?: return).body(path) ?: return
 			val ground = ground(server, star, body) ?: return
-			AstronauticsNetwork.toPlayer(player, Surface(star, path, ground.name, net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(server.overworld().seed),
+			AstronauticsNetwork.toPlayer(player, Surface(star, path, ground.name, BiomeManager.obfuscateSeed(server.overworld().seed),
 				ground.bottom, ground.top, server.overworld().seaLevel, ground.shape != null))
 		}
 	}
@@ -178,13 +208,13 @@ object LodTiles {
 	 * Where tiles are made: as many threads as the server's config says (a quarter of the cores at first), at low
 	 * priority (the server and the game come first); resized as it's changed.
 	 */
-	private val workers = java.util.concurrent.ThreadPoolExecutor(1, 1, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) {
+	private val workers = ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, LinkedBlockingQueue()) {
 		Thread(it, "Astronautics far terrain").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
 	}
 
 	/** [workers] sized as the config has it now. */
-	private fun sized(): java.util.concurrent.ThreadPoolExecutor {
-		val n = runCatching { net.kernelpanicsoft.astronautics.config.AstronauticsConfig.Server.FarTerrain.tileThreads }.getOrDefault(1).coerceAtLeast(1)
+	private fun sized(): ThreadPoolExecutor {
+		val n = runCatching { AstronauticsConfig.Server.FarTerrain.tileThreads }.getOrDefault(1).coerceAtLeast(1)
 		if (n != workers.maximumPoolSize) {
 			// (Growing, the most first; shrinking, the core first: never the core past the most.)
 			if (n > workers.maximumPoolSize) { workers.maximumPoolSize = n; workers.corePoolSize = n }
@@ -197,7 +227,7 @@ object LodTiles {
 	 * A planet's ground to make tiles of: its surface level's [name], and the level if it's made ([level]); its generator
 	 * and noise ([sampler]), its map if it goes round ([shape]), its features (null: none to be read), its build height.
 	 */
-	class Ground(val name: String, val level: ServerLevel?, val sampler: ColumnSampler, val shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?,
+	class Ground(val name: String, val level: ServerLevel?, val sampler: ColumnSampler, val shape: PlanetNoise.Shape?,
 		val features: FarFeatures?, val bottom: Int, val top: Int)
 
 	/** Each surface's ground, by its level's name (made on the server's thread). */
@@ -217,19 +247,19 @@ object LodTiles {
 	 * Star [star]'s [body]'s surface's ground: its level's, if that's made; else as it will be made (its plan: PlanetSurfaces),
 	 * so a planet's globe can be drawn without its level. Null if it has no surface.
 	 */
-	fun ground(server: net.minecraft.server.MinecraftServer, star: Long, body: net.kernelpanicsoft.astronautics.physics.galaxy.Body): Ground? {
+	fun ground(server: MinecraftServer, star: Long, body: Body): Ground? {
 		if (body.overworld) return ground(server.overworld())
-		if (body.nether) return server.getLevel(net.minecraft.world.level.Level.NETHER)?.let(::ground)
+		if (body.nether) return server.getLevel(Level.NETHER)?.let(::ground)
 		val plan = PlanetSurfaces.plan(server, star, body) ?: return null
 		val key = PlanetSurfaces.key(plan.name)
 		server.getLevel(key)?.let { return ground(it) }
 		val name = key.location().toString()
 		grounds[name]?.let { if (it.level == null) return it }
 		val generator = PlanetSurfaces.surfaceGenerator(server, body) ?: return null
-		val settings = (generator as? net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator)?.generatorSettings()?.value()
-			?: net.minecraft.world.level.levelgen.NoiseGeneratorSettings.dummy()
-		val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(settings,
-			server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), plan.seed), plan.shape, plan.seed)
+		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value()
+			?: NoiseGeneratorSettings.dummy()
+		val state = PlanetSurfaces.shape(RandomState.create(settings,
+			server.registryAccess().lookupOrThrow(Registries.NOISE), plan.seed), plan.shape, plan.seed)
 		val sampler = ColumnSampler(generator, state)
 		val type = PlanetSurfaces.world(server, plan.style.value().generator).type().value()
 		return Ground(name, null, sampler, plan.shape, FarFeatures.of(server.overworld(), sampler, plan.shape), type.minY(), type.minY() + type.height()).also { grounds[name] = it }
@@ -240,7 +270,7 @@ object LodTiles {
 	 * LodGenerated.rank), the soonest of them counting.
 	 */
 	private class Job(val make: () -> Unit) {
-		val soon = HashMap<java.util.UUID, Double>()
+		val soon = HashMap<UUID, Double>()
 		val rank: Double get() = soon.values.minOrNull() ?: 0.0
 	}
 
@@ -259,7 +289,7 @@ object LodTiles {
 	private val making = ConcurrentHashMap<String, MutableList<(Tile) -> Unit>>()
 
 	fun init() {
-		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppingEvent> {
+		NeoForge.EVENT_BUS.addListener<ServerStoppingEvent> {
 			grounds.clear()
 			making.clear()
 			synchronized(jobs) { jobs.clear() }
@@ -273,7 +303,7 @@ object LodTiles {
 	fun tile(surface: ServerLevel, level: Int, tx: Long, tz: Long, then: (Tile) -> Unit) = tile(surface.server, ground(surface), level, tx, tz, then = then)
 
 	/** [tile] of [ground]'s; [asker]: who's asked for it, and how soon they want it. */
-	fun tile(server: net.minecraft.server.MinecraftServer, ground: Ground, level: Int, tx: Long, tz: Long, asker: Pair<java.util.UUID, Double>? = null, then: (Tile) -> Unit) {
+	fun tile(server: MinecraftServer, ground: Ground, level: Int, tx: Long, tz: Long, asker: Pair<UUID, Double>? = null, then: (Tile) -> Unit) {
 		val name = ground.name
 		val key = keyOf(name, level, tx, tz)
 		val waiting = synchronized(making) {
@@ -285,12 +315,12 @@ object LodTiles {
 			mutableListOf(then).also { making[key] = it }
 		}
 		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/far/${name.replace(':', '_').replace('/', '_')}/$level/${tx}_$tz.bin")
-		val biomes = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
+		val biomes = server.registryAccess().registryOrThrow(Registries.BIOME)
 		val job = Job {
 			val tile = runCatching {
 				read(file, name, level, tx, tz) ?: run {
 					val start = System.nanoTime()
-					net.kernelpanicsoft.astronautics.world.Craters.over(cell(level).toDouble()) { make(ground, level, tx, tz, biomes) }.also { write(file, it); timed(System.nanoTime() - start) }
+					Craters.over(cell(level).toDouble()) { make(ground, level, tx, tz, biomes) }.also { write(file, it); timed(System.nanoTime() - start) }
 				}
 			}
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: couldn't make {}", key, it) }.getOrNull()
@@ -303,10 +333,10 @@ object LodTiles {
 	}
 
 	/** Tiles made, and how long they took (nanoseconds; logged every hundred). */
-	private val madeCount = java.util.concurrent.atomic.AtomicLong()
-	private val madeTime = java.util.concurrent.atomic.AtomicLong()
-	private val probeTime = java.util.concurrent.atomic.AtomicLong()
-	private val featureTime = java.util.concurrent.atomic.AtomicLong()
+	private val madeCount = AtomicLong()
+	private val madeTime = AtomicLong()
+	private val probeTime = AtomicLong()
+	private val featureTime = AtomicLong()
 
 	private fun timed(nanos: Long) {
 		val n = madeCount.incrementAndGet()
@@ -315,7 +345,7 @@ object LodTiles {
 			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000, featureTime.get() / n / 1_000_000)
 	}
 
-	private fun make(ground: Ground, level: Int, tx: Long, tz: Long, biomeRegistry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>): Tile {
+	private fun make(ground: Ground, level: Int, tx: Long, tz: Long, biomeRegistry: Registry<Biome>): Tile {
 		val sampler = ground.sampler
 		val features = ground.features
 		val n = SAMPLES * SAMPLES
@@ -331,8 +361,8 @@ object LodTiles {
 		// (Round the planet, where its level goes round: its surface wraps both ways. One that folds goes on past its edges
 		// of itself, as its chunks there do.)
 		val shape = ground.shape?.takeIf { !it.folded }
-		fun wrapX(x: Long): Int = shape?.let { (Math.floorMod(x - (it.centreX - it.half), it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
-		fun wrapZ(z: Long): Int = shape?.let { (Math.floorMod(z - (it.centreZ - it.halfZ), it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
+		fun wrapX(x: Long): Int = shape?.let { ((x - (it.centreX - it.half)).mod(it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
+		fun wrapZ(z: Long): Int = shape?.let { ((z - (it.centreZ - it.halfZ)).mod(it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 		val guess = intArrayOf(sampler.generator.seaLevel + 32)
 		// (Fine tiles (cells within worldgen's lattice) from its lattice, as worldgen makes them; coarser, column by column.)
 		val grid = if (cell <= 4) sampler.sampleGrid(x0, z0, cell.toInt(), SAMPLES, ::wrapX, ::wrapZ) else null
@@ -350,7 +380,7 @@ object LodTiles {
 		val probing = System.nanoTime()
 		val apart = cell >= 16
 		val probe = SurfaceProbe.of(sampler, biomeRegistry, apart)
-		fun block(state: net.minecraft.world.level.block.state.BlockState): Int = blocks.getOrPut(net.minecraft.world.level.block.Block.getId(state)) { blocks.size }
+		fun block(state: BlockState): Int = blocks.getOrPut(Block.getId(state)) { blocks.size }
 		probe?.let {
 			for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
 				val k = j * SAMPLES + i
@@ -382,7 +412,7 @@ object LodTiles {
 				val standing = if (apart) SurfaceProbe.of(sampler, biomeRegistry) ?: probe else probe
 				for (k in 0 until n) places[biomes[k].toInt() and 0xFF] += wrapX(x0 + (k % SAMPLES) * cell) to wrapZ(z0 + (k / SAMPLES) * cell)
 				for ((b, at) in places.withIndex()) features.prepare(names[b], at, standing)
-				val snow = net.minecraft.world.level.block.Blocks.SNOW_BLOCK.defaultBlockState()
+				val snow = Blocks.SNOW_BLOCK.defaultBlockState()
 				for (k in 0 until n) {
 					val x = wrapX(x0 + (k % SAMPLES) * cell); val z = wrapZ(z0 + (k / SAMPLES) * cell)
 					val biome = names[biomes[k].toInt() and 0xFF]
@@ -417,28 +447,28 @@ object LodTiles {
 	 * reaching in too), in the tile's voxels ([block]: a state's place in the tile's blocks): a coarser one the mip of its
 	 * eight, as what's been seen is (LodFormat.mip). Where the ground's top is changed at a sample, [ground] told.
 	 */
-	private fun exact(features: FarFeatures, probe: SurfaceProbe, level: Int, x0: Long, z0: Long, block: (net.minecraft.world.level.block.state.BlockState) -> Int,
-			ground: (Int, net.minecraft.world.level.block.state.BlockState) -> Unit): List<Run> {
+	private fun exact(features: FarFeatures, probe: SurfaceProbe, level: Int, x0: Long, z0: Long, block: (BlockState) -> Int,
+			ground: (Int, BlockState) -> Unit): List<Run> {
 		val side = span(level).toInt()
-		val format = net.kernelpanicsoft.astronautics.lod.LodFormat
+		val format = LodFormat
 		// (A voxel by its place: its column's z and x, then y, so a column's come one after another.)
 		fun key(x: Int, y: Int, z: Int): Int = (((z shl 6) or x) shl 13) or (y + 4096)
 		var voxels = Int2LongOpenHashMap()
-		for (cz in Math.floorDiv(z0, 16L).toInt() - 1..Math.floorDiv(z0 + side, 16L).toInt() + 1)
-			for (cx in Math.floorDiv(x0, 16L).toInt() - 1..Math.floorDiv(x0 + side, 16L).toInt() + 1) {
+		for (cz in z0.floorDiv(16L).toInt() - 1..(z0 + side).floorDiv(16L).toInt() + 1)
+			for (cx in x0.floorDiv(16L).toInt() - 1..(x0 + side).floorDiv(16L).toInt() + 1) {
 				val d = features.decoration(cx, cz, probe)
 				val ox = (cx * 16L - x0).toInt(); val oz = (cz * 16L - z0).toInt()
 				for (i in d.at.indices) {
 					val x = ox + FarFeatures.xOf(d.at[i]); val z = oz + FarFeatures.zOf(d.at[i])
 					if (x !in 0 until side || z !in 0 until side) continue
-					val state = net.minecraft.world.level.block.Block.stateById(d.state[i])
+					val state = Block.stateById(d.state[i])
 					voxels.put(key(x, FarFeatures.yOf(d.at[i]), z), format.voxel(block(state) + 1, 0, 0, 0))
 				}
 				for (i in d.surfaceAt.indices) {
 					val x = ox + FarFeatures.xOf(d.surfaceAt[i]); val z = oz + FarFeatures.zOf(d.surfaceAt[i])
 					val cell = cell(level).toInt()
 					if (x !in 0..side || z !in 0..side || x % cell != 0 || z % cell != 0) continue
-					ground(z / cell * SAMPLES + x / cell, net.minecraft.world.level.block.Block.stateById(d.surfaceState[i]))
+					ground(z / cell * SAMPLES + x / cell, Block.stateById(d.surfaceState[i]))
 				}
 			}
 		repeat(level) {
@@ -479,11 +509,11 @@ object LodTiles {
 		return out.toByteArray()
 	}
 
-	private fun write(file: java.nio.file.Path, tile: Tile) {
+	private fun write(file: Path, tile: Tile) {
 		try {
 			Files.createDirectories(file.parent)
 			val out = ByteArrayOutputStream()
-			java.io.DataOutputStream(out).use { o ->
+			DataOutputStream(out).use { o ->
 				o.writeInt(FORMAT)
 				o.writeInt(tile.palette.size); tile.palette.forEach(o::writeUTF)
 				o.writeInt(tile.fluids.size); tile.fluids.forEach(o::writeUTF)
@@ -496,10 +526,10 @@ object LodTiles {
 		}
 	}
 
-	private fun read(file: java.nio.file.Path, name: String, level: Int, tx: Long, tz: Long): Tile? {
+	private fun read(file: Path, name: String, level: Int, tx: Long, tz: Long): Tile? {
 		if (!Files.exists(file)) return null
 		return try {
-			java.io.DataInputStream(Files.newInputStream(file)).use { i ->
+			DataInputStream(Files.newInputStream(file)).use { i ->
 				check(i.readInt() == FORMAT)
 				val palette = List(i.readInt()) { i.readUTF() }
 				val fluids = List(i.readInt()) { i.readUTF() }

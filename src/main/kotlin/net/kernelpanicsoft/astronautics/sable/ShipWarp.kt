@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import org.joml.Vector3d
 import org.joml.Vector3dc
+import java.util.UUID
 import java.util.WeakHashMap
 import kotlin.math.sqrt
 
@@ -108,7 +109,7 @@ object ShipWarp {
 	/** A spool not run for this long (ticks) is let go: its drive stopped or its ship gone. */
 	private const val FORGET_TICKS = 40
 
-	private val spool = HashMap<java.util.UUID, Spool>()
+	private val spool = HashMap<UUID, Spool>()
 
 	/**
 	 * Carries each warp ship along its drive's way at its spooling speed: the velocity's part along that way set to it

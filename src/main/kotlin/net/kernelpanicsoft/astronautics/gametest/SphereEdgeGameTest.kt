@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.space.SystemBodies
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /** A sphere of influence's edge crossed by a frame (FrameCrossing): its map changed, nothing in it moved. */
@@ -69,7 +70,7 @@ class SphereEdgeGameTest {
 					CreateAstronautics.LOGGER.info("Sphere edge: out into the system {} from Earth (its reach {}), going {} from it", out, edge, rel.toList())
 					if (out < edge || out > 1.02 * edge + OUT * (t - t0)) problems += "out $out from Earth, its reach $edge"
 					// (Earth's pull barely slows it, so far out, in seconds.)
-					if (kotlin.math.abs(speed - OUT) > 0.01 * OUT || rel[0] < 0.99 * speed) problems += "going ${rel.toList()} from Earth, not $OUT out along x"
+					if (abs(speed - OUT) > 0.01 * OUT || rel[0] < 0.99 * speed) problems += "going ${rel.toList()} from Earth, not $OUT out along x"
 					// (Back in: the other way, as fast.)
 					LocalFrames.reparent(server, frame, system, r, DoubleArray(3) { ev[it] - (v[it] - ev[it]) })
 					stage = 1

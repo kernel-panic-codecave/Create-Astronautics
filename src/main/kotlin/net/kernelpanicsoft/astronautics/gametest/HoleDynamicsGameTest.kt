@@ -1,15 +1,21 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import com.mojang.authlib.GameProfile
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.entity.Spaghettification
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
+import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.item.FallingBlockEntity
+import net.minecraft.world.level.GameType
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
+import net.neoforged.neoforge.common.util.FakePlayerFactory
+import org.joml.Vector3d
+import java.util.UUID
 import kotlin.math.sqrt
 
 /** Motion and tides around holes (M4–M6). */
@@ -45,14 +51,14 @@ class HoleDynamicsGameTest {
 	@GameTest(template = SMALL, batch = "relativity_creative", timeoutTicks = 140)
 	fun GameTestHelper.creativePlayerIsUnhurt() {
 		placeHole(Vec3(5.5, 3.0, 5.5), 2.0)
-		val player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(level, com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "relativity_creative"))
-		player.setGameMode(net.minecraft.world.level.GameType.CREATIVE)
+		val player = FakePlayerFactory.get(level, GameProfile(UUID.randomUUID(), "relativity_creative"))
+		player.setGameMode(GameType.CREATIVE)
 		val at = absoluteVec(Vec3(5.5, 3.0 - 0.975, 1.0)) // the zombie's spot: centre 4.5 blocks out
 		player.setPos(at)
 		var peak = 1.0
 		onEachTick {
 			player.setPos(at)
-			Spaghettification.tick(player, org.joml.Vector3d(at.x, at.y + player.bbHeight / 2.0, at.z))
+			Spaghettification.tick(player, Vector3d(at.x, at.y + player.bbHeight / 2.0, at.z))
 			peak = maxOf(peak, SpacetimeAttachments.bodyStretch.get(player))
 		}
 		runAfterDelay(100) {
@@ -86,7 +92,7 @@ class HoleDynamicsGameTest {
 				val start = absoluteVec(Vec3(center.x + r0, center.y, center.z))
 				val c = AstronauticsConfig.speedOfLight(level.dimension())
 				val circular = sqrt(c * c * hole.mass / r0) // blocks/s
-				debris = FallingBlockEntity.fall(level, net.minecraft.core.BlockPos.containing(start), Blocks.SAND.defaultBlockState()).also {
+				debris = FallingBlockEntity.fall(level, BlockPos.containing(start), Blocks.SAND.defaultBlockState()).also {
 					it.isNoGravity = true
 					it.setPos(start.x, start.y - 0.49, start.z)
 					it.deltaMovement = Vec3(0.0, 0.0, circular / 20.0)

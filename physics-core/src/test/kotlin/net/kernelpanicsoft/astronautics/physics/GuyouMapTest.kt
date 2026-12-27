@@ -4,8 +4,11 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import org.junit.jupiter.api.Test
 import java.util.Random
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -90,7 +93,7 @@ class GuyouMapTest {
 			val e = DoubleArray(3) { b[it] - a[it] }
 			val n = DoubleArray(3) { c[it] - d[it] }
 			assertTrue((e[1] * n[2] - e[2] * n[1]) * o[0] + (e[2] * n[0] - e[0] * n[2]) * o[1] + (e[0] * n[1] - e[1] * n[0]) * o[2] > 0)
-			assertEquals(map.scale(x, z), 2 * step / (east * half / Math.PI), 2e-3 * map.scale(x, z))
+			assertEquals(map.scale(x, z), 2 * step / (east * half / PI), 2e-3 * map.scale(x, z))
 		}
 	}
 
@@ -98,11 +101,11 @@ class GuyouMapTest {
 	@Test
 	fun cornersAreNotWithoutEnd() {
 		for (away in listOf(20.0, 1_000.0, 50_000.0, 400_000.0, 700_000.0)) for (turn in listOf(0.3, 1.0, 2.2, 3.0)) {
-			val x = half / 2 + away * Math.cos(turn); val z = -half / 2 + away * Math.sin(turn)
+			val x = half / 2 + away * cos(turn); val z = -half / 2 + away * sin(turn)
 			val step = away * 1e-3
-			val toward = apart(globe(x - step * Math.cos(turn), z - step * Math.sin(turn)), globe(x + step * Math.cos(turn), z + step * Math.sin(turn)))
-			val round = apart(globe(x + step * Math.sin(turn), z - step * Math.cos(turn)), globe(x - step * Math.sin(turn), z + step * Math.cos(turn)))
-			val big = 2 * step / (half / Math.PI)
+			val toward = apart(globe(x - step * cos(turn), z - step * sin(turn)), globe(x + step * cos(turn), z + step * sin(turn)))
+			val round = apart(globe(x + step * sin(turn), z - step * cos(turn)), globe(x - step * sin(turn), z + step * cos(turn)))
+			val big = 2 * step / (half / PI)
 			assertTrue(big / toward < 3.4 && big / round < 1.8, "$away off: ${big / toward}, ${big / round}")
 			assertEquals(2.0, round / toward, 0.1, "$away off")
 			assertEquals(map.scale(x, z), sqrt(big / toward * big / round), 0.02 * map.scale(x, z))
@@ -133,7 +136,7 @@ class GuyouMapTest {
 			if (hypot(abs(x) - half / 2, abs(z) - half / 2) < GuyouMap.SQUASHED * half + 100) return@repeat
 			val north = map.north(x, z)
 			val step = 40.0
-			fun up(turn: Double) = globe(x + step * Math.sin(turn), z - step * Math.cos(turn))[2]
+			fun up(turn: Double) = globe(x + step * sin(turn), z - step * cos(turn))[2]
 			assertTrue(up(north) > globe(x, z)[2])
 			assertEquals(up(north + 0.3), up(north - 0.3), 2e-9)
 		}

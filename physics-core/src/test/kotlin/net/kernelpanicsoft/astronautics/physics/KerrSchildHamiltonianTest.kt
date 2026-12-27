@@ -2,7 +2,10 @@ package net.kernelpanicsoft.astronautics.physics
 
 import net.kernelpanicsoft.astronautics.physics.geodesic.NullRay
 import net.kernelpanicsoft.astronautics.physics.spacetime.Kerr
+import java.util.Random
+import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -138,7 +141,7 @@ class KerrSchildHamiltonianTest {
 
 	@Test
 	fun `closed-form gradient matches finite differences`() {
-		val random = java.util.Random(7)
+		val random = Random(7)
 		for (a in listOf(0.0, 0.5, 0.9, -0.99)) repeat(200) {
 			val m = 1.0
 			val x = V(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).let { it * ((2.5 + 40.0 * random.nextDouble()) / it.length()) }
@@ -160,7 +163,7 @@ class KerrSchildHamiltonianTest {
 		val against = march(V(-60.0, 8.0, 0.0), V(1.0, 0.0, 0.0), m, a, 80.0)!!
 		val bendWith = acos(with.x)
 		val bendAgainst = acos(against.x)
-		assertTrue(bendWith != bendAgainst && kotlin.math.abs(bendWith - bendAgainst) > 0.02, "bends $bendWith vs $bendAgainst")
+		assertTrue(bendWith != bendAgainst && abs(bendWith - bendAgainst) > 0.02, "bends $bendWith vs $bendAgainst")
 	}
 
 	@Test
@@ -205,7 +208,7 @@ class KerrSchildHamiltonianTest {
 		val horizon = m + sqrt(m * m - a * a)
 		var hi = r0
 		val steps = 64
-		val ratio = Math.pow(horizon * 1.02 / r0, 1.0 / steps)
+		val ratio = (horizon * 1.02 / r0).pow(1.0 / steps)
 		for (i in 1..steps) {
 			val lo = hi * ratio
 			if (radial(lo) < 0.0) {

@@ -52,7 +52,7 @@ object EdgeScaler {
 
 	/** [pixels] ([width] by [height], 0xRRGGBB in the low bytes) scaled up [SCALE] times, read round both ways. */
 	fun scale(pixels: IntArray, width: Int, height: Int): IntArray {
-		fun at(x: Int, y: Int): Int = pixels[Math.floorMod(y, height) * width + Math.floorMod(x, width)]
+		fun at(x: Int, y: Int): Int = pixels[y.mod(height) * width + x.mod(width)]
 		// (A texel's corners by turn: 0 its bottom right, 1 bottom left, 2 top left, 3 top right. In turn t's frame,
 		// (dx, dy) is (rx, ry) on the image, so its own bottom right is that corner; its top right is turn t + 3's and
 		// its bottom left turn t + 1's.)

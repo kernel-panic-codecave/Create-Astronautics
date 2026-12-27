@@ -16,6 +16,7 @@ import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
@@ -184,7 +185,7 @@ object SpacetimeGrid {
 			val box = regionOf(source).intersect(near).takeIf { it.xsize > 0 && it.ysize > 0 && it.zsize > 0 } ?: continue
 			// (Its spacing a power of two of a block, its corners on multiples of it: block-aligned.)
 			val size = max(box.xsize, max(box.ysize, box.zsize))
-			val s = 2.0.pow(kotlin.math.round(log2(size / CELLS))).coerceIn(0.25, 8.0)
+			val s = 2.0.pow(round(log2(size / CELLS))).coerceIn(0.25, 8.0)
 			val lo = Vector3d(floor(box.minX / s) * s, floor(box.minY / s) * s, floor(box.minZ / s) * s)
 			val n = intArrayOf(((box.maxX - lo.x) / s).toInt() + 2, ((box.maxY - lo.y) / s).toInt() + 2, ((box.maxZ - lo.z) / s).toInt() + 2)
 			val aligned = AABB(lo.x, lo.y, lo.z, lo.x + (n[0] - 1) * s, lo.y + (n[1] - 1) * s, lo.z + (n[2] - 1) * s)
@@ -192,14 +193,14 @@ object SpacetimeGrid {
 			built += Lattice(lo, s, n, Vector3d(aligned.center.x, aligned.center.y, aligned.center.z), 0.5 * size, frameAt = frameAt)
 		}
 		// The world's: the camera's chunk section at every block corner, then every fourth corner out to WORLD_REACH.
-		val sx = Math.floorDiv(floor(camera.x).toInt(), 16) * 16
-		val sy = Math.floorDiv(floor(camera.y).toInt(), 16) * 16
-		val sz = Math.floorDiv(floor(camera.z).toInt(), 16) * 16
+		val sx = (floor(camera.x).toInt()).floorDiv(16) * 16
+		val sy = (floor(camera.y).toInt()).floorDiv(16) * 16
+		val sz = (floor(camera.z).toInt()).floorDiv(16) * 16
 		val section = AABB(sx.toDouble(), sy.toDouble(), sz.toDouble(), sx + 16.0, sy + 16.0, sz + 16.0)
 		val fine = intArrayOf(17, 17, 17)
 		built += Lattice(Vector3d(sx.toDouble(), sy.toDouble(), sz.toDouble()), 1.0, fine, Vector3d(section.center.x, section.center.y, section.center.z), 8.0, faint = true, skip = boxes, frameAt = frameAt)
 		val w = WORLD_SPACING
-		fun snap(v: Double) = Math.floorDiv(floor(v).toInt(), w) * w
+		fun snap(v: Double) = (floor(v).toInt()).floorDiv(w) * w
 		val cx = snap(camera.x - WORLD_REACH)
 		val cy = snap(camera.y - WORLD_REACH)
 		val cz = snap(camera.z - WORLD_REACH)

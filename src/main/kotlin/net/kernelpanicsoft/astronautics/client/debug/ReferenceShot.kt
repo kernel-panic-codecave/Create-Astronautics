@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.client.debug
 
 import com.mojang.blaze3d.platform.NativeImage
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.spacetime.CompiledFieldTypes
 import net.kernelpanicsoft.astronautics.physics.compile.FieldSet
 import net.kernelpanicsoft.astronautics.physics.integrate.LightPath
@@ -69,7 +70,7 @@ object ReferenceShot {
 		val file = File(File(minecraft.gameDirectory, "screenshots"), "${stamp}_reference.png")
 		job = Job(
 			eye, Vector3d(camera.lookVector), Vector3d(camera.upVector), Vector3d(camera.leftVector).negate(),
-			tan(Math.toRadians(minecraft.options.fov().get().toDouble()) / 2.0), aspect, (COLUMNS / aspect).toInt(),
+			tan(toRadians(minecraft.options.fov().get().toDouble()) / 2.0), aspect, (COLUMNS / aspect).toInt(),
 			LightPath(field, rtol = 1e-8, atol = 1e-10), sources.size, file,
 		)
 		minecraft.player?.displayClientMessage(Component.literal("Tracing the view exactly through ${sources.size} source(s)..."), false)

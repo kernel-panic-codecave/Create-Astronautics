@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.physics
 
 import net.kernelpanicsoft.astronautics.physics.geodesic.CoordinateAcceleration
 import net.kernelpanicsoft.astronautics.physics.spacetime.Kerr
+import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -16,7 +17,7 @@ class CoordinateAccelerationTest {
 		acc.compute(doubleArrayOf(0.0, r, 0.0, 0.0), doubleArrayOf(0.0, 0.0, 0.0), out)
 		// d²r/dt² = −(M/r²)(1 − 2M/r), identical in Kerr–Schild time at the turning point.
 		assertClose(-(1 / (r * r)) * (1 - 2 / r), out[0], 1e-12, "radial")
-		assertTrue(kotlin.math.abs(out[1]) < 1e-15 && kotlin.math.abs(out[2]) < 1e-15)
+		assertTrue(abs(out[1]) < 1e-15 && abs(out[2]) < 1e-15)
 	}
 
 	@Test

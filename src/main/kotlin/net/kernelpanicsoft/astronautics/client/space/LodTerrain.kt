@@ -6,24 +6,35 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.renderer.FogRenderer
 import net.minecraft.client.renderer.GameRenderer
+import net.minecraft.client.renderer.ShaderInstance
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.tags.BiomeTags
+import net.minecraft.tags.TagKey
 import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.material.FogType
+import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
+import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
+import net.neoforged.neoforge.client.event.ViewportEvent
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.common.Tags
 import org.joml.Matrix4f
 import org.lwjgl.opengl.GL11
+import qouteall.imm_ptl.core.render.context_management.PortalRendering
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.abs
 import kotlin.math.floor
@@ -71,12 +82,12 @@ object LodTerrain {
 	}
 
 	/** The shader it's drawn with (far_terrain: laid on the sphere, hazed), once loaded. */
-	var SHADER: net.minecraft.client.renderer.ShaderInstance? = null
+	var SHADER: ShaderInstance? = null
 
 	/** Loads [SHADER] with the game's others. */
-	fun registerShaders(event: net.neoforged.neoforge.client.event.RegisterShadersEvent) {
-		event.registerShader(net.minecraft.client.renderer.ShaderInstance(event.resourceProvider,
-			net.kernelpanicsoft.astronautics.CreateAstronautics.id("far_terrain"), DefaultVertexFormat.POSITION_TEX_COLOR)) { SHADER = it }
+	fun registerShaders(event: RegisterShadersEvent) {
+		event.registerShader(ShaderInstance(event.resourceProvider,
+			CreateAstronautics.id("far_terrain"), DefaultVertexFormat.POSITION_TEX_COLOR)) { SHADER = it }
 	}
 
 	private val drawn = HashMap<Key, Drawn>()
@@ -126,10 +137,10 @@ object LodTerrain {
 	 * don't fade out at the render distance, where the far terrain goes on at the same heights, but haze as it does with
 	 * distance. (Not under a fluid, nor for the sky's own fog.)
 	 */
-	private fun fog(event: net.neoforged.neoforge.client.event.ViewportEvent.RenderFog) {
+	private fun fog(event: ViewportEvent.RenderFog) {
 		val reach = reachLast
-		if (reach <= 0.0 || event.mode != net.minecraft.client.renderer.FogRenderer.FogMode.FOG_TERRAIN) return
-		if (event.camera.fluidInCamera != net.minecraft.world.level.material.FogType.NONE) return
+		if (reach <= 0.0 || event.mode != FogRenderer.FogMode.FOG_TERRAIN) return
+		if (event.camera.fluidInCamera != FogType.NONE) return
 		val level = Minecraft.getInstance().level ?: return
 		if (PlanetGravity.of(level) == null) return
 		// (No air, no haze.)
@@ -145,7 +156,7 @@ object LodTerrain {
 	private fun render(event: RenderLevelStageEvent) {
 		if (event.stage != RenderLevelStageEvent.Stage.AFTER_SKY) return
 		// (In a portal's view, only across the planet's edges: there what's past them, as from the camera's own.)
-		if (qouteall.imm_ptl.core.render.context_management.PortalRendering.isRendering()) { acrossEdge(event); return }
+		if (PortalRendering.isRendering()) { acrossEdge(event); return }
 		val mc = Minecraft.getInstance()
 		val level = mc.level ?: return
 		val planet = PlanetGravity.of(level)?.takeIf { VoxelLod.on } ?: run { reachLast = 0.0; mainCamera = null; return }
@@ -184,7 +195,7 @@ object LodTerrain {
 		for (key in wanted) {
 			var at: Key? = key
 			if (key !in drawn) ask(key)
-			while (at != null && at !in drawn) at = if (at.level >= LodTiles.TOP) null else Key(name, at.level + 1, Math.floorDiv(at.tx, 2), Math.floorDiv(at.tz, 2))
+			while (at != null && at !in drawn) at = if (at.level >= LodTiles.TOP) null else Key(name, at.level + 1, at.tx.floorDiv(2), at.tz.floorDiv(2))
 			at?.let { shown += it }
 		}
 		shownLast = shown.size
@@ -196,7 +207,7 @@ object LodTerrain {
 	}
 
 	/** How this frame's voxels are seen and lit (LodGpu.View's round and sun). */
-	private var round: net.kernelpanicsoft.astronautics.client.lod.LodGpu.Round? = null
+	private var round: LodGpu.Round? = null
 	private val NO_SUN = floatArrayOf(0f, 1f, 0f, 0f)
 	private var sun = NO_SUN
 
@@ -214,7 +225,7 @@ object LodTerrain {
 		private set
 
 	/** Where the camera's own view was drawn from this frame (null: not over a planet). */
-	private var mainCamera: net.minecraft.world.phys.Vec3? = null
+	private var mainCamera: Vec3? = null
 	private val mainLooks = Matrix4f()
 
 	/**
@@ -227,7 +238,7 @@ object LodTerrain {
 		mainCamera?.let { m -> val c = event.camera.position; lastPortalShift = "${c.x - m.x}, ${c.y - m.y}, ${c.z - m.z} (level ${Minecraft.getInstance().level?.dimension()?.location()})" }
 		val level = Minecraft.getInstance().level ?: return
 		val planet = PlanetGravity.of(level) ?: return
-		if (!net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level)) return
+		if (!PlanetSurfaces.wraps(level)) return
 		val main = mainCamera ?: return
 		val camera = event.camera.position
 		val shape = planet.shape
@@ -328,7 +339,7 @@ object LodTerrain {
 			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round)
 		}
 		// (The far clouds, before its depth goes: behind its mountains.)
-		Minecraft.getInstance().level?.let { Clouds.far(it, modelView, far, net.minecraft.world.phys.Vec3(across?.x(cx) ?: cx, height + PlanetGravity.of(it)!!.sea, across?.z(cz) ?: cz)) }
+		Minecraft.getInstance().level?.let { Clouds.far(it, modelView, far, Vec3(across?.x(cx) ?: cx, height + PlanetGravity.of(it)!!.sea, across?.z(cz) ?: cz)) }
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
@@ -412,7 +423,7 @@ object LodTerrain {
 			image.setPixelRGBA(x, y, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
 		}
 		val world = tile.dimension.replace(Regex("[^a-z0-9/._-]"), "_")
-		val id = net.kernelpanicsoft.astronautics.CreateAstronautics.id("far/$world/${tile.level}/${tile.tx}_${tile.tz}".replace('-', 'm'))
+		val id = CreateAstronautics.id("far/$world/${tile.level}/${tile.tx}_${tile.tz}".replace('-', 'm'))
 		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(false, false) })
 		return id
 	}
@@ -421,7 +432,7 @@ object LodTerrain {
 	private fun ground(biome: Biome?, over: Double): Int {
 		if (biome == null) return 0x7A8A5A
 		val holder = Minecraft.getInstance().level?.registryAccess()?.registryOrThrow(Registries.BIOME)?.wrapAsHolder(biome)
-		fun has(tag: net.minecraft.tags.TagKey<Biome>) = holder?.`is`(tag) == true
+		fun has(tag: TagKey<Biome>) = holder?.`is`(tag) == true
 		val base = when {
 			has(Tags.Biomes.IS_SNOWY) || has(Tags.Biomes.IS_ICY) -> 0xEEF2F5
 			has(Tags.Biomes.IS_DESERT) || has(BiomeTags.IS_BEACH) -> 0xDCCB91

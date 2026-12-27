@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.physics.geodesic
 
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.ComposedSpacetime
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.FieldSample
+import kotlin.math.sqrt
 
 /**
  * Light through a [ComposedSpacetime] in Hamiltonian form, needing only the inverse metric: with `H = ½ g^{μν} p_μ p_ν`,
@@ -66,13 +67,13 @@ class HamiltonianRay(val spacetime: ComposedSpacetime, rtol: Double = 1e-9, atol
 		try {
 			advance(state, Double.MAX_VALUE, stepLimit = { s ->
 				derivative(s, dydt)
-				maxSegment / kotlin.math.sqrt(dydt[1] * dydt[1] + dydt[2] * dydt[2] + dydt[3] * dydt[3]).coerceAtLeast(1e-9)
+				maxSegment / sqrt(dydt[1] * dydt[1] + dydt[2] * dydt[2] + dydt[3] * dydt[3]).coerceAtLeast(1e-9)
 			}) { s ->
 				val last = points.last()
 				val dx = s[1] - last[0]
 				val dy = s[2] - last[1]
 				val dz = s[3] - last[2]
-				length += kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+				length += sqrt(dx * dx + dy * dy + dz * dz)
 				points += doubleArrayOf(s[1], s[2], s[3])
 				when {
 					spacetime.captures(s) -> { end = NullRay.End.CAPTURED; false }

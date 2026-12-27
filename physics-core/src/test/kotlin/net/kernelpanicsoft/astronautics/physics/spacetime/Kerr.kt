@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.physics.spacetime
 import net.kernelpanicsoft.astronautics.physics.math.Dual3
 import net.kernelpanicsoft.astronautics.physics.math.plus
 import net.kernelpanicsoft.astronautics.physics.math.times
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -14,7 +15,7 @@ import kotlin.math.sqrt
 class Kerr(val m: Double, val a: Double = 0.0) : KerrSchildSpacetime() {
 	init {
 		require(m > 0.0) { "mass must be positive, was $m" }
-		require(kotlin.math.abs(a) <= m) { "|a| must not exceed m (a=$a, m=$m)" }
+		require(abs(a) <= m) { "|a| must not exceed m (a=$a, m=$m)" }
 	}
 
 	/** Dimensionless spin `a / M`. */

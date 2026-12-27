@@ -6,6 +6,7 @@ import foundry.veil.api.client.render.VeilLevelPerspectiveRenderer
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.OrbitPrediction
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.SystemBodies
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.RenderType
@@ -94,7 +95,7 @@ object OrbitTracker {
 		left += ""
 		val radius = body.radius
 		if (state.e < 1.0) {
-			left += "Orbit round ${body.name}: %.1f to %.1f blocks above, e %.3f, i %.1f°".format(state.periapsis - radius, state.apoapsis - radius, state.e, Math.toDegrees(state.inclination))
+			left += "Orbit round ${body.name}: %.1f to %.1f blocks above, e %.3f, i %.1f°".format(state.periapsis - radius, state.apoapsis - radius, state.e, toDegrees(state.inclination))
 			left += "  a lap %s; periapsis in %s, apoapsis in %s; %.2f blocks/s".format(time(state.period), time(state.toPeriapsis), time(state.toApoapsis), state.speed)
 		} else {
 			left += "Escaping ${body.name}: e %.3f, nearest %.1f blocks above, %.2f blocks/s".format(state.e, state.periapsis - radius, state.speed)

@@ -5,6 +5,7 @@ import java.util.Random
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.floor
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,7 +38,7 @@ class WeatherFieldTest {
 			return Triple(rain / N.toDouble(), thunder / N.toDouble(), cloud / N)
 		}
 		val all = share { asin(random.nextDouble() * 2 - 1) }
-		val belts = listOf(0, 15, 30, 45, 60, 75, 89).associateWith { share { Math.toRadians(it.toDouble()) }.first }
+		val belts = listOf(0, 15, 30, 45, 60, 75, 89).associateWith { share { toRadians(it.toDouble()) }.first }
 		println("Weather over all: rain ${all.first}, thunder ${all.second}, cloud ${all.third}; rain by latitude $belts")
 		assertEquals(0.16, all.first, 0.04)
 		assertEquals(0.016, all.second, 0.008)
@@ -79,8 +80,8 @@ class WeatherFieldTest {
 			assertEquals(field.at(lat, lon, t), twin.at(lat, lon, t))
 			near(field.at(lat, 1.0e-9, t), field.at(lat, 2 * PI - 1.0e-9, t))
 			near(field.at(PI / 2 - 1.0e-9, lon, t), field.at(PI / 2 - 1.0e-9, lon + PI, t))
-			for (edge in listOf(25.0, 30.0, 35.0, 45.0, 55.0, 60.0, 65.0)) near(field.at(Math.toRadians(edge) - 1.0e-9, lon, t), field.at(Math.toRadians(edge) + 1.0e-9, lon, t))
-			for (lasts in listOf(5000.0, 7500.0, 10_000.0, 30_000.0)) Math.floor(t / lasts).let { near(field.at(lat, lon, it * lasts - 1.0e-4), field.at(lat, lon, it * lasts + 1.0e-4)) }
+			for (edge in listOf(25.0, 30.0, 35.0, 45.0, 55.0, 60.0, 65.0)) near(field.at(toRadians(edge) - 1.0e-9, lon, t), field.at(toRadians(edge) + 1.0e-9, lon, t))
+			for (lasts in listOf(5000.0, 7500.0, 10_000.0, 30_000.0)) floor(t / lasts).let { near(field.at(lat, lon, it * lasts - 1.0e-4), field.at(lat, lon, it * lasts + 1.0e-4)) }
 		}
 		println("Weather's seams: at most $most")
 		assertTrue(most < 1.0e-3)

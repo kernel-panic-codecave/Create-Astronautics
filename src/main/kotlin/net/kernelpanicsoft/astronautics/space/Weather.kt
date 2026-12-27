@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.space
 
+import kotlin.math.floor
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
@@ -19,6 +20,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import java.util.Collections
 import java.util.WeakHashMap
@@ -139,9 +141,9 @@ object Weather {
 
 	/** [now] for all of the chunk ([x], [z]) is in: kept a second, as every chunk asks each tick. */
 	private fun chunk(level: Level, sky: Sky, x: Double, z: Double): WeatherField.State {
-		val cx = Math.floor(x / 16.0).toInt()
-		val cz = Math.floor(z / 16.0).toInt()
-		val t = Math.floor(time(level) / STEP) * STEP
+		val cx = floor(x / 16.0).toInt()
+		val cz = floor(z / 16.0).toInt()
+		val t = floor(time(level) / STEP) * STEP
 		val i = (cx * 31 + cz) and (CHUNKS - 1)
 		sky.chunks[i]?.let { if (it.x == cx && it.z == cz && it.t == t) return it.state }
 		return at(sky, cx * 16.0 + 8.0, cz * 16.0 + 8.0, t).also { sky.chunks[i] = Chunk(cx, cz, t, it) }
@@ -246,7 +248,7 @@ object Weather {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
 			(event.entity as? ServerPlayer)?.let { AstronauticsNetwork.toPlayer(it, data(it.server).now) }
 		}
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppedEvent> {
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> {
 			kept = null
 			told = Told()
 		}

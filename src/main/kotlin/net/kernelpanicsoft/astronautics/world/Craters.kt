@@ -21,9 +21,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -128,8 +131,8 @@ data class Craters(
 			val folded = shape.folded
 			if (bigs.isNotEmpty()) big(x, z, least, at, sum)
 			val sideZ = if (folded) side else shape.sideZ
-			val u = Math.floorMod(if (folded) x else x - (shape.centreX - shape.half), side).toDouble()
-			val v = Math.floorMod(if (folded) z else z - (shape.centreZ - shape.halfZ), sideZ).toDouble()
+			val u = (if (folded) x else x - (shape.centreX - shape.half)).mod(side).toDouble()
+			val v = (if (folded) z else z - (shape.centreZ - shape.halfZ)).mod(sideZ).toDouble()
 			// (By a corner a folding ground turns about: those with their middles near it laid on the globe round it, round there.)
 			val by = if (folded) WholeNoise.Corner.by(x.toDouble(), z.toDouble(), side.toDouble()) else null
 			for ((octave, size) in sizes.withIndex()) {
@@ -140,11 +143,11 @@ data class Craters(
 				val ci = (u / cell).toInt()
 				val cj = (v / cellZ).toInt()
 				for (di in -1..1) for (dj in -1..1) {
-					val i = Math.floorMod(ci + di, size.cells)
-					val j = Math.floorMod(cj + dj, size.cellsZ)
+					val i = (ci + di).mod(size.cells)
+					val j = (cj + dj).mod(size.cellsZ)
 					// (Each cell and the one it's turned onto are one: its crater the first's, turned round in the second.)
-					val i2 = Math.floorMod(size.cells / 2 - 1 - i, size.cells)
-					val j2 = Math.floorMod(size.cellsZ / 2 - 1 - j, size.cellsZ)
+					val i2 = (size.cells / 2 - 1 - i).mod(size.cells)
+					val j2 = (size.cellsZ / 2 - 1 - j).mod(size.cellsZ)
 					if (folded && i == i2 && j == j2) continue
 					val turned = folded && (j2 < j || j2 == j && i2 < i)
 					val r = if (turned) random(octave, i2, j2) else random(octave, i, j)
@@ -169,8 +172,8 @@ data class Craters(
 		private fun round(by: WholeNoise.Corner, octave: Int, size: Size, least: Double, sum: Sum) {
 			val within = OWN * sqrt(0.5) * GuyouMap.SQUASHED * shape.half
 			val cell = shape.side.toDouble() / size.cells
-			val ci = kotlin.math.floor(by.x / cell).toInt()
-			val cj = kotlin.math.floor(by.z / cell).toInt()
+			val ci = floor(by.x / cell).toInt()
+			val cj = floor(by.z / cell).toInt()
 			for (i in ci - 1..ci + 1) for (j in cj - 1..cj + 1) {
 				val r = random(octave + sizes.size * (by.which + 1), i, j)
 				if (unit(r, 0) >= craters.chance) continue
@@ -298,7 +301,7 @@ data class Craters(
 				break
 			}
 			for (octave in 0 until BIGS) {
-				val biggest = radius * BIGGEST / Math.pow(3.0, octave.toDouble())
+				val biggest = radius * BIGGEST / 3.0.pow(octave.toDouble())
 				val from = all.size
 				val count = (4.0 * PI * (radius / (biggest * APART)) * (radius / (biggest * APART)) * craters.chance).roundToInt()
 				for (n in 0 until count) for (attempt in 0 until 12) {
@@ -334,7 +337,7 @@ data class Craters(
 
 		/** Noise, -1 to 1, a cell a unit across: random at its cells' corners, eased between them. */
 		private fun smooth(x: Double, y: Double, z: Double, octave: Int): Double {
-			val i = kotlin.math.floor(x).toInt(); val j = kotlin.math.floor(y).toInt(); val k = kotlin.math.floor(z).toInt()
+			val i = floor(x).toInt(); val j = floor(y).toInt(); val k = floor(z).toInt()
 			fun ease(t: Double) = t * t * (3.0 - 2.0 * t)
 			val u = ease(x - i); val v = ease(y - j); val w = ease(z - k)
 			fun corner(a: Int, b: Int, c: Int) = 2.0 * unit(random(100 + octave, i + a, j + b) xor (k + c) * 0x5851F42D4C957F2DL, 0) - 1.0
@@ -391,7 +394,7 @@ data class Craters(
 			return bigs.indices.filter { off(middle, bigs[it].x, bigs[it].y, bigs[it].z) < 1.1 * round + bigs[it].reach }.toIntArray()
 		}
 
-		private fun wrap(d: Double, side: Double): Double = d - side * Math.round(d / side)
+		private fun wrap(d: Double, side: Double): Double = d - side * (d / side).roundToLong()
 
 		private fun random(octave: Int, i: Int, j: Int): Long {
 			var r = seed xor (octave * 0x9E3779B97F4A7C15uL.toLong()) xor (i * 0x632BE59BD9B4E019L) xor (j * 0x8CB92BA72F3D8DD7uL.toLong())

@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -109,10 +110,10 @@ class WeatherField(private val seed: Long, private val round: Double, val climat
 		private const val STORMY = 0.2
 
 		/** The latitudes where the winds change (radians), half how far they mix over, how fast each blows (blocks a second, east), and the latitude that's true at. */
-		private val WINDS = doubleArrayOf(Math.toRadians(30.0), Math.toRadians(60.0))
-		private val MEET = Math.toRadians(5.0)
+		private val WINDS = doubleArrayOf(toRadians(30.0), toRadians(60.0))
+		private val MEET = toRadians(5.0)
 		private val SPEEDS = doubleArrayOf(-10.0, 14.0, -8.0)
-		private val MIDDLES = doubleArrayOf(0.0, Math.toRadians(45.0), Math.toRadians(70.0))
+		private val MIDDLES = doubleArrayOf(0.0, toRadians(45.0), toRadians(70.0))
 
 		/** How wet each latitude is, every 15 degrees from the equator: the tropics' rains, the dry belts, the middle latitudes', the poles'. */
 		private val WETNESS = doubleArrayOf(0.4, 0.0, -0.35, 0.1, 0.25, 0.0, -0.3)
@@ -121,7 +122,7 @@ class WeatherField(private val seed: Long, private val round: Double, val climat
 		internal const val SPREAD = 0.27
 
 		private fun wetness(latitude: Double): Double {
-			val at = (abs(latitude) / Math.toRadians(15.0)).coerceIn(0.0, WETNESS.size - 1.001)
+			val at = (abs(latitude) / toRadians(15.0)).coerceIn(0.0, WETNESS.size - 1.001)
 			val i = at.toInt()
 			return WETNESS[i] + (WETNESS[i + 1] - WETNESS[i]) * (at - i)
 		}

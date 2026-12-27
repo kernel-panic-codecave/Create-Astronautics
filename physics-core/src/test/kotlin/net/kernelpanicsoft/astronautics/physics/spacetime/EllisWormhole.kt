@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.physics.spacetime
 
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The Ellis–Bronnikov ("drainhole") traversable wormhole with throat radius [throat]:
@@ -16,7 +17,7 @@ class EllisWormhole(val throat: Double) : Spacetime {
 	}
 
 	/** Areal radius `√(l² + b₀²)` of the sphere at proper distance [l]. */
-	fun arealRadius(l: Double): Double = kotlin.math.sqrt(l * l + throat * throat)
+	fun arealRadius(l: Double): Double = sqrt(l * l + throat * throat)
 
 	override fun metric(x: DoubleArray, out: DoubleArray) {
 		val area = x[1] * x[1] + throat * throat

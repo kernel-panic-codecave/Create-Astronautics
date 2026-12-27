@@ -1,5 +1,9 @@
 package net.kernelpanicsoft.astronautics.throat
 
+import net.kernelpanicsoft.astronautics.physics.toDegrees
+import java.util.WeakHashMap
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
@@ -290,8 +294,8 @@ object Throats {
 	fun send(entity: Entity, level: ServerLevel, centre: Vec3, halfHeight: Double, velocity: Vec3, facing: Vec3): Entity {
 		val feet = centre.subtract(0.0, halfHeight, 0.0)
 		warm(level, feet)
-		val yaw = Math.toDegrees(kotlin.math.atan2(-facing.x, facing.z)).toFloat()
-		val pitch = Math.toDegrees(-kotlin.math.asin(facing.normalize().y.coerceIn(-1.0, 1.0))).toFloat()
+		val yaw = toDegrees(atan2(-facing.x, facing.z)).toFloat()
+		val pitch = toDegrees(-asin(facing.normalize().y.coerceIn(-1.0, 1.0))).toFloat()
 		// (A player keeps its look and its motion, along its own axes: its frame's been turned instead,
 		// PlayerOrientation. Moved by as much as it goes, so its client keeps its motion.)
 		if (entity is ServerPlayer) {
@@ -337,7 +341,7 @@ object Throats {
 	 * The chunk loaders each player has of ours (Immersive Portals': what it loads it sends that player, other levels
 	 * too), so a wormhole's crossing is seamless both ways: where a thing comes out is already there ([watch]).
 	 */
-	private val watching = java.util.WeakHashMap<ServerPlayer, Set<ChunkLoader>>()
+	private val watching = WeakHashMap<ServerPlayer, Set<ChunkLoader>>()
 
 	/** How near a mouth's sphere (blocks) a player has its throat loaded. */
 	private const val NEAR = 48.0

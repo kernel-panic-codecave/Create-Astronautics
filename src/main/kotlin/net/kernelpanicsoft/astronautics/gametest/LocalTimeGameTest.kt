@@ -4,6 +4,8 @@ import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SleepWarp
@@ -14,7 +16,9 @@ import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.dimension.DimensionType
 import net.minecraft.world.phys.Vec3
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
@@ -44,11 +48,11 @@ class LocalTimeGameTest {
 		val earth = moon.parent!!
 		val ground = PlanetSurfaces.surface(server, galaxy.home.id, moon.body!!)!!
 		val seen = ArrayList<Int>()
-		fun at(body: net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody, t: Double) = DoubleArray(3).also { play.position(body, t, it) }.let { Vec3(it[0], it[1], it[2]) }
+		fun at(body: PlayBody, t: Double) = DoubleArray(3).also { play.position(body, t, it) }.let { Vec3(it[0], it[1], it[2]) }
 		var turned = 0.0
 		var last = at(earth, SpaceClock.seconds(ground)).subtract(at(moon, SpaceClock.seconds(ground))).normalize()
 		var days = 0.0
-		while (turned < 2.2 * Math.PI) {
+		while (turned < 2.2 * PI) {
 			val t = SpaceClock.seconds(ground)
 			val way = at(earth, t).subtract(at(moon, t)).normalize()
 			turned += acos(way.dot(last).coerceIn(-1.0, 1.0)); last = way
@@ -57,9 +61,9 @@ class LocalTimeGameTest {
 			// (How far from full, of 4, either side of it.)
 			val from = minOf(phase, 8 - phase)
 			// (Its phase goes by how far round it is, half of one off at most; its orbit's five degrees' tilt has it that much farther off the Sun's line.)
-			assertTrue(abs(from - 4.0 * (1.0 - apart / Math.PI)) <= 0.5 + 0.05, "phase $phase, but it's ${Math.toDegrees(apart)} degrees from the Sun")
+			assertTrue(abs(from - 4.0 * (1.0 - apart / PI)) <= 0.5 + 0.05, "phase $phase, but it's ${toDegrees(apart)} degrees from the Sun")
 			assertTrue(ground.dimensionType().moonPhase(ground.dayTime) == phase, "a dimension's type has it another")
-			assertTrue(ground.moonBrightness == net.minecraft.world.level.dimension.DimensionType.MOON_BRIGHTNESS_PER_PHASE[phase], "its brightness is another's")
+			assertTrue(ground.moonBrightness == DimensionType.MOON_BRIGHTNESS_PER_PHASE[phase], "its brightness is another's")
 			if (seen.lastOrNull() != phase) seen += phase
 			SpaceClock.skip(server, 20.0 * 1800.0); days += 1800.0
 		}
@@ -122,7 +126,7 @@ class LocalTimeGameTest {
 				val t = b.orbit!!.period * n / 24.0
 				val r = DoubleArray(3).also { b.orbit!!.position(t, it) }
 				val face = DoubleArray(3).also { GlobeChart.wayAt(0.5, 0.5, SphereFrames.spin(play, b, t), it) }
-				Math.toDegrees(acos((-(0..2).sumOf { r[it] * face[it] } / sqrt(r.sumOf { it * it })).coerceIn(-1.0, 1.0)))
+				toDegrees(acos((-(0..2).sumOf { r[it] * face[it] } / sqrt(r.sumOf { it * it })).coerceIn(-1.0, 1.0)))
 			}
 		}
 		val moon = off("Moon")

@@ -1,7 +1,13 @@
 package net.kernelpanicsoft.astronautics.space
 
+import dev.ryanhcode.sable.Sable
+import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
@@ -9,6 +15,7 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.resources.ResourceKey
+import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.util.Mth
@@ -18,9 +25,16 @@ import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.EntityTickEvent
+import net.neoforged.neoforge.event.tick.ServerTickEvent
 import org.joml.Matrix3d
 import org.joml.Quaterniond
+import org.joml.Vector3d
+import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
+import qouteall.imm_ptl.core.portal.Portal
+import java.util.UUID
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
 import kotlin.math.roundToInt
 
 /**
@@ -47,7 +61,7 @@ object SurfaceCrossing {
 	fun shellHeight(surface: Level): Double = (top(surface) - surface.seaLevel).toDouble()
 
 	/** Each body's shell's height over its globe (by its map), once its surface's known ([shellHeight]). */
-	private val shellHeights = java.util.concurrent.ConcurrentHashMap<ResourceKey<Level>, Double>()
+	private val shellHeights = ConcurrentHashMap<ResourceKey<Level>, Double>()
 
 	/** [map]'s body's shell's height over its globe, its surface [surface] (looked for once). */
 	fun shellHeight(map: ResourceKey<Level>, surface: () -> Level?): Double? =
@@ -71,7 +85,7 @@ object SurfaceCrossing {
 	private val charts = WeakHashMap<Entity, Tracked>()
 
 	/** Each ship's chart, likewise. */
-	private val shipCharts = HashMap<java.util.UUID, Tracked>()
+	private val shipCharts = HashMap<UUID, Tracked>()
 
 	/** [entity]'s chart, if it's over a planet and has one (for tests). */
 	fun chartOf(entity: Entity): GlobeChart? {
@@ -125,9 +139,9 @@ object SurfaceCrossing {
 	fun cross(event: EntityTickEvent.Pre) {
 		val entity = event.entity
 		val level = entity.level() as? ServerLevel ?: return
-		if (entity is qouteall.imm_ptl.core.portal.Portal || entity.isPassenger || entity.isRemoved) return
+		if (entity is Portal || entity.isPassenger || entity.isRemoved) return
 		// (Aboard a ship, the ship carries it.)
-		if (dev.ryanhcode.sable.Sable.HELPER.getContaining(level, entity.x, entity.z) != null) return
+		if (Sable.HELPER.getContaining(level, entity.x, entity.z) != null) return
 		// (A player's place this tick kept, after this tick's crossing's worked out from last tick's.)
 		if (entity is ServerPlayer) {
 			try {
@@ -150,7 +164,7 @@ object SurfaceCrossing {
 	 * the place (its height as far under the plane as it's gone under the shell), and the turn there (the shell's
 	 * axes to the plane's) as its [chart] has it, the planet turned [spin].
 	 */
-	private fun downTo(server: net.minecraft.server.MinecraftServer, over: Over, centre: Vec3, chart: GlobeChart, spin: Double): Triple<ServerLevel, Vec3, Matrix3d>? {
+	private fun downTo(server: MinecraftServer, over: Over, centre: Vec3, chart: GlobeChart, spin: Double): Triple<ServerLevel, Vec3, Matrix3d>? {
 		val surface = PlanetSurfaces.surface(server, over.star, over.body.body ?: return null) ?: return null
 		val shape = GlobeMaps.shapeOf(over.body)
 		val x = shape.centreX - shape.half + chart.u * shape.side
@@ -228,7 +242,7 @@ object SurfaceCrossing {
 	private class UpTo(val map: ResourceKey<Level>, val body: PlayBody, val at: Vec3, val toShell: Matrix3d, val chart: GlobeChart)
 
 	/** [at] (from [map]'s body's centre, true blocks) moving [moving] (a second) in a frame there: the frame, its level, and the place and motion in it. */
-	private fun intoFrame(server: net.minecraft.server.MinecraftServer, map: ResourceKey<Level>, at: Vec3, moving: Vec3): FrameAt {
+	private fun intoFrame(server: MinecraftServer, map: ResourceKey<Level>, at: Vec3, moving: Vec3): FrameAt {
 		val galaxy = GalaxyWorld.of(server)
 		val grid = Grid.scale(galaxy, map)
 		val r = doubleArrayOf(at.x / grid, at.y / grid, at.z / grid)
@@ -273,8 +287,8 @@ object SurfaceCrossing {
 	 * taken off or put back; a player standing aboard (not seated: a seat's camera is the ship's) has its frame turned
 	 * as the ship is.
 	 */
-	private fun ships(server: net.minecraft.server.MinecraftServer) {
-		val seen = HashSet<java.util.UUID>()
+	private fun ships(server: MinecraftServer) {
+		val seen = HashSet<UUID>()
 		for (level in server.allLevels.toList()) {
 			val ships = LocalFrames.ships(level)
 			if (ships.isEmpty()) continue
@@ -287,7 +301,7 @@ object SurfaceCrossing {
 				val handle = RigidBodyHandle.of(ship) ?: continue
 				val pose = ship.logicalPose().position()
 				val p = Vec3(pose.x(), pose.y(), pose.z())
-				val lv = handle.getLinearVelocity(org.joml.Vector3d())
+				val lv = handle.getLinearVelocity(Vector3d())
 				val v = Vec3(lv.x, lv.y, lv.z)
 				if (over != null) shipDown(level, over, ship, handle, p, v, t) else shipUp(level, ship, handle, p, v)
 			}
@@ -302,8 +316,8 @@ object SurfaceCrossing {
 	 */
 	@kotlinx.serialization.Serializable
 	data class Chart(val star: Long, val path: String, val level: String, val u: Double, val v: Double, val s: List<Double>, val e: List<Double>) :
-		net.kernelpanicsoft.archie.networking.ClientboundPacket {
-		override fun handleOnClient(context: net.kernelpanicsoft.archie.networking.IPacketContext) { told = this }
+		ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) { told = this }
 
 		/** It as a chart. */
 		fun chart(): GlobeChart = GlobeChart().also { it.take(u, v, s.toDoubleArray(), e.toDoubleArray()) }
@@ -316,23 +330,23 @@ object SurfaceCrossing {
 	/** How often players are told their charts (ticks). */
 	private const val SYNC_EVERY = 10
 
-	private fun sync(server: net.minecraft.server.MinecraftServer) {
+	private fun sync(server: MinecraftServer) {
 		for (player in server.playerList.players) {
 			val level = player.serverLevel()
 			val parent = LocalFrames.frame(server, level.dimension())?.parent ?: continue
 			val (star, path) = SphereFrames.mapOf(parent) ?: continue
 			val vehicle = player.vehicle
-			val ship = if (vehicle != null) dev.ryanhcode.sable.Sable.HELPER.getContaining(level, vehicle.x, vehicle.z)?.uniqueId
-				else LocalFrames.ships(level).firstOrNull { qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.worldAabb(it).inflate(4.0).contains(player.position()) }?.uniqueId
+			val ship = if (vehicle != null) Sable.HELPER.getContaining(level, vehicle.x, vehicle.z)?.uniqueId
+				else LocalFrames.ships(level).firstOrNull { IPSableBridge.worldAabb(it).inflate(4.0).contains(player.position()) }?.uniqueId
 			val tracked = (ship?.let { shipCharts[it] } ?: charts[player])?.takeIf { it.map == parent && it.chart.started } ?: continue
 			val c = tracked.chart
 			// (A ground that folds: its client's is the same whatever way it came.)
 			if (c.globe != null) continue
-			net.kernelpanicsoft.astronautics.network.AstronauticsNetwork.toPlayer(player, Chart(star, path, level.dimension().location().toString(), c.u, c.v, c.s.toList(), c.e.toList()))
+			AstronauticsNetwork.toPlayer(player, Chart(star, path, level.dimension().location().toString(), c.u, c.v, c.s.toList(), c.e.toList()))
 		}
 	}
 
-	private fun shipDown(level: ServerLevel, over: Over, ship: dev.ryanhcode.sable.sublevel.ServerSubLevel, handle: RigidBodyHandle, p: Vec3, v: Vec3, t: Double) {
+	private fun shipDown(level: ServerLevel, over: Over, ship: ServerSubLevel, handle: RigidBodyHandle, p: Vec3, v: Vec3, t: Double) {
 		val spin = SphereFrames.spin(over.system, over.body, t)
 		val (centre, velocity) = fromCentre(over, t, p, v.scale(1.0 / 20.0))
 		val r = centre.length()
@@ -353,7 +367,7 @@ object SurfaceCrossing {
 		shipCharts.remove(ship.uniqueId)
 	}
 
-	private fun shipUp(level: ServerLevel, ship: dev.ryanhcode.sable.sublevel.ServerSubLevel, handle: RigidBodyHandle, p: Vec3, v: Vec3) {
+	private fun shipUp(level: ServerLevel, ship: ServerSubLevel, handle: RigidBodyHandle, p: Vec3, v: Vec3) {
 		if (p.y < top(level) || v.y <= 0.0) return
 		val up = upTo(level, p) ?: return
 		val moving = along(up.toShell, v.scale(1.0 / 20.0)).add(ground(up.at, SphereFrames.day(up.body))).scale(20.0)
@@ -363,18 +377,18 @@ object SurfaceCrossing {
 	}
 
 	/** [ship] whole from [from] into [to] at [at], turned [turn] (its axes there), moving [velocity] (a second); its standing players' frames turned with it. */
-	private fun moveShip(ship: dev.ryanhcode.sable.sublevel.ServerSubLevel, handle: RigidBodyHandle, from: ServerLevel, to: ServerLevel, at: Vec3, turn: Matrix3d, velocity: Vec3) {
+	private fun moveShip(ship: ServerSubLevel, handle: RigidBodyHandle, from: ServerLevel, to: ServerLevel, at: Vec3, turn: Matrix3d, velocity: Vec3) {
 		val q = Quaterniond().setFromNormalized(turn)
-		val box = qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.worldAabb(ship).inflate(4.0)
+		val box = IPSableBridge.worldAabb(ship).inflate(4.0)
 		val aboard = from.players().filter { !it.isPassenger && box.contains(it.position()) }
 		Throats.warm(to, at)
-		val spin = handle.getAngularVelocity(org.joml.Vector3d()).also { turn.transform(it) }
+		val spin = handle.getAngularVelocity(Vector3d()).also { turn.transform(it) }
 		val moved = Seated.move(ship, from, to, at, q,
-			qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.Velocity(org.joml.Vector3d(velocity.x, velocity.y, velocity.z), spin))
-		if (moved == null) return net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.warn("Crossing: ship {} couldn't be moved from {}", ship.uniqueId, from.dimension().location())
+			IPSableBridge.Velocity(Vector3d(velocity.x, velocity.y, velocity.z), spin))
+		if (moved == null) return CreateAstronautics.LOGGER.warn("Crossing: ship {} couldn't be moved from {}", ship.uniqueId, from.dimension().location())
 		for (player in aboard) if (player.level() === to) PlayerOrientation.turn(player, q, to.dimension())
 		crossings++
-		net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Crossing: ship {} from {} into {} at {} moving {}", ship.uniqueId, from.dimension().location(), to.dimension().location(), at, velocity)
+		CreateAstronautics.LOGGER.info("Crossing: ship {} from {} into {} at {} moving {}", ship.uniqueId, from.dimension().location(), to.dimension().location(), at, velocity)
 	}
 
 	/** How many ships have crossed (since the game started): for tests. */
@@ -406,15 +420,15 @@ object SurfaceCrossing {
 	 * tick: ω × r, ω north (the planet turns east) at a turn a [day] (seconds).
 	 */
 	fun ground(at: Vec3, day: Double): Vec3 {
-		val omega = 2.0 * Math.PI / day / 20.0
+		val omega = 2.0 * PI / day / 20.0
 		return Vec3(omega * at.z, 0.0, -omega * at.x)
 	}
 
-	private fun along(m: Matrix3d, v: Vec3): Vec3 = org.joml.Vector3d(v.x, v.y, v.z).let { m.transform(it); Vec3(it.x, it.y, it.z) }
+	private fun along(m: Matrix3d, v: Vec3): Vec3 = Vector3d(v.x, v.y, v.z).let { m.transform(it); Vec3(it.x, it.y, it.z) }
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener(::cross)
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.tick.ServerTickEvent.Post> { ships(it.server) }
+		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { ships(it.server) }
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { charts.clear(); shipCharts.clear(); lastPlace.clear(); shellHeights.clear() }
 	}
 }

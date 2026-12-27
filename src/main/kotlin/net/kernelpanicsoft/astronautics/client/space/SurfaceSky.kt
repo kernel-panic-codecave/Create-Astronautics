@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client.space
 
 import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.vertex.BufferBuilder
 import com.mojang.blaze3d.vertex.BufferUploader
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
@@ -10,6 +11,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Atmosphere
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SpaceClock
@@ -32,6 +34,7 @@ import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL30
+import java.util.WeakHashMap
 import java.util.concurrent.CompletableFuture
 import kotlin.math.PI
 import kotlin.math.abs
@@ -39,6 +42,7 @@ import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -80,7 +84,7 @@ object SurfaceSky {
 	}
 
 	/** Each level's seen lately (a portal's view may be of another's). */
-	private val skies = java.util.WeakHashMap<ClientLevel, Sky>()
+	private val skies = WeakHashMap<ClientLevel, Sky>()
 
 	/** The sky as shaders take it (sky.fsh's uniforms and its table), for what's hazed into it. */
 	class Seen(val texture: Int, val sun: FloatArray, val tint: FloatArray, val rain: FloatArray)
@@ -100,7 +104,7 @@ object SurfaceSky {
 
 	/** What of its star's light comes through [level]'s air to [height] over its sea, as its sky was last drawn (red, green, blue); null if it's not ours, or it has no air. */
 	fun sunlight(level: ClientLevel, height: Double): DoubleArray? = skies[level]?.drawn?.view?.let { view ->
-		DoubleArray(3) { 1.0 }.also { view.air.through(view.air.radius + height, kotlin.math.sin(view.sun), it) }
+		DoubleArray(3) { 1.0 }.also { view.air.through(view.air.radius + height, sin(view.sun), it) }
 	}
 
 	/** Whether [level]'s under a sky of ours with no air in it: no haze, however far. */
@@ -131,7 +135,7 @@ object SurfaceSky {
 	}
 
 	/** Up, east and north at [pos] on [planet], along its system's axes (GlobeChart.frame). */
-	private fun frame(planet: PlanetGravity.Planet, play: net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem, pos: Vec3, t: Double): DoubleArray {
+	private fun frame(planet: PlanetGravity.Planet, play: PlaySystem, pos: Vec3, t: Double): DoubleArray {
 		val shape = planet.shape
 		val chart = GlobeChart(shape.globe).also { it.startAt((pos.x - (shape.centreX - shape.half)) / shape.side, (pos.z - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
 		return DoubleArray(9).also { chart.frame(SphereFrames.spin(play, planet.body, t), it) }
@@ -329,7 +333,7 @@ object SurfaceSky {
 		drawn(builder, modelView, projection)
 	}
 
-	internal fun drawn(builder: com.mojang.blaze3d.vertex.BufferBuilder, modelView: Matrix4f, projection: Matrix4f) {
+	internal fun drawn(builder: BufferBuilder, modelView: Matrix4f, projection: Matrix4f) {
 		val mesh = builder.build() ?: return
 		val saved = Matrix4f(RenderSystem.getProjectionMatrix())
 		val sorting = RenderSystem.getVertexSorting()

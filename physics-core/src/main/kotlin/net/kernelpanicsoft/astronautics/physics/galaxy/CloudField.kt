@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -96,7 +97,7 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double) {
 
 	/** Gradient noise [size] cells to a cell of its own, wrapping with the map. */
 	private fun noise(kind: Long, i: Long, j: Long, size: Long): Double {
-		val x = Math.floorMod(i, across); val y = Math.floorMod(j, down)
+		val x = i.mod(across); val y = j.mod(down)
 		val a = x / size; val b = y / size
 		val u = (x - a * size + 0.5) / size; val v = (y - b * size + 0.5) / size
 		val w = across / size; val h = down / size
@@ -143,8 +144,8 @@ class CloudField(private val seed: Long, side: Double, sideZ: Double) {
 
 		/** The ways the noise's slopes face. */
 		private const val WAYS = 256
-		private val EAST = DoubleArray(WAYS) { cos(2.0 * Math.PI * it / WAYS) }
-		private val SOUTH = DoubleArray(WAYS) { sin(2.0 * Math.PI * it / WAYS) }
+		private val EAST = DoubleArray(WAYS) { cos(2.0 * PI * it / WAYS) }
+		private val SOUTH = DoubleArray(WAYS) { sin(2.0 * PI * it / WAYS) }
 
 		private fun smooth(x: Double): Double = x.coerceIn(0.0, 1.0).let { it * it * (3.0 - 2.0 * it) }
 

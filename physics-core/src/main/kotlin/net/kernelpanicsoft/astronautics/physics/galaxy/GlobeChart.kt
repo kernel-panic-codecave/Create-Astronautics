@@ -1,11 +1,13 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -98,7 +100,7 @@ class GlobeChart(val globe: GuyouMap? = null) {
 
 	/** How far this chart is from [other], both of the same viewer (radians): the map's place under it, or its turn there. */
 	fun apart(other: GlobeChart): Double {
-		fun round(a: Double) = kotlin.math.abs(a - Math.round(a))
+		fun round(a: Double) = abs(a - a.roundToLong())
 		return maxOf(2 * PI * round(u - other.u), PI * round(v - other.v), sqrt((0..2).sumOf { (e[it] - other.e[it]) * (e[it] - other.e[it]) }))
 	}
 

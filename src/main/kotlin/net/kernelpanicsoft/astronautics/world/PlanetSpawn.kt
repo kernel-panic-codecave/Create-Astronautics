@@ -15,6 +15,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Where a new world's players start, on a planet: the game looks for a place within 2 048 blocks of the map's middle,
@@ -50,7 +51,7 @@ object PlanetSpawn {
 		val start = System.nanoTime()
 		val land = onLand(generator, level.chunkSource.randomState(), level, shape, found)
 		if (land != found) CreateAstronautics.LOGGER.info("Spawn: {} is at sea, or by it; the nearest open land is at {} ({} blocks off, found in {} ms)", found.toShortString(),
-			land.toShortString(), kotlin.math.sqrt(land.distSqr(found)).roundToInt(), (System.nanoTime() - start) / 1_000_000)
+			land.toShortString(), sqrt(land.distSqr(found)).roundToInt(), (System.nanoTime() - start) / 1_000_000)
 		return land
 	}
 

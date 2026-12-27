@@ -1,5 +1,9 @@
 package net.kernelpanicsoft.astronautics.world
 
+import qouteall.q_misc_util.dimension.DimensionIntId
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
@@ -8,6 +12,8 @@ import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.client.Minecraft
 import net.minecraft.core.HolderLookup
+import net.minecraft.world.entity.ai.village.poi.PoiManager
+import net.minecraft.world.level.biome.BiomeManager
 import qouteall.imm_ptl.core.chunk_loading.ImmPtlChunkTracking
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
@@ -90,7 +96,7 @@ object DynamicDimensions {
 	 * The dynamic dimensions with a world border of their own (a planet's, round its square: PlanetSurfaces), not
 	 * following the overworld's. Known before they're made (at the start, before they're made again).
 	 */
-	val ownBorder: MutableSet<ResourceKey<Level>> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+	val ownBorder: MutableSet<ResourceKey<Level>> = ConcurrentHashMap.newKeySet()
 
 	/** A dimension's key, from its id. */
 	fun key(id: ResourceLocation): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, id)
@@ -140,7 +146,7 @@ object DynamicDimensions {
 		val levelData = DerivedLevelData(worldData, worldData.overworldData())
 		val level = ServerLevel(
 			server, server.executor, server.storageSource, levelData, key, stem, SILENT,
-			worldData.isDebugWorld, net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(worldData.worldGenOptions().seed()),
+			worldData.isDebugWorld, BiomeManager.obfuscateSeed(worldData.worldGenOptions().seed()),
 			emptyList(), false, overworld.randomSequences,
 		)
 		// (Its border the overworld's, as the datapack's levels' are, unless it has its own: ownBorder.)
@@ -163,7 +169,7 @@ object DynamicDimensions {
 	 * name levels by those ids; one made or removed while running isn't in the table it sent at login).
 	 */
 	private fun levelsChanged(server: MinecraftServer) {
-		qouteall.q_misc_util.dimension.DimensionIntId.onServerDimensionChanged(server)
+		DimensionIntId.onServerDimensionChanged(server)
 	}
 
 	/** (Chunk loading's progress, which nothing shows for these.) */
@@ -193,7 +199,7 @@ object DynamicDimensions {
 	}
 
 	/** Levels being closed to be deleted: their chunks aren't saved as they close (SpaceChunkSaveMixin). */
-	private val deleting = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<ResourceKey<Level>, Boolean>())
+	private val deleting = Collections.newSetFromMap(ConcurrentHashMap<ResourceKey<Level>, Boolean>())
 
 	/**
 	 * Whether [level] is being closed to be deleted. (Closing a level saves every chunk of it and waits for them all to
@@ -204,7 +210,7 @@ object DynamicDimensions {
 	fun deleting(level: Level): Boolean = level.dimension() in deleting
 
 	/** The points of interest of levels closed while the server goes on. */
-	private val closed = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap<net.minecraft.world.entity.ai.village.poi.PoiManager, Boolean>()))
+	private val closed = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<PoiManager, Boolean>()))
 
 	/**
 	 * Whether [points] are of a level that's been closed. (Chunks made on other threads leave the server to add theirs,
@@ -212,7 +218,7 @@ object DynamicDimensions {
 	 * would wait for good. PoiManagerMixin passes them over.)
 	 */
 	@JvmStatic
-	fun closed(points: net.minecraft.world.entity.ai.village.poi.PoiManager): Boolean = points in closed
+	fun closed(points: PoiManager): Boolean = points in closed
 
 	private fun unload(server: MinecraftServer, key: ResourceKey<Level>, delete: Boolean) {
 		val level = server.getLevel(key) ?: return

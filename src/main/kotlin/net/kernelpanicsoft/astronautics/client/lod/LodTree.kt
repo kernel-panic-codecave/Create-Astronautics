@@ -1,14 +1,22 @@
 package net.kernelpanicsoft.astronautics.client.lod
 
 import net.kernelpanicsoft.astronautics.lod.LodFormat
+import net.minecraft.client.Minecraft
 import org.joml.FrustumIntersection
 import org.joml.Matrix4f
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.log2
 import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** A voxel section's name: its level, its place in sections of its level, the level (dimension) it's of. */
@@ -165,13 +173,13 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val phi = -(key.z * span + side - view.cz) / radius
 		val spread = side / radius
 		view.globe?.let { return onGlobe(key, view, it, round, frustum) }
-		if (kotlin.math.abs(phi) - spread > Math.PI / 2 || kotlin.math.abs(lambda) - spread > Math.PI) return -1.0
-		val up = kotlin.math.cos(phi) * kotlin.math.cos(lambda)
-		if (kotlin.math.acos(up.coerceIn(-1.0, 1.0)) > round.horizon + sqrt(2.0) * spread) return -1.0
+		if (abs(phi) - spread > PI / 2 || abs(lambda) - spread > PI) return -1.0
+		val up = cos(phi) * cos(lambda)
+		if (acos(up.coerceIn(-1.0, 1.0)) > round.horizon + sqrt(2.0) * spread) return -1.0
 		val low = max(key.y * span, round.bottom.toDouble())
 		val high = max(minOf((key.y + 1) * span, round.top.toDouble()), low)
 		val r = radius + 0.5 * (low + high) - view.sea
-		val x = r * kotlin.math.cos(phi) * kotlin.math.sin(lambda); val y = r * up - (radius + view.cy - view.sea); val z = -r * kotlin.math.sin(phi)
+		val x = r * cos(phi) * sin(lambda); val y = r * up - (radius + view.cy - view.sea); val z = -r * sin(phi)
 		val ball = sqrt(2.0) * side + 0.5 * (high - low) + span / 16.0
 		if (frustum != null && !frustum.testSphere(x.toFloat(), y.toFloat(), z.toFloat(), ball.toFloat())) return -1.0
 		return max(sqrt(x * x + y * y + z * z) - ball, max(view.cy - round.top, 1.0))
@@ -192,7 +200,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 			across = max(across, sqrt((0..2).sumOf { (c[it] - off[it]) * (c[it] - off[it]) }))
 		}
 		across *= 1.25
-		if (kotlin.math.acos((1.0 + off[1]).coerceIn(-1.0, 1.0)) > round.horizon + 1.1 * across) return -1.0
+		if (acos((1.0 + off[1]).coerceIn(-1.0, 1.0)) > round.horizon + 1.1 * across) return -1.0
 		val low = max(key.y * span, round.bottom.toDouble())
 		val high = max(minOf((key.y + 1) * span, round.top.toDouble()), low)
 		val r = radius + 0.5 * (low + high) - view.sea
@@ -331,7 +339,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val wanted = HashSet<LodKey>()
 		for (x in sx - ring..sx + ring) for (z in sz - ring..sz + ring) {
 			if ((x - sx) * (x - sx) + (z - sz) * (z - sz) > ring * ring) continue
-			for (y in Math.floorDiv(minY.toLong(), span)..Math.floorDiv(maxY - 1L, span)) wanted += LodKey(dimension, top, x, y.toInt(), z)
+			for (y in minY.toLong().floorDiv(span)..(maxY - 1L).floorDiv(span)) wanted += LodKey(dimension, top, x, y.toInt(), z)
 		}
 		for (key in roots.keys - wanted) roots.remove(key)?.let { drop(it); freeRun(it.id, 1) }
 		for (key in wanted) if (key !in roots) {
@@ -429,7 +437,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		}
 		// (Tints blended as wide as the game's setting has them, in blocks, at every level: so no wider where tiles are coarser,
 		// a biome's edge crisp in one and a smear in the next. A few levels out that's less than a voxel: not at all.)
-		val setting = net.minecraft.client.Minecraft.getInstance().options.biomeBlendRadius().get()
+		val setting = Minecraft.getInstance().options.biomeBlendRadius().get()
 		val blend = setting shr key.level
 		val mesh = LodMesher.mesh(voxels, { source.kind(dimension, it).let { k ->
 			if (k == LodMesher.Kind.LEAVES && key.level > 0) LodMesher.Kind.OPAQUE else if (k == LodMesher.Kind.PLANT && key.level > 1) LodMesher.Kind.SEE_THROUGH else k } }, gpu.models::tintOf, blend, minOf(widest(key.level, top), byCorner(key)), key.level,
@@ -463,7 +471,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	private fun byCorner(key: LodKey): Int {
 		if (foldedHalf == 0) return 16
 		val span = key.span.toDouble()
-		fun off(at: Int): Double { val a = at * span / foldedHalf; val b = (at + 1) * span / foldedHalf; val c = floor((a + b) / 2.0) + 0.5; return if (c in a..b) 0.0 else minOf(kotlin.math.abs(a - c), kotlin.math.abs(b - c)) }
+		fun off(at: Int): Double { val a = at * span / foldedHalf; val b = (at + 1) * span / foldedHalf; val c = floor((a + b) / 2.0) + 0.5; return if (c in a..b) 0.0 else minOf(abs(a - c), abs(b - c)) }
 		val dx = off(key.x); val dz = off(key.z)
 		return sqrt(sqrt(dx * dx + dz * dz) * foldedHalf / (span / LodFormat.SIZE)).toInt().coerceIn(1, 16)
 	}
@@ -621,7 +629,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		 * (Earth's some fifty sections for half of it, so there's soon something of all of it to see), the same from its
 		 * surface and from space: one tree for both.
 		 */
-		fun capFor(side: Int): Int = (Math.round(kotlin.math.log2(side / AROUND)).toInt() + FIRST).coerceIn(0, TOP)
+		fun capFor(side: Int): Int = (log2(side / AROUND).roundToInt() + FIRST).coerceIn(0, TOP)
 
 		private const val FIRST = 3
 
@@ -632,7 +640,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		 * capped at ([capFor]), the least it can be.)
 		 */
 		fun widest(level: Int, top: Int): Int =
-			sqrt((1 shl (top - level).coerceIn(0, 12)) * AROUND / (1 shl FIRST) / sqrt(2.0) / (2.0 * Math.PI) / 8.0).toInt().coerceIn(1, 16)
+			sqrt((1 shl (top - level).coerceIn(0, 12)) * AROUND / (1 shl FIRST) / sqrt(2.0) / (2.0 * PI) / 8.0).toInt().coerceIn(1, 16)
 
 		/** How far the camera goes before the roots are moved. */
 		const val RECENTRE = 4096.0

@@ -5,10 +5,13 @@ import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.physics.accretion.ThinDisk
 import net.kernelpanicsoft.astronautics.physics.orbit.KerrOrbits
 import net.kernelpanicsoft.astronautics.physics.shadow.KerrShadow
+import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.spacetime.BlackHole
 import net.kernelpanicsoft.astronautics.spacetime.BlackHoleKind
 import net.kernelpanicsoft.astronautics.spacetime.Mass
 import net.kernelpanicsoft.astronautics.spacetime.MassKind
+import net.minecraft.client.Minecraft
 import org.joml.Vector3d
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -68,7 +71,7 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	override fun packGlobals(context: LensContext, out: LensPacker) {
 		out.put(AstronauticsConfig.Client.Render.diskScheme.ordinal)
 		val c = AstronauticsConfig.speedOfLight(context.level.dimension())
-		val minecraft = net.minecraft.client.Minecraft.getInstance()
+		val minecraft = Minecraft.getInstance()
 		val seconds = (context.level.gameTime % 72000L + minecraft.timer.getGameTimeDeltaPartialTick(false)) / 20.0
 		out.put(seconds * c)
 		for (colour in diskGradient()) out.put(colour)
@@ -112,9 +115,9 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 
 	private fun shadow(spin: Double, inclination: Double): FloatArray {
 		val s = (spin * 1000.0).roundToInt()
-		val i = (Math.toDegrees(inclination) * 4.0).roundToInt()
+		val i = (toDegrees(inclination) * 4.0).roundToInt()
 		return shadows.computeIfAbsent(s.toLong() shl 32 or (i.toLong() and 0xFFFFFFFFL)) {
-			val radii = KerrShadow.radii(s / 1000.0, Math.toRadians(i / 4.0), SHADOW_BINS)
+			val radii = KerrShadow.radii(s / 1000.0, toRadians(i / 4.0), SHADOW_BINS)
 			FloatArray(radii.size) { k -> radii[k].toFloat() }
 		}
 	}

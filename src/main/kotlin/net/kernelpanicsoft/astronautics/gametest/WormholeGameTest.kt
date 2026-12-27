@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
+import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
@@ -8,6 +10,10 @@ import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.throat.ThroatSpace
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.world.StitchedSquare
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.resources.ResourceKey
+import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.AABB
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
@@ -16,7 +22,11 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
+import org.joml.Quaterniond
+import org.joml.Quaterniondc
 import org.joml.Vector3d
+import kotlin.math.abs
+import kotlin.math.exp
 
 /** Morris–Thorne wormholes (Wormholes): through a throat and out of the other mouth; their pull and their clocks. */
 @Suppress("unused")
@@ -80,7 +90,7 @@ class WormholeGameTest {
 				Wormholes.clear(level)
 				val problems = ArrayList<String>()
 				val half = ThroatSpace(Throat(throat, 4.0, mouth)).side / 2.0
-				if (kotlin.math.abs(entered.x) > 0.5 || entered.y > 2.0 || kotlin.math.abs(entered.z - half) > 0.5)
+				if (abs(entered.x) > 0.5 || entered.y > 2.0 || abs(entered.z - half) > 0.5)
 					problems += "went into the throat at $entered, not on A's plane at +x's place (0, 0, $half)"
 				if (throatVelocity.y < 0.3) problems += "in the throat heading $throatVelocity, not up it (+y)"
 				if (fromB.x < mouth - 0.5 || fromB.length() > mouth + 1.5) problems += "came out at $fromB from B, not just outside its far side (+x, R $mouth)"
@@ -105,14 +115,14 @@ class WormholeGameTest {
 	fun GameTestHelper.throughToTheNether() {
 		val a = Vec3(5.5, 4.5, 5.5)
 		val b = Vec3(200.5, 80.5, 200.5)
-		val nether = net.minecraft.world.level.Level.NETHER
+		val nether = Level.NETHER
 		var tick = 0
 		var start = 0
 		onEachTick {
 			tick++
 			val level = level as ServerLevel
 			val far = level.server.getLevel(nether)!!
-			val chunk = net.minecraft.world.level.ChunkPos(net.minecraft.core.BlockPos.containing(b))
+			val chunk = ChunkPos(BlockPos.containing(b))
 			// (The nether mouth's chunk kept loaded, its entities too, before anything's thrown: what arrives in a chunk
 			// whose entities are still loading isn't among the level's.)
 			if (tick == 1) far.setChunkForced(chunk.x, chunk.z, true)
@@ -122,7 +132,7 @@ class WormholeGameTest {
 			}
 			if (tick == start) {
 				Wormholes.clear(level)
-				for (x in 196..212) for (y in 76..85) for (z in 196..205) far.setBlock(net.minecraft.core.BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2)
+				for (x in 196..212) for (y in 76..85) for (z in 196..205) far.setBlock(BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2)
 				val at = absoluteVec(a)
 				Wormholes.add(level, Wormholes.Wormhole(Vector3d(at.x, at.y, at.z), Vector3d(b.x, b.y, b.z), 1.5, 0.0, levelB = nether, length = 4.0))
 				debris(Vec3(a.x - 5.0, a.y, a.z), Vec3(0.8, 0.0, 0.0))
@@ -159,7 +169,7 @@ class WormholeGameTest {
 	fun GameTestHelper.throatLayout() {
 		val level = level as ServerLevel
 		var tick = 0
-		var key: net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>? = null
+		var key: ResourceKey<Level>? = null
 		onEachTick {
 			tick++
 			if (tick == 1) {
@@ -178,7 +188,7 @@ class WormholeGameTest {
 					val fromA = walk(ThroatSpace.Side.A, omega.scale(r), omega.scale(-0.3))
 					if (fromA.side != ThroatSpace.Side.B || fromA.state.position.normalize().distanceTo(omega.scale(-1.0)) > 1e-6)
 						problems += "in at A $omega, out at ${fromA.side} ${fromA.state.position}"
-					if (kotlin.math.abs(fromA.state.velocity.length() - 0.3) > 1e-9) problems += "through A→B at ${fromA.state.velocity.length()}, not 0.3"
+					if (abs(fromA.state.velocity.length() - 0.3) > 1e-9) problems += "through A→B at ${fromA.state.velocity.length()}, not 0.3"
 					val fromB = walk(ThroatSpace.Side.B, omega.scale(r), omega.scale(-0.3))
 					if (fromB.side != ThroatSpace.Side.A || fromB.state.position.normalize().distanceTo(omega.scale(-1.0)) > 1e-6)
 						problems += "in at B $omega, out at ${fromB.side} ${fromB.state.position}"
@@ -195,7 +205,7 @@ class WormholeGameTest {
 				val mid = Vec3(0.3, space.throat.halfLength, -0.2)
 				val across = space.warp(mid, Vec3(0.1, 0.0, 0.0))
 				val stretch = space.mouth / space.throat.radius
-				if (kotlin.math.abs(across.x - 0.1 * stretch) > 1e-9) problems += "a step across the middle warped to $across, not ${0.1 * stretch}"
+				if (abs(across.x - 0.1 * stretch) > 1e-9) problems += "a step across the middle warped to $across, not ${0.1 * stretch}"
 				if (space.warp(mid, Vec3(0.0, 0.1, 0.0)) != Vec3(0.0, 0.1, 0.0)) problems += "a step along the throat warped"
 				val folded = StitchedSquare(0.0, 0.0, 5.0, StitchedSquare.Stitch.FOLD).bringBack(Vec3(5.1, 2.0, 0.3), Vec3(0.2, 0.0, 0.1))
 				if (folded == null || folded.position.distanceTo(Vec3(4.9, 2.0, -0.3)) > 1e-9 || folded.velocity != Vec3(-0.2, 0.0, -0.1) || folded.turn != 180f)
@@ -266,10 +276,10 @@ class WormholeGameTest {
 			val far = SpacetimeField.properTimeRate(level, Vector3d(a.x + 25.0, a.y, a.z), Vector3d())
 			Wormholes.clear(level)
 			// (e^Phi, both mouths' redshift added: Phi = -1/r_a - 1/r_b; e^{-1/2 - 1/50} = 0.59 at 2 blocks out.)
-			val expectNear = kotlin.math.exp(-1.0 / 2.0 - 1.0 / 50.0)
-			val expectFar = kotlin.math.exp(-1.0 / 25.0 - 1.0 / 27.0)
-			assertTrue(kotlin.math.abs(near - expectNear) < 0.03) { "a clock 2 blocks from the mouth runs at $near (expected $expectNear)" }
-			assertTrue(kotlin.math.abs(far - expectFar) < 0.02) { "a clock 25 blocks off runs at $far (expected $expectFar)" }
+			val expectNear = exp(-1.0 / 2.0 - 1.0 / 50.0)
+			val expectFar = exp(-1.0 / 25.0 - 1.0 / 27.0)
+			assertTrue(abs(near - expectNear) < 0.03) { "a clock 2 blocks from the mouth runs at $near (expected $expectNear)" }
+			assertTrue(abs(far - expectFar) < 0.02) { "a clock 25 blocks off runs at $far (expected $expectFar)" }
 			succeed()
 		}
 	}
@@ -298,9 +308,9 @@ class WormholeGameTest {
 				for (m in mouths) if (m.throat != 1.25 || m.tunnel != 17.0 || m.redshift != 0.1) problems += "a mouth's throat ${m.throat}, tunnel ${m.tunnel}, pull ${m.redshift}"
 				if (Wormholes.list(level).size != 1) problems += "listed ${Wormholes.list(level).size} wormholes, not 1"
 				mouths.firstOrNull()?.let { mouth ->
-					val tag = net.minecraft.nbt.CompoundTag()
+					val tag = CompoundTag()
 					mouth.saveWithoutId(tag)
-					val copy = net.kernelpanicsoft.astronautics.entity.AstronauticsEntities.WORMHOLE_PORTAL.get().create(level)!!
+					val copy = AstronauticsEntities.WORMHOLE_PORTAL.get().create(level)!!
 					copy.load(tag)
 					if (copy.wormhole != mouth.wormhole || copy.throat != mouth.throat || copy.tunnel != mouth.tunnel || copy.redshift != mouth.redshift)
 						problems += "saved and read back: ${copy.wormhole}/${copy.throat}/${copy.tunnel}/${copy.redshift}"
@@ -328,7 +338,7 @@ class WormholeGameTest {
 	fun GameTestHelper.crossingTurnsHalfRound() {
 		val space = ThroatSpace(Throat(1.0, 10.0, WormholePortal.MOUTH))
 		val problems = ArrayList<String>()
-		fun turned(q: org.joml.Quaterniondc, v: Vec3) = net.kernelpanicsoft.astronautics.entity.PlayerOrientation.turn(q, v)
+		fun turned(q: Quaterniondc, v: Vec3) = PlayerOrientation.turn(q, v)
 		fun near(a: Vec3, b: Vec3) = a.distanceTo(b) < 1e-9 * (1.0 + b.length())
 		// (Off the map's cone points (where its folds meet: the axes' directions), where motion across isn't carried.)
 		for (omega in listOf(Vec3(1.0, 0.05, 0.02).normalize(), Vec3(0.0, 0.6, 0.8), Vec3(0.3, -0.9, 0.3).normalize())) {
@@ -338,7 +348,7 @@ class WormholeGameTest {
 				val inside = space.enter(ThroatSpace.Side.A, omega.scale(WormholePortal.MOUTH * 0.999), v)
 				val out = space.leave(Vec3(inside.position.x, space.length + 1e-3, inside.position.z), inside.velocity)
 					?: run { problems += "never came out at $omega"; continue }
-				val expected = turned(net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(omega), v)
+				val expected = turned(PlayerOrientation.halfTurn(omega), v)
 				if (out.side != ThroatSpace.Side.B) problems += "in at A ($omega), out at ${out.side}"
 				if (!near(out.state.velocity, expected)) problems += "in at A ($omega) moving $v, out moving ${out.state.velocity}; a half turn about ω is $expected"
 				if (out.state.position.normalize().dot(omega) > -0.999) problems += "in at A ($omega), out at ${out.state.position.normalize()}, not −ω"
@@ -346,10 +356,10 @@ class WormholeGameTest {
 		}
 		// (Mouth B turned half round about a: undone along a, a half turn about the third way across it.)
 		val a = Vec3(0.0, 1.0, 0.0)
-		val twist = net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(a)
-		val along = org.joml.Quaterniond(twist).mul(net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(a))
-		val across = org.joml.Quaterniond(twist).mul(net.kernelpanicsoft.astronautics.entity.PlayerOrientation.halfTurn(Vec3(1.0, 0.0, 0.0)))
-		if (!net.kernelpanicsoft.astronautics.entity.PlayerOrientation.isUpright(along)) problems += "twisted along its crossing, still turned: $along"
+		val twist = PlayerOrientation.halfTurn(a)
+		val along = Quaterniond(twist).mul(PlayerOrientation.halfTurn(a))
+		val across = Quaterniond(twist).mul(PlayerOrientation.halfTurn(Vec3(1.0, 0.0, 0.0)))
+		if (!PlayerOrientation.isUpright(along)) problems += "twisted along its crossing, still turned: $along"
 		val third = Vec3(0.0, 0.0, 1.0)
 		if (!near(turned(across, third), third) || !near(turned(across, a), a.scale(-1.0))) problems += "twisted across its crossing: $across, not a half turn about a × ω"
 		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }

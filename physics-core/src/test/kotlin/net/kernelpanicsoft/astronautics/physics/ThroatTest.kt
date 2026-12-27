@@ -4,6 +4,7 @@ import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.sign
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -82,7 +83,7 @@ class ThroatTest {
 	private fun integrate(throat: Throat, l0: Double, h: Double, heading: Int): Pair<Int, Double> {
 		fun dr(l: Double): Double {
 			val s = abs(l) - throat.length / 2.0
-			return if (s <= 0.0) 0.0 else Math.signum(l) * s / throat.r(l)
+			return if (s <= 0.0) 0.0 else sign(l) * s / throat.r(l)
 		}
 		fun accel(l: Double): Double { val r = throat.r(l); return h * h * dr(l) / (r * r * r) }
 		var l = l0
@@ -102,7 +103,7 @@ class ThroatTest {
 			if (abs(nl) >= throat.halfLength) {
 				// (The last bit to the mouth, linearly.)
 				val f = (throat.halfLength - abs(l)) / (abs(nl) - abs(l))
-				return Math.signum(nl).toInt() to psi + f * (np - psi)
+				return sign(nl).toInt() to psi + f * (np - psi)
 			}
 			l = nl; v = nv; psi = np
 			steps++

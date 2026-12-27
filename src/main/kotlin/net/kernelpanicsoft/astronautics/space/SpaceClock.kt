@@ -13,6 +13,8 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.server.ServerStartedEvent
+import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 
 /**
@@ -88,7 +90,7 @@ object SpaceClock {
 		// (Moved on before anything ticks, so all of a tick has one time.)
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Pre> { if (rate != 0.0) skip(it.server, rate) }
 		// (A new world begins in its spawn's morning.)
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStartedEvent> { event ->
+		NeoForge.EVENT_BUS.addListener<ServerStartedEvent> { event ->
 			val overworld = event.server.overworld()
 			val data = data(event.server)
 			if (data.begun) return@addListener
@@ -100,7 +102,7 @@ object SpaceClock {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
 			(event.entity as? ServerPlayer)?.let { AstronauticsNetwork.toPlayer(it, Told(data(it.server).extra, rate)) }
 		}
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppedEvent> {
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> {
 			kept = null
 			rate = 0.0
 			told = Told(0.0, 0.0)

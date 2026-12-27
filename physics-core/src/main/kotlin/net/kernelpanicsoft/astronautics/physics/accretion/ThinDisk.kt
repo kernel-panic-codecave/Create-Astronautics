@@ -2,6 +2,8 @@ package net.kernelpanicsoft.astronautics.physics.accretion
 
 import net.kernelpanicsoft.astronautics.physics.orbit.KerrOrbits
 import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.sqrt
 
 /**
@@ -42,10 +44,10 @@ class ThinDisk(val chi: Double) {
 	fun flux(r: Double, steps: Int = 2000): Double {
 		if (r <= innerRadius) return 0.0
 		// Trapezoid in ln r (dr = r d ln r): the integrand changes fastest just outside the ISCO.
-		val h = kotlin.math.ln(r / innerRadius) / steps
+		val h = ln(r / innerRadius) / steps
 		var integral = 0.0
 		for (i in 0..steps) {
-			val x = innerRadius * kotlin.math.exp(i * h)
+			val x = innerRadius * exp(i * h)
 			val weight = if (i == 0 || i == steps) 0.5 else 1.0
 			integral += weight * x * (energy(x) - angularVelocity(x) * angularMomentum(x)) * derivative(::angularMomentum, x)
 		}

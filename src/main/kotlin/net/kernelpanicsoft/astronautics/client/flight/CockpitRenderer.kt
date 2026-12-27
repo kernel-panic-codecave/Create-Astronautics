@@ -7,6 +7,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.CockpitBlock
 import net.kernelpanicsoft.astronautics.content.flight.CockpitBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
 import net.minecraft.resources.ResourceLocation
@@ -64,9 +65,9 @@ class CockpitEffect(entity: CockpitBlockEntity) : FlareEffect<CockpitBlockEntity
 		val facing = CockpitBlock.forward(entity.blockState)
 		val forward = orientation.transform(Vector3f(facing.stepX.toFloat(), 0f, facing.stepZ.toFloat()))
 		val right = orientation.transform(Vector3f(-facing.stepZ.toFloat(), 0f, facing.stepX.toFloat()))
-		pitch = Math.toDegrees(asin(forward.y.coerceIn(-1f, 1f).toDouble())).toFloat()
-		roll = Math.toDegrees(-asin(right.y.coerceIn(-1f, 1f).toDouble())).toFloat()
-		heading = ((Math.toDegrees(atan2(forward.x.toDouble(), -forward.z.toDouble())).toFloat() + 360f) % 360f)
+		pitch = toDegrees(asin(forward.y.coerceIn(-1f, 1f).toDouble())).toFloat()
+		roll = toDegrees(-asin(right.y.coerceIn(-1f, 1f).toDouble())).toFloat()
+		heading = ((toDegrees(atan2(forward.x.toDouble(), -forward.z.toDouble())).toFloat() + 360f) % 360f)
 		// (Its speed: how far it's come since last frame.)
 		val position = ship?.renderPose()?.position()?.let { Vector3d(it) } ?: Vector3d(entity.blockPos.x.toDouble(), entity.blockPos.y.toDouble(), entity.blockPos.z.toDouble())
 		if (placed && dt > 0f) speed += ((position.distance(lastPosition) / dt / FULL_SPEED).toFloat().coerceIn(0f, 1f) - speed) * (1f - exp(-dt / CONTROL_TIME))

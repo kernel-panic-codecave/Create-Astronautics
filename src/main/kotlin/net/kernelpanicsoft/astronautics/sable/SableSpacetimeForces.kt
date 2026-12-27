@@ -21,6 +21,7 @@ import org.joml.Matrix3d
 import org.joml.Matrix3dc
 import org.joml.Vector3d
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
 
 /**
  * Applies the spacetime field to every Sable sub-level each physics substep, at its centre of mass:
@@ -216,7 +217,7 @@ object SableSpacetimeForces {
 				val state = level.getBlockState(pos)
 				if (state.isAir || state.getDestroySpeed(level, pos) < 0f) continue
 				corner.set(x + 0.5, y + 0.5, z + 0.5)
-				if (kotlin.math.abs(pose.transformPosition(corner, world).sub(worldCom).dot(radial)) >= 0.5) continue
+				if (abs(pose.transformPosition(corner, world).sub(worldCom).dot(radial)) >= 0.5) continue
 				level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3)
 				if (++torn >= MAX_TEAR_BLOCKS) break@loop
 			}

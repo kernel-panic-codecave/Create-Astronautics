@@ -1,17 +1,48 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
+import dev.ryanhcode.sable.companion.math.BoundingBox3i
+import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.world.PlanetSpawn
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
+import net.kernelpanicsoft.astronautics.world.WholeNoise
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.tags.BlockTags
+import net.minecraft.tags.FluidTags
+import net.minecraft.util.RandomSource
+import net.minecraft.world.entity.EntityType
+import net.minecraft.world.entity.ai.village.poi.PoiTypes
+import net.minecraft.world.entity.projectile.Arrow
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.crafting.CraftingInput
+import net.minecraft.world.item.crafting.RecipeType
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.BedBlock
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.properties.BedPart
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
+import net.minecraft.world.level.levelgen.NoiseRouter
+import net.minecraft.world.level.levelgen.Noises
+import net.minecraft.world.level.levelgen.synth.ImprovedNoise
+import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.Tags
 import net.minecraft.core.QuartPos
 import net.minecraft.gametest.framework.GameTest
@@ -22,6 +53,8 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.dimension.LevelStem
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures
 import net.minecraft.world.level.levelgen.Heightmap
+import org.joml.Vector3d
+import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 import java.util.Random
 import net.kernelpanicsoft.astronautics.space.ColumnSampler
 import net.kernelpanicsoft.astronautics.space.SurfaceProbe
@@ -33,7 +66,15 @@ import net.minecraft.world.level.levelgen.NoiseChunk
 import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.levelgen.blending.Blender
 import net.minecraft.world.level.levelgen.presets.WorldPresets
+import java.util.TreeMap
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Planets' surfaces (PlanetSurfaces, PlanetNoise): terrain and biomes that meet themselves across the wrapping edges. */
 @Suppress("unused")
@@ -73,7 +114,7 @@ class PlanetSurfaceGameTest {
 			fun wet(x: Int, z: Int): Int = planet.getChunk(x shr 4, z shr 4, ChunkStatus.NOISE).getHeight(Heightmap.Types.WORLD_SURFACE_WG, x and 15, z and 15) + 1
 			fun top(x: Int, z: Int): String {
 				val chunk = planet.getChunk(x shr 4, z shr 4, ChunkStatus.SURFACE)
-				return chunk.getBlockState(net.minecraft.core.BlockPos(x, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x and 15, z and 15), z)).block.descriptionId
+				return chunk.getBlockState(BlockPos(x, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x and 15, z and 15), z)).block.descriptionId
 			}
 			fun back(x: Int, z: Int) = (if (x >= HALF - 4) x - side else x) to (if (z >= HALF - 4) z - side else z)
 			val waterGaps = points.map { (x, z) -> val (bx, bz) = back(x, z); abs(wet(x, z) - wet(bx, bz)) }
@@ -230,7 +271,7 @@ class PlanetSurfaceGameTest {
 		val more = listOf(PlanetClass.L, PlanetClass.N, PlanetClass.P, PlanetClass.D).associateWith { PlanetStyles.of(level.server.registryAccess(), it) }
 		assertTrue(more.values.all { it != null && it.value().generator == LevelStem.OVERWORLD && it.value().restyles }) { "classes L, N, P and D don't restyle the overworld: $more" }
 		val o = PlanetStyles.of(level.server.registryAccess(), PlanetClass.O)?.value()
-		assertTrue(o != null && !o.restyles && (o.shifts[net.minecraft.world.level.levelgen.Noises.CONTINENTALNESS.location()] ?: 0.0) < 0.0) { "class O's style isn't the overworld sunk: ${o?.shifts}" }
+		assertTrue(o != null && !o.restyles && (o.shifts[Noises.CONTINENTALNESS.location()] ?: 0.0) < 0.0) { "class O's style isn't the overworld sunk: ${o?.shifts}" }
 		val moreMissing = more.values.flatMap { it!!.value().biomes }.filterNot { it in biomes.registryKeySet() }
 		assertTrue(moreMissing.isEmpty()) { "classes L, N and P's biomes aren't registered: $moreMissing" }
 		succeed()
@@ -265,8 +306,8 @@ class PlanetSurfaceGameTest {
 					columns++
 					tops.merge(top.block.descriptionId.substringAfterLast('.'), 1, Int::plus)
 					if (top.block in ground || top.block in features) styled++
-					if (top.`is`(net.minecraft.tags.BlockTags.LOGS) || top.`is`(net.minecraft.tags.BlockTags.LEAVES)) woody++
-					if (top.fluidState.`is`(net.minecraft.tags.FluidTags.WATER)) openWater++
+					if (top.`is`(BlockTags.LOGS) || top.`is`(BlockTags.LEAVES)) woody++
+					if (top.fluidState.`is`(FluidTags.WATER)) openWater++
 				}
 			}
 			CreateAstronautics.LOGGER.info("Class {} planet: {} of {} tops its style's, {} woody, {} open water; tops {}",
@@ -306,7 +347,7 @@ class PlanetSurfaceGameTest {
 		val seeds = listOf("cmd_test", "home_5.2").map { PlanetSurfaces.seed(PlanetSurfaces.key(it), 0L) }
 		// (Saved and read back.)
 		val data = PlanetSurfaces.Data().apply { planets.forEach { (name, shape) -> this.planets[name] = shape to PlanetSurfaces.seed(PlanetSurfaces.key(name), 0L) } }
-		val back = PlanetSurfaces.Data.load(data.save(net.minecraft.nbt.CompoundTag(), server.registryAccess()), server.registryAccess())
+		val back = PlanetSurfaces.Data.load(data.save(CompoundTag(), server.registryAccess()), server.registryAccess())
 		CreateAstronautics.LOGGER.info("Planet commands: made {}, Europa {}, seeds {}; saved and read back the same: {}", made, europa, seeds, back.planets == data.planets)
 		server.commands.performPrefixedCommand(source, "astro planet remove cmd_test")
 		server.commands.performPrefixedCommand(source, "astronautics planet remove home_5.2")
@@ -328,12 +369,12 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 200)
 	fun GameTestHelper.continentsHaveSeasBetween() {
 		val access = level.server.registryAccess()
-		val settings = access.registryOrThrow(net.minecraft.core.registries.Registries.NOISE_SETTINGS)
-			.getOrThrow(net.minecraft.world.level.levelgen.NoiseGeneratorSettings.OVERWORLD)
+		val settings = access.registryOrThrow(Registries.NOISE_SETTINGS)
+			.getOrThrow(NoiseGeneratorSettings.OVERWORLD)
 		val side = 8_000_000
 		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true, whole = true)
-		fun classes(router: net.minecraft.world.level.levelgen.NoiseRouter): Map<String, Int> {
-			val found = java.util.TreeMap<String, Int>()
+		fun classes(router: NoiseRouter): Map<String, Int> {
+			val found = TreeMap<String, Int>()
 			router.mapAll { f -> found.merge(f.javaClass.name, 1, Int::plus); f }
 			return found
 		}
@@ -345,7 +386,7 @@ class PlanetSurfaceGameTest {
 		var asClimate = 0
 		var looked = 0
 		for (seed in 1L..6L) {
-			val state = net.minecraft.world.level.levelgen.RandomState.create(settings, access.lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), seed)
+			val state = RandomState.create(settings, access.lookupOrThrow(Registries.NOISE), seed)
 			// (Mapped once first: a pack's own functions may make vanilla's of themselves as they're mapped, whoever asks.)
 			val before = classes(state.router().mapAll { it })
 			PlanetSurfaces.shape(state, shape, seed)
@@ -357,7 +398,7 @@ class PlanetSurfaceGameTest {
 			val land = BooleanArray(wide * high) {
 				val x = -side / 2 + ((it % wide + 0.5) / wide * side).toInt()
 				val z = -side / 4 + ((it / wide + 0.5) / high * side / 2).toInt()
-				continents.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 0, z)) > -0.15
+				continents.compute(DensityFunction.SinglePointContext(x, 0, z)) > -0.15
 			}
 			// (The ground: solid, or not, at sea level, a cell's height above it for land; where the climate's well either side of a coast.)
 			val density = state.router().finalDensity()
@@ -365,10 +406,10 @@ class PlanetSurfaceGameTest {
 			for (i in land.indices step 23) {
 				val x = -side / 2 + ((i % wide + 0.5) / wide * side).toInt()
 				val z = -side / 4 + ((i / wide + 0.5) / high * side / 2).toInt()
-				val c = climate.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 0, z))
+				val c = climate.compute(DensityFunction.SinglePointContext(x, 0, z))
 				if (c in -0.3..0.1) continue
 				looked++
-				val solid = density.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 60, z)) > 0.0
+				val solid = density.compute(DensityFunction.SinglePointContext(x, 60, z)) > 0.0
 				if (solid == c > 0.0) asClimate++
 			}
 			val total = land.count { it }
@@ -384,7 +425,7 @@ class PlanetSurfaceGameTest {
 					val u = at % wide
 					val v = at / wide
 					for ((a, b) in listOf(u + 1 to v, u - 1 to v, u to v + 1, u to v - 1)) {
-						val next = b * wide + Math.floorMod(a, wide)
+						val next = b * wide + a.mod(wide)
 						if (b in 0 until high && land[next]) { land[next] = false; stack += next }
 					}
 				}
@@ -407,11 +448,11 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
 	fun GameTestHelper.warmPlanetsHaveLessSnow() {
 		val access = level.server.registryAccess()
-		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
-			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
+			.overworld().get().generator() as NoiseBasedChunkGenerator
 		val side = 8_000_000
 		val snowy = listOf(-1.0, 0.0, 1.0).map { warmth ->
-			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L),
+			val state = PlanetSurfaces.shape(RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L),
 				PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true,
 					regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = warmth), 5L)
 			// (Asked for high up: lower's caves', under high land.)
@@ -435,17 +476,17 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 2400)
 	fun GameTestHelper.foldedGroundMeetsItself() {
 		val access = level.server.registryAccess()
-		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
-			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
+			.overworld().get().generator() as NoiseBasedChunkGenerator
 		val side = 8_000_000
 		val half = side / 2
 		val shape = PlanetNoise.Shape(0, 0, half, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true,
 			regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true)
-		val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+		val state = PlanetSurfaces.shape(RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
 		val router = state.router()
 		val functions = listOf("continents" to router.continents(), "erosion" to router.erosion(), "ridges" to router.ridges(), "temperature" to router.temperature(),
 			"vegetation" to router.vegetation(), "depth" to router.depth(), "initial density" to router.initialDensityWithoutJaggedness(), "final density" to router.finalDensity())
-		val random = java.util.Random(4)
+		val random = Random(4)
 		val worst = LinkedHashMap<String, Double>()
 		val usual = LinkedHashMap<String, Double>()
 		repeat(300) {
@@ -453,7 +494,7 @@ class PlanetSurfaceGameTest {
 			val over = random.nextInt(4000)
 			val z = random.nextInt(half) - half / 2
 			val y = 20 + random.nextInt(80)
-			fun at(function: net.minecraft.world.level.levelgen.DensityFunction, x: Int, z: Int) = function.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, y, z))
+			fun at(function: DensityFunction, x: Int, z: Int) = function.compute(DensityFunction.SinglePointContext(x, y, z))
 			for ((name, function) in functions) {
 				val off = maxOf(
 					abs(at(function, x, -half / 2 - over) - at(function, half - x, -half / 2 + over)),
@@ -465,7 +506,7 @@ class PlanetSurfaceGameTest {
 		}
 		// (Craters on it, and what's random block by block, too.)
 		val craters = PlanetSurfaces.shaped(shape, PlanetStyles.of(level.server.registryAccess(), PlanetClass.D)!!).let { it.craters!!.field(it, 7L) }
-		val each = shape.wrapped(net.minecraft.util.RandomSource.create(9L).forkPositional(), 1)
+		val each = shape.wrapped(RandomSource.create(9L).forkPositional(), 1)
 		var pits = 0
 		repeat(20_000) {
 			val x = random.nextInt(side) - half
@@ -489,7 +530,7 @@ class PlanetSurfaceGameTest {
 			assertTrue(each.at(x.toInt(), 5, z.toInt()).nextLong() == each.at(bx.toInt(), 5, bz.toInt()).nextLong()) { "$x $z taken to $bx $bz, not the same" }
 			val near = shape.near(bx.toDouble(), bz.toDouble(), x.toDouble(), z.toDouble())
 			assertTrue(abs(near.x(bx.toDouble()) - x) <= 1.0 && abs(near.z(bz.toDouble()) - z) <= 1.0) { "$bx $bz taken by $near, not to $x $z" }
-			assertTrue(move.then(move.back) == net.kernelpanicsoft.astronautics.world.MapMove.NONE) { "$move not undone by ${move.back}" }
+			assertTrue(move.then(move.back) == MapMove.NONE) { "$move not undone by ${move.back}" }
 		}
 		assertTrue(turns in 500..1500) { "$turns of 2000 turned" }
 		succeed()
@@ -533,21 +574,21 @@ class PlanetSurfaceGameTest {
 	fun GameTestHelper.planetWrapsRound() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
-		val portals = qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
+		val portals = GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
 		// (Both edges' chunks kept loaded, the arrow thrown once their entities are (they load after the chunk): so it
 		// ticks either side. What Immersive Portals carries into a chunk whose entities aren't loaded is lost from the
 		// level; a player near an edge has the far side loaded through it.)
-		val edges = listOf((HALF - 8) shr 4, (-HALF) shr 4).map { net.minecraft.world.level.ChunkPos(it, 0) }
+		val edges = listOf((HALF - 8) shr 4, (-HALF) shr 4).map { ChunkPos(it, 0) }
 		for (c in edges) planet.setChunkForced(c.x, c.z, true)
-		var thrown: java.util.UUID? = null
+		var thrown: UUID? = null
 		var at = 0L
 		onEachTick {
 			if (thrown == null) {
 				if (!edges.all { planet.areEntitiesLoaded(it.toLong()) }) return@onEachTick
-				val arrow = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
+				val arrow = Arrow(EntityType.ARROW, planet)
 				arrow.setNoGravity(true)
 				arrow.moveTo(HALF - 6.0, 300.0, 5.5)
-				arrow.deltaMovement = net.minecraft.world.phys.Vec3(1.0, 0.0, 0.0)
+				arrow.deltaMovement = Vec3(1.0, 0.0, 0.0)
 				planet.addFreshEntity(arrow)
 				thrown = arrow.uuid
 				at = planet.gameTime
@@ -563,7 +604,7 @@ class PlanetSurfaceGameTest {
 			assertTrue(portals.all { it.scale == 1.0 && !it.isTeleportChangesScale }) { "the planet's edges would resize what goes through" }
 			assertTrue(after != null) { "the arrow's gone" }
 			val where = after!!.position()
-			assertTrue(where.x < -HALF + 40 && where.x > -HALF && kotlin.math.abs(where.z - 5.5) < 0.5 && kotlin.math.abs(where.y - 300.0) < 1.0) { "the arrow's at $where, not just in from the west edge" }
+			assertTrue(where.x < -HALF + 40 && where.x > -HALF && abs(where.z - 5.5) < 0.5 && abs(where.y - 300.0) < 1.0) { "the arrow's at $where, not just in from the west edge" }
 			assertTrue(after.deltaMovement.x > 0.5) { "the arrow's moving ${after.deltaMovement}, not on east" }
 			succeed()
 		}
@@ -580,32 +621,32 @@ class PlanetSurfaceGameTest {
 		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0, halfZ = HALF / 2, split = true, whole = true, folded = true)
 		val planet = PlanetSurfaces.level(server, "fold_test", shape)
 		val edge = -HALF / 2
-		val ghosts = PlanetWrapTickets.ghosts(shape, net.minecraft.world.phys.Vec3(100.0, 64.0, edge + 8.0), 48.0)
-		assertTrue(ghosts == listOf(net.minecraft.world.phys.Vec3(HALF - 100.0, 64.0, edge - 8.0))) { "ghosts $ghosts" }
-		val portals = qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
+		val ghosts = PlanetWrapTickets.ghosts(shape, Vec3(100.0, 64.0, edge + 8.0), 48.0)
+		assertTrue(ghosts == listOf(Vec3(HALF - 100.0, 64.0, edge - 8.0))) { "ghosts $ghosts" }
+		val portals = GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
 		assertTrue(portals.size == 6) { "${portals.size} portals" }
-		val chunks = listOf(100, HALF - 100).flatMap { x -> (-1..1).flatMap { d -> (0..1).map { net.minecraft.world.level.ChunkPos((x shr 4) + d, (edge shr 4) + it) } } }
+		val chunks = listOf(100, HALF - 100).flatMap { x -> (-1..1).flatMap { d -> (0..1).map { ChunkPos((x shr 4) + d, (edge shr 4) + it) } } }
 		for (c in chunks) planet.setChunkForced(c.x, c.z, true)
-		fun ships() = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
+		fun ships() = SubLevelContainer.getContainer(planet)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
 		var launched = -1L
-		var arrow: java.util.UUID? = null
+		var arrow: UUID? = null
 		val track = ArrayList<String>()
 		onEachTick {
 			if (launched < 0) {
 				if (!chunks.all { planet.areEntitiesLoaded(it.toLong()) }) return@onEachTick
-				val thrown = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
+				val thrown = Arrow(EntityType.ARROW, planet)
 				thrown.setNoGravity(true)
 				thrown.moveTo(110.5, 280.0, edge + 6.0)
-				thrown.deltaMovement = net.minecraft.world.phys.Vec3(0.0, 0.0, -0.5)
+				thrown.deltaMovement = Vec3(0.0, 0.0, -0.5)
 				planet.addFreshEntity(thrown)
 				arrow = thrown.uuid
 				// (Three blocks north to south, the northmost gold: which way round it is after.)
 				val blocks = (0 until 3).map { BlockPos(100, 300, edge + 10 + it) }
 				blocks.forEach { planet.setBlockAndUpdate(it, (if (it == blocks[0]) Blocks.GOLD_BLOCK else Blocks.STONE).defaultBlockState()) }
-				val ship = dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(planet, blocks[1], blocks,
-					dev.ryanhcode.sable.companion.math.BoundingBox3i(blocks.first(), blocks.last()))
-				requireNotNull(dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(ship)) { "the ship has no body" }
-					.addLinearAndAngularVelocity(org.joml.Vector3d(0.0, 0.0, -20.0), org.joml.Vector3d())
+				val ship = SubLevelAssemblyHelper.assembleBlocks(planet, blocks[1], blocks,
+					BoundingBox3i(blocks.first(), blocks.last()))
+				requireNotNull(RigidBodyHandle.of(ship)) { "the ship has no body" }
+					.addLinearAndAngularVelocity(Vector3d(0.0, 0.0, -20.0), Vector3d())
 				launched = planet.gameTime
 				return@onEachTick
 			}
@@ -614,13 +655,13 @@ class PlanetSurfaceGameTest {
 			val arrived = ships().firstOrNull { it.logicalPose().position().x > HALF / 2 }
 			if ((arrived == null || t < 45) && t < 200) return@onEachTick
 			val after = planet.getEntity(arrow!!)
-			val velocity = arrived?.let { dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(it)?.getLinearVelocity(org.joml.Vector3d()) }
+			val velocity = arrived?.let { RigidBodyHandle.of(it)?.getLinearVelocity(Vector3d()) }
 			// (What was its north, now.)
-			val bow = arrived?.logicalPose()?.orientation()?.transform(org.joml.Vector3d(0.0, 0.0, -1.0))
-			val place = arrived?.logicalPose()?.position()?.let { org.joml.Vector3d(it) }
+			val bow = arrived?.logicalPose()?.orientation()?.transform(Vector3d(0.0, 0.0, -1.0))
+			val place = arrived?.logicalPose()?.position()?.let { Vector3d(it) }
 			CreateAstronautics.LOGGER.info("Over the fold: ship {}, moving {}, its bow {}; the arrow at {} moving {}; {}", place, velocity, bow, after?.position(), after?.deltaMovement, track.joinToString(" | "))
 			val all = ships()
-			for (ship in all) dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.removeSubLevel(ship, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
+			for (ship in all) SubLevelContainer.getContainer(planet)?.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
 			for (c in chunks) planet.setChunkForced(c.x, c.z, false)
 			PlanetSurfaces.remove(server, "fold_test")
 			assertTrue(after != null && abs(after.x - (HALF - 110.5)) < 0.5 && after.z > edge && after.deltaMovement.z > 0.2) { "the arrow's at ${after?.position()} moving ${after?.deltaMovement}" }
@@ -665,9 +706,9 @@ class PlanetSurfaceGameTest {
 	fun GameTestHelper.shipWrapsRound() {
 		val server = level.server
 		val planet = PlanetSurfaces.level(server, SHIP_WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
-		val edges = listOf((HALF - 16) shr 4, (HALF - 1) shr 4, (-HALF) shr 4, (-HALF + 16) shr 4).distinct().map { net.minecraft.world.level.ChunkPos(it, 0) }
+		val edges = listOf((HALF - 16) shr 4, (HALF - 1) shr 4, (-HALF) shr 4, (-HALF + 16) shr 4).distinct().map { ChunkPos(it, 0) }
 		for (c in edges) planet.setChunkForced(c.x, c.z, true)
-		fun ships() = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
+		fun ships() = SubLevelContainer.getContainer(planet)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
 		var launched = -1L
 		val track = ArrayList<String>()
 		onEachTick {
@@ -675,10 +716,10 @@ class PlanetSurfaceGameTest {
 				if (!edges.all { planet.areEntitiesLoaded(it.toLong()) }) return@onEachTick
 				val blocks = (0 until 3).map { BlockPos(HALF - 14 + it, 300, 5) }
 				blocks.forEach { planet.setBlockAndUpdate(it, Blocks.STONE.defaultBlockState()) }
-				val ship = dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(planet, blocks[1], blocks,
-					dev.ryanhcode.sable.companion.math.BoundingBox3i(blocks.first(), blocks.last()))
-				requireNotNull(dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(ship)) { "the ship has no body" }
-					.addLinearAndAngularVelocity(org.joml.Vector3d(20.0, 0.0, 0.0), org.joml.Vector3d())
+				val ship = SubLevelAssemblyHelper.assembleBlocks(planet, blocks[1], blocks,
+					BoundingBox3i(blocks.first(), blocks.last()))
+				requireNotNull(RigidBodyHandle.of(ship)) { "the ship has no body" }
+					.addLinearAndAngularVelocity(Vector3d(20.0, 0.0, 0.0), Vector3d())
 				launched = planet.gameTime
 				return@onEachTick
 			}
@@ -687,9 +728,9 @@ class PlanetSurfaceGameTest {
 			val arrived = ships().firstOrNull { val p = it.logicalPose().position(); p.x < -HALF + 60 && p.x > -HALF }
 			if (arrived == null && t < 200) return@onEachTick
 			CreateAstronautics.LOGGER.info("Ship wrap: {}", track.joinToString(" | "))
-			val velocity = arrived?.let { dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(it)?.getLinearVelocity(org.joml.Vector3d()) }
+			val velocity = arrived?.let { RigidBodyHandle.of(it)?.getLinearVelocity(Vector3d()) }
 			val all = ships()
-			for (ship in all) dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(planet)?.removeSubLevel(ship, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
+			for (ship in all) SubLevelContainer.getContainer(planet)?.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
 			for (c in edges) planet.setChunkForced(c.x, c.z, false)
 			PlanetSurfaces.remove(server, SHIP_WRAP)
 			assertTrue(arrived != null) { "no ship came in at the west edge: ${track.lastOrNull()}" }
@@ -714,7 +755,7 @@ class PlanetSurfaceGameTest {
 		val cratered = PlanetSurfaces.level(server, "crater_test", shape, style, seed)
 		val bare = PlanetSurfaces.level(server, "crater_base_test", shape.copy(craters = null), null, seed)
 		val field = shape.craters!!.field(shape, seed)
-		fun ground(planet: net.minecraft.server.level.ServerLevel, x: Int, z: Int) =
+		fun ground(planet: ServerLevel, x: Int, z: Int) =
 			planet.chunkSource.generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, planet, planet.chunkSource.randomState())
 		val misses = ArrayList<Double>()
 		var deep = 0
@@ -725,7 +766,7 @@ class PlanetSurfaceGameTest {
 			val h = field.height(x, z)
 			points++
 			if (h < -12.0) deep++
-			if (kotlin.math.abs(h) > 6.0) misses += kotlin.math.abs(ground(cratered, x, z) - ground(bare, x, z) - h)
+			if (abs(h) > 6.0) misses += abs(ground(cratered, x, z) - ground(bare, x, z) - h)
 		}
 		misses.sort()
 		val median = misses.getOrNull(misses.size / 2) ?: Double.NaN
@@ -745,8 +786,8 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
 	fun GameTestHelper.icecapsAreAtThePoles() {
 		val access = level.server.registryAccess()
-		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
-			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
+			.overworld().get().generator() as NoiseBasedChunkGenerator
 		val side = 4_000_000
 		/** How much of the ground, by tens of degrees from the equator, is icy. */
 		fun icy(planetClass: PlanetClass, warmth: Double): List<Double> {
@@ -754,12 +795,12 @@ class PlanetSurfaceGameTest {
 			val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
 				split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = warmth, folded = true), style)
 			assertTrue(shape.cap != null) { "class ${planetClass.letter} has no caps" }
-			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+			val state = PlanetSurfaces.shape(RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
 			val biomes = if (style.value().restyles) PlanetBiomeSource(overworld.biomeSource, style, access.lookupOrThrow(Registries.BIOME)) else overworld.biomeSource
 			val ice = IntArray(9); val all = IntArray(9)
 			val bare = HashMap<String, Int>()
 			for (z in -side / 4 until side / 4 step side / 200) for (x in -side / 2 until side / 2 step side / 200) {
-				val band = (Math.toDegrees(abs(PlanetNoise.latitude(shape, x.toDouble(), z.toDouble()))) / 10.0).toInt().coerceAtMost(8)
+				val band = (toDegrees(abs(PlanetNoise.latitude(shape, x.toDouble(), z.toDouble()))) / 10.0).toInt().coerceAtMost(8)
 				val biome = biomes.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(200), QuartPos.fromBlock(z), state.sampler())
 				all[band]++
 				if (style.value().frozen?.let { biome.`is`(it) } ?: (biome.`is`(Tags.Biomes.IS_ICY) || biome.`is`(Tags.Biomes.IS_SNOWY) || "frozen" in biome.registeredName)) ice[band]++
@@ -784,15 +825,15 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
 	fun GameTestHelper.moonsLandIsGentle() {
 		val access = level.server.registryAccess()
-		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
-			.overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
+			.overworld().get().generator() as NoiseBasedChunkGenerator
 		val side = 2_180_096
 		val moon = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
 			split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true), PlanetStyles.of(access, PlanetClass.D)).copy(craters = null)
 		/** How much the ground rises, of a block a block, over 16 blocks: usually, and at the steepest twentieth of places. */
 		fun steepness(shape: PlanetNoise.Shape): Pair<Double, Double> {
-			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
-			val random = java.util.Random(7)
+			val state = PlanetSurfaces.shape(RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+			val random = Random(7)
 			val rises = List(400) {
 				val x = random.nextInt(side) - side / 2; val z = random.nextInt(side / 2) - side / 4
 				fun at(x: Int) = overworld.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, state)
@@ -801,7 +842,7 @@ class PlanetSurfaceGameTest {
 			return rises.average() to rises[rises.size * 19 / 20]
 		}
 		val gentle = steepness(moon); val hilly = steepness(moon.copy(relief = 1.0))
-		val open = steepness(moon.copy(shifts = moon.shifts - net.minecraft.world.level.levelgen.Noises.CAVE_ENTRANCE.location()))
+		val open = steepness(moon.copy(shifts = moon.shifts - Noises.CAVE_ENTRANCE.location()))
 		CreateAstronautics.LOGGER.info("Moon's land, its caves open: rises {} ({})", open.first, open.second)
 		val mars = steepness(moon.copy(relief = PlanetStyles.of(access, PlanetClass.K)!!.value().relief))
 		CreateAstronautics.LOGGER.info("Moon's land: rises {} (its steepest twentieth over {}); Mars's {} ({}); as hilly as the overworld, {} ({})", gentle.first, gentle.second, mars.first, mars.second, hilly.first, hilly.second)
@@ -864,8 +905,8 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet")
 	fun GameTestHelper.regolithIsGoodForGravel() {
 		val recipes = level.recipeManager
-		val stacks = AstronauticsBlocks.REGOLITH_ITEMS.map { net.minecraft.world.item.ItemStack(it.get()) }
-		val made = recipes.getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, net.minecraft.world.item.crafting.CraftingInput.of(2, 2, stacks), level)
+		val stacks = AstronauticsBlocks.REGOLITH_ITEMS.map { ItemStack(it.get()) }
+		val made = recipes.getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(2, 2, stacks), level)
 		assertTrue(made.isPresent && made.get().value().getResultItem(level.registryAccess()).`is`(Blocks.GRAVEL.asItem())) { "four regolith make $made" }
 		for (stack in stacks) {
 			val id = CreateAstronautics.id("splashing/" + BuiltInRegistries.ITEM.getKey(stack.item).path)
@@ -888,7 +929,7 @@ class PlanetSurfaceGameTest {
 		val side = 2_180_096
 		val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, whole = true, folded = true), style)
 		val field = shape.craters!!.field(shape, 77L)
-		val random = java.util.Random(3)
+		val random = Random(3)
 		var lava = 0; var fresh = 0; var low = 0.0; var high = 0.0; var step = 0.0; var where = ""
 		val places = 60_000
 		val at = DoubleArray(2)
@@ -899,10 +940,10 @@ class PlanetSurfaceGameTest {
 		val started = System.nanoTime()
 		repeat(places) {
 			val up = 2.0 * random.nextDouble() - 1.0
-			val turn = 2.0 * Math.PI * random.nextDouble()
-			val across = kotlin.math.sqrt(1.0 - up * up)
-			shape.globe!!.toGround(across * kotlin.math.cos(turn), across * kotlin.math.sin(turn), up, at)
-			val x = kotlin.math.floor(at[0]).toInt(); val z = kotlin.math.floor(at[1]).toInt()
+			val turn = 2.0 * PI * random.nextDouble()
+			val across = sqrt(1.0 - up * up)
+			shape.globe!!.toGround(across * cos(turn), across * sin(turn), up, at)
+			val x = floor(at[0]).toInt(); val z = floor(at[1]).toInt()
 			val h = field.height(x, z)
 			low = minOf(low, h); high = maxOf(high, h)
 			if (field.lava(x, z)) lava++
@@ -913,8 +954,8 @@ class PlanetSurfaceGameTest {
 		// (Along lines through a corner, a block at a time and a stride between: where craters on the globe and the ground's meet.)
 		repeat(60_000) {
 			val out = random.nextDouble() * 0.36 * side / 4
-			val turn = 2.0 * Math.PI * random.nextDouble()
-			walk((side / 4 + out * kotlin.math.cos(turn)).toInt(), (side / 8 + out * kotlin.math.sin(turn)).toInt())
+			val turn = 2.0 * PI * random.nextDouble()
+			walk((side / 4 + out * cos(turn)).toInt(), (side / 8 + out * sin(turn)).toInt())
 		}
 		var apart = 0.0
 		repeat(20_000) {
@@ -923,11 +964,11 @@ class PlanetSurfaceGameTest {
 			val there = side / 2 - 1 - x; val edge = -side / 4
 			apart = maxOf(apart, abs(field.height(x, edge - 1 - over) - field.height(there + 1, edge + 1 + over)), abs(field.fresh(x, edge - 1 - over) - field.fresh(there + 1, edge + 1 + over)))
 		}
-		val state = net.minecraft.world.level.levelgen.RandomState.create(net.minecraft.world.level.levelgen.NoiseGeneratorSettings.dummy(),
-			server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), 5L)
+		val state = RandomState.create(NoiseGeneratorSettings.dummy(),
+			server.registryAccess().lookupOrThrow(Registries.NOISE), 5L)
 		val noise = state.getOrCreateNoise(PlanetStyles.GROUND)
 		val values = DoubleArray(40_000) { noise.getValue(random.nextInt(4_000_000).toDouble(), 0.0, random.nextInt(4_000_000).toDouble()) }
-		val spread = kotlin.math.sqrt(values.sumOf { it * it } / values.size)
+		val spread = sqrt(values.sumOf { it * it } / values.size)
 		CreateAstronautics.LOGGER.info("Moon's craters: {} of it lava, {} fresh rubble, from {} to {} blocks; at most {} a block (at {}); {} apart over a fold; {} ns a column; its patches' noise spread {}",
 			lava / places.toDouble(), fresh / places.toDouble(), low, high, step, where, apart, each, spread)
 		assertTrue(lava in places / 20..places * 3 / 10) { "$lava of $places are lava" }
@@ -951,29 +992,29 @@ class PlanetSurfaceGameTest {
 		val server = level.server
 		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0)
 		val reach = (server.playerList.simulationDistance + 2) * 16.0
-		val middle = PlanetWrapTickets.ghosts(shape, net.minecraft.world.phys.Vec3(0.0, 64.0, 0.0), reach)
-		val corner = PlanetWrapTickets.ghosts(shape, net.minecraft.world.phys.Vec3(HALF - 8.0, 64.0, HALF - 8.0), reach)
+		val middle = PlanetWrapTickets.ghosts(shape, Vec3(0.0, 64.0, 0.0), reach)
+		val corner = PlanetWrapTickets.ghosts(shape, Vec3(HALF - 8.0, 64.0, HALF - 8.0), reach)
 		assertTrue(middle.isEmpty() && corner.size == 3) { "ghosts in the middle $middle, at the corner $corner" }
 		val planet = PlanetSurfaces.level(server, TICKING, shape)
-		val east = net.minecraft.world.level.ChunkPos((HALF - 8) shr 4, 0)
+		val east = ChunkPos((HALF - 8) shr 4, 0)
 		val west = BlockPos(-HALF + 6, 300, 5)
 		val before = planet.isPositionEntityTicking(west)
 		planet.setChunkForced(east.x, east.z, true)
-		val holder = java.util.UUID.randomUUID()
+		val holder = UUID.randomUUID()
 		// (A small area, so the test isn't waiting on a player's whole area's chunks being made: its ghost's at the
 		// chunk 2 out past the west edge, ticking 2 chunks round, the edge's chunk among them.)
-		PlanetWrapTickets.hold(planet, net.minecraft.world.phys.Vec3(HALF - 20.0, 300.0, 5.0), holder, distance = 4)
-		var thrown: java.util.UUID? = null
+		PlanetWrapTickets.hold(planet, Vec3(HALF - 20.0, 300.0, 5.0), holder, distance = 4)
+		var thrown: UUID? = null
 		var at = 0L
 		var ticking = false
 		onEachTick {
 			if (thrown == null) {
 				ticking = planet.isPositionEntityTicking(west)
 				if (!ticking || !planet.areEntitiesLoaded(east.toLong())) return@onEachTick
-				val arrow = net.minecraft.world.entity.projectile.Arrow(net.minecraft.world.entity.EntityType.ARROW, planet)
+				val arrow = Arrow(EntityType.ARROW, planet)
 				arrow.setNoGravity(true)
 				arrow.moveTo(HALF - 6.0, 300.0, 5.5)
-				arrow.deltaMovement = net.minecraft.world.phys.Vec3(1.0, 0.0, 0.0)
+				arrow.deltaMovement = Vec3(1.0, 0.0, 0.0)
 				planet.addFreshEntity(arrow)
 				thrown = arrow.uuid
 				at = planet.gameTime
@@ -1021,10 +1062,10 @@ class PlanetSurfaceGameTest {
 	 */
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 20)
 	fun GameTestHelper.vulkanIsAnEighthOfEarth() {
-		val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(level.server)
-		val bodies = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home)).bodies
-		val earth = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.body?.overworld == true })
-		val vulkan = net.kernelpanicsoft.astronautics.space.GlobeMaps.shapeOf(bodies.single { it.body?.nether == true })
+		val galaxy = GalaxyWorld.of(level.server)
+		val bodies = SystemDimensions.play(galaxy.system(galaxy.home)).bodies
+		val earth = GlobeMaps.shapeOf(bodies.single { it.body?.overworld == true })
+		val vulkan = GlobeMaps.shapeOf(bodies.single { it.body?.nether == true })
 		CreateAstronautics.LOGGER.info("Earth's surface {} across, Vulkan's {}", earth.side, vulkan.side)
 		assertTrue(vulkan.side * 8 == earth.side && earth.side % 256 == 0) { "Earth's ${earth.side} across, Vulkan's ${vulkan.side}" }
 		succeed()
@@ -1038,7 +1079,7 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 100)
 	fun GameTestHelper.surfacesComeFromTheGalaxy() {
 		val server = level.server
-		val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server)
+		val galaxy = GalaxyWorld.of(server)
 		val home = galaxy.home.id
 		val bodies = galaxy.system(galaxy.home).planets
 		fun named(name: String) = bodies.single { it.name == name }
@@ -1053,7 +1094,7 @@ class PlanetSurfaceGameTest {
 		CreateAstronautics.LOGGER.info("Surfaces from the galaxy: Earth {}, Vulkan {}, Jupiter {}, Mars {} ({} across, seed {})",
 			earth?.dimension()?.location(), vulkan?.dimension()?.location(), jupiter, mars?.dimension()?.location(), saved?.side, seed)
 		PlanetSurfaces.remove(server, marsPlan.name)
-		assertTrue(earth == server.overworld() && vulkan == server.getLevel(net.minecraft.world.level.Level.NETHER) && jupiter == null) { "Earth $earth, Vulkan $vulkan, Jupiter $jupiter" }
+		assertTrue(earth == server.overworld() && vulkan == server.getLevel(Level.NETHER) && jupiter == null) { "Earth $earth, Vulkan $vulkan, Jupiter $jupiter" }
 		assertTrue(mars != null && mars === again && mars.dimension() == PlanetSurfaces.key(marsPlan.name)) { "Mars's surface is $mars, then $again" }
 		assertTrue(saved == marsPlan.shape && seed == marsPlan.seed) { "Mars's level is $saved, seed $seed; its plan ${marsPlan.shape}, seed ${marsPlan.seed}" }
 		succeed()
@@ -1083,15 +1124,15 @@ class PlanetSurfaceGameTest {
 		val planet = PlanetSurfaces.level(server, REMOVED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
 		val key = planet.dimension()
 		PlanetSurfaces.remove(server, REMOVED)
-		var late: java.util.concurrent.CompletableFuture<Void>? = null
+		var late: CompletableFuture<Void>? = null
 		var since = 0L
 		onEachTick {
 			if (server.getLevel(key) != null) return@onEachTick
-			val adding = late ?: java.util.concurrent.CompletableFuture<Void>().also { done ->
+			val adding = late ?: CompletableFuture<Void>().also { done ->
 				late = done
 				since = System.nanoTime()
-				val bed = net.minecraft.world.entity.ai.village.poi.PoiTypes.forState(Blocks.RED_BED.defaultBlockState()
-					.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD)).get()
+				val bed = PoiTypes.forState(Blocks.RED_BED.defaultBlockState()
+					.setValue(BedBlock.PART, BedPart.HEAD)).get()
 				Thread { planet.poiManager.add(BlockPos(5, 70, 5), bed); done.complete(null) }.apply { isDaemon = true }.start()
 			}
 			if (adding.isDone) succeed()
@@ -1106,24 +1147,24 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 1200)
 	fun GameTestHelper.spawnsOnLand() {
 		val access = level.server.registryAccess()
-		val generator = access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
-			.getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL).overworld().get().generator() as net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+		val generator = access.registryOrThrow(Registries.WORLD_PRESET)
+			.getOrThrow(WorldPresets.NORMAL).overworld().get().generator() as NoiseBasedChunkGenerator
 		val side = 8_000_000
 		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side))
 		val sea = generator.seaLevel
 		val wet = ArrayList<String>()
 		var moved = 0
 		for (seed in (1L..20L) + 4034789863617334394L) {
-			val state = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(generator.generatorSettings().value(),
-				access.lookupOrThrow(net.minecraft.core.registries.Registries.NOISE), seed), shape, seed)
+			val state = PlanetSurfaces.shape(RandomState.create(generator.generatorSettings().value(),
+				access.lookupOrThrow(Registries.NOISE), seed), shape, seed)
 			val found = state.sampler().findSpawnPosition()
 			val start = System.nanoTime()
-			val land = net.kernelpanicsoft.astronautics.world.PlanetSpawn.onLand(generator, state, level, shape, found)
+			val land = PlanetSpawn.onLand(generator, state, level, shape, found)
 			val millis = (System.nanoTime() - start) / 1_000_000
 			val ground = generator.getBaseHeight(land.x, land.z, Heightmap.Types.OCEAN_FLOOR_WG, level, state)
 			if (land != found) moved++
 			CreateAstronautics.LOGGER.info("Spawn, seed {}: the game's {}, ours {} ({} blocks off), ground {} (sea {}), {} ms", seed, found.toShortString(),
-				land.toShortString(), kotlin.math.sqrt(land.distSqr(found)).toInt(), ground, sea, millis)
+				land.toShortString(), sqrt(land.distSqr(found)).toInt(), ground, sea, millis)
 			if (ground <= sea) wet += "$seed at ${land.toShortString()} (ground $ground)"
 		}
 		CreateAstronautics.LOGGER.info("Spawn: {} of 21 seeds' moved to land", moved)
@@ -1139,28 +1180,28 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "relativity_planet", timeoutTicks = 400)
 	fun GameTestHelper.noisesGoRound() {
 		val access = level.server.registryAccess()
-		val noises = access.lookupOrThrow(net.minecraft.core.registries.Registries.NOISE)
-		val settings = access.registryOrThrow(net.minecraft.core.registries.Registries.NOISE_SETTINGS)
-			.getOrThrow(net.minecraft.world.level.levelgen.NoiseGeneratorSettings.OVERWORLD)
-		val random = java.util.Random(7)
-		val plain = net.minecraft.world.level.levelgen.RandomState.create(settings, noises, 11L)
+		val noises = access.lookupOrThrow(Registries.NOISE)
+		val settings = access.registryOrThrow(Registries.NOISE_SETTINGS)
+			.getOrThrow(NoiseGeneratorSettings.OVERWORLD)
+		val random = Random(7)
+		val plain = RandomState.create(settings, noises, 11L)
 		var off = 0.0
-		for (key in listOf(net.minecraft.world.level.levelgen.Noises.EROSION, net.minecraft.world.level.levelgen.Noises.CAVE_CHEESE, net.minecraft.world.level.levelgen.Noises.SURFACE)) {
+		for (key in listOf(Noises.EROSION, Noises.CAVE_CHEESE, Noises.SURFACE)) {
 			val noise = plain.getOrCreateNoise(key)
 			repeat(500) {
 				val x = random.nextDouble() * 20000 - 10000; val y = random.nextDouble() * 300 - 60; val z = random.nextDouble() * 20000 - 10000
-				off = maxOf(off, abs(noise.getValue(x, y, z) - net.kernelpanicsoft.astronautics.world.WholeNoise.value(noise, x, y, z, 0.0, 0.0, 0.0)))
+				off = maxOf(off, abs(noise.getValue(x, y, z) - WholeNoise.value(noise, x, y, z, 0.0, 0.0, 0.0)))
 			}
 		}
-		val octave = net.minecraft.world.level.levelgen.synth.ImprovedNoise(net.minecraft.util.RandomSource.create(5L))
+		val octave = ImprovedNoise(RandomSource.create(5L))
 		repeat(500) {
 			val x = random.nextDouble() * 2000 - 1000; val y = random.nextDouble() * 200 - 100; val z = random.nextDouble() * 2000 - 1000
 			@Suppress("DEPRECATION")
-			off = maxOf(off, abs(octave.noise(x, y, z, 0.7, y) - net.kernelpanicsoft.astronautics.world.WholeNoise.octave(octave, x, y, z, 0.7, y, 0.0, 0.0, 0.0)))
+			off = maxOf(off, abs(octave.noise(x, y, z, 0.7, y) - WholeNoise.octave(octave, x, y, z, 0.7, y, 0.0, 0.0, 0.0)))
 		}
 		val problems = ArrayList<String>()
 		for ((side, climate) in listOf(8_000_000 to 8192.0 / 8_000_000, 8192 to 1.0)) {
-			fun state(whole: Boolean) = PlanetSurfaces.shape(net.minecraft.world.level.levelgen.RandomState.create(settings, noises, 11L),
+			fun state(whole: Boolean) = PlanetSurfaces.shape(RandomState.create(settings, noises, 11L),
 				PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = climate, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = whole,
 					regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side)), 11L)
 			val round = state(true)
@@ -1173,15 +1214,15 @@ class PlanetSurfaceGameTest {
 				repeat(60) {
 					// (On the grid of cells the game samples: near the edge, and just past it.)
 					val u = (random.nextInt(65) - 32) * 4; val w = (random.nextInt(side / 8) - side / 16) * 4; val y = random.nextInt(24) * 8 - 32
-					fun at(x: Int, z: Int) = function.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, y, z))
+					fun at(x: Int, z: Int) = function.compute(DensityFunction.SinglePointContext(x, y, z))
 					most = maxOf(most, abs(at(side / 2 + u, w) - at(-side / 2 + u, w)), abs(at(w, side / 4 + u) - at(w, -side / 4 + u)))
 				}
 				if (most > 1.0e-5) problems += "$name differs by $most a side's width over (of $side)"
 			}
-			fun cost(state: net.minecraft.world.level.levelgen.RandomState): Double {
+			fun cost(state: RandomState): Double {
 				val density = state.router().finalDensity()
 				var sum = 0.0
-				fun pass(from: Int) { for (i in 0 until 3000) sum += density.compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext((i + from) * 16, 48, i * 48 % 4096)) }
+				fun pass(from: Int) { for (i in 0 until 3000) sum += density.compute(DensityFunction.SinglePointContext((i + from) * 16, 48, i * 48 % 4096)) }
 				pass(0)
 				val start = System.nanoTime()
 				pass(5000)

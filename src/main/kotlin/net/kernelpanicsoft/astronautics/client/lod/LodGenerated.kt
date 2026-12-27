@@ -6,6 +6,7 @@ import net.kernelpanicsoft.astronautics.lod.LodMapper
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.world.MapMove
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.Block
@@ -14,6 +15,10 @@ import net.minecraft.world.level.block.state.BlockState
 import org.joml.Vector3f
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -62,7 +67,7 @@ class LodGenerated(private val dimension: String) {
 	 * it) is made of the map's own tiles, a column at a time, each from where it really is. Only the map's tiles are made.
 	 */
 	@Volatile
-	var shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape? = null
+	var shape: PlanetNoise.Shape? = null
 
 	/** Where the camera was at the last [tick] (blocks), what's wanted's ranked from. */
 	private var camX = 0.0
@@ -111,12 +116,12 @@ class LodGenerated(private val dimension: String) {
 		lookX = look.x.toDouble(); lookY = look.y.toDouble(); lookZ = look.z.toDouble()
 		camX = cx; camZ = cz; camHeight = maxOf(0.0, height)
 		shape?.globe?.toGlobe(cx, cz, under)
-		val here = Math.floorDiv(cx.toLong(), SIZE.toLong()) to Math.floorDiv(cz.toLong(), SIZE.toLong())
+		val here = cx.toLong().floorDiv(SIZE.toLong()) to cz.toLong().floorDiv(SIZE.toLong())
 		if (here != lastHere) {
 			lastHere = here
 			for (level in top downTo least) {
 				val span = SIZE.toLong() shl level
-				val tx = Math.floorDiv(cx.toLong(), span).toInt(); val tz = Math.floorDiv(cz.toLong(), span).toInt()
+				val tx = cx.toLong().floorDiv(span).toInt(); val tz = cz.toLong().floorDiv(span).toInt()
 				val r = if (level <= 4) 1 else 0
 				for (dx in -r..r) for (dz in -r..r) {
 					val k = TileKey(level, tx + dx, tz + dz)
@@ -141,7 +146,7 @@ class LodGenerated(private val dimension: String) {
 			told.keys.retainAll(asked)
 			for ((key, was) in told) {
 				val now = rank(key)
-				if (Math.abs(now - was) <= CHANGED * was) continue
+				if (abs(now - was) <= CHANGED * was) continue
 				told[key] = now
 				AstronauticsNetwork.toServer(LodTiles.Sooner(dimension, key.level, key.tx.toLong(), key.tz.toLong(), now))
 			}
@@ -167,9 +172,9 @@ class LodGenerated(private val dimension: String) {
 	/** What the level-[level] far terrain has at block column ([x], [z]) (for tests): its biome, surface block and ground's top; null if its tile isn't here. */
 	fun columnAt(level: Int, x: Int, z: Int, mapper: LodMapper): String? {
 		val span = SIZE shl level
-		val key = LodKey(dimension, level, Math.floorDiv(x, span), 0, Math.floorDiv(z, span))
+		val key = LodKey(dimension, level, x.floorDiv(span), 0, z.floorDiv(span))
 		val c = columnsOf(key, mapper, false) ?: return null
-		val n = (Math.floorMod(z, span) shr level) * SIZE + (Math.floorMod(x, span) shr level)
+		val n = (z.mod(span) shr level) * SIZE + (x.mod(span) shr level)
 		return "${mapper.biomeName(c.biome[n])}, ${mapper.state(c.blocks[0][n])}, top ${c.top[n]}${if (c.fluid[n] != 0) ", fluid to ${c.fluidTop[n]}" else ""}"
 	}
 
@@ -193,19 +198,19 @@ class LodGenerated(private val dimension: String) {
 		}
 		val move = shape?.near(mx, mz, camX, camZ) ?: MapMove.NONE
 		val ox = move.x(mx) - camX; val oz = move.z(mz) - camZ
-		val dx = maxOf(0.0, Math.abs(ox) - span / 2); val dz = maxOf(0.0, Math.abs(oz) - span / 2)
-		val near = Math.sqrt((dx * dx + dz * dz + camHeight * camHeight) / span)
+		val dx = maxOf(0.0, abs(ox) - span / 2); val dz = maxOf(0.0, abs(oz) - span / 2)
+		val near = sqrt((dx * dx + dz * dz + camHeight * camHeight) / span)
 		// (Under the camera, or round it: wherever it's looking.)
 		if (dx == 0.0 && dz == 0.0 && camHeight < span) return near
 		// (Its middle from the camera, on the planet's sphere, as it's drawn: voxels.vsh.)
 		val lambda = ox / radius; val phi = -oz / radius
-		val x = radius * Math.cos(phi) * Math.sin(lambda); val z = -radius * Math.sin(phi)
-		val y = radius * Math.cos(phi) * Math.cos(lambda) - radius - camHeight
-		val cos = (x * lookX + y * lookY + z * lookZ) / Math.sqrt(x * x + y * y + z * z).coerceAtLeast(1.0e-6)
-		val aside = 1.0 + 2.0 * Math.sqrt(((1.0 - cos) / 2.0).coerceIn(0.0, 1.0))
+		val x = radius * cos(phi) * sin(lambda); val z = -radius * sin(phi)
+		val y = radius * cos(phi) * cos(lambda) - radius - camHeight
+		val cos = (x * lookX + y * lookY + z * lookZ) / sqrt(x * x + y * y + z * z).coerceAtLeast(1.0e-6)
+		val aside = 1.0 + 2.0 * sqrt(((1.0 - cos) / 2.0).coerceIn(0.0, 1.0))
 		// (Wholly past the horizon, and any mountain over it.)
-		val edge = Math.acos((radius / (radius + camHeight)).coerceIn(-1.0, 1.0)) + Math.acos(radius / (radius + PEAKS)) + span / radius
-		return near * aside * if (Math.sqrt(lambda * lambda + phi * phi) > edge) UNSEEN else 1.0
+		val edge = acos((radius / (radius + camHeight)).coerceIn(-1.0, 1.0)) + acos(radius / (radius + PEAKS)) + span / radius
+		return near * aside * if (sqrt(lambda * lambda + phi * phi) > edge) UNSEEN else 1.0
 	}
 
 	/** Whether tile [k] has any of the map in it (all of it, not a planet). */
@@ -281,7 +286,7 @@ class LodGenerated(private val dimension: String) {
 			val bx = key.x * span + i * v + v / 2; val bz = key.z * span + j * v + v / 2
 			val move = m.onto(bx, bz)
 			val wx = move.blockX(bx); val wz = move.blockZ(bz)
-			val tk = TileKey(key.level, Math.floorDiv(wx, span).toInt(), Math.floorDiv(wz, span).toInt())
+			val tk = TileKey(key.level, wx.floorDiv(span).toInt(), wz.floorDiv(span).toInt())
 			val c = from.getOrPut(tk) { gen(tk, ask)?.let { columns(it, mapper, key.level) } }
 			if (c == null) { missing = true; continue }
 			val at = ((wz - tk.tz * span) / v).toInt() * SIZE + ((wx - tk.tx * span) / v).toInt()
@@ -304,7 +309,7 @@ class LodGenerated(private val dimension: String) {
 	 */
 	private fun voxel(c: Columns, n: Int, yb: Long, v: Int): Long {
 		val q = maxOf(1, v / 32).toLong()
-		fun quantized(y: Long) = Math.floorDiv(y + q / 2, q) * q
+		fun quantized(y: Long) = (y + q / 2).floorDiv(q) * q
 		// (Wet or not decided before rounding: rounded alike, shallow water and its floor would meet and the coast go.)
 		val fluid = if (c.fluid[n] != 0 && c.fluidTop[n] > c.top[n]) quantized(c.fluidTop[n] + 1L) else null
 		val ground = quantized(c.top[n] + 1L).let { if (fluid != null) minOf(it, fluid - q) else it }
@@ -389,7 +394,7 @@ class LodGenerated(private val dimension: String) {
 			val corners = intArrayOf(j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1)
 			val here = if (level == 0) corners[0] else {
 				val mean = corners.sumOf { heights[it] } / 4.0
-				corners.sortedWith(compareBy({ kotlin.math.abs(heights[it] - mean) }, { heights[it] })).first()
+				corners.sortedWith(compareBy({ abs(heights[it] - mean) }, { heights[it] })).first()
 			}
 			top[k] = heights[here]
 			val wet = s.fluids[here] != 0.toByte()

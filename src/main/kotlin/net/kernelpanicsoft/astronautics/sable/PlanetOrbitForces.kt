@@ -5,6 +5,9 @@ import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import org.joml.Vector3d
 import org.joml.Vector3dc
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * A planet's surface is flat, its globe round (docs/space.md: the planet ↔ space boundary): going round it, a ship's
@@ -18,10 +21,10 @@ object PlanetOrbitForces {
 	fun lift(planet: PlanetGravity.Planet, at: Vector3dc, velocity: Vector3dc): Double {
 		val r = planet.radius + (at.y() - planet.sea)
 		// (The ground goes true east with the planet's turning.)
-		val turning = 2.0 * Math.PI / planet.day * r * Math.cos(planet.latitude(at.x(), at.z()))
+		val turning = 2.0 * PI / planet.day * r * cos(planet.latitude(at.x(), at.z()))
 		val off = planet.north(at.x(), at.z())
-		val east = velocity.x() + turning * Math.cos(off)
-		val north = -velocity.z() - turning * Math.sin(off)
+		val east = velocity.x() + turning * cos(off)
+		val north = -velocity.z() - turning * sin(off)
 		return (east * east + north * north) / r
 	}
 

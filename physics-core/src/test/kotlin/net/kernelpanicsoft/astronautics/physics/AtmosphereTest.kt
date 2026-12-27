@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.test.Test
@@ -47,16 +48,16 @@ class AtmosphereTest {
 		for ((name, air, height, sun) in listOf(
 			Look("1_noon", earth, 80.0, 60.0), Look("2_afternoon", earth, 80.0, 20.0), Look("3_low", earth, 80.0, 5.0), Look("4_sunset", earth, 80.0, 0.0), Look("5_dusk", earth, 80.0, -4.0),
 			Look("6_late", earth, 80.0, -9.0), Look("7_high_10k", earth, 10_000.0, 40.0), Look("8_edge_31k", earth, 31_000.0, 40.0), Look("9_mars_noon", mars, 80.0, 60.0), Look("9_mars_sunset", mars, 80.0, 1.0))) {
-			val view = air.view(height, Math.toRadians(sun))
+			val view = air.view(height, toRadians(sun))
 			val level = air.horizon(height)
 			// (As SurfaceSky's: eyes open to the dusk.)
 			fun smooth(x: Double) = x.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
-			val high = Math.toRadians(sun)
+			val high = toRadians(sun)
 			val exposure = EXPOSURE * (1 + 2 * smooth(0.5 - high / 0.35)) * 25.0.pow(smooth((-0.01 - high) / 0.22))
 			val w = 480; val h = 270
 			val image = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
 			for (y in 0 until h) for (x in 0 until w) {
-				val round = kotlin.math.abs(x / (w - 1.0) * 2 - 1)
+				val round = abs(x / (w - 1.0) * 2 - 1)
 				val e = PI / 2 * (1 - y / (h * 0.9)) + level * 0
 				val s = if (e < level) 0.0 else ((e - level) / (PI / 2 - level)).pow(0.5)
 				val i = round * (Atmosphere.WIDE - 1); val j = s * (Atmosphere.HIGH - 1)

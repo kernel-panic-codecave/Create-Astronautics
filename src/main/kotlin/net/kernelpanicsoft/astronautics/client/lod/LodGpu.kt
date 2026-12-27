@@ -2,9 +2,15 @@ package net.kernelpanicsoft.astronautics.client.lod
 
 import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.vertex.BufferUploader
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
+import net.kernelpanicsoft.astronautics.mixin.client.LightTextureAccessor
+import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
+import net.minecraft.client.GraphicsStatus
 import net.minecraft.client.Minecraft
 import org.joml.Matrix4f
+import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL15
 import org.lwjgl.opengl.GL20
@@ -17,6 +23,12 @@ import org.lwjgl.opengl.ARBIndirectParameters
 import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
 import java.util.TreeMap
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The voxel LOD on the GPU (Voxy's design, our own code): every section's quads in one buffer (read by the shader as a
@@ -203,10 +215,10 @@ class LodGpu : AutoCloseable {
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
 		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray,
 		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null,
-		val sky: net.kernelpanicsoft.astronautics.client.space.SurfaceSky.Seen? = null, val globe: OnGlobe? = null) {
-		val bx = Math.floor(cx).toInt()
-		val by = Math.floor(cy).toInt()
-		val bz = Math.floor(cz).toInt()
+		val sky: SurfaceSky.Seen? = null, val globe: OnGlobe? = null) {
+		val bx = floor(cx).toInt()
+		val by = floor(cy).toInt()
+		val bz = floor(cz).toInt()
 	}
 
 	/** How a planet's seen as a sphere: how far round from under the camera its ground shows ([horizon], radians), and the lowest and highest it is ([bottom], [top]). */
@@ -217,35 +229,35 @@ class LodGpu : AutoCloseable {
 	 * edges); [much] of where the ground really is on it, the rest at the ground's own scale round the camera, as its surface
 	 * has it (globe.glsl, whose sums these are).
 	 */
-	class OnGlobe(private val map: net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap, x: Double, z: Double, val much: Double) {
+	class OnGlobe(private val map: GuyouMap, x: Double, z: Double, val much: Double) {
 		private val half = map.half
 		private val here = DoubleArray(9).also { map.frame(x, z, it) }
 		// (Whole turns round the planet taken off, for the shaders' few digits.)
-		private val cu = (x / half).let { it - 2.0 * Math.floor((it + 1.0) / 2.0) }
-		private val cv = (z / half).let { it - 2.0 * Math.floor((it + 1.0) / 2.0) }
+		private val cu = (x / half).let { it - 2.0 * floor((it + 1.0) / 2.0) }
+		private val cv = (z / half).let { it - 2.0 * floor((it + 1.0) / 2.0) }
 
 		/** Whether all the ground within [side] each way of [dx], [dz] from the camera is nearer it the other way round the planet. */
 		fun elsewhere(dx: Double, dz: Double, side: Double): Boolean {
 			val u = dx / half; val v = dz / half
-			fun nearest(d: Double) = d - 2.0 * Math.floor(0.5 * d + 0.5)
-			return Math.hypot(u, v) - Math.hypot(nearest(2.0 * cu + u - 1.0), nearest(2.0 * cv + v - 1.0)) > 2.8284272 * side / half ||
-				maxOf(Math.abs(u), Math.abs(v)) - side / half > 1.0
+			fun nearest(d: Double) = d - 2.0 * floor(0.5 * d + 0.5)
+			return hypot(u, v) - hypot(nearest(2.0 * cu + u - 1.0), nearest(2.0 * cv + v - 1.0)) > 2.8284272 * side / half ||
+				maxOf(abs(u), abs(v)) - side / half > 1.0
 		}
 
 		/** How far the way out to the ground [dx], [dz] from the camera is from the camera's own (east, up, south), on a planet of [radius], into [out]. */
 		fun laid(dx: Double, dz: Double, radius: Double, out: DoubleArray) {
 			val lambda = dx / radius; val phi = -dz / radius
-			out[0] = Math.cos(phi) * Math.sin(lambda); out[1] = Math.cos(phi) * Math.cos(lambda) - 1.0; out[2] = -Math.sin(phi)
+			out[0] = cos(phi) * sin(lambda); out[1] = cos(phi) * cos(lambda) - 1.0; out[2] = -sin(phi)
 			val u = dx / half; val v = dz / half
-			fun nearest(d: Double) = d - 2.0 * Math.floor(0.5 * d + 0.5)
-			val t = ((Math.hypot(u, v) / Math.hypot(nearest(2.0 * cu + u - 1.0), nearest(2.0 * cv + v - 1.0)).coerceAtLeast(1e-6) - 0.6) / 0.4).coerceIn(0.0, 1.0)
+			fun nearest(d: Double) = d - 2.0 * floor(0.5 * d + 0.5)
+			val t = ((hypot(u, v) / hypot(nearest(2.0 * cu + u - 1.0), nearest(2.0 * cv + v - 1.0)).coerceAtLeast(1e-6) - 0.6) / 0.4).coerceIn(0.0, 1.0)
 			val much = maxOf(much, t * t * (3.0 - 2.0 * t))
 			if (much <= 0.0) return
 			val there = DoubleArray(3)
 			map.toGlobe(cu * half + dx, cv * half + dz, there)
 			fun along(k: Int) = there[0] * here[k] + there[1] * here[k + 1] + there[2] * here[k + 2]
 			out[0] += much * (along(3) - out[0]); out[1] += much * (along(0) - 1.0 - out[1]); out[2] += much * (-along(6) - out[2])
-			val length = Math.sqrt(out[0] * out[0] + (1.0 + out[1]) * (1.0 + out[1]) + out[2] * out[2]).coerceAtLeast(1e-3)
+			val length = sqrt(out[0] * out[0] + (1.0 + out[1]) * (1.0 + out[1]) + out[2] * out[2]).coerceAtLeast(1e-3)
 			out[0] /= length; out[1] = (1.0 + out[1]) / length - 1.0; out[2] /= length
 		}
 
@@ -327,7 +339,7 @@ class LodGpu : AutoCloseable {
 		// (The mask's first chunk's corner from the camera's block, and its size: none, 0.)
 		GL20.glUniform2i(u("MaskOrigin"), (m?.x ?: 0) * 16 - view.bx, (m?.z ?: 0) * 16 - view.bz)
 		GL20.glUniform1i(u("MaskSize"), m?.size ?: 0)
-		GL20.glUniform1i(u("LeavesCut"), if (net.minecraft.client.Minecraft.getInstance().options.graphicsMode().get() != net.minecraft.client.GraphicsStatus.FAST) 1 else 0)
+		GL20.glUniform1i(u("LeavesCut"), if (Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST) 1 else 0)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GL30.glBindVertexArray(vao)
 	}
@@ -374,13 +386,13 @@ class LodGpu : AutoCloseable {
 		}
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0)
 		GlStateManager._glUseProgram(0)
-		com.mojang.blaze3d.vertex.BufferUploader.invalidate()
+		BufferUploader.invalidate()
 	}
 
 	/** The game's lightmap's texture (block light across, sky light up). */
 	private fun lightmap(): Int {
 		val mc = Minecraft.getInstance()
-		val location = (mc.gameRenderer.lightTexture() as net.kernelpanicsoft.astronautics.mixin.client.LightTextureAccessor).`astronautics$location`()
+		val location = (mc.gameRenderer.lightTexture() as LightTextureAccessor).`astronautics$location`()
 		return mc.textureManager.getTexture(location).id
 	}
 
@@ -455,15 +467,15 @@ class LodGpu : AutoCloseable {
 		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable")
 
 		/** Whether this GL has multi-draws counted on the GPU in its core (4.6), not only by the ARB's extension. */
-		private val core46: Boolean get() = org.lwjgl.opengl.GL.getCapabilities().OpenGL46
+		private val core46: Boolean get() = GL.getCapabilities().OpenGL46
 
 		/**
 		 * Whether the LOD can be chosen and drawn on the GPU here: compute shaders (GL 4.3) and multi-draws counted on the
 		 * GPU (GL 4.6, or the ARB's extension); not if `-Dastronautics.lod.cpu=true` asks for the CPU's way.
 		 */
 		val gpuDriven: Boolean by lazy {
-			val caps = org.lwjgl.opengl.GL.getCapabilities()
-			!java.lang.Boolean.getBoolean("astronautics.lod.cpu") && caps.OpenGL43 && (caps.OpenGL46 || caps.GL_ARB_indirect_parameters)
+			val caps = GL.getCapabilities()
+			!System.getProperty("astronautics.lod.cpu").toBoolean() && caps.OpenGL43 && (caps.OpenGL46 || caps.GL_ARB_indirect_parameters)
 		}
 
 		/** A program of our shaders (assets/astronautics/shaders/lod/), by stage, each of [defines] defined in them. */

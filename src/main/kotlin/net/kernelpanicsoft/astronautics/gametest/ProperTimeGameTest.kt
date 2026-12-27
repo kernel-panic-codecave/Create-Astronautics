@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.ButtonBlock
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity
+import net.minecraft.world.level.block.state.properties.AttachFace
 import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -52,7 +53,7 @@ class ProperTimeGameTest {
 		val supportPos = BlockPos(5, 2, 8)
 		val buttonPos = BlockPos(5, 3, 8)
 		setBlock(supportPos, Blocks.STONE)
-		setBlock(buttonPos, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, net.minecraft.world.level.block.state.properties.AttachFace.FLOOR).setValue(ButtonBlock.FACING, Direction.NORTH))
+		setBlock(buttonPos, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.FLOOR).setValue(ButtonBlock.FACING, Direction.NORTH))
 		pressButton(buttonPos)
 
 		val rate = sqrt(1.0 - rs / 3.0)

@@ -21,8 +21,14 @@ import net.kernelpanicsoft.astronautics.entity.EntitySpacetime
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
+import net.kernelpanicsoft.astronautics.sound.AstronauticsSounds
+import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.SleepWarp
+import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.gametest.AstronauticsGameTest
+import net.kernelpanicsoft.astronautics.space.Weather
 import net.kernelpanicsoft.astronautics.spacetime.AstronauticsFieldTypes
 import net.kernelpanicsoft.astronautics.spacetime.AstronauticsRegistries
 import net.kernelpanicsoft.astronautics.spacetime.AstronauticsSourceKinds
@@ -44,6 +50,7 @@ import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeSync
 import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
+import net.kernelpanicsoft.astronautics.world.Craters
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
@@ -75,7 +82,7 @@ object CreateAstronautics {
 		AstronauticsRegistries.init()
 		AstronauticsFieldTypes.init()
 		AstronauticsSourceKinds.init()
-		net.kernelpanicsoft.astronautics.sound.AstronauticsSounds.init()
+		AstronauticsSounds.init()
 		SpacetimeAttachments.init()
 		DynamicDimensions.init()
 		PlanetSurfaces.init()
@@ -89,12 +96,12 @@ object CreateAstronautics {
 		AstronauticsBlocks.register()
 		PonderflatGenerator.register()
 		PlanetBiomeSource.register()
-		net.kernelpanicsoft.astronautics.world.Craters.register()
+		Craters.register()
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		AstronauticsForceGroups.register()
 		NeoForge.EVENT_BUS.addListener(SableSpacetimeForces::onPrePhysicsTick)
-		NeoForge.EVENT_BUS.addListener(net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces::onPrePhysicsTick)
+		NeoForge.EVENT_BUS.addListener(PlanetOrbitForces::onPrePhysicsTick)
 		NeoForge.EVENT_BUS.addListener(FlightPhysics::onPrePhysicsTick)
 		ShipWarp.init()
 		NeoForge.EVENT_BUS.addListener(ShipWarp::onPrePhysicsTick)
@@ -108,9 +115,9 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(AstronauticsCommands::register)
 		GalaxyWorld.init()
 		SpaceDimensions.init()
-		net.kernelpanicsoft.astronautics.space.SpaceClock.init()
-		net.kernelpanicsoft.astronautics.space.Weather.init()
-		net.kernelpanicsoft.astronautics.space.SleepWarp.init()
+		SpaceClock.init()
+		Weather.init()
+		SleepWarp.init()
 		LocalFrames.init()
 		AstronauticsNetwork.init()
 		Wormholes.init()
@@ -118,7 +125,7 @@ object CreateAstronautics {
 		SurfaceCrossing.init()
 		FrameCrossing.init()
 		GlobeMaps.init()
-		net.kernelpanicsoft.astronautics.space.LodTiles.init()
+		LodTiles.init()
 		Throats.init()
 		PlayerOrientation.init()
 		onClient { AstronauticsClient.init() }

@@ -6,7 +6,9 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
@@ -242,12 +244,12 @@ class ExpressionGraph {
 
 		/** x to a constant power: whole powers by multiplication (exact, and defined for x < 0), else pow. */
 		fun power(x: Double, n: Double): Double {
-			if (n == kotlin.math.floor(n) && abs(n) <= 8.0) {
+			if (n == floor(n) && abs(n) <= 8.0) {
 				var r = 1.0
 				repeat(abs(n).toInt()) { r *= x }
 				return if (n < 0) 1.0 / r else r
 			}
-			return Math.pow(x, n)
+			return x.pow(n)
 		}
 	}
 }

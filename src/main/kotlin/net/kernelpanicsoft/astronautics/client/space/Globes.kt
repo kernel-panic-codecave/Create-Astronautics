@@ -3,12 +3,14 @@ package net.kernelpanicsoft.astronautics.client.space
 import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.vertex.BufferBuilder
 import com.mojang.blaze3d.vertex.BufferUploader
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.BlockColours
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.GlobeFaces
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
@@ -19,6 +21,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
@@ -32,6 +36,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.Blocks
 import net.neoforged.neoforge.common.Tags
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
@@ -105,7 +111,7 @@ object Globes {
 	/** Draws the globes round the camera (in SpaceSky's sky pass: [modelView] the camera's turn only). */
 	fun render(level: ClientLevel, camera: Camera, modelView: Matrix4f, projection: Matrix4f, partialTick: Float) {
 		val galaxy = GalaxyWorld.client ?: return
-		val t = net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level, partialTick)
+		val t = SpaceClock.seconds(level, partialTick)
 		// (The camera in the system's blocks: carried out through its frames and spheres of influence (nested, each its own
 		// grid: SphereFrames.outward).)
 		val (key, cam) = SphereFrames.outward(level, t, doubleArrayOf(camera.position.x, camera.position.y, camera.position.z)) ?: return
@@ -238,10 +244,10 @@ object Globes {
 	}
 
 	/** Its star's way from [planet], over ([x], [z]) on its surface [level], as [voxels] lights its globe there; [much] of the light by it. */
-	fun sunOver(level: ClientLevel, planet: net.kernelpanicsoft.astronautics.space.PlanetGravity.Planet, x: Double, z: Double, partialTick: Float, much: Float): FloatArray {
+	fun sunOver(level: ClientLevel, planet: PlanetGravity.Planet, x: Double, z: Double, partialTick: Float, much: Float): FloatArray {
 		val galaxy = GalaxyWorld.client ?: return floatArrayOf(0f, 1f, 0f, 0f)
 		val play = SystemDimensions.play(galaxy.system(galaxy.star(planet.star) ?: return floatArrayOf(0f, 1f, 0f, 0f)))
-		val t = net.kernelpanicsoft.astronautics.space.SpaceClock.seconds(level, partialTick)
+		val t = SpaceClock.seconds(level, partialTick)
 		val at = DoubleArray(3).also { play.position(planet.body, t, it) }
 		val sun = DoubleArray(3).also { play.position(play.bodies[0], t, it) }
 		val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
@@ -257,7 +263,7 @@ object Globes {
 	private fun aside(out: DoubleArray, by: Double): DoubleArray {
 		normalise(out)
 		val side = (if (abs(out[1]) < 0.9) doubleArrayOf(-out[2], 0.0, out[0]) else doubleArrayOf(1.0, 0.0, 0.0)).also { normalise(it) }
-		val c = cos(Math.toRadians(by)); val s = sin(Math.toRadians(by))
+		val c = cos(toRadians(by)); val s = sin(toRadians(by))
 		return DoubleArray(3) { out[it] * c + side[it] * s }
 	}
 
@@ -404,7 +410,7 @@ object Globes {
 
 	/** Each mapped world's chart, by name (star and path), and the level they were made in. */
 	private val charts = HashMap<String, GlobeChart>()
-	private var chartsIn: net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>? = null
+	private var chartsIn: ResourceKey<Level>? = null
 
 	/**
 	 * Which way a globe's ground is up at each texel of its map's faces (their edges with them), along the globe's own axes, as a
@@ -487,7 +493,7 @@ object Globes {
 	}
 
 	/** [builder]'s quads drawn (their vertices already turned by the camera: the model view left plain), through [projection]. */
-	private fun upload(builder: com.mojang.blaze3d.vertex.BufferBuilder, projection: Matrix4f) {
+	private fun upload(builder: BufferBuilder, projection: Matrix4f) {
 		val mesh = builder.build() ?: return
 		val saved = Matrix4f(RenderSystem.getProjectionMatrix())
 		val sorting = RenderSystem.getVertexSorting()
@@ -564,7 +570,7 @@ object Globes {
 			return known.getOrPut((biome shl 16) or (fluid shl 8) or block) {
 				val at = palette[biome]
 				// (Water's seen through, to its dark floor: that much darker, as the voxels have it.)
-				if (fluid != 0) return@getOrPut BlockColours.above(fluids[fluid - 1], at).let { if (fluids[fluid - 1].`is`(net.minecraft.world.level.block.Blocks.WATER)) shade(it, WATER_OVER_DARK) else it }
+				if (fluid != 0) return@getOrPut BlockColours.above(fluids[fluid - 1], at).let { if (fluids[fluid - 1].`is`(Blocks.WATER)) shade(it, WATER_OVER_DARK) else it }
 				val ground = blocks.getOrNull(block - 1)?.let { BlockColours.above(it, at) } ?: 0x7F7F7F
 				if (wooded[biome]) mix(ground, shade(at.value().foliageColor, 0.45), 0.5) else ground
 			}

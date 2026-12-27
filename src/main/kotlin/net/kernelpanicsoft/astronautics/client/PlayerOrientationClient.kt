@@ -2,6 +2,8 @@ package net.kernelpanicsoft.astronautics.client
 
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
+import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
@@ -128,7 +130,7 @@ object PlayerOrientationClient {
 
 	/** The camera's own turn at [yaw], [pitch] (Camera.setRotation's, no roll): its axes to its player's. */
 	private fun camera(yaw: Float, pitch: Float): Quaterniond =
-		Quaterniond().rotationYXZ(PI - Math.toRadians(yaw.toDouble()), -Math.toRadians(pitch.toDouble()), 0.0)
+		Quaterniond().rotationYXZ(PI - toRadians(yaw.toDouble()), -toRadians(pitch.toDouble()), 0.0)
 
 	/** [player]'s frame turned [by] (a turn about its line of sight), its motion along its level's axes kept. */
 	private fun turnKeepingMotion(player: LocalPlayer, by: Quaterniond) {
@@ -167,7 +169,7 @@ object PlayerOrientationClient {
 		if (abs(roll) < 1e-4) return
 		val left = if (toB) space.length - centre.y else centre.y
 		val share = (1.5 * abs(along) / max(left, 0.5)).coerceIn(0.0, 1.0)
-		val step = max(abs(roll) * share, min(abs(roll), Math.toRadians(1.5)))
+		val step = max(abs(roll) * share, min(abs(roll), toRadians(1.5)))
 		turnKeepingMotion(player, Quaterniond().fromAxisAngleRad(look.x, look.y, look.z, sign(roll) * step))
 	}
 
@@ -210,12 +212,12 @@ object PlayerOrientationClient {
 		val view = Quaterniond(frame).mul(camera(yaw, pitch))
 		val look = view.transform(Vector3d(0.0, 0.0, -1.0))
 		val up = view.transform(Vector3d(0.0, 1.0, 0.0))
-		val newPitch = Math.toDegrees(-asin(look.y.coerceIn(-1.0, 1.0))).toFloat()
+		val newPitch = toDegrees(-asin(look.y.coerceIn(-1.0, 1.0))).toFloat()
 		// (Straight up or down, yaw's the way the camera's up points: then nothing's left to roll.)
 		val newYaw = when {
-			abs(look.y) < 0.9999 -> Math.toDegrees(atan2(-look.x, look.z))
-			look.y < 0.0 -> Math.toDegrees(atan2(-up.x, up.z))
-			else -> Math.toDegrees(atan2(up.x, -up.z))
+			abs(look.y) < 0.9999 -> toDegrees(atan2(-look.x, look.z))
+			look.y < 0.0 -> toDegrees(atan2(-up.x, up.z))
+			else -> toDegrees(atan2(up.x, -up.z))
 		}.toFloat()
 		val dYaw = Mth.wrapDegrees(newYaw - yaw)
 		val dPitch = newPitch - pitch
@@ -223,7 +225,7 @@ object PlayerOrientationClient {
 		var roll = 2.0 * atan2(Vector3d(residual.x, residual.y, residual.z).dot(look), residual.w)
 		if (roll > PI) roll -= 2.0 * PI
 		if (roll < -PI) roll += 2.0 * PI
-		val left = sign(roll) * max(0.0, abs(roll) - max(abs(roll) * 0.25, Math.toRadians(3.0)))
+		val left = sign(roll) * max(0.0, abs(roll) - max(abs(roll) * 0.25, toRadians(3.0)))
 		val motion = PlayerOrientation.turn(frame, player.deltaMovement)
 		val viewO = Quaterniond(frameO).mul(camera(player.yRotO, player.xRotO))
 		player.yRot = yaw + dYaw

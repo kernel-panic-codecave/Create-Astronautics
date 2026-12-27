@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.physics
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.test.Test
@@ -9,7 +10,7 @@ class SchwarzschildDeflectionTest {
 	@Test
 	fun `far out it's Einstein's, 4M over b, and the next term`() {
 		for (b in listOf(200.0, 1000.0)) {
-			val expected = 4.0 / b + 15.0 * Math.PI / 4.0 / (b * b)
+			val expected = 4.0 / b + 15.0 * PI / 4.0 / (b * b)
 			val got = SchwarzschildDeflection.alpha(b)
 			assertTrue(abs(got - expected) < 0.01 * expected, "b $b: $got, expected about $expected")
 		}

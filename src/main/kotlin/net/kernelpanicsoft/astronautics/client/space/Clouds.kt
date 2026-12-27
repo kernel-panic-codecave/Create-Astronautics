@@ -22,6 +22,8 @@ import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL30
+import java.nio.ByteBuffer
+import java.util.WeakHashMap
 import java.util.concurrent.CompletableFuture
 import kotlin.math.abs
 import kotlin.math.floor
@@ -82,7 +84,7 @@ object Clouds {
 		val ready get() = skies != null && middles.all { it != null }
 	}
 
-	private val overs = java.util.WeakHashMap<ClientLevel, Over>()
+	private val overs = WeakHashMap<ClientLevel, Over>()
 
 	/** Where far clouds have been drawn from lately: from there, only the rest are left to draw. */
 	private val from = ArrayDeque<Vec3>()
@@ -229,7 +231,7 @@ object Clouds {
 			val middle = over.middles[l]
 			if (middle != null && (0 until 6).all { abs(at[it] - middle[it]) <= STRAY * step }) continue
 			// (On whole cells of the square's, so a far cell's the same one wherever it's seen from.)
-			val now = LongArray(6) { Math.floorDiv(floor(at[it]).toLong(), step) * step }
+			val now = LongArray(6) { (floor(at[it]).toLong()).floorDiv(step) * step }
 			val corner = LongArray(6) { now[it] - WIDE / 2 * step }
 			over.making[l] = Making(now, GalaxyWorld.async { over.field.patterns(corner, step, WIDE).let { arrayOf(it, blocks(it)) } })
 		}
@@ -302,7 +304,7 @@ object Clouds {
 		val texture = GL11.glGenTextures()
 		RenderSystem.bindTexture(texture)
 		unpack()
-		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, kind, wide, high, 0, format, type, null as java.nio.ByteBuffer?)
+		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, kind, wide, high, 0, format, type, null as ByteBuffer?)
 		RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filter)
 		RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, filter)
 		RenderSystem.texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)

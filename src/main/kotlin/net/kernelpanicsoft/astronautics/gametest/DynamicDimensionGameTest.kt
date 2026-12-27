@@ -1,16 +1,20 @@
 package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
+import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.Registries
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.portal.DimensionTransition
 import net.minecraft.world.phys.Vec3
+import qouteall.q_misc_util.dimension.DimIntIdMap
 import java.nio.file.Files
 
 /** Dimensions made and removed at runtime (DynamicDimensions). */
@@ -23,7 +27,7 @@ class DynamicDimensionGameTest {
 	@GameTest(template = MEDIUM, batch = "relativity_dimensions", timeoutTicks = 60)
 	fun GameTestHelper.madeAndRemoved() {
 		val server = level.server
-		val key = DynamicDimensions.key(net.kernelpanicsoft.astronautics.CreateAstronautics.id("gametest_throat"))
+		val key = DynamicDimensions.key(CreateAstronautics.id("gametest_throat"))
 		var tick = 0
 		var stand: ArmorStand? = null
 		onEachTick {
@@ -67,8 +71,8 @@ class DynamicDimensionGameTest {
 	 */
 	@GameTest(template = MEDIUM, batch = "relativity_dimensions", timeoutTicks = 20)
 	fun GameTestHelper.dimensionIdsDropManyAtOnce() {
-		val table = qouteall.q_misc_util.dimension.DimIntIdMap()
-		val keys = (0 until 64).map { net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, net.kernelpanicsoft.astronautics.CreateAstronautics.id("id_test_$it")) }
+		val table = DimIntIdMap()
+		val keys = (0 until 64).map { ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("id_test_$it")) }
 		keys.forEachIndexed { i, key -> table.add(key, i + 1) }
 		val kept = keys.filterIndexed { i, _ -> i % 7 == 0 }.toSet()
 		val changed = table.removeUnused(kept)

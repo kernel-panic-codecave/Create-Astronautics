@@ -5,12 +5,16 @@ import net.kernelpanicsoft.astronautics.spacetime.BlackHole
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
+import net.minecraft.gametest.framework.GameTestAssertException
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
+import org.joml.Vector3d
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /** Spinning (Kerr) holes (M9). */
 @Suppress("unused")
@@ -46,14 +50,14 @@ class KerrGameTest {
 			debris?.takeIf { !it.isRemoved }?.let {
 				val dx = it.x - holeAt.x
 				val dz = it.z - holeAt.z
-				angle = kotlin.math.atan2(dz, dx)
-				trace.append("[r=${"%.2f".format(kotlin.math.sqrt(dx * dx + dz * dz))} φ=${"%.3f".format(angle)}] ")
+				angle = atan2(dz, dx)
+				trace.append("[r=${"%.2f".format(sqrt(dx * dx + dz * dz))} φ=${"%.3f".format(angle)}] ")
 			}
 			if (tick == setupTick + ticks) {
 				try {
 					check(angle)
-				} catch (failure: net.minecraft.gametest.framework.GameTestAssertException) {
-					throw net.minecraft.gametest.framework.GameTestAssertException("${failure.message}; fall: $trace")
+				} catch (failure: GameTestAssertException) {
+					throw GameTestAssertException("${failure.message}; fall: $trace")
 				}
 				debris?.takeIf { !it.isRemoved }?.discard()
 				clearHoles()
@@ -81,8 +85,8 @@ class KerrGameTest {
 			val at = absoluteVec(center)
 			// (On the equator, a point at spheroidal radius r is sqrt(r² + a²) from the centre.)
 			fun reached(r: Double, a: Double): Boolean {
-				val rho = kotlin.math.sqrt(r * r + a * a)
-				return SpacetimeField.atSingularity(level, org.joml.Vector3d(at.x + rho, at.y, at.z)) != null
+				val rho = sqrt(r * r + a * a)
+				return SpacetimeField.atSingularity(level, Vector3d(at.x + rho, at.y, at.z)) != null
 			}
 			SpacetimeField.updateBlackHole(level, id) { it.copy(spin = 0.9) }
 			val hole = SpacetimeField.blackHoles(level).single()

@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.Blocks
 import org.joml.Vector3d
+import kotlin.math.abs
 
 /** Ships near each other share a frame (LocalFrames: merge, split; docs/space.md: frames). */
 @Suppress("unused")
@@ -119,7 +120,7 @@ class FrameGroupsGameTest {
 				val gap = p.distance(q)
 				merged = frame.id
 				CreateAstronautics.LOGGER.info("Frame groups test: merged into {}, ships {} and {} ({} apart), moving {} and {}", frame.id, p, q, gap, velocity(ships[0]), velocity(ships[1]))
-				if (kotlin.math.abs(gap - APART) > 2.0) problems += "merged $gap apart, not $APART"
+				if (abs(gap - APART) > 2.0) problems += "merged $gap apart, not $APART"
 				if (velocity(ships[0]).distance(velocity(ships[1])) > 0.5) problems += "merged moving ${velocity(ships[0])} and ${velocity(ships[1])}"
 				// (The one farther along x sent on along it.)
 				val runner = ships.maxBy { it.logicalPose().position().x() }
@@ -141,7 +142,7 @@ class FrameGroupsGameTest {
 				val gap = a.first.distance(b.first)
 				val closing = Vector3d(a.second).sub(b.second).length()
 				if (gap < SPLIT || gap > SPLIT + 2.0 * SPEED) problems += "split $gap apart"
-				if (kotlin.math.abs(closing - SPEED) > 0.05 * SPEED) problems += "moving apart at $closing, not $SPEED"
+				if (abs(closing - SPEED) > 0.05 * SPEED) problems += "moving apart at $closing, not $SPEED"
 				// (The new frame made on its ship: it at its origin, at rest there.)
 				live.singleOrNull { it.id != merged }?.let { f ->
 					val ship = LocalFrames.ships(server.getLevel(f.key)!!).single()

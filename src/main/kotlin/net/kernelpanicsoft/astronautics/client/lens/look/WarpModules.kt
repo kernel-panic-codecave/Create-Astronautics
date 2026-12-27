@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client.lens.look
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.spacetime.KrasnikovKind
+import net.kernelpanicsoft.astronautics.spacetime.SourceKind
 import net.kernelpanicsoft.astronautics.spacetime.WALL_SHARPNESS
 import net.kernelpanicsoft.astronautics.spacetime.KrasnikovTube
 import net.kernelpanicsoft.astronautics.spacetime.WarpBubble
@@ -43,7 +44,7 @@ object BubbleModule : LensModule<WarpBubble>(WarpBubbleKind) {
  * many points its spine has in reach, its [inside], its wall's sharpness, then them (from the camera), each with its
  * tilt.
  */
-abstract class TubeModule<D : Any>(kind: net.kernelpanicsoft.astronautics.spacetime.SourceKind<D>, private val tint: Vec3) : LensModule<D>(kind) {
+abstract class TubeModule<D : Any>(kind: SourceKind<D>, private val tint: Vec3) : LensModule<D>(kind) {
 	override val solver = CreateAstronautics.id("tube")
 
 	/** Most stretches of a tube drawn: those round its nearest. */

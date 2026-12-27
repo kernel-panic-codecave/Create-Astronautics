@@ -2,6 +2,10 @@ package net.kernelpanicsoft.astronautics.client.lod
 
 import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * A voxel section made into quads, Voxy's way (written from a description of its design, none of its code): each face of
@@ -111,7 +115,7 @@ object LodMesher {
 				val cx = (x + dx).coerceIn(0, SIZE - 1); val cz = (z + dz).coerceIn(0, SIZE - 1)
 				// (Past a side, the column just over it: the neighbour blends the same two there, so they meet. Past a corner, the side's further past.)
 				val over = when {
-					x + dx != cx && (z + dz == cz || Math.abs(x + dx - cx) >= Math.abs(z + dz - cz)) -> beside(if (dx < 0) 4 else 5, cz)
+					x + dx != cx && (z + dz == cz || abs(x + dx - cx) >= abs(z + dz - cz)) -> beside(if (dx < 0) 4 else 5, cz)
 					z + dz != cz -> beside(if (dz < 0) 2 else 3, cx)
 					else -> -1
 				}
@@ -245,10 +249,10 @@ object LodMesher {
 	}
 
 	/** How many times over a rise at [level] is kept as: ground's gentler taken over wider voxels, and would be lost in [slope]'s few steps. The shader's the same, to take it out: how steep ground's lit as goes by the camera's height alone, one for every level. */
-	private fun finer(level: Int): Float = Math.pow(2.0, 0.5 * (level - SLOPED)).coerceIn(1.0, 16.0).toFloat()
+	private fun finer(level: Int): Float = 2.0.pow(0.5 * (level - SLOPED)).coerceIn(1.0, 16.0).toFloat()
 
 	/** A rise of [by] a voxel as it's kept: −7 to 7, by its square root, 7 a rise of two. */
-	private fun slope(by: Float): Int = Math.round(7f * Math.sqrt((Math.abs(by) / 2f).coerceAtMost(1f).toDouble()).toFloat()).let { if (by < 0) -it else it }
+	private fun slope(by: Float): Int = (7f * sqrt((abs(by) / 2f).coerceAtMost(1f).toDouble()).toFloat()).roundToInt().let { if (by < 0) -it else it }
 
 	/** The corners round a face, as the shader numbers them: which way each is along a and b. */
 	private val CORNERS = arrayOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)

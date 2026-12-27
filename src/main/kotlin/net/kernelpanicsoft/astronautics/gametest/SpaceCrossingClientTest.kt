@@ -7,6 +7,7 @@ import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -41,7 +42,7 @@ class SpaceCrossingClientTest {
 			}
 			waitTicks(5)
 			val home = computeOnClient { GalaxyWorld.client!!.let { g -> g.position(g.home, 0.0) } }
-			val yaw = Math.toDegrees(atan2(home[0], -home[2])).toFloat()
+			val yaw = toDegrees(atan2(home[0], -home[2])).toFloat()
 			runOnClient { it.player!!.yRot = yaw; it.player!!.xRot = 0f }
 			waitTicks(20)
 			CreateAstronautics.LOGGER.info("Space crossing: screen {}, at {} in {}", computeOnClient { it.screen?.javaClass?.name },

@@ -1,11 +1,16 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import com.simibubi.create.AllBlocks
+import com.simibubi.create.AllDataComponents
+import com.simibubi.create.content.trains.bogey.AbstractBogeyBlockEntity
 import com.simibubi.create.content.trains.track.TrackBlock
+import com.simibubi.create.content.trains.track.TrackBlockEntity
 import com.simibubi.create.content.trains.track.TrackPlacement
 import com.simibubi.create.content.trains.track.TrackShape
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.content.maglev.Maglev
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogey
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.registries.BuiltInRegistries
@@ -13,6 +18,7 @@ import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.level.block.Blocks
@@ -55,7 +61,7 @@ class MaglevGameTest {
 		val start = absolutePos(BlockPos(6, 1, 7))
 		player.moveTo(start.x + 0.5, start.y + 1.0, start.z + 0.5, 180f, 30f) // facing -z, toward it
 		stack.useOn(UseOnContext(player, InteractionHand.MAIN_HAND, BlockHitResult(Vec3.atCenterOf(start), Direction.UP, start, false)))
-		assertTrue(stack.has(com.simibubi.create.AllDataComponents.TRACK_CONNECTING_FROM)) { "Clicking maglev track with maglev track didn't select it" }
+		assertTrue(stack.has(AllDataComponents.TRACK_CONNECTING_FROM)) { "Clicking maglev track with maglev track didn't select it" }
 		val refused = TrackPlacement.tryConnect(level, player, absolutePos(BlockPos(2, 1, 2)), standard, stack, false, false)
 		// (Its message is package-private.)
 		val message = TrackPlacement.PlacementInfo::class.java.getDeclaredField("message").apply { isAccessible = true }.get(refused)
@@ -77,12 +83,12 @@ class MaglevGameTest {
 		val onMaglev = (maglev.block as TrackBlock).getBogeyAnchor(level, absolutePos(BlockPos(2, 1, 2)), maglev)
 		val onStandard = (standard.block as TrackBlock).getBogeyAnchor(level, absolutePos(BlockPos(5, 1, 2)), standard)
 		assertTrue(onMaglev.`is`(AstronauticsBlocks.MAGLEV_BOGEY.get())) { "Maglev track anchors ${onMaglev.block}, not a maglev bogey" }
-		assertTrue(onStandard.`is`(com.simibubi.create.AllBlocks.SMALL_BOGEY.get())) { "Create's track anchors ${onStandard.block}, not its small bogey" }
+		assertTrue(onStandard.`is`(AllBlocks.SMALL_BOGEY.get())) { "Create's track anchors ${onStandard.block}, not its small bogey" }
 		val bogey = AstronauticsBlocks.MAGLEV_BOGEY.get()
 		assertTrue(bogey.getTrackType(bogey.defaultStyle) === Maglev.TRACK_TYPE) { "The maglev bogey runs on ${bogey.getTrackType(bogey.defaultStyle)}" }
 		setBlock(BlockPos(2, 2, 2), onMaglev)
-		val entity = getBlockEntity<com.simibubi.create.content.trains.bogey.AbstractBogeyBlockEntity>(BlockPos(2, 2, 2))
-		assertTrue(entity.style === net.kernelpanicsoft.astronautics.content.maglev.MaglevBogey.STYLE) { "The maglev bogey's style is ${entity.style.id}" }
+		val entity = getBlockEntity<AbstractBogeyBlockEntity>(BlockPos(2, 2, 2))
+		assertTrue(entity.style === MaglevBogey.STYLE) { "The maglev bogey's style is ${entity.style.id}" }
 		succeed()
 	}
 
@@ -94,17 +100,17 @@ class MaglevGameTest {
 		val player = FakePlayerFactory.getMinecraft(level)
 		val stack = ItemStack(AstronauticsBlocks.MAGLEV_TRACK_ITEM.get(), 64)
 		player.setItemInHand(InteractionHand.MAIN_HAND, stack)
-		fun click(relative: BlockPos, face: Direction, yaw: Float): net.minecraft.world.InteractionResult {
+		fun click(relative: BlockPos, face: Direction, yaw: Float): InteractionResult {
 			val pos = absolutePos(relative)
 			player.moveTo(pos.x + 0.5, pos.y + 1.0, pos.z + 0.5, yaw, 30f)
 			return stack.useOn(UseOnContext(player, InteractionHand.MAIN_HAND, BlockHitResult(Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0), face, pos, false)))
 		}
 		val first = click(BlockPos(4, 1, 2), Direction.UP, 0f) // facing +z
-		assertTrue(stack.has(com.simibubi.create.AllDataComponents.TRACK_CONNECTING_FROM)) { "Selecting maglev didn't take ($first)" }
+		assertTrue(stack.has(AllDataComponents.TRACK_CONNECTING_FROM)) { "Selecting maglev didn't take ($first)" }
 		// A 90-degree turn 8 out and 8 across: ends on the ground at (12, 1, 10), along x.
 		val second = click(BlockPos(12, 0, 10), Direction.UP, -90f) // facing +x, the way the curve leaves
 		val end = getBlockState(BlockPos(12, 1, 10))
-		val entity = level.getBlockEntity(absolutePos(BlockPos(4, 1, 2))) as? com.simibubi.create.content.trains.track.TrackBlockEntity
+		val entity = level.getBlockEntity(absolutePos(BlockPos(4, 1, 2))) as? TrackBlockEntity
 		assertTrue(end.`is`(AstronauticsBlocks.MAGLEV_TRACK.get()) && entity != null && entity.connections.isNotEmpty()) {
 			"No curve laid ($second): end ${end.block}, connections ${entity?.connections}"
 		}

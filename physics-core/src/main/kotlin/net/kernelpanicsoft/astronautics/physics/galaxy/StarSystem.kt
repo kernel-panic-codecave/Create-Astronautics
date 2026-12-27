@@ -121,7 +121,7 @@ class Body(
 		val a = orbit.a * 1.496e11
 		val m = orbit.bodyMass * 1.989e30
 		val primary = orbit.primaryMass * 1.989e30
-		val years = 6.0 * Math.pow(a, 6.0) * (radius * 6.371e6) * 3e10 / (m * primary * primary) * 1e10
+		val years = 6.0 * a.pow(6.0) * (radius * 6.371e6) * 3e10 / (m * primary * primary) * 1e10
 		if (!(years < AGE)) null else if (orbit.e > STRETCHED) 1.5 else 1.0
 	}
 

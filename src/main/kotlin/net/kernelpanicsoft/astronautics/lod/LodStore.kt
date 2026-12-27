@@ -1,13 +1,16 @@
 package net.kernelpanicsoft.astronautics.lod
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import org.lwjgl.system.Configuration
 import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
 import org.lwjgl.util.lmdb.LMDB.*
 import org.lwjgl.util.lmdb.MDBEnvInfo
 import org.lwjgl.util.lmdb.MDBVal
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.IntBuffer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -69,7 +72,7 @@ class LodStore private constructor(val dir: Path) : AutoCloseable {
 		val stored = get(sections, long(id)) ?: return null
 		val read = runCatching { LodFormat.deserialize(LodFormat.decompress(stored)) }.getOrNull()
 		if (read == null || read.id != id) {
-			CreateAstronautics.LOGGER.warn("Voxel LOD: section {} unreadable in {}, made again", java.lang.Long.toHexString(id), dir)
+			CreateAstronautics.LOGGER.warn("Voxel LOD: section {} unreadable in {}, made again", id.toULong().toString(16), dir)
 			return null
 		}
 		return read
@@ -261,11 +264,11 @@ class LodStore private constructor(val dir: Path) : AutoCloseable {
 				from.use { Files.copy(it, part, StandardCopyOption.REPLACE_EXISTING) }
 				Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
 			}
-			val path = org.lwjgl.system.Configuration.LIBRARY_PATH
+			val path = Configuration.LIBRARY_PATH
 			val was = path.get()
-			path.set(if (was.isNullOrEmpty()) dir.toString() else dir.toString() + java.io.File.pathSeparator + was)
+			path.set(if (was.isNullOrEmpty()) dir.toString() else dir.toString() + File.pathSeparator + was)
 			try {
-				mdb_version(null as java.nio.IntBuffer?, null, null)
+				mdb_version(null as IntBuffer?, null, null)
 			} finally {
 				path.set(was)
 			}

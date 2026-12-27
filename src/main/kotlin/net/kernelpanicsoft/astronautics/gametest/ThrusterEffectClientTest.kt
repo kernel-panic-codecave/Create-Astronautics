@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.DirectionalBlock
+import java.nio.file.Path
 
 /**
  * Thrusters' Flare effects (ThrusterRenderer): every small and large kind firing upwards in a row, by day and by night,
@@ -55,8 +56,8 @@ class ThrusterEffectClientTest {
 			fire(0.4)
 			waitTicks(40)
 			takeScreenshot("thrusters_night_low")
-			val bright = { shot: java.nio.file.Path -> fraction(shot) { r, g, b -> maxOf(r, g, b) > 200 && r + g + b > 450 } }
-			val glowing = { shot: java.nio.file.Path -> fraction(shot) { r, g, b -> r > 150 && g < 140 && b < 90 } }
+			val bright = { shot: Path -> fraction(shot) { r, g, b -> maxOf(r, g, b) > 200 && r + g + b > 450 } }
+			val glowing = { shot: Path -> fraction(shot) { r, g, b -> r > 150 && g < 140 && b < 90 } }
 			val night = bright(nightShot)
 			CreateAstronautics.LOGGER.info("Thruster effects: bright fraction cold {}, hot {}, night {}; glowing hot {}", "%.4f".format(bright(coldShot)),
 				"%.4f".format(bright(hotShot)), "%.4f".format(night), "%.4f".format(glowing(hotShot)))

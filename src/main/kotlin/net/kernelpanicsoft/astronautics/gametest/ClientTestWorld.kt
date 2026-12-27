@@ -2,6 +2,11 @@ package net.kernelpanicsoft.astronautics.gametest
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CompletableFuture
+import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
+import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
+import net.minecraft.core.registries.Registries
+import net.minecraft.resources.ResourceKey
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.client.Minecraft
 import com.mojang.blaze3d.platform.NativeImage
@@ -16,11 +21,11 @@ import java.nio.file.Path
 // Shared by the client GameTests: test worlds, waiting for the client, commands, screenshots.
 
 /** [action] on the client thread, waited for at length (a program compiling cold, a long trace). */
-internal fun <T> atLength(action: (net.minecraft.client.Minecraft) -> T): T {
-	val minecraft = net.minecraft.client.Minecraft.getInstance()
-	val result = java.util.concurrent.CompletableFuture<T>()
+internal fun <T> atLength(action: (Minecraft) -> T): T {
+	val minecraft = Minecraft.getInstance()
+	val result = CompletableFuture<T>()
 	minecraft.execute { try { result.complete(action(minecraft)) } catch (e: Throwable) { result.completeExceptionally(e) } }
-	return result.get(600, java.util.concurrent.TimeUnit.SECONDS)
+	return result.get(600, TimeUnit.SECONDS)
 }
 
 /**
@@ -29,12 +34,12 @@ internal fun <T> atLength(action: (net.minecraft.client.Minecraft) -> T): T {
  */
 internal fun settleClient(label: String): Long {
 	val start = System.nanoTime()
-	val ready = java.util.concurrent.CompletableFuture<Unit>()
+	val ready = CompletableFuture<Unit>()
 	repeat(3) {
-		val frame = java.util.concurrent.CompletableFuture<Unit>()
-		net.minecraft.client.Minecraft.getInstance().execute { frame.complete(Unit) }
+		val frame = CompletableFuture<Unit>()
+		Minecraft.getInstance().execute { frame.complete(Unit) }
 		// (15 minutes: every lens program linked cold after a change to the lens core can take that on Mesa; past it, stuck.)
-		frame.get(900, java.util.concurrent.TimeUnit.SECONDS)
+		frame.get(900, TimeUnit.SECONDS)
 		Thread.sleep(200)
 	}
 	ready.complete(Unit)
@@ -60,17 +65,17 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 	if (seed != null) builder.setUseConsistentSettings(false).adjustSettings { it.name = ClientTestCleanup.WORLD_NAME; it.seed = seed }
 	else if (ponderflat) builder.adjustSettings { state ->
 		state.name = ClientTestCleanup.WORLD_NAME
-		val ponderflat = net.minecraft.resources.ResourceKey.create(
-			net.minecraft.core.registries.Registries.WORLD_PRESET,
-			net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateAstronautics.MOD_ID, "ponderflat"),
+		val ponderflat = ResourceKey.create(
+			Registries.WORLD_PRESET,
+			ResourceLocation.fromNamespaceAndPath(CreateAstronautics.MOD_ID, "ponderflat"),
 		)
-		state.worldType = net.minecraft.client.gui.screens.worldselection.WorldCreationUiState.WorldTypeEntry(
-			state.settings.worldgenLoadContext().lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getOrThrow(ponderflat),
+		state.worldType = WorldCreationUiState.WorldTypeEntry(
+			state.settings.worldgenLoadContext().lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(ponderflat),
 		)
 		// (Its Contrast preset: white and blue concrete in 2-block squares, the scenes' floor, everywhere.)
 		state.updateDimensions { registries, dimensions ->
 			val overworld = dimensions.overworld()
-			dimensions.replaceOverworldGenerator(registries, net.kernelpanicsoft.astronautics.world.PonderflatGenerator(
+			dimensions.replaceOverworldGenerator(registries, PonderflatGenerator(
 				overworld.biomeSource, Blocks.WHITE_CONCRETE.defaultBlockState(), Blocks.BLUE_CONCRETE.defaultBlockState(), 2,
 			))
 		}
@@ -115,8 +120,8 @@ internal fun ClientGameTestContext.settle() {
  * command that makes a hole can stall a while as the client compiles the lens's programs cold.
  */
 internal fun TestSingleplayerContext.command(command: String) {
-	val server = net.minecraft.client.Minecraft.getInstance().singleplayerServer ?: error("no integrated server")
-	val done = java.util.concurrent.CompletableFuture<Unit>()
+	val server = Minecraft.getInstance().singleplayerServer ?: error("no integrated server")
+	val done = CompletableFuture<Unit>()
 	server.execute {
 		try {
 			server.commands.performPrefixedCommand(server.createCommandSourceStack(), command)
@@ -125,7 +130,7 @@ internal fun TestSingleplayerContext.command(command: String) {
 			done.completeExceptionally(e)
 		}
 	}
-	done.get(600, java.util.concurrent.TimeUnit.SECONDS)
+	done.get(600, TimeUnit.SECONDS)
 }
 
 /** Runs [action] on the integrated server's thread, waited for. */

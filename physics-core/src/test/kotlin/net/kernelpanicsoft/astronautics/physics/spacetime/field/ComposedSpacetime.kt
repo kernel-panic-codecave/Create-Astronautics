@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.physics.spacetime.field
 
 import net.kernelpanicsoft.astronautics.physics.spacetime.Spacetime
 import net.kernelpanicsoft.astronautics.physics.spacetime.gammaIndex
+import kotlin.math.abs
 
 /**
  * The spacetime of several [sources] together: `g^{μν} = η^{μν} + Σ δg^{μν}` (see [MetricSource]). Light is followed
@@ -66,8 +67,8 @@ class ComposedSpacetime(val sources: List<MetricSource>) : Spacetime {
 			for (i in 0..15) out[i] = if (i % 5 == 0) 1.0 else 0.0
 			for (col in 0..3) {
 				var pivot = col
-				for (row in col + 1..3) if (kotlin.math.abs(a[row * 4 + col]) > kotlin.math.abs(a[pivot * 4 + col])) pivot = row
-				if (kotlin.math.abs(a[pivot * 4 + col]) < 1e-300) return false
+				for (row in col + 1..3) if (abs(a[row * 4 + col]) > abs(a[pivot * 4 + col])) pivot = row
+				if (abs(a[pivot * 4 + col]) < 1e-300) return false
 				if (pivot != col) for (j in 0..3) {
 					var t = a[col * 4 + j]; a[col * 4 + j] = a[pivot * 4 + j]; a[pivot * 4 + j] = t
 					t = out[col * 4 + j]; out[col * 4 + j] = out[pivot * 4 + j]; out[pivot * 4 + j] = t

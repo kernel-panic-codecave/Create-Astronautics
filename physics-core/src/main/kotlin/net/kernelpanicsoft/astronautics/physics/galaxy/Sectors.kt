@@ -1,7 +1,5 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
-import java.lang.Math.floorDiv
-import java.lang.Math.floorMod
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -97,7 +95,7 @@ class Sectors(private val galaxy: Galaxy) {
 	/** Star [id]'s sector (home's: where it is at time 0). */
 	fun of(id: Long): IntArray {
 		if (id == StarId.HOME) return galaxy.position(galaxy.home, 0.0).let { at(it[0], it[1], it[2]) }
-		return intArrayOf(floorDiv(StarId.cellX(id), CELLS), floorDiv(StarId.cellY(id), CELLS), floorDiv(StarId.cellZ(id), CELLS))
+		return intArrayOf(StarId.cellX(id).floorDiv(CELLS), StarId.cellY(id).floorDiv(CELLS), StarId.cellZ(id).floorDiv(CELLS))
 	}
 
 	// Each sector's stars counted cell by cell (cells in order x, y, z), as running totals: a star's number in its
@@ -133,7 +131,7 @@ class Sectors(private val galaxy: Galaxy) {
 		if (id == StarId.HOME) return "Sol"
 		val (sx, sy, sz) = of(id)
 		val running = totals(sx, sy, sz)
-		val cell = (floorMod(StarId.cellX(id), CELLS) * CELLS + floorMod(StarId.cellY(id), CELLS)) * CELLS + floorMod(StarId.cellZ(id), CELLS)
+		val cell = (StarId.cellX(id).mod(CELLS) * CELLS + StarId.cellY(id).mod(CELLS)) * CELLS + StarId.cellZ(id).mod(CELLS)
 		val number = running[cell] + StarId.index(id)
 		val (syllables, permutation) = starWords(sx, sy, sz, running.last())
 		return Names.encode(permutation.forward(number.toLong()), syllables)

@@ -5,6 +5,9 @@ import dev.architectury.platform.Mod
 import net.kernelpanicsoft.archie.Archie
 import net.kernelpanicsoft.archie.data.IADataProvider
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField
+import net.kernelpanicsoft.astronautics.world.Craters
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.Style
 import net.minecraft.core.registries.Registries
@@ -70,13 +73,13 @@ abstract class PlanetStyleProvider(
 		private var sea: BlockState = Blocks.AIR.defaultBlockState()
 		private val grounds = LinkedHashMap<ResourceKey<Biome>, PlanetStyles.Layers>()
 		private val shifts = LinkedHashMap<ResourceLocation, Double>()
-		private var crater: net.kernelpanicsoft.astronautics.world.Craters? = null
+		private var crater: Craters? = null
 		private var flooded: ResourceKey<Biome>? = null
 		private var rubble: PlanetStyles.Layers? = null
-		private var cap: net.kernelpanicsoft.astronautics.world.PlanetNoise.Cap? = null
+		private var cap: PlanetNoise.Cap? = null
 		private var frozen: ResourceKey<Biome>? = null
 		private var hilly = 1.0
-		private var climate = net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField.Climate.NONE
+		private var climate = WeatherField.Climate.NONE
 
 		/** The planet classes ([PlanetClass]) the style is for. */
 		fun forClasses(vararg classes: PlanetClass) {
@@ -120,7 +123,7 @@ abstract class PlanetStyleProvider(
 		fun mix(vararg blocks: Pair<Block, Double>) = PlanetStyles.Mix(blocks.toList())
 
 		/** Its planets' ground pocked with [craters], old [lava]'s biome in their basins, rubble of [top] and [under] round the fresh. */
-		fun craters(craters: net.kernelpanicsoft.astronautics.world.Craters, lava: ResourceKey<Biome>, top: Any, under: Any) {
+		fun craters(craters: Craters, lava: ResourceKey<Biome>, top: Any, under: Any) {
 			crater = craters
 			flooded = lava
 			rubble = PlanetStyles.Layers(top, under)
@@ -133,13 +136,13 @@ abstract class PlanetStyleProvider(
 
 		/** Its planets' ice caps: from [latitude] (degrees) to the poles, near enough, [biome]'s if it's restyled; [only]: there's no ice or snow anywhere else. */
 		fun caps(latitude: Double, biome: ResourceKey<Biome>? = null, only: Boolean = false) {
-			cap = net.kernelpanicsoft.astronautics.world.PlanetNoise.Cap(latitude, only)
+			cap = PlanetNoise.Cap(latitude, only)
 			frozen = biome
 		}
 
 		/** Its planets' weather: it rains [rain] of the time and thunders [storms] of that, and [cloud] of the sky's covered. */
 		fun weather(rain: Double, storms: Double, cloud: Double) {
-			climate = net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField.Climate(rain, storms, cloud)
+			climate = WeatherField.Climate(rain, storms, cloud)
 		}
 
 		/** The style as declared; every biome it names has layers, and it either names a world's generator or restyles one. */

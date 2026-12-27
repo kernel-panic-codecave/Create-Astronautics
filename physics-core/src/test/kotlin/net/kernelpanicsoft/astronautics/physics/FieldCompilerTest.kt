@@ -2,9 +2,12 @@ package net.kernelpanicsoft.astronautics.physics
 
 import net.kernelpanicsoft.astronautics.physics.compile.CompiledField
 import net.kernelpanicsoft.astronautics.physics.compile.FieldCompiler
+import net.kernelpanicsoft.astronautics.physics.compile.FieldGlsl
+import net.kernelpanicsoft.astronautics.physics.compile.FieldSet
 import net.kernelpanicsoft.astronautics.physics.field.CompactWarpBubble
 import net.kernelpanicsoft.astronautics.physics.field.KerrHole
 import net.kernelpanicsoft.astronautics.physics.field.KrasnikovSegment
+import net.kernelpanicsoft.astronautics.physics.field.SourceInstance
 import net.kernelpanicsoft.astronautics.physics.field.WarpBubble
 import net.kernelpanicsoft.astronautics.physics.field.WarpTubeSegment
 import net.kernelpanicsoft.astronautics.physics.field.WeakMass
@@ -17,6 +20,10 @@ import net.kernelpanicsoft.astronautics.physics.spacetime.field.MorrisThorneMout
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.PointMass
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.WarpEllipsoid
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.WarpTube
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Random as JavaRandom
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -262,9 +269,9 @@ class FieldCompilerTest {
 		val t1 = unitOf(ab)
 		val t2 = unitOf(bc)
 		val joint = unitOf(DoubleArray(3) { t1[it] + t2[it] })
-		val set = net.kernelpanicsoft.astronautics.physics.compile.FieldSet(listOf(
-			net.kernelpanicsoft.astronautics.physics.field.SourceInstance(WarpTubeSegment, a, ab + t1 + t2 + DoubleArray(3) + joint + doubleArrayOf(2.0, 4.0, 3.0), group = 1),
-			net.kernelpanicsoft.astronautics.physics.field.SourceInstance(WarpTubeSegment, b, bc + t1 + t2 + joint + DoubleArray(3) + doubleArrayOf(2.0, 4.0, 3.0), group = 1),
+		val set = FieldSet(listOf(
+			SourceInstance(WarpTubeSegment, a, ab + t1 + t2 + DoubleArray(3) + joint + doubleArrayOf(2.0, 4.0, 3.0), group = 1),
+			SourceInstance(WarpTubeSegment, b, bc + t1 + t2 + joint + DoubleArray(3) + doubleArrayOf(2.0, 4.0, 3.0), group = 1),
 		), FieldCompiler::compile)
 		val source = WarpTube(a + b + c, 3.0, 2.0, 4.0)
 		val random = Random(10)
@@ -284,7 +291,7 @@ class FieldCompilerTest {
 
 	@Test
 	fun glslIncludeForEveryKind() {
-		val glsl = net.kernelpanicsoft.astronautics.physics.compile.FieldGlsl(allKinds.map { FieldCompiler.compile(it) }, binding = 5)
+		val glsl = FieldGlsl(allKinds.map { FieldCompiler.compile(it) }, binding = 5)
 		val include = glsl.include
 		assertTrue(include.contains("float relativityFieldH(vec3 x, vec3 p, out vec3 dHdx, out vec3 dHdp)"), "no relativityFieldH")
 		assertTrue(include.contains("bool relativityFieldCaptured(vec3 x)"), "no relativityFieldCaptured")
@@ -292,8 +299,8 @@ class FieldCompilerTest {
 		assertTrue(!include.contains("?"), "the include uses ?: (Veil's GLSL processor mangles it)")
 		// Packing: each kind's start and count where the include reads them, sources in kind then group order.
 		val sources = listOf(
-			net.kernelpanicsoft.astronautics.physics.field.SourceInstance(WeakMass, doubleArrayOf(1.0, 2.0, 3.0), doubleArrayOf(0.5, 0.1)),
-			net.kernelpanicsoft.astronautics.physics.field.SourceInstance(KerrHole, doubleArrayOf(4.0, 5.0, 6.0), doubleArrayOf(1.0, 0.0, 0.3, 0.0)),
+			SourceInstance(WeakMass, doubleArrayOf(1.0, 2.0, 3.0), doubleArrayOf(0.5, 0.1)),
+			SourceInstance(KerrHole, doubleArrayOf(4.0, 5.0, 6.0), doubleArrayOf(1.0, 0.0, 0.3, 0.0)),
 		)
 		val packed = glsl.pack(sources)
 		val header = 2 * allKinds.size
@@ -340,17 +347,17 @@ class FieldCompilerTest {
 	fun packsInPlaceAsTheGpuReadsIt() {
 		// The sources written in place into a little-endian block (KMath Memory over a ByteBuffer, as the GPU's buffer
 		// is) read back as the float packing the GPU test checks.
-		val glsl = net.kernelpanicsoft.astronautics.physics.compile.FieldGlsl(allKinds.map { FieldCompiler.compile(it) })
+		val glsl = FieldGlsl(allKinds.map { FieldCompiler.compile(it) })
 		val sources = listOf(
-			net.kernelpanicsoft.astronautics.physics.field.SourceInstance(WeakMass, doubleArrayOf(1.0, 2.0, 3.0), doubleArrayOf(0.5, 0.1)),
-			net.kernelpanicsoft.astronautics.physics.field.SourceInstance(KerrHole, doubleArrayOf(4.0, 5.0, 6.0), doubleArrayOf(1.0, 0.0, 0.3, 0.0)),
+			SourceInstance(WeakMass, doubleArrayOf(1.0, 2.0, 3.0), doubleArrayOf(0.5, 0.1)),
+			SourceInstance(KerrHole, doubleArrayOf(4.0, 5.0, 6.0), doubleArrayOf(1.0, 0.0, 0.3, 0.0)),
 		)
 		val floats = glsl.pack(sources)
-		val buffer = java.nio.ByteBuffer.allocateDirect(glsl.packedBytes(sources)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+		val buffer = ByteBuffer.allocateDirect(glsl.packedBytes(sources)).order(ByteOrder.LITTLE_ENDIAN)
 		val memory = buffer.asMemory()
 		glsl.packInto(sources, memory)
 		for (i in floats.indices) {
-			val got = buffer.order(java.nio.ByteOrder.LITTLE_ENDIAN).getFloat(4 * i)
+			val got = buffer.order(ByteOrder.LITTLE_ENDIAN).getFloat(4 * i)
 			assertTrue(got == floats[i], "float $i: ${floats[i]} packed, $got written in place (byte order?)")
 		}
 	}
@@ -359,7 +366,7 @@ class FieldCompilerTest {
 	fun hessianMatchesTheGradientsDifferences() {
 		// Every kind: the symbolic Hessian against central differences of its own (symbolic) gradient, at a point away
 		// from its centre, for light along a slant.
-		val random = java.util.Random(7)
+		val random = JavaRandom(7)
 		for (type in allKinds) {
 			val field = FieldCompiler.compile(type)
 			val parameters = DoubleArray(field.parameterCount) { 0.3 + random.nextDouble() }
@@ -378,7 +385,7 @@ class FieldCompilerTest {
 				for (i in 0..5) {
 					val numeric = (plus[1 + i] - minus[1 + i]) / (2 * step)
 					val symbolic = hessian[6 * i + j]
-					assertTrue(kotlin.math.abs(numeric - symbolic) <= 1e-5 * (1.0 + kotlin.math.abs(numeric)),
+					assertTrue(abs(numeric - symbolic) <= 1e-5 * (1.0 + abs(numeric)),
 						"${type.id}: d2H/d${i}d$j symbolic $symbolic, numeric $numeric")
 				}
 			}
@@ -389,7 +396,7 @@ class FieldCompilerTest {
 	fun directionalMatchesTheHessian() {
 		// Every kind: the Hessian along two directions (forward mode) against the full Hessian applied to them, and its
 		// cost against the Hessian's.
-		val random = java.util.Random(11)
+		val random = JavaRandom(11)
 		for (type in allKinds) {
 			val field = FieldCompiler.compile(type)
 			val parameters = DoubleArray(field.parameterCount) { 0.3 + random.nextDouble() }
@@ -404,7 +411,7 @@ class FieldCompilerTest {
 				var expected = 0.0
 				for (j in 0..5) expected += hessian[6 * i + j] * directions[6 * d + j]
 				val got = out[6 * d + i]
-				assertTrue(kotlin.math.abs(expected - got) <= 1e-9 * (1.0 + kotlin.math.abs(expected)),
+				assertTrue(abs(expected - got) <= 1e-9 * (1.0 + abs(expected)),
 					"${type.id}: direction $d, row $i: directional $got, Hessian's $expected")
 			}
 			println("${type.id}: Hessian ${field.hessianProgram.operations} operations, directional (two directions) ${field.directionalProgram.operations}, H and gradient ${field.program.operations}")
@@ -413,14 +420,14 @@ class FieldCompilerTest {
 
 	@Test
 	fun hessianGlslIsGenerated() {
-		val glsl = net.kernelpanicsoft.astronautics.physics.compile.FieldGlsl(allKinds.map { FieldCompiler.compile(it) }).include
+		val glsl = FieldGlsl(allKinds.map { FieldCompiler.compile(it) }).include
 		assertTrue(glsl.contains("void relativityFieldHessian(vec3 x, vec3 p, out mat3 hxx, out mat3 px, out mat3 hpp)"))
 	}
 
 	@Test
 	fun writesTheIncludeForOfflineChecks() {
 		// (build/generated-fields.glsl: the built-in kinds' include, for glslangValidator on the table's shaders.)
-		val glsl = net.kernelpanicsoft.astronautics.physics.compile.FieldGlsl(allKinds.map { FieldCompiler.compile(it) }).include
-		java.io.File("build/generated-fields.glsl").writeText(glsl)
+		val glsl = FieldGlsl(allKinds.map { FieldCompiler.compile(it) }).include
+		File("build/generated-fields.glsl").writeText(glsl)
 	}
 }

@@ -9,6 +9,7 @@ import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import java.util.UUID
 
@@ -114,6 +115,6 @@ object PlanetWrapTickets {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener(::onServerTick)
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppedEvent> { onServerStopped() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { onServerStopped() }
 	}
 }

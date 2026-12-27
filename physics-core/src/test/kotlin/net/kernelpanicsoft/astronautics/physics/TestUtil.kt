@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.physics
 
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.test.assertTrue
 
 fun assertClose(expected: Double, actual: Double, relative: Double, message: String = "") {
@@ -8,4 +9,4 @@ fun assertClose(expected: Double, actual: Double, relative: Double, message: Str
 	assertTrue(err <= relative, "$message expected $expected, got $actual (relative error $err > $relative)")
 }
 
-fun radius(state: DoubleArray) = kotlin.math.sqrt(state[1] * state[1] + state[2] * state[2] + state[3] * state[3])
+fun radius(state: DoubleArray) = sqrt(state[1] * state[1] + state[2] * state[2] + state[3] * state[3])

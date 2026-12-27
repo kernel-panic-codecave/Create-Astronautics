@@ -7,6 +7,7 @@ import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SystemBodies
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import org.joml.Vector3d
 
 /** Your orbit in a star system (OrbitTracker): the body it's round, and its path ahead. */
 @Suppress("unused")
@@ -45,7 +46,7 @@ class OrbitClientTest {
 			val (centre, radius) = earth
 			// (Off its globe toward the star, looking back at it.)
 			val out = centre.length()
-			val at = org.joml.Vector3d(centre).mul(1.0 - 3.0 * radius / out)
+			val at = Vector3d(centre).mul(1.0 - 3.0 * radius / out)
 			command("execute in ${system.location()} run tp @p ${at.x} ${at.y} ${at.z} facing ${centre.x} ${centre.y} ${centre.z}")
 			runOnClient { if (!OrbitTracker.shown) OrbitTracker.toggle() }
 			waitTicks(40)

@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.physics.spacetime.field.PointMass
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.WarpEllipsoid
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.SampledField
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.FieldSample
+import java.util.Random
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -149,7 +150,7 @@ class ComposedSpacetimeTest {
 		val grid = SampledField(-8.0, -8.0, -8.0, 0.375, 43, 43, 43, listOf(mass))
 		val exact = FieldSample()
 		val sampled = FieldSample()
-		val random = java.util.Random(7)
+		val random = Random(7)
 		var worstValue = 0.0
 		var worstGradient = 0.0
 		repeat(400) {

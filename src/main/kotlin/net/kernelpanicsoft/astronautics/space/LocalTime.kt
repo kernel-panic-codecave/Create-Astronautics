@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.space
 import dev.ryanhcode.sable.Sable
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.server.level.ServerLevel
@@ -12,11 +13,13 @@ import net.minecraft.world.phys.Vec3
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.round
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -58,7 +61,7 @@ object LocalTime {
 		@Volatile
 		private var phase: Pair<Double, Int>? = null
 
-		private fun rel(body: net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody, t: Double): DoubleArray {
+		private fun rel(body: PlayBody, t: Double): DoubleArray {
 			val at = DoubleArray(3).also { play.position(body, t, it) }
 			val from = DoubleArray(3).also { play.position(planet.body, t, it) }
 			return DoubleArray(3) { at[it] - from[it] }
@@ -76,7 +79,7 @@ object LocalTime {
 			val far = sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2])
 			val across = ((s[1] * m[2] - s[2] * m[1]) * h[0] + (s[2] * m[0] - s[0] * m[2]) * h[1] + (s[0] * m[1] - s[1] * m[0]) * h[2]) / far
 			val gone = atan2(across, s[0] * m[0] + s[1] * m[1] + s[2] * m[2]) / (2.0 * PI)
-			return Math.floorMod(round((gone - 0.5) * 8.0).toInt(), 8).also { phase = t to it }
+			return (round((gone - 0.5) * 8.0).toInt()).mod(8).also { phase = t to it }
 		}
 
 		fun way(t: Double): DoubleArray {
@@ -151,7 +154,7 @@ object LocalTime {
 		val high = (out * cos(phi) + way[1] * sin(phi)).coerceIn(-1.0, 1.0)
 		val down = acos(high) / (2.0 * PI)
 		val clock = (0.25 - atan2(east, out) / (2.0 * PI)).let { it - floor(it) }
-		return Time(clock, if (east > 0.0 && down > 0.0) 1.0 - down else down, round(t / Math.abs(sun.solar) - clock).toLong().coerceAtLeast(0L))
+		return Time(clock, if (east > 0.0 && down > 0.0) 1.0 - down else down, round(t / abs(sun.solar) - clock).toLong().coerceAtLeast(0L))
 	}
 
 	/** When it's next day at ([x], [z]) in [level], no storm over it (play time, to a second), or null if it isn't within [within] seconds. */
@@ -195,9 +198,9 @@ object LocalTime {
 		var on = 0.0
 		// (The first time on to it, then to and fro: an orbit isn't quite even.)
 		for (n in 0..4) {
-			var share = (clock - at(level, x, z, now + on)!!.clock) * Math.signum(solar)
+			var share = (clock - at(level, x, z, now + on)!!.clock) * sign(solar)
 			share -= if (n == 0) floor(share) else round(share)
-			on += share * Math.abs(solar)
+			on += share * abs(solar)
 		}
 		return maxOf(on, 0.0)
 	}
@@ -263,7 +266,7 @@ object LocalTime {
 	@JvmStatic
 	fun set(level: ServerLevel, x: Double, z: Double, ticks: Long): Boolean {
 		if (!has(level)) return false
-		until(level, x, z, Math.floorMod(ticks, 24000L) / 24000.0)?.let { SpaceClock.skip(level.server, it * 20.0) }
+		until(level, x, z, ticks.mod(24000L) / 24000.0)?.let { SpaceClock.skip(level.server, it * 20.0) }
 		return true
 	}
 

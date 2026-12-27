@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.DirectionalBlock
 import org.joml.Matrix4f
 import org.joml.Vector3f
+import kotlin.math.PI
 
 /**
  * A solid part of a flight part's look: its [mesh] (FlightMeshes), its colour ([tint], over the metal texture), whether
@@ -43,7 +44,7 @@ abstract class FlightLook<T : FlightPartBlockEntity> {
 		val COCKPIT_METAL = Vector3f(0.5f, 0.53f, 0.57f)
 		val DARK_METAL = Vector3f(0.32f, 0.33f, 0.36f)
 		val ROTOR_METAL = Vector3f(0.7f, 0.62f, 0.42f)
-		private const val DEGREES = (Math.PI / 180.0).toFloat()
+		private const val DEGREES = (PI / 180.0).toFloat()
 
 		/** Rotates [m] by the effect's [x], [y], [z] values (degrees, by name; none: 0) as Flare's XYZ. */
 		fun turn(effect: FlareEffect<*>, m: Matrix4f, x: String? = null, y: String? = null, z: String? = null) {
@@ -84,7 +85,7 @@ object CockpitLook : FlightLook<CockpitBlockEntity>() {
 
 	// (The look faces north; turned to the cockpit's forward.)
 	override fun orient(entity: CockpitBlockEntity, matrix: Matrix4f) {
-		matrix.rotateY((180f - CockpitBlock.forward(entity.blockState).toYRot()) * (Math.PI / 180.0).toFloat())
+		matrix.rotateY((180f - CockpitBlock.forward(entity.blockState).toYRot()) * (PI / 180.0).toFloat())
 	}
 }
 

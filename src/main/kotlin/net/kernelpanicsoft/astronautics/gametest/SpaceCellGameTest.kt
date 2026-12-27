@@ -12,9 +12,12 @@ import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.ResourceKey
+import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /** The galaxy's space cells as dimensions (SpaceDimensions): faces made into portals to their neighbours on approach. */
 @Suppress("unused")
@@ -101,14 +104,14 @@ class SpaceCellGameTest {
 			val v = DoubleArray(3)
 			frame.at(LocalFrames.now(server), r, v)
 			val grid = Grid.scale(galaxy, frame.parent)
-			val now = Math.sqrt(r.sumOf { it * it }) * grid to Math.sqrt(v.sumOf { it * it }) * grid
+			val now = sqrt(r.sumOf { it * it }) * grid to sqrt(v.sumOf { it * it }) * grid
 			if (frame.parent == systemKey) {
 				CreateAstronautics.LOGGER.info("System boundary: a frame crossed at {} true blocks from the star going {} (just before: {} going {})", now.first, now.second, lastTrue.first, lastTrue.second)
 				LocalFrames.remove(server, frame.id)
 				clearHomeSystem(server)
 				// (A tick's motion apart, at most, and its speed the same to a part in a thousand.)
-				assertTrue(Math.abs(now.first - lastTrue.first) <= lastTrue.second / 20.0 * 1.5, "crossed ${now.first} from the star, a tick after ${lastTrue.first}")
-				assertTrue(Math.abs(now.second - lastTrue.second) <= 1e-3 * lastTrue.second, "crossed going ${now.second}, a tick after ${lastTrue.second}")
+				assertTrue(abs(now.first - lastTrue.first) <= lastTrue.second / 20.0 * 1.5, "crossed ${now.first} from the star, a tick after ${lastTrue.first}")
+				assertTrue(abs(now.second - lastTrue.second) <= 1e-3 * lastTrue.second, "crossed going ${now.second}, a tick after ${lastTrue.second}")
 				succeed()
 			}
 			lastTrue = now
@@ -121,13 +124,13 @@ class SpaceCellGameTest {
 }
 
 /** Home's cell and system, as an earlier run may have left them (portals and all), removed. */
-internal fun clearHomeSystem(server: net.minecraft.server.MinecraftServer) {
+internal fun clearHomeSystem(server: MinecraftServer) {
 	val galaxy = GalaxyWorld.of(server)
 	removeAll(server, listOf(SystemDimensions.key(galaxy.home.id), SpaceDimensions.key(galaxy, galaxy.home.id)).filter { server.getLevel(it) != null })
 }
 
 /** [keys]' dimensions removed: their portals, then them (files and all). */
-internal fun removeAll(server: net.minecraft.server.MinecraftServer, keys: List<ResourceKey<Level>>) {
+internal fun removeAll(server: MinecraftServer, keys: List<ResourceKey<Level>>) {
 	for (key in keys) server.getLevel(key)?.let { l -> GlobalPortalStorage.get(l).removePortals { true } }
 	for (key in keys) DynamicDimensions.remove(server, key, delete = true)
 }

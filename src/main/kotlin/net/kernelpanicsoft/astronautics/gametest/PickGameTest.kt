@@ -2,6 +2,10 @@ package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.client.pick.BentPick
+import net.kernelpanicsoft.astronautics.physics.compile.FieldSet
+import net.kernelpanicsoft.astronautics.physics.integrate.LightPath
+import net.kernelpanicsoft.astronautics.spacetime.CompiledFieldTypes
+import net.kernelpanicsoft.astronautics.spacetime.FieldSourceInstances
 import net.kernelpanicsoft.astronautics.spacetime.GameFrame
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
@@ -41,12 +45,12 @@ class PickGameTest {
 			// Where the bent ray is after 4 blocks of path (the compiled field's light, from the eye).
 			val direction = DoubleArray(3)
 			GameFrame.toPhysics(Vector3d(view.x, view.y, view.z), direction)
-			val types = net.kernelpanicsoft.astronautics.spacetime.CompiledFieldTypes.all().map { it.second.type }
-			val field = net.kernelpanicsoft.astronautics.physics.compile.FieldSet(net.kernelpanicsoft.astronautics.physics.compile.FieldSet.ordered(
-				net.kernelpanicsoft.astronautics.spacetime.FieldSourceInstances.inPhysics(listOf(hole.source()), Vector3d(eye.x, eye.y, eye.z)), types),
-				net.kernelpanicsoft.astronautics.spacetime.CompiledFieldTypes::of)
-			val path = net.kernelpanicsoft.astronautics.physics.integrate.LightPath(field)
-				.trace(net.kernelpanicsoft.astronautics.physics.integrate.LightPath.Trace(doubleArrayOf(0.0, 0.0, 0.0), direction, arriving = true), 4.0, maxSegment = 0.05)
+			val types = CompiledFieldTypes.all().map { it.second.type }
+			val field = FieldSet(FieldSet.ordered(
+				FieldSourceInstances.inPhysics(listOf(hole.source()), Vector3d(eye.x, eye.y, eye.z)), types),
+				CompiledFieldTypes::of)
+			val path = LightPath(field)
+				.trace(LightPath.Trace(doubleArrayOf(0.0, 0.0, 0.0), direction, arriving = true), 4.0, maxSegment = 0.05)
 			val last = path.point(path.size - 1, DoubleArray(3))
 			val end = GameFrame.toGame(last, 0, Vector3d())
 			val target = BlockPos.containing(end.x + eye.x, end.y + eye.y, end.z + eye.z)

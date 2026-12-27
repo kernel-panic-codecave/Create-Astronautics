@@ -5,11 +5,13 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sinh
 import kotlin.math.sqrt
 
 /**
@@ -255,7 +257,7 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 	 */
 	fun spin(body: PlayBody, t: Double): Double {
 		val turns = t / day(body)
-		return 2.0 * PI * (turns - kotlin.math.floor(turns))
+		return 2.0 * PI * (turns - floor(turns))
 	}
 
 	/** [body]'s place at play time [t] (seconds), blocks, into [out]. */
@@ -435,7 +437,7 @@ class OrbitState(r: DoubleArray, v: DoubleArray, val gm: Double) {
 		val coshF = ((1.0 - distance / a) / e).coerceAtLeast(1.0)
 		val f = ln(coshF + sqrt(coshF * coshF - 1.0))
 		val n = sqrt(gm / (-a * -a * -a))
-		return (e * kotlin.math.sinh(f) - f) / n
+		return (e * sinh(f) - f) / n
 	}
 }
 

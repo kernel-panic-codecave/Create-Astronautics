@@ -588,7 +588,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			crowded = galaxy.sectors.summary(sector[0], sector[1], sector[2])[0] > MOST_STARS
 		}
 		val cell = IntArray(3) { floor(focus[it] / galaxy.cellSize).toInt() }
-		val at = if (crowded) sector + cell.map { Math.floorDiv(it, CELL_STEP) } else sector
+		val at = if (crowded) sector + cell.map { it.floorDiv(CELL_STEP) } else sector
 		if (stars != null || at == loadedFor) return
 		loadedFor = at
 		val f = focus.copyOf()

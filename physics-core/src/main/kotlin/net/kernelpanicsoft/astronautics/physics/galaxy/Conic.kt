@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.cosh
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.sqrt
@@ -38,7 +39,7 @@ class Conic(r0: DoubleArray, v0: DoubleArray, val gm: Double, val epoch: Double)
 			return
 		}
 		// (A bound orbit repeats: within a period, χ stays small.)
-		if (period.isFinite()) dt -= period * kotlin.math.floor(dt / period)
+		if (period.isFinite()) dt -= period * floor(dt / period)
 		val mu = sqrt(gm)
 		val chi = solve(dt, mu)
 		val z = alpha * chi * chi

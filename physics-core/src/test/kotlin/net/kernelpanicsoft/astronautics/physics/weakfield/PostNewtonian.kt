@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.physics.weakfield
 
+import kotlin.math.sqrt
+
 /**
  * First post-Newtonian test-particle acceleration around a point mass [m] at the origin, in harmonic
  * coordinates (`c = G = 1`): `a = −(m/r²)[(1 − 4m/r + v²) n − 4 (n·v) v]`.
@@ -10,7 +12,7 @@ package net.kernelpanicsoft.astronautics.physics.weakfield
 object PostNewtonian {
 	/** Writes the acceleration at position [p] with coordinate velocity [v] into [out]. */
 	fun acceleration(m: Double, p: DoubleArray, v: DoubleArray, out: DoubleArray) {
-		val r = kotlin.math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
+		val r = sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
 		val nx = p[0] / r
 		val ny = p[1] / r
 		val nz = p[2] / r

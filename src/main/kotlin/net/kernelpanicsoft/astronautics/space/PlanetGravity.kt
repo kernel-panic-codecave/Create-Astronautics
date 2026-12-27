@@ -10,6 +10,7 @@ import net.minecraft.world.level.Level
 import java.util.Collections
 import java.util.Optional
 import java.util.WeakHashMap
+import kotlin.math.exp
 
 /**
  * A planet's surface as a place under its sky (docs/space.md: the planet ↔ space boundary): which body it is, its pull
@@ -52,7 +53,7 @@ object PlanetGravity {
 		fun pressure(y: Double): Double {
 			val sea = body.body?.planetClass?.pressure ?: 0.0
 			if (sea <= 0.0) return 0.0
-			return sea * minOf(Math.exp(-(y - this.sea) * SCALE_HEIGHTS / boundary), 1.5)
+			return sea * minOf(exp(-(y - this.sea) * SCALE_HEIGHTS / boundary), 1.5)
 		}
 
 		/** The latitude (radians, north) at ([x], [z]) in its surface level; the longitude (east of the ground's middle); and which way true north is there (clockwise from −z). */

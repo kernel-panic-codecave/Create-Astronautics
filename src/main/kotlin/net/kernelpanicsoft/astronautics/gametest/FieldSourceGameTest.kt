@@ -1,6 +1,11 @@
 package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.physics.WarpScale
+import net.kernelpanicsoft.astronautics.sable.ShipWarp
+import net.kernelpanicsoft.astronautics.spacetime.CompiledFieldTypes
 import net.kernelpanicsoft.astronautics.spacetime.FieldSource
 import net.kernelpanicsoft.astronautics.spacetime.Mass
 import net.kernelpanicsoft.astronautics.spacetime.WarpBubble
@@ -10,10 +15,14 @@ import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.entity.EntityType
+import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /** Sources other than holes (M10): weak-field masses of either sign, through the same field as holes. */
 @Suppress("unused")
@@ -61,8 +70,8 @@ class FieldSourceGameTest {
 	 */
 	@GameTest(template = MEDIUM, batch = "relativity_field_types", timeoutTicks = 20)
 	fun GameTestHelper.fieldTypesCompile() {
-		val types = net.kernelpanicsoft.astronautics.spacetime.CompiledFieldTypes.all()
-		assertTrue(types.any { it.first == net.kernelpanicsoft.astronautics.CreateAstronautics.id("kerr_hole") }) { "No kerr_hole among the field types: ${types.map { it.first }}" }
+		val types = CompiledFieldTypes.all()
+		assertTrue(types.any { it.first == CreateAstronautics.id("kerr_hole") }) { "No kerr_hole among the field types: ${types.map { it.first }}" }
 		val hole = types.first { it.first.path == "kerr_hole" }.second
 		val out = DoubleArray(7)
 		hole.evaluate(doubleArrayOf(5.0, 1.0, -2.0), doubleArrayOf(0.0, 0.6, 0.8), doubleArrayOf(1.0, 0.0, 0.0, 0.5), out)
@@ -101,15 +110,15 @@ class FieldSourceGameTest {
 		val provider = FieldSource.Provider { asked -> if (asked === level) listOf(mass.source()) else emptyList() }
 		SpacetimeField.addProvider(provider)
 		val probes = listOf(Vector3d(center.x + 3.3, center.y + 0.7, center.z - 1.2), Vector3d(center.x - 5.1, center.y - 2.2, center.z + 4.6))
-		val c = net.kernelpanicsoft.astronautics.config.AstronauticsConfig.speedOfLight(level.dimension())
+		val c = AstronauticsConfig.speedOfLight(level.dimension())
 		try {
 			for (probe in probes) {
 				val got = SpacetimeField.acceleration(level, probe, Vector3d(), Vector3d())
 				val rel = Vector3d(probe).sub(mass.center)
 				val s2 = rel.lengthSquared() + mass.softening * mass.softening
-				val phi = -mass.mass / kotlin.math.sqrt(s2)
+				val phi = -mass.mass / sqrt(s2)
 				// (∇Φ = M r / s³; game axes throughout, the metric's isotropic.)
-				val gradPhi = Vector3d(rel).mul(mass.mass / (s2 * kotlin.math.sqrt(s2)))
+				val gradPhi = Vector3d(rel).mul(mass.mass / (s2 * sqrt(s2)))
 				val expected = gradPhi.mul(-(1.0 + 2.0 * phi) / ((1.0 - 2.0 * phi) * (1.0 - 2.0 * phi)) * c * c)
 				val error = Vector3d(got).sub(expected).length() / expected.length()
 				assertTrue(error < 1e-4) { "Free fall at $probe by the mass is off by ${"%.3f".format(error * 100)}% (got $got, metric $expected)" }
@@ -133,7 +142,7 @@ class FieldSourceGameTest {
 		var worst = 0.0
 		var where = ""
 		for (warp in listOf(0.5, 5.0)) {
-			val bubble = net.kernelpanicsoft.astronautics.sable.ShipWarp.around(Vector3d(centre.x, centre.y, centre.z), halves, Vector3d(1.0, 0.0, 0.0), net.kernelpanicsoft.astronautics.physics.WarpScale.speed(warp))
+			val bubble = ShipWarp.around(Vector3d(centre.x, centre.y, centre.z), halves, Vector3d(1.0, 0.0, 0.0), WarpScale.speed(warp))
 			val provider = FieldSource.Provider { asked -> if (asked === level) listOf(bubble.source()) else emptyList() }
 			SpacetimeField.addProvider(provider)
 			try {
@@ -160,15 +169,15 @@ class FieldSourceGameTest {
 	fun GameTestHelper.bubbleDoesNotFling() {
 		val level = level as ServerLevel
 		val centre = absoluteVec(Vec3(10.5, 4.5, 10.5))
-		val bubble = net.kernelpanicsoft.astronautics.sable.ShipWarp.around(
+		val bubble = ShipWarp.around(
 			Vector3d(centre.x, centre.y, centre.z),
 			listOf(Vector3d(2.5, 0.0, 0.0), Vector3d(0.0, 2.0, 0.0), Vector3d(0.0, 0.0, 2.5)),
-			Vector3d(-0.52, -0.67, -0.53), net.kernelpanicsoft.astronautics.physics.WarpScale.speed(5.0),
+			Vector3d(-0.52, -0.67, -0.53), WarpScale.speed(5.0),
 		)
 		val provider = FieldSource.Provider { asked -> if (asked === level) listOf(bubble.source()) else emptyList() }
-		val c = net.kernelpanicsoft.astronautics.config.AstronauticsConfig.speedOfLight(level.dimension()) / 20.0
+		val c = AstronauticsConfig.speedOfLight(level.dimension()) / 20.0
 		var tick = 0L
-		var mob: net.minecraft.world.entity.LivingEntity? = null
+		var mob: LivingEntity? = null
 		var fastest = 0.0
 		onEachTick {
 			tick++
@@ -176,14 +185,14 @@ class FieldSourceGameTest {
 				SpacetimeField.addProvider(provider)
 				val at = Vector3d(centre.x, centre.y, centre.z)
 				val still = LocalClocks.rateAt(level, at)
-				val c0 = net.kernelpanicsoft.astronautics.config.AstronauticsConfig.speedOfLight(level.dimension())
+				val c0 = AstronauticsConfig.speedOfLight(level.dimension())
 				val riding = SpacetimeField.properTimeRate(level, at, Vector3d(bubble.direction).mul(bubble.speed * c0))
-				assertTrue(kotlin.math.abs(still - 1.0) < 1e-3 && kotlin.math.abs(riding - 1.0) < 1e-3) {
+				assertTrue(abs(still - 1.0) < 1e-3 && abs(riding - 1.0) < 1e-3) {
 					"Clocks inside a warp 5 bubble ran at $still (at rest) and $riding (riding it); expected 1"
 				}
 				// Above the bubble, falling in through its top.
 				// (An armour stand: a living thing that falls, as a player does; a mob without AI doesn't move.)
-				mob = net.minecraft.world.entity.EntityType.ARMOR_STAND.create(level)!!.also {
+				mob = EntityType.ARMOR_STAND.create(level)!!.also {
 					it.setPos(centre.x + 0.3, centre.y + 6.0, centre.z - 0.2)
 					level.addFreshEntity(it)
 				}

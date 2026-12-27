@@ -8,6 +8,10 @@ import net.createmod.ponder.foundation.PonderIndex
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
 import net.kernelpanicsoft.astronautics.client.flight.CockpitRenderer
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.space.Clouds
+import net.kernelpanicsoft.astronautics.client.space.Globes
+import net.kernelpanicsoft.astronautics.client.space.LodTerrain
+import net.kernelpanicsoft.astronautics.client.space.SpaceAir
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterLook
 import net.kernelpanicsoft.astronautics.client.flight.GyroscopeLook
@@ -20,17 +24,26 @@ import net.kernelpanicsoft.astronautics.client.light.LightDelay
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevTrackModel
 import net.kernelpanicsoft.astronautics.client.ponder.AstronauticsPonderPlugin
+import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
+import net.kernelpanicsoft.astronautics.client.space.VoxelLod
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.LocalTime
+import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
+import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.entity.EntityRenderer
 import net.minecraft.client.renderer.entity.EntityRendererProvider
 import net.minecraft.client.renderer.entity.NoopRenderer
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.EntityRenderersEvent
 import net.neoforged.neoforge.client.event.InputEvent
 import net.neoforged.neoforge.client.event.ModelEvent
 import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent
 import net.neoforged.neoforge.client.event.RegisterPresetEditorsEvent
+import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import net.neoforged.neoforge.client.event.ViewportEvent
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
 import net.neoforged.neoforge.client.event.RenderLivingEvent
@@ -50,19 +63,19 @@ object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
 		SeatedLook.init()
-		net.kernelpanicsoft.astronautics.space.LocalTime.camera = { net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera.takeIf { it.isInitialized }?.position }
-		net.kernelpanicsoft.astronautics.client.space.LodTerrain.init()
-		net.kernelpanicsoft.astronautics.client.space.VoxelLod.init()
+		LocalTime.camera = { Minecraft.getInstance().gameRenderer.mainCamera.takeIf { it.isInitialized }?.position }
+		LodTerrain.init()
+		VoxelLod.init()
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)
 		PonderIndex.addPlugin(AstronauticsPonderPlugin)
 		NeoForge.EVENT_BUS.addListener(RenderLivingEvent.Pre::class.java, NoodleRenderer::onRenderLiving)
 		NeoForge.EVENT_BUS.addListener(ClientClocks::onClientTick)
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
-			net.kernelpanicsoft.astronautics.space.GlobeMaps.forgetClient()
-			net.kernelpanicsoft.astronautics.space.LodTiles.forgetClient()
-			net.kernelpanicsoft.astronautics.space.SurfaceCrossing.told = null
+		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> {
+			GlobeMaps.forgetClient()
+			LodTiles.forgetClient()
+			SurfaceCrossing.told = null
 		}
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)
@@ -85,11 +98,11 @@ object AstronauticsClient {
 		ShipSounds.init()
 		Lens.init()
 		MOD_BUS.addListener(RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
-		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.LodTerrain::registerShaders)
-		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.SurfaceSky::registerShaders)
-		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.SpaceAir::registerShaders)
-		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.Globes::registerShaders)
-		MOD_BUS.addListener(net.neoforged.neoforge.client.event.RegisterShadersEvent::class.java, net.kernelpanicsoft.astronautics.client.space.Clouds::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, LodTerrain::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, SurfaceSky::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, Clouds::registerShaders)
 		// (Space's sky: SpaceSky, the space dimension type's effects.)
 		// (A throat's: ThroatSky, none, the lens draws what's past it.)
 		MOD_BUS.addListener(RegisterDimensionSpecialEffectsEvent::class.java) {
@@ -97,7 +110,7 @@ object AstronauticsClient {
 			it.register(CreateAstronautics.id("throat"), ThroatSky)
 		}
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SpaceSky::fogColour)
-		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, net.kernelpanicsoft.astronautics.client.space.SurfaceSky::fogColour)
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SurfaceSky::fogColour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)

@@ -8,6 +8,7 @@ import net.kernelpanicsoft.astronautics.physics.compile.FieldSet
 import net.kernelpanicsoft.astronautics.physics.integrate.FieldPhysics
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
+import org.joml.Matrix3d
 import org.joml.Vector3d
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent
@@ -144,7 +145,7 @@ object SpacetimeField {
 	 * by central differences of [acceleration] over [step] blocks. What stretches and turns an extended body, every
 	 * field type alike (Newtonian round a hole: GM/r³ (3 r̂r̂ − 1)).
 	 */
-	fun tidalTensor(level: Level, position: Vector3dc, velocity: Vector3dc, dest: org.joml.Matrix3d, step: Double = 0.25): org.joml.Matrix3d {
+	fun tidalTensor(level: Level, position: Vector3dc, velocity: Vector3dc, dest: Matrix3d, step: Double = 0.25): Matrix3d {
 		val plus = Vector3d()
 		val minus = Vector3d()
 		val at = Vector3d()

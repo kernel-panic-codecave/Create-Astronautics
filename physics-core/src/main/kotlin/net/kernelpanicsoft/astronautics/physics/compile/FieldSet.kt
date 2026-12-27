@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.physics.compile
 import net.kernelpanicsoft.astronautics.physics.field.Combine
 import net.kernelpanicsoft.astronautics.physics.field.FieldType
 import net.kernelpanicsoft.astronautics.physics.field.SourceInstance
+import java.util.Arrays
 
 /**
  * Sources together, as light feels them: H(x, p) = ½ (|p|² − 1) + Σ δH, superposed kinds added, a union kind's sources
@@ -111,7 +112,7 @@ class FieldSet(val sources: List<SourceInstance>, private val compiled: (FieldTy
 	 * False (out zero) if no source moves. Superposed kinds only (union kinds, tubes, don't move).
 	 */
 	fun timeTerms(x: DoubleArray, p: DoubleArray, out: DoubleArray): Boolean {
-		java.util.Arrays.fill(out, 0, 8, 0.0)
+		Arrays.fill(out, 0, 8, 0.0)
 		if (sources.none { it.velocity != null }) return false
 		val local = DoubleArray(3)
 		val term = DoubleArray(8)
@@ -144,7 +145,7 @@ class FieldSet(val sources: List<SourceInstance>, private val compiled: (FieldTy
 	 * most-weighted source's, as [evaluate] does. For matter's motion (the acceleration's dp/dλ chain) and tidal tensors.
 	 */
 	fun hessian(x: DoubleArray, p: DoubleArray, out: DoubleArray) {
-		java.util.Arrays.fill(out, 0, 36, 0.0)
+		Arrays.fill(out, 0, 36, 0.0)
 		for (k in 3..5) out[6 * k + k] = 1.0
 		val local = DoubleArray(3)
 		val term = DoubleArray(37)

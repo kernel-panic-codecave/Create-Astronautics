@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.QuartPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.biome.Biomes
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.LeavesBlock
@@ -44,7 +45,7 @@ class FarFeaturesGameTest {
 		val (tx, tz) = spot
 		val tiles = ConcurrentHashMap<Int, LodTiles.Tile>()
 		LodTiles.tile(planet, 0, tx.toLong(), tz.toLong()) { tiles[0] = it }
-		LodTiles.tile(planet, 3, Math.floorDiv(tx, 8).toLong(), Math.floorDiv(tz, 8).toLong()) { tiles[3] = it }
+		LodTiles.tile(planet, 3, tx.floorDiv(8).toLong(), tz.floorDiv(8).toLong()) { tiles[3] = it }
 		var done = false
 		var failure: String? = null
 		succeedWhen {
@@ -59,7 +60,7 @@ class FarFeaturesGameTest {
 	}
 
 	/** What's wrong with the tiles against [planet]'s chunks at tile ([tx], [tz]); null if nothing is. */
-	private fun compare(planet: net.minecraft.server.level.ServerLevel, tx: Int, tz: Int, near: LodTiles.Tile, far: LodTiles.Tile): String? {
+	private fun compare(planet: ServerLevel, tx: Int, tz: Int, near: LodTiles.Tile, far: LodTiles.Tile): String? {
 		// (The chunks round it too, their trees reaching in.)
 		for (cx in tx * 2 - 1..tx * 2 + 2) for (cz in tz * 2 - 1..tz * 2 + 2) planet.getChunk(cx, cz, ChunkStatus.FEATURES)
 		val real = HashSet<Int>()

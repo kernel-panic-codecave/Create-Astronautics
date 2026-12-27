@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.LodGpu
 import net.kernelpanicsoft.astronautics.client.space.Globes
@@ -13,6 +14,8 @@ import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.Grid
 import net.kernelpanicsoft.astronautics.space.LocalFrames
@@ -21,11 +24,20 @@ import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.client.CloudStatus
+import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.Vec3
+import net.neoforged.neoforge.client.event.ViewportEvent
+import net.neoforged.neoforge.common.NeoForge
 import org.joml.Matrix4d
 import org.joml.Quaterniond
+import java.util.Random
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -56,8 +68,8 @@ class GlobeClientTest {
 				val toSun = DoubleArray(3) { sun[it] - at[it] }.let { v -> val l = sqrt(v.sumOf { it * it }); DoubleArray(3) { v[it] / l } }
 				val eye = DoubleArray(3) { at[it] + toSun[it] * radii * target.radius }
 				val look = if (faceSun) toSun else DoubleArray(3) { -toSun[it] }
-				val yaw = Math.toDegrees(atan2(-look[0], look[2]))
-				val pitch = Math.toDegrees(-asin(look[1].coerceIn(-1.0, 1.0)))
+				val yaw = toDegrees(atan2(-look[0], look[2]))
+				val pitch = toDegrees(-asin(look[1].coerceIn(-1.0, 1.0)))
 				command("execute in $key run tp @p ${eye[0]} ${eye[1]} ${eye[2]} ${"%.2f".format(yaw)} ${"%.2f".format(pitch)}")
 				for (i in 0 until 600) {
 					if (computeOnClient { it.level?.dimension()?.location() == key && SpaceSky.ready }) break
@@ -138,10 +150,10 @@ class GlobeClientTest {
 					val at = DoubleArray(3).also { play.position(target, seconds, it) }
 					val sun = DoubleArray(3).also { play.position(play.stars[0], seconds, it) }
 					val a = atan2(sun[2] - at[2], sun[0] - at[0])
-					val b = a + Math.toRadians(round)
-					val eye = doubleArrayOf(at[0] + Math.cos(b) * radii * target.radius, at[1], at[2] + Math.sin(b) * radii * target.radius)
-					val look = b + Math.PI + Math.toRadians(off)
-					val yaw = Math.toDegrees(atan2(-Math.cos(look), Math.sin(look)))
+					val b = a + toRadians(round)
+					val eye = doubleArrayOf(at[0] + cos(b) * radii * target.radius, at[1], at[2] + sin(b) * radii * target.radius)
+					val look = b + PI + toRadians(off)
+					val yaw = toDegrees(atan2(-cos(look), sin(look)))
 					command("execute in $key run tp @p ${eye[0]} ${eye[1]} ${eye[2]} ${"%.3f".format(yaw)} 0")
 					waitTicks(if (pass == 0) 200 else 15)
 				}
@@ -169,7 +181,7 @@ class GlobeClientTest {
 		if (!ClientTestInput.selected("globeMeetsSurface")) return
 		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
-			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
 			val top = computeOnClient { SurfaceCrossing.top(it.level!!) }
 			val overworld = "minecraft:overworld"
 			// (Where it's about midday, to see it by.)
@@ -218,13 +230,13 @@ class GlobeClientTest {
 			takeScreenshot("sky_meets_under")
 			val b = before; val a = after
 			val moved = doubleArrayOf(a.cx - b.cx, a.cy - b.cy, a.cz - b.cz)
-			val turn = Math.toDegrees(Quaterniond().setFromNormalized(Matrix4d(b.modelView)).difference(Quaterniond().setFromNormalized(Matrix4d(a.modelView))).normalize().angle())
+			val turn = toDegrees(Quaterniond().setFromNormalized(Matrix4d(b.modelView)).difference(Quaterniond().setFromNormalized(Matrix4d(a.modelView))).normalize().angle())
 				.let { minOf(it, 360.0 - it) }
 			val coming = computeOnClient { VoxelLod.progress(overworld) }
 			CreateAstronautics.LOGGER.info("Globe meets surface: seen from {} blocks on, turned {} degrees; sun {} then {}; {}", moved.toList(), turn, b.sun.toList(), a.sun.toList(), coming)
-			check(moved.all { kotlin.math.abs(it) < 60.0 }) { "the surface is seen from ${moved.toList()} blocks away from where its globe was" }
+			check(moved.all { abs(it) < 60.0 }) { "the surface is seen from ${moved.toList()} blocks away from where its globe was" }
 			check(turn < 0.5) { "the surface is seen turned $turn degrees from its globe" }
-			check((0..2).all { kotlin.math.abs(a.sun[it] - b.sun[it]) < 0.01 }) { "the sun over the surface is ${a.sun.toList()}, over its globe ${b.sun.toList()}" }
+			check((0..2).all { abs(a.sun[it] - b.sun[it]) < 0.01 }) { "the sun over the surface is ${a.sun.toList()}, over its globe ${b.sun.toList()}" }
 		}
 	}
 
@@ -330,7 +342,7 @@ class GlobeClientTest {
 					val body = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.first { it.name == name }.body!!
 					val level = PlanetSurfaces.surface(server, galaxy.home.id, body)!!
 					val field = PlanetSurfaces.craters(level.chunkSource.randomState())
-					val random = java.util.Random(5)
+					val random = Random(5)
 					var x = 0; var z = 0
 					// (The rim of a fresh one: rubble, higher than its floor sixty blocks on by a few.)
 					for (n in 0 until 2_000_000) {
@@ -342,7 +354,7 @@ class GlobeClientTest {
 							else -> true
 						}) break
 					}
-					val top = level.chunkSource.generator.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, level, level.chunkSource.randomState())
+					val top = level.chunkSource.generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, level.chunkSource.randomState())
 					CreateAstronautics.LOGGER.info("Other grounds: {} {} at {}, {}, {}", name, what, x, top, z)
 					server.playerList.players.first().teleportTo(level, x + 0.5, top + 35.0, z + 30.5, setOf(), 180f, 30f)
 				}
@@ -357,7 +369,7 @@ class GlobeClientTest {
 	}
 
 	/** The Moon from where on Earth it's high and the Sun's down, seen as through a telescope: as it is, lit from its side, and full. */
-	private fun ClientGameTestContext.moonFromEarth(world: net.kernelpanicsoft.archie.gametest.TestSingleplayerContext) {
+	private fun ClientGameTestContext.moonFromEarth(world: TestSingleplayerContext) {
 		// (Where it's to be seen from: tried all round the ground.)
 		val place = computeOnClient { mc ->
 			val level = mc.level!!
@@ -380,7 +392,7 @@ class GlobeClientTest {
 				runOnClient { mc ->
 					Globes.litAside = light
 					val (east, up, south) = SurfaceSky.wayTo(mc.level!!, mc.player!!.eyePosition, "Moon")!!
-					mc.player!!.yRot = Math.toDegrees(atan2(-east, south)).toFloat(); mc.player!!.xRot = Math.toDegrees(-asin(up)).toFloat()
+					mc.player!!.yRot = toDegrees(atan2(-east, south)).toFloat(); mc.player!!.xRot = toDegrees(-asin(up)).toFloat()
 				}
 				waitTicks(3)
 				takeScreenshot("other_ground_$name")
@@ -396,6 +408,6 @@ class GlobeClientTest {
 	@Volatile private var narrow: Double? = null
 
 	init {
-		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFov::class.java) { event -> narrow?.let { event.fov = it } }
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFov::class.java) { event -> narrow?.let { event.fov = it } }
 	}
 }

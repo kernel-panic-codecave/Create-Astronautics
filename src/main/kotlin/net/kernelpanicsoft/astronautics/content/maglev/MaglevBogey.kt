@@ -12,6 +12,7 @@ import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.LevelReader
 import net.minecraft.world.level.block.entity.BlockEntityType
@@ -37,7 +38,7 @@ class MaglevBogeyBlock(properties: Properties) : AbstractBogeyBlock<MaglevBogeyB
 
 	override fun getDefaultStyle(): BogeyStyle = MaglevBogey.STYLE
 
-	override fun getCloneItemStack(state: BlockState, target: HitResult, level: LevelReader, pos: BlockPos, player: net.minecraft.world.entity.player.Player): ItemStack =
+	override fun getCloneItemStack(state: BlockState, target: HitResult, level: LevelReader, pos: BlockPos, player: Player): ItemStack =
 		AllBlocks.RAILWAY_CASING.asStack()
 
 	override fun getBlockEntityClass(): Class<MaglevBogeyBlockEntity> = MaglevBogeyBlockEntity::class.java

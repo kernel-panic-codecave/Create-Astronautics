@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.space
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
+import kotlin.math.PI
 
 /**
  * Each place's grid (docs/space.md: grids, frames): how many true blocks one of its blocks spans. Everything physical's
@@ -17,7 +18,7 @@ import net.minecraft.world.level.Level
  */
 object Grid {
 	/** Earth's radius (true blocks): its surface's width round. */
-	val EARTH_RADIUS: Double = GlobeMaps.EARTH_SIDE / (2.0 * Math.PI)
+	val EARTH_RADIUS: Double = GlobeMaps.EARTH_SIDE / (2.0 * PI)
 
 	/** An astronomical unit (true blocks): 23 481 Earth radii, as real. */
 	val AU: Double = 23_481.0 * EARTH_RADIUS

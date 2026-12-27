@@ -9,6 +9,7 @@ import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.SlabBlock
 import net.minecraft.world.level.block.state.properties.SlabType
+import net.minecraft.world.level.storage.LevelResource
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
@@ -71,7 +72,7 @@ class LodStoreGameTest {
 	 */
 	@GameTest(template = SMALL, batch = "lod_store_reopens", timeoutTicks = 200)
 	fun GameTestHelper.storeReopens() {
-		val dir = level.server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("lod-test")
+		val dir = level.server.getWorldPath(LevelResource.ROOT).resolve("lod-test")
 		val problems = ArrayList<String>()
 		wipe(dir)
 		val states = listOf(Blocks.STONE.defaultBlockState(), Blocks.OAK_LOG.defaultBlockState(), Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP), Blocks.WATER.defaultBlockState())

@@ -1,6 +1,13 @@
 package net.kernelpanicsoft.astronautics.gametest
 
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.space.SpaceDimensions
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.minecraft.resources.ResourceKey
+import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.level.GameType
@@ -35,6 +42,7 @@ import org.joml.Quaterniond
 import org.joml.Vector3d
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * Ships flown from a cockpit (FlightPhysics): a stone platform with four hydrogen thrusters at its corners pushing up, one
@@ -252,8 +260,8 @@ class FlightGameTest {
 	@GameTest(template = MEDIUM, batch = "relativity_flight_hold", timeoutTicks = 260)
 	fun GameTestHelper.dampenersTakeOutDriftInSpace() {
 		val server = level.server
-		val made = ArrayList<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>>()
-		val forced = ArrayList<net.minecraft.world.level.ChunkPos>()
+		val made = ArrayList<ResourceKey<Level>>()
+		val forced = ArrayList<ChunkPos>()
 		lateinit var cell: ServerLevel
 		lateinit var ship: ServerSubLevel
 		var heading: Quaterniond? = null
@@ -262,11 +270,11 @@ class FlightGameTest {
 			tick++
 			if (tick == 1) clearHomeSystem(server)
 			if (tick == 3) {
-				val galaxy = net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld.of(server)
-				cell = net.kernelpanicsoft.astronautics.space.SpaceDimensions.level(server, galaxy, galaxy.home.id)
+				val galaxy = GalaxyWorld.of(server)
+				cell = SpaceDimensions.level(server, galaxy, galaxy.home.id)
 				made += cell.dimension()
-				val x0 = kotlin.math.floor(2.0 * net.kernelpanicsoft.astronautics.space.SystemDimensions.boundary(galaxy.system(galaxy.home))).toInt()
-				for (x in (x0 shr 4) - 1..(x0 shr 4) + 1) for (z in -1..1) { cell.setChunkForced(x, z, true); forced += net.minecraft.world.level.ChunkPos(x, z) }
+				val x0 = floor(2.0 * SystemDimensions.boundary(galaxy.system(galaxy.home))).toInt()
+				for (x in (x0 shr 4) - 1..(x0 shr 4) + 1) for (z in -1..1) { cell.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
 				ship = buildShipIn(cell, BlockPos(x0, 64, 0), rcs = true)
 			}
 			if (tick < 3) return@onEachTick
@@ -315,7 +323,7 @@ class FlightGameTest {
 			if (startTick > 0 && tick > startTick && (v.x < 1.0 || tick == startTick + 80)) {
 				val seconds = (tick - startTick) / 20.0
 				val slowing = (4.0 - v.x) / (seconds + 0.1)
-				net.kernelpanicsoft.astronautics.CreateAstronautics.LOGGER.info("Sliding block: {} b/s after {} s, slowing about {} b/s² (physics library {})",
+				CreateAstronautics.LOGGER.info("Sliding block: {} b/s after {} s, slowing about {} b/s² (physics library {})",
 					v.x, seconds, slowing, System.getProperty("astronautics.physicsLibrary.loaded") ?: "Immersive Portals' own")
 				remove(block)
 				assertTrue(slowing in 0.5..40.0) { "A block slid on stone slowed at $slowing b/s² (now $v)" }

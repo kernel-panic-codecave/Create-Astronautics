@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client.lens.capture
 
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.pipeline.TextureTarget
+import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
@@ -9,9 +10,12 @@ import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
 import org.joml.Vector3f
+import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL14
@@ -20,6 +24,9 @@ import org.lwjgl.opengl.GL42
 import qouteall.imm_ptl.core.ClientWorldLoader
 import qouteall.imm_ptl.core.render.GuiPortalRendering
 import qouteall.imm_ptl.core.render.context_management.WorldRenderInfo
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -87,7 +94,7 @@ object LensCaptures {
 	class Capture(val face: Int) {
 		val atlas: Int = GL11.glGenTextures().also { id ->
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, id)
-			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 3 * face, 2 * face, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, null as java.nio.ByteBuffer?)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, 3 * face, 2 * face, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, null as ByteBuffer?)
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE)
@@ -108,9 +115,9 @@ object LensCaptures {
 			// (Unsized as vanilla makes it, made the same way: the driver picks the same.)
 			when (format) {
 				GL11.GL_DEPTH_COMPONENT -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, format, 3 * face, 2 * face, 0, GL11.GL_DEPTH_COMPONENT,
-					GL11.GL_FLOAT, null as java.nio.ByteBuffer?)
+					GL11.GL_FLOAT, null as ByteBuffer?)
 				GL30.GL_DEPTH_STENCIL -> GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, format, 3 * face, 2 * face, 0, GL30.GL_DEPTH_STENCIL,
-					GL30.GL_UNSIGNED_INT_24_8, null as java.nio.ByteBuffer?)
+					GL30.GL_UNSIGNED_INT_24_8, null as ByteBuffer?)
 				else -> GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, format, 3 * face, 2 * face)
 			}
 			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST)
@@ -252,10 +259,10 @@ object LensCaptures {
 	}
 
 	private fun clearOf(level: ClientLevel, at: Vec3): Vec3 {
-		val pos = net.minecraft.core.BlockPos.containing(at).mutable()
+		val pos = BlockPos.containing(at).mutable()
 		if (!level.getBlockState(pos).isSolidRender(level, pos)) return at
 		repeat(CLEAR_UP) {
-			pos.move(net.minecraft.core.Direction.UP)
+			pos.move(Direction.UP)
 			if (!level.getBlockState(pos).isSolidRender(level, pos)) return Vec3(at.x, pos.y + 0.5, at.z)
 		}
 		return at
@@ -305,7 +312,7 @@ object LensCaptures {
 		val shape = Throat(1.0, throat.length / throat.radius, throat.mouth / throat.radius)
 		// (The same throat, its flare run on far out: r(l) is the flare's whatever its mouth.)
 		val far = Throat(1.0, throat.length / throat.radius, FAR)
-		val data = org.lwjgl.BufferUtils.createFloatBuffer(2 * THROAT_DEPTHS * THROAT_ANGLES)
+		val data = BufferUtils.createFloatBuffer(2 * THROAT_DEPTHS * THROAT_ANGLES)
 		for (i in 0 until THROAT_DEPTHS) {
 			val l = -shape.halfLength + 2.0 * shape.halfLength * i / (THROAT_DEPTHS - 1)
 			for (j in 0 until THROAT_ANGLES) {
@@ -338,8 +345,8 @@ object LensCaptures {
 	private val PROBE = UUID(0L, 0x70726f6265L)
 
 	/** Tests: [capture]'s atlas as it is in GL (row 0 at v = 0). */
-	fun read(capture: Capture): com.mojang.blaze3d.platform.NativeImage {
-		val image = com.mojang.blaze3d.platform.NativeImage(3 * capture.face, 2 * capture.face, false)
+	fun read(capture: Capture): NativeImage {
+		val image = NativeImage(3 * capture.face, 2 * capture.face, false)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, capture.atlas)
 		image.downloadTexture(0, false)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
@@ -363,10 +370,10 @@ object LensCaptures {
 	}
 
 	/** Writes each capture's atlas to [dir] as a PNG (tests: what was drawn), named by its key; the files. */
-	fun dump(dir: java.nio.file.Path): List<java.nio.file.Path> {
-		java.nio.file.Files.createDirectories(dir)
+	fun dump(dir: Path): List<Path> {
+		Files.createDirectories(dir)
 		return captures.map { (key, capture) ->
-			val image = com.mojang.blaze3d.platform.NativeImage(3 * capture.face, 2 * capture.face, false)
+			val image = NativeImage(3 * capture.face, 2 * capture.face, false)
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, capture.atlas)
 			image.downloadTexture(0, false)
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)

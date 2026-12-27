@@ -119,7 +119,7 @@ object WholeNoise {
 				val t = ((1.0 - off / GuyouMap.SQUASHED) / (1.0 - ALL)).coerceAtMost(1.0)
 				// (As far out, less by √2: as much drawn out one way as in the other; twice as far round. Which of the four: each has its own noise.)
 				val wide = if (off > 0.0) period / 2.0 * sqrt(0.5) / off else 0.0
-				val which = Math.floorMod(i.toInt(), 2) + 2 * Math.floorMod(k.toInt(), 2)
+				val which = i.toInt().mod(2) + 2 * k.toInt().mod(2)
 				return Corner((du * du - dv * dv) * wide, 2.0 * du * dv * wide, t * t * (3.0 - 2.0 * t), which)
 			}
 		}
@@ -170,9 +170,9 @@ object WholeNoise {
 		// (Each corner's place on the lattice and its other's, brought onto it by adding a round, not dividing: this is most
 		// of what making ground takes.)
 		fun on(at: Long) = if (at < 0L) at + n else if (at >= n) at - n else at
-		val i0 = Math.floorMod(cx.toLong(), n); val i1 = on(i0 + 1)
-		val k0 = Math.floorMod(cz.toLong(), n); val k1 = on(k0 + 1)
-		val turned = Math.floorMod(mx, n); val turnedZ = Math.floorMod(mz, n)
+		val i0 = cx.toLong().mod(n); val i1 = on(i0 + 1)
+		val k0 = cz.toLong().mod(n); val k1 = on(k0 + 1)
+		val turned = mx.mod(n); val turnedZ = mz.mod(n)
 		val i0t = on(turned - i0); val i1t = on(turned - i1); val k0t = on(turnedZ - k0); val k1t = on(turnedZ - k1)
 		fun corner(dx: Int, dy: Int, dz: Int): Double {
 			val i = if (dx == 0) i0 else i1; val i2 = if (dx == 0) i0t else i1t
@@ -207,7 +207,7 @@ object WholeNoise {
 	private fun cells(period: Double): Long = if (period == 0.0) 0L else maxOf(1L, round(period).toLong())
 
 	/** Cell corner [at]'s place in the shuffle (which repeats after 256), begun again after [cells]. */
-	private fun place(at: Long, cells: Long): Int = ((if (cells == 0L) at else Math.floorMod(at, cells)) and 255L).toInt()
+	private fun place(at: Long, cells: Long): Int = ((if (cells == 0L) at else at.mod(cells)) and 255L).toInt()
 
 	private fun smooth(t: Double): Double = t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 

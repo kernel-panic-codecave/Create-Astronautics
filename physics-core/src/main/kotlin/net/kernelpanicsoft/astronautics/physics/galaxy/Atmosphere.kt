@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.exp
@@ -69,7 +70,7 @@ class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val d
 			val h = (sqrt(r * r + at * at + 2.0 * at * b) - radius) / scale
 			val a = exp(-h) * step / scale
 			val z = exp(-h / HAZE_SCALE) / HAZE_SCALE * step / scale * haze * HAZE_LOST
-			val o = max(0.0, 1.0 - kotlin.math.abs(h - 3.0) / 1.9) / 1.9 * step / scale
+			val o = max(0.0, 1.0 - abs(h - 3.0) / 1.9) / 1.9 * step / scale
 			for (c in 0..2) out[c] += air[c] * a + z + ozone[c] * o
 		}
 	}
@@ -131,7 +132,7 @@ class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val d
 					val h = max(q - radius, 0.0) / scale
 					val da = exp(-h) * step
 					val hz = exp(-h / HAZE_SCALE) / HAZE_SCALE * step * haze
-					val oz = max(0.0, 1.0 - kotlin.math.abs(h - 3.0) / 1.9) / 1.9 * step
+					val oz = max(0.0, 1.0 - abs(h - 3.0) / 1.9) / 1.9 * step
 					through(q, (x * sx + y * sy) / q, gone)
 					val under = exp(-0.9 * h)
 					val m = (x * sx + y * sy) / q

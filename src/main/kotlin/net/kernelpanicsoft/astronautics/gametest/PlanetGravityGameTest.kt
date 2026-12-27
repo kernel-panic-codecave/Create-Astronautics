@@ -1,16 +1,28 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
+import dev.ryanhcode.sable.companion.math.BoundingBox3i
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
+import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
+import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.world.level.block.Blocks
+import org.joml.Quaterniond
 import org.joml.Vector3d
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.sqrt
 
 /** A planet's surface's gravity and its orbit's lift (PlanetGravity, PlanetOrbitForces; docs/space.md: the planet ↔ space boundary). */
@@ -33,7 +45,7 @@ class PlanetGravityGameTest {
 		val r = planet.radius + (top - sea)
 		// (The equator: the map's middle row.)
 		val z = planet.shape.centreZ.toDouble()
-		val ground = 2.0 * Math.PI / planet.day * r
+		val ground = 2.0 * PI / planet.day * r
 		val orbital = sqrt(planet.gm / r)
 		val lift = PlanetOrbitForces.lift(planet, Vector3d(0.0, top, z), Vector3d(orbital - ground, 0.0, 0.0))
 		val atRest = PlanetOrbitForces.lift(planet, Vector3d(0.0, top, z), Vector3d())
@@ -45,7 +57,7 @@ class PlanetGravityGameTest {
 		val topAir = DimensionPhysicsData.getAirPressure(overworld, Vector3d(0.0, top, 0.0))
 		CreateAstronautics.LOGGER.info("Planet gravity: air {} at sea, {} at the top plane", seaAir, topAir)
 		if (abs(seaAir - 1.0) > 1e-9) problems += "air at sea $seaAir"
-		if (abs(topAir - Math.exp(-PlanetGravity.SCALE_HEIGHTS)) > 1e-3 * Math.exp(-PlanetGravity.SCALE_HEIGHTS)) problems += "air at the top plane $topAir"
+		if (abs(topAir - exp(-PlanetGravity.SCALE_HEIGHTS)) > 1e-3 * exp(-PlanetGravity.SCALE_HEIGHTS)) problems += "air at the top plane $topAir"
 		if (abs(-atSea.y - SphereFrames.EARTH_GRAVITY) > 0.01 * SphereFrames.EARTH_GRAVITY) problems += "gravity at sea ${atSea.y}, not −${SphereFrames.EARTH_GRAVITY}"
 		if (abs(-high.y - planet.gm / (r * r)) > 1e-9) problems += "gravity at the top plane ${high.y}, not −${planet.gm / (r * r)}"
 		if (abs((top - sea) - PlanetGravity.BOUNDARY_SHARE * planet.radius) > 1.0) problems += "its top plane ${top - sea} over its sea"
@@ -64,22 +76,22 @@ class PlanetGravityGameTest {
 	fun GameTestHelper.shipHighIsKept() {
 		val overworld = level.server.overworld()
 		val high = overworld.maxBuildHeight + PlanetGravity.HIGH + 400.0
-		val base = absolutePos(net.minecraft.core.BlockPos(1, 2, 1))
-		val blocks = ArrayList<net.minecraft.core.BlockPos>()
-		for (dx in 0..2) for (dy in 0..2) for (dz in 0..2) base.offset(dx, dy, dz).also { overworld.setBlock(it, net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState(), 3); blocks += it }
-		dev.ryanhcode.sable.api.SubLevelAssemblyHelper.assembleBlocks(overworld, base.offset(1, 1, 1), blocks, dev.ryanhcode.sable.companion.math.BoundingBox3i(blocks.first(), blocks.last()))
-		var ship: dev.ryanhcode.sable.sublevel.ServerSubLevel? = null
+		val base = absolutePos(BlockPos(1, 2, 1))
+		val blocks = ArrayList<BlockPos>()
+		for (dx in 0..2) for (dy in 0..2) for (dz in 0..2) base.offset(dx, dy, dz).also { overworld.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), 3); blocks += it }
+		SubLevelAssemblyHelper.assembleBlocks(overworld, base.offset(1, 1, 1), blocks, BoundingBox3i(blocks.first(), blocks.last()))
+		var ship: ServerSubLevel? = null
 		var since = 0
 		var tick = 0
 		onEachTick {
 			tick++
-			val container = dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(overworld)!!
+			val container = SubLevelContainer.getContainer(overworld)!!
 			if (ship == null) {
 				if (tick < 3) return@onEachTick
-				val made = container.allSubLevels.firstOrNull { !it.isRemoved && it.logicalPose().position().distance(base.x + 1.5, base.y + 1.5, base.z + 1.5) < 4.0 } as? dev.ryanhcode.sable.sublevel.ServerSubLevel
+				val made = container.allSubLevels.firstOrNull { !it.isRemoved && it.logicalPose().position().distance(base.x + 1.5, base.y + 1.5, base.z + 1.5) < 4.0 } as? ServerSubLevel
 					?: return@onEachTick
-				val handle = dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle.of(made)!!
-				handle.teleport(Vector3d(FAR, high, 0.5), org.joml.Quaterniond())
+				val handle = RigidBodyHandle.of(made)!!
+				handle.teleport(Vector3d(FAR, high, 0.5), Quaterniond())
 				// (Its last pose with it: a jump, not a sweep for what it passed.)
 				made.updateLastPose()
 				handle.addLinearAndAngularVelocity(Vector3d(SPEED, 0.0, 0.0), Vector3d())
@@ -98,13 +110,13 @@ class PlanetGravityGameTest {
 				if (at.y() < overworld.maxBuildHeight + PlanetGravity.HIGH) problems += "it fell to ${at.y()}"
 			}
 			if (overworld.chunkSource.hasChunk(ChunkPosX(at.x()), 0)) problems += "the ground under it's loaded"
-			container.allSubLevels.filter { it === s }.forEach { container.removeSubLevel(it as dev.ryanhcode.sable.sublevel.ServerSubLevel, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED) }
+			container.allSubLevels.filter { it === s }.forEach { container.removeSubLevel(it as ServerSubLevel, SubLevelRemovalReason.REMOVED) }
 			assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
 			succeed()
 		}
 	}
 
-	private fun ChunkPosX(x: Double): Int = kotlin.math.floor(x).toInt() shr 4
+	private fun ChunkPosX(x: Double): Int = floor(x).toInt() shr 4
 
 	companion object {
 		/** How far out over unloaded ground the high ship's put (blocks), how fast it goes, and for how long (ticks). */

@@ -1,9 +1,15 @@
 package net.kernelpanicsoft.astronautics.world
 
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import java.util.IdentityHashMap
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.PI
 import com.mojang.serialization.MapCodec
@@ -109,16 +115,16 @@ object PlanetNoise {
 		fun onto(x: Long, z: Long): MapMove {
 			val x0 = (centreX - half).toLong(); val z0 = (centreZ - halfZ).toLong()
 			val around = if (folded) 2L * sideZ else sideZ.toLong()
-			val mx = Math.floorDiv(x - x0, side.toLong()) * side; val mz = Math.floorDiv(z - z0, around) * around
+			val mx = (x - x0).floorDiv(side.toLong()) * side; val mz = (z - z0).floorDiv(around) * around
 			if (z - mz - z0 < sideZ) return MapMove(false, -mx, -mz)
 			// (Past a fold: a map's height on, turned half round. Its x then likewise onto the map.)
-			return MapMove(true, x + 1 + Math.floorMod(half - 1 - x - x0, side.toLong()) + x0, mz + sideZ)
+			return MapMove(true, x + 1 + (half - 1 - x - x0).mod(side.toLong()) + x0, mz + sideZ)
 		}
 
 		/** Of those [turned] or not (only a ground that folds has any), what takes ([x], [z]) the nearest it can to ([toX], [toZ]). */
 		fun near(x: Double, z: Double, toX: Double, toZ: Double, turned: Boolean): MapMove {
 			val around = if (folded) 2L * sideZ else sideZ.toLong()
-			fun whole(d: Double, side: Long) = Math.round(d / side) * side
+			fun whole(d: Double, side: Long) = (d / side).roundToLong() * side
 			return if (turned) MapMove(true, half + whole(toX - (half - x), side.toLong()), sideZ + whole(toZ - (sideZ - z), around))
 				else MapMove(false, whole(toX - x, side.toLong()), whole(toZ - z, around))
 		}
@@ -155,8 +161,8 @@ object PlanetNoise {
 		 * as [sampled]'s are (with its value a side's width back, keeping its spread), by [sample] at noise coordinates.
 		 */
 		fun blend(x: Double, z: Double, scale: Double, sample: (Double, Double) -> Double): Double {
-			val wx = weight(kotlin.math.floor(x / scale).toInt() - centreX)
-			val wz = weightZ(kotlin.math.floor(z / scale).toInt() - centreZ)
+			val wx = weight(floor(x / scale).toInt() - centreX)
+			val wz = weightZ(floor(z / scale).toInt() - centreZ)
 			if (wx == 0.0 && wz == 0.0) return sample(x, z)
 			var sum = 0.0
 			var squares = 0.0
@@ -171,7 +177,7 @@ object PlanetNoise {
 
 		/** [base] with its x and z wrapped round the rectangle, [cell] blocks a unit: what's past one edge is what's at the other. */
 		fun wrapped(base: PositionalRandomFactory, cell: Int): PositionalRandomFactory =
-			if (folded) FoldedRandom(base, half / cell) else WrappedRandom(base, Math.floorDiv(centreX - half, cell), Math.floorDiv(centreZ - halfZ, cell), side / cell, sideZ / cell)
+			if (folded) FoldedRandom(base, half / cell) else WrappedRandom(base, (centreX - half).floorDiv(cell), (centreZ - halfZ).floorDiv(cell), side / cell, sideZ / cell)
 
 		/** Whether [box] (inclusive) lies inside the rectangle with [margin] blocks to spare on every side. */
 		fun holds(box: BoundingBox, margin: Int): Boolean =
@@ -460,7 +466,7 @@ object PlanetNoise {
 	private fun offCorners(shape: Shape, noise: NormalNoise, x: Int, z: Int, xzScale: Double): Double {
 		val at = DoubleArray(3)
 		(shape.globe ?: return 1.0).toGlobe(x.toDouble(), z.toDouble(), at)
-		val off = kotlin.math.acos(((abs(at[1]) + abs(at[2])) * sqrt(0.5)).coerceAtMost(1.0))
+		val off = acos(((abs(at[1]) + abs(at[2])) * sqrt(0.5)).coerceAtMost(1.0))
 		if (off > CORNER_COAST + CORNER_BAYS) return 1.0
 		val radius = shape.side * xzScale * 4.0 / (2.0 * PI)
 		val bays = noise.getValue(at[0] * radius + DETAIL_FROM, at[2] * radius, at[1] * radius).coerceIn(-1.0, 1.0)
@@ -593,10 +599,10 @@ object PlanetNoise {
 		private fun edge(warmth: Double) = latitude + BY_WARMTH * warmth
 
 		/** Whether they could be at [at] (radians), wherever their edge wanders. */
-		fun reaches(at: Double, warmth: Double): Boolean = Math.toDegrees(abs(at)) > edge(warmth) - WANDER
+		fun reaches(at: Double, warmth: Double): Boolean = toDegrees(abs(at)) > edge(warmth) - WANDER
 
 		/** Whether they're at [at] (radians), its temperature's noise [value] there. */
-		fun covers(at: Double, value: Double, warmth: Double): Boolean = Math.toDegrees(abs(at)) > edge(warmth) + WANDER * value.coerceIn(-1.0, 1.0)
+		fun covers(at: Double, value: Double, warmth: Double): Boolean = toDegrees(abs(at)) > edge(warmth) + WANDER * value.coerceIn(-1.0, 1.0)
 
 		companion object {
 			/** How far (degrees) their edge goes toward the poles on the warmest planet of its kind, and how far it wanders either way. */
@@ -638,7 +644,7 @@ object PlanetNoise {
 		val globe = shape.globe ?: return PI / 2 * (shape.centreZ - z) / shape.halfZ
 		val at = DoubleArray(3)
 		globe.toGlobe(x, z, at)
-		return kotlin.math.asin(at[2].coerceIn(-1.0, 1.0))
+		return asin(at[2].coerceIn(-1.0, 1.0))
 	}
 
 	/** Block ([x], [z])'s longitude (radians, east of the ground's middle) on a planet of [shape]. */
@@ -646,7 +652,7 @@ object PlanetNoise {
 		val globe = shape.globe ?: return PI * (x - shape.centreX) / shape.half
 		val at = DoubleArray(3)
 		globe.toGlobe(x, z, at)
-		return kotlin.math.atan2(at[1], at[0])
+		return atan2(at[1], at[0])
 	}
 
 	/** Which way true north is at block ([x], [z]) on a planet of [shape]: radians clockwise from the blocks' (−z). */
@@ -688,10 +694,10 @@ object PlanetNoise {
 	private class FoldedRandom(val base: PositionalRandomFactory, val half: Int) : PositionalRandomFactory {
 		override fun at(x: Int, y: Int, z: Int): RandomSource {
 			// (Units, not places: over the edge the first is the first inside it.)
-			val v = Math.floorMod(z + half / 2, 2 * half) - half / 2
+			val v = (z + half / 2).mod(2 * half) - half / 2
 			val turned = v >= half / 2
 			val u = if (turned) half - 1 - x else x
-			return base.at(Math.floorMod(u + half, 2 * half) - half, y, if (turned) half - 1 - v else v)
+			return base.at((u + half).mod(2 * half) - half, y, if (turned) half - 1 - v else v)
 		}
 		override fun fromHashOf(name: String): RandomSource = base.fromHashOf(name)
 		override fun fromSeed(seed: Long): RandomSource = base.fromSeed(seed)
@@ -700,7 +706,7 @@ object PlanetNoise {
 
 	/** Positional randoms ([base]) whose x and z wrap round [period] units from [minX], [minZ]. */
 	private class WrappedRandom(val base: PositionalRandomFactory, val minX: Int, val minZ: Int, val period: Int, val periodZ: Int) : PositionalRandomFactory {
-		override fun at(x: Int, y: Int, z: Int): RandomSource = base.at(Math.floorMod(x - minX, period) + minX, y, Math.floorMod(z - minZ, periodZ) + minZ)
+		override fun at(x: Int, y: Int, z: Int): RandomSource = base.at((x - minX).mod(period) + minX, y, (z - minZ).mod(periodZ) + minZ)
 		override fun fromHashOf(name: String): RandomSource = base.fromHashOf(name)
 		override fun fromSeed(seed: Long): RandomSource = base.fromSeed(seed)
 		override fun parityConfigString(builder: StringBuilder) = base.parityConfigString(builder)

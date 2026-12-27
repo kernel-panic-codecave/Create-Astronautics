@@ -13,6 +13,10 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import java.lang.Long.parseUnsignedLong
 import java.lang.Long.toHexString
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /**
  * The places round a body (docs/space.md: real proportions, frames): its **map** (`reach/<star>/<path>`), data, no level:
@@ -70,7 +74,7 @@ object SphereFrames {
 	 * for a block); a giant, its globe in its system at the system's grid.
 	 */
 	fun trueRadius(body: PlayBody): Double =
-		if (body.body?.build?.giant == false) GlobeMaps.shapeOf(body).side / (2.0 * Math.PI) else body.radius * SYSTEM_GRID
+		if (body.body?.build?.giant == false) GlobeMaps.shapeOf(body).side / (2.0 * PI) else body.radius * SYSTEM_GRID
 
 	/** Whether [body] (of star [star]) has ground: a surface, so a shell over its globe to cross. */
 	fun hasGround(server: MinecraftServer, star: Long, body: PlayBody): Boolean {
@@ -89,7 +93,7 @@ object SphereFrames {
 	const val EARTH_GRAVITY = 9.81
 
 	/** Low orbit's speed round Earth (true blocks a second): its gravity's at its globe, √(g R) (some 3 500). */
-	val LOW_ORBIT: Double = Math.sqrt(EARTH_GRAVITY * Grid.EARTH_RADIUS)
+	val LOW_ORBIT: Double = sqrt(EARTH_GRAVITY * Grid.EARTH_RADIUS)
 
 	/**
 	 * A system's surface gravity at Earth's globe (its blocks a second squared): low orbit there [LOW_ORBIT] true blocks a
@@ -118,7 +122,7 @@ object SphereFrames {
 	fun day(body: PlayBody): Double {
 		tied(body)?.let { return body.orbit!!.period / it }
 		val r = trueRadius(body)
-		return 2.0 * Math.PI * r / (GROUND_SHARE * Math.sqrt(gm(body) / r))
+		return 2.0 * PI * r / (GROUND_SHARE * sqrt(gm(body) / r))
 	}
 
 	/**
@@ -126,19 +130,19 @@ object SphereFrames {
 	 * tied to its orbit, so that its map's middle faces what it's round as it's nearest it.
 	 */
 	fun spin(system: PlaySystem, body: PlayBody, t: Double): Double {
-		val turned = 2.0 * Math.PI * t / day(body)
+		val turned = 2.0 * PI * t / day(body)
 		if (tied(body) == null) return system.spin(body, 0.0) + turned
 		val orbit = body.orbit!!
 		val nearest = -orbit.meanAnomaly / orbit.motion
 		val r = DoubleArray(3).also { orbit.position(nearest, it) }
-		return Math.atan2(-r[2], r[0]) + turned - 2.0 * Math.PI * nearest / day(body)
+		return atan2(-r[2], r[0]) + turned - 2.0 * PI * nearest / day(body)
 	}
 
 	/** How long [body]'s star takes from noon to noon over it (seconds; less than none: it goes east), or infinite where it stands still. */
 	fun solarDay(body: PlayBody): Double {
 		// (Round the star with its planet, if it's a moon.)
 		val year = (body.parent?.takeIf { it.star < 0 } ?: body).orbit?.period ?: return day(body)
-		return 1.0 / (1.0 / day(body) - 1.0 / year).let { if (Math.abs(it) < 1e-12) 0.0 else it }
+		return 1.0 / (1.0 / day(body) - 1.0 / year).let { if (abs(it) < 1e-12) 0.0 else it }
 	}
 
 	/** The body [body]'s round (a moon's, its planet), or null for a planet (round its star). */

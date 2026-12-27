@@ -5,14 +5,19 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
+import qouteall.imm_ptl.core.portal.Portal
+import kotlin.math.pow
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.minecraft.core.HolderLookup
@@ -33,6 +38,7 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
+import org.joml.Quaterniond
 import org.joml.Vector3d
 import java.lang.Long.parseUnsignedLong
 import java.lang.Long.toHexString
@@ -242,7 +248,7 @@ object LocalFrames {
 	fun pull(server: MinecraftServer, parent: ResourceKey<Level>): Double {
 		val galaxy = GalaxyWorld.of(server)
 		// (A body's map's: its true pull in the map's grid.)
-		SphereFrames.body(galaxy, parent)?.let { (_, body) -> return SphereFrames.gm(body) / Math.pow(Grid.scale(galaxy, parent), 3.0) }
+		SphereFrames.body(galaxy, parent)?.let { (_, body) -> return SphereFrames.gm(body) / Grid.scale(galaxy, parent).pow(3.0) }
 		val star = SystemDimensions.starOf(parent) ?: return 0.0
 		return SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return 0.0)).stars[0].gm
 	}
@@ -362,7 +368,7 @@ object LocalFrames {
 
 	/** [level]'s entities that move by themselves: not riding, not in a ship's plot (those go with it), not portals. */
 	fun loose(level: ServerLevel): List<Entity> = level.allEntities.filter {
-		!it.isRemoved && !it.isPassenger && it !is qouteall.imm_ptl.core.portal.Portal && Sable.HELPER.getContaining(level, it.x, it.z) == null
+		!it.isRemoved && !it.isPassenger && it !is Portal && Sable.HELPER.getContaining(level, it.x, it.z) == null
 	}
 
 	/** How much [level] holds (its ships' mass, its players a block's each): which of two frames is kept. */
@@ -379,9 +385,9 @@ object LocalFrames {
 			val p = ship.logicalPose().position()
 			val at = origin.add(p.x(), p.y(), p.z())
 			val linear = body.getLinearVelocity(Vector3d())
-			net.kernelpanicsoft.astronautics.throat.Throats.warm(to, at)
+			Throats.warm(to, at)
 			Seated.move(ship, from, to, at, null,
-				qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z),
+				IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z),
 					body.getAngularVelocity(Vector3d())))
 		}
 		for (entity in entities) {
@@ -397,8 +403,8 @@ object LocalFrames {
 	 * own level's): a player's told the change (its client moves it), anything else set going.
 	 */
 	fun send(entity: Entity, level: ServerLevel, centre: Vec3, half: Double, moving: Vec3, was: Vec3) {
-		val moved = net.kernelpanicsoft.astronautics.throat.Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), entity.lookAngle)
-		if (moved is ServerPlayer) net.kernelpanicsoft.astronautics.entity.PlayerOrientation.turn(moved, org.joml.Quaterniond(), level.dimension(),
+		val moved = Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), entity.lookAngle)
+		if (moved is ServerPlayer) PlayerOrientation.turn(moved, Quaterniond(), level.dimension(),
 			moving.subtract(was).scale(1.0 / 20.0))
 	}
 
@@ -497,7 +503,7 @@ object LocalFrames {
 			if (entity is ServerPlayer) {
 				entity.teleportTo(level, x, y, z, entity.yRot, entity.xRot)
 				// (Its client moves it: told its velocity's down by what the frame's taken.)
-				if (boost.lengthSquared() > 0.0) net.kernelpanicsoft.astronautics.entity.PlayerOrientation.turn(entity, org.joml.Quaterniond(), level.dimension(),
+				if (boost.lengthSquared() > 0.0) PlayerOrientation.turn(entity, Quaterniond(), level.dimension(),
 					Vec3(-boost.x, -boost.y, -boost.z).scale(1.0 / 20.0))
 			} else entity.teleportTo(x, y, z)
 			entity.hurtMarked = true

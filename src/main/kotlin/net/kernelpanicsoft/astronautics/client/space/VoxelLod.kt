@@ -11,36 +11,67 @@ import net.kernelpanicsoft.astronautics.client.lod.LodKey as Key
 import net.kernelpanicsoft.astronautics.client.lod.LodMesher
 import net.kernelpanicsoft.astronautics.client.lod.LodModels
 import net.kernelpanicsoft.astronautics.client.lod.LodTree
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.LodFormat.VOLUME
 import net.kernelpanicsoft.astronautics.lod.LodMapper
 import net.kernelpanicsoft.astronautics.lod.LodStore
+import net.kernelpanicsoft.astronautics.mixin.client.VisibleSectionsAccessor
+import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
+import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.client.GraphicsStatus
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.renderer.ItemBlockRenderTypes
+import net.minecraft.client.renderer.RenderType
+import net.minecraft.client.renderer.chunk.SectionRenderDispatcher
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.Holder
 import net.minecraft.core.SectionPos
+import net.minecraft.tags.FluidTags
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.LightLayer
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.BiomeManager
+import net.minecraft.world.level.block.BushBlock
+import net.minecraft.world.level.block.LeavesBlock
+import net.minecraft.world.level.block.LiquidBlock
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.DataLayer
 import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.chunk.PalettedContainer
 import net.minecraft.world.level.chunk.PalettedContainerRO
+import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.level.storage.LevelResource
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.level.ChunkEvent
 import org.joml.Matrix4f
+import org.joml.Vector3f
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.log2
 import kotlin.math.max
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -60,8 +91,8 @@ object VoxelLod {
 	const val LEVELS = LodFormat.LEVELS
 
 	/** The faces as the LOD numbers them: down, up, north, south, west, east. */
-	private val FACES = arrayOf(net.minecraft.core.Direction.DOWN, net.minecraft.core.Direction.UP, net.minecraft.core.Direction.NORTH,
-		net.minecraft.core.Direction.SOUTH, net.minecraft.core.Direction.WEST, net.minecraft.core.Direction.EAST)
+	private val FACES = arrayOf(Direction.DOWN, Direction.UP, Direction.NORTH,
+		Direction.SOUTH, Direction.WEST, Direction.EAST)
 
 	/** Where in a chunk (block offsets) its ground's looked for, for [chunksShown]: its middle and its four corners. */
 	private val GROUND_AT = listOf(8 to 8, 0 to 0, 15 to 0, 0 to 15, 15 to 15)
@@ -161,13 +192,13 @@ object VoxelLod {
 	/** Sections looked for in the store and not there (not looked for again). */
 	private val absent = ConcurrentHashMap.newKeySet<Key>()
 	/** Where sections are taken in, meshed and blocks drawn: as many threads as the client's config says (resized as it's changed). */
-	private val workers = java.util.concurrent.ThreadPoolExecutor(3, 3, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) {
+	private val workers = ThreadPoolExecutor(3, 3, 30L, TimeUnit.SECONDS, LinkedBlockingQueue()) {
 		Thread(it, "Astronautics voxel LOD").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
 	}
 
 	/** [workers] sized as the config has it now (growing, the most first; shrinking, the core first). */
 	private fun resizeWorkers() {
-		val n = runCatching { net.kernelpanicsoft.astronautics.config.AstronauticsConfig.Client.Render.lodThreads }.getOrDefault(3).coerceAtLeast(1)
+		val n = runCatching { AstronauticsConfig.Client.Render.lodThreads }.getOrDefault(3).coerceAtLeast(1)
 		if (n == workers.maximumPoolSize) return
 		if (n > workers.maximumPoolSize) { workers.maximumPoolSize = n; workers.corePoolSize = n }
 		else { workers.corePoolSize = n; workers.maximumPoolSize = n }
@@ -186,12 +217,12 @@ object VoxelLod {
 		private val walk = if (LodGpu.gpuDriven) LodGpuWalk(gpu) else null
 		val tree = LodTree(name, top, gpu, source, workers, walk)
 		/** Tiles come from the server, to be taken on the render thread. */
-		val tilesIn = java.util.concurrent.ConcurrentLinkedQueue<net.kernelpanicsoft.astronautics.space.LodTiles.Tile>()
+		val tilesIn = ConcurrentLinkedQueue<LodTiles.Tile>()
 		@Volatile var move = MapMove.NONE
 			private set
 		/** Where the camera is as it's drawn, and its planet's map. */
 		@Volatile private var at: Pair<Double, Double>? = null
-		@Volatile private var map: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape? = null
+		@Volatile private var map: PlanetNoise.Shape? = null
 		/** When it was last drawn; whether its globe's been all there to see. */
 		var last = System.nanoTime()
 		var shown = false
@@ -202,14 +233,14 @@ object VoxelLod {
 		 * Now drawn round ([x], [z]) on its map: moved so it's nearest where it was (at most [ROUNDS] maps on: back to the
 		 * map then); as it was, while that's near (halfway along a fold, turned or not would be as near).
 		 */
-		fun follow(x: Double, z: Double, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?) {
+		fun follow(x: Double, z: Double, shape: PlanetNoise.Shape?) {
 			val was = at
 			map = shape
 			tree.foldedHalf = if (shape?.folded == true) shape.half else 0
 			if (shape == null || was == null) move = MapMove.NONE
-			else if (maxOf(kotlin.math.abs(move.x(x) - was.first), kotlin.math.abs(move.z(z) - was.second)) > STEP) {
+			else if (maxOf(abs(move.x(x) - was.first), abs(move.z(z) - was.second)) > STEP) {
 				move = shape.near(x, z, was.first, was.second)
-				if (maxOf(kotlin.math.abs(move.x), kotlin.math.abs(move.z)) > ROUNDS * shape.side) move = MapMove.NONE
+				if (maxOf(abs(move.x), abs(move.z)) > ROUNDS * shape.side) move = MapMove.NONE
 			}
 			at = move.x(x) to move.z(z)
 		}
@@ -229,7 +260,7 @@ object VoxelLod {
 				if (move == MapMove.NONE) continue
 				// (Across several there, where the map's width isn't a whole number of its level's.)
 				val x = move.startX(key.x * span, span); val z = move.startZ(key.z * span, span)
-				for (i in Math.floorDiv(x, span)..Math.floorDiv(x + span - 1, span)) for (j in Math.floorDiv(z, span)..Math.floorDiv(z + span - 1, span))
+				for (i in x.floorDiv(span)..(x + span - 1).floorDiv(span)) for (j in z.floorDiv(span)..(z + span - 1).floorDiv(span))
 					tree.changed(Key(key.dimension, key.level, i.toInt(), key.y, j.toInt()))
 			}
 		}
@@ -305,8 +336,8 @@ object VoxelLod {
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ChunkEvent.Load> { e -> (e.chunk as? LevelChunk)?.takeIf { it.level?.isClientSide == true }?.let(::ingest) }
 		NeoForge.EVENT_BUS.addListener<ChunkEvent.Unload> { e -> (e.chunk as? LevelChunk)?.takeIf { it.level?.isClientSide == true }?.let(::ingest) }
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn> { taking = true }
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> { taking = false; forget() }
+		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingIn> { taking = true }
+		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { taking = false; forget() }
 	}
 
 	/** Whether chunks are taken in (not as the game's leaving a world: its chunks unloading then would open stores again). */
@@ -392,13 +423,13 @@ object VoxelLod {
 				val straight = IntArray(16 * 16 * 16)
 				for (y in 15 downTo 0) for (i in 0 until 256) {
 					straight[y * 256 + i] = column[i]
-					val dims = c.states.get(i and 15, y, i shr 4).getLightBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
+					val dims = c.states.get(i and 15, y, i shr 4).getLightBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
 					column[i] = maxOf(0, column[i] - dims)
 				}
 				for (y in 0 until 16) for (z in 0 until 16) for (x in 0 until 16) {
 					// (A plant standing in water's surface, the water: only a block's own faces are drawn, the water in it isn't.)
 					val state = c.states.get(x, y, z).let { s ->
-						if (!s.fluidState.isEmpty && s.block !is net.minecraft.world.level.block.LiquidBlock && !s.blocksMotion() && y < 15 && c.states.get(x, y + 1, z).isAir)
+						if (!s.fluidState.isEmpty && s.block !is LiquidBlock && !s.blocksMotion() && y < 15 && c.states.get(x, y + 1, z).isAir)
 							s.fluidState.createLegacyBlock() else s
 					}
 					// (Sky light at least what falls straight down to it (a chunk's light isn't there yet as it comes, and is
@@ -536,9 +567,9 @@ object VoxelLod {
 			val x = key.x * span + i * v + v / 2; val z = key.z * span + j * v + v / 2
 			val move = m.onto(x, z)
 			val bx = move.blockX(x); val bz = move.blockZ(z)
-			val at = Key(key.dimension, key.level, Math.floorDiv(bx, span).toInt(), key.y, Math.floorDiv(bz, span).toInt())
+			val at = Key(key.dimension, key.level, bx.floorDiv(span).toInt(), key.y, bz.floorDiv(span).toInt())
 			val (voxels, _) = from.getOrPut(at) { load(at, place)?.let { it.voxels() to it.childMask } } ?: continue
-			val fx = (Math.floorMod(bx, span) / v).toInt(); val fz = (Math.floorMod(bz, span) / v).toInt()
+			val fx = (bx.mod(span) / v).toInt(); val fz = (bz.mod(span) / v).toInt()
 			for (y in 0 until SIZE) {
 				val was = voxels[LodFormat.index(fx, y, fz)]
 				val block = LodFormat.block(was)
@@ -586,7 +617,7 @@ object VoxelLod {
 	private fun generatedOf(dimension: String) = generated.computeIfAbsent(dimension) { LodGenerated(it) }
 
 	/** A far-terrain tile come (any thread): what's made from it, and the sections over it made again. */
-	fun tileArrived(tile: net.kernelpanicsoft.astronautics.space.LodTiles.Tile) {
+	fun tileArrived(tile: LodTiles.Tile) {
 		generatedOf(tile.dimension).arrived(tile)
 		drawings[tile.dimension]?.let { it.tilesIn += tile }
 	}
@@ -606,19 +637,19 @@ object VoxelLod {
 	/** How a block hides and is hidden, to the mesher. */
 	private fun kindOf(state: BlockState): LodMesher.Kind = when {
 		state.isAir -> LodMesher.Kind.AIR
-		state.block is net.minecraft.world.level.block.LiquidBlock ->
-			if (net.minecraft.client.renderer.ItemBlockRenderTypes.getRenderLayer(state.fluidState) == net.minecraft.client.renderer.RenderType.translucent()) LodMesher.Kind.CLEAR_FLUID else LodMesher.Kind.FLUID
-		state.block is net.minecraft.world.level.block.LeavesBlock -> if (fancy) LodMesher.Kind.LEAVES else LodMesher.Kind.OPAQUE
+		state.block is LiquidBlock ->
+			if (ItemBlockRenderTypes.getRenderLayer(state.fluidState) == RenderType.translucent()) LodMesher.Kind.CLEAR_FLUID else LodMesher.Kind.FLUID
+		state.block is LeavesBlock -> if (fancy) LodMesher.Kind.LEAVES else LodMesher.Kind.OPAQUE
 		state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) -> LodMesher.Kind.OPAQUE
-		net.minecraft.client.renderer.ItemBlockRenderTypes.getChunkRenderType(state) == net.minecraft.client.renderer.RenderType.translucent() -> LodMesher.Kind.CLEAR
+		ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent() -> LodMesher.Kind.CLEAR
 		!state.fluidState.isEmpty -> LodMesher.Kind.WATERLOGGED
-		state.block is net.minecraft.world.level.block.BushBlock -> LodMesher.Kind.PLANT
+		state.block is BushBlock -> LodMesher.Kind.PLANT
 		else -> LodMesher.Kind.SEE_THROUGH
 	}
 
 	/** Whether far terrain's drawn at all (the client's config): off, what's kept of it let go, and globes painted (Globes). */
 	val on: Boolean get() {
-		val on = runCatching { net.kernelpanicsoft.astronautics.config.AstronauticsConfig.Client.Render.farTerrain }.getOrDefault(true)
+		val on = runCatching { AstronauticsConfig.Client.Render.farTerrain }.getOrDefault(true)
 		if (!on && wasOn) forget()
 		wasOn = on
 		return on
@@ -629,7 +660,7 @@ object VoxelLod {
 	private fun keep() {
 		frame++
 		// (Leaves are another shape fast than fancy: all of it drawn anew.)
-		val now = Minecraft.getInstance().options.graphicsMode().get() != net.minecraft.client.GraphicsStatus.FAST
+		val now = Minecraft.getInstance().options.graphicsMode().get() != GraphicsStatus.FAST
 		if (now != fancy) { fancy = now; drawings.values.forEach { it.close() }; drawings.clear() }
 		if (frame % 20 == 0L) resizeWorkers()
 		if (frame % WRITE_EVERY == 0L) writeChanged(256)
@@ -638,7 +669,7 @@ object VoxelLod {
 	}
 
 	/** Level [name]'s drawing made ready for a frame round ([x], [z]) on its map, [height] over its sea: tiles asked for, blocks and colours up to date. From [space], the coarsest looking first. */
-	private fun drawing(name: String, place: Place, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?, side: Int?,
+	private fun drawing(name: String, place: Place, shape: PlanetNoise.Shape?, side: Int?,
 			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double, radius: Double, modelView: Matrix4f, space: Boolean = false): Drawing {
 		val top = side?.let { LodTree.capFor(it) } ?: LodTree.TOP
 		val d = drawings.getOrPut(name) { Drawing(name, place, top) }
@@ -648,15 +679,15 @@ object VoxelLod {
 		made.shape = shape
 		// (The finest level drawn from this high, the finest wanted under the camera.)
 		val near = maxOf(1.0, height - (roof - sea))
-		val least = floor(kotlin.math.log2(LodTree.SPLIT_MADE * near / focal / SIZE)).toInt().coerceIn(0, top)
-		made.tick(x, z, top, height, least, radius, org.joml.Vector3f(-modelView.m02(), -modelView.m12(), -modelView.m22()), space)
+		val least = floor(log2(LodTree.SPLIT_MADE * near / focal / SIZE)).toInt().coerceIn(0, top)
+		made.tick(x, z, top, height, least, radius, Vector3f(-modelView.m02(), -modelView.m12(), -modelView.m22()), space)
 		d.gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
 		d.gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
 		// (Sections over tiles just come made again: they're more than what was seen of them now.)
 		while (true) {
 			val t = d.tilesIn.poll() ?: break
 			val span = SIZE.toLong() shl t.level
-			for (y in Math.floorDiv(bottom.toLong(), span)..Math.floorDiv(roof - 1L, span)) d.changed(Key(name, t.level, t.tx.toInt(), y.toInt(), t.tz.toInt()))
+			for (y in bottom.toLong().floorDiv(span)..(roof - 1L).floorDiv(span)) d.changed(Key(name, t.level, t.tx.toInt(), y.toInt(), t.tz.toInt()))
 		}
 		return d
 	}
@@ -669,26 +700,26 @@ object VoxelLod {
 	 * ground out to the horizon, and what stands past it as high as that.
 	 */
 	fun round(radius: Double, height: Double, bottom: Int, roof: Int, sea: Int): LodGpu.Round =
-		LodGpu.Round(kotlin.math.acos(radius / (radius + maxOf(height, 0.0))) + kotlin.math.acos(radius / (radius + maxOf(roof - sea, 0) + PEAKS)), bottom, roof)
+		LodGpu.Round(acos(radius / (radius + maxOf(height, 0.0))) + acos(radius / (radius + maxOf(roof - sea, 0) + PEAKS)), bottom, roof)
 
 	/** How far across the map (blocks) anything that shows of a planet of [radius] seen [round] is: its corners' the farthest. */
 	private fun across(round: LodGpu.Round, radius: Double): Double =
-		radius * sqrt(2.0) * kotlin.math.acos(sqrt(maxOf(kotlin.math.cos(minOf(round.horizon, Math.PI)), 0.0)))
+		radius * sqrt(2.0) * acos(sqrt(maxOf(cos(minOf(round.horizon, PI)), 0.0)))
 
 	/** The same where its ground's a map of its globe, the camera over ([x], [z]) on it: the short way round to the farthest that shows, at either scale. */
-	private fun across(round: LodGpu.Round, radius: Double, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape, globe: net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap,
+	private fun across(round: LodGpu.Round, radius: Double, shape: PlanetNoise.Shape, globe: GuyouMap,
 			x: Double, z: Double): Double {
 		val f = DoubleArray(9).also { globe.frame(x, z, it) }
 		val at = DoubleArray(2)
 		var most = across(round, radius)
 		for (ring in 1..4) {
-			val off = minOf(round.horizon, Math.PI) * ring / 4
+			val off = minOf(round.horizon, PI) * ring / 4
 			for (k in 0 until 32) {
-				val e = kotlin.math.sin(off) * kotlin.math.cos(Math.PI * k / 16); val n = kotlin.math.sin(off) * kotlin.math.sin(Math.PI * k / 16)
-				fun way(i: Int) = kotlin.math.cos(off) * f[i] + e * f[3 + i] + n * f[6 + i]
+				val e = sin(off) * cos(PI * k / 16); val n = sin(off) * sin(PI * k / 16)
+				fun way(i: Int) = cos(off) * f[i] + e * f[3 + i] + n * f[6 + i]
 				globe.toGround(way(0), way(1), way(2), at)
 				val move = shape.near(at[0], at[1], x, z)
-				most = maxOf(most, 1.1 * kotlin.math.hypot(move.x(at[0]) - x, move.z(at[1]) - z))
+				most = maxOf(most, 1.1 * hypot(move.x(at[0]) - x, move.z(at[1]) - z))
 			}
 		}
 		return minOf(most, sqrt(2.0) * shape.half)
@@ -696,7 +727,7 @@ object VoxelLod {
 
 	/** How much of where its ground really is on its globe a planet of [radius]'s seen by from [height]: none at its orbit boundary, as its surface has it there; all from [TRUE_FROM] times as high. */
 	private fun trueFrom(height: Double, radius: Double): Double {
-		val t = (kotlin.math.ln(height / (net.kernelpanicsoft.astronautics.space.PlanetGravity.BOUNDARY_SHARE * radius)) / kotlin.math.ln(TRUE_FROM)).coerceIn(0.0, 1.0)
+		val t = (ln(height / (PlanetGravity.BOUNDARY_SHARE * radius)) / ln(TRUE_FROM)).coerceIn(0.0, 1.0)
 		return t * t * (3.0 - 2.0 * t)
 	}
 
@@ -715,7 +746,7 @@ object VoxelLod {
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		val planet = PlanetGravity.of(level)
-		val shape = planet?.shape?.takeIf { net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(level) }
+		val shape = planet?.shape?.takeIf { PlanetSurfaces.wraps(level) }
 		val focal = focal(projection)
 		val d = drawing(name, place, shape, planet?.shape?.side, cx, cz, cy - level.seaLevel, level.minBuildHeight, level.maxBuildHeight, level.seaLevel, focal, radius, modelView)
 		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
@@ -769,7 +800,7 @@ object VoxelLod {
 	 * voxel either side of its boundary. [modelView] the turn from the map's axes there (east, up, south) to the view's;
 	 * [projection] the view's; [sun] its star's way along those axes. Null till there's something of all of it to see.
 	 */
-	fun globe(surface: net.kernelpanicsoft.astronautics.space.LodTiles.Surface, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape,
+	fun globe(surface: LodTiles.Surface, shape: PlanetNoise.Shape,
 			modelView: Matrix4f, projection: Matrix4f, x: Double, z: Double, height: Double, radius: Double, sun: FloatArray): Globe? {
 		keep()
 		val place = placeOf(surface.dimension, surface.seed)
@@ -809,19 +840,19 @@ object VoxelLod {
 	private fun chunksShown(level: ClientLevel, cx: Double, cz: Double): LodGpu.ChunkMask {
 		val r = Minecraft.getInstance().options.renderDistance().get() + 1
 		val n = 2 * r + 1
-		val ox = Math.floorDiv(Math.floor(cx).toInt(), 16) - r
-		val oz = Math.floorDiv(Math.floor(cz).toInt(), 16) - r
+		val ox = (floor(cx).toInt()).floorDiv(16) - r
+		val oz = (floor(cz).toInt()).floorDiv(16) - r
 		val renderer = Minecraft.getInstance().levelRenderer
 		val drawn = it.unimi.dsi.fastutil.longs.LongOpenHashSet()
-		val visible = (renderer as net.kernelpanicsoft.astronautics.mixin.client.VisibleSectionsAccessor).`astronautics$visibleSections`()
+		val visible = (renderer as VisibleSectionsAccessor).`astronautics$visibleSections`()
 		for (section in visible) {
-			if (section.compiled.get() === net.minecraft.client.renderer.chunk.SectionRenderDispatcher.CompiledSection.UNCOMPILED) continue
-			drawn.add(net.minecraft.core.SectionPos.asLong(section.origin))
+			if (section.compiled.get() === SectionRenderDispatcher.CompiledSection.UNCOMPILED) continue
+			drawn.add(SectionPos.asLong(section.origin))
 		}
 		val shown = ByteArray(n * n)
 		// (-Dastronautics.lod.mask=false: none, the LOD drawn over everything; for telling what the mask hides.)
 		if (drawn.isEmpty() || System.getProperty("astronautics.lod.mask") == "false") return LodGpu.ChunkMask(ox, oz, n, shown)
-		val surface = net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE
+		val surface = Heightmap.Types.WORLD_SURFACE
 		for (j in 0 until n) for (i in 0 until n) {
 			val bx = (ox + i) * 16; val bz = (oz + j) * 16
 			var all = true
@@ -831,8 +862,8 @@ object VoxelLod {
 				val (dx, dz) = at
 				val x = bx + dx; val z = bz + dz
 				val y = level.getHeight(surface, x, z) - 1
-				if (y < level.minBuildHeight || !drawn.contains(net.minecraft.core.SectionPos.asLong(x shr 4, y shr 4, z shr 4))) { all = false; break }
-				if (floors != null && floors[g] < y && !drawn.contains(net.minecraft.core.SectionPos.asLong(x shr 4, floors[g] shr 4, z shr 4))) floor = false
+				if (y < level.minBuildHeight || !drawn.contains(SectionPos.asLong(x shr 4, y shr 4, z shr 4))) { all = false; break }
+				if (floors != null && floors[g] < y && !drawn.contains(SectionPos.asLong(x shr 4, floors[g] shr 4, z shr 4))) floor = false
 			}
 			if (all) shown[j * n + i] = if (floor) LodGpu.ChunkMask.ALL else LodGpu.ChunkMask.WATER
 		}
@@ -846,12 +877,12 @@ object VoxelLod {
 	private fun floorsOf(level: ClientLevel, cx: Int, cz: Int): IntArray {
 		if (frame % 200 == 0L) floors.clear()
 		val chunk = level.getChunk(cx, cz)
-		val key = net.minecraft.world.level.ChunkPos.asLong(cx, cz)
+		val key = ChunkPos.asLong(cx, cz)
 		floors.get(key)?.let { if (it.first === chunk) return it.second }
 		val p = BlockPos.MutableBlockPos()
 		val out = IntArray(GROUND_AT.size) { g ->
 			val (dx, dz) = GROUND_AT[g]
-			p.set(cx * 16 + dx, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, cx * 16 + dx, cz * 16 + dz) - 1, cz * 16 + dz)
+			p.set(cx * 16 + dx, level.getHeight(Heightmap.Types.WORLD_SURFACE, cx * 16 + dx, cz * 16 + dz) - 1, cz * 16 + dz)
 			while (p.y > level.minBuildHeight && !chunk.getFluidState(p).isEmpty) p.move(0, -1, 0)
 			p.y
 		}
@@ -884,7 +915,7 @@ object VoxelLod {
 
 	/** A block's colour as maps draw it (its map colour); water as the far terrain's (vanilla water's own blue, not the map's). */
 	private fun colourOf(s: BlockState): Int {
-		if (s.fluidState.`is`(net.minecraft.tags.FluidTags.WATER)) return 0x3463BE
+		if (s.fluidState.`is`(FluidTags.WATER)) return 0x3463BE
 		val c = s.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col
 		return if (c == 0) 0x7F7F7F else c
 	}

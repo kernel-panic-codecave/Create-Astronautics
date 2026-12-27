@@ -9,6 +9,7 @@ import net.minecraft.nbt.NbtUtils
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.LeavesBlock
+import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.state.BlockState
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -74,7 +75,7 @@ class LodMapper(private val write: (key: Int, value: ByteArray) -> Unit) {
 	/** [id]'s block as it is turned half round (stairs climbing the other way), itself if it's the same. */
 	fun turned(id: Int): Int {
 		val was = state(id)
-		val now = was.rotate(net.minecraft.world.level.block.Rotation.CLOCKWISE_180)
+		val now = was.rotate(Rotation.CLOCKWISE_180)
 		return if (now === was) id else block(now)
 	}
 

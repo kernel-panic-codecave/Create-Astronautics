@@ -5,6 +5,8 @@ import net.kernelpanicsoft.astronautics.physics.geodesic.NullRay
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.ComposedSpacetime
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.KerrSource
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.MetricSource
+import java.util.Random
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
@@ -19,7 +21,7 @@ import kotlin.test.Test
  * sight passes the nearest hole. Prints; asserts nothing.
  */
 class ReprojectionTest {
-	private val pixel = Math.toRadians(70.0) / 2256.0
+	private val pixel = toRadians(70.0) / 2256.0
 
 	private class Hole(val c: DoubleArray, val rs: Double)
 
@@ -64,7 +66,7 @@ class ReprojectionTest {
 		var d = unit(seed)
 		val h = 1e-5
 		for (iteration in 0 until 14) {
-			val e1 = unit(cross(d, if (kotlin.math.abs(d[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0)))
+			val e1 = unit(cross(d, if (abs(d[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0)))
 			val e2 = cross(d, e1)
 			val at = reach(ray, from, d, r) ?: return null
 			val res = sub(at, p)
@@ -77,7 +79,7 @@ class ReprojectionTest {
 			val ab = dot(ja, jb)
 			val bb = dot(jb, jb)
 			val det = aa * bb - ab * ab
-			if (kotlin.math.abs(det) < 1e-24) return null
+			if (abs(det) < 1e-24) return null
 			val ra = -dot(ja, res)
 			val rb = -dot(jb, res)
 			d = unit(add(d, add(scale(e1, ((bb * ra - ab * rb) / det).coerceIn(-0.1, 0.1)), scale(e2, ((aa * rb - ab * ra) / det).coerceIn(-0.1, 0.1)))))
@@ -100,14 +102,14 @@ class ReprojectionTest {
 		// Sky: a fan of directions round the holes.
 		val dirs = ArrayList<DoubleArray>()
 		for (i in -30..30 step 2) for (j in -18..18 step 2) {
-			val yaw = Math.toRadians(i * 1.5)
-			val pitch = Math.toRadians(j * 2.0)
+			val yaw = toRadians(i * 1.5)
+			val pitch = toRadians(j * 2.0)
 			dirs += doubleArrayOf(cos(pitch) * cos(yaw), sin(pitch), cos(pitch) * sin(yaw))
 		}
 		// Points: a floor 6 blocks down round the holes, and points close round each hole.
 		val points = ArrayList<DoubleArray>()
 		for (x in 4..44 step 4) for (z in -16..16 step 4) points += doubleArrayOf(x.toDouble() + 0.5, -6.0, z.toDouble() + 0.5)
-		val random = java.util.Random(3)
+		val random = Random(3)
 		for (h in holes) repeat(40) {
 			val d = unit(doubleArrayOf(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()))
 			points += add(h.c, scale(d, h.rs * (1.8 + random.nextDouble() * 5.0)))

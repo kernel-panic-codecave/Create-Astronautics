@@ -9,6 +9,7 @@ import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL30
 import net.minecraft.resources.ResourceLocation
@@ -150,7 +151,7 @@ object Lens {
 	private fun bindData(event: ForgeVeilPostProcessingEvent.Pre) {
 		if (data == 0) data = GL11.glGenTextures()
 		val rows = maxOf(1, (packer.size + DATA_WIDTH - 1) / DATA_WIDTH)
-		val buffer = org.lwjgl.BufferUtils.createFloatBuffer(rows * DATA_WIDTH)
+		val buffer = BufferUtils.createFloatBuffer(rows * DATA_WIDTH)
 		buffer.put(packer.data, 0, packer.size)
 		buffer.rewind()
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, data)

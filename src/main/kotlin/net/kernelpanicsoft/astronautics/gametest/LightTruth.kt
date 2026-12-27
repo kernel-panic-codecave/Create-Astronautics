@@ -7,6 +7,7 @@ import net.kernelpanicsoft.astronautics.spacetime.FieldSource
 import net.kernelpanicsoft.astronautics.spacetime.FieldSourceInstances
 import org.joml.Quaternionfc
 import org.joml.Vector3dc
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
 
@@ -55,7 +56,7 @@ class LightTruth(sources: List<FieldSource<*>>, eye: Vector3dc, worldToView: Qua
 		var d = normalize(seed)
 		val h = 1e-5
 		for (iteration in 0 until 12) {
-			val e1 = normalize(cross(d, if (kotlin.math.abs(d[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0)))
+			val e1 = normalize(cross(d, if (abs(d[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0)))
 			val e2 = cross(d, e1)
 			val at = reach(d, r) ?: return null
 			val res = DoubleArray(3) { at[it] - p[it] }
@@ -68,7 +69,7 @@ class LightTruth(sources: List<FieldSource<*>>, eye: Vector3dc, worldToView: Qua
 			val ab = dot(ja, jb)
 			val bb = dot(jb, jb)
 			val det = aa * bb - ab * ab
-			if (kotlin.math.abs(det) < 1e-24) return null
+			if (abs(det) < 1e-24) return null
 			val ra = -dot(ja, res)
 			val rb = -dot(jb, res)
 			val da = ((bb * ra - ab * rb) / det).coerceIn(-0.1, 0.1)

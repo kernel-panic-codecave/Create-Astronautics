@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.entity
 
+import java.util.Collections
+import kotlin.math.PI
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
@@ -16,11 +18,14 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.MoverType
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.tick.ServerTickEvent
 import org.joml.Quaterniond
 import org.joml.Quaterniondc
 import org.joml.Vector3d
@@ -100,8 +105,8 @@ object PlayerOrientation {
 	 * lies on the slab, the move (or, over a fold, put there).
 	 */
 	@JvmStatic
-	fun ownStep(entity: Entity, step: Vec3, type: net.minecraft.world.entity.MoverType): Vec3 {
-		if (type != net.minecraft.world.entity.MoverType.SELF) return step
+	fun ownStep(entity: Entity, step: Vec3, type: MoverType): Vec3 {
+		if (type != MoverType.SELF) return step
 		val space = Throats.space(entity.level())
 		if (space == null || entity is ServerPlayer || !entity.level().isClientSide) return toLevel(entity, step)
 		val own = clientFrame(entity) ?: return step
@@ -135,7 +140,7 @@ object PlayerOrientation {
 	}
 
 	/** A half turn about [n]: from throat to mouth A's level, and back (A's directions round it are B's turned end for end). */
-	fun halfTurn(n: Vec3): Quaterniond = Quaterniond().fromAxisAngleRad(n.x, n.y, n.z, Math.PI)
+	fun halfTurn(n: Vec3): Quaterniond = Quaterniond().fromAxisAngleRad(n.x, n.y, n.z, PI)
 
 	/** [v] (along [entity]'s own axes) turned into its level's. */
 	@JvmStatic
@@ -176,7 +181,7 @@ object PlayerOrientation {
 	}
 
 	/** Players put somewhere by a teleport command, reset ([reset]) as they arrive in another level. */
-	private val commanded = java.util.Collections.newSetFromMap(WeakHashMap<ServerPlayer, Boolean>())
+	private val commanded = Collections.newSetFromMap(WeakHashMap<ServerPlayer, Boolean>())
 
 	/** Whether [q]'s parts are all numbers. */
 	fun isFinite(q: Quaterniondc): Boolean = q.x().isFinite() && q.y().isFinite() && q.z().isFinite() && q.w().isFinite()
@@ -194,11 +199,11 @@ object PlayerOrientation {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
 		// (A command's teleport into another level means its yaw and pitch there as that level's: our crossings carry a
 		// frame across, a command doesn't.)
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.EntityTeleportEvent.TeleportCommand> { (it.entity as? ServerPlayer)?.let(commanded::add) }
+		NeoForge.EVENT_BUS.addListener<EntityTeleportEvent.TeleportCommand> { (it.entity as? ServerPlayer)?.let(commanded::add) }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerChangedDimensionEvent> { event ->
 			val player = event.entity as? ServerPlayer ?: return@addListener
 			if (commanded.remove(player)) reset(player, event.to)
 		}
-		NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.tick.ServerTickEvent.Post> { commanded.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { commanded.clear() }
 	}
 }

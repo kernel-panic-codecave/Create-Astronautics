@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import org.joml.Quaterniond
 import net.minecraft.world.level.block.DirectionalBlock
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
@@ -23,6 +24,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.HorizontalDirectionalBlock
 import org.joml.Vector3d
+import java.nio.file.Path
 
 /**
  * Cockpits' and the gyroscope's Flare effects: a console cockpit and a pod, each sat in (an armor stand: its holograms
@@ -72,7 +74,7 @@ class FlightPartsClientTest {
 				(AstronauticsBlocks.HYDROGEN_THRUSTER.get() as MultiblockMain).build(level, blocks[1], thruster)
 				val bounds = BoundingBox3i(BlockPos(2, -59, 8), BlockPos(4, -58, 8))
 				val ship = SubLevelAssemblyHelper.assembleBlocks(level, blocks[1], all, bounds)
-				RigidBodyHandle.of(ship)?.teleport(Vector3d(ship.logicalPose().position()), Quaterniond().rotateY(Math.toRadians(30.0)))
+				RigidBodyHandle.of(ship)?.teleport(Vector3d(ship.logicalPose().position()), Quaterniond().rotateY(toRadians(30.0)))
 			}
 			waitTicks(30)
 			settle()
@@ -95,7 +97,7 @@ class FlightPartsClientTest {
 			command("tp @p 2.5 -58.0 1.6 0 30")
 			waitTicks(20)
 			takeScreenshot("flight_parts_gyro")
-			val holo = { shot: java.nio.file.Path -> fraction(shot) { r, g, b -> b > 180 && g > 150 && r < 160 } }
+			val holo = { shot: Path -> fraction(shot) { r, g, b -> b > 180 && g > 150 && r < 160 } }
 			CreateAstronautics.LOGGER.info("Flight parts: holo fraction {} then {}", "%.4f".format(holo(first)), "%.4f".format(holo(later)))
 			check(holo(later) > 0.0005) { "no holograms" }
 		}

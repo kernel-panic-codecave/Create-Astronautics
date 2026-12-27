@@ -13,6 +13,7 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.minecraft.core.BlockPos
+import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
@@ -67,7 +68,7 @@ class FrameClientTest {
 
 			// (A platform 3 blocks below you; once Sable's placed it, set moving along +x at SHIP_SPEED in the frame.)
 			val before2 = LocalFrames.recentreDistance
-			fun shipOn(server: net.minecraft.server.MinecraftServer) =
+			fun shipOn(server: MinecraftServer) =
 				SubLevelContainer.getContainer(server.getLevel(inFrame)!!)!!.allSubLevels.single { !it.isRemoved } as ServerSubLevel
 			try {
 				onServer { server ->

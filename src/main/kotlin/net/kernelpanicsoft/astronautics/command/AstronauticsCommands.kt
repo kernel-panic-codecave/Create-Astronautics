@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import net.kernelpanicsoft.astronautics.physics.toRadians
 import kotlin.math.cos
 import kotlin.math.sin
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
@@ -243,7 +244,7 @@ object AstronauticsCommands {
 	/** The `ahead` tube's ends: from the eye, [length] blocks along the way it looks, level. */
 	private fun ahead(ctx: CommandContext<CommandSourceStack>): List<Vec3> {
 		val eye = ctx.source.entity?.eyePosition ?: ctx.source.position
-		val yaw = Math.toRadians(ctx.source.rotation.y.toDouble())
+		val yaw = toRadians(ctx.source.rotation.y.toDouble())
 		val way = Vec3(-sin(yaw), 0.0, cos(yaw))
 		return listOf(eye, eye.add(way.scale(DoubleArgumentType.getDouble(ctx, "length"))))
 	}
@@ -315,7 +316,7 @@ object AstronauticsCommands {
 		val blue = Blocks.BLUE_CONCRETE.defaultBlockState()
 		val red = Blocks.RED_CONCRETE.defaultBlockState()
 		for (x in -32..32) for (z in -32..32) {
-			val block = if (Math.floorMod(Math.floorDiv(x, 2) + Math.floorDiv(z, 2), 2) == 0) white else blue
+			val block = if ((x.floorDiv(2) + z.floorDiv(2)).mod(2) == 0) white else blue
 			level.setBlock(BlockPos(x, -61, z), block, 2)
 		}
 		for (x in -24..24 step 8) for (z in -24..24 step 8) for (y in -60..-58) level.setBlock(BlockPos(x, y, z), red, 2)

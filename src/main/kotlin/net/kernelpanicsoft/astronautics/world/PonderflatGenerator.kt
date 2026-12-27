@@ -47,7 +47,7 @@ class PonderflatGenerator(
 	override fun codec(): MapCodec<out ChunkGenerator> = CODEC
 
 	/** The floor block at ([x], [z]): [light] in squares whose indices (floor(x / size), floor(z / size)) sum even, [dark] in the rest. */
-	fun floor(x: Int, z: Int): BlockState = if (((Math.floorDiv(x, size) + Math.floorDiv(z, size)) and 1) == 0) light else dark
+	fun floor(x: Int, z: Int): BlockState = if (((x.floorDiv(size) + z.floorDiv(size)) and 1) == 0) light else dark
 
 	private fun column(x: Int, z: Int): List<BlockState> =
 		listOf(Blocks.BEDROCK.defaultBlockState(), Blocks.SMOOTH_STONE.defaultBlockState(), Blocks.SMOOTH_STONE.defaultBlockState(), floor(x, z))

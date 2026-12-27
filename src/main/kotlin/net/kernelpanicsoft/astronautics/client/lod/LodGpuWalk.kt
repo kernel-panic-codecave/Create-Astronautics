@@ -15,6 +15,7 @@ import org.lwjgl.opengl.GL42
 import org.lwjgl.opengl.GL43
 import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
+import java.nio.IntBuffer
 
 /**
  * The voxel LOD's tree walked and drawn on the GPU (Voxy's design, our own code; GL 4.3 and multi-draws counted on the
@@ -299,7 +300,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		GL15.glDeleteBuffers(old)
 		val b = storage(bytes)
 		GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, b)
-		GL43.glClearBufferData(GL43.GL_SHADER_STORAGE_BUFFER, GL30.GL_R32UI, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as java.nio.IntBuffer?)
+		GL43.glClearBufferData(GL43.GL_SHADER_STORAGE_BUFFER, GL30.GL_R32UI, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, null as IntBuffer?)
 		GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0)
 		return b
 	}
@@ -319,7 +320,7 @@ class LodGpuWalk(private val gpu: LodGpu) : AutoCloseable {
 		const val FRESH = 100_000
 
 		/** Whether what's hidden is told by a depth pyramid (not unless asked for: see where it's used). */
-		private val HIZ = java.lang.Boolean.getBoolean("astronautics.lod.hiZ")
+		private val HIZ = System.getProperty("astronautics.lod.hiZ").toBoolean()
 
 		/** The texture unit the depth pyramid's read from. */
 		private const val HIZ_UNIT = 12

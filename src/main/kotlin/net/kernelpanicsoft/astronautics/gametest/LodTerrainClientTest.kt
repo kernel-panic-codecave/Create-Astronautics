@@ -4,7 +4,17 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.space.LodTerrain
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.client.CloudStatus
+import net.minecraft.util.Mth
+import net.minecraft.world.level.levelgen.DensityFunction
+import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.phys.Vec3
+import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
+import kotlin.math.abs
 
 /** A planet's far terrain (VoxelLod, LodGenerated, LodTiles: voxels all the way out) seen from high over its ground and near it. */
 @Suppress("unused")
@@ -21,7 +31,7 @@ class LodTerrainClientTest {
 		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
 			// (No clouds: vanilla's sheet at y 192 would hide all of it, seen from over it.)
-			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
 			command("execute in minecraft:overworld run tp @p 0.5 $HIGH 0.5 0 60")
 			var ticks = 0
 			var still = 0
@@ -42,7 +52,7 @@ class LodTerrainClientTest {
 			check(still >= 3) { "after $ticks ticks, $drawn sections drawn, $asking still asked for" }
 			// (Low down, over the ground's real chunks: where they end the far terrain goes on, at the same heights.)
 			var ground = 64
-			onServer { ground = it.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, 0, 0) }
+			onServer { ground = it.overworld().getHeight(Heightmap.Types.WORLD_SURFACE, 0, 0) }
 			command("execute in minecraft:overworld run tp @p 0.5 ${ground + LOW} 0.5 0 8")
 			var settled = 0
 			while (settled < WAIT_TICKS && (computeOnClient { mc -> VoxelLod.progress(mc.level!!).second > 0 } || !computeOnClient { mc ->
@@ -58,12 +68,12 @@ class LodTerrainClientTest {
 			var away = 0
 			while (away < WAIT_TICKS && computeOnClient { mc -> mc.level!!.chunkSource.hasChunk(0, 0) }) { waitTicks(20); away += 20 }
 			waitTicks(100)
-			val (voxels, sections) = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.drawnLast to net.kernelpanicsoft.astronautics.client.space.VoxelLod.kept }
+			val (voxels, sections) = computeOnClient { VoxelLod.drawnLast to VoxelLod.kept }
 			CreateAstronautics.LOGGER.info("Far terrain: away {} ticks; {} voxel sections drawn of {} kept", away, voxels, sections)
 			takeScreenshot("far_terrain_seen_in_voxels")
-			CreateAstronautics.LOGGER.info("Far terrain: voxels {}", computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.treeStats(mc.level!!) })
+			CreateAstronautics.LOGGER.info("Far terrain: voxels {}", computeOnClient { mc -> VoxelLod.treeStats(mc.level!!) })
 			waitTicks(300)
-			CreateAstronautics.LOGGER.info("Far terrain: voxels 300 ticks on {}", computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.treeStats(mc.level!!) })
+			CreateAstronautics.LOGGER.info("Far terrain: voxels 300 ticks on {}", computeOnClient { mc -> VoxelLod.treeStats(mc.level!!) })
 			takeScreenshot("far_terrain_seen_in_voxels_later")
 			for ((x, z) in listOf(-440 to 40, -350 to 100, -300 to 0, -260 to -60)) {
 				val y = groundAt(x)
@@ -76,16 +86,16 @@ class LodTerrainClientTest {
 			takeScreenshot("far_terrain_voxels_close")
 			check(voxels > 0) { "no voxel sections drawn of $sections kept" }
 			// (Kept on disk, in its store in the world's data/astronautics/lod/: all let go, it's read back in, and drawn as it was.)
-			val store = computeOnClient { mc -> net.kernelpanicsoft.astronautics.client.space.VoxelLod.storeOf(mc.level!!) }
+			val store = computeOnClient { mc -> VoxelLod.storeOf(mc.level!!) }
 			CreateAstronautics.LOGGER.info("Far terrain: voxels kept in {}", store)
 			check(store != null && store.toString().replace('\\', '/').contains("astronautics/lod")) { "no store: $store" }
-			val readBefore = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.forget(); net.kernelpanicsoft.astronautics.client.space.VoxelLod.readIn }
+			val readBefore = computeOnClient { VoxelLod.forget(); VoxelLod.readIn }
 			// (Made again from the top: its tiles come again, then what's seen's read in under them.)
 			var again = 0
-			while (again < WAIT_TICKS && (computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.readIn } <= readBefore ||
-					computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.drawnLast } == 0)) { waitTicks(20); again += 20 }
+			while (again < WAIT_TICKS && (computeOnClient { VoxelLod.readIn } <= readBefore ||
+					computeOnClient { VoxelLod.drawnLast } == 0)) { waitTicks(20); again += 20 }
 			waitTicks(100)
-			val (readAfter, drawnAfter) = computeOnClient { net.kernelpanicsoft.astronautics.client.space.VoxelLod.readIn to net.kernelpanicsoft.astronautics.client.space.VoxelLod.drawnLast }
+			val (readAfter, drawnAfter) = computeOnClient { VoxelLod.readIn to VoxelLod.drawnLast }
 			CreateAstronautics.LOGGER.info("Far terrain: let go and read back: {} sections read in, {} drawn", readAfter - readBefore, drawnAfter)
 			takeScreenshot("far_terrain_voxels_read_back")
 			check(readAfter > readBefore && drawnAfter > 0) { "${readAfter - readBefore} sections read back, $drawnAfter drawn" }
@@ -103,15 +113,15 @@ class LodTerrainClientTest {
 		if (!ClientTestInput.selected("farTerrainAcrossEdge")) return
 		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
-			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
-			val edge = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.PlanetGravity.of(mc.level!!)?.shape?.let { it.centreX + it.half } }
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
+			val edge = computeOnClient { mc -> PlanetGravity.of(mc.level!!)?.shape?.let { it.centreX + it.half } }
 			check(edge != null) { "the overworld's no planet here" }
 			for ((name, back, up, pitch) in listOf(EdgeShot("far", EDGE_BACK, LOW, 8), EdgeShot("low", EDGE_NEAR, LOW, 8), EdgeShot("high", EDGE_NEAR, 400, 20))) {
 				val x = edge - back
 				var ground = 64
-				onServer { ground = it.overworld().getChunk(x shr 4, 0).getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x and 15, 0) + 1 }
+				onServer { ground = it.overworld().getChunk(x shr 4, 0).getHeight(Heightmap.Types.WORLD_SURFACE, x and 15, 0) + 1 }
 				val y = ground + up
-				val acrossBefore = computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn }
+				val acrossBefore = computeOnClient { LodTerrain.acrossDrawn }
 				command("execute in minecraft:overworld run tp @p $x $y 0.5 -90 $pitch")
 				var ticks = 0
 				// (Three looks running with nothing still to come: between one level's sections and the next's there's a moment of that.)
@@ -126,14 +136,14 @@ class LodTerrainClientTest {
 				waitTicks(100)
 				if (back == EDGE_NEAR) check(farSide()) { "the far side's chunks never came ($name)" }
 				val (drawn, asking, tiles) = computeOnClient { mc -> VoxelLod.progress(mc.level!!) }
-				val across = computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn } - acrossBefore
-				CreateAstronautics.LOGGER.info("Far terrain: at the edge: {} portal views, the last {}; edge portals here {}", computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.portalViews },
-					computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.lastPortalShift },
-					computeOnClient { mc -> qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.getGlobalPortals(mc.level!!).filter { it.portalTag == net.kernelpanicsoft.astronautics.world.PlanetSurfaces.EDGE_TAG }.map { "${it.originPos} -> ${it.destPos}" } })
+				val across = computeOnClient { LodTerrain.acrossDrawn } - acrossBefore
+				CreateAstronautics.LOGGER.info("Far terrain: at the edge: {} portal views, the last {}; edge portals here {}", computeOnClient { LodTerrain.portalViews },
+					computeOnClient { LodTerrain.lastPortalShift },
+					computeOnClient { mc -> GlobalPortalStorage.getGlobalPortals(mc.level!!).filter { it.portalTag == PlanetSurfaces.EDGE_TAG }.map { "${it.originPos} -> ${it.destPos}" } })
 				CreateAstronautics.LOGGER.info("Far terrain: at the edge ({}, {} after {} ticks): {} sections drawn, {} asked for, {} tiles; drawn across it {} times",
 					name, x, ticks, drawn, asking, tiles, across)
 				takeScreenshot("far_terrain_across_edge_$name")
-				check(computeOnClient { mc -> net.kernelpanicsoft.astronautics.world.PlanetSurfaces.wraps(mc.level!!) }) { "no edge portals here" }
+				check(computeOnClient { mc -> PlanetSurfaces.wraps(mc.level!!) }) { "no edge portals here" }
 				if (back == EDGE_NEAR) check(across > 0) { "the far terrain never drawn across the edge ($name)" }
 				// (Just past the loaded chunks, ahead: what the far terrain has there, and what the server's generator does.)
 				for (ahead in listOf(160, 250)) {
@@ -143,7 +153,7 @@ class LodTerrainClientTest {
 						val o = s.overworld()
 						val gen = o.chunkSource.generator
 						val biome = gen.biomeSource.getNoiseBiome(ax shr 2, 64 shr 2, 0, o.chunkSource.randomState().sampler())
-						val top = gen.getBaseHeight(ax, 0, net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE_WG, o, o.chunkSource.randomState())
+						val top = gen.getBaseHeight(ax, 0, Heightmap.Types.WORLD_SURFACE_WG, o, o.chunkSource.randomState())
 						truth = "${biome.unwrapKey().map { it.location().toString() }.orElse("?")}, top ${top - 1}"
 					}
 					CreateAstronautics.LOGGER.info("Far terrain: at the edge, {} ahead: generator {}; far terrain {}", ahead, truth,
@@ -162,12 +172,12 @@ class LodTerrainClientTest {
 	@ClientGameTest
 	fun ClientGameTestContext.farTerrainOverFold() {
 		if (!ClientTestInput.selected("farTerrainOverFold")) return
-		if (!java.lang.Boolean.getBoolean("astronautics.folded")) return
+		if (!System.getProperty("astronautics.folded").toBoolean()) return
 		// (A seed with land along its folds: many have none.)
 		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
-			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
-			val shape = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.PlanetGravity.of(mc.level!!)!!.shape }
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
+			val shape = computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.shape }
 			check(shape.folded) { "the overworld doesn't fold" }
 			// (Which way it's flown over: −1 the north edge, 1 the south.)
 			var way = -1
@@ -175,9 +185,9 @@ class LodTerrainClientTest {
 			var x = 0
 			onServer { server ->
 				val o = server.overworld(); val gen = o.chunkSource.generator; val state = o.chunkSource.randomState()
-				fun dry(x: Int, z: Int) = gen.getBaseHeight(x, z, net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, o, state) > gen.seaLevel + 2
+				fun dry(x: Int, z: Int) = gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, o, state) > gen.seaLevel + 2
 				val found = (shape.half / 8 until shape.half * 7 / 8 step 512).asSequence().flatMap { at -> listOf(at to -1, -at to -1, at to 1, -at to 1) }
-					.filter { (x, way) -> state.router().continents().compute(net.minecraft.world.level.levelgen.DensityFunction.SinglePointContext(x, 64, way * shape.halfZ)) > 0.05 }
+					.filter { (x, way) -> state.router().continents().compute(DensityFunction.SinglePointContext(x, 64, way * shape.halfZ)) > 0.05 }
 					.firstOrNull { (x, way) -> listOf(-300, -120, 80, 300).all { d -> dry(x, way * (shape.halfZ + d)) } }
 				if (found != null) { x = found.first; way = found.second }
 			}
@@ -186,7 +196,7 @@ class LodTerrainClientTest {
 			val from = edge - way * EDGE_NEAR
 			val past = if (x > 0) shape.half - x else -shape.half - x
 			var ground = 64
-			onServer { ground = it.overworld().getChunk(x shr 4, from shr 4).getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x and 15, from and 15) + 1 }
+			onServer { ground = it.overworld().getChunk(x shr 4, from shr 4).getHeight(Heightmap.Types.WORLD_SURFACE, x and 15, from and 15) + 1 }
 			val y = ground + 100
 			fun settle() {
 				var ticks = 0; var still = 0
@@ -198,9 +208,9 @@ class LodTerrainClientTest {
 				waitTicks(100)
 			}
 			command("execute in minecraft:overworld run tp @p $x $y $from ${if (way < 0) 180 else 0} 15")
-			val before = computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn }
+			val before = computeOnClient { LodTerrain.acrossDrawn }
 			settle()
-			check(computeOnClient { net.kernelpanicsoft.astronautics.client.space.LodTerrain.acrossDrawn } > before) { "the far terrain never drawn over the fold" }
+			check(computeOnClient { LodTerrain.acrossDrawn } > before) { "the far terrain never drawn over the fold" }
 			takeScreenshot("far_terrain_fold_before")
 			// (Past it: its columns there, against the generator's there; and against the map's own where that is.)
 			var same = 0; var asked = 0
@@ -208,31 +218,31 @@ class LodTerrainClientTest {
 				val px = x + e; val pz = edge + way * d
 				val move = shape.onto(px.toLong(), pz.toLong())
 				var truth = 0
-				onServer { val o = it.overworld(); truth = o.chunkSource.generator.getBaseHeight(px, pz, net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR_WG, o, o.chunkSource.randomState()) - 1 }
+				onServer { val o = it.overworld(); truth = o.chunkSource.generator.getBaseHeight(px, pz, Heightmap.Types.OCEAN_FLOOR_WG, o, o.chunkSource.randomState()) - 1 }
 				val here = computeOnClient { mc -> VoxelLod.columnAt(mc.level!!, px, pz) }
 				val there = computeOnClient { mc -> VoxelLod.columnAt(mc.level!!, move.blockX(px.toLong()).toInt(), move.blockZ(pz.toLong()).toInt()) }
 				CreateAstronautics.LOGGER.info("Far terrain over the fold at {} {}: {} | on the map, {} | the generator's top {}", px, pz, here, there, truth)
 				val finest = Regex("top (-?\\d+)").find(here)?.groupValues?.get(1)?.toInt() ?: continue
 				asked++
-				if (kotlin.math.abs(finest - truth) <= 6) same++
+				if (abs(finest - truth) <= 6) same++
 			}
 			// (Over it: turned, still going, and the same in sight.)
 			// (Pushed on till it's over, and not after: on would be back again.)
 			var ticks = 0
 			while (ticks < 400 && computeOnClient { mc ->
-				val short = kotlin.math.abs(mc.player!!.x - x) < 64.0
+				val short = abs(mc.player!!.x - x) < 64.0
 				if (short) mc.player!!.setDeltaMovement(0.0, 0.0, way * 1.0)
 				short
 			}) { waitTicks(1); ticks++ }
-			runOnClient { it.player!!.deltaMovement = net.minecraft.world.phys.Vec3.ZERO }
+			runOnClient { it.player!!.deltaMovement = Vec3.ZERO }
 			takeScreenshot("far_terrain_fold_crossed")
 			val (at, yaw) = computeOnClient { it.player!!.position() to it.player!!.yRot }
 			val drawn = computeOnClient { mc -> VoxelLod.progress(mc.level!!) }
 			CreateAstronautics.LOGGER.info("Far terrain over the fold: crossed after {} ticks to {}, facing {}; {} sections drawn, {} to come; {} of {} columns as they should be", ticks, at, yaw, drawn.first, drawn.second, same, asked)
 			settle()
 			takeScreenshot("far_terrain_fold_after")
-			check(kotlin.math.abs(at.x - past) < 2.0) { "crossed at $x to ${at.x}, not $past" }
-			check(kotlin.math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - if (way < 0) 0f else 180f)) < 5f) { "crossed facing $yaw, not turned" }
+			check(abs(at.x - past) < 2.0) { "crossed at $x to ${at.x}, not $past" }
+			check(abs(Mth.wrapDegrees(yaw - if (way < 0) 0f else 180f)) < 5f) { "crossed facing $yaw, not turned" }
 			check(asked >= 6 && same >= asked * 3 / 4) { "$same of $asked columns past the fold are the generator's" }
 		}
 	}
@@ -245,12 +255,12 @@ class LodTerrainClientTest {
 	@ClientGameTest
 	fun ClientGameTestContext.foldCorner() {
 		if (!ClientTestInput.selected("foldCorner")) return
-		if (!java.lang.Boolean.getBoolean("astronautics.folded")) return
+		if (!System.getProperty("astronautics.folded").toBoolean()) return
 		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
 			command("gamemode creative @a")
 			command("effect give @a minecraft:night_vision infinite 0 true")
-			runOnClient { it.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF) }
-			val shape = computeOnClient { mc -> net.kernelpanicsoft.astronautics.space.PlanetGravity.of(mc.level!!)!!.shape }
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
+			val shape = computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.shape }
 			check(shape.folded) { "the overworld doesn't fold" }
 			val x = shape.half / 2; val z = -shape.halfZ
 			runOnClient { it.player!!.abilities.flying = true; it.player!!.onUpdateAbilities() }
@@ -277,7 +287,7 @@ class LodTerrainClientTest {
 	/** The ground's top at [x], 0 in the overworld (its chunk made if it isn't). */
 	private fun TestSingleplayerContext.groundAt(x: Int): Int {
 		var y = 64
-		onServer { y = it.overworld().getChunk(x shr 4, 0).getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x and 15, 0) + 1 }
+		onServer { y = it.overworld().getChunk(x shr 4, 0).getHeight(Heightmap.Types.WORLD_SURFACE, x and 15, 0) + 1 }
 		return y
 	}
 

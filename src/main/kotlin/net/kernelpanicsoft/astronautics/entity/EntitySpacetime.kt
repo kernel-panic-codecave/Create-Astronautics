@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyH
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.accretion.Accretion
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.space.CelestialKind
 import net.kernelpanicsoft.astronautics.spacetime.MassKind
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
@@ -27,8 +28,11 @@ import org.joml.Vector3d
 import qouteall.imm_ptl.core.portal.Portal
 import java.util.WeakHashMap
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
 import net.kernelpanicsoft.astronautics.spacetime.ofKind
+import kotlin.math.sqrt
 
 /**
  * Entities in curved spacetime: free fall toward black holes along their geodesics, a one-way horizon, death at the
@@ -174,20 +178,20 @@ object EntitySpacetime {
 		for (hole in holes) {
 			val gm = c * c * hole.mass
 			val r = maxOf(start.distance(hole.x, hole.y, hole.z), hole.schwarzschildRadius)
-			period = minOf(period, 2.0 * PI * kotlin.math.sqrt(r * r * r / gm))
+			period = minOf(period, 2.0 * PI * sqrt(r * r * r / gm))
 			if (r < 20.0 * hole.schwarzschildRadius) inDisk = true
 		}
 		for (source in SpacetimeField.fieldSources(level).ofKind(MassKind)) {
-			val gm = c * c * kotlin.math.abs(source.mass)
+			val gm = c * c * abs(source.mass)
 			val r = maxOf(start.distance(source.center), source.softening)
-			period = minOf(period, 2.0 * PI * kotlin.math.sqrt(r * r * r / gm))
+			period = minOf(period, 2.0 * PI * sqrt(r * r * r / gm))
 		}
-		for (body in SpacetimeField.fieldSources(level).ofKind(net.kernelpanicsoft.astronautics.space.CelestialKind)) {
+		for (body in SpacetimeField.fieldSources(level).ofKind(CelestialKind)) {
 			val r = maxOf(start.distance(body.center), body.radius)
-			period = minOf(period, 2.0 * PI * kotlin.math.sqrt(r * r * r / (c * c * body.mass)))
+			period = minOf(period, 2.0 * PI * sqrt(r * r * r / (c * c * body.mass)))
 		}
 		val dt = 1.0 / TICKS_PER_SECOND
-		val steps = kotlin.math.ceil(dt / (period / 40.0)).toInt().coerceIn(1, MAX_SUBSTEPS)
+		val steps = ceil(dt / (period / 40.0)).toInt().coerceIn(1, MAX_SUBSTEPS)
 		val h = dt / steps
 		val coupling = couplingOf(entity)
 		val position = Vector3d(start)

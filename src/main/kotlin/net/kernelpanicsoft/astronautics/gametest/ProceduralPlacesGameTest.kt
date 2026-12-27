@@ -6,11 +6,13 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarSystem
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import kotlin.math.abs
 import kotlin.math.floor
 
 /** Real proportions hold for the procedural systems too, not only home's (docs/space.md: real proportions). */
@@ -30,7 +32,7 @@ class ProceduralPlacesGameTest {
 		val (cx, cy, cz) = at.map { floor(it / s).toInt() }
 		val systems = ArrayList<StarSystem>()
 		search@ for (r in 0..12) for (dx in -r..r) for (dy in -1..1) for (dz in -r..r) {
-			if (maxOf(kotlin.math.abs(dx), kotlin.math.abs(dz)) != r) continue
+			if (maxOf(abs(dx), abs(dz)) != r) continue
 			for (star in galaxy.cell(cx + dx, cy + dy, cz + dz)) {
 				val system = galaxy.system(star)
 				if (system.planets.isNotEmpty()) systems += system
@@ -64,7 +66,7 @@ class ProceduralPlacesGameTest {
 					if (half > WORLD) flag("surface too wide", half, "${body.name} in $name: half its surface $half blocks (radius ${body.radius} of Earth's)")
 				}
 				// (Room to orbit it inside its reach: half its radius over its orbit boundary, at least.)
-				val top = (1.5 + net.kernelpanicsoft.astronautics.space.PlanetGravity.BOUNDARY_SHARE) * radius
+				val top = (1.5 + PlanetGravity.BOUNDARY_SHARE) * radius
 				if (top >= SphereFrames.reachTrue(body)) flag("no room to orbit in its reach", top / SphereFrames.reachTrue(body),
 					"${body.name} in $name: globe $radius, reach ${SphereFrames.reachTrue(body)}")
 				if (parent != null) moonChecks(body, parent, name, ::flag)

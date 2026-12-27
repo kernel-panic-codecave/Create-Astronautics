@@ -17,6 +17,7 @@ import net.minecraft.util.RandomSource
 import net.minecraft.world.level.BlockAndTintGetter
 import net.minecraft.world.level.ColorResolver
 import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.biome.Biomes
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.LeavesBlock
 import net.minecraft.world.level.block.LiquidBlock
@@ -30,9 +31,13 @@ import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL30
 import org.lwjgl.system.MemoryUtil
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * How the voxel LOD's blocks look, Voxy's way (its design, our own code): each block state drawn once, on the CPU, from
@@ -198,8 +203,8 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 		var byBiome = false
 		if (tintIndex >= 0) {
 			val registry = Minecraft.getInstance().level?.registryAccess()?.registryOrThrow(Registries.BIOME)
-			val plains = registry?.getHolder(net.minecraft.world.level.biome.Biomes.PLAINS)?.orElse(null)
-			val swamp = registry?.getHolder(net.minecraft.world.level.biome.Biomes.SWAMP)?.orElse(null)
+			val plains = registry?.getHolder(Biomes.PLAINS)?.orElse(null)
+			val swamp = registry?.getHolder(Biomes.SWAMP)?.orElse(null)
 			if (plains != null && swamp != null) {
 				val a = BlockColours.colourIn(state, plains, tintIndex)
 				val b = BlockColours.colourIn(state, swamp, tintIndex)
@@ -249,9 +254,9 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 			val w = sprite.contents().width(); val h = sprite.contents().height()
 			for ((a, b, c) in arrayOf(intArrayOf(0, 1, 2), intArrayOf(0, 2, 3))) {
 				val area = (s[b] - s[a]) * (t[c] - t[a]) - (s[c] - s[a]) * (t[b] - t[a])
-				if (kotlin.math.abs(area) < 1e-6f) continue
-				val x0 = maxOf(0, kotlin.math.floor(minOf(s[a], s[b], s[c])).toInt()); val x1 = minOf(15, kotlin.math.ceil(maxOf(s[a], s[b], s[c])).toInt())
-				val y0 = maxOf(0, kotlin.math.floor(minOf(t[a], t[b], t[c])).toInt()); val y1 = minOf(15, kotlin.math.ceil(maxOf(t[a], t[b], t[c])).toInt())
+				if (abs(area) < 1e-6f) continue
+				val x0 = maxOf(0, floor(minOf(s[a], s[b], s[c])).toInt()); val x1 = minOf(15, ceil(maxOf(s[a], s[b], s[c])).toInt())
+				val y0 = maxOf(0, floor(minOf(t[a], t[b], t[c])).toInt()); val y1 = minOf(15, ceil(maxOf(t[a], t[b], t[c])).toInt())
 				for (py in y0..y1) for (px in x0..x1) {
 					val cx = px + 0.5f; val cy = py + 0.5f
 					val wa = ((s[b] - cx) * (t[c] - cy) - (s[c] - cx) * (t[b] - cy)) / area
@@ -329,7 +334,7 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 		layers = maxOf(n, layers * 2, 1)
 		atlas = GL11.glGenTextures()
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, atlas)
-		for (l in 0 until MIPS) GL12.glTexImage3D(GL30.GL_TEXTURE_2D_ARRAY, l, GL11.GL_RGBA8, WIDTH shr l, HEIGHT shr l, layers, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, null as java.nio.ByteBuffer?)
+		for (l in 0 until MIPS) GL12.glTexImage3D(GL30.GL_TEXTURE_2D_ARRAY, l, GL11.GL_RGBA8, WIDTH shr l, HEIGHT shr l, layers, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, null as ByteBuffer?)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL12.GL_TEXTURE_MAX_LEVEL, MIPS - 1)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST_MIPMAP_LINEAR)
 		GL11.glTexParameteri(GL30.GL_TEXTURE_2D_ARRAY, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)

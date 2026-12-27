@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.physics.spacetime.Kerr
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,7 +38,7 @@ class NullRayTest {
 		for (i in 1 until path.points.size) {
 			val a = path.points[i - 1]
 			val c = path.points[i]
-			val d = kotlin.math.sqrt((c[0] - a[0]) * (c[0] - a[0]) + (c[1] - a[1]) * (c[1] - a[1]) + (c[2] - a[2]) * (c[2] - a[2]))
+			val d = sqrt((c[0] - a[0]) * (c[0] - a[0]) + (c[1] - a[1]) * (c[1] - a[1]) + (c[2] - a[2]) * (c[2] - a[2]))
 			assertTrue(d <= 0.26, "segment $i is $d long")
 		}
 	}
@@ -55,10 +56,10 @@ class NullRayTest {
 		val p = sent.points
 		val b = p.last()
 		val back = DoubleArray(3) { p[p.size - 2][it] - b[it] }
-		val norm = kotlin.math.sqrt(back.sumOf { it * it })
+		val norm = sqrt(back.sumOf { it * it })
 		for (i in 0..2) back[i] /= norm
 
-		fun closest(path: NullRay.Path) = path.points.minOf { q -> kotlin.math.sqrt((0..2).sumOf { (q[it] - a[it]) * (q[it] - a[it]) }) }
+		fun closest(path: NullRay.Path) = path.points.minOf { q -> sqrt((0..2).sumOf { (q[it] - a[it]) * (q[it] - a[it]) }) }
 		val arriving = NullRay.trace(kerr, b, back, 32.0, 2.0, maxSegment = 0.05, arriving = true)
 		val outgoing = NullRay.trace(kerr, b, back, 32.0, 2.0, maxSegment = 0.05)
 		assertTrue(closest(arriving) < 0.05, "arriving trace misses A by ${closest(arriving)}")
@@ -72,6 +73,6 @@ class NullRayTest {
 		val arriving = NullRay.trace(schwarzschild, origin, doubleArrayOf(1.0, 0.0, 0.0), 30.0, 2.0, maxSegment = 0.05, arriving = true)
 		val outgoing = NullRay.trace(schwarzschild, origin, doubleArrayOf(1.0, 0.0, 0.0), 30.0, 2.0, maxSegment = 0.05)
 		val end = (0..2).sumOf { (arriving.points.last()[it] - outgoing.points.last()[it]).let { d -> d * d } }
-		assertTrue(kotlin.math.sqrt(end) < 0.05, "end points differ by ${kotlin.math.sqrt(end)}")
+		assertTrue(sqrt(end) < 0.05, "end points differ by ${sqrt(end)}")
 	}
 }

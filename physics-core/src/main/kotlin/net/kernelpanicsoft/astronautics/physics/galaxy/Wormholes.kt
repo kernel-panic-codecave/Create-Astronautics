@@ -1,6 +1,5 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
-import java.lang.Math.floorDiv
 import java.util.concurrent.ConcurrentHashMap
 
 /** A natural wormhole joining stars [a] and [b] (ids); [id] names it (its link sector's key). */
@@ -92,9 +91,9 @@ class Wormholes(private val galaxy: Galaxy) {
 	fun of(star: Star): List<WormholeLink> {
 		if (star.id == StarId.HOME) return emptyList()
 		// (Its sector, by its cell: a link's star is picked from its cells, so the sector is the cell's.)
-		val cx = floorDiv(StarId.cellX(star.id), SECTOR_CELLS)
-		val cy = floorDiv(StarId.cellY(star.id), SECTOR_CELLS)
-		val cz = floorDiv(StarId.cellZ(star.id), SECTOR_CELLS)
+		val cx = StarId.cellX(star.id).floorDiv(SECTOR_CELLS)
+		val cy = StarId.cellY(star.id).floorDiv(SECTOR_CELLS)
+		val cz = StarId.cellZ(star.id).floorDiv(SECTOR_CELLS)
 		val out = ArrayList<WormholeLink>()
 		link(cx, cy, cz)?.takeIf { it.a == star.id || it.b == star.id }?.let(out::add)
 		for (i in -REACH..REACH) for (j in -1..1) for (k in -REACH..REACH) {

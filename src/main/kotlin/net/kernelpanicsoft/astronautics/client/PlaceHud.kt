@@ -1,10 +1,13 @@
 package net.kernelpanicsoft.astronautics.client
 
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.client.Minecraft
 import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Where on its planet you are, on the F3 screen under the way you face: latitude and longitude, and the way by true north,
@@ -35,11 +38,11 @@ object PlaceHud {
 
 	/** The lines for block ([x], [z]) of [name], its ground [shape], looking [yaw] degrees round (the game's: 0 south, clockwise). */
 	fun lines(name: String, shape: PlanetNoise.Shape, x: Int, z: Int, yaw: Double): List<String> {
-		val way = Math.floorMod(Math.round(yaw + 180.0 - Math.toDegrees(PlanetNoise.north(shape, x.toDouble(), z.toDouble()))), 360L).toInt()
-		val latitude = Math.toDegrees(PlanetNoise.latitude(shape, x.toDouble(), z.toDouble()))
-		val longitude = Math.toDegrees(PlanetNoise.longitude(shape, x.toDouble(), z.toDouble()))
+		val way = (yaw + 180.0 - toDegrees(PlanetNoise.north(shape, x.toDouble(), z.toDouble()))).roundToLong().mod(360L).toInt()
+		val latitude = toDegrees(PlanetNoise.latitude(shape, x.toDouble(), z.toDouble()))
+		val longitude = toDegrees(PlanetNoise.longitude(shape, x.toDouble(), z.toDouble()))
 		return listOf(
-			"Facing (true): ${WINDS[Math.floorMod(Math.round(way / 22.5).toInt(), 16)]}, $way°",
+			"Facing (true): ${WINDS[(way / 22.5).roundToInt().mod(16)]}, $way°",
 			"$name: %.3f° %s, %.3f° %s".format(abs(latitude), if (latitude < 0.0) "S" else "N", abs(longitude), if (longitude < 0.0) "W" else "E"),
 		)
 	}

@@ -4,8 +4,10 @@ import com.simibubi.create.AllBlocks
 import com.simibubi.create.content.contraptions.actors.seat.SeatBlock
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
@@ -19,9 +21,13 @@ import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.minecraft.client.CameraType
+import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
+import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.util.Mth
 import net.minecraft.world.item.DyeColor
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
@@ -31,8 +37,13 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.neoforged.bus.api.EventPriority
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
 import net.neoforged.neoforge.common.NeoForge
+import org.apache.logging.log4j.Level as LogLevel
+import org.apache.logging.log4j.core.config.Configurator
+import org.joml.Quaterniond
 import org.joml.Vector3d
 import org.lwjgl.opengl.GL11
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /** A pilot stays in their seat as their ship goes through a planet's boundary (SurfaceCrossing). */
 @Suppress("unused")
@@ -47,9 +58,9 @@ class SeatCrossingClientTest {
 		if (!ClientTestInput.selected("seatedAcrossTheShell")) return
 		// (What the portals' mod says of the riders it carries, in debug.log.)
 		for (name in listOf("IPShipRiderCarry", "IPShipCreateCompat", "IPSableBridge"))
-			org.apache.logging.log4j.core.config.Configurator.setLevel("qouteall.imm_ptl.core.compat.sable_integration.$name", org.apache.logging.log4j.Level.DEBUG)
+			Configurator.setLevel("qouteall.imm_ptl.core.compat.sable_integration.$name", LogLevel.DEBUG)
 		val problems = ArrayList<String>()
-		val wrong = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+		val wrong = ConcurrentHashMap.newKeySet<String>()
 		computeOnClient { watchState(wrong) }
 		withTestWorld {
 			command("gamemode creative @a")
@@ -75,7 +86,7 @@ class SeatCrossingClientTest {
 					val level = server.overworld()
 					LocalFrames.ships(level).firstOrNull()?.let { ship ->
 						val at = ship.logicalPose().position()
-						RigidBodyHandle.of(ship)?.teleport(Vector3d(at.x(), SurfaceCrossing.top(level) - 8.0, at.z()), org.joml.Quaterniond(ship.logicalPose().orientation()))
+						RigidBodyHandle.of(ship)?.teleport(Vector3d(at.x(), SurfaceCrossing.top(level) - 8.0, at.z()), Quaterniond(ship.logicalPose().orientation()))
 					}
 				}
 				var up = false
@@ -96,7 +107,7 @@ class SeatCrossingClientTest {
 				onServer { server ->
 					server.playerList.players.first().stopRiding()
 					for (level in server.allLevels.toList()) for (ship in LocalFrames.ships(level))
-						dev.ryanhcode.sable.api.sublevel.SubLevelContainer.getContainer(level)?.removeSubLevel(ship, dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason.REMOVED)
+						SubLevelContainer.getContainer(level)?.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
 				}
 				waitTicks(20)
 			}
@@ -140,18 +151,18 @@ class SeatCrossingClientTest {
 		NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderLevelStageEvent::class.java) { event ->
 			if (event.stage != RenderLevelStageEvent.Stage.AFTER_SKY) return@addListener
 			if (!GL11.glIsEnabled(GL11.GL_CULL_FACE) || !GL11.glIsEnabled(GL11.GL_DEPTH_TEST) || !GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK))
-				wrong += net.minecraft.client.Minecraft.getInstance().level!!.dimension().location().toString()
+				wrong += Minecraft.getInstance().level!!.dimension().location().toString()
 		}
 	}
 
 	/** The ship from its seat, and from behind and before it, as [name]. */
 	private fun ClientGameTestContext.pictures(name: String) {
-		for (view in net.minecraft.client.CameraType.entries) {
+		for (view in CameraType.entries) {
 			computeOnClient { it.options.cameraType = view }
 			waitTicks(3)
 			takeScreenshot("seat_${name}_${view.name.lowercase()}")
 		}
-		computeOnClient { it.options.cameraType = net.minecraft.client.CameraType.FIRST_PERSON }
+		computeOnClient { it.options.cameraType = CameraType.FIRST_PERSON }
 	}
 
 	private companion object {
@@ -184,7 +195,7 @@ class SeatCrossingClientTest {
 	}
 
 	/** Watched till the client's in a level [arrives] says, and five seconds on: each change logged; still seated at the end, or a problem named [what]. */
-	private fun ClientGameTestContext.crosses(world: TestSingleplayerContext, what: String, problems: MutableList<String>, look: Pair<Float, Float>, arrives: (net.minecraft.resources.ResourceKey<Level>) -> Boolean): Boolean {
+	private fun ClientGameTestContext.crosses(world: TestSingleplayerContext, what: String, problems: MutableList<String>, look: Pair<Float, Float>, arrives: (ResourceKey<Level>) -> Boolean): Boolean {
 		var turned = 0f
 		var last = ""
 		var since = -1
@@ -198,7 +209,7 @@ class SeatCrossingClientTest {
 			world.onServer { server -> if (server.playerList.players.first().vehicle == null) offThere++ }
 			if (!seated(world)) off++
 			else {
-				val by = computeOnClient { maxOf(kotlin.math.abs(net.minecraft.util.Mth.wrapDegrees(it.player!!.yRot - look.first)), kotlin.math.abs(it.player!!.xRot - look.second)) }
+				val by = computeOnClient { maxOf(abs(Mth.wrapDegrees(it.player!!.yRot - look.first)), abs(it.player!!.xRot - look.second)) }
 				if (by > turned + 0.5f) CreateAstronautics.LOGGER.info("Seat crossing ({}), tick {}: look {} degrees off", what, tick, by)
 				turned = maxOf(turned, by)
 			}

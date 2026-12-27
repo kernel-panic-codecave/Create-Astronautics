@@ -4,10 +4,15 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.Grid
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.SharedSuggestionProvider
@@ -17,6 +22,10 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.levelgen.Heightmap
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * `/astronautics planet`: planets' surface levels (PlanetSurfaces), for trying them out.
@@ -98,7 +107,7 @@ object PlanetCommands {
 		val level = PlanetSurfaces.surface(server, galaxy.home.id, body)
 			?: return fail(source, "commands.astronautics.planet.no_style", body.planetClass.letter.toString())
 		val shape = PlanetSurfaces.plan(server, galaxy.home.id, body)?.shape
-			?: GlobeMaps.shapeOf(net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home)).body(body.path)!!)
+			?: GlobeMaps.shapeOf(SystemDimensions.play(galaxy.system(galaxy.home)).body(body.path)!!)
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.visiting", body.name, body.planetClass.letter.toString(), shape.side) }, true)
 		// (Earth and Vulkan are the overworld and the nether, as they are: landed near their middles.)
 		if (body.overworld || body.nether) return land(source, level, 0, 0)
@@ -114,22 +123,22 @@ object PlanetCommands {
 		val server = source.server
 		val path = StringArgumentType.getString(ctx, "body")
 		val galaxy = GalaxyWorld.of(server)
-		val play = net.kernelpanicsoft.astronautics.space.SystemDimensions.play(galaxy.system(galaxy.home))
+		val play = SystemDimensions.play(galaxy.system(galaxy.home))
 		val body = play.body(path)?.takeIf { it.star < 0 } ?: return fail(source, "commands.astronautics.planet.no_body", path)
-		val sf = net.kernelpanicsoft.astronautics.space.SphereFrames
+		val sf = SphereFrames
 		val radius = sf.trueRadius(body)
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.orbiting", body.name, "%.0f".format(radius)) }, true)
 		val player = source.player ?: return 1
 		val map = sf.mapKey(galaxy.home.id, path)
-		val grid = net.kernelpanicsoft.astronautics.space.Grid.scale(galaxy, map)
+		val grid = Grid.scale(galaxy, map)
 		val r = (sf.shell(server, galaxy.home.id, body) ?: radius) + ORBIT
 		// (Over the equator on +x, going east as the ground does there (−z), at circular speed.)
-		val speed = Math.sqrt(sf.gm(body) / r)
-		val (_, level) = net.kernelpanicsoft.astronautics.space.LocalFrames.make(server, map, doubleArrayOf(r / grid, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -speed / grid))
+		val speed = sqrt(sf.gm(body) / r)
+		val (_, level) = LocalFrames.make(server, map, doubleArrayOf(r / grid, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -speed / grid))
 		// (Looking down: toward the planet, −x.)
 		player.teleportTo(level, 0.0, 0.0, 0.0, setOf(), 90f, 0f)
 		// (Its yaw and pitch the level's, as a command means them: no frame carried from where it was.)
-		net.kernelpanicsoft.astronautics.entity.PlayerOrientation.reset(player, level.dimension())
+		PlayerOrientation.reset(player, level.dimension())
 		return 1
 	}
 
@@ -170,14 +179,14 @@ object PlanetCommands {
 		var at = x to z
 		search@ for (r in 0..128 step 16) {
 			val ring = if (r == 0) listOf(0 to 0) else (0 until 8).map { k ->
-				val a = k * Math.PI / 4
-				(r * Math.cos(a)).toInt() to (r * Math.sin(a)).toInt()
+				val a = k * PI / 4
+				(r * cos(a)).toInt() to (r * sin(a)).toInt()
 			}
 			for ((dx, dz) in ring) if (dry(x + dx, z + dz)) { at = (x + dx) to (z + dz); break@search }
 		}
 		val (px, pz) = at
 		player.teleportTo(level, px + 0.5, top(px, pz).toDouble(), pz + 0.5, setOf(), player.yRot, player.xRot)
-		net.kernelpanicsoft.astronautics.entity.PlayerOrientation.reset(player, level.dimension())
+		PlayerOrientation.reset(player, level.dimension())
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.landed", level.dimension().location().toString(), px, pz) }, false)
 		return 1
 	}

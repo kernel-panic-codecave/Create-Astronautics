@@ -1,5 +1,15 @@
 package net.kernelpanicsoft.astronautics.space
 
+import net.kernelpanicsoft.astronautics.world.Craters
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.server.ServerStoppingEvent
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.nio.file.Path
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.PI
+import kotlin.math.floor
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
@@ -8,14 +18,18 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.core.BlockPos
 import net.minecraft.core.QuartPos
+import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.levelgen.GenerationStep
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
@@ -140,10 +154,10 @@ object GlobeMaps {
 	 * Which server's maps are being made: moved on as a server stops, so its maps waiting are dropped and one being made
 	 * stops at its next row (a world left mustn't wait on them, nor the next one get them).
 	 */
-	private val generation = java.util.concurrent.atomic.AtomicInteger()
+	private val generation = AtomicInteger()
 
 	fun init() {
-		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.server.ServerStoppingEvent> { cancelAll() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppingEvent> { cancelAll() }
 	}
 
 	/** Lets go of the server's maps (it's stopping): those kept, those waiting, and the one being made. */
@@ -166,7 +180,7 @@ object GlobeMaps {
 		val body = system.planets.flatMap { listOf(it) + it.moons }.firstOrNull { it.path == path } ?: return null
 		if (!mapped(body)) return null
 		val generator = PlanetSurfaces.surfaceGenerator(server, body) ?: return null
-		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/globes/${java.lang.Long.toHexString(star)}_$path.map")
+		val file = server.getWorldPath(LevelResource.ROOT).resolve("data/astronautics/globes/${star.toULong().toString(16)}_$path.map")
 		// (Its noise state made here, on the server thread (the registries), as its level's would be: a noise generator's
 		// from its settings, any other's from none (as ChunkMap does).)
 		// (Its surface's plan, as its level's made of it: PlanetSurfaces.plan.)
@@ -179,7 +193,7 @@ object GlobeMaps {
 		val mine = generation.get()
 		val key = planKey(plan, generator)
 		return CompletableFuture.supplyAsync({
-			if (generation.get() != mine) throw java.util.concurrent.CancellationException("its server's stopped")
+			if (generation.get() != mine) throw CancellationException("its server's stopped")
 			read(file, star, path, key) ?: make(star, path, generator, state, shape, biomes, mine).also { write(file, it, key) }
 		}, workers).also { made[star to path] = it }
 	}
@@ -191,12 +205,12 @@ object GlobeMaps {
 	 * the nether's (Vulkan's) not its own but an eighth of Earth's, the nether's coordinate scale, so a nether portal on
 	 * one side of the seam leads to the matching side of the other's and the two wrap together.
 	 */
-	fun shapeOf(play: net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody): PlanetNoise.Shape {
+	fun shapeOf(play: PlayBody): PlanetNoise.Shape {
 		val body = requireNotNull(play.body) { "${play.name} is a star: no surface" }
 		val earth = (EARTH_SIDE / 512.0).roundToInt() * 512
 		val side = if (body.nether) earth / NETHER_SCALE
 			else if (body.overworld) earth
-			else ((2.0 * Math.PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
+			else ((2.0 * PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
 		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
 			biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = body.warmth,
 			folded = true)
@@ -205,7 +219,7 @@ object GlobeMaps {
 	/** Whether any map's kept or being made (for tests). */
 	fun anyKept(): Boolean = made.isNotEmpty()
 
-	private fun make(star: Long, path: String, generator: ChunkGenerator, state: RandomState, shape: PlanetNoise.Shape, registry: net.minecraft.core.Registry<net.minecraft.world.level.biome.Biome>, mine: Int): Map {
+	private fun make(star: Long, path: String, generator: ChunkGenerator, state: RandomState, shape: PlanetNoise.Shape, registry: Registry<Biome>, mine: Int): Map {
 		val start = System.nanoTime()
 		val palette = ConcurrentHashMap<String, Int>()
 		val texels = ByteArray(WIDE * HIGH * TEXEL)
@@ -225,7 +239,7 @@ object GlobeMaps {
 		// (Row by row on its own threads ([rows]); each row first checks its server's still running ([generation]).)
 		// (Craters less than a texel left out: seen every so many blocks, they'd be specks.)
 		val texel = shape.side / 4.0 / GlobeFaces.SIZE
-		val all = (0 until HIGH).map { v -> CompletableFuture.runAsync({ net.kernelpanicsoft.astronautics.world.Craters.over(texel) {
+		val all = (0 until HIGH).map { v -> CompletableFuture.runAsync({ Craters.over(texel) {
 			if (generation.get() != mine) return@over
 			val guess = intArrayOf(generator.seaLevel + 32)
 			val out = DoubleArray(3)
@@ -235,12 +249,12 @@ object GlobeMaps {
 				GlobeFaces.out(v / GlobeFaces.SIZE, GlobeFaces.middle(u), GlobeFaces.middle(v % GlobeFaces.SIZE), out)
 				// (The planet's axes to its ground's globe's: x out through the ground's middle, y east, z north.)
 				shape.globe!!.toGround(-out[0], out[2], out[1], at)
-				val x = Math.floor(at[0]).toInt()
-				val z = Math.floor(at[1]).toInt()
+				val x = floor(at[0]).toInt()
+				val z = floor(at[1]).toInt()
 				val column = columns.sample(x, z, guess)
 				val wet = column.fluid != null
 				val top = if (wet) maxOf(column.top, column.fluidTop) else column.top
-				val cold = freezes(column.biome) && registry.get(ResourceLocation.parse(column.biome))!!.coldEnoughToSnow(net.minecraft.core.BlockPos(x, top + 1, z))
+				val cold = freezes(column.biome) && registry.get(ResourceLocation.parse(column.biome))!!.coldEnoughToSnow(BlockPos(x, top + 1, z))
 				val index = palette.computeIfAbsent(column.biome) { synchronized(palette) { palette.size } }
 				val t = (v * WIDE + u) * TEXEL
 				texels[t] = index.toByte()
@@ -255,7 +269,7 @@ object GlobeMaps {
 			}
 		} }, rows) }
 		CompletableFuture.allOf(*all.toTypedArray()).join()
-		if (generation.get() != mine) throw java.util.concurrent.CancellationException("its server's stopped")
+		if (generation.get() != mine) throw CancellationException("its server's stopped")
 		val names = palette.entries.sortedBy { it.value }.map { it.key }
 		val fluidNames = fluids.entries.sortedBy { it.value }.map { it.key }
 		val wet = (0 until WIDE * HIGH).count { texels[it * TEXEL + 2].toInt() != 0 }
@@ -283,11 +297,11 @@ object GlobeMaps {
 		return hash
 	}
 
-	private fun write(file: java.nio.file.Path, map: Map, key: Long) {
+	private fun write(file: Path, map: Map, key: Long) {
 		try {
 			Files.createDirectories(file.parent)
 			val out = ByteArrayOutputStream()
-			java.io.DataOutputStream(out).use { o ->
+			DataOutputStream(out).use { o ->
 				o.writeInt(FORMAT)
 				o.writeLong(key)
 				o.writeInt(map.width); o.writeInt(map.height)
@@ -303,10 +317,10 @@ object GlobeMaps {
 		}
 	}
 
-	private fun read(file: java.nio.file.Path, star: Long, path: String, key: Long): Map? {
+	private fun read(file: Path, star: Long, path: String, key: Long): Map? {
 		if (!Files.exists(file)) return null
 		return try {
-			java.io.DataInputStream(Files.newInputStream(file)).use { i ->
+			DataInputStream(Files.newInputStream(file)).use { i ->
 				check(i.readInt() == FORMAT)
 				check(i.readLong() == key)
 				val w = i.readInt(); val h = i.readInt()

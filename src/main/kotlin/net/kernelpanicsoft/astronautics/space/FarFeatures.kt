@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.mixin.world.ChunkGeneratorFeaturesAccessor
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.registries.Registries
@@ -12,6 +13,7 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.GenerationChunkHolder
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.WorldGenRegion
+import net.minecraft.util.Mth
 import net.minecraft.util.StaticCache2D
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.ChunkPos
@@ -30,6 +32,7 @@ import net.minecraft.world.level.chunk.status.ChunkPyramid
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.levelgen.GenerationStep
 import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.WorldgenRandom
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
 import net.minecraft.world.level.material.FluidState
@@ -49,7 +52,7 @@ import java.util.concurrent.atomic.AtomicLong
  * entities or points of interest). Structures are not among them. Used from the far terrain's own threads.
  */
 class FarFeatures private constructor(private val level: ServerLevel, private val sampler: ColumnSampler, private val steps: List<FeatureSorter.StepFeatureData>,
-		private val shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?) {
+		private val shape: PlanetNoise.Shape?) {
 	private val generator = sampler.generator
 	private val biomes = level.registryAccess().registryOrThrow(Registries.BIOME)
 	private val holders = ConcurrentHashMap<String, Holder<Biome>>()
@@ -82,7 +85,7 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 	// (A ground that folds goes on past its edges of itself: no shape, for it.)
 	/** Chunk coordinate [c] round the planet, where its map ([side] blocks from [origin]) is whole chunks. */
 	private fun wrap(c: Int, origin: Int, side: Int): Int =
-		if (side % 16 != 0 || origin % 16 != 0) c else Math.floorMod(c - (origin shr 4), side shr 4) + (origin shr 4)
+		if (side % 16 != 0 || origin % 16 != 0) c else (c - (origin shr 4)).mod(side shr 4) + (origin shr 4)
 	private fun wrapX(cx: Int) = shape?.let { wrap(cx, it.centreX - it.half, it.side) } ?: cx
 	private fun wrapZ(cz: Int) = shape?.let { wrap(cz, it.centreZ - it.halfZ, it.sideZ) } ?: cz
 
@@ -90,8 +93,8 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 		val columns = sampler.sampleGrid(cx * 16L, cz * 16L, 1, 16, { wrapBlockX(it) }, { wrapBlockZ(it) })!!
 		Ground(IntArray(256) { columns[it].top }, Array(256) { columns[it].fluid }, IntArray(256) { columns[it].fluidTop }, Array(256) { holder(columns[it].biome) })
 	}
-	private fun wrapBlockX(x: Long): Int = shape?.let { (Math.floorMod(x - (it.centreX - it.half), it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
-	private fun wrapBlockZ(z: Long): Int = shape?.let { (Math.floorMod(z - (it.centreZ - it.halfZ), it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
+	private fun wrapBlockX(x: Long): Int = shape?.let { ((x - (it.centreX - it.half)).mod(it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
+	private fun wrapBlockZ(z: Long): Int = shape?.let { ((z - (it.centreZ - it.halfZ)).mod(it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 
 	/** What chunk ([cx], [cz])'s features put down ([probe] the asking thread's own). */
 	fun decoration(cx: Int, cz: Int, probe: SurfaceProbe): Decoration {
@@ -190,8 +193,8 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 	fun canopy(biome: String, x: Int, z: Int): Canopy? {
 		val columns = pools[biome]?.columns ?: return null
 		if (columns.isEmpty()) return null
-		val h = net.minecraft.util.Mth.getSeed(x, 0, z)
-		return columns[Math.floorMod((h xor (h ushr 21)) * -7046029254386353131L ushr 24, columns.size.toLong()).toInt()]
+		val h = Mth.getSeed(x, 0, z)
+		return columns[((h xor (h ushr 21)) * -7046029254386353131L ushr 24).mod(columns.size.toLong()).toInt()]
 	}
 
 	/** Whether [biome]'s cold enough at ([x], [y], [z]) for snow to lie, or its water to freeze over (where its features have the game's freezing). */
@@ -305,8 +308,8 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 		 * [sampler]'s generator's, if its ground can be read by the block (its density), its surface level [level] (or, while
 		 * that isn't made, any of the world's: of the same seed and registries, all that's asked of it); on the server's thread.
 		 */
-		fun of(level: ServerLevel, sampler: ColumnSampler, shape: net.kernelpanicsoft.astronautics.world.PlanetNoise.Shape?): FarFeatures? {
-			if (sampler.generator !is net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator) return null
+		fun of(level: ServerLevel, sampler: ColumnSampler, shape: PlanetNoise.Shape?): FarFeatures? {
+			if (sampler.generator !is NoiseBasedChunkGenerator) return null
 			return runCatching { FarFeatures(level, sampler, (sampler.generator as ChunkGeneratorFeaturesAccessor).`astronautics$featuresPerStep`().get(), shape?.takeIf { !it.folded }) }
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: no features for {}", level.dimension().location(), it) }.getOrNull()
 		}

@@ -4,6 +4,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
@@ -102,7 +103,7 @@ object SpaceCommands {
 		return 1
 	}
 
-	private fun yaw(d: Vec3) = Math.toDegrees(atan2(-d.x, d.z)).toFloat()
+	private fun yaw(d: Vec3) = toDegrees(atan2(-d.x, d.z)).toFloat()
 
-	private fun pitch(d: Vec3) = Math.toDegrees(-asin(d.y.coerceIn(-1.0, 1.0))).toFloat()
+	private fun pitch(d: Vec3) = toDegrees(-asin(d.y.coerceIn(-1.0, 1.0))).toFloat()
 }

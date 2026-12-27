@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.physics
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -69,7 +70,7 @@ class SchwarzschildViewTest {
 		var worst = 0.0
 		var where = ""
 		for (r in listOf(6.0, 10.0, 30.0, 100.0)) {
-			val edge = kotlin.math.asin(SchwarzschildView.EDGE * sqrt(1.0 - 2.0 / r) / r)
+			val edge = asin(SchwarzschildView.EDGE * sqrt(1.0 - 2.0 / r) / r)
 			for (psi in listOf(edge * 0.5, edge * 0.97, edge * 1.03, edge * 1.5, 0.9, 2.0)) for (phi in listOf(0.3, 1.0, 2.0, 3.0, 4.5)) {
 				val truth = orbitAt(r, psi, phi) ?: continue
 				val exact = SchwarzschildView.along(r, psi, phi) ?: continue
@@ -86,7 +87,7 @@ class SchwarzschildViewTest {
 
 	/** Lines of sight from near the shadow's edge (seen from [r]) to looking away from the hole. */
 	private fun sights(r: Double): List<Double> {
-		val edge = kotlin.math.asin(SchwarzschildView.EDGE * sqrt(1.0 - 2.0 / r) / r)
+		val edge = asin(SchwarzschildView.EDGE * sqrt(1.0 - 2.0 / r) / r)
 		return listOf(1.02, 1.1, 1.5, 3.0).map { edge * it }.filter { it < PI / 2 } + listOf(0.6, 1.2, 2.0, 2.8)
 	}
 
@@ -102,7 +103,7 @@ class SchwarzschildViewTest {
 	@Test
 	fun insideTheShadowIsCaptured() {
 		for (r in cameras) {
-			val edge = kotlin.math.asin(SchwarzschildView.EDGE * sqrt(1.0 - 2.0 / r) / r)
+			val edge = asin(SchwarzschildView.EDGE * sqrt(1.0 - 2.0 / r) / r)
 			assertNull(SchwarzschildView.turn(r, edge * 0.9), "r $r")
 			assertNull(orbit(r, edge * 0.9), "r $r (orbit)")
 		}

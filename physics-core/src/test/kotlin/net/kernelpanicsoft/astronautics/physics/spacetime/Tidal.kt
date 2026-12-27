@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.physics.spacetime
 
+import kotlin.math.sqrt
+
 /**
  * Tidal tensors: relative acceleration `a_i = T_ij ξ^j` between two nearby free-falling points separated by `ξ`.
  */
@@ -11,7 +13,7 @@ object Tidal {
 	 */
 	fun schwarzschild(m: Double, p: DoubleArray, out: DoubleArray) {
 		val r2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2]
-		val r = kotlin.math.sqrt(r2)
+		val r = sqrt(r2)
 		val k = m / (r2 * r)
 		for (i in 0..2) for (j in 0..2) {
 			out[i * 3 + j] = k * (3.0 * p[i] * p[j] / r2 - if (i == j) 1.0 else 0.0)

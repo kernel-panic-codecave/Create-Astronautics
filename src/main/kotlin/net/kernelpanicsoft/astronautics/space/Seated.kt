@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.space
 
 import com.simibubi.create.content.contraptions.actors.seat.SeatBlock
 import com.simibubi.create.content.contraptions.actors.seat.SeatEntity
+import dev.ryanhcode.sable.Sable
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
@@ -53,6 +54,6 @@ object Seated {
 	/** Who's in one of [ship]'s seats, and where in its plot it is. */
 	private fun seated(level: ServerLevel, ship: ServerSubLevel): List<Pair<UUID, BlockPos>> = level.allEntities.mapNotNull { rider ->
 		val seat = rider.vehicle as? SeatEntity ?: return@mapNotNull null
-		if (dev.ryanhcode.sable.Sable.HELPER.getContaining(level, seat.x, seat.z)?.uniqueId != ship.uniqueId) null else rider.uuid to seat.blockPosition()
+		if (Sable.HELPER.getContaining(level, seat.x, seat.z)?.uniqueId != ship.uniqueId) null else rider.uuid to seat.blockPosition()
 	}
 }

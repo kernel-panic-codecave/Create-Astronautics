@@ -13,6 +13,7 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import org.joml.Vector3d
+import kotlin.math.abs
 import kotlin.math.exp
 
 /**
@@ -52,7 +53,7 @@ object Spaghettification {
 		val pull = tide * entity.bbHeight / AstronauticsConfig.Server.BlackHoles.bodyTolerance
 		val target = if (unhurt(entity)) 1.0 else 1.0 + maxOf(0.0, pull - 1.0)
 		val next = lambda + (target - lambda) * (1.0 - exp(-1.0 / (TICKS_PER_SECOND * RESPONSE_SECONDS)))
-		val settled = if (kotlin.math.abs(next - 1.0) < 1e-3 && target == 1.0) 1.0 else next
+		val settled = if (abs(next - 1.0) < 1e-3 && target == 1.0) 1.0 else next
 		if (settled != lambda) stretch.set(entity, settled)
 
 		if (settled >= LETHAL) {

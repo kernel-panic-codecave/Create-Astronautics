@@ -4,7 +4,9 @@ import net.kernelpanicsoft.astronautics.physics.geodesic.CoordinateAcceleration
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.ComposedSpacetime
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.FieldSample
 import net.kernelpanicsoft.astronautics.physics.spacetime.field.MorrisThorneMouth
+import java.util.Random
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -15,10 +17,10 @@ class WormholeTest {
 	/** The derivatives it gives match central differences of its values, at points outside the throat. */
 	@Test
 	fun derivatives() {
-		val random = java.util.Random(7)
+		val random = Random(7)
 		var worst = 0.0
 		repeat(200) {
-			val n = DoubleArray(3) { random.nextGaussian() }.let { v -> val l = Math.sqrt(v.sumOf { it * it }); v.map { it / l } }
+			val n = DoubleArray(3) { random.nextGaussian() }.let { v -> val l = sqrt(v.sumOf { it * it }); v.map { it / l } }
 			val r = 1.6 + 6.0 * random.nextDouble()
 			val x = doubleArrayOf(1.0 + n[0] * r, -2.0 + n[1] * r, 0.5 + n[2] * r)
 			val at = FieldSample().also { it.clear(); mouth.contribute(0.0, x[0], x[1], x[2], it) }

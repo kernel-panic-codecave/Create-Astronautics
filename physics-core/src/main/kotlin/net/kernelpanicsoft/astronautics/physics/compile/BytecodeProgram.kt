@@ -7,7 +7,12 @@ import net.kernelpanicsoft.astronautics.physics.compile.ExpressionGraph.Op
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import java.lang.invoke.MethodHandles
+import java.lang.invoke.MethodType
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.floor
+import kotlin.math.sqrt
 
 /** A program compiled to the JVM: its outputs for its inputs, straight-line, primitive. */
 fun interface CompiledProgram {
@@ -29,13 +34,13 @@ object BytecodeProgram {
 	/** clamp01 and inside01, for the generated code. */
 	@JvmStatic fun clamp01(x: Double): Double = if (x < 0.0) 0.0 else if (x > 1.0) 1.0 else x
 	@JvmStatic fun inside01(x: Double): Double = if (x > 0.0 && x < 1.0) 1.0 else 0.0
-	@JvmStatic fun safeSqrt(x: Double): Double = Math.sqrt(if (x > 0.0) x else 0.0)
-	@JvmStatic fun safeAcos(x: Double): Double = Math.acos(if (x < -1.0) -1.0 else if (x > 1.0) 1.0 else x)
+	@JvmStatic fun safeSqrt(x: Double): Double = sqrt(if (x > 0.0) x else 0.0)
+	@JvmStatic fun safeAcos(x: Double): Double = acos(if (x < -1.0) -1.0 else if (x > 1.0) 1.0 else x)
 
 	fun compile(program: Program): CompiledProgram? = try {
 		val bytes = generate(program)
 		val lookup = MethodHandles.lookup().defineHiddenClass(bytes, true)
-		lookup.findConstructor(lookup.lookupClass(), java.lang.invoke.MethodType.methodType(Void.TYPE)).invoke() as CompiledProgram
+		lookup.findConstructor(lookup.lookupClass(), MethodType.methodType(Void.TYPE)).invoke() as CompiledProgram
 	} catch (e: Throwable) {
 		null
 	}
@@ -90,9 +95,9 @@ object BytecodeProgram {
 						Op.INSIDE01 -> helper("inside01")
 						Op.POW -> {
 							val n = node.exponent
-							if (n == kotlin.math.floor(n) && kotlin.math.abs(n) in 1.0..8.0) {
+							if (n == floor(n) && abs(n) in 1.0..8.0) {
 								// (Whole powers multiplied out: exact, and defined below 0.)
-								repeat(kotlin.math.abs(n).toInt() - 1) { load(node.a); mv.visitInsn(Opcodes.DMUL) }
+								repeat(abs(n).toInt() - 1) { load(node.a); mv.visitInsn(Opcodes.DMUL) }
 								if (n < 0) {
 									val temp = next
 									mv.visitVarInsn(Opcodes.DSTORE, temp)

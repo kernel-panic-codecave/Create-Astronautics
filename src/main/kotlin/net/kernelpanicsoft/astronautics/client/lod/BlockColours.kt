@@ -14,6 +14,7 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.util.RandomSource
+import net.minecraft.world.inventory.InventoryMenu
 import net.minecraft.world.level.BlockAndTintGetter
 import net.minecraft.world.level.ColorResolver
 import net.minecraft.world.level.biome.Biome
@@ -73,8 +74,8 @@ object BlockColours {
 	fun above(state: BlockState, biome: Holder<Biome>): Int {
 		val fluid = state.block is LiquidBlock
 		val game = Minecraft.getInstance()
-		val quad = if (fluid) null else game.blockRenderer.getBlockModel(state).getQuads(state, Direction.UP, net.minecraft.util.RandomSource.create(0L)).firstOrNull()
-		val sprite = if (fluid) game.getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(IClientFluidTypeExtensions.of(state.fluidState).stillTexture)
+		val quad = if (fluid) null else game.blockRenderer.getBlockModel(state).getQuads(state, Direction.UP, RandomSource.create(0L)).firstOrNull()
+		val sprite = if (fluid) game.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(IClientFluidTypeExtensions.of(state.fluidState).stillTexture)
 			else quad?.sprite ?: game.blockRenderer.getBlockModel(state).particleIcon
 		val mean = meanOf(sprite)
 		val tint = if (fluid) colourIn(state, biome, 0) else if (quad?.isTinted == true) colourIn(state, biome, quad.tintIndex) else -1

@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.astronautics.gametest
 
 import net.minecraft.client.Minecraft
+import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * Holds the client still for client GameTests: fullscreen at the display's own resolution, the mouse ignored
@@ -21,9 +23,9 @@ object ClientTestInput {
 	 */
 	fun selected(name: String): Boolean {
 		System.getProperty("relativity.clientTestsOnly")?.let { only -> return name in only.split(',').map { it.trim() } }
-		val file = java.nio.file.Path.of("gametest-only.txt")
-		if (!java.nio.file.Files.exists(file)) return true
-		val names = java.nio.file.Files.readAllLines(file).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+		val file = Path.of("gametest-only.txt")
+		if (!Files.exists(file)) return true
+		val names = Files.readAllLines(file).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 		return names.isEmpty() || name in names
 	}
 

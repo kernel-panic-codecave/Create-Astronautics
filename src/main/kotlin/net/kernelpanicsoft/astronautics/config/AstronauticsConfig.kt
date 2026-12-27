@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.physics.SpacetimeUnits
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
+import java.util.concurrent.ConcurrentHashMap
 
 object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 	/** Per-world physics; synced to clients so rendering agrees with the server. */
@@ -275,7 +276,7 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 	 * blocks from what they pull) are sized for a light speed of 64, at which the field's workings show within a test's
 	 * reach. Empty outside the tests.
 	 */
-	val testSpeedOfLight: MutableMap<String, Double> = java.util.concurrent.ConcurrentHashMap()
+	val testSpeedOfLight: MutableMap<String, Double> = ConcurrentHashMap()
 
 	/**
 	 * The speed of light where no override sets it: with Speeds Follow Physics, [Server.Physics.lightPerSound] times the

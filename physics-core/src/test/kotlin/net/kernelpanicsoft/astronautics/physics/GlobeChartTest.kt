@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.physics
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -107,8 +108,8 @@ class GlobeChartTest {
 	fun turnsEast() {
 		val then = DoubleArray(3).also { GlobeChart.wayAt(0.25, 0.5, 0.0, it) }
 		val now = DoubleArray(3).also { GlobeChart.wayAt(0.25, 0.5, 0.1, it) }
-		val lambdaThen = kotlin.math.atan2(then[2], then[0])
-		val lambdaNow = kotlin.math.atan2(now[2], now[0])
+		val lambdaThen = atan2(then[2], then[0])
+		val lambdaNow = atan2(now[2], now[0])
 		assertEquals(-0.1, ((lambdaNow - lambdaThen + 3 * PI) % (2 * PI)) - PI, 1e-9)
 	}
 }

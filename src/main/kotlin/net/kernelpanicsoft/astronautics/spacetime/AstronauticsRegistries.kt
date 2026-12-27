@@ -4,6 +4,7 @@ import dev.architectury.registry.registries.DeferredRegister
 import net.kernelpanicsoft.archie.registries.RegistrarHelper
 import net.kernelpanicsoft.archie.registries.RegistryHelper
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.space.CelestialKind
 import net.minecraft.core.Registry
 import net.minecraft.resources.ResourceKey
 import net.kernelpanicsoft.astronautics.physics.compile.CompiledField
@@ -23,6 +24,7 @@ import net.kernelpanicsoft.astronautics.spacetime.SourceKind
 import net.kernelpanicsoft.astronautics.spacetime.WarpBubbleKind
 import net.kernelpanicsoft.astronautics.spacetime.WarpTubeKind
 import net.kernelpanicsoft.astronautics.spacetime.WormholeMouthKind
+import net.minecraft.resources.ResourceLocation
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -51,7 +53,7 @@ object AstronauticsSourceKinds : RegistryHelper<SourceKind<*>>(DeferredRegister.
 	val WARP_TUBE by register("warp_tube") { WarpTubeKind }
 	val WARP_BUBBLE by register("warp_bubble") { WarpBubbleKind }
 	val KRASNIKOV_TUBE by register("krasnikov_tube") { KrasnikovKind }
-	val CELESTIAL_BODY by register("celestial_body") { net.kernelpanicsoft.astronautics.space.CelestialKind }
+	val CELESTIAL_BODY by register("celestial_body") { CelestialKind }
 }
 
 /** This mod's own kinds of field source. */
@@ -76,6 +78,6 @@ object CompiledFieldTypes {
 	fun of(type: FieldType): CompiledField = compiled.computeIfAbsent(type, FieldCompiler::compile)
 
 	/** Every registered type's id and its compiled field, in id order. */
-	fun all(): List<Pair<net.minecraft.resources.ResourceLocation, CompiledField>> =
+	fun all(): List<Pair<ResourceLocation, CompiledField>> =
 		AstronauticsRegistries.FIELD_TYPES.entrySet().map { it.key.location() to of(it.value) }.sortedBy { it.first.toString() }
 }

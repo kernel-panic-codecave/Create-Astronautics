@@ -8,8 +8,10 @@ import kotlin.math.atan2
 import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.ln
+import kotlin.math.round
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -309,7 +311,7 @@ object KerrLight {
 			val period = 2.0 * Elliptic.k(m)
 			val out = ArrayList<Double>()
 			// (Zeros at w s = σF₀ + 2Kj: the first with s > 0.)
-			var j = kotlin.math.floor(-ray.sigma * fo / period).toInt() + 1
+			var j = floor(-ray.sigma * fo / period).toInt() + 1
 			while (out.size < most) {
 				val s = (ray.sigma * fo + period * j) / w
 				j++
@@ -332,7 +334,7 @@ object KerrLight {
 				vortical && gap < 1e-18 -> {
 					// (Through the axis itself (λ → 0, u₊ → 1): φ jumps by π each time it's passed, where dn = 1, v a multiple of 2K.)
 					val period = 2.0 * Elliptic.k(m)
-					PI * maxOf(0.0, kotlin.math.floor((w * s + fo) / period) - kotlin.math.floor(fo / period))
+					PI * maxOf(0.0, floor((w * s + fo) / period) - floor(fo / period))
 				}
 				vortical -> {
 					// (A quarter period on, v′ = v + K: dn v = √(1 − m)/dn v′, so 1/(1 − u²) = 1 + (u₋/(1 − u₋))/(1 − N sn²v′),
@@ -349,8 +351,8 @@ object KerrLight {
 					// way doesn't matter: ±π are the same turn.)
 					val psi0 = -ray.sigma * fo
 					val k = Elliptic.k(m)
-					val first = kotlin.math.floor((psi0 / k - 1.0) / 2.0) + 1.0
-					val last = kotlin.math.floor(((w * s + psi0) / k - 1.0) / 2.0)
+					val first = floor((psi0 / k - 1.0) / 2.0) + 1.0
+					val last = floor(((w * s + psi0) / k - 1.0) / 2.0)
 					PI * maxOf(0.0, last - first + 1.0)
 				}
 				else -> {
@@ -410,7 +412,7 @@ object Elliptic {
 	/** F(φ | m), the incomplete integral of the first kind, any real φ (m < 1). */
 	fun f(phi: Double, m: Double): Double {
 		// (Past ±π/2 by K's periods.)
-		val n = kotlin.math.round(phi / PI)
+		val n = round(phi / PI)
 		val rest = phi - n * PI
 		val s = sin(rest)
 		val c = cos(rest)
@@ -510,7 +512,7 @@ object Elliptic {
 	 * given exactly, for n by 1 (1 − n sin²φ is then cos²φ + gap sin²φ, not a subtraction).
 	 */
 	fun pi(n: Double, phi: Double, m: Double, gap: Double = 1.0 - n): Double {
-		val j = kotlin.math.round(phi / PI)
+		val j = round(phi / PI)
 		val rest = phi - j * PI
 		val s = sin(rest)
 		val c = cos(rest)
@@ -522,7 +524,7 @@ object Elliptic {
 	/** am(u | m), Jacobi's amplitude, continuous in u (π more each 2K). */
 	fun am(u: Double, m: Double): Double {
 		val k2 = 2.0 * k(m)
-		val j = kotlin.math.floor((u + 0.5 * k2) / k2)
+		val j = floor((u + 0.5 * k2) / k2)
 		val rest = u - j * k2
 		return j * PI + asin(sn(rest, m).coerceIn(-1.0, 1.0))
 	}
