@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.GenericMessageScreen
 import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
@@ -16,6 +17,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.grid.SpacetimeDebugRenderer
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.levelgen.presets.WorldPreset
+import net.minecraft.network.chat.Component
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -101,6 +103,11 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 		CreateAstronautics.LOGGER.error("Test world: its test failed", e)
 		throw e
 	} finally {
+		// (Left at length: a world with a lot to save takes longer over it than the ten seconds its closing's given.)
+		atLength { minecraft ->
+			minecraft.level?.disconnect()
+			if (minecraft.level != null) minecraft.disconnect(GenericMessageScreen(Component.translatable("menu.savingLevel")))
+		}
 		world.close()
 		runOnClient { ClientTestInput.unlock(it) }
 		view?.let { runOnClient(it::leave) }

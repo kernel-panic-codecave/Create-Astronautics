@@ -80,11 +80,11 @@ class FlightPartsClientTest {
 			settle()
 			val first = takeScreenshot("flight_parts")
 			waitTicks(40)
-			val later = takeScreenshot("flight_parts_later")
+			takeScreenshot("flight_parts_later")
 			// (Close: over the console pilot's shoulder, at its holograms.)
 			command("tp @p 4.5 -59.25 2.55 0 0")
 			waitTicks(20)
-			takeScreenshot("flight_parts_close")
+			val close = takeScreenshot("flight_parts_close")
 			command("tp @p 8.5 -59.25 2.55 0 0")
 			waitTicks(20)
 			takeScreenshot("flight_parts_cockpit_view")
@@ -97,9 +97,10 @@ class FlightPartsClientTest {
 			command("tp @p 2.5 -58.0 1.6 0 30")
 			waitTicks(20)
 			takeScreenshot("flight_parts_gyro")
-			val holo = { shot: Path -> fraction(shot) { r, g, b -> b > 180 && g > 150 && r < 160 } }
-			CreateAstronautics.LOGGER.info("Flight parts: holo fraction {} then {}", "%.4f".format(holo(first)), "%.4f".format(holo(later)))
-			check(holo(later) > 0.0005) { "no holograms" }
+			val holo = { shot: Path -> fraction(shot) { r, g, b -> b > 190 && g > 150 && r < 110 } }
+			CreateAstronautics.LOGGER.info("Flight parts: holo fraction {}, close to {}", "%.4f".format(holo(first)), "%.4f".format(holo(close)))
+			// (Bluer than the sky, which counts for none; some 0.012 to 0.017 of the view close to, only a few lines from farther.)
+			check(holo(close) > 0.004) { "no holograms" }
 		}
 	}
 }

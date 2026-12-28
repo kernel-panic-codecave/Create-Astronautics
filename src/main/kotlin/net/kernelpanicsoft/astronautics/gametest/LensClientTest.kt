@@ -101,7 +101,7 @@ class LensClientTest {
 			runOnClient { Minecraft.getInstance().player!!.setDeltaMovement(0.0, 0.0, 0.0) }
 			command("astronautics wormhole clear")
 			val at = image(moving!!).use { image ->
-				val y = (image.height * 0.66).toInt()
+				val y = (image.height * 0.58).toInt()
 				val sky = (0 until image.width).filter { x -> rgb(image, x, y).let { it[2] - it[0] > 40 && it[0] > 120 } }
 				check(sky.isNotEmpty()) { "no mouth seen mid-flight" }
 				sky.average() / image.width

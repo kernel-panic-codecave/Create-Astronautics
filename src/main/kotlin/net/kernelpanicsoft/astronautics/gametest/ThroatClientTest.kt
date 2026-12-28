@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3f
 import qouteall.imm_ptl.core.ClientWorldLoader
+import qouteall.imm_ptl.core.render.context_management.RenderStates
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.math.abs
@@ -275,8 +276,9 @@ class ThroatClientTest {
 			settle()
 			var capture: LensCaptures.Capture? = null
 			repeat(10) {
-				runOnClient { capture = LensCaptures.probe(Minecraft.getInstance().level!!, centre) }
-				waitTicks(1)
+				val frame = computeOnClient { capture = LensCaptures.probe(Minecraft.getInstance().level!!, centre); RenderStates.frameIndex }
+				// (Till a frame's drawn them: Immersive Portals takes each face once a frame, and a slow one can be several ticks.)
+				while (computeOnClient { RenderStates.frameIndex } <= frame) waitTicks(1)
 			}
 			val seen = ArrayList<String>()
 			var wrong = 0
