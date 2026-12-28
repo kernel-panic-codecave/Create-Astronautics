@@ -64,6 +64,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<GalaxyMapClientTest>(only)) register<GalaxyMapClientTest>()
 			if (wants<FrameClientTest>(only)) register<FrameClientTest>()
 			if (wants<GlobeClientTest>(only)) register<GlobeClientTest>()
+			if (wants<GiantClientTest>(only)) register<GiantClientTest>()
 			if (wants<GalaxySettingsClientTest>(only)) register<GalaxySettingsClientTest>()
 			if (wants<ThrusterEffectClientTest>(only)) register<ThrusterEffectClientTest>()
 			if (wants<LensClientTest>(only)) register<LensClientTest>()

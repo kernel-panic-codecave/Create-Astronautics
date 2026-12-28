@@ -611,13 +611,16 @@ the weather's field on the surface, on the climb and as a shell round the globe,
   Dust (Mars's) scatters each colour its own way, so it's tan by day and pale about a low Sun; how bright a day is follows the star's light at that orbit.
   The pack's fading toward caves is off where there's no air: it takes space for a deep one.
 
-**Giants drawn as thick air** (the user's idea; to do with the clouds seen from orbit, order 4.5): no painted ball, but air
-marched through (as SpaceAir's and the clouds are) down to where nothing's seen through it: cloud decks at a few depths,
-their bands by latitude blowing past each other at their own speeds, wavering and curling where they meet, with an oval
-storm or two; the hazes above softening it all, so its edge is a soft dark limb, not a line, and its day's edge wide and
-reddened. Gas: tan, white and rust; ice: deep blue-green haze, its decks faint under it. What they're made of from the
-body's own (its class, warmth and seed). The same air from inside when diving in, below, so there's no change of picture on
-the way. From far off a texture of it, made once, over the ball as now.
+**Giants drawn as thick air** (the user's idea; built: Giant, Giants, giant.fsh): no painted ball, but air marched through
+down to where nothing's seen through it: haze, three decks of cloud (the highest open over the belts, so the darker ones
+under them show), and murk. Bands by latitude blow past each other at their own speeds, curling where they meet, with an oval
+storm or two. How the winds have curled the clouds is worked out once, off thread, to one picture of the whole giant
+(2 048 by 1 024, half a second), which the winds then carry round in two rounds, one coming as the other goes; close to,
+finer noise is added to it. One shader from far off, over the clouds and among them, so nothing changes on the way in; its
+steps are longer the smaller it's seen, so there's no separate far picture; low over it, where all's soft, it's drawn at
+half the size. What they're made of comes of the seed and how warm their star keeps them: ammonia's tan, white and rust (paler and hazier the colder, as Saturn), water's white clouds, clear deep blue, nearly
+black and glowing dully, clouds of rock; ice giants pale cyan to deep blue. Heights go by scale heights, as many blocks for
+its radius as a planet's (Jupiter's some 19 000), from where it's one atmosphere: its globe's radius.
 
 Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
 crushing depth.
@@ -966,7 +969,7 @@ written as a plan.
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
-   5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit (built); stylized; realistic; giants as thick air.
+   5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit, stylized and realistic (built); giants as thick air (built).
    6. The Realistic world type (A planet's land, below).
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.

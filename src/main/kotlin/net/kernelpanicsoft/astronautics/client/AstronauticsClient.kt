@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.astronautics.client.space.Clouds
+import net.kernelpanicsoft.astronautics.client.space.Giants
 import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.LodTerrain
 import net.kernelpanicsoft.astronautics.client.space.SpaceAir
@@ -105,6 +106,7 @@ object AstronauticsClient {
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SurfaceSky::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, Giants::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Clouds::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, CloudShade::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, CloudShell::registerShaders)
@@ -115,6 +117,7 @@ object AstronauticsClient {
 			it.register(CreateAstronautics.id("throat"), ThroatSky)
 		}
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SpaceSky::fogColour)
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.RenderFog::class.java, Giants::fog)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SurfaceSky::fogColour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
