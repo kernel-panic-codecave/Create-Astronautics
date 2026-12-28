@@ -206,7 +206,7 @@ void main() {
 			float under = h - (1.0 - sqrt(max(1.0 - m * m, 0.0))) * q / eps;
 			sunward = under < -9.0 ? vec3(1.0e3) : max(2.0 * over(under, decks, c.lift) / sqrt(grazing) - deep * straight, 0.0);
 		}
-		vec3 colour1 = mix(mix(GiantZone.rgb, GiantBelt.rgb, 0.45 * c.stain * c.open + 0.12 * c.stain), c.tint.rgb, c.tint.a);
+		vec3 colour1 = mix(mix(GiantZone.rgb, GiantBelt.rgb, c.open * (0.45 + 0.4 * c.stain) + 0.12 * c.stain), c.tint.rgb, c.tint.a);
 		vec3 colour2 = mix(GiantBelt.rgb * (1.25 - 0.5 * c.stain), GiantZone.rgb, 0.18 * (1.0 - c.stain));
 		vec3 colour3 = GiantDeep.rgb;
 		vec3 bodies = cloud.x * colour1 + cloud.y * colour2 + cloud.z * colour3;
@@ -221,6 +221,8 @@ void main() {
 		through *= lets;
 		if (max(through.r, max(through.g, through.b)) < 0.01) { through = vec3(0.0); break; }
 	}
-	vec3 colour = pow(1.0 - exp(-pow(light * GiantSun.w, vec3(1.55))), vec3(1.0 / 2.2));
+	// (By its brightest colour, the rest kept in their shares to it: each by its own, all that's bright would go white.)
+	float bright = max(max(light.r, light.g), max(light.b, 1.0e-6));
+	vec3 colour = pow(pow(light / bright, vec3(1.55)) * (1.0 - exp(-pow(bright * GiantSun.w, 1.55))), vec3(1.0 / 2.2));
 	fragColor = vec4(colour + (grain - 0.5) / 255.0, dot(through, vec3(1.0 / 3.0)));
 }

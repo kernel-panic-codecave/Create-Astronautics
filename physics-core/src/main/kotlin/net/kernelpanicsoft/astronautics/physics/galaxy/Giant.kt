@@ -65,13 +65,13 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 			gale = random.range(250.0, 500.0)
 		} else when {
 			temperature < 150.0 -> {
-				zone = mix(rgb(0.86, 0.80, 0.68), rgb(0.84, 0.72, 0.50), 0.7 * cold + 0.3 * stain)
-				belt = mix(mix(rgb(0.52, 0.27, 0.13), rgb(0.58, 0.38, 0.20), stain), rgb(0.66, 0.50, 0.30), 0.7 * cold)
-				deep = rgb(0.24, 0.20, 0.20)
+				zone = mix(rgb(0.88, 0.80, 0.66), rgb(0.90, 0.75, 0.40), 0.75 * cold + 0.25 * stain)
+				belt = mix(mix(rgb(0.50, 0.17, 0.03), rgb(0.55, 0.28, 0.07), stain), rgb(0.64, 0.42, 0.13), 0.8 * cold)
+				deep = rgb(0.26, 0.16, 0.11)
 				decks = doubleArrayOf(5.0, 8.0, 30.0)
-				haze = 0.22 + 0.55 * cold
-				given = rgb(0.97, 0.86, 0.66)
-				gas = doubleArrayOf(0.04, 0.09, 0.22)
+				haze = 0.16 + 0.40 * cold
+				given = mix(rgb(0.97, 0.85, 0.66), rgb(0.95, 0.81, 0.50), cold)
+				gas = doubleArrayOf(0.03, 0.06, 0.12)
 				gale = random.range(120.0, 200.0) + 200.0 * cold
 			}
 			// (Too warm for ammonia: water's clouds, white.)
@@ -134,7 +134,7 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 		var at = first
 		while (at < 1.25) { edges += at; at += each * random.range(0.65, 1.3) * (1.0 - 0.25 * at) }
 		edges.addAll(0, edges.map { -it * random.range(0.92, 1.08) }.reversed())
-		val opens = DoubleArray(edges.size + 1) { random.range(0.55, 1.0) }
+		val opens = DoubleArray(edges.size + 1) { random.range(0.7, 1.0) }
 		val stains = DoubleArray(edges.size + 1) { random.nextDouble() }
 		val middle = edges.size / 2
 		// (Hot giants' winds are one great jet round their middles.)
@@ -272,12 +272,15 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 	 */
 	fun about(height: Double, m: Double, exposure: Double): DoubleArray {
 		val own = if (height > MIDDLES[0]) mix(zone, belt, 0.5) else if (height > MIDDLES[2]) mix(belt, zone, 0.3) else mix(deep, belt, 0.4)
-		return DoubleArray(3) { c ->
+		val light = DoubleArray(3) { c ->
 			val lost = over(height, c) / sqrt(max(m, 0.0).pow(2) + 0.02)
 			val day = 1.0 / (1.0 + exp(-20.0 * (m + 0.05)))
-			val light = own[c] * day * (exp(-lost) + exp(-0.35 * lost) + 1.2 * exp(-0.1 * lost)) / (4.0 * PI) + glow[c]
-			(1.0 - exp(-(light * exposure).pow(1.55))).pow(1.0 / 2.2)
+			own[c] * day * (exp(-lost) + exp(-0.35 * lost) + 1.2 * exp(-0.1 * lost)) / (4.0 * PI) + glow[c]
 		}
+		// (As the shader has it: by its brightest colour, the rest in their shares to it.)
+		val bright = max(light.max(), 1.0e-6)
+		val seen = 1.0 - exp(-(bright * exposure).pow(1.55))
+		return DoubleArray(3) { ((light[it] / bright).pow(1.55) * seen).pow(1.0 / 2.2) }
 	}
 
 	/** How deep all that's over [height] is to colour [c], straight up. */
