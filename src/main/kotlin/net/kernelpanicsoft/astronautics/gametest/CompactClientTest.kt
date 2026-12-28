@@ -8,6 +8,7 @@ import org.joml.Quaterniond
 import kotlin.math.sqrt
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
@@ -28,9 +29,9 @@ import net.minecraft.world.phys.Vec3
 @Suppress("unused")
 class CompactClientTest {
 	/** The player in orbit round [what], held where it is and looking at it. */
-	private fun ClientGameTestContext.standBy(what: String) {
+	private fun TestSingleplayerContext.standBy(client: ClientGameTestContext, what: String) {
 		command("execute as @p at @p run astronautics space orbit $what")
-		waitTicks(40)
+		client.waitTicks(40)
 		// (Held where it is: it'd be round the other side in seconds.)
 		onServer { server ->
 			val frame = LocalFrames.frames(server).last()
@@ -61,7 +62,7 @@ class CompactClientTest {
 			var last = ""
 			fun shot(what: String, file: String, lensed: Boolean = true): Path {
 				if (what != last) {
-					standBy(what)
+					standBy(this@compactBodies, what)
 					waitTicks(60)
 					last = what
 				}
@@ -210,7 +211,7 @@ class CompactClientTest {
 			for ((what, name) in listOf("core" to "a_core", "black_hole 60000" to "b_hole", "neutron_star 6000" to "c_neutron", "microquasar 100000" to "d_microquasar",
 				"pulsar" to "e_pulsar", "white_dwarf" to "f_dwarf", "wormhole 300" to "g_wormhole")) {
 				// (By a mouth you go with it, and look at it, as it is.)
-				if (what.startsWith("wormhole")) command("execute as @p at @p run astronautics space orbit $what") else standBy(what)
+				if (what.startsWith("wormhole")) command("execute as @p at @p run astronautics space orbit $what") else standBy(this@compactPack, what)
 				// (Its star's sky made, and the other side's of a wormhole.)
 				waitTicks(100)
 				if (!computeOnClient { PackSeen.inUse() }) problems += "$what: no pack in use"
