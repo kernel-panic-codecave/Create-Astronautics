@@ -109,6 +109,12 @@ vec2 cloudMeets(float h) {
 // How much a cloud the camera's in hides, [through] of it to look through.
 float cloudFogged(float through) { return 0.92 * (1.0 - exp(-through / 12.0)); }
 
+// How much of what's behind it a flat cloud [up] thick hides: ice least; a storm's towers, thick as they are, as good as all.
+float cloudHides(float up) {
+	if (CloudLayer.x > 1.5) return 0.45;
+	return mix(0.8, 0.97, smoothstep(100.0, 400.0, up));
+}
+
 // What a way meets of the layer, from the camera along [way] (one long): false if it's nothing.
 bool cloudMarch(vec3 way, out CloudMet met) {
 	met = CloudMet(-1.0, -1, 0.0, 0.0);

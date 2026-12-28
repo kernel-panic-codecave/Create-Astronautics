@@ -45,8 +45,7 @@
 		float inside = 0.0;
 		if (CloudSky.z <= 0.0) inside = cloudFogged(met.inside);
 		if (met.face < 0) return vec4(vec3(1.0), inside);
-		float alpha = 0.8;
-		if (CloudLayer.x > 1.5) alpha = 0.45;
+		float alpha = cloudHides(met.up);
 		// (Darker under the thicker; and gone into the sky as they near its edge.)
 		float shade = 1.0;
 		if (met.face == 0) shade = 1.0 - 0.45 * min(met.up / 400.0, 1.0);

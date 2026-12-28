@@ -52,7 +52,7 @@ void found(float t, int face, float up, float inside) {
 	float far = fading(t);
 	vec3 colour = mix(CloudLight.rgb * shade, SkySun.w > 0.0 || SkyRain.a > 0.0 ? haze() : CloudLight.rgb, far);
 	float fog = CloudSky.z > 0.0 ? 0.0 : cloudFogged(inside);
-	float alpha = CloudLayer.x > 1.5 ? 0.45 : 0.8;
+	float alpha = cloudHides(up);
 	float all = fog + (1.0 - fog) * alpha;
 	fragColor = vec4(mix(colour, CloudLight.rgb * 0.9, fog / all), all);
 	deep(t);

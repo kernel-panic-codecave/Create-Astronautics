@@ -453,7 +453,7 @@ class PlanetUpClientTest {
 			settle(1600)
 			takeScreenshot("pack_look_sea")
 			CreateAstronautics.LOGGER.info("Pack: sea, far ground {}", computeOnClient { VoxelLod.progress(it.level!!) })
-			for (look in listOf(PackLook("ground", "clear", 130, 5), PackLook("up", "clear", 130, -60), PackLook("over", "clear", 420, 25), PackLook("high", "clear", 2500, 25), PackLook("rain", "rain", 130, -8))) {
+			for (look in listOf(PackLook("ground", "clear", 130, 5), PackLook("up", "clear", 130, -60), PackLook("over", "clear", 420, 25), PackLook("high", "clear", 2500, 25), PackLook("rain", "rain", 130, -8), PackLook("storm_over", "thunder", 2500, 25))) {
 				command("weather ${look.weather}")
 				command("execute positioned ${at.x} 80 ${at.z} run time set 8000")
 				command("tp @p ${at.x} ${look.y} ${at.z} 90 ${look.pitch}")
