@@ -26,9 +26,14 @@
 		{ "file": "/lib/atmospherics/volumetricLight/volumetricLight.glsl", "find": "    float vlMult = 1.0 - maxBlindnessDarkness;", "put": "    float vlMult = (1.0 - maxBlindnessDarkness) * astroAir;" },
 		{ "file": "/lib/atmospherics/fog/caveFactor.glsl", "find": "float GetCaveFactor() {", "put": "float GetCaveFactor() {\n    if (astroSky.w > 1.5) return 0.0;" },
 		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "        fog *= altitudeFactor;", "put": "        fog *= altitudeFactor;\n#if defined INCLUDE_SKY && defined OVERWORLD\n        fog = AstroThick(fog, playerPos, lViewPos);\n#endif" },
-		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);", "put": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);\n#ifdef INCLUDE_SKY\n                fogColorM = AstroHaze(fogColorM, VdotS);\n#endif" }
+		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);", "put": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);\n#ifdef INCLUDE_SKY\n                fogColorM = AstroHaze(fogColorM, VdotS);\n#endif" },
+		{ "file": "/lib/lighting/mainLighting.glsl", "find": "vec3 highlightColor = normalize(", "put": "#include \"/lib/astronautics/shade.glsl\"\nvec3 highlightColor = normalize(" },
+		{ "file": "/lib/lighting/mainLighting.glsl", "find": "            shadowMult *= max(NdotLM * shadowTime, 0.0);", "put": "            shadowMult *= AstroShade(playerPos);\n            shadowMult *= max(NdotLM * shadowTime, 0.0);" },
+		{ "file": "/lib/lighting/mainLighting.glsl", "find": "shadowMult = vec3(pow2(lightmapY2) * max(NdotLM * shadowTime, 0.0));", "put": "shadowMult = vec3(AstroShade(playerPos) * pow2(lightmapY2) * max(NdotLM * shadowTime, 0.0));" },
+		{ "file": "/lib/lighting/cloudShadows.glsl", "find": "return cloudShadow;", "put": "return astroLight.w > 0.0 ? 1.0 : cloudShadow;" }
 	],
 	"files": {
-		"/lib/astronautics/clouds.glsl": "@astronautics:shaders/include/clouds.glsl"
+		"/lib/astronautics/clouds.glsl": "@astronautics:shaders/include/clouds.glsl",
+		"/lib/astronautics/shade.glsl": "@shade.glsl"
 	}
 }

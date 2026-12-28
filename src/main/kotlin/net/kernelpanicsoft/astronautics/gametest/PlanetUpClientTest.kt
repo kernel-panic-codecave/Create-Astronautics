@@ -13,6 +13,7 @@ import net.kernelpanicsoft.astronautics.client.pack.PackPatches
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.client.PlaceHud
+import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.astronautics.client.space.Clouds
 import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
@@ -474,6 +475,42 @@ class PlanetUpClientTest {
 				}
 			} finally {
 				runOnClient { AstronauticsConfig.Client.Render.cloudStyle = AstronauticsConfig.CloudStyle.VANILLA }
+			}
+			check(problems.isEmpty()) { problems.joinToString("; ") }
+		}
+	}
+
+	/** Under a shader pack, patched: the shadows of our clouds on the ground, near and far, and the same without them. */
+	@ClientGameTest
+	fun ClientGameTestContext.packShadows() {
+		if (!ClientTestInput.selected("packShadows") || !ModList.get().isLoaded("iris")) return
+		withTestWorld(seed = "4034789863617334394", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			command("gamerule doWeatherCycle false")
+			command("weather clear")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.FANCY) }
+			val at = computeOnClient { it.player!!.blockPosition() }
+			val problems = ArrayList<String>()
+			if (PackPatches.patched == null) problems += "the pack's not patched"
+			try {
+				for (look in listOf(PackLook("ground", "clear", 130, 20), PackLook("over", "clear", 420, 35), PackLook("high", "clear", 2500, 35), PackLook("late", "clear", 420, 35), PackLook("soft", "clear", 420, 35), PackLook("rain", "rain", 130, 10))) {
+					command("weather ${look.weather}")
+					command("execute positioned ${at.x} 80 ${at.z} run time set ${if (look.name == "late") 10800 else 7000}")
+					runOnClient { AstronauticsConfig.Client.Render.cloudStyle = if (look.name == "soft") AstronauticsConfig.CloudStyle.REALISTIC else AstronauticsConfig.CloudStyle.VANILLA }
+					command("tp @p ${at.x} ${look.y} ${at.z} 90 ${look.pitch}")
+					waitTicks(100)
+					settle()
+					for (on in listOf(true, false)) {
+						runOnClient { CloudShade.on = on }
+						waitTicks(20)
+						takeScreenshot("pack_shade_${look.name}_${if (on) "with" else "without"}")
+						val shaded = computeOnClient { CloudShade.shaded() }
+						CreateAstronautics.LOGGER.info("Pack: {} shadows {}: {} of the sea shaded, {} fps", look.name, on, shaded, computeOnClient { it.fps })
+						if (on != shaded > 0.0) problems += "${look.name}: shadows $on, but $shaded shaded"
+					}
+				}
+			} finally {
+				runOnClient { AstronauticsConfig.Client.Render.cloudStyle = AstronauticsConfig.CloudStyle.VANILLA; CloudShade.on = true }
 			}
 			check(problems.isEmpty()) { problems.joinToString("; ") }
 		}

@@ -578,7 +578,10 @@ windmills and flight.
 Clouds (from the ground and from space, built; the rest to build). The game's are replaced altogether, by our own, drawn by us so that they can be seen from orbit too:
 the weather's field on the surface, on the climb and as a shell round the globe, the same clouds from either side.
 - **Layers and kinds,** their thickness real: low (fog, flat grey sheets, fair-weather heaps), middle (ripples, grey
-  veils), high (wisps of ice), and storms rising through all of them, spreading at the top. Their shadows on the ground.
+  veils), high (wisps of ice), and storms rising through all of them, spreading at the top.
+- **Their shadows on the ground** (built: CloudShade), under a shader pack patched for them only: without one the game's
+  light is the sky's and the lamps' in one, and caves would darken too. How much of its star's light each layer lets
+  through is drawn to a picture over the sea round the camera, which the pack's sunlight is taken by, near ground and far.
 - **From space** (built: CloudShell): each layer a shell round the globe with its real bottom and top, the same cells and
   weather as its ground has. The low one's followed through cell by cell where storms stand in it; elsewhere they're all
   thinner than a cell's wide, and met as they lie. From far off, how much cloud there is.

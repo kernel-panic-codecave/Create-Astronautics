@@ -8,6 +8,7 @@ import net.irisshaders.iris.gl.uniform.FloatSupplier
 import net.irisshaders.iris.gl.uniform.UniformHolder
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency
 import net.irisshaders.iris.pipeline.WorldRenderingPhase
+import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GameRenderer
@@ -40,6 +41,12 @@ object PackSky {
 		val main = Minecraft.getInstance().mainRenderTarget
 		val into = bodies?.also { if (it.width != main.width || it.height != main.height) it.resize(main.width, main.height, Minecraft.ON_OSX) }
 			?: TextureTarget(main.width, main.height, true, Minecraft.ON_OSX).also { it.setClearColor(0f, 0f, 0f, 0f); bodies = it }
+		aside(into, draw)
+	}
+
+	/** [draw] into a picture of ours, cleared, and the pack's own again after. */
+	fun aside(into: TextureTarget, draw: () -> Unit) {
+		val main = Minecraft.getInstance().mainRenderTarget
 		val pipeline = Iris.getPipelineManager().pipelineNullable
 		// (Not the pack's to draw: not its sky's phase, nor its picture.)
 		pipeline?.setOverridePhase(WorldRenderingPhase.NONE)
@@ -90,11 +97,15 @@ object PackSky {
 		to.uniform4f(UniformUpdateFrequency.PER_FRAME, "astroTint", Supplier { tint })
 		to.uniform1f(UniformUpdateFrequency.PER_FRAME, "astroAir", FloatSupplier { air })
 		to.uniform1f(UniformUpdateFrequency.PER_FRAME, "astroSun", FloatSupplier { light })
+		to.uniform4f(UniformUpdateFrequency.PER_FRAME, "astroLight", Supplier { CloudShade.light })
+		to.uniform4f(UniformUpdateFrequency.PER_FRAME, "astroLayers", Supplier { CloudShade.layers })
+		to.uniform1f(UniformUpdateFrequency.PER_FRAME, "astroCurve", FloatSupplier { CloudShade.curve })
 	}
 
 	@JvmStatic
 	fun samplers(to: SamplerHolder) {
 		to.addDynamicSampler({ table }, "astroTable")
 		to.addDynamicSampler({ bodies?.colorTextureId ?: 0 }, "astroBodies")
+		to.addDynamicSampler({ CloudShade.texture }, "astroShade")
 	}
 }

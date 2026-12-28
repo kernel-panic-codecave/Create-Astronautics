@@ -148,26 +148,40 @@ object Clouds {
 
 	private const val FAR = 1.0e7
 
-	/** Those between [a] and [b] off; false if they aren't made yet. */
-	private fun draw(level: ClientLevel, field: CloudField, modelView: Matrix4f, projection: Matrix4f, camera: Vec3, a: Double, b: Double, pack: PackClouds? = null): Boolean {
-		val shader = SHADER ?: return false
-		val planet = PlanetGravity.of(level) ?: return false
+	/** A level's clouds as they are now from the camera: its cells in each layer's ([at]), and its [height] over the sea of a planet [radius] round. */
+	internal class Now(val over: Over, val at: DoubleArray, val skies: Skies, val height: Double, val radius: Double) {
+		val field get() = over.field
+	}
+
+	/** [level]'s clouds at [t] from [camera], what's been made of them since taken in and what's wanted begun; null if they aren't made yet, or aren't ours. */
+	internal fun now(level: ClientLevel, camera: Vec3, t: Double): Now? = ours(level)?.let { now(level, it, camera, t) }
+
+	private fun now(level: ClientLevel, field: CloudField, camera: Vec3, t: Double): Now? {
+		val planet = PlanetGravity.of(level) ?: return null
 		val shape = planet.shape
 		val over = overs[level]?.takeIf { it.field === field } ?: Over(field).also { overs.put(level, it)?.let(::drop) }
-		val partial = Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)
-		val t = SpaceClock.seconds(level, partial)
 		// (Where the camera is in each layer's cells.)
 		val at = carried(over, camera.x - shape.centreX, camera.z - shape.centreZ, t)
 		take(over)
 		make(over, at, t)
 		look(level, over, camera, t)
-		if (!over.ready) return false
-		val skies = over.skies!!
-		val height = camera.y - planet.sea
+		return if (over.ready) Now(over, at, over.skies!!, camera.y - planet.sea, planet.radius) else null
+	}
+
+	/** Those between [a] and [b] off; false if they aren't made yet. */
+	private fun draw(level: ClientLevel, field: CloudField, modelView: Matrix4f, projection: Matrix4f, camera: Vec3, a: Double, b: Double, pack: PackClouds? = null): Boolean {
+		val shader = SHADER ?: return false
+		val partial = Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)
+		val t = SpaceClock.seconds(level, partial)
+		val now = now(level, field, camera, t) ?: return false
+		val over = now.over
+		val at = now.at
+		val skies = now.skies
+		val height = now.height
 		val star = SurfaceSky.wayToStar(level, camera, t) ?: listOf(0.0, 1.0, 0.0)
 		val look = floatArrayOf(style.ordinal.toFloat(), star[0].toFloat(), star[1].toFloat(), star[2].toFloat())
 		if (pack != null) {
-			pack.set("CloudCell", field.cellX.toFloat(), field.cellZ.toFloat(), planet.radius.toFloat(), height.toFloat())
+			pack.set("CloudCell", field.cellX.toFloat(), field.cellZ.toFloat(), now.radius.toFloat(), height.toFloat())
 			pack.set("CloudSky", (camera.x - skies.x).toFloat(), (camera.z - skies.z).toFloat(), a.toFloat(), b.toFloat())
 			pack.set("CloudStyle", *look)
 			blended(true)
@@ -189,7 +203,7 @@ object Clouds {
 		val seen = SurfaceSky.seen(level)
 		val fog = RenderSystem.getShaderFogColor()
 		shader.safeGetUniform("CloudLight").set((light.x * sun[0]).toFloat(), (light.y * sun[1]).toFloat(), (light.z * sun[2]).toFloat(), 1f)
-		shader.safeGetUniform("CloudCell").set(field.cellX.toFloat(), field.cellZ.toFloat(), planet.radius.toFloat(), height.toFloat())
+		shader.safeGetUniform("CloudCell").set(field.cellX.toFloat(), field.cellZ.toFloat(), now.radius.toFloat(), height.toFloat())
 		shader.safeGetUniform("CloudSky").set((camera.x - skies.x).toFloat(), (camera.z - skies.z).toFloat(), a.toFloat(), b.toFloat())
 		shader.safeGetUniform("CloudStyle").set(look)
 		shader.safeGetUniform("SkySun").set(seen?.sun ?: NONE)
@@ -216,14 +230,14 @@ object Clouds {
 	/** The layers, the farthest from a camera [height] up first. */
 	private fun farthest(height: Double): List<Layer> = Layer.entries.sortedByDescending { abs(it.base - height) }
 
-	private fun layerOf(layer: Layer, skies: Skies): FloatArray = floatArrayOf(layer.ordinal.toFloat(), layer.base.toFloat(),
+	internal fun layerOf(layer: Layer, skies: Skies): FloatArray = floatArrayOf(layer.ordinal.toFloat(), layer.base.toFloat(),
 		skies.tops[layer.ordinal] + if (style == AstronauticsConfig.CloudStyle.VANILLA) 0f else BODIED, layer.share.toFloat())
 
 	/** How much higher than the game's flat ones a cloud of the other styles can stand (blocks). */
 	private const val BODIED = 48f
 
 	/** The camera's cells of [layer]'s ([at]) from each square's middle, in cells of that square's: exact near, whatever the map's size. */
-	private fun from(over: Over, at: DoubleArray, layer: Layer): Matrix4f {
+	internal fun from(over: Over, at: DoubleArray, layer: Layer): Matrix4f {
 		val c = layer.ordinal
 		val from = FloatArray(LEVELS * 2)
 		for (l in 0 until LEVELS) for (k in 0..1) from[2 * l + k] = ((at[2 * c + k] - over.middles[l]!![2 * c + k]) / (1L shl l)).toFloat()

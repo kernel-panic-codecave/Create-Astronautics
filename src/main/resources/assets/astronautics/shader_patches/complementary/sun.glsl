@@ -14,3 +14,11 @@ uniform float astroAir;
 uniform float astroSun;
 uniform sampler2D astroTable;
 uniform sampler2D astroBodies;
+
+// Our clouds' shadows (CloudShade): the way to what lights the ground, and how much they're seen (0: there are none); how high
+// each layer is over the sea, and the camera; how fast the ground falls away with its distance squared; and their picture.
+uniform vec4 astroLight;
+uniform vec4 astroLayers;
+uniform float astroCurve;
+uniform sampler2D astroShade;
+#define ASTRO_SHADE_HALF 2000.0
