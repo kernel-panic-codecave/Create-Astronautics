@@ -110,6 +110,14 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 			)
 		}
 
+		object Giants : CategorySpec(Component.translatable("config.astronautics.giants"), "giants") {
+			val crushPressure by double(
+				title = Component.translatable("config.astronautics.giants.crush_pressure"),
+				comment = Component.translatable("config.astronautics.giants.crush_pressure.comment"),
+				default = 100.0,
+			)
+		}
+
 		object Time : CategorySpec(Component.translatable("config.astronautics.time"), "time") {
 			val dilateTicks by boolean(
 				title = Component.translatable("config.astronautics.time.dilate_ticks"),

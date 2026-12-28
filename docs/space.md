@@ -622,8 +622,17 @@ half the size. What they're made of comes of the seed and how warm their star ke
 black and glowing dully, clouds of rock; ice giants pale cyan to deep blue. Heights go by scale heights, as many blocks for
 its radius as a planet's (Jupiter's some 19 000), from where it's one atmosphere: its globe's radius.
 
-Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
-crushing depth.
+**Diving in** (built: GiantAir): gas and ice giants have no level: a dive stays in a frame falling through the giant's map.
+- **Pressure** goes up by e each scale height down; thrusters go by it as on a planet.
+- **Drag** goes by the square of the speed against the air, which turns with the giant. What all in a frame feel alike slows the
+  frame's own fall, so an entry at orbit's speed doesn't fling anybody about their ship; only what one ship feels otherwise is a
+  force on it. Wings and balloons don't know of it yet (they go by the frame, not the air): with the aerodynamics (order 10).
+- **Sight** closes in with depth: some 200 blocks round Jupiter at 100 atmospheres. By day all in the air is lit by it (its
+  colour there, dark by some three scale heights down) and it hides the stars; shader packs light ships their own way, dark as elsewhere in space.
+- **Crushing** (the user's choice): past 100 atmospheres (the config's; some 87 000 blocks under Jupiter's one atmosphere), ships lose
+  blocks from the outside in, and whoever's there is hurt, faster the deeper. One number for all ships till **hull integrity**
+  (the user's, for later: impulse and warp craft above all, which needn't be built like rockets): GiantAir.bears is
+  where a ship's own goes.
 
 Asteroids have no level either: each is a Sable body, a lump of rock from a few blocks across to a small moon's size, so
 a full one is landed on, walked about and drilled like any ship, and a small one is grappled and towed. A system's belts

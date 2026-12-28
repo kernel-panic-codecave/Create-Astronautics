@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.mixin;
 
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
+import net.kernelpanicsoft.astronautics.space.GiantAir;
 import net.kernelpanicsoft.astronautics.space.PlanetGravity;
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions;
 import net.minecraft.server.level.ServerLevel;
@@ -39,7 +40,8 @@ public class SpaceGravityMixin {
 	@Inject(method = "getAirPressure", at = @At("HEAD"), cancellable = true)
 	private static void astronautics$noAirInSpace(Level level, Vector3dc pos, CallbackInfoReturnable<Double> cir) {
 		if (SpaceDimensions.isSpace(level)) {
-			cir.setReturnValue(0.0);
+			// (Nor any air, but a giant's, in a frame that's gone down into it.)
+			cir.setReturnValue(GiantAir.pressure(level, pos));
 			return;
 		}
 		// (On a planet's surface, its own air: its class's at its sea, thinning to nothing by its orbit boundary.)

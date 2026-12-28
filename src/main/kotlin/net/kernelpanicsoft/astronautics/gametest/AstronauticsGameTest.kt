@@ -55,6 +55,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<ProceduralPlacesGameTest>(only)) register<ProceduralPlacesGameTest>()
 			if (wants<FrameGroupsGameTest>(only)) register<FrameGroupsGameTest>()
 			if (wants<PlanetGravityGameTest>(only)) register<PlanetGravityGameTest>()
+			if (wants<GiantAirGameTest>(only)) register<GiantAirGameTest>()
 			if (wants<LodStoreGameTest>(only)) register<LodStoreGameTest>()
 			if (wants<FarFeaturesGameTest>(only)) register<FarFeaturesGameTest>()
 			if (wants<FarGroundGameTest>(only)) register<FarGroundGameTest>()
