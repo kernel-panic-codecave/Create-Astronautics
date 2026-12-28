@@ -15,29 +15,114 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.levelgen.SurfaceRules
 import net.neoforged.neoforge.registries.DeferredRegister
+import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * The Realistic world type's rock ([PlanetLand]) in layers, one over another from any depth to any height, tilted and folded
  * with the land (Land.lie): under the whole surface, some way down (Land.cover), the game's own stone and deepslate beneath, its deep ores in them as ever.
  * Which rocks, how thick and how they lie, its style's ([Geology]), by tag, so packs and mods can add theirs; in what order,
- * by the planet's seed.
+ * by the planet's seed. By climate, if its style says: the same layers through all of them, each of one climate's rock till it's
+ * enough the next's ([Bed]), so going from one to another they change one by one, no line where all do.
  */
 class Strata(seed: Long, geology: Geology = Geology.EARTH) {
-	/** What's at each height, before it's tilted: over and over, every [DEEP] blocks. */
-	private val layers = layers(seed xor 0x57A7AL, geology.rocks, geology.seams, geology.thick)
+	/** How the rock is at a column: its layers [lie] blocks lower than where they're level, and how [dry], [wet] or [cold] it is, for its rocks (together 1 at most). */
+	class Bed(val lie: Double, val dry: Double = 0.0, val wet: Double = 0.0, val cold: Double = 0.0) {
+		companion object {
+			/** By its climate, as its biomes have it: dry in deserts, badlands and savannas; wet from forests to jungles; cold from taigas on. */
+			fun of(lie: Double, warmth: Double, rain: Double): Bed {
+				// (Past 0.55 it's all desert and badlands, to the game, however wet; under that, jungle where it is.)
+				val dry = max(over(warmth, 0.5, 0.57), over(warmth, 0.1, 0.35) * over(-rain, 0.0, 0.25))
+				return Bed(lie, dry, (1.0 - dry) * over(rain, 0.05, 0.35) * over(warmth, -0.15, 0.1), over(-warmth, 0.15, 0.45))
+			}
 
-	/** And what's under the land's base, if that's another rock. */
-	private val base = geology.base?.let { layers(seed xor 0xBA5EL, it, null, geology.thick) }
+			private fun over(value: Double, from: Double, to: Double): Double = ((value - from) / (to - from)).coerceIn(0.0, 1.0)
+		}
+	}
 
-	private val blocks: Set<Block> = (layers.asSequence() + base.orEmpty().asSequence()).map { it.block }.toSet()
+	/** Its layers: which is at each height, before it's tilted, over and over, every [DEEP] blocks; how far into its place's climates each still has another's rock. */
+	private val beds = Beds(seed xor 0x57A7AL, geology.thick, geology.seams != null)
 
-	/** The rock [y] up in layers that lie [lie] blocks lower here than where they're level. */
-	fun at(y: Int, lie: Double): BlockState = (if (base != null && y + BASE_LIES * lie < BASE) base else layers)[floor(y + lie).toInt().mod(DEEP)]
+	/** Each layer's rock, and where it's dry, wet and cold; and what's under the land's base, if that's another rock. */
+	private val plain = beds.of(geology.rocks, geology.seams, geology.clear, 0)
+	private val dry = geology.dry?.let { beds.of(it, geology.seams, true, 1) } ?: plain
+	private val wet = geology.wet?.let { beds.of(it, geology.seams, geology.clear, 2) } ?: plain
+	private val cold = geology.cold?.let { beds.of(it, geology.seams, geology.clear, 3) } ?: plain
+	private val base = geology.base?.let { beds.of(it, null, geology.clear, 4) }
+	private val clear = geology.clear
+
+	private val blocks: Set<Block> = listOfNotNull(plain, dry, wet, cold, base).flatMap { rocks -> rocks.map { it.block } }.toSet()
+
+	/** The rock at block [x], [y], [z], its layers there as [bed] has them. */
+	fun at(x: Int, y: Int, z: Int, bed: Bed): BlockState {
+		// (One passes into the next over a few blocks, but where they're clear.)
+		val ragged = if (clear) 0.0 else RAGGED * (1.0 - bed.dry)
+		val off = if (ragged == 0.0) 0.0 else ragged * (2.0 * unit(Hash.mix(Hash.mix(x.toLong() * 31 + y) + z)) - 1.0)
+		val layer = beds.at[floor(y + bed.lie + off).toInt().mod(DEEP)]
+		if (base != null && y + BASE_LIES * bed.lie < BASE) return base[layer]
+		val turn = beds.turn[layer]
+		return when {
+			turn < bed.dry -> dry
+			turn < bed.dry + bed.wet -> wet
+			turn < bed.dry + bed.wet + bed.cold -> cold
+			else -> plain
+		}[layer]
+	}
 
 	/** Whether [state] is a rock of its layers. */
 	operator fun contains(state: BlockState): Boolean = state.block in blocks
+
+	/** Layers from a [seed], [scale] times as thick as Earth's, some of them [seamed]: thin. */
+	private class Beds(private val seed: Long, scale: Double, seamed: Boolean) {
+		/** Which layer's at each height. */
+		val at = IntArray(DEEP)
+		private val thin = ArrayList<Boolean>()
+		private val tall = ArrayList<Int>()
+
+		init {
+			var y = 0
+			while (y < DEEP) {
+				val seam = seamed && unit(0, tall.size) < SEAMED
+				val much = unit(1, tall.size).let { if (seam) 1 + (2 * it).toInt() else ((3 + (13 * it * it).toInt()) * scale).roundToInt().coerceAtLeast(1) }
+				for (i in y until minOf(y + much, DEEP)) at[i] = tall.size
+				thin += seam; tall += much
+				y += much
+			}
+		}
+
+		/** How much of a climate it takes for each layer to be of its rock. */
+		val turn = DoubleArray(tall.size) { unit(2, it) }
+
+		private fun unit(what: Int, n: Int): Double = unit(Hash.mix(Hash.mix(seed + what) + n))
+
+		/** Each layer's rock, of [rocks] and [seams]: [clear], any after any; else thick beds mostly of one, the rest those most like it, and few seams. [which] of the planet's these are. */
+		fun of(rocks: TagKey<Block>, seams: TagKey<Block>?, clear: Boolean, which: Int): Array<BlockState> {
+			val from = blocks(rocks).ifEmpty { listOf(Blocks.STONE) }
+			val few = seams?.let(::blocks).orEmpty()
+			val own = 8 * (which + 1)
+			var last: Block? = null
+			var main = from[0]; var like = listOf(main); var left = 0
+			return Array(tall.size) { n ->
+				if (left <= 0) {
+					left = BED + (BED * unit(own, n)).toInt()
+					main = (from - main).ifEmpty { from }.let { it[(unit(own + 1, n) * it.size).toInt()] }
+					like = (from - main).sortedBy { apart(it, main) }.take(2).ifEmpty { listOf(main) }
+				}
+				left -= tall[n]
+				val pick = unit(own + 2, n); val other = unit(own + 3, n)
+				val block = when {
+					thin[n] && few.isNotEmpty() && (clear || pick < FEW) -> few[(other * few.size).toInt()]
+					clear -> (from - setOfNotNull(last)).ifEmpty { from }.let { it[(other * it.size).toInt()] }
+					pick < MAIN -> main
+					else -> like[(other * like.size).toInt()]
+				}
+				last = block
+				block.defaultBlockState()
+			}
+		}
+	}
 
 	/** [under]'s blocks, and where it has bare stone, or leaves it, the land's layers. */
 	class Rule(val under: SurfaceRules.RuleSource) : SurfaceRules.RuleSource {
@@ -47,12 +132,12 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 			val rule = under.apply(context)
 			val land = PlanetSurfaces.land(context.randomState) ?: return rule
 			// (Asked down a column, block after block: how its layers lie worked out once for it.)
-			var x = Int.MIN_VALUE; var z = Int.MIN_VALUE; var lie = 0.0; var least = 0.0
+			var x = Int.MIN_VALUE; var z = Int.MIN_VALUE; var bed = Bed(0.0); var least = 0.0
 			return SurfaceRules.SurfaceRule { bx, by, bz ->
 				val block = rule.tryApply(bx, by, bz)
 				if (block != null && block !== STONE) return@SurfaceRule block
-				if (bx != x || bz != z) { x = bx; z = bz; lie = land.lie(bx, bz); least = land.plain(bx, bz) }
-				if (by < least) block else land.strata.at(by, lie)
+				if (bx != x || bz != z) { x = bx; z = bz; bed = land.bed(bx, bz); least = land.plain(bx, bz) }
+				if (by < least) block else land.strata.at(bx, by, bz, bed)
 			}
 		}
 	}
@@ -66,6 +151,23 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 
 		/** How many layers are seams. */
 		private const val SEAMED = 0.14
+
+		/** Where they aren't clear: how thick a bed mostly of one rock is, at least (blocks; twice it at most), how much of it's that, and how many of the seams are; and how far (blocks) either side of where they meet one's in the other. */
+		private const val BED = 70
+		private const val MAIN = 0.7
+		private const val FEW = 0.15
+		private const val RAGGED = 1.8
+
+		private fun unit(bits: Long): Double = (bits ushr 11) * (1.0 / (1L shl 53))
+
+		/** How unlike two rocks look: by their colours on a map, but for those whose isn't theirs. */
+		private fun apart(a: Block, b: Block): Int {
+			fun colour(block: Block) = if (block === Blocks.TUFF) TUFF else block.defaultMapColor().col
+			val x = colour(a); val y = colour(b)
+			return listOf(16, 8, 0).sumOf { abs((x shr it and 255) - (y shr it and 255)) }
+		}
+
+		private const val TUFF = 0x6C6D66
 
 		private val STONE = Blocks.STONE.defaultBlockState()
 		private val CODEC: MapCodec<Rule> = SurfaceRules.RuleSource.CODEC.fieldOf("under").xmap(::Rule, Rule::under)
@@ -82,27 +184,6 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 		/** How high (blocks) the land's base comes, where its layers are level: under the sea's floor and the deepest valleys, mostly; and how much of their tilt it has. */
 		private const val BASE = 54.0
 		private const val BASE_LIES = 0.25
-
-		/** [DEEP] blocks of [rocks]' layers, [seams] among them, [scale] times as thick as Earth's. */
-		private fun layers(seed: Long, rocks: TagKey<Block>, seams: TagKey<Block>?, scale: Double): Array<BlockState> {
-			val thick = blocks(rocks).ifEmpty { listOf(Blocks.STONE) }
-			val thin = seams?.let(::blocks).orEmpty()
-			fun unit(n: Int) = (Hash.mix(Hash.mix(seed) + n) ushr 11) * (1.0 / (1L shl 53))
-			var n = 0
-			val all = ArrayList<BlockState>()
-			var last: Block? = null
-			while (all.size < DEEP) {
-				val seam = thin.isNotEmpty() && unit(n++) < SEAMED
-				val from = if (seam) thin else thick
-				var block = from[(unit(n++) * from.size).toInt()]
-				if (block == last && from.size > 1) block = from[(from.indexOf(block) + 1 + (unit(n) * (from.size - 1)).toInt()) % from.size]
-				n++
-				val blocks = unit(n++).let { if (seam) 1 + (2 * it).toInt() else 3 + (13 * it * it).toInt() }
-				repeat(if (seam) blocks else (blocks * scale).roundToInt().coerceAtLeast(1)) { all += block.defaultBlockState() }
-				last = block
-			}
-			return Array(DEEP) { all[it] }
-		}
 
 		/** (By name: a tag's order is its files'.) */
 		private fun blocks(tag: TagKey<Block>): List<Block> =

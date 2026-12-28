@@ -21,8 +21,8 @@ import kotlin.math.sin
 /** The Realistic world type seen: a world of it made as from the world screen, shot by its rivers and over its ranges. */
 @Suppress("unused")
 class RealisticLandClientTest {
-	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]. */
-	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val fits: (PlanetLand, Int, Int) -> Boolean)
+	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]; [pole]: toward one, where it's cold. */
+	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val fits: (PlanetLand, Int, Int) -> Boolean)
 
 	private companion object {
 		fun round(land: PlanetLand, x: Int, z: Int, far: Int): List<PlanetLand.Column> = (0 until 8).map { land.column(x + (far * cos(it * PI / 4)).toInt(), z + (far * sin(it * PI / 4)).toInt()) }
@@ -31,10 +31,10 @@ class RealisticLandClientTest {
 		fun cliff(land: PlanetLand, x: Int, z: Int): Boolean = land.column(x, z).height.let { h -> round(land, x, z, 80).count { it.height > h + 40 } >= 2 && round(land, x, z, 50).count { it.height < h + 8 } >= 3 }
 
 		val VIEWS = listOf(
-			View("cliff_desert", 28, 2, 66..160, 0.6..1.0, ::cliff),
-			View("cliff_tropical", 28, 2, 66..160, 0.25..0.5, ::cliff),
-			View("cliff_temperate", 28, 2, 66..160, -0.1..0.15, ::cliff),
-			View("cliff_snowy", 28, 2, 66..160, -0.9..-0.5, ::cliff),
+			View("cliff_desert", 28, 2, 66..160, 0.6..1.0, fits = ::cliff),
+			View("cliff_tropical", 28, 2, 66..160, 0.25..0.5, fits = ::cliff),
+			View("cliff_temperate", 28, 2, 66..160, -0.1..0.15, fits = ::cliff),
+			View("cliff_snowy", 28, 2, 66..160, -0.9..-0.5, pole = true, fits = ::cliff),
 			View("table_cliffs", 26, 2, 66..150, -0.2..0.6) { land, x, z -> land.column(x, z).let { c -> c.table > 0.5 && round(land, x, z, 80).count { it.height > c.height + 28 } >= 2 && round(land, x, z, 50).count { it.height < c.height + 8 } >= 3 } },
 			View("range_cliffs", 45, 4, 110..180, -0.2..0.2) { land, x, z -> land.column(x, z).let { c -> c.range > 0.7 && round(land, x, z, 90).count { it.height > c.height + 60 } >= 2 && round(land, x, z, 60).count { it.height < c.height + 10 } >= 3 } },
 			View("mountain_lake", 55, 16, 80..160, -0.4..0.1) { land, x, z -> land.column(x, z).let { c -> c.lake && c.water > 72 && !land.column(x + 24, z).lake && round(land, x, z, 260).count { it.height > c.water + 60 } >= 3 } },
@@ -71,7 +71,7 @@ class RealisticLandClientTest {
 						if (tried % 600 == 0) {
 							// (Its climate told first, which costs least; none so warm and so high in a while, and any climate will do.)
 							var looked = 0
-							do { x0 = random.nextInt(2_400_000) - 1_200_000; z0 = random.nextInt(1_600_000) - 800_000 }
+							do { x0 = random.nextInt(2_400_000) - 1_200_000; z0 = random.nextInt(1_600_000) - 800_000; if (view.pole) z0 = z0 / 4 - 1_600_000 }
 							while (looked++ < 3000 && (looked < 2000 && warm(x0, z0) !in view.warm || land.column(x0, z0).height.toInt() !in view.high))
 						}
 						val x = x0 + random.nextInt(4000) - 2000; val z = z0 + random.nextInt(4000) - 2000

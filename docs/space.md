@@ -1133,6 +1133,12 @@ written as a plan.
     `astronautics:strata_seams`, thin ones between. They end 46 blocks or so down, and at y 8 whatever's over it: plain stone
     under that, and deepslate, for ore generators and the deep ores (the user's rule). Ores and caves take the layers for stone,
     in this world type only.
+  - Its rock by climate (the user's: some stones look better, and make more sense, in some climates; built: `Strata.Bed`):
+    sandstones and terracotta where it's hot and dry, limestone, calcite and dripstone where it's warm and wet, granite, diorite
+    and andesite where it's cold (`strata/dry`, `wet`, `cold`), all sorts between. The layers are the same through all of them,
+    each of one climate's rock till it's enough the next's, so they change one by one. And quieter (the user's: on most
+    cliffs layers aren't plain to see): thick beds mostly of one rock, those most like it among them, one passing into the
+    next over a few blocks, few bright seams; clear stripes only where it's hot and dry, or its style says (`clear`: H, K).
   - Each class's own geology (the user's; built: `Geology`, a style's `strata`): its own tags of stones (`astronautics:strata/…`),
     its seams' and its base's, the older rock everything was laid on, down by the sea's floor; how thick its layers are, how
     tilted, folded, crumpled in its ranges and broken up. M all kinds, much folded; O limestone over basalt; L older, gentler; H

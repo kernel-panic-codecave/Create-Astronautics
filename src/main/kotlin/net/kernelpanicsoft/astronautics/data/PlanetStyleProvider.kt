@@ -141,11 +141,11 @@ abstract class PlanetStyleProvider(
 
 		/**
 		 * Its planets' rock in the Realistic world type ([Geology]), of the tags `astronautics:strata/<name>`, that with `_seams`
-		 * if it has [seams] and with `_base` if it has another [base]; its layers [thick] and lying as they're told.
+		 * if it has [seams] and with `_base` if it has another [base]; its layers [thick], [clear] and lying as they're told.
 		 */
-		fun strata(name: String, seams: Boolean = false, base: Boolean = false, thick: Double = 1.0, tilt: Double = 1.0, fold: Double = 1.0, crumple: Double = fold, broken: Double = 0.0) {
+		fun strata(name: String, seams: Boolean = false, base: Boolean = false, thick: Double = 1.0, tilt: Double = 1.0, fold: Double = 1.0, crumple: Double = fold, broken: Double = 0.0, clear: Boolean = false) {
 			rock = Geology(Geology.tag("strata/$name"), if (seams) Geology.tag("strata/${name}_seams") else null, if (base) Geology.tag("strata/${name}_base") else null,
-				thick, Land.Beds(tilt, fold, crumple, broken))
+				thick, Land.Beds(tilt, fold, crumple, broken), clear)
 		}
 
 		/** Its planets' one colour from afar. */

@@ -266,13 +266,15 @@ class RealisticLandGameTest {
 		var layered = 0; var other = 0; var under = 0; var stray = 0; var without = 0
 		val rocks = HashMap<String, Int>(); val soils = HashMap<String, Int>()
 		fun name(state: BlockState) = BuiltInRegistries.BLOCK.getKey(state.block).path
+		/** Whether [state] is what the game has under its own deserts and badlands, too. */
+		fun deserts(state: BlockState) = name(state).let { "sandstone" in it || "terracotta" in it }
 		for ((px, pz) in places) {
 			val p = ChunkPos(px shr 4, pz shr 4)
 			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
 			for (z in 0 until 16 step 3) for (x in 0 until 16 step 3) {
 				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
 				val column = land.column(bx, bz)
-				val lie = land.lie(bx, bz); val least = land.plain(bx, bz)
+				val bed = land.bed(bx, bz); val least = land.plain(bx, bz)
 				var seen = 0
 				for (y in column.top downTo -20) {
 					val block = chunk.getBlockState(at.set(bx, y, bz))
@@ -280,9 +282,9 @@ class RealisticLandGameTest {
 					// (Under its soil, or its sand.)
 					if (y > column.top - 12) continue
 					if (y >= least) {
-						if (block == land.strata.at(y, lie)) { layered++; seen++; rocks.merge(name(block), 1, Int::plus) }
+						if (block == land.strata.at(bx, y, bz, bed)) { layered++; seen++; rocks.merge(name(block), 1, Int::plus) }
 						// (Soil and sand on a cave's floor near the surface, or down a desert, are the game's own; rock's never but the land's.)
-						else if (block in land.strata) other++ else soils.merge(name(block), 1, Int::plus)
+						else if (block in land.strata && !deserts(block)) other++ else soils.merge(name(block), 1, Int::plus)
 					} else if (block.`is`(Blocks.STONE) || block.`is`(Blocks.DEEPSLATE)) under++ else stray++
 				}
 				if (seen == 0) without++
@@ -332,11 +334,11 @@ class RealisticLandGameTest {
 				val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
 				for (z in 0 until 16 step 4) for (x in 0 until 16 step 4) {
 					val bx = p.minBlockX + x; val bz = p.minBlockZ + z
-					val lie = land.lie(bx, bz)
+					val bed = land.bed(bx, bz)
 					for (y in land.column(bx, bz).top - 12 downTo ceil(land.plain(bx, bz)).toInt()) {
 						val block = chunk.getBlockState(at.set(bx, y, bz))
 						if (block.isAir || !block.fluidState.isEmpty) continue
-						if (block == land.strata.at(y, lie)) { layered++; rocks.merge(BuiltInRegistries.BLOCK.getKey(block.block).path, 1, Int::plus) }
+						if (block == land.strata.at(bx, y, bz, bed)) { layered++; rocks.merge(BuiltInRegistries.BLOCK.getKey(block.block).path, 1, Int::plus) }
 						// (Soil and sand on a cave's floor near the surface, or down a desert, are its style's or the game's own.)
 						else if (block in land.strata || block.`is`(Blocks.STONE)) other++ else soils.merge(BuiltInRegistries.BLOCK.getKey(block.block).path, 1, Int::plus)
 					}

@@ -33,10 +33,10 @@ import kotlin.math.max
 
 /**
  * A planet's ground in the Realistic world type (docs/space.md): [Land], a function of the place alone, for a planet of
- * [shape] and [seed], its seas where [continents] (its own, tagged) has them, what lakes have no way out where there's little [rain] (likewise), [craters] dug in it if it has any (then no
+ * [shape] and [seed], its seas where [continents] (its own, tagged) has them, what lakes have no way out where there's little [rain] (likewise), its rock by how [warm] it is and that, [craters] dug in it if it has any (then no
  * water ever wore it). Its columns are worked out whole ([column]), each thread keeping those it last asked for.
  */
-class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val rain: DensityFunction, private val craters: Craters.Field?) {
+class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val rain: DensityFunction, private val warm: DensityFunction, private val craters: Craters.Field?) {
 	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null, beds = (shape.geology ?: Geology.EARTH).lie), { x, z -> at(rain, x, z) < DRY }) { x, z -> at(continents, x, z) }
 
 	private fun at(function: DensityFunction, x: Double, z: Double): Double = function.compute(DensityFunction.SinglePointContext(floor(x).toInt(), 0, floor(z).toInt()))
@@ -78,6 +78,14 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 	fun lie(x: Int, z: Int): Double = land.lie(x + 0.5, z + 0.5, column(x, z).range)
 	fun plain(x: Int, z: Int): Double = max(column(x, z).height - land.cover(x + 0.5, z + 0.5), Strata.LEAST)
 	val strata: Strata by lazy { Strata(land.seed, shape.geology ?: Geology.EARTH) }
+
+	/** The rock at block [x], [z]: how its layers lie, and which climate's they are. */
+	fun bed(x: Int, z: Int): Strata.Bed {
+		if (shape.geology?.climates == false) return Strata.Bed(lie(x, z))
+		val warmth = PlanetNoise.temperature(shape, at(warm, x.toDouble(), z.toDouble()), x, z)
+		val rain = PlanetNoise.humidity(shape, at(rain, x.toDouble(), z.toDouble()), x, z)
+		return Strata.Bed.of(lie(x, z), warmth, rain)
+	}
 
 	/** How steeply the ground rises (blocks a block) east, and south, at block [x], [z]. */
 	fun slopeX(x: Int, z: Int): Double = (column(x + 2, z).height - column(x - 2, z).height) / 4.0
@@ -145,7 +153,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			var ours = false
 			router.finalDensity().mapAll { if (it is Function) ours = true; it }
 			if (!ours) return null
-			return made.computeIfAbsent(shape to seed) { PlanetLand(shape, seed, PlanetNoise.continents(router, shape), PlanetNoise.rain(router, shape), craters) }
+			return made.computeIfAbsent(shape to seed) { PlanetLand(shape, seed, PlanetNoise.continents(router, shape), PlanetNoise.rain(router, shape), PlanetNoise.warmth(router, shape), craters) }
 		}
 
 		/** Lets go of them (their server's stopped). */
