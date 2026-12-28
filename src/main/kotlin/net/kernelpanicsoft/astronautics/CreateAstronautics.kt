@@ -23,6 +23,8 @@ import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
 import net.kernelpanicsoft.astronautics.sound.AstronauticsSounds
+import net.kernelpanicsoft.astronautics.space.CompactStars
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SleepWarp
 import net.kernelpanicsoft.astronautics.space.SpaceClock
@@ -124,6 +126,8 @@ object CreateAstronautics {
 		SystemBodies.init()
 		SurfaceCrossing.init()
 		FrameCrossing.init()
+		CompactStars.init()
+		NaturalWormholes.init()
 		GlobeMaps.init()
 		LodTiles.init()
 		Throats.init()

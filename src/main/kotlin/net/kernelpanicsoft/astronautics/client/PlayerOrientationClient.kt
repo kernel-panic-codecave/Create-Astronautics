@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client
 
+import dev.ryanhcode.sable.sublevel.SubLevel
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.physics.toDegrees
@@ -84,18 +85,49 @@ object PlayerOrientationClient {
 		val minecraft = Minecraft.getInstance()
 		if (entity == null || entity !== minecraft.player) return null
 		val space = Throats.space(entity.level())
+		// (In a ship's seat, the ship's own camera.)
+		if (space != null && entity.isPassenger && Throats.shipOf(entity) != null) return null
 		if (space == null && PlayerOrientation.isUpright(frame) && PlayerOrientation.isUpright(frameO)) return null
 		val partial = ReferenceFrame.playerPartial(minecraft.timer.getGameTimeDeltaPartialTick(true))
 		val q = Quaterniond(frameO).slerp(frame, partial.toDouble())
-		if (space != null) space.chart(space.around(entity.getPosition(partial))).mul(q, q)
+		if (space != null) space.chart(space.around(anchor(entity, partial))).mul(q, q)
 		return Quaternionf(q.x.toFloat(), q.y.toFloat(), q.z.toFloat(), q.w.toFloat())
+	}
+
+	/** [PlayerOrientation.anchor], between ticks. */
+	private fun anchor(entity: Entity, partial: Float): Vec3 {
+		val ship = Throats.shipOf(entity) ?: return entity.getPosition(partial)
+		val now = ship.logicalPose().position().let { Vec3(it.x(), it.y(), it.z()) }
+		val was = ship.lastPose().position().let { Vec3(it.x(), it.y(), it.z()) }
+		// (Over a fold, or just come: where it is.)
+		return if (was.distanceTo(now) > 16.0) now else was.lerp(now, partial.toDouble())
+	}
+
+	/** The ship the player was aboard last tick, in a throat. */
+	private var aboard: SubLevel? = null
+
+	/** In a throat, [player] on or off a ship: its frame's held elsewhere now ([PlayerOrientation.anchor]), what it sees as it was. */
+	private fun reanchor(player: LocalPlayer) {
+		val space = Throats.space(player.level())
+		val ship = if (space == null) null else Throats.shipOf(player)
+		val was = aboard
+		aboard = ship
+		if (space == null || ship === was) return
+		if (was != null && (was.isRemoved || was.level !== player.level())) return
+		fun at(on: SubLevel?): Vec3 = on?.logicalPose()?.position()?.let { Vec3(it.x(), it.y(), it.z()) } ?: player.position()
+		val by = space.chart(space.around(at(ship))).conjugate().mul(space.chart(space.around(at(was))))
+		if (!PlayerOrientation.isFinite(by)) return
+		frame.premul(by).normalize()
+		frameO.premul(by).normalize()
 	}
 
 	private fun tick() {
 		val player = Minecraft.getInstance().player ?: return reset()
 		if (player.isDeadOrDying) return reset()
 		frameO.set(frame)
+		val entered = pending.isNotEmpty()
 		applyPending(player)
+		if (entered) aboard = Throats.shipOf(player) else reanchor(player)
 		val level = player.level()
 		// (Seated, the seat's camera is the ship's (Sable, Aeronautics turn a rider with its ship): no frame of ours on
 		// top of it. Upright, and left so till it stands up.)
@@ -151,7 +183,7 @@ object PlayerOrientationClient {
 		val space = Throats.space(level) ?: return
 		val record = Throats.record(level) ?: return
 		val centre = player.position().add(0.0, player.bbHeight / 2.0, 0.0)
-		val n = space.around(centre)
+		val n = space.around(PlayerOrientation.anchor(player))
 		val motion = PlayerOrientation.turn(frame, player.deltaMovement)
 		val along = motion.dot(n)
 		if (abs(along) < 1e-3) return

@@ -59,9 +59,9 @@ object Wormholes {
 	/** [level]'s loaded wormhole mouths. */
 	fun mouths(level: Level): List<WormholePortal> = synchronized(index) { index[level]?.filter { !it.isRemoved }.orEmpty() }
 
-	/** Adds [wormhole] (its unset levels [level]'s): its mouths' portals, on the server. */
-	fun add(level: Level, wormhole: Wormhole) {
-		val server = (level as? ServerLevel)?.server ?: return
+	/** Adds [wormhole] (its unset levels [level]'s): its mouths' portals, on the server; its id. */
+	fun add(level: Level, wormhole: Wormhole): UUID? {
+		val server = (level as? ServerLevel)?.server ?: return null
 		val levelA = wormhole.levelA ?: level.dimension()
 		val levelB = wormhole.levelB ?: level.dimension()
 		val id = UUID.randomUUID()
@@ -84,6 +84,7 @@ object Wormholes {
 			id, levelA, Vec3(wormhole.a.x(), wormhole.a.y(), wormhole.a.z()), levelB, Vec3(wormhole.b.x(), wormhole.b.y(), wormhole.b.z()),
 			wormhole.throat, wormhole.length,
 		))
+		return id
 	}
 
 	/** The wormholes with a loaded mouth in [level] (each once, from here). */

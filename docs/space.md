@@ -654,11 +654,49 @@ ships near it. A belt's thousands are mostly numbers:
 
 ## Compact bodies
 
-White dwarfs, neutron stars and black holes keep their real compactness, not the square-root rule: a neutron star's
-surface at 2–3 r_s (it lenses its surroundings, and part of its own far side), a white dwarf's lensing real but slight,
-a black hole as the lens draws it now. The galaxy's central black hole at its real size in the core cell: big enough
-that its horizon's tides are nothing; inside it, the lens drawn from within, and a warp drive able to outrun the
-inflow (√(r_s/r)·c) while it's still slow enough.
+White dwarfs, neutron stars and black holes keep their real compactness, not the square-root rule (built: PlaySystem,
+CompactBody). By the game's own pull and light's real speed a horizon's 2GM/c² is some 120 blocks a sun: a star's hole one
+to a few thousand blocks across, a neutron star 2.7 of its horizons, some 450; a white dwarf about Earth's size, its
+bending of light under a pixel anywhere, so it's drawn as a star is, with a point's glare from far off.
+
+- **The galaxy's core** is a system of its own (Galaxy.coreStar), empty but for its hole, 4.3
+  million suns in a full Milky Way, heavier the bigger the galaxy and its bulge (1.6 million in one of a million stars), never under
+  a million: some 200 million blocks to its horizon there, where the tide on a ship is a small fraction of what tears it. Its disk is faint. Of the stars' holes, one in four
+  has a disk (CompactBody.FED).
+- **Seen:** by the lens as it is (SkyLenses): each hole or neutron star handed to it from the system's map, brought near and
+  shrunk alike, whenever its ring of bent light's a pixel or more. A neutron star has a module of its own (CompactModule):
+  light bent round it, its surface seen part way round its far side, its magnetic poles hot, its glare pulsing as they turn.
+  A stellar disk's gas really turns thousands of times a second: shown slower. Planets nearer than the hole aren't kept out
+  of its bending: near enough for a ring to show, there are none.
+- **Sorts** (RemnantSort), from the star's seed, far commoner than real ones, which are so for only a few million years: of
+  black holes, one in ten a *microquasar*, jets out of it both ways; of neutron stars, nearly half *pulsars*, beams from their
+  magnetic poles sweeping round in one to four seconds; those with a companion often spun up, *millisecond pulsars*, their
+  beams a steady blur (nothing flickers); about one in eight a *magnetar*, slow, violet, its field's loops seen, flaring
+  every 45 s or so: within 20 million blocks a flare burns whoever has nothing between them and it. One galaxy in eight has
+  a *quasar* for its core, a bright point in every sky in it. `galaxy system` and `near` name them.
+- **The core from other systems:** the lens draws it from wherever its ring's a pixel or more (within some half a light year to
+  four, by its mass: the nearest few systems), its disk a point of light, an active one's jets a tenth of a light year long
+  seen from ten; from farther it's a point in the sky, a quiet one's a star's.
+- **Met:** a frame falls by it as by any star, its pull not felt; its tide is (CompactStars), stretching beings and tearing
+  ships as a small hole's does, and what reaches the horizon, or a neutron star's surface, is gone. A creative player isn't.
+- **`/astronautics space orbit core|black_hole|neutron_star|white_dwarf|microquasar|pulsar|millisecond_pulsar|magnetar [distance]`** puts you round one.
+- **Still to do:** orbits by relativity near the core (frames fall on Newton's conics: no plunge inside three horizons, no
+  precession) and clocks slowed there; tides pulling loose things and ships apart from each other across a frame.
+
+## Natural wormholes
+
+Pairs of stars joined, from the seed (physics-core `Wormholes`: a chance of one for each 32-cell sector, some 50 light years
+across), shown on the galaxy's map. Each end (NaturalWormholes) goes round its star on a circle in a gap between the planets'
+orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a half times that.
+
+- **There when it's needed:** with something within 2 million blocks of either end, each mouth's made at the origin of a frame
+  of its own on that orbit, and the two joined as any wormhole is (throats.md); with nothing within twice that of either, or in
+  its throat, they're let go, to be made again the same.
+- **Come up to:** a frame within 16,384 blocks is merged into the mouth's, which stays by it, never recentred; what's past
+  24,576 is split off again. The lens draws it from all over its frame; from farther, it's a glint in the sky.
+- **Gone through:** beings and ships by the throat, as any wormhole's (throats.md), a ship if it's no bigger than the mouth's
+  sphere.
+- **`/astronautics space orbit wormhole [distance]`** puts you by the nearest.
 
 ## Stars' lives
 
@@ -986,7 +1024,7 @@ written as a plan.
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit, stylized and realistic (built); giants as thick air (built).
    6. The Realistic world type (A planet's land, below).
-5. Black holes in systems and cells; compact bodies' lensing.
+5. Black holes in systems and cells; compact bodies' lensing (built; relativistic orbits and clocks near the core to do).
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
 8. Stars' lives and supernovae.

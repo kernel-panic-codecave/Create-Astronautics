@@ -46,7 +46,12 @@ class Galaxy(val parameters: GalaxyParameters) {
 	val shape: GalaxyShape = parameters.preset.shape(seed)
 
 	/** Its central black hole (at its centre, id [StarId.CORE]). */
-	val core: CentralBlackHole = CentralBlackHole.of(parameters.stars, parameters.preset.design.bulgeShare)
+	val core: CentralBlackHole = CentralBlackHole.of(parameters.radius, parameters.preset.design.bulgeShare)
+
+	/** It as a star ([star] by [StarId.CORE]; none of the stars [near] anywhere): still at the centre, with a system of its own, empty. */
+	val coreStar: Star by lazy {
+		Star(StarId.CORE, 0.0, 0.0, 0.0, 0.0, 0.0, core.mass, Stellar.GALAXY_AGE, StellarKind.BLACK_HOLE, core.mass, 0.0, Stellar.HORIZON_PER_SUN * core.mass, 0.0)
+	}
 
 	/** Its space cut into cells (round stars, and interstellar ones between sparse stars): each a dimension. */
 	val spaceCells: SpaceCells by lazy { SpaceCells(this) }
@@ -177,6 +182,7 @@ class Galaxy(val parameters: GalaxyParameters) {
 	/** Star [id], or null if there's none by that id. */
 	fun star(id: Long): Star? {
 		if (id == StarId.HOME) return home
+		if (id == StarId.CORE) return coreStar
 		return cell(StarId.cellX(id), StarId.cellY(id), StarId.cellZ(id)).getOrNull(StarId.index(id))
 	}
 
@@ -287,7 +293,8 @@ class Galaxy(val parameters: GalaxyParameters) {
 	fun system(star: Star): StarSystem {
 		systems[star.id]?.let { return it }
 		if (systems.size > SYSTEM_CACHE) systems.clear()
-		val made = if (star.id == StarId.HOME) HomeSystem.of(this) else StarSystem.generate(this, star)
+		val made = if (star.id == StarId.HOME) HomeSystem.of(this) else if (star.id == StarId.CORE) StarSystem(star, CORE_NAME, emptyList(), emptyList(), this)
+			else StarSystem.generate(this, star)
 		systems[star.id] = made
 		return made
 	}
@@ -305,7 +312,7 @@ class Galaxy(val parameters: GalaxyParameters) {
 	 * Star [star]'s full name: its own (unique in its sector) and its sector's (unique in the galaxy), "Kalomir, Velar
 	 * Tonis": so unique in the galaxy. (Its designation, [designation], is a shorter code for the same.)
 	 */
-	fun fullName(star: Star): String = if (star.id == StarId.HOME) "Sol" else "${sectors.starName(star.id)}, ${sectorName(star)}"
+	fun fullName(star: Star): String = if (star.id == StarId.HOME) "Sol" else if (star.id == StarId.CORE) CORE_NAME else "${sectors.starName(star.id)}, ${sectorName(star)}"
 
 	/**
 	 * The star named by [text], or null: a full name ("Kalomir, Velar Tonis"), a designation, a raw id
@@ -330,6 +337,9 @@ class Galaxy(val parameters: GalaxyParameters) {
 	companion object {
 		/** Stars per cell aimed at, at the densest place. */
 		const val PER_CELL = 32.0
+
+		/** The central black hole's name. */
+		const val CORE_NAME = "Galactic Core"
 
 		/** The rotation curve's core, a fraction of the radius. */
 		const val CORE = 0.05

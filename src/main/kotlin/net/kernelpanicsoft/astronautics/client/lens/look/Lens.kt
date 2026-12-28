@@ -50,6 +50,7 @@ object Lens {
 	fun init() {
 		LensModules.register(HoleModule)
 		LensModules.register(MassModule)
+		LensModules.register(CompactModule)
 		LensModules.register(MouthModule)
 		LensModules.register(BubbleModule)
 		LensModules.register(WarpTubeModule)
@@ -77,12 +78,21 @@ object Lens {
 
 	private val packer = LensPacker()
 
+	/** The level's own sources and those out in space, packed. */
+	private fun pack(level: ClientLevel, camera: Vec3, views: List<LensCaptures.View>) {
+		val sky = SkyLenses.seen(level, camera)
+		LensModules.pack(SpacetimeField.sources(level) + sky.sources, LensContext(camera, level, views, sky.holes), packer)
+	}
+
 	/** Whether anything's drawn from the camera now in [level] ([LensModules.pack], no views). */
 	private fun anyShown(level: ClientLevel): Boolean {
 		val camera = Minecraft.getInstance().gameRenderer.mainCamera.position
-		LensModules.pack(SpacetimeField.sources(level), LensContext(camera, level, emptyList()), packer)
+		pack(level, camera, emptyList())
 		return !LensModules.isEmpty
 	}
+
+	/** Whether its pass is on: something's drawn from the camera (tests). */
+	val showing: Boolean get() = VeilRenderSystem.renderer().postProcessingManager.isActive(PIPELINE)
 
 	private fun onClientTick() {
 		val level = Minecraft.getInstance().level
@@ -118,7 +128,7 @@ object Lens {
 			return
 		}
 		val views = LensCaptures.views(level, camera)
-		LensModules.pack(SpacetimeField.sources(level), LensContext(camera, level, views), packer)
+		pack(level, camera, views)
 		bindData(event)
 		uploadViews(pipeline, camera, views)
 		pipeline.getUniformSafe("LensStylized").setInt(if (AstronauticsConfig.Client.Render.lensMode == AstronauticsConfig.LensMode.STYLIZED) 1 else 0)

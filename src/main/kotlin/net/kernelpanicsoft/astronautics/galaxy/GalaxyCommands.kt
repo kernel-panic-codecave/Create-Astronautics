@@ -4,10 +4,13 @@ import com.mojang.brigadier.arguments.DoubleArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.Greek
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.space.CompactStars
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
@@ -53,7 +56,7 @@ object GalaxyCommands {
 		listOf(Component.translatable("commands.astronautics.galaxy.info", galaxy.parameters.preset.id, big(galaxy.parameters.stars),
 			ly(galaxy.radius), "%.2f".format(galaxy.cellSize), big(years)),
 			Component.translatable("commands.astronautics.galaxy.info_home", place(home), ly(sqrt(home[0] * home[0] + home[2] * home[2]))),
-			Component.translatable("commands.astronautics.galaxy.info_core", big(galaxy.core.mass), "%.3g".format(galaxy.core.schwarzschildRadius)))
+			Component.translatable("commands.astronautics.galaxy.info_core", big(galaxy.core.mass), "%,.0f".format(CompactStars.horizon(SystemDimensions.play(galaxy.system(galaxy.coreStar)).stars[0]))))
 	}
 
 	private fun star(ctx: CommandContext<CommandSourceStack>, text: String) = reply(ctx) { galaxy, years ->
@@ -63,7 +66,7 @@ object GalaxyCommands {
 
 	private fun describe(galaxy: Galaxy, star: Star, years: Double): Component {
 		val system = galaxy.system(star)
-		return Component.translatable("commands.astronautics.galaxy.star", galaxy.fullName(star), StarId.format(star.id), star.kind.description,
+		return Component.translatable("commands.astronautics.galaxy.star", galaxy.fullName(star), StarId.format(star.id), CompactBody.describe(galaxy, star),
 			star.spectralClass.letter.toString(), "%.3g".format(star.mass), "%.3g".format(star.luminosity), "%.0f".format(star.temperature),
 			big(star.age), place(galaxy.position(star, years)), system.planets.size)
 	}
@@ -75,7 +78,7 @@ object GalaxyCommands {
 		lines += describe(galaxy, star, years)
 		// (A multiple system's stars: Alpha, then each companion with its orbit's size.)
 		for (companion in star.companions) lines += Component.translatable("commands.astronautics.galaxy.companion",
-			"${system.name} ${Greek.of(companion.letter)}", companion.kind.description, companion.spectralClass.letter.toString(),
+			"${system.name} ${Greek.of(companion.letter)}", CompactBody.describe(galaxy, star, companion.letter), companion.spectralClass.letter.toString(),
 			"%.3g".format(companion.mass), "%.0f".format(companion.temperature), "%.3g".format(companion.orbit.a))
 		for (planet in system.planets) {
 			lines += Component.translatable("commands.astronautics.galaxy.planet", planet.path, planet.name, planet.planetClass.letter.toString(),
@@ -104,7 +107,7 @@ object GalaxyCommands {
 			val lines = ArrayList<Component>()
 			lines += Component.translatable("commands.astronautics.galaxy.near", found.size, ly(range), galaxy.fullName(centre))
 			for ((star, d) in found.take(LISTED)) lines += Component.translatable("commands.astronautics.galaxy.near_star", ly(d),
-				galaxy.fullName(star), StarId.format(star.id), star.kind.description, star.spectralClass.letter.toString(), "%.2f".format(star.mass))
+				galaxy.fullName(star), StarId.format(star.id), CompactBody.describe(galaxy, star), star.spectralClass.letter.toString(), "%.2f".format(star.mass))
 			if (found.size > LISTED) lines += Component.translatable("commands.astronautics.galaxy.more", found.size - LISTED)
 			lines
 		}

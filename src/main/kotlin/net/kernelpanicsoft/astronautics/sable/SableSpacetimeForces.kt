@@ -9,6 +9,7 @@ import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.accretion.Accretion
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.spacetime.BlackHole
 import net.kernelpanicsoft.astronautics.spacetime.GameFrame
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
@@ -175,7 +176,9 @@ object SableSpacetimeForces {
 	 */
 	private fun tearShips(level: ServerLevel, container: ServerSubLevelContainer) {
 		val holes = SpacetimeField.blackHoles(level)
-		if (holes.isEmpty()) return
+		// (A star's remnant's, if this is a frame falling by one: the same all across it.)
+		val falling = CompactStars.tide(level)
+		if (holes.isEmpty() && falling == null) return
 		val c = AstronauticsConfig.speedOfLight(level.dimension())
 		val strength = AstronauticsConfig.Server.BlackHoles.shipTidalStrength
 		val corner = Vector3d()
@@ -187,10 +190,18 @@ object SableSpacetimeForces {
 			val com = mass.centerOfMass ?: continue
 			val pose = subLevel.logicalPose()
 			val worldCom = pose.transformPosition(Vector3d(com))
-			val hole = holes.minByOrNull { worldCom.distanceSquared(it.x, it.y, it.z) } ?: continue
-			val r = worldCom.distance(hole.x, hole.y, hole.z)
-			if (r > 50.0 * hole.schwarzschildRadius || r < 1e-3) continue
-			val radial = Vector3d(worldCom).sub(hole.x, hole.y, hole.z).normalize()
+			val radial: Vector3d
+			val each: Double
+			val hole = holes.minByOrNull { worldCom.distanceSquared(it.x, it.y, it.z) }
+			if (hole != null) {
+				val r = worldCom.distance(hole.x, hole.y, hole.z)
+				if (r > 50.0 * hole.schwarzschildRadius || r < 1e-3) continue
+				radial = Vector3d(worldCom).sub(hole.x, hole.y, hole.z).normalize()
+				each = 2.0 * c * c * hole.mass / (r * r * r)
+			} else {
+				radial = falling!!.along
+				each = falling.each
+			}
 
 			val box = subLevel.plot.boundingBox
 			var low = Double.POSITIVE_INFINITY
@@ -207,8 +218,7 @@ object SableSpacetimeForces {
 			}
 			val extent = high - low
 			if (extent < 1.5) continue // a single block's width can't be split further
-			val tide = 2.0 * c * c * hole.mass * extent / (r * r * r)
-			if (tide < strength) continue
+			if (each * extent < strength) continue
 
 			var torn = 0
 			val pos = BlockPos.MutableBlockPos()

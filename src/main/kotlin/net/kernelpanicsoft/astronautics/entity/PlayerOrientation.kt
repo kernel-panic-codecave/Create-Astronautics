@@ -90,9 +90,14 @@ object PlayerOrientation {
 		val space = Throats.space(entity.level())
 		if (space == null) return own?.takeUnless(::isUpright)
 		if (entity !is ServerPlayer && own == null) return null
-		val chart = space.chart(space.around(entity.position()))
+		// (In a ship's seat, the seat's camera is the ship's.)
+		if (entity.isPassenger && Throats.shipOf(entity) != null) return null
+		val chart = space.chart(space.around(anchor(entity)))
 		return if (own == null) chart else chart.mul(own)
 	}
+
+	/** Where in a throat [entity]'s own axes are held: where it is, or on a ship, where that is (its decks are flat). */
+	fun anchor(entity: Entity): Vec3 = Throats.shipOf(entity)?.logicalPose()?.position()?.let { Vec3(it.x(), it.y(), it.z()) } ?: entity.position()
 
 	/** On the client: turns its player's own frame by [by] (a step round a throat carries it: [ownStep]). */
 	@JvmField
@@ -108,7 +113,8 @@ object PlayerOrientation {
 	fun ownStep(entity: Entity, step: Vec3, type: MoverType): Vec3 {
 		if (type != MoverType.SELF) return step
 		val space = Throats.space(entity.level())
-		if (space == null || entity is ServerPlayer || !entity.level().isClientSide) return toLevel(entity, step)
+		// (On a ship, straight across it: the ship's what goes round, Throats.)
+		if (space == null || entity is ServerPlayer || !entity.level().isClientSide || Throats.shipOf(entity) != null) return toLevel(entity, step)
 		val own = clientFrame(entity) ?: return step
 		val centre = entity.position().add(0.0, entity.bbHeight / 2.0, 0.0)
 		val n = space.around(centre)

@@ -2,10 +2,12 @@ package net.kernelpanicsoft.astronautics.entity
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.damagesource.DamageType
@@ -42,12 +44,13 @@ object Spaghettification {
 	fun tick(entity: LivingEntity, center: Vector3d) {
 		val level = entity.level()
 		val c = AstronauticsConfig.speedOfLight(level.dimension())
-		// Strongest radial tide among the holes, per block of separation (1/s²).
+		// Strongest radial tide among the holes (and a star's remnant its frame's falling by), per block of separation (1/s²).
 		var tide = 0.0
 		for (hole in SpacetimeField.blackHoles(level)) {
 			val r = maxOf(center.distance(hole.x, hole.y, hole.z), 1e-3)
 			tide = maxOf(tide, 2.0 * c * c * hole.mass / (r * r * r))
 		}
+		(level as? ServerLevel)?.let(CompactStars::tide)?.let { tide = maxOf(tide, it.each) }
 		val stretch = SpacetimeAttachments.bodyStretch
 		val lambda = stretch.get(entity)
 		val pull = tide * entity.bbHeight / AstronauticsConfig.Server.BlackHoles.bodyTolerance
@@ -73,7 +76,8 @@ object Spaghettification {
 		entity.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE.random())
 	)
 
-	private fun kill(entity: LivingEntity) {
+	/** [entity] torn apart. */
+	fun kill(entity: LivingEntity) {
 		entity.hurt(source(entity), Float.MAX_VALUE)
 		if (entity.isAlive) entity.kill()
 		if (entity is ServerPlayer) {

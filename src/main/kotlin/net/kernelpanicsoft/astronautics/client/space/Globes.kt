@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lens.look.SkyLenses
 import net.kernelpanicsoft.astronautics.client.lod.BlockColours
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.GlobeFaces
@@ -17,10 +18,13 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
+import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.space.GiantAir
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
+import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
@@ -90,6 +94,16 @@ object Globes {
 	/** Smaller than this (its angular radius, radians) a planet or moon's drawn as a point of light. */
 	private const val POINT = 0.0015
 
+	/** How wide a black hole's shadow is, in its horizon's radii: √27 / 2. */
+	private const val SHADOW = 2.598
+
+	/** How wide a white dwarf's or neutron star's glare is at the least (radians): a point of light, whatever its size. */
+	private const val GLINT = 0.012
+
+	/** How wide a natural wormhole's glint is (radians), and its colour: the light it gathers from the far side. */
+	private const val MOUTH_GLINT = 0.006
+	private const val MOUTH_COLOUR = 0xB0C8FF
+
 	/** The sphere's divisions: latitude bands (and twice as many longitude ones). */
 	private const val BANDS = 24
 
@@ -138,6 +152,7 @@ object Globes {
 		RenderSystem.depthMask(false)
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
+		if (under == null) drawMouths(level, play, cam, modelView, projection, t)
 		for (i in order) {
 			val body = play.bodies[i]
 			val at = places[i]
@@ -149,7 +164,8 @@ object Globes {
 			val centre = DoubleArray(3) { (at[it] - cam[it]) * k }
 			val radius = body.radius * k
 			if (body.star >= 0) {
-				drawStar(play, body, centre, radius, modelView, projection, through)
+				// (A black hole or neutron star near enough to bend what's seen round it: the lens's to draw, over all this.)
+				if (!SkyLenses.draws(body, d * SphereFrames.SYSTEM_GRID)) drawStar(play, body, centre, radius, modelView, projection, through)
 				continue
 			}
 			// (Too small to have a shape: a point of light, as planets are to the eye, by how much of its lit side's seen.)
@@ -296,6 +312,13 @@ object Globes {
 
 	/** A star: its globe in its colour, unshaded, and a halo round it (added). */
 	private fun drawStar(play: PlaySystem, body: PlayBody, centre: DoubleArray, radius: Double, modelView: Matrix4f, projection: Matrix4f, through: DoubleArray?) {
+		// (A black hole, with no lens to show it: its shadow, black.)
+		if (body.kind === StellarKind.BLACK_HOLE) {
+			RenderSystem.defaultBlendFunc()
+			RenderSystem.setShaderTexture(0, white())
+			drawSphere(centre, radius * SHADOW, null, 0.0, ambient = 1.0, modelView, projection, rgb = 0)
+			return
+		}
 		val own = if (body.star == 0) play.system.star.colour else play.system.star.companions[body.star - 1].colour
 		// (Reddened by the air it comes through; what's left of it still too bright to look at.)
 		val most = through?.max()?.coerceAtLeast(1.0e-6)
@@ -305,11 +328,23 @@ object Globes {
 		RenderSystem.setShaderTexture(0, white())
 		drawSphere(centre, radius, null, 0.0, ambient = 1.0, modelView, projection, rgb = colour)
 		// (The halo: a soft sprite four times its size.)
-		halo(centre, radius * 4.0, colour, 0.8f, modelView, projection)
+		halo(centre, maxOf(radius * 4.0, if (body.kind?.remnant == true) SKY * GLINT else 0.0), colour, 0.8f, modelView, projection)
 	}
 
 	/** A soft light at [centre], [h] about it, facing the camera, added. */
-	private fun halo(centre: DoubleArray, h: Double, colour: Int, alpha: Float, modelView: Matrix4f, projection: Matrix4f) {
+	/** [play]'s natural wormholes' mouths ([NaturalWormholes]), a glint each, but one near enough for the lens to draw it. */
+	private fun drawMouths(level: ClientLevel, play: PlaySystem, cam: DoubleArray, modelView: Matrix4f, projection: Matrix4f, t: Double) {
+		val shown = Wormholes.mouths(level).isNotEmpty()
+		val at = DoubleArray(3)
+		for (link in play.system.wormholes) {
+			if (!NaturalWormholes.at(play.system.galaxy, link, play.system.star.id, t, at, null)) continue
+			val d = distance(at, cam)
+			if (d <= 0.0 || shown && d * SphereFrames.SYSTEM_GRID < NaturalWormholes.LEAVE) continue
+			halo(DoubleArray(3) { (at[it] - cam[it]) * SKY / d }, SKY * MOUTH_GLINT, MOUTH_COLOUR, 0.7f, modelView, projection)
+		}
+	}
+
+	fun halo(centre: DoubleArray, h: Double, colour: Int, alpha: Float, modelView: Matrix4f, projection: Matrix4f) {
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
 		RenderSystem.setShaderTexture(0, SpaceSky.spriteTexture())
 		RenderSystem.setShader { GameRenderer.getPositionTexColorShader() }

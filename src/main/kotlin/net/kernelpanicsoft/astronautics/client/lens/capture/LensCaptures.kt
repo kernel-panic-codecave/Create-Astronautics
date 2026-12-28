@@ -6,6 +6,8 @@ import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.client.Minecraft
@@ -183,6 +185,10 @@ object LensCaptures {
 		capture.drawn[k] = true
 	}
 
+	/** How far off (blocks) things to draw in [level] are: the render distance; in a frame out in space, with nothing in the way, as far as a wormhole's mouth is in one. */
+	fun reach(level: ClientLevel): Double =
+		if (LocalFrames.idOf(level.dimension()) != null) NaturalWormholes.LEAVE else Minecraft.getInstance().options.renderDistance().get() * 16.0
+
 	/** Whether Immersive Portals is drawing one of our faces now (projection: square, 90°). */
 	@JvmStatic
 	val capturing: Boolean get() = GuiPortalRendering.isRendering() && GuiPortalRendering.getRenderingFrameBuffer() in targets
@@ -196,7 +202,7 @@ object LensCaptures {
 		frame++
 		askedBefore = maxOf(askedNow, 1)
 		askedNow = 0
-		val reach = Minecraft.getInstance().options.renderDistance().get() * 16.0
+		val reach = reach(level)
 		val near = Wormholes.mouths(level).filter { it.originPos.distanceTo(camera) < reach + it.mouthRadius }
 			.sortedBy { it.originPos.distanceToSqr(camera) }.take(MAX_VIEWS)
 		val views = near.mapNotNull { mouth ->

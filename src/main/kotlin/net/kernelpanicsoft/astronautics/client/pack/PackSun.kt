@@ -2,7 +2,10 @@ package net.kernelpanicsoft.astronautics.client.pack
 
 import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
+import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
+import net.kernelpanicsoft.astronautics.space.Grid
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -63,7 +66,7 @@ object PackSun {
 		val far = sqrt(star.sumOf { it * it })
 		val wide = asin((play.bodies[0].radius / far).coerceAtMost(1.0))
 		val p = DoubleArray(3)
-		var lit = 1.0
+		var lit = shine(play, far)
 		for (body in play.bodies) {
 			if (body.body == null) continue
 			play.position(body, t, p)
@@ -80,6 +83,18 @@ object PackSun {
 		}
 		return lit
 	}
+
+	/** How brightly [play]'s star lights what's [far] off (its blocks), 0 to 1: any but a dead one's remnant, fully; those by how little they give out. */
+	private fun shine(play: PlaySystem, far: Double): Double {
+		val star = play.system.star
+		if (!star.kind.remnant) return 1.0
+		if (star.kind === StellarKind.BLACK_HOLE) return if (CompactBody.of(play.system.galaxy, star, 0).feeding > 0.0) FED else 0.0
+		// (As the eye takes it: its light against the Sun's at 1 AU, by its root.)
+		return (sqrt(star.luminosity) * Grid.AU / (far * SphereFrames.SYSTEM_GRID)).coerceIn(0.0, 1.0)
+	}
+
+	/** How brightly a black hole's disk lights what's round it. */
+	private const val FED = 0.6
 
 	/** Whether the level being drawn is in space, where it's always day and noon's light. */
 	@JvmStatic

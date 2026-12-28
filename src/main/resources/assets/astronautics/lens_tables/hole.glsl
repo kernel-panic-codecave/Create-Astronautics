@@ -16,7 +16,7 @@
 vec3 hole_gradient(int globals, float heat) {
     float x = clamp(1.0 - heat, 0.0, 1.0) * 7.0;
     int k = int(min(floor(x), 6.0));
-    return mix(lensVec3(globals + 2 + 3 * k), lensVec3(globals + 2 + 3 * (k + 1)), x - float(k));
+    return mix(lensVec3(globals + 1 + 3 * k), lensVec3(globals + 1 + 3 * (k + 1)), x - float(k));
 }
 
 // The disk's temperature (of its hottest) at [r] (blocks), between its samples (log-spaced).
@@ -41,7 +41,7 @@ vec4 hole_diskLight(int at, int globals, vec3 rel, float r, float shift, float a
     float m = lensData(at + 3);
     float heat = hole_temperature(at, r);
     // The gas's turbulence, turning with it (worked out at the table's places: splotchy, as it's liked).
-    float angle = atan(rel.z, rel.x) - sense * sqrt(m / (r * r * r)) * lensData(globals + 1);
+    float angle = atan(rel.z, rel.x) - sense * sqrt(m / (r * r * r)) * lensData(at + 16 + SHADOW_BINS + DISK_SAMPLES);
     float swirl = 0.65 + 0.55 * valueNoise(vec2(log(r) * 9.0, angle * 6.0 / PI)) + 0.2 * valueNoise(vec2(log(r) * 23.0, angle * 15.0 / PI));
     float brightness = brightness0 * swirl;
     int scheme = int(lensData(globals));

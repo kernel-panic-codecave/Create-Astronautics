@@ -16,7 +16,6 @@ import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
-import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
@@ -58,7 +57,8 @@ import kotlin.math.sqrt
  * star. And ships near each other share a frame (docs/space.md: frames): two frames in one map whose origins come
  * within [mergeDistance] are merged ([merge]), and a frame whose ships and players have drifted into groups more than
  * [splitDistance] apart is split ([split]), each group but the heaviest given its own; the gap between the two keeps a
- * pair from going back and forth.
+ * pair from going back and forth. A frame at a natural wormhole's mouth (NaturalWormholes) stays by it: never recentred, what
+ * comes near merged into it from farther off.
  */
 object LocalFrames {
 	/** How far from its frame's origin its ships' centre may wander (blocks) before it's recentred on them. */
@@ -262,7 +262,8 @@ object LocalFrames {
 			if (cross(server, frame, t)) moved = true
 			val level = server.getLevel(frame.key) ?: continue
 			if (GiantAir.tick(level, frame, t)) moved = true
-			if (recentre(level, frame, t)) moved = true
+			// (A mouth's stays by it.)
+			if (!NaturalWormholes.isMouth(server, frame.id) && recentre(level, frame, t)) moved = true
 		}
 		if (merge(server, t) || split(server, t)) moved = true
 		if (moved) changed(server)
@@ -282,13 +283,17 @@ object LocalFrames {
 		val vj = DoubleArray(3)
 		for ((n, a) in frames.withIndex()) for (b in frames.subList(n + 1, frames.size)) {
 			if (a.parent != b.parent) continue
+			val mouthA = NaturalWormholes.isMouth(server, a.id)
+			val mouthB = NaturalWormholes.isMouth(server, b.id)
+			if (mouthA && mouthB) continue
+			val within = if (mouthA || mouthB) NaturalWormholes.JOIN else mergeDistance
 			val grid = Grid.scale(galaxy, a.parent)
 			a.at(t, ri, vi)
 			b.at(t, rj, vj)
-			if (sqrt((0..2).sumOf { (ri[it] - rj[it]) * (ri[it] - rj[it]) }) * grid >= mergeDistance) continue
+			if (sqrt((0..2).sumOf { (ri[it] - rj[it]) * (ri[it] - rj[it]) }) * grid >= within) continue
 			val la = server.getLevel(a.key) ?: continue
 			val lb = server.getLevel(b.key) ?: continue
-			val (keep, gone, from) = if (weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
+			val (keep, gone, from) = if (mouthA || !mouthB && weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
 			val to = if (keep === a) la else lb
 			val (rk, vk, rg, vg) = if (keep === a) listOf(ri, vi, rj, vj) else listOf(rj, vj, ri, vi)
 			val origin = Vec3((rg[0] - rk[0]) * grid, (rg[1] - rk[1]) * grid, (rg[2] - rk[2]) * grid)
@@ -324,7 +329,10 @@ object LocalFrames {
 				val v = SurfaceCrossing.motion(player).scale(20.0)
 				members += Member(Vector3d(player.x, player.y, player.z), Vector3d(v.x, v.y, v.z), 1.0, null, player)
 			}
-			val groups = groups(members)
+			// (A wormhole's mouth keeps its frame: a member at the origin outweighing all, and holding things farther off.)
+			val mouth = NaturalWormholes.isMouth(server, frame.id)
+			if (mouth) members += Member(Vector3d(), Vector3d(), Double.MAX_VALUE, null, null)
+			val groups = groups(members, if (mouth) NaturalWormholes.LEAVE else splitDistance)
 			if (groups.size < 2) continue
 			val heaviest = groups.maxBy { g -> g.sumOf { it.mass } }
 			val r = DoubleArray(3)
@@ -353,11 +361,11 @@ object LocalFrames {
 		return false
 	}
 
-	/** [members] in groups: each within [splitDistance] of another in its group (single linkage). */
-	private fun groups(members: List<Member>): List<List<Member>> {
+	/** [members] in groups: each within [distance] of another in its group (single linkage). */
+	private fun groups(members: List<Member>, distance: Double): List<List<Member>> {
 		val parent = IntArray(members.size) { it }
 		fun find(i: Int): Int { var x = i; while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x] }; return x }
-		val d2 = splitDistance * splitDistance
+		val d2 = distance * distance
 		for (i in members.indices) for (j in i + 1 until members.size)
 			if (members[i].at.distanceSquared(members[j].at) <= d2) parent[find(i)] = find(j)
 		return members.indices.groupBy { find(it) }.values.map { g -> g.map { members[it] } }
@@ -419,7 +427,7 @@ object LocalFrames {
 		// origin.)
 		val distance = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) * Grid.scale(galaxy, frame.parent)
 		val into: ResourceKey<Level> = SpaceDimensions.cellOf(frame.parent)?.let { id ->
-			if (id == StarId.CORE || galaxy.spaceCells.isInterstellar(id)) return false
+			if (galaxy.spaceCells.isInterstellar(id)) return false
 			val star = galaxy.star(id) ?: return false
 			if (distance >= SystemDimensions.boundary(galaxy.system(star)) * Grid.scale(galaxy, SystemDimensions.key(id))) return false
 			SystemDimensions.key(id)

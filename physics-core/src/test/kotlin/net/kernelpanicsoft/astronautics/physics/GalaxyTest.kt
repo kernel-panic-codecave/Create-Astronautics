@@ -18,6 +18,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyPresets
 import net.kernelpanicsoft.astronautics.physics.galaxy.KeplerOrbit
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.Stellar
@@ -169,6 +171,35 @@ class GalaxyTest {
 		// (The same system again: generated the same.)
 		val again = Galaxy(galaxy.parameters).system(stars.first())
 		assertEquals(systems.first().bodies.map { it.name to it.mass }, again.bodies.map { it.name to it.mass })
+	}
+
+	/** Each end of a wormhole's on an orbit inside its system, clear of every planet's reach for ten of the longest's years. */
+	@Test
+	fun wormholesMouthsKeepClearOfPlanets() {
+		val galaxy = Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = 1e6))
+		val home = galaxy.position(galaxy.home, 0.0)
+		val ends = galaxy.wormholes.near(home[0], home[1], home[2], 300.0).take(40)
+		assertTrue(ends.size > 5, "only ${ends.size} ends within 300 ly")
+		val scale = PlayScale(trueLayout = true)
+		val m = DoubleArray(3)
+		val p = DoubleArray(3)
+		for ((link, star) in ends) {
+			val play = PlaySystem(galaxy.system(star), scale)
+			val orbit = link.orbit(play, star.id)
+			val span = 10.0 * play.bodies.mapNotNull { it.orbit?.period }.ifEmpty { listOf(orbit.period) }.max()
+			for (k in 0 until 400) {
+				val t = span * k / 400.0
+				orbit.at(t, m, null)
+				val r = sqrt(m.sumOf { it * it })
+				assertTrue(r < play.boundary, "a mouth at $r, past ${play.boundary}")
+				for (body in play.bodies) {
+					if (body.star >= 0 || body.parent !== play.stars[0]) continue
+					play.position(body, t, p)
+					val d = sqrt((0..2).sumOf { (p[it] - m[it]) * (p[it] - m[it]) })
+					assertTrue(d > body.reach, "${galaxy.fullName(star)}: a mouth $d from ${body.name}, its reach ${body.reach}")
+				}
+			}
+		}
 	}
 
 	@Test

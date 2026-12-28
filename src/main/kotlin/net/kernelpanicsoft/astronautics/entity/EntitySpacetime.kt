@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.accretion.Accretion
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.space.CelestialKind
+import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.spacetime.MassKind
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeAttachments
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
@@ -13,6 +14,7 @@ import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.damagesource.DamageType
@@ -79,6 +81,12 @@ object EntitySpacetime {
 			}
 		}
 		if (SpacetimeField.isFlat(level)) {
+			// (Falling by a star's remnant in a frame: nothing pulls in it but the tide.)
+			if (level is ServerLevel && entity is LivingEntity && entity.isAlive && CompactStars.tide(level) != null) {
+				Spaghettification.tick(entity, Vector3d(entity.x, entity.y + entity.bbHeight / 2.0, entity.z))
+				SpacetimeSync.update(entity)
+				return
+			}
 			// No holes left (removed or evaporated), nor anything else: let go of any stretch.
 			if (!level.isClientSide && entity is LivingEntity && SpacetimeAttachments.bodyStretch.get(entity) != 1.0) {
 				SpacetimeAttachments.bodyStretch.set(entity, 1.0)

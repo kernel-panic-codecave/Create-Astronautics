@@ -36,7 +36,8 @@ public abstract class EntityThroatMixin {
 		// (A player's own moves are along its own axes, and in a throat go round the throat itself: PlayerOrientation.)
 		if (self instanceof Player) return PlayerOrientation.ownStep(self, step, type);
 		ThroatSpace space = Throats.space(self.level());
-		if (space == null) return step;
+		// (Aboard a ship, straight across it: the ship's what goes round.)
+		if (space == null || Throats.shipOf(self) != null) return step;
 		return space.warp(self.position().add(0.0, self.getBbHeight() / 2.0, 0.0), step);
 	}
 }

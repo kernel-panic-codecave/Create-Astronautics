@@ -1,0 +1,168 @@
+package net.kernelpanicsoft.astronautics.gametest
+
+import com.mojang.blaze3d.platform.NativeImage
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.math.sqrt
+import net.kernelpanicsoft.archie.gametest.ClientGameTest
+import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lens.look.Lens
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.Star
+import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.space.Grid
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.spacetime.Wormholes
+import net.minecraft.commands.arguments.EntityAnchorArgument
+import net.minecraft.world.phys.Vec3
+
+/** Dead stars' remnants from space (SkyLenses, Globes): a picture of each, far and near. */
+@Suppress("unused")
+class CompactClientTest {
+	/**
+	 * The galaxy's core from ten and from thirty of its horizons, the nearest black hole, neutron star and white dwarf from
+	 * where `space orbit` puts you and nearer: the core's shadow is black in the middle of the view, and not there with the
+	 * lens left out; the black hole's and the neutron star's are drawn by the lens.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.compactBodies() {
+		if (!ClientTestInput.selected("compactBodies")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			var last = ""
+			fun shot(what: String, file: String, lensed: Boolean = true): Path {
+				if (what != last) {
+					command("execute as @p at @p run astronautics space orbit $what")
+					waitTicks(40)
+					// (Held where it is: it'd be round the other side in seconds.)
+					onServer { server ->
+						val frame = LocalFrames.frames(server).last()
+						val r = DoubleArray(3).also { frame.at(LocalFrames.now(server), it, null) }
+						LocalFrames.hold(server, frame, r, DoubleArray(3))
+						val star = SystemDimensions.starOf(frame.parent)!!
+						CreateAstronautics.LOGGER.info("Compact: {} at {} in {} of star {}", what, r.map { it * SphereFrames.SYSTEM_GRID }, frame.parent.location(), star)
+					}
+					// (Back to looking at it: it's moved on.)
+					onServer { server ->
+						val frame = LocalFrames.frames(server).last()
+						val r = DoubleArray(3).also { frame.at(LocalFrames.now(server), it, null) }
+						server.playerList.players.first().lookAt(EntityAnchorArgument.Anchor.EYES,
+							Vec3(-r[0], -r[1], -r[2]).normalize().scale(1000.0))
+					}
+					waitTicks(60)
+					last = what
+				}
+				runOnClient { Lens.bypass = !lensed }
+				waitTicks(5)
+				return takeScreenshot("compact_$file")
+			}
+			val core = shot("core", "a_core")
+			check(computeOnClient { Lens.showing }) { "the core's not drawn by the lens" }
+			val bare = shot("core", "b_core_bare", lensed = false)
+			shot("core 15000000000", "c_core_far")
+			shot("black_hole", "d_hole")
+			check(computeOnClient { Lens.showing }) { "the black hole's not drawn by the lens" }
+			shot("black_hole 60000", "e_hole_near")
+			shot("neutron_star", "f_neutron")
+			check(computeOnClient { Lens.showing }) { "the neutron star's not drawn by the lens" }
+			shot("neutron_star 6000", "g_neutron_near")
+			shot("white_dwarf", "h_dwarf")
+			shot("white_dwarf 3000000000", "i_dwarf_far")
+			shot("microquasar", "j_microquasar")
+			shot("microquasar 100000", "k_microquasar_near")
+			shot("pulsar", "l_pulsar")
+			waitTicks(12)
+			shot("pulsar", "m_pulsar_later")
+			shot("millisecond_pulsar", "n_millisecond")
+			shot("magnetar", "o_magnetar")
+			// (Till it flares.)
+			val magnetar = computeOnClient { mc ->
+				val galaxy = GalaxyWorld.client!!
+				CompactBody.of(galaxy, galaxy.star(SystemDimensions.starOf(LocalFrames.clientFrame(mc.level!!.dimension())!!.parent)!!)!!)
+			}
+			for (i in 0 until 1000) {
+				if (computeOnClient { mc -> magnetar.flare(SpaceClock.seconds(mc.level!!, 0f)) } > 0.35) break
+				waitTicks(1)
+			}
+			shot("magnetar", "p_magnetar_flare")
+			CreateAstronautics.LOGGER.info("Compact: the core's middle {} lensed, {} not", middle(core), middle(bare))
+			check(middle(core) < 12.0) { "no shadow at the core (${middle(core)})" }
+		}
+	}
+
+	/** The nearest natural wormhole's mouth, from far off in its frame, nearer and right by it: drawn by the lens from all of them. */
+	@ClientGameTest
+	fun ClientGameTestContext.naturalWormhole() {
+		if (!ClientTestInput.selected("naturalWormhole")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			for ((distance, name) in listOf(5000 to "a_far", 600 to "b_near", 160 to "c_by")) {
+				command("execute as @p at @p run astronautics space orbit wormhole $distance")
+				waitTicks(100)
+				takeScreenshot("wormhole_$name")
+				check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).isNotEmpty() }) { "no mouth seen from $distance blocks" }
+				check(computeOnClient { Lens.showing }) { "the mouth's not drawn by the lens from $distance blocks" }
+			}
+		}
+	}
+
+	/** The galaxy's core from the system nearest it, its own star behind you: the lens draws it, a ring round a point of light; and without the lens a point in the sky. */
+	@ClientGameTest
+	fun ClientGameTestContext.coreFromNearby() {
+		if (!ClientTestInput.selected("coreFromNearby")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			onServer { server ->
+				val galaxy = GalaxyWorld.of(server)
+				fun away(star: Star) = galaxy.position(star, 0.0).let { p -> sqrt(p.sumOf { it * it }) }
+				val star = generateSequence(1.0) { it * 2.0 }.take(6).map { galaxy.near(0.0, 0.0, 0.0, it, 0.0).filter { s -> s.id != StarId.CORE } }
+					.first { it.isNotEmpty() }.minBy(::away)
+				val distance = away(star)
+				val out = galaxy.position(star, 0.0).map { it / distance }
+				// (Ten times as far as the Earth from the Sun, on the core's side.)
+				val r = DoubleArray(3) { -out[it] * 10.0 * Grid.AU / SphereFrames.SYSTEM_GRID }
+				val (frame, level) = LocalFrames.make(server, SystemDimensions.key(star.id), r, DoubleArray(3))
+				LocalFrames.hold(server, frame, r, DoubleArray(3))
+				val player = server.playerList.players.first()
+				player.teleportTo(level, 0.0, 0.0, 0.0, setOf(), 0f, 0f)
+				PlayerOrientation.reset(player, level.dimension())
+				player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3(-out[0], -out[1], -out[2]).scale(1000.0))
+				CreateAstronautics.LOGGER.info("Compact: {} light years from the core, a {} of {} suns, its ring {} radians", distance,
+					CompactBody.of(galaxy, galaxy.coreStar).sort, galaxy.core.mass, sqrt(2.0 * galaxy.core.schwarzschildRadius / distance))
+			}
+			waitTicks(100)
+			check(computeOnClient { Lens.showing }) { "the core's not drawn by the lens from the nearest system" }
+			takeScreenshot("core_nearby_a")
+			val fov = computeOnClient { it.options.fov().get() }
+			runOnClient { it.options.fov().set(30) }
+			waitTicks(20)
+			takeScreenshot("core_nearby_b_zoomed")
+			runOnClient { Lens.bypass = true }
+			waitTicks(5)
+			takeScreenshot("core_nearby_c_bare")
+			runOnClient {
+				Lens.bypass = false
+				it.options.fov().set(fov)
+			}
+		}
+	}
+
+	/** How bright the middle fiftieth of [image] is, 0 to 255. */
+	private fun middle(file: Path): Double = Files.newInputStream(file).use { NativeImage.read(it) }.use { image ->
+		var sum = 0.0
+		var n = 0
+		val h = image.height / 100
+		for (y in image.height / 2 - h..image.height / 2 + h) for (x in image.width / 2 - h..image.width / 2 + h) {
+			val c = image.getPixelRGBA(x, y)
+			sum += ((c and 0xFF) + ((c shr 8) and 0xFF) + ((c shr 16) and 0xFF)) / 3.0
+			n++
+		}
+		sum / n
+	}
+}
