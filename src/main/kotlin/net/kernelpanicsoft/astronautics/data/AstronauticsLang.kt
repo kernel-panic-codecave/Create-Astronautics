@@ -179,6 +179,9 @@ internal object AstronauticsLang {
 		add("config.astronautics.black_holes.body_tolerance.comment", "Tidal stretch across a body (2GM·height/r³) it can take before it starts to spaghettify. Small holes do it well outside their horizon; big ones swallow you whole.")
 		add("config.astronautics.black_holes.ship_tidal_strength", "Ship Tidal Strength (blocks/s²)")
 		add("config.astronautics.black_holes.ship_tidal_strength.comment", "Tidal stretch across a Sable ship (2GM·length/r³) it can take before it tears across its middle. The halves are checked again, so ships break up in a cascade as they fall.")
+		add("config.astronautics.giants", "Giants")
+		add("config.astronautics.giants.crush_pressure", "Crushing Pressure (atmospheres)")
+		add("config.astronautics.giants.crush_pressure.comment", "How much pressure ships and players bear in a gas or ice giant's air. Past it, ships lose blocks from the outside in and whoever's there is hurt, faster the deeper they go.")
 		add("config.astronautics.time", "Time")
 		add("config.astronautics.time.dilate_ticks", "Dilate Local Ticks")
 		add("config.astronautics.time.dilate_ticks.comment", "Entities, block entities, random ticks and scheduled ticks run at their local proper-time rate: near a hole or aboard a fast ship, machines, crops and mobs slow down by dτ/dt. Players are exempt (their clock only drifts on the HUD).")
@@ -294,6 +297,8 @@ internal object AstronauticsLang {
 	}
 
 	private fun ALanguageProvider.deaths() {
+		add("death.attack.astronautics.crushing", "%1\$s was crushed by a giant's air")
+		add("death.attack.astronautics.crushing.player", "%1\$s was crushed by a giant's air while fleeing %2\$s")
 		add("death.attack.astronautics.singularity", "%1\$s was crushed into a singularity")
 		add("death.attack.astronautics.singularity.player", "%1\$s was crushed into a singularity while fleeing %2\$s")
 		add("death.attack.astronautics.singularity_density", "%1\$s became infinitely dense")

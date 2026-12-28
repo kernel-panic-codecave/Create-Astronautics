@@ -25,6 +25,8 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ViewportEvent
 import org.joml.Matrix4f
+import org.joml.Vector3f
+import org.lwjgl.opengl.GL11
 import java.util.concurrent.CompletableFuture
 import kotlin.math.abs
 import kotlin.math.exp
@@ -68,9 +70,16 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	fun fogColour(event: ViewportEvent.ComputeFogColor) {
 		val level = Minecraft.getInstance().level ?: return
 		if (!SpaceDimensions.isSpace(level)) return
-		event.red = 0f
-		event.green = 0f
-		event.blue = 0f
+		// (But in a giant's air, its colour there.)
+		val air = Giants.within?.colour
+		event.red = air?.get(0)?.toFloat() ?: 0f
+		event.green = air?.get(1)?.toFloat() ?: 0f
+		event.blue = air?.get(2)?.toFloat() ?: 0f
+	}
+
+	/** What's out here lit by its star, and in a giant's air by that (SpaceLight), there being no other light. */
+	override fun adjustLightmapColors(level: ClientLevel, partialTicks: Float, skyDarken: Float, blockLightRedFlicker: Float, skyLight: Float, pixelX: Int, pixelY: Int, colors: Vector3f) {
+		SpaceLight.lightmap(level, pixelX, pixelY, colors)
 	}
 
 	override fun renderClouds(level: ClientLevel, ticks: Int, partialTick: Float, poseStack: PoseStack, camX: Double, camY: Double, camZ: Double, modelViewMatrix: Matrix4f, projectionMatrix: Matrix4f): Boolean = true
@@ -81,14 +90,21 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		val galaxy = GalaxyWorld.client ?: return true
 		val at = SpaceDimensions.lyAt(galaxy, level, camera.position) ?: return true
 		val beyond = {
-			stars(galaxy, at, modelViewMatrix, projectionMatrix, 1f)
+			// (In a giant's air what's cleared to is its colour, for what fades into it: its sky's drawn over black. By day it hides the stars.)
+			val air = Giants.within
+			if (air != null && !SurfaceSky.packed()) {
+				RenderSystem.clearColor(0f, 0f, 0f, 0f)
+				RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX)
+			}
+			val hidden = air?.let { 2.0 * it.colour.max() * it.about } ?: 0.0
+			stars(galaxy, at, modelViewMatrix, projectionMatrix, (1.0 - hidden).coerceIn(0.0, 1.0).toFloat())
 			// (In a star system: its bodies, in front of the stars.)
 			Globes.render(level, camera, modelViewMatrix, projectionMatrix, partialTick)
 		}
 		// (Under a shader pack that takes our sky, its own to draw: there's no air, and always day.)
 		if (SurfaceSky.packed() && PackSky.takes()) {
 			PackSky.beyond(beyond)
-			PackSky.draw(null, 1.0, 1.0, modelViewMatrix, projectionMatrix)
+			PackSky.space(Giants.within, modelViewMatrix, projectionMatrix)
 		} else beyond()
 		return true
 	}

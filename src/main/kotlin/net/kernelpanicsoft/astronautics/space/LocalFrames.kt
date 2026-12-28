@@ -261,6 +261,7 @@ object LocalFrames {
 		for (frame in data.frames.values) {
 			if (cross(server, frame, t)) moved = true
 			val level = server.getLevel(frame.key) ?: continue
+			if (GiantAir.tick(level, frame, t)) moved = true
 			if (recentre(level, frame, t)) moved = true
 		}
 		if (merge(server, t) || split(server, t)) moved = true

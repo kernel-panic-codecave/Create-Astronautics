@@ -11,10 +11,10 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.BlockColours
 import net.kernelpanicsoft.astronautics.physics.toRadians
+import net.kernelpanicsoft.astronautics.space.GiantAir
 import net.kernelpanicsoft.astronautics.space.GlobeFaces
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
-import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
@@ -50,7 +50,6 @@ import org.lwjgl.system.MemoryUtil
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -63,7 +62,7 @@ import kotlin.math.sqrt
  * own day; stars glowing in their own colour with a halo.
  *
  * A world with a surface is painted from a map of it, its generator's heights and biomes (GlobeMaps); till that's come, in
- * its class's one colour ([plain]): nothing's shown that isn't there. Giants, which have none, are banded, made up here.
+ * its class's one colour ([plain]): nothing's shown that isn't there. Giants, which have none, are all air ([Giants]).
  *
  * Near enough to make out ([VOXELS_FROM]), it's its surface itself: its far terrain's own voxels
  * (VoxelLod.globe), drawn from the place on its map its chart has under the camera, so coming down through its boundary
@@ -93,10 +92,6 @@ object Globes {
 	/** The sphere's divisions: latitude bands (and twice as many longitude ones). */
 	private const val BANDS = 24
 
-	/** A texture's size: longitude by latitude. */
-	private const val WIDE = 256
-	private const val HIGH = 128
-
 	private val textures = HashMap<String, ResourceLocation>()
 
 	/** What a globe painted from its map is drawn with (globe.fsh: lit pixel by pixel, by the lie of its ground), once loaded. */
@@ -109,6 +104,7 @@ object Globes {
 
 	/** Draws the globes round the camera (in SpaceSky's sky pass: [modelView] the camera's turn only). */
 	fun render(level: ClientLevel, camera: Camera, modelView: Matrix4f, projection: Matrix4f, partialTick: Float) {
+		Giants.within = null
 		val galaxy = GalaxyWorld.client ?: return
 		val t = SpaceClock.seconds(level, partialTick)
 		// (The camera in the system's blocks: carried out through its frames and spheres of influence (nested, each its own
@@ -145,10 +141,10 @@ object Globes {
 			val body = play.bodies[i]
 			val at = places[i]
 			val d = distance(at, cam)
-			// (Not from inside it. Only inside: a sphere's at its true size, a system block hundreds of its own, so a margin
+			// (Not from inside it, but a giant, all air. Only inside: a sphere's at its true size, a system block hundreds of its own, so a margin
 			// here would hide it from anything in low orbit.)
-			if (d <= body.radius || body.path == under?.path) continue
-			val k = maxOf(SKY / d, NEAREST / (d - body.radius))
+			if ((d <= body.radius && body.body?.build?.giant != true) || body.path == under?.path) continue
+			val k = maxOf(SKY / d, NEAREST / maxOf(d - body.radius, NEAREST / SKY))
 			val centre = DoubleArray(3) { (at[it] - cam[it]) * k }
 			val radius = body.radius * k
 			if (body.star >= 0) {
@@ -159,7 +155,7 @@ object Globes {
 			if (body.radius / d < POINT) {
 				val lit = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
 				val seen = 0.5 - 0.5 * (lit[0] * centre[0] + lit[1] * centre[1] + lit[2] * centre[2]) / sqrt(centre.sumOf { it * it })
-				val colour = body.body?.let { plain(it) } ?: 0x909090
+				val colour = GiantAir.of(play, body)?.plain ?: body.body?.let { plain(it) } ?: 0x909090
 				halo(centre, SKY * POINT * 1.6, mix(colour, 0xFFFFFF, 0.5), (0.25 + 0.75 * seen).toFloat(), modelView, projection)
 				continue
 			}
@@ -167,6 +163,12 @@ object Globes {
 			// seen from there or anywhere.)
 			val light = (litAside?.let { aside(DoubleArray(3) { k -> cam[k] - at[k] }, it) } ?: DoubleArray(3) { sun[it] - at[it] }).also { normalise(it) }
 			val spin = SphereFrames.spin(play, body, t)
+			// (A giant: no ball, all air.)
+			if (body.body?.build?.giant == true) {
+				Giants.draw(play, body, DoubleArray(3) { (cam[it] - at[it]) / body.radius }, light, spin, t, modelView, projection)
+				RenderSystem.enableBlend()
+				continue
+			}
 			RenderSystem.defaultBlendFunc()
 			val name = "${play.system.star.id}/${body.path}"
 			// (Finer the bigger it looks: its edge round.)
@@ -522,7 +524,7 @@ object Globes {
 	}
 
 	/**
-	 * [body]'s look (made once a body): longitude across, north up. A world with a map from its generator (GlobeMaps):
+	 * [body]'s look (made once a body). A world with a map from its generator (GlobeMaps):
 	 * painted from that once it's come ([draw] asks), one plain colour till then.
 	 */
 	private fun texture(play: PlaySystem, body: PlayBody): ResourceLocation {
@@ -530,19 +532,12 @@ object Globes {
 		val planet = body.body
 		if (planet != null && GlobeMaps.mapped(planet)) GlobeMaps.clientMap(play.system.star.id, body.path)?.let { map -> return mapTexture(name, map, SphereFrames.trueRadius(body)) }
 		textures[name]?.let { return it }
-		val image = NativeImage(WIDE, HIGH, false)
-		val seed = (play.system.star.id * 31 + body.path.hashCode()).toInt()
-		for (y in 0 until HIGH) for (x in 0 until WIDE) {
-			val phi = PI / 2 - PI * (y + 0.5) / HIGH
-			val lambda = -2 * PI * (x + 0.5) / WIDE
-			val n = doubleArrayOf(cos(phi) * cos(lambda), sin(phi), cos(phi) * sin(lambda))
-			val rgb = if (planet == null) 0x808080 else if (planet.build.giant) banded(planet, n, phi, seed) else plain(planet)
-			// (NativeImage is ABGR.)
-			image.setPixelRGBA(x, y, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
-		}
+		val rgb = if (planet == null) 0x808080 else plain(planet)
+		val image = NativeImage(1, 1, false)
+		// (NativeImage is ABGR.)
+		image.setPixelRGBA(0, 0, (0xFF shl 24) or ((rgb and 0xFF) shl 16) or (rgb and 0xFF00) or ((rgb shr 16) and 0xFF))
 		val id = CreateAstronautics.id("globe/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
-		// (Smooth between texels: a globe close up shows its map's texels large.)
-		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
+		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image))
 		textures[name] = id
 		return id
 	}
@@ -602,55 +597,13 @@ object Globes {
 
 	private fun shade(rgb: Int, by: Double): Int = mix(0, rgb, by)
 
-	/** A giant's colour where it faces along [n] (latitude [phi]): bands by latitude, wavering with longitude, tan and orange for gas, cyan and blue for ice. */
-	private fun banded(planet: Body, n: DoubleArray, phi: Double, seed: Int): Int {
-		val wobble = fbm(n[0] * 3, n[1] * 3, n[2] * 3, seed, 3) * 0.6
-		val band = 0.5 + 0.5 * sin(phi * 14.0 + wobble * 3.0 + (seed and 7))
-		val (a, b) = if (planet.build == BodyBuild.ICE_GIANT) 0x9FD8E6 to 0x4A78C8 else 0xE8D2A8 to 0xB0703C
-		return mix(a, b, band)
-	}
-
 	/** The one colour [planet] is as a point of light, or till its map's come: what its class looks like from afar. */
-	private fun plain(planet: Body): Int = when {
-		planet.build == BodyBuild.ICE_GIANT -> 0x749FD7
-		planet.build.giant -> 0xCCA172
-		else -> SpaceAir.style(planet)?.colour ?: 0x84807B
-	}
+	private fun plain(planet: Body): Int = SpaceAir.style(planet)?.colour ?: 0x84807B
 
 	private fun mix(a: Int, b: Int, t: Double): Int {
 		val u = t.coerceIn(0.0, 1.0)
 		fun ch(s: Int) = (((a shr s) and 0xFF) * (1 - u) + ((b shr s) and 0xFF) * u).toInt() shl s
 		return ch(16) or ch(8) or ch(0)
-	}
-
-	/** Fractal value noise in 3D, roughly −1..1. */
-	private fun fbm(x: Double, y: Double, z: Double, seed: Int, octaves: Int): Double {
-		var sum = 0.0
-		var amp = 0.5
-		var f = 1.0
-		for (o in 0 until octaves) {
-			sum += amp * value(x * f, y * f, z * f, seed + o * 1013)
-			amp *= 0.5
-			f *= 2.0
-		}
-		// (Its octaves' amplitudes add to 1 − 2·amp: scaled back up to −1..1.)
-		return sum / (1.0 - amp * 2.0)
-	}
-
-	private fun value(x: Double, y: Double, z: Double, seed: Int): Double {
-		val xi = floor(x).toInt(); val yi = floor(y).toInt(); val zi = floor(z).toInt()
-		val xf = x - xi; val yf = y - yi; val zf = z - zi
-		fun s(t: Double) = t * t * (3 - 2 * t)
-		fun h(a: Int, b: Int, c: Int): Double {
-			var v = a * 374761393 + b * 668265263 + c * 1274126177 + seed * 1442695041
-			v = (v xor (v ushr 13)) * 1274126177
-			return ((v xor (v ushr 16)) and 0xFFFF) / 32767.5 - 1.0
-		}
-		fun lerp(a: Double, b: Double, t: Double) = a + (b - a) * t
-		val u = s(xf); val v = s(yf); val w = s(zf)
-		return lerp(
-			lerp(lerp(h(xi, yi, zi), h(xi + 1, yi, zi), u), lerp(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), v),
-			lerp(lerp(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), lerp(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v), w)
 	}
 
 	private fun normalise(v: DoubleArray) {

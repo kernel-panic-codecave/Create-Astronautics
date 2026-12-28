@@ -69,7 +69,9 @@ class WeatherGameTest {
 		onEachTick {
 			when (tick++) {
 				2 -> {
-					assertTrue(Weather.has(planet) && !Weather.has(level), "a planet has its places' weather, a flat world the game's")
+					assertTrue(Weather.has(planet), "a planet has its places' weather")
+					// (The tests' own overworld goes round if it was made since worlds do, and has the game's weather if not.)
+					assertTrue(Weather.has(level) == PlanetSurfaces.ownWraps(server), "the overworld has its places' weather only if it goes round")
 					val t = SpaceClock.now(server)
 					fun lasting(at: Vec3) = listOf(0.0, 15.0, 30.0, 60.0).map { Weather.at(planet, at.x, at.z, t + it)!!.rain }
 					wet = places(planet).first { lasting(it).min() > 0.95 }

@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "astronautics:crushing",
     "astronautics:singularity",
     "astronautics:singularity_density",
     "astronautics:singularity_divide",

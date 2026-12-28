@@ -19,8 +19,8 @@
 		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "        DoBorderFog(color, skyFade, max(", "put": "        if (astroSky.w < 1.5) DoBorderFog(color, skyFade, max(" },
 		{ "file": "/program/gbuffers_skybasic.glsl", "find": "GetStars(starCoord, VdotU, VdotS)", "put": "GetStars(starCoord, VdotU, VdotS) + AstroBeyond(screenPos.xy, VdotU, VdotS)" },
 		{ "file": "/program/gbuffers_skybasic.glsl", "find": "if (absVdotS > sunSizeFactor1) {", "put": "if (absVdotS > sunSizeFactor1 && astroSky.w < 0.5) {" },
-		{ "file": "/lib/colors/lightAndAmbientColors.glsl", "find": "vec3 lightColor   = mix(clearLightColor, rainLightColor, rainFactor);", "put": "vec3 lightColor   = mix(mix(nightClearLightColor, vec3(GetLuminance(noonClearLightColor)), sunVisibility2), mix(clearLightColor, rainLightColor, rainFactor), astroAir);" },
-		{ "file": "/lib/colors/lightAndAmbientColors.glsl", "find": "vec3 ambientColor = mix(clearAmbientColor, rainAmbientColor, rainFactor);", "put": "vec3 ambientColor = mix(vec3(0.02) + 0.03 * sunVisibility2, mix(clearAmbientColor, rainAmbientColor, rainFactor), astroAir);" },
+		{ "file": "/lib/colors/lightAndAmbientColors.glsl", "find": "vec3 lightColor   = mix(clearLightColor, rainLightColor, rainFactor);", "put": "vec3 lightColor   = mix(mix(nightClearLightColor, vec3(GetLuminance(noonClearLightColor)), AstroDay(sunVisibility2)), mix(clearLightColor, rainLightColor, rainFactor), astroAir) * astroStraight.rgb;" },
+		{ "file": "/lib/colors/lightAndAmbientColors.glsl", "find": "vec3 ambientColor = mix(clearAmbientColor, rainAmbientColor, rainFactor);", "put": "vec3 ambientColor = mix(vec3(0.02) + 0.03 * AstroDay(sunVisibility2), mix(clearAmbientColor, rainAmbientColor, rainFactor), astroAir);" },
 		{ "file": "/lib/atmospherics/auroraBorealis.glsl", "find": "vec3 GetAuroraBorealis(vec3 viewPos, float VdotU, float dither) {", "put": "vec3 GetAuroraBorealis(vec3 viewPos, float VdotU, float dither) { if (astroSky.w > 1.5) return vec3(0.0);" },
 		{ "file": "/lib/atmospherics/nightNebula.glsl", "find": "vec3 GetNightNebula(vec3 viewPos, float VdotU, float VdotS) {", "put": "vec3 GetNightNebula(vec3 viewPos, float VdotU, float VdotS) { if (astroSky.w > 0.5) return vec3(0.0);" },
 		{ "file": "/lib/atmospherics/volumetricLight/volumetricLight.glsl", "find": "    float vlMult = 1.0 - maxBlindnessDarkness;", "put": "    float vlMult = (1.0 - maxBlindnessDarkness) * astroAir;" },
@@ -28,8 +28,10 @@
 		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "        fog *= altitudeFactor;", "put": "        fog *= altitudeFactor;\n#if defined INCLUDE_SKY && defined OVERWORLD\n        fog = AstroThick(fog, playerPos, lViewPos);\n#endif" },
 		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);", "put": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);\n#ifdef INCLUDE_SKY\n                fogColorM = AstroHaze(fogColorM, VdotS);\n#endif" },
 		{ "file": "/lib/lighting/mainLighting.glsl", "find": "vec3 highlightColor = normalize(", "put": "#include \"/lib/astronautics/shade.glsl\"\nvec3 highlightColor = normalize(" },
-		{ "file": "/lib/lighting/mainLighting.glsl", "find": "            shadowMult *= max(NdotLM * shadowTime, 0.0);", "put": "            shadowMult *= AstroShade(playerPos);\n            shadowMult *= max(NdotLM * shadowTime, 0.0);" },
+		{ "file": "/lib/lighting/mainLighting.glsl", "find": "            shadowMult *= max(NdotLM * shadowTime, 0.0);", "put": "            shadowMult *= AstroShade(playerPos);\n            shadowMult *= max(NdotLM * AstroDay(shadowTime), 0.0);" },
 		{ "file": "/lib/lighting/mainLighting.glsl", "find": "shadowMult = vec3(pow2(lightmapY2) * max(NdotLM * shadowTime, 0.0));", "put": "shadowMult = vec3(AstroShade(playerPos) * pow2(lightmapY2) * max(NdotLM * shadowTime, 0.0));" },
+		{ "file": "/lib/lighting/mainLighting.glsl", "find": "ambientMult = mix(lightmapYM, pow2(lightmapYM) * lightmapYM, rainFactor);", "put": "ambientMult = mix(lightmapYM, pow2(lightmapYM) * lightmapYM, rainFactor);\n        if (astroSky.w > 2.5) {\n            ambientMult = 1.0;\n            ambientColorM = mix(ambientColorM, AstroLight(astroAbout.rgb), astroAbout.w);\n        }" },
+		{ "file": "/lib/materials/materialMethods/worldSpaceRef.glsl", "find": "lightingNdotL * shadowTime", "put": "lightingNdotL * AstroDay(shadowTime)", "times": 2 },
 		{ "file": "/lib/lighting/cloudShadows.glsl", "find": "return cloudShadow;", "put": "return astroLight.w > 0.0 ? 1.0 : cloudShadow;" }
 	],
 	"files": {

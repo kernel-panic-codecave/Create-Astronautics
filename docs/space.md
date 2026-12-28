@@ -295,7 +295,12 @@ as you cross the boundary):
   Sun's height by latitude, which the time of day alone hasn't got.
   - A pack that works the Sun out for itself from the time (Complementary's GetSunVector) takes `sunPosition` by a patch.
   - In space there's no night and no up: the light's always the star's, its colour noon's (by the time of day it would
-    go red, or be swapped for the Moon's), and in a planet's shadow it's put out by a uniform of ours the patch uses.
+    go red, or be swapped for the Moon's). Complementary fades its light and shadows out as the Sun crosses the horizon, by how
+    far it is from the game's up, which in space is nearly always square to it: its patch has it always full day there
+    (AstroDay), and what's in shade lit as faintly as on a world with no air, there being no skylight to go by. In a planet's shadow it's put out by a uniform of ours the patch uses (astroStraight; `PackSun.lit`, by where the camera is).
+  - **Without a pack** (SpaceLight) ships in space are lit so too, simply: each block face by how it's turned to the star, faint
+    where it's turned away, lamps' light added; flight parts the same; chests, beings and machines evenly, by the lightmap (chests
+    and beings shaded from the star's side). Nothing throws a shadow but planets and moons, so the star's light gets inside ships.
   - Star's colour and strength the same way, by patch; without one, the pack's own daylight, from the right side.
   - Each view its own: a portal's other side has another Sun, so it's asked for by the level being drawn, not once a frame.
 - **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its
@@ -621,16 +626,29 @@ the weather's field on the surface, on the climb and as a shell round the globe,
   Dust (Mars's) scatters each colour its own way, so it's tan by day and pale about a low Sun; how bright a day is follows the star's light at that orbit.
   The pack's fading toward caves is off where there's no air: it takes space for a deep one.
 
-**Giants drawn as thick air** (the user's idea; to do with the clouds seen from orbit, order 4.5): no painted ball, but air
-marched through (as SpaceAir's and the clouds are) down to where nothing's seen through it: cloud decks at a few depths,
-their bands by latitude blowing past each other at their own speeds, wavering and curling where they meet, with an oval
-storm or two; the hazes above softening it all, so its edge is a soft dark limb, not a line, and its day's edge wide and
-reddened. Gas: tan, white and rust; ice: deep blue-green haze, its decks faint under it. What they're made of from the
-body's own (its class, warmth and seed). The same air from inside when diving in, below, so there's no change of picture on
-the way. From far off a texture of it, made once, over the ball as now.
+**Giants drawn as thick air** (the user's idea; built: Giant, Giants, giant.fsh): no painted ball, but air marched through
+down to where nothing's seen through it: haze, three decks of cloud (the highest open over the belts, so the darker ones
+under them show), and murk. Bands by latitude blow past each other at their own speeds, curling where they meet, with an oval
+storm or two. How the winds have curled the clouds is worked out once, off thread, to one picture of the whole giant
+(2 048 by 1 024, half a second), which the winds then carry round in two rounds, one coming as the other goes; close to,
+finer noise is added to it. One shader from far off, over the clouds and among them, so nothing changes on the way in; its
+steps are longer the smaller it's seen, so there's no separate far picture; low over it, where all's soft, it's drawn at
+half the size. What they're made of comes of the seed and how warm their star keeps them: ammonia's tan, white and rust (paler and hazier the colder, as Saturn), water's white clouds, clear deep blue, nearly
+black and glowing dully, clouds of rock; ice giants pale cyan to deep blue. Heights go by scale heights, as many blocks for
+its radius as a planet's (Jupiter's some 19 000), from where it's one atmosphere: its globe's radius.
 
-Gas and ice giants have no level: diving in stays in the sphere of influence's dimension, the air thickening to a
-crushing depth.
+**Diving in** (built: GiantAir): gas and ice giants have no level: a dive stays in a frame falling through the giant's map.
+- **Pressure** goes up by e each scale height down; thrusters go by it as on a planet.
+- **Drag** goes by the square of the speed against the air, which turns with the giant. What all in a frame feel alike slows the
+  frame's own fall, so an entry at orbit's speed doesn't fling anybody about their ship; only what one ship feels otherwise is a
+  force on it. Wings and balloons don't know of it yet (they go by the frame, not the air): with the aerodynamics (order 10).
+- **Sight** closes in with depth: some 200 blocks round Jupiter at 100 atmospheres. By day all in the air is lit by it (its
+  colour there, dark by some three scale heights down) and it hides the stars. A patched shader pack
+  lights them so too, softly from all round, its star's own light and the shadows it throws fading with depth.
+- **Crushing** (the user's choice): past 100 atmospheres (the config's; some 87 000 blocks under Jupiter's one atmosphere), ships lose
+  blocks from the outside in, and whoever's there is hurt, faster the deeper. One number for all ships till **hull integrity**
+  (the user's, for later: impulse and warp craft above all, which needn't be built like rockets): GiantAir.bears is
+  where a ship's own goes.
 
 Asteroids have no level either: each is a Sable body, a lump of rock from a few blocks across to a small moon's size, so
 a full one is landed on, walked about and drilled like any ship, and a small one is grappled and towed. A system's belts
@@ -976,7 +994,7 @@ written as a plan.
    3. The sky: the space view behind the air, the biome's tint, fog and far ground lit by it; planets' air from space (built).
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
-   5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit (built); stylized; realistic; giants as thick air.
+   5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit, stylized and realistic (built); giants as thick air (built).
    6. The Realistic world type (Terrain of our own, below), each its own commit, with pictures before the next: land and rivers
       (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles; ores by world.
 5. Black holes in systems and cells; compact bodies' lensing.

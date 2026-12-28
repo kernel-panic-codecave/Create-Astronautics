@@ -1,13 +1,4 @@
 // Create: Astronautics: the planet's own air for the pack's sky (sky.fsh's sum, before its last step to the screen's colours).
-    // What light the pack's own last step to the screen makes [seen] of: that step undone (its curve goes through a quarter at a
-    // quarter, and is white at eight; before it, what's drawn is taken as the screen's colours are), so the sky's as it is without a pack.
-    vec3 AstroLight(vec3 seen) {
-        float grey = pow(0.25, TM_CONTRAST), white = pow(8.0, TM_CONTRAST);
-        float b = (white - 4.0 * grey) / (white - grey);
-        vec3 y = clamp(seen, 0.0, 0.97);
-        return pow(pow((4.0 - b) * grey * y / (1.0 - b * y), vec3(1.0 / TM_CONTRAST)) / TM_EXPOSURE, vec3(1.0 / 2.2));
-    }
-
     // The air's light [VdotU] up and [VdotS] towards the star, and how much comes through it from beyond.
     vec4 AstroAirAt(float VdotU, float VdotS) {
         float up = clamp(VdotU, -1.0, 1.0);
