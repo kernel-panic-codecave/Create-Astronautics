@@ -29,7 +29,7 @@ frames (Frames), so a system's own level is only a map: data, its grid as coarse
 | Planets round their star | As real against low orbit (Earth's 3.8 times) | Earth ~3 800 true blocks a second |
 | Spheres of influence | Laplace's, true: where one outgrows the ±14·10⁶ room at true size, a body's own map (a coarse grid) out to it, holding its moons'; a giant's always a map | Earth's 145 radii (a map 13 true blocks a block), the Moon (60 out) inside |
 | Near a planet | A true-size sphere round a body with ground (none round a giant: low orbit there's flown in frames), its whole sphere of influence if that fits; else out to 12·10⁶ (some 9 Earth radii), drawn in short of any moon's orbit it would cut: the moons wholly inside it in it (crossed by sphere edges, both grids 1), the rest in the map | Earth's out to ~9 radii |
-| Light | Real in space (3·10⁸ true blocks a second); impulse a share of it | 1 AU at a quarter of light: ~33 minutes |
+| Light | Real in space (3·10⁸ true blocks a second); impulse a share of it | 1 AU at a quarter of light: ~33 minutes; at 0.9, ~9 |
 
 A frame crosses each boundary (cell ↔ system, system ↔ sphere of influence, a sphere's map ↔ its true-size near
 sphere) by its grids' ratio and its body's motion: true size either side of each, nothing scaled but the maps' numbers.
