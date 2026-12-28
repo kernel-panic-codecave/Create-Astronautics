@@ -34,13 +34,14 @@ class FrameClientTest {
 		withTestWorld {
 			command("gamemode spectator @a")
 			command("execute as @p at @p run astronautics space enter")
-			for (i in 0 until 100) {
+			// (Some ticks at a time: making a dimension's levels can hold the client up for over the second a wait for one is given.)
+			for (i in 0 until 20) {
 				if (computeOnClient { it.level?.dimension()?.let(SpaceDimensions::cellOf) != null }) break
-				waitTick()
+				waitTicks(5)
 			}
-			for (i in 0 until 600) {
+			for (i in 0 until 120) {
 				if (computeOnClient { SpaceSky.ready }) break
-				waitTick()
+				waitTicks(5)
 			}
 			waitTicks(10)
 			val galaxy = computeOnClient { GalaxyWorld.client!! }
@@ -49,15 +50,15 @@ class FrameClientTest {
 			val before = ly() ?: error("no place in the cell")
 			takeScreenshot("frame_before")
 			command("execute as @p at @p run astronautics space frame")
-			for (i in 0 until 100) {
+			for (i in 0 until 20) {
 				if (computeOnClient { it.level?.dimension()?.let { d -> LocalFrames.clientFrame(d) } != null }) break
-				waitTick()
+				waitTicks(5)
 			}
 			val inFrame = computeOnClient { it.level!!.dimension() }
 			check(LocalFrames.idOf(inFrame) != null) { "not in a frame: ${inFrame.location()}" }
-			for (i in 0 until 600) {
+			for (i in 0 until 120) {
 				if (computeOnClient { SpaceSky.ready }) break
-				waitTick()
+				waitTicks(5)
 			}
 			waitTicks(10)
 			val after = ly() ?: error("the client doesn't know where the frame is")
@@ -92,24 +93,32 @@ class FrameClientTest {
 				takeScreenshot("frame_recentred")
 				// (Settled: you and the platform where the server has you, relative to each other, and the platform still.)
 				waitTicks(60)
-				var serverOffset = Vec3.ZERO
+				// (You were at rest as it flew off, so it leaves you behind at its speed: the server's asked before the client and after, and the client's is between.)
 				var shipThen = Vec3.ZERO
-				onServer { server ->
-					val ship = IPSableBridge.worldAabb(shipOn(server)).center
-					shipThen = ship
-					serverOffset = server.playerList.players.first().position().subtract(ship)
+				fun offset(): Vec3 {
+					var offset = Vec3.ZERO
+					onServer { server ->
+						shipThen = IPSableBridge.worldAabb(shipOn(server)).center
+						offset = server.playerList.players.first().position().subtract(shipThen)
+					}
+					return offset
 				}
+				val serverBefore = offset()
 				val clientOffset = computeOnClient { mc ->
 					val ship = SubLevelContainer.getContainer(mc.level!!)!!.allSubLevels.first { !it.isRemoved }
 					mc.player!!.position().subtract(IPSableBridge.worldAabb(ship).center)
 				}
+				val serverAfter = offset()
+				val went = serverAfter.subtract(serverBefore)
+				val share = if (went.lengthSqr() > 0.0) (clientOffset.subtract(serverBefore).dot(went) / went.lengthSqr()).coerceIn(0.0, 1.0) else 0.0
+				val apart = clientOffset.distanceTo(serverBefore.add(went.scale(share)))
 				waitTicks(40)
 				var shipLater = Vec3.ZERO
 				onServer { server -> shipLater = IPSableBridge.worldAabb(shipOn(server)).center }
 				val drift = shipLater.distanceTo(shipThen)
-				CreateAstronautics.LOGGER.info("Frame from aboard: after recentring, you relative to the platform {} on the client, {} on the server; the platform drifted {} in 2 s",
-					clientOffset, serverOffset, drift)
-				check(clientOffset.distanceTo(serverOffset) < 1.0) { "the client has you ${clientOffset.distanceTo(serverOffset)} blocks from where the server does, relative to the platform" }
+				CreateAstronautics.LOGGER.info("Frame from aboard: after recentring, you relative to the platform {} on the client, {} then {} on the server; the platform drifted {} in 2 s",
+					clientOffset, serverBefore, serverAfter, drift)
+				check(apart < 1.0) { "the client has you $apart blocks from where the server does, relative to the platform" }
 				check(drift < 0.1) { "the platform drifted $drift blocks in 2 s after the recentring" }
 			} finally {
 				LocalFrames.recentreDistance = before2
