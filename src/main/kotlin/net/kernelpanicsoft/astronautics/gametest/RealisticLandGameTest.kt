@@ -37,7 +37,7 @@ class RealisticLandGameTest {
 		return SystemDimensions.play(galaxy.system(galaxy.home)).bodies.first { it.name == name }
 	}
 
-	/** Chunks with a river in them, and others, made up to their caves and ravines: against [PlanetLand] and the far terrain. */
+	/** Chunks with a river in them, at a lake's shore, and others, made up to their caves and ravines: against [PlanetLand] and the far terrain. */
 	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
 	fun GameTestHelper.realisticRiversRunInTheirBeds() {
 		val server = level.server
@@ -50,20 +50,25 @@ class RealisticLandGameTest {
 		val sampler = LodTiles.ground(planet).sampler
 		val random = Random(5)
 		val rivers = ArrayList<ChunkPos>()
+		val lakes = ArrayList<ChunkPos>()
 		val others = ArrayList<ChunkPos>()
 		val finding = System.nanoTime()
 		for (tried in 0 until 40_000) {
-			if (rivers.size == 14 && others.size == 6) break
+			if (rivers.size == 14 && lakes.size == 6 && others.size == 6) break
 			val x = random.nextInt(3_000_000) - 1_500_000; val z = random.nextInt(2_000_000) - 1_000_000
-			val water = land!!.column(x, z).water
-			if (water > 66.0 && rivers.size < 14) rivers += ChunkPos(x shr 4, z shr 4)
+			val column = land!!.column(x, z)
+			val water = column.water
+			if (column.lake) {
+				if (lakes.size < 6) lakes += ChunkPos(generateSequence(x) { it + 4 }.first { !land.column(it, z).lake } shr 4, z shr 4)
+			} else if (water > 66.0 && rivers.size < 14) rivers += ChunkPos(x shr 4, z shr 4)
 			else if (water == Land.NONE && others.size < 6) others += ChunkPos(x shr 4, z shr 4)
 		}
-		CreateAstronautics.LOGGER.info("Realistic land: {} river chunks found in {} ms", rivers.size, (System.nanoTime() - finding) / 1_000_000)
+		CreateAstronautics.LOGGER.info("Realistic land: {} river chunks and {} of lakes found in {} ms", rivers.size, lakes.size, (System.nanoTime() - finding) / 1_000_000)
 		assertTrue(rivers.size == 14) { "only ${rivers.size} river chunks" }
+		assertTrue(lakes.size == 6) { "only ${lakes.size} lakes" }
 		val at = BlockPos.MutableBlockPos()
 		var wet = 0; var dry = 0; var leaks = 0; var off = 0; var open = 0; var columns = 0; var asRiver = 0; var differ = 0; var ms = 0L
-		for (p in rivers + others) {
+		for (p in rivers + lakes + others) {
 			val start = System.nanoTime()
 			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.CARVERS, true)!!
 			ms += (System.nanoTime() - start) / 1_000_000
@@ -92,7 +97,7 @@ class RealisticLandGameTest {
 		}
 		PlanetSurfaces.remove(server, own)
 		CreateAstronautics.LOGGER.info("Realistic land: {} river columns full, {} not; {} leaks, {} open beds; {} in a river's biome; {} of {} columns over a block off, {} other than the far terrain's; {} ms a chunk",
-			wet, dry, leaks, open, asRiver, off, columns, differ, ms / (rivers.size + others.size))
+			wet, dry, leaks, open, asRiver, off, columns, differ, ms / (rivers.size + lakes.size + others.size))
 		assertTrue(wet > 200 && dry == 0) { "$dry river columns not full, $wet full" }
 		assertTrue(leaks == 0 && open == 0) { "$leaks leaks, $open open beds" }
 		assertTrue(differ == 0) { "$differ columns other than the far terrain's" }

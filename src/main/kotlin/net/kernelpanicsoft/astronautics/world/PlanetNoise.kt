@@ -226,6 +226,9 @@ object PlanetNoise {
 	/** How far inland a planet of [shape] is, by [router]'s continents. */
 	fun continents(router: NoiseRouter, shape: Shape): DensityFunction = router.continents().let { it.mapAll(Tagger(shape, null, mirrors(it), null)) }
 
+	/** How much rain falls on one, by [router]'s humidity. */
+	fun rain(router: NoiseRouter, shape: Shape): DensityFunction = router.vegetation().mapAll(Tagger(shape, null, false, null))
+
 	private fun tag(what: Any, planet: Any) = (what as PlanetTagged).`astronautics$setPlanet`(planet)
 
 	/** Whether [holder]'s noise is a pack's continents. */

@@ -25,6 +25,9 @@ class RealisticLandClientTest {
 		fun round(land: PlanetLand, x: Int, z: Int, far: Int): List<PlanetLand.Column> = (0 until 8).map { land.column(x + (far * cos(it * PI / 4)).toInt(), z + (far * sin(it * PI / 4)).toInt()) }
 
 		val VIEWS = listOf(
+			View("mountain_lake", 55, 16, 80..160, -0.4..0.1) { land, x, z -> land.column(x, z).let { c -> c.lake && c.water > 72 && !land.column(x + 24, z).lake && round(land, x, z, 260).count { it.height > c.water + 60 } >= 3 } },
+			View("lowland_lake", 70, 18, 60..90, -0.1..0.4) { land, x, z -> land.column(x, z).lake && !land.column(x + 24, z).lake && round(land, x, z, 220).count { it.lake } >= 3 },
+			View("lake_from_high", 700, 45, 60..200, -0.4..0.3) { land, x, z -> land.column(x, z).lake && round(land, x, z, 150).count { it.lake } >= 5 },
 			View("range", 90, 14, 180..300, -1.0..-0.15) { land, x, z -> land.column(x, z).height > 215 },
 			View("from_high", 1400, 40, 140..300, -0.4..0.1) { land, x, z -> land.column(x, z).water > 80 && round(land, x, z, 800).count { it.height > 170 } >= 3 },
 			View("mountain_river", 30, 8, 130..300, -0.4..0.1) { land, x, z -> land.column(x, z).let { c -> c.water > 72 && round(land, x, z, 220).count { it.height > c.water + 70 } >= 4 } },

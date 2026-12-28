@@ -20,10 +20,10 @@ import kotlin.test.assertTrue
 class LandTest {
 	private val side = 2_000_000
 
-	private fun land(seed: Long = 4L, settings: Land.Settings = Land.Settings()): Land {
+	private fun land(seed: Long = 4L, settings: Land.Settings = Land.Settings(), dry: Boolean = false): Land {
 		val globe = GuyouMap(side / 2.0)
 		val noise = GlobeNoise(seed)
-		return Land(seed, side, settings) { x, z ->
+		return Land(seed, side, settings, { _, _ -> dry }) { x, z ->
 			val at = DoubleArray(3)
 			globe.toGlobe(x, z, at)
 			(0.1 + 1.6 * noise.at(at[0] * 2.2, at[1] * 2.2, at[2] * 2.2, 5)).coerceIn(-1.0, 1.0)
@@ -118,6 +118,39 @@ class LandTest {
 		assertEquals(starts.size, reached)
 		assertEquals(0, ends, "rivers ending on land")
 		assertEquals(0, rises, "water running up, by $most at most")
+	}
+
+	@Test
+	fun `lakes lie level, held in their shores, and where it is dry a few rivers end in one`() {
+		for (dry in listOf(false, true)) {
+			val land = land(dry = dry)
+			fun at(x: Double, z: Double): Pair<Drainage.Query, Land.Country> { val q = Drainage.Query(); val c = Land.Country(); land.country(x, z, c); land.drainage.ask(x, z, c, 5, q); return q to c }
+			val found = inland(60_000, 21, if (dry) 0.25 else 0.0).parallelStream().filter { (x, z) -> at(x, z).first.lake }.toList()
+			var wet = 0; var rim = 0; var spills = 0; var steps = 0; var most = 0.0; var deepest = 0.0; var ends = 0
+			for ((x, z) in found.take(40)) {
+				val level = land.at(x, z).water
+				if (at(x, z).first.down < 1.0) ends++
+				for ((dx, dz) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+					var last = land.at(x, z)
+					for (k in 1..900) {
+						val px = x + k * dx; val pz = z + k * dz
+						val next = land.at(px, pz)
+						if (next.water == Land.NONE) { rim++; if (next.inland > Land.COAST && next.height < last.water) spills++; break }
+						// (Between a lake and its shore, or out in one of its rivers.)
+						if (!at(px, pz).first.lake) { last = next; continue }
+						wet++; deepest = max(deepest, next.water - next.height)
+						if (next.water != level) steps++
+						most = max(most, abs(next.water - last.water))
+						last = next
+					}
+				}
+			}
+			println("LAND lakes, dry $dry: ${found.size} found, wet $wet, off their level $steps, most at once $most, deepest $deepest, rim $rim, spills $spills, at a river's end $ends")
+			assertTrue(found.size > 20 && deepest > 6.0, "${found.size} lakes, $deepest deep")
+			assertTrue(steps <= wet / 50, "$steps of $wet off their lake's level")
+			assertTrue(spills <= rim / 50, "$spills of $rim shores lower than their lake")
+			assertEquals(dry, ends > 0, "lakes with no way out: $ends")
+		}
 	}
 
 	private class Walk(val sea: Boolean, val ends: Int, val rise: Double, val x: Double, val z: Double, val steps: Int)

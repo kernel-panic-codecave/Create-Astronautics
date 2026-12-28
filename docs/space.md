@@ -1093,8 +1093,10 @@ written as a plan.
     are worked out over the whole planet, out from its seas, so all of them reach one; the rest where they're asked for.
     Rivers run at their own height, a step down at a time; rock's kept solid round them (`RiverAquifer`), so no cave drains one.
     Far terrain asks the same formula, coarser. Dry worlds have the valleys and no water.
-  - Lakes (the user's; to build, before the strata): rivers come from mountains and lakes to the ocean, and go from mountains to
-    lakes too. A lake on a river's way: level, fed from above, one river out at its low end; a few in dry country without one.
+  - Lakes (the user's; built: `Drainage.Lake`): rivers come from mountains and lakes to the ocean, and go from mountains to lakes
+    too. A lake's a reach of a river above where it meets the next, on half of the great rivers' meetings and a quarter of the next
+    size's: level, swollen into bays, its bed shelving, one river out at its low end; where it's dry a few great rivers end in one
+    with no way out.
   - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
     strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
   - Strata: the ground's rock in layers, under the whole surface (the user's), tilted and folded with the land, seen where it's cut (cliffs, canyons, caves, worn

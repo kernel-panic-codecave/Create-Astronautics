@@ -33,20 +33,20 @@ import kotlin.math.max
 
 /**
  * A planet's ground in the Realistic world type (docs/space.md): [Land], a function of the place alone, for a planet of
- * [shape] and [seed], its seas where [continents] (its own, tagged) has them, [craters] dug in it if it has any (then no
+ * [shape] and [seed], its seas where [continents] (its own, tagged) has them, what lakes have no way out where there's little [rain] (likewise), [craters] dug in it if it has any (then no
  * water ever wore it). Its columns are worked out whole ([column]), each thread keeping those it last asked for.
  */
-class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val craters: Craters.Field?) {
-	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null)) { x, z ->
-		continents.compute(DensityFunction.SinglePointContext(floor(x).toInt(), 0, floor(z).toInt()))
-	}
+class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val rain: DensityFunction, private val craters: Craters.Field?) {
+	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null), { x, z -> at(rain, x, z) < DRY }) { x, z -> at(continents, x, z) }
+
+	private fun at(function: DensityFunction, x: Double, z: Double): Double = function.compute(DensityFunction.SinglePointContext(floor(x).toInt(), 0, floor(z).toInt()))
 
 	/**
 	 * A column: solid below [height]; its river's water up to [water] (a block's height: the first over it; [Land.NONE] for
-	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place).
+	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place); and whether that water's a [lake]'s.
 	 */
 	class Column(val height: Double, val water: Double, val bank: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double) {
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false) {
 		/** Its highest solid block. */
 		val top: Int get() = ceil(height).toInt() - 1
 	}
@@ -69,7 +69,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		if (recent.keys[slot] == key) return recent.columns[slot]!!
 		val place = land.at(x + 0.5, z + 0.5, cell)
 		val raised = craters?.height(x, z) ?: 0.0
-		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore).also { recent.keys[slot] = key; recent.columns[slot] = it }
+		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake).also { recent.keys[slot] = key; recent.columns[slot] = it }
 	}
 
 	/** How steeply the ground rises (blocks a block) east, and south, at block [x], [z]. */
@@ -120,6 +120,9 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		/** A thread keeps this many columns each way: a chunk's, and those round it. */
 		private const val KEPT = 64
 
+		/** Less humid than this is dry: the game's driest climates, deserts and savannas and the cold ones like them. */
+		private const val DRY = -0.35
+
 		/** How fast the caves' measure rises going down (the game's, on the whole). */
 		private const val CAVE = 0.156
 
@@ -136,7 +139,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			var ours = false
 			router.finalDensity().mapAll { if (it is Function) ours = true; it }
 			if (!ours) return null
-			return made.computeIfAbsent(shape to seed) { PlanetLand(shape, seed, PlanetNoise.continents(router, shape), craters) }
+			return made.computeIfAbsent(shape to seed) { PlanetLand(shape, seed, PlanetNoise.continents(router, shape), PlanetNoise.rain(router, shape), craters) }
 		}
 
 		/** Lets go of them (their server's stopped). */

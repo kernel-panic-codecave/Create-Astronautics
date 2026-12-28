@@ -18,8 +18,13 @@ import kotlin.math.min
  * it worn ([Country.summit]), and where the climbs from two meet there's a crest. So valleys branch, crests run between them, and
  * nothing's a pit: what rain does, without the rain.
  */
-class Land(val seed: Long, val side: Int, val settings: Settings, val inland: Inland) {
+class Land(val seed: Long, val side: Int, val settings: Settings, private val aridity: Dry = Dry { _, _ -> false }, val inland: Inland) {
 	fun interface Inland { fun at(x: Double, z: Double): Double }
+
+	/** Whether so little rain falls at a place that a river might never leave it. */
+	fun interface Dry { fun at(x: Double, z: Double): Boolean }
+
+	internal fun dry(x: Double, z: Double): Boolean = aridity.at(x, z)
 
 	/** [relief]: how high its land stands, of Earth's; whether it's [worn] by water at all; the top of its seas. */
 	data class Settings(val relief: Double = 1.0, val worn: Boolean = true, val sea: Double = 63.0)
@@ -44,9 +49,9 @@ class Land(val seed: Long, val side: Int, val settings: Settings, val inland: In
 		var odd = 0.0
 	}
 
-	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), what its biomes go by; how much of its country is mountains, and tableland (0 to 1), and how far (blocks) it is from a river, if near one. */
+	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), what its biomes go by; how much of its country is mountains, and tableland (0 to 1), and how far (blocks) it is from a river, if near one; and whether its river's a lake there. */
 	class Place(val height: Double, val water: Double, val bank: Double, val inland: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double)
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false)
 
 	val globe = GuyouMap(side / 2.0)
 	private val radius = side / (2.0 * PI)
@@ -126,7 +131,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, val inland: In
 		// (Up from the valley's floor: how high up its climb a place is.)
 		val up = smooth((height - q.valley) / max(12.0, 0.8 * (country.summit - q.valley)))
 		val ridge = if (water != NONE) 0.0 else (0.07 + 0.6 * up) * if (country.odd < 0.0) -1.0 else 1.0
-		return Place(height, water, if (water == NONE && q.bank > 0.0) floor(q.bank) else NONE, c, if (water != NONE) max(erosion(country), 0.0) else erosion(country), ridge, country.range, country.table, q.shore)
+		return Place(height, water, if (water == NONE && q.bank > 0.0) floor(q.bank) else NONE, c, if (water != NONE) max(erosion(country), 0.0) else erosion(country), ridge, country.range, country.table, q.shore, water != NONE && q.lake)
 	}
 
 	/** The game's erosion as [country]'s biomes go by it: under −0.375 its peaks, over 0.05 its plains (as at its shores, low whatever stands inland: sand, not bare stone). */
