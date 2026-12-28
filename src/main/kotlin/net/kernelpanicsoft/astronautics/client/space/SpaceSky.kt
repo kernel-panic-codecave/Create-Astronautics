@@ -233,14 +233,14 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	private const val BY_CORE = 0.1
 
 	private val SPRITE = CreateAstronautics.id("space/star")
-	private val GLOW = CreateAstronautics.id("space/glow")
+	private val HALO = CreateAstronautics.id("space/glow")
 	private var spritesMade = false
 
 	/** A soft round point (a gaussian, a brighter core), white by its alpha: each star's and glow sample's look. */
 	fun spriteTexture(): ResourceLocation = sprites().let { SPRITE }
 
 	/** The same by its colour, opaque: added on, a globe's halo (Globes.halo). */
-	fun glowTexture(): ResourceLocation = sprites().let { GLOW }
+	fun glowTexture(): ResourceLocation = sprites().let { HALO }
 
 	private fun sprites() {
 		if (spritesMade) return
@@ -256,7 +256,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
 		}
 		make(SPRITE, 32) { (it shl 24) or 0xFFFFFF }
-		make(GLOW, 64) { (0xFF shl 24) or it * 0x10101 }
+		make(HALO, 64) { (0xFF shl 24) or it * 0x10101 }
 		spritesMade = true
 	}
 
