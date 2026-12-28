@@ -1,0 +1,202 @@
+package net.kernelpanicsoft.astronautics.world
+
+import com.mojang.serialization.Codec
+import com.mojang.serialization.MapCodec
+import dev.nyon.klf.MOD_BUS
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.physics.land.Land
+import net.minecraft.core.registries.Registries
+import net.minecraft.data.worldgen.BootstrapContext
+import net.minecraft.resources.ResourceKey
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.util.KeyDispatchDataCodec
+import net.minecraft.util.StringRepresentable
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists
+import net.minecraft.world.level.biome.TheEndBiomeSource
+import net.minecraft.world.level.dimension.BuiltinDimensionTypes
+import net.minecraft.world.level.dimension.LevelStem
+import net.minecraft.world.level.levelgen.DensityFunction
+import net.minecraft.world.level.levelgen.DensityFunctions
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
+import net.minecraft.world.level.levelgen.NoiseRouter
+import net.minecraft.world.level.levelgen.Noises
+import net.minecraft.world.level.levelgen.presets.WorldPreset
+import net.minecraft.world.level.levelgen.synth.NormalNoise
+import net.neoforged.neoforge.registries.DeferredRegister
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+
+/**
+ * A planet's ground in the Realistic world type (docs/space.md): [Land], a function of the place alone, for a planet of
+ * [shape] and [seed], its seas where [continents] (its own, tagged) has them, [craters] dug in it if it has any (then no
+ * water ever wore it). Its columns are worked out whole ([column]), each thread keeping those it last asked for.
+ */
+class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val craters: Craters.Field?) {
+	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null)) { x, z ->
+		continents.compute(DensityFunction.SinglePointContext(floor(x).toInt(), 0, floor(z).toInt()))
+	}
+
+	/**
+	 * A column: solid below [height]; its river's water up to [water] (a block's height: the first over it; [Land.NONE] for
+	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by.
+	 */
+	class Column(val height: Double, val water: Double, val bank: Double, val erosion: Double, val ridges: Double) {
+		/** Its highest solid block. */
+		val top: Int get() = ceil(height).toInt() - 1
+	}
+
+	/** The columns a thread last asked for, seen every [cell] blocks. */
+	private class Recent(var cell: Double = 0.0) {
+		val keys = LongArray(KEPT * KEPT) { Long.MIN_VALUE }
+		val columns = arrayOfNulls<Column>(KEPT * KEPT)
+	}
+
+	private val recent = ThreadLocal.withInitial { Recent() }
+
+	/** The column at block [x], [z] (as far apart as the thread's looking at the ground: [Craters.over]). */
+	fun column(x: Int, z: Int): Column {
+		val recent = recent.get()
+		val cell = max(1.0, Craters.cell())
+		if (recent.cell != cell) { recent.keys.fill(Long.MIN_VALUE); recent.cell = cell }
+		val key = (x.toLong() shl 32) xor (z.toLong() and 0xFFFFFFFFL)
+		val slot = (z and KEPT - 1) * KEPT + (x and KEPT - 1)
+		if (recent.keys[slot] == key) return recent.columns[slot]!!
+		val place = land.at(x + 0.5, z + 0.5, cell)
+		val raised = craters?.height(x, z) ?: 0.0
+		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges).also { recent.keys[slot] = key; recent.columns[slot] = it }
+	}
+
+	/** One of the ground's functions, as noise settings have it: [part] of [land]'s, bound once there's a planet for it (level ground till then). */
+	class Function(val part: Part, val land: PlanetLand? = null) : DensityFunction.SimpleFunction {
+		enum class Part(private val id: String, val least: Double, val most: Double) : StringRepresentable {
+			/** Solid above 0, block by block. */
+			GROUND("ground", -1.0, 1.0),
+			/** How deep in the ground a place is as its caves go by it (the game's sloped cheese), never air of itself. */
+			CAVES("caves", 0.2, 64.0),
+			/** Roughly the ground, under it (the game's initial density). */
+			ROUGH("rough", -8.0, 8.0),
+			DEPTH("depth", -4.0, 4.0),
+			EROSION("erosion", -1.5, 1.0),
+			RIDGES("ridges", -1.0, 1.0);
+
+			override fun getSerializedName(): String = id
+		}
+
+		override fun compute(context: DensityFunction.FunctionContext): Double {
+			val column = land?.column(context.blockX(), context.blockZ()) ?: LEVEL
+			val deep = column.height - context.blockY()
+			return when (part) {
+				Part.GROUND -> (deep - 1e-6) / 48.0
+				Part.CAVES -> CAVE * deep
+				Part.ROUGH -> ROUGHLY + (deep - UNDER) / 48.0
+				Part.DEPTH -> deep / 128.0
+				Part.EROSION -> column.erosion
+				Part.RIDGES -> column.ridges
+			}.coerceIn(part.least, part.most)
+		}
+
+		override fun minValue(): Double = part.least
+		override fun maxValue(): Double = part.most
+		override fun codec(): KeyDispatchDataCodec<out DensityFunction> = CODEC
+
+		companion object {
+			val CODEC: KeyDispatchDataCodec<Function> = KeyDispatchDataCodec.of(
+				(StringRepresentable.fromEnum(Part::values) as Codec<Part>).fieldOf("part").xmap(::Function, Function::part) as MapCodec<Function>)
+			private val LEVEL = Column(64.0, Land.NONE, Land.NONE, 0.3, 0.2)
+		}
+	}
+
+	companion object {
+		/** A thread keeps this many columns each way: a chunk's, and those round it. */
+		private const val KEPT = 32
+
+		/** How fast the caves' measure rises going down (the game's, on the whole). */
+		private const val CAVE = 0.156
+
+		/** What the game's rough density is at its rough surface, and how far under the ground that's put (its slopes are steeper than the 16 blocks it's read every). */
+		private const val ROUGHLY = 0.390625
+		private const val UNDER = 6.0
+
+		/** Those made, while their server runs: a level's, its globe's and its far ground's are one. */
+		private val made = ConcurrentHashMap<Pair<PlanetNoise.Shape, Long>, PlanetLand>()
+
+		/** The land of a planet of [shape] and [seed], if [router]'s made for one; else null. (Only for ground that's its globe's, folded.) */
+		fun of(router: NoiseRouter, shape: PlanetNoise.Shape, seed: Long, craters: Craters.Field?): PlanetLand? {
+			if (!shape.folded) return null
+			var ours = false
+			router.finalDensity().mapAll { if (it is Function) ours = true; it }
+			if (!ours) return null
+			return made.computeIfAbsent(shape to seed) { PlanetLand(shape, seed, PlanetNoise.continents(router, shape), craters) }
+		}
+
+		/** Lets go of them (their server's stopped). */
+		fun forget() = made.clear()
+
+		val SETTINGS: ResourceKey<NoiseGeneratorSettings> = ResourceKey.create(Registries.NOISE_SETTINGS, CreateAstronautics.id("realistic"))
+		val PRESET: ResourceKey<WorldPreset> = ResourceKey.create(Registries.WORLD_PRESET, CreateAstronautics.id("realistic"))
+
+		private val REGISTER = DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, CreateAstronautics.MOD_ID)
+
+		init {
+			REGISTER.register("land") { -> Function.CODEC.codec() }
+		}
+
+		fun register() {
+			REGISTER.register(MOD_BUS)
+		}
+
+		/**
+		 * The overworld's noise settings, its ground [Land]'s: exactly, block by block, not between the lattice's corners;
+		 * its caves the game's own, under it, as are its ores, its aquifers and its climate.
+		 */
+		fun settings(context: BootstrapContext<NoiseGeneratorSettings>) {
+			val own = NoiseGeneratorSettings.overworld(context, false, false)
+			val r = own.noiseRouter()
+			val functions = context.lookup(Registries.DENSITY_FUNCTION)
+			val noises = context.lookup(Registries.NOISE)
+			fun caves(name: String): DensityFunction = DensityFunctions.HolderHolder(functions.getOrThrow(ResourceKey.create(Registries.DENSITY_FUNCTION, ResourceLocation.withDefaultNamespace("overworld/caves/$name"))))
+			fun noise(key: ResourceKey<NormalNoise.NoiseParameters>, y: Double) = DensityFunctions.noise(noises.getOrThrow(key), y)
+			fun number(value: Double) = DensityFunctions.constant(value)
+			fun part(part: Function.Part) = Function(part)
+			val deep = part(Function.Part.CAVES)
+			val entrances = caves("entrances")
+			// (The game's own underground, NoiseRouterData.underground's.)
+			val cheese = DensityFunctions.add(
+				DensityFunctions.add(number(0.27), noise(Noises.CAVE_CHEESE, 2.0 / 3.0)).clamp(-1.0, 1.0),
+				DensityFunctions.add(number(1.5), DensityFunctions.mul(number(-0.64), deep)).clamp(0.0, 0.5))
+			val open = DensityFunctions.min(
+				DensityFunctions.min(DensityFunctions.add(DensityFunctions.mul(number(4.0), noise(Noises.CAVE_LAYER, 8.0).square()), cheese), entrances),
+				DensityFunctions.add(caves("spaghetti_2d"), caves("spaghetti_roughness_function")))
+			val pillars = caves("pillars")
+			val underground = DensityFunctions.max(open, DensityFunctions.rangeChoice(pillars, -1000000.0, 0.03, number(-1000000.0), pillars))
+			val inside = DensityFunctions.rangeChoice(deep, -1000000.0, 1.5625, DensityFunctions.min(deep, DensityFunctions.mul(number(5.0), entrances)), underground)
+			// (Solid at the bottom of the world, as the game's.)
+			val slid = DensityFunctions.add(number(0.1171875), DensityFunctions.mul(DensityFunctions.yClampedGradient(-64, -40, 0.0, 1.0), DensityFunctions.add(number(-0.1171875), inside)))
+			val hollow = DensityFunctions.min(DensityFunctions.mul(number(0.64), DensityFunctions.interpolated(slid)).squeeze(), caves("noodle"))
+			val router = NoiseRouter(r.barrierNoise(), r.fluidLevelFloodednessNoise(), r.fluidLevelSpreadNoise(), r.lavaNoise(), r.temperature(), r.vegetation(),
+				r.continents(), part(Function.Part.EROSION), part(Function.Part.DEPTH), part(Function.Part.RIDGES), part(Function.Part.ROUGH),
+				DensityFunctions.min(part(Function.Part.GROUND), hollow), r.veinToggle(), r.veinRidged(), r.veinGap())
+			context.register(SETTINGS, NoiseGeneratorSettings(own.noiseSettings(), own.defaultBlock(), own.defaultFluid(), router, own.surfaceRule(), own.spawnTarget(),
+				own.seaLevel(), own.disableMobGeneration(), own.aquifersEnabled(), own.oreVeinsEnabled(), own.useLegacyRandomSource()))
+		}
+
+		/** The Realistic world type: the game's own worlds, the overworld's (and so every planet's made like it) of [SETTINGS]. */
+		fun preset(context: BootstrapContext<WorldPreset>) {
+			val types = context.lookup(Registries.DIMENSION_TYPE)
+			val settings = context.lookup(Registries.NOISE_SETTINGS)
+			val biomes = context.lookup(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
+			context.register(PRESET, WorldPreset(mapOf(
+				LevelStem.OVERWORLD to LevelStem(types.getOrThrow(BuiltinDimensionTypes.OVERWORLD),
+					NoiseBasedChunkGenerator(MultiNoiseBiomeSource.createFromPreset(biomes.getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD)), settings.getOrThrow(SETTINGS))),
+				LevelStem.NETHER to LevelStem(types.getOrThrow(BuiltinDimensionTypes.NETHER),
+					NoiseBasedChunkGenerator(MultiNoiseBiomeSource.createFromPreset(biomes.getOrThrow(MultiNoiseBiomeSourceParameterLists.NETHER)), settings.getOrThrow(NoiseGeneratorSettings.NETHER))),
+				LevelStem.END to LevelStem(types.getOrThrow(BuiltinDimensionTypes.END),
+					NoiseBasedChunkGenerator(TheEndBiomeSource.create(context.lookup(Registries.BIOME)), settings.getOrThrow(NoiseGeneratorSettings.END))),
+			)))
+		}
+	}
+}

@@ -343,6 +343,7 @@
   "galaxy.astronautics.preset.ring.description": "A ring galaxy: a core and a bright ring round it",
   "gamerule.astronauticsBlackHoleGrowth": "Black holes eat blocks and grow",
   "generator.astronautics.ponderflat": "Ponderflat",
+  "generator.astronautics.realistic": "Realistic",
   "item.astronautics.black_hole": "Black Hole",
   "itemGroup.astronautics": "Create: Astronautics",
   "key.astronautics.ship_dampeners": "Ship: Toggle Inertial Dampeners",

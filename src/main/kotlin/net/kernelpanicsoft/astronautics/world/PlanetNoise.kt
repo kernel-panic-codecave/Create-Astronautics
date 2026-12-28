@@ -205,23 +205,26 @@ object PlanetNoise {
 
 	private val VANILLA_LANDFORMS = setOf("erosion", "erosion_large", "ridge").map { ResourceLocation.withDefaultNamespace(it) }.toSet()
 
-	/** [router] (wired: its noises made) for a planet of [shape]: its own functions, tagged; [craters] put in, if it has them. */
-	fun router(router: NoiseRouter, shape: Shape, craters: Craters.Field? = null): NoiseRouter {
-		val r = router.mapAll(Tagger(shape, craters, mirrors(router.continents())))
+	/** [router] (wired: its noises made) for a planet of [shape]: its own functions, tagged; [craters] put in, if it has them, and its [land], if its ground's that. */
+	fun router(router: NoiseRouter, shape: Shape, craters: Craters.Field? = null, land: PlanetLand? = null): NoiseRouter {
+		val r = router.mapAll(Tagger(shape, craters, mirrors(router.continents()), land))
 		if (craters == null) return r
 		return NoiseRouter(r.barrierNoise(), r.fluidLevelFloodednessNoise(), r.fluidLevelSpreadNoise(), r.lavaNoise(), r.temperature(), r.vegetation(),
 			r.continents(), r.erosion(), Craters.Depth(r.depth(), craters), r.ridges(), r.initialDensityWithoutJaggedness(), r.finalDensity(),
 			r.veinToggle(), r.veinRidged(), r.veinGap())
 	}
 
-	/** [sampler] (the biome source's climate) for a planet of [shape]: its own functions, tagged, and it by latitude; [craters] put in, if it has them. */
-	fun sampler(sampler: Climate.Sampler, shape: Shape, craters: Craters.Field? = null): Climate.Sampler {
-		val tag = Tagger(shape, craters, mirrors(sampler.continentalness()))
+	/** [sampler] (the biome source's climate) for a planet of [shape]: its own functions, tagged, and it by latitude; [craters] put in, if it has them, and its [land], if its ground's that. */
+	fun sampler(sampler: Climate.Sampler, shape: Shape, craters: Craters.Field? = null, land: PlanetLand? = null): Climate.Sampler {
+		val tag = Tagger(shape, craters, mirrors(sampler.continentalness()), land)
 		return Climate.Sampler(
 			sampler.temperature().mapAll(tag), sampler.humidity().mapAll(tag), sampler.continentalness().mapAll(tag),
 			sampler.erosion().mapAll(tag), sampler.depth().mapAll(tag).let { if (craters != null) Craters.Depth(it, craters) else it }, sampler.weirdness().mapAll(tag), sampler.spawnTarget(),
 		).also { tag(it, shape) }
 	}
+
+	/** How far inland a planet of [shape] is, by [router]'s continents. */
+	fun continents(router: NoiseRouter, shape: Shape): DensityFunction = router.continents().let { it.mapAll(Tagger(shape, null, mirrors(it), null)) }
 
 	private fun tag(what: Any, planet: Any) = (what as PlanetTagged).`astronautics$setPlanet`(planet)
 
@@ -361,8 +364,8 @@ object PlanetNoise {
 	/** [WholeNoise.folded]'s salt for a noise's own like, elsewhere in it. */
 	private const val SALT = 89
 
-	/** Tags what's a planet's with it; puts its craters in, if it has them; the rest as it was. */
-	private class Tagger(val shape: Shape, private val craters: Craters.Field?, val mirrored: Boolean) : DensityFunction.Visitor {
+	/** Tags what's a planet's with it; puts its craters and its [land] in, if it has them; the rest as it was. */
+	private class Tagger(val shape: Shape, private val craters: Craters.Field?, val mirrored: Boolean, private val land: PlanetLand?) : DensityFunction.Visitor {
 		private val bare = Barer()
 
 		override fun visitNoise(holder: DensityFunction.NoiseHolder): DensityFunction.NoiseHolder {
@@ -396,6 +399,7 @@ object PlanetNoise {
 				is DensityFunctions.Marker -> if (function.type() == DensityFunctions.Marker.Type.Interpolated)
 					return DensityFunctions.interpolated(function.wrapped().mapAll(bare)).also { tag(it, shape) }
 				is BlendedNoise -> tag(function, Sampled(shape, 1.0, 0.0, false))
+				is PlanetLand.Function -> return if (land != null) PlanetLand.Function(function.part, land) else function
 			}
 			return function
 		}

@@ -1,0 +1,143 @@
+package net.kernelpanicsoft.astronautics.physics.land
+
+import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * A planet's land as water has worn it (the Realistic world type, docs/space.md): how high the ground is at a place, and
+ * what river's there, each worked out from the place alone, so ground asked for a column at a time from orbit is the
+ * ground stood on. [side] blocks round, its ground its globe's, folded (GuyouMap); [inland] how far inland a place is (the
+ * game's continentalness: sea under [COAST]).
+ *
+ * It's made from its water up ([Drainage]): rivers, and the valleys and gullies that feed them, in five sizes each a
+ * quarter the last. The ground climbs from the nearest of them toward the summits its country would have were none of
+ * it worn ([Country.summit]), and where the climbs from two meet there's a crest. So valleys branch, crests run between them, and
+ * nothing's a pit: what rain does, without the rain.
+ */
+class Land(val seed: Long, val side: Int, val settings: Settings, val inland: Inland) {
+	fun interface Inland { fun at(x: Double, z: Double): Double }
+
+	/** [relief]: how high its land stands, of Earth's; whether it's [worn] by water at all; the top of its seas. */
+	data class Settings(val relief: Double = 1.0, val worn: Boolean = true, val sea: Double = 63.0)
+
+	/** What a place's country is, before it's worn. */
+	class Country {
+		/** How far inland it is; how high its summits stand; how high the lowland is there. */
+		var inland = 0.0
+		var summit = 0.0
+		var low = 0.0
+
+		/** How much of it is mountains, hills, tableland (each 0 to 1). */
+		var range = 0.0
+		var hills = 0.0
+		var table = 0.0
+		/** How soft its rock is: how deep its smallest gullies are cut (0 to 1). */
+		var soft = 0.0
+
+		/** Which side of its climate's folds it is, −1 to 1 (its biomes' variants). */
+		var odd = 0.0
+	}
+
+	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), and what its biomes go by. */
+	class Place(val height: Double, val water: Double, val bank: Double, val inland: Double, val erosion: Double, val ridges: Double)
+
+	val globe = GuyouMap(side / 2.0)
+	private val radius = side / (2.0 * PI)
+	private val chains = GlobeNoise(seed xor 0x51AB1E)
+	private val broken = GlobeNoise(seed xor 0x51AB1F)
+	private val hilly = GlobeNoise(seed xor 0x51AB20)
+	private val tables = GlobeNoise(seed xor 0x51AB21)
+	private val tops = GlobeNoise(seed xor 0x51AB22)
+	private val rough = GlobeNoise(seed xor 0x51AB23)
+
+	internal val drainage = Drainage(this)
+
+	private class Room { val at = DoubleArray(3); val country = Country(); val query = Drainage.Query() }
+	private val room = ThreadLocal.withInitial { Room() }
+
+	/** The country at ([x], [z]), into [out]. */
+	fun country(x: Double, z: Double, out: Country) = country(x, z, room.get().at, out)
+
+	private fun country(x: Double, z: Double, at: DoubleArray, out: Country) {
+		globe.toGlobe(x, z, at)
+		val c = inland.at(x, z)
+		out.inland = c
+		val gx = at[0] * radius; val gy = at[1] * radius; val gz = at[2] * radius
+		fun of(noise: GlobeNoise, wave: Double, octaves: Int) = (2.0 / wave).let { noise.at(gx * it, gy * it, gz * it, octaves) }
+		val shore = smooth((c - COAST) / 0.3)
+		val far = smooth((c - COAST) / 0.9)
+		// (Ranges in long belts, not everywhere there could be one, their edges ragged.)
+		val chain = 1.0 - 3.4 * abs(of(chains, 260_000.0, 2)) + 0.9 * of(tables, 150_000.0, 1)
+		val range = smooth((chain + 0.75 * of(broken, 16_000.0, 3) - 0.4) / 0.6)
+		val hills = smooth((of(hilly, 9_000.0, 2) + 0.12) / 0.45)
+		val table = smooth((of(tables, 17_000.0, 2) - 0.12) / 0.16) * (1.0 - range)
+		val top = of(tops, 2_600.0, 3)
+		val near = of(rough, 620.0, 2)
+		out.range = range; out.hills = hills; out.table = table
+		out.soft = smooth((of(broken, 1_500.0, 1) + 0.5))
+		out.odd = of(hilly, 3_100.0, 1)
+		out.low = settings.sea + settings.relief * (3.0 * shore + 34.0 * far)
+		val gentle = 9.0 + 9.0 * near + hills * (34.0 + 26.0 * top + 22.0 * near)
+		val high = 165.0 + 95.0 * top + 40.0 * near
+		val flat = 52.0 + 14.0 * top
+		val over = (gentle + (flat - gentle) * table).let { it + (high - it) * range }
+		out.summit = min(out.low + settings.relief * shore * max(over, 3.0), settings.sea + 1.0 + shore * (HIGHEST - settings.sea))
+	}
+
+	/** The place at ([x], [z]); of ground looked at only every [cell] blocks, its valleys too small for that evened out. */
+	fun at(x: Double, z: Double, cell: Double = 1.0): Place {
+		val room = room.get()
+		val country = room.country
+		country(x, z, room.at, country)
+		val c = country.inland
+		val sea = settings.sea
+		// (Kept now: what's asked of the drainage has places of its own to work out here.)
+		val gx = room.at[0] * radius; val gy = room.at[1] * radius; val gz = room.at[2] * radius
+		if (c < COAST) {
+			val shelf = smooth((COAST - c) / 0.25)
+			val deep = smooth((-0.42 - c) / 0.3)
+			val lumps = rough.at(gx / 90.0, gy / 90.0, gz / 90.0, 3)
+			return Place(sea - 0.6 - 18.0 * shelf - 22.0 * deep + lumps * (1.0 + 5.0 * shelf + 7.0 * deep), NONE, NONE, c, 0.3, 0.1 + 0.3 * abs(country.odd))
+		}
+		if (!settings.worn) {
+			val height = country.low + 0.6 * (country.summit - country.low)
+			return Place(height, NONE, NONE, c, erosion(country), 0.25 + 0.3 * country.odd)
+		}
+		val q = room.query
+		drainage.ask(x, z, country, drainage.levels(cell), q, cell)
+		var height = q.floor
+		val left = max(min(country.summit, q.held) - q.floor, 0.0)
+		height += left * q.evened
+		if (cell < 16.0) {
+			height += rough.at(gx / 22.0, gy / 22.0, gz / 22.0, 2) * min(1.0, 0.12 * q.apart) * (0.8 + 1.8 * country.range)
+		}
+		height = height.coerceIn(sea + min(1.0, 14.0 * (c - COAST)), HIGHEST + 6.0)
+		var water = NONE
+		if (q.wet < Double.MAX_VALUE) { height = min(height, q.bed); water = floor(q.wet) }
+		else if (q.bank > 0.0) height = max(height, q.bank)
+		// (Up from the valley's floor: how high up its climb a place is.)
+		val up = smooth((height - q.valley) / max(12.0, 0.8 * (country.summit - q.valley)))
+		val ridge = if (water != NONE) 0.0 else (0.07 + 0.6 * up) * if (country.odd < 0.0) -1.0 else 1.0
+		return Place(height, water, if (water == NONE && q.bank > 0.0) floor(q.bank) else NONE, c, if (water != NONE) max(erosion(country), 0.0) else erosion(country), ridge)
+	}
+
+	/** The game's erosion as [country]'s biomes go by it: under −0.375 its peaks, over 0.05 its plains. */
+	private fun erosion(country: Country): Double = 0.36 - 0.32 * country.hills * (1.0 - country.range) - 0.3 * country.table - 1.15 * country.range
+
+	companion object {
+		/** How far inland the shore is. */
+		const val COAST = -0.16
+
+		/** No river. */
+		const val NONE = -1.0e9
+
+		/** The highest a summit stands: under the top of the world. */
+		const val HIGHEST = 292.0
+
+		internal fun smooth(t: Double): Double { val c = t.coerceIn(0.0, 1.0); return c * c * (3.0 - 2.0 * c) }
+	}
+}

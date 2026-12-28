@@ -55,6 +55,7 @@ import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
+import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
 import net.minecraft.resources.ResourceLocation
@@ -97,6 +98,7 @@ object CreateAstronautics {
 		PonderflatGenerator.register()
 		PlanetBiomeSource.register()
 		Craters.register()
+		PlanetLand.register()
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		AstronauticsForceGroups.register()

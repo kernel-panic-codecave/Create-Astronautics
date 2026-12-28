@@ -967,7 +967,8 @@ written as a plan.
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit (built); stylized; realistic; giants as thick air.
-   6. The Realistic world type (A planet's land, below).
+   6. The Realistic world type (Terrain of our own, below), each its own commit, with pictures before the next: land and rivers
+      (built); wear and surfaces by slope; strata; each style's settings; ores by world.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
@@ -1087,9 +1088,16 @@ written as a plan.
   ask for coarse tiles of a whole globe, so worn valleys are either worked out in tiles that overlap or shaped into the noise,
   and coarse levels agree with fine; a world type of its own, "Realistic", picked as a world's made (every planet's land in it
   ours), the default type the game's own terrain or a pack's (Tectonic, Terralith) as now. Others' code only as its licence lets it.
-  - Strata: the ground's rock in layers, tilted and folded with the land, seen where it's cut (cliffs, canyons, caves, worn
+  - Land and rivers (built: `PlanetLand`, over physics-core's `Land` and `Drainage`): the "Realistic" world type, its height a
+    formula of the place alone, worn as water would by channels in five sizes, each run down into the next. The great rivers
+    are worked out over the whole planet, out from its seas, so all of them reach one; the rest where they're asked for.
+    Rivers run at their own height, a step down at a time; rock's kept solid round them (`RiverAquifer`), so no cave drains one.
+    Far terrain asks the same formula, coarser. Dry worlds have the valleys and no water.
+  - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
+    strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
+  - Strata: the ground's rock in layers, under the whole surface (the user's), tilted and folded with the land, seen where it's cut (cliffs, canyons, caves, worn
     slopes); which rocks, how thick and how folded, the planet style's (Mars's rusty sandstones and basalts, the Moon's dust
-    over basalt and broken rock). From the game's blocks. Ores kept (the user's
+    over basalt and broken rock). From stones there are already, by a tag (the user's), so packs and mods can add theirs. Ores kept (the user's
     rule): only the upper ground's in layers, plain stone always under them and deepslate further down, at the game's own
     heights, so the deep ores lie as ever; the layers up in mountains with plain stone among them, for the coal, iron and
     emeralds that lie high.

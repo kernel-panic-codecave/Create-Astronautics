@@ -295,6 +295,7 @@ internal object AstronauticsLang {
 
 	private fun ALanguageProvider.generators() {
 		add("generator.astronautics.ponderflat", "Ponderflat")
+		add("generator.astronautics.realistic", "Realistic")
 	}
 
 	private fun ALanguageProvider.createWorld() {

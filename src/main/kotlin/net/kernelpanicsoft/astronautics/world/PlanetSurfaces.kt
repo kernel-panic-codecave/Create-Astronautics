@@ -178,6 +178,7 @@ object PlanetSurfaces {
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { event ->
 			shapes.clear()
 			seeds.clear()
+			PlanetLand.forget()
 			ownWrapsKept -= event.server
 			DynamicDimensions.ownBorder -= setOf(Level.OVERWORLD, Level.NETHER)
 		}
@@ -264,6 +265,7 @@ object PlanetSurfaces {
 
 	/** Each planet's noises (those its surface rules sample), its shape. */
 	private val cratered: MutableMap<RandomState, Craters.Field> = Collections.synchronizedMap(WeakHashMap())
+	private val lands: MutableMap<RandomState, PlanetLand> = Collections.synchronizedMap(WeakHashMap())
 	private val noiseShapes: MutableMap<NormalNoise, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
 
 	/** How far inside the square a structure's bounds keep (blocks): the beardifier's reach and a little. */
@@ -282,6 +284,10 @@ object PlanetSurfaces {
 	/** The craters of the planet [state] was made for ([shape]), if it's one that has them. */
 	fun craters(state: RandomState): Craters.Field? = cratered[state]
 
+	/** The land of the planet [state] was made for ([shape]), if its ground's that (the Realistic world type). */
+	@JvmStatic
+	fun land(state: RandomState): PlanetLand? = lands[state]
+
 	/** [state], made for [key]'s planet if it's one (its router and climate sampler remapped); else as it was. */
 	@JvmStatic
 	fun shape(state: RandomState, key: ResourceKey<Level>): RandomState {
@@ -296,8 +302,10 @@ object PlanetSurfaces {
 	fun shape(state: RandomState, shape: PlanetNoise.Shape, seed: Long = 0L): RandomState {
 		val access = state as RandomStateAccessor
 		val craters = shape.craters?.field(shape, seed)
-		access.`astronautics$setRouter`(PlanetNoise.router(state.router(), shape, craters))
-		access.`astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape, craters))
+		val land = PlanetLand.of(state.router(), shape, seed, craters)
+		access.`astronautics$setRouter`(PlanetNoise.router(state.router(), shape, craters, land))
+		access.`astronautics$setSampler`(PlanetNoise.sampler(state.sampler(), shape, craters, land))
+		if (land != null) lands[state] = land
 		if (craters != null) cratered[state] = craters
 		// (Aquifers' cells (16 blocks) and ores' blocks: their randoms wrap round, so water levels and ore meet.)
 		access.`astronautics$setAquiferRandom`(shape.wrapped(state.aquiferRandom(), 16))
@@ -343,10 +351,10 @@ object PlanetSurfaces {
 	/**
 	 * Planet [name]'s surface level, made of [shape] if it isn't yet: its [style]'s world's dimension type, and that
 	 * world's generator ([generator], restyled if the style does), or the overworld's without a style; its ground from
-	 * [seed] (the world's if none); [planned]'s shape with the style's climate shifts ([shaped]). Its shape and seed are
+	 * [seed] (the world's if none); [planned]'s shape with the style's climate shifts ([shaped]); by [made] rather than its style's world's generator, if it's given. Its shape and seed are
 	 * saved with the world.
 	 */
-	fun level(server: MinecraftServer, name: String, planned: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>? = null, seed: Long? = null): ServerLevel {
+	fun level(server: MinecraftServer, name: String, planned: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>? = null, seed: Long? = null, made: ChunkGenerator? = null): ServerLevel {
 		val shape = shaped(planned, style)
 		val key = key(name)
 		shapes[key] = shape
@@ -356,7 +364,7 @@ object PlanetSurfaces {
 		data(server).apply { planets[name] = shape to (seed ?: server.overworld().seed) }.setDirty()
 		val level = DynamicDimensions.getOrCreate(server, key) {
 			val world = world(server, style?.value()?.generator)
-			val generator = generator(server, world.generator())
+			val generator = generator(server, made ?: world.generator())
 			LevelStem(world.type(), if (style != null && style.value().restyles) styled(server, generator, style) else generator)
 		}
 		// (Already there, made before its shape was known: shaped now.)

@@ -526,6 +526,9 @@ data class Craters(
 			try { return make() } finally { LEAST.set(before) }
 		}
 
+		/** How far apart the ground's looked at on this thread ([over]); 0: every block. */
+		fun cell(): Double = LEAST.get()
+
 		/** What frays the edges of fresh craters' rubble. */
 		val RUBBLE: ResourceKey<NormalNoise.NoiseParameters> = ResourceKey.create(Registries.NOISE, CreateAstronautics.id("rubble"))
 

@@ -10,6 +10,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.data.AstronauticsLang.english
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
+import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.GlacialBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.GreenhouseBiomes
@@ -42,7 +43,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				DatapackBuiltinEntriesProvider(
 					output, registries,
 					RegistrySetBuilder()
-						.add(Registries.DIMENSION_TYPE, AstronauticsDimensions::bootstrap),
+						.add(Registries.DIMENSION_TYPE, AstronauticsDimensions::bootstrap)
+						.add(Registries.NOISE_SETTINGS, PlanetLand::settings)
+						.add(Registries.WORLD_PRESET, PlanetLand::preset),
 					setOf(CreateAstronautics.MOD_ID),
 				)
 			}

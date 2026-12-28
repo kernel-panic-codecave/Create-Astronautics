@@ -15,6 +15,7 @@ import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.grid.SpacetimeDebugRenderer
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.levelgen.presets.WorldPreset
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -51,10 +52,10 @@ internal fun settleClient(label: String): Long {
 /**
  * A singleplayer world for [block], deleted afterwards (Archie's withSingleplayer leaves every test world in
  * run/saves), named as test worlds are (ClientTestCleanup). With [sceneView], drawn as the scenes are shot: render
- * distance 8, no GUI, no view bobbing, no spacetime debug; the player's own settings back afterwards.
+ * distance 8, no GUI, no view bobbing, no spacetime debug; the player's own settings back afterwards. With a [seed], of the default world type, or [preset].
  */
 internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderflat: Boolean = true, sceneView: Boolean = false,
-                                                 block: TestSingleplayerContext.() -> Unit) {
+                                                 preset: ResourceKey<WorldPreset>? = null, block: TestSingleplayerContext.() -> Unit) {
 	runOnClient { ClientTestInput.lock(it) }
 	val view = if (sceneView) computeOnClient { SceneView.enter(it) } else null
 	waitTicks(20) // the window resizes
@@ -62,7 +63,8 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 	// world type with a given seed.
 	val builder = worldBuilder()
 	builder.adjustSettings { it.name = ClientTestCleanup.WORLD_NAME }
-	if (seed != null) builder.setUseConsistentSettings(false).adjustSettings { it.name = ClientTestCleanup.WORLD_NAME; it.seed = seed }
+	if (seed != null) builder.setUseConsistentSettings(false).adjustSettings { it.name = ClientTestCleanup.WORLD_NAME; it.seed = seed
+		preset?.let { type -> it.worldType = WorldCreationUiState.WorldTypeEntry(it.settings.worldgenLoadContext().lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(type)) } }
 	else if (ponderflat) builder.adjustSettings { state ->
 		state.name = ClientTestCleanup.WORLD_NAME
 		val ponderflat = ResourceKey.create(
