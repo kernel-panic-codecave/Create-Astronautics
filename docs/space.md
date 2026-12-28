@@ -907,7 +907,9 @@ push that way. For KSP's flight, by roles:
 - **Shuttles: landing craft, Star Trek's way.** Small ships land on planets and lift off them, not as rockets but
   hovering: travel between planets is at impulse (below), not on transfer orbits, so nothing needs a rocket's Δv.
   - **The impulse engine:** a powered drive (energy, no reaction mass: its reach unlimited by Δv), working in air and
-    vacuum alike, thrust to weight 2 to 3 for a small ship on a surface; up to some 0.25c in space.
+    vacuum alike, thrust to weight 2 to 3 for a small ship on a surface. No top speed is set (decided with the user): what
+    it takes is special relativity's, (γ − 1)mc², and as much again to stop, so 80 to 90% of light is about where it's no longer worth it: 0.67 mc² at 0.8, 1.29
+    at 0.9, 2.2 at 0.95, 6.1 at 0.99.
   - **The antigravity unit:** the hull's own gravity generator (Ship gravity): it cancels the planet's pull on its
     ship (its power by the ship's mass), so a shuttle hovers with nothing firing.
   - **Dampeners over the ground:** with antigravity carrying the weight, the RCS dampeners hold it still over a pad;
@@ -921,13 +923,13 @@ push that way. For KSP's flight, by roles:
   carried, small by then); under the plane, over the place it aimed for, a block for a block; antigravity on,
   dampeners on, down. Up, the same backwards. (Arriving slow keeps terrain's chunks loading ahead of it.)
 
-**Fuels, and what opens what** (decided with the user; none of it built):
+**Fuels, and what opens what** (decided with the user; none of it built; to be started after the black holes):
 - **Degenerate matter** fuels impulse engines. A **synchrotron** makes it, from what the Overworld and its system have.
 - **Exotic matter** and degenerate matter both are needed for warp. A larger **particle accelerator** makes the two of them; building it
   takes materials from the End.
 - So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
   shorten it (EndPortals), unless the config has them lead to the End.
-- **To settle:** the wormhole's some 43 AU out, about a day of real time at a quarter of light, and warp can't be had before it. Time warp for
+- **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it. Time warp for
   coasting (Order of work, 10) is the way over that already planned; it'd have to come before or with these.
 
 First the controls and these roles; then **propellant and Δv**: tanks, each engine's propellant drawn by its Isp, a
