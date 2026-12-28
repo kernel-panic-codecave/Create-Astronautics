@@ -35,6 +35,8 @@ class Land(val seed: Long, val side: Int, val settings: Settings, val inland: In
 		var range = 0.0
 		var hills = 0.0
 		var table = 0.0
+		/** How far its summits have come up from the shore (0 to 1). */
+		var risen = 0.0
 		/** How soft its rock is: how deep its smallest gullies are cut (0 to 1). */
 		var soft = 0.0
 
@@ -42,8 +44,9 @@ class Land(val seed: Long, val side: Int, val settings: Settings, val inland: In
 		var odd = 0.0
 	}
 
-	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), and what its biomes go by. */
-	class Place(val height: Double, val water: Double, val bank: Double, val inland: Double, val erosion: Double, val ridges: Double)
+	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), what its biomes go by; how much of its country is mountains, and tableland (0 to 1), and how far (blocks) it is from a river, if near one. */
+	class Place(val height: Double, val water: Double, val bank: Double, val inland: Double, val erosion: Double, val ridges: Double,
+		val range: Double, val table: Double, val shore: Double)
 
 	val globe = GuyouMap(side / 2.0)
 	private val radius = side / (2.0 * PI)
@@ -77,6 +80,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, val inland: In
 		val table = smooth((of(tables, 17_000.0, 2) - 0.12) / 0.16) * (1.0 - range)
 		val top = of(tops, 2_600.0, 3)
 		val near = of(rough, 620.0, 2)
+		out.risen = shore
 		out.range = range; out.hills = hills; out.table = table
 		out.soft = smooth((of(broken, 1_500.0, 1) + 0.5))
 		out.odd = of(hilly, 3_100.0, 1)
@@ -101,11 +105,11 @@ class Land(val seed: Long, val side: Int, val settings: Settings, val inland: In
 			val shelf = smooth((COAST - c) / 0.25)
 			val deep = smooth((-0.42 - c) / 0.3)
 			val lumps = rough.at(gx / 90.0, gy / 90.0, gz / 90.0, 3)
-			return Place(sea - 0.6 - 18.0 * shelf - 22.0 * deep + lumps * (1.0 + 5.0 * shelf + 7.0 * deep), NONE, NONE, c, 0.3, 0.1 + 0.3 * abs(country.odd))
+			return Place(sea - 0.6 - 18.0 * shelf - 22.0 * deep + lumps * (1.0 + 5.0 * shelf + 7.0 * deep), NONE, NONE, c, 0.3, 0.1 + 0.3 * abs(country.odd), 0.0, 0.0, FAR)
 		}
 		if (!settings.worn) {
 			val height = country.low + 0.6 * (country.summit - country.low)
-			return Place(height, NONE, NONE, c, erosion(country), 0.25 + 0.3 * country.odd)
+			return Place(height, NONE, NONE, c, erosion(country), 0.25 + 0.3 * country.odd, country.range, country.table, FAR)
 		}
 		val q = room.query
 		drainage.ask(x, z, country, drainage.levels(cell), q, cell)
@@ -122,18 +126,19 @@ class Land(val seed: Long, val side: Int, val settings: Settings, val inland: In
 		// (Up from the valley's floor: how high up its climb a place is.)
 		val up = smooth((height - q.valley) / max(12.0, 0.8 * (country.summit - q.valley)))
 		val ridge = if (water != NONE) 0.0 else (0.07 + 0.6 * up) * if (country.odd < 0.0) -1.0 else 1.0
-		return Place(height, water, if (water == NONE && q.bank > 0.0) floor(q.bank) else NONE, c, if (water != NONE) max(erosion(country), 0.0) else erosion(country), ridge)
+		return Place(height, water, if (water == NONE && q.bank > 0.0) floor(q.bank) else NONE, c, if (water != NONE) max(erosion(country), 0.0) else erosion(country), ridge, country.range, country.table, q.shore)
 	}
 
-	/** The game's erosion as [country]'s biomes go by it: under −0.375 its peaks, over 0.05 its plains. */
-	private fun erosion(country: Country): Double = 0.36 - 0.32 * country.hills * (1.0 - country.range) - 0.3 * country.table - 1.15 * country.range
+	/** The game's erosion as [country]'s biomes go by it: under −0.375 its peaks, over 0.05 its plains (as at its shores, low whatever stands inland: sand, not bare stone). */
+	private fun erosion(country: Country): Double = 0.36 - 0.32 * country.hills * (1.0 - country.range) - 0.3 * country.table - 1.15 * country.range * country.risen
 
 	companion object {
 		/** How far inland the shore is. */
 		const val COAST = -0.16
 
-		/** No river. */
+		/** No river; and how far one that isn't near is. */
 		const val NONE = -1.0e9
+		const val FAR = 1.0e9
 
 		/** The highest a summit stands: under the top of the world. */
 		const val HIGHEST = 292.0

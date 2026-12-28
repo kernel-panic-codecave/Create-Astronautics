@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.NoiseRouter
 import net.minecraft.world.level.levelgen.Noises
+import net.minecraft.world.level.levelgen.SurfaceRules
 import net.minecraft.world.level.levelgen.presets.WorldPreset
 import net.minecraft.world.level.levelgen.synth.NormalNoise
 import net.neoforged.neoforge.registries.DeferredRegister
@@ -42,9 +43,10 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 
 	/**
 	 * A column: solid below [height]; its river's water up to [water] (a block's height: the first over it; [Land.NONE] for
-	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by.
+	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place).
 	 */
-	class Column(val height: Double, val water: Double, val bank: Double, val erosion: Double, val ridges: Double) {
+	class Column(val height: Double, val water: Double, val bank: Double, val erosion: Double, val ridges: Double,
+		val range: Double, val table: Double, val shore: Double) {
 		/** Its highest solid block. */
 		val top: Int get() = ceil(height).toInt() - 1
 	}
@@ -67,8 +69,12 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		if (recent.keys[slot] == key) return recent.columns[slot]!!
 		val place = land.at(x + 0.5, z + 0.5, cell)
 		val raised = craters?.height(x, z) ?: 0.0
-		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges).also { recent.keys[slot] = key; recent.columns[slot] = it }
+		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore).also { recent.keys[slot] = key; recent.columns[slot] = it }
 	}
+
+	/** How steeply the ground rises (blocks a block) east, and south, at block [x], [z]. */
+	fun slopeX(x: Int, z: Int): Double = (column(x + 2, z).height - column(x - 2, z).height) / 4.0
+	fun slopeZ(x: Int, z: Int): Double = (column(x, z + 2).height - column(x, z - 2).height) / 4.0
 
 	/** One of the ground's functions, as noise settings have it: [part] of [land]'s, bound once there's a planet for it (level ground till then). */
 	class Function(val part: Part, val land: PlanetLand? = null) : DensityFunction.SimpleFunction {
@@ -106,13 +112,13 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		companion object {
 			val CODEC: KeyDispatchDataCodec<Function> = KeyDispatchDataCodec.of(
 				(StringRepresentable.fromEnum(Part::values) as Codec<Part>).fieldOf("part").xmap(::Function, Function::part) as MapCodec<Function>)
-			private val LEVEL = Column(64.0, Land.NONE, Land.NONE, 0.3, 0.2)
+			private val LEVEL = Column(64.0, Land.NONE, Land.NONE, 0.3, 0.2, 0.0, 0.0, Land.FAR)
 		}
 	}
 
 	companion object {
 		/** A thread keeps this many columns each way: a chunk's, and those round it. */
-		private const val KEPT = 32
+		private const val KEPT = 64
 
 		/** How fast the caves' measure rises going down (the game's, on the whole). */
 		private const val CAVE = 0.156
@@ -151,7 +157,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 
 		/**
 		 * The overworld's noise settings, its ground [Land]'s: exactly, block by block, not between the lattice's corners;
-		 * its caves the game's own, under it, as are its ores, its aquifers and its climate.
+		 * its top as [Wear] has it, then the game's own; its caves the game's own, under it, as are its ores, its aquifers and its climate.
 		 */
 		fun settings(context: BootstrapContext<NoiseGeneratorSettings>) {
 			val own = NoiseGeneratorSettings.overworld(context, false, false)
@@ -180,7 +186,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			val router = NoiseRouter(r.barrierNoise(), r.fluidLevelFloodednessNoise(), r.fluidLevelSpreadNoise(), r.lavaNoise(), r.temperature(), r.vegetation(),
 				r.continents(), part(Function.Part.EROSION), part(Function.Part.DEPTH), part(Function.Part.RIDGES), part(Function.Part.ROUGH),
 				DensityFunctions.min(part(Function.Part.GROUND), hollow), r.veinToggle(), r.veinRidged(), r.veinGap())
-			context.register(SETTINGS, NoiseGeneratorSettings(own.noiseSettings(), own.defaultBlock(), own.defaultFluid(), router, own.surfaceRule(), own.spawnTarget(),
+			context.register(SETTINGS, NoiseGeneratorSettings(own.noiseSettings(), own.defaultBlock(), own.defaultFluid(), router, SurfaceRules.sequence(Wear.rule(), own.surfaceRule()), own.spawnTarget(),
 				own.seaLevel(), own.disableMobGeneration(), own.aquifersEnabled(), own.oreVeinsEnabled(), own.useLegacyRandomSource()))
 		}
 

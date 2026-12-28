@@ -26,7 +26,7 @@ import kotlin.math.sqrt
  */
 internal class Drainage(private val land: Land) {
 	/** What's at a place: how high its ground is ([floor]); how much of what's left to its summit the finer valleys left out come to ([evened]);
-	 * its river's top, if it's in one ([wet]), and bed, or the least its ground is as one's bank (0: it isn't); how far it is from any channel ([apart]); its valley's floor; the highest its rock would stand there ([held]). */
+	 * its river's top, if it's in one ([wet]), and bed, or the least its ground is as one's bank (0: it isn't); how far it is from any channel ([apart]), and from one with a river in it ([shore]); its valley's floor; the highest its rock would stand there ([held]). */
 	class Query {
 		var floor = 0.0
 		var evened = 0.0
@@ -34,6 +34,7 @@ internal class Drainage(private val land: Land) {
 		var bed = 0.0
 		var bank = 0.0
 		var apart = 0.0
+		var shore = 0.0
 		var valley = 0.0
 		var held = 0.0
 
@@ -388,7 +389,7 @@ internal class Drainage(private val land: Land) {
 		val steep = STEEP * (1.0 + 1.2 * country.table + 0.4 * country.range)
 		val above = max(country.summit - land.settings.sea, 0.0) / steep
 		var held = Double.MAX_VALUE
-		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach
+		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR
 		q.valley = country.low
 		var bank = 0.0
 		var lowest = Double.MAX_VALUE
@@ -431,6 +432,7 @@ internal class Drainage(private val land: Land) {
 				val wide = (0.5 * (channel.wide + (channel.endWide - channel.wide) * at)).let { max(it, min(0.5 * every, 3.0 * it)) }
 				if (n <= 1 && d < near) { near = d; q.valley = level }
 				if (wide > 0.8) {
+					q.shore = min(q.shore, max(d - wide, 0.0))
 					if (d < wide) {
 						// (Where two are one, the lower's; as deep as the deeper.)
 						val deep = 1.4 + min(0.22 * wide, 5.0)

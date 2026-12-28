@@ -217,7 +217,7 @@ object PlanetStyles {
 			}.listOf(1, 16).xmap(::Mix) { it.blocks }
 
 			/** What a normal distribution's values (of deviation 1) are under [share] of the time, by Winitzki's inverse of the error function. */
-			private fun normal(share: Double): Double {
+			internal fun normal(share: Double): Double {
 				val x = 2.0 * share.coerceIn(1e-6, 1.0 - 1e-6) - 1.0
 				val l = ln(1.0 - x * x)
 				val a = 2.0 / (PI * 0.147) + l / 2.0

@@ -1093,6 +1093,8 @@ written as a plan.
     are worked out over the whole planet, out from its seas, so all of them reach one; the rest where they're asked for.
     Rivers run at their own height, a step down at a time; rock's kept solid round them (`RiverAquifer`), so no cave drains one.
     Far terrain asks the same formula, coarser. Dry worlds have the valleys and no water.
+  - Lakes (the user's; to build, before the strata): rivers come from mountains and lakes to the ocean, and go from mountains to
+    lakes too. A lake on a river's way: level, fed from above, one river out at its low end; a few in dry country without one.
   - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
     strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
   - Strata: the ground's rock in layers, under the whole surface (the user's), tilted and folded with the land, seen where it's cut (cliffs, canyons, caves, worn
@@ -1111,7 +1113,9 @@ written as a plan.
     one class M had a longer Carboniferous than another, and so more coal (its age, water and warmth). No luck takes an ore
     from the starting world, or leaves it scarce there.
     Whatever's placed as the game's ores are (an ore feature, whose blocks say which ore) can be scaled so, known or not.
-  - Surfaces by slope and wear: bare rock where it's steep, scree under it, silt in valleys and by rivers.
+  - Surfaces by slope and wear (built: `Wear`): bare rock where it's too steep for soil, scree under it, silt by rivers, asked before the
+    game's own surface rules; biomes whose ground is their own rock, ice or bands left as they are. Far terrain asks the same,
+    a slope seen over many blocks made up for looking gentler; from very far off, as much is bare as is on the whole.
   - Kinds of land mixed across a world, a style's own list of them and how much of each: plains, dales, plateaus, badlands,
     ranges, volcanoes.
 - **Survey satellites** (the user's idea): a craft left in orbit with an instrument maps the world under it, and finds things:

@@ -6,9 +6,13 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.SurfaceProbe
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.world.Craters
 import net.kernelpanicsoft.astronautics.world.PlanetLand
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.Wear
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.Registries
 import net.minecraft.gametest.framework.GameTest
@@ -135,6 +139,66 @@ class RealisticLandGameTest {
 		assertTrue(water == 0) { "$water places wet on a dry world" }
 		succeed()
 	}
+
+	/** Steep ground bare, near as in its far terrain; and from far off as much of it bare as there is. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticSlopesAreBare() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_slopes"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val state = planet.chunkSource.randomState()
+		val land = PlanetSurfaces.land(state)!!
+		val noise = state.getOrCreateNoise(PlanetStyles.GROUND)
+		val sampler = LodTiles.ground(planet).sampler
+		val probe = SurfaceProbe.of(sampler, server.registryAccess().registryOrThrow(Registries.BIOME))!!
+		val random = Random(11)
+		val places = generateSequence { random.nextInt(3_000_000) - 1_500_000 to random.nextInt(2_000_000) - 1_000_000 }
+			.filter { (x, z) -> land.column(x, z).range > 0.6 }.take(600).toList()
+		// (From one height to another as far apart as it's seen.)
+		val shares = listOf(1, 8, 32, 128, 512).map { cell ->
+			val left = Craters.over(cell.toDouble()) { places.map { (x, z) ->
+				fun high(dx: Int, dz: Int) = land.column(x + dx * cell, z + dz * cell).height
+				val told = if (cell == 1) null else object : Wear.Sloped {
+					override val slopeX = (high(1, 0) - high(-1, 0)) / (2.0 * cell)
+					override val slopeZ = (high(0, 1) - high(0, -1)) / (2.0 * cell)
+					override val span = cell.toDouble()
+				}
+				Wear.of(land, noise, x, z, told)
+			} }
+			cell to Wear.Left.entries.associateWith { kind -> left.count { it == kind } / places.size.toDouble() }
+		}
+		CreateAstronautics.LOGGER.info("Realistic slopes: of mountains, seen every so many blocks: {}", shares)
+		val at = BlockPos.MutableBlockPos()
+		var bare = 0; var soil = 0; var same = 0; var other = 0; var silt = 0
+		for ((px, pz) in places.take(8) + riversOf(land, random, 6)) {
+			val p = ChunkPos(px shr 4, pz shr 4)
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			for (z in 1 until 15) for (x in 1 until 15) {
+				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+				val column = land.column(bx, bz)
+				val block = chunk.getBlockState(at.set(bx, column.top, bz))
+				if (block.isAir || column.water != Land.NONE) continue
+				val left = Wear.of(land, noise, bx, bz, null)
+				if (left == Wear.Left.SILT) silt++
+				if (left == Wear.Left.ROCK) { if (block.`is`(Blocks.GRASS_BLOCK) || block.`is`(Blocks.DIRT)) soil++ else bare++ }
+				val far = probe.layers(bx, bz, column.top, false, 0, land.slopeX(bx, bz), land.slopeZ(bx, bz)).top
+				if (far.block == block.block) same++ else other++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic slopes: {} steep columns bare, {} with soil; {} silt; far terrain's top the same at {}, other at {}", bare, soil, silt, same, other)
+		assertTrue(bare > 100 && soil == 0) { "$soil steep columns with soil, $bare bare" }
+		assertTrue(silt > 0) { "no silt by a river" }
+		assertTrue(other < (same + other) / 10) { "$other of ${same + other} tops other than far terrain's" }
+		val near = shares.first().second.getValue(Wear.Left.ROCK)
+		for ((cell, share) in shares) assertTrue(abs(share.getValue(Wear.Left.ROCK) - near) < 0.1) { "bare near $near, seen every $cell blocks $share" }
+		succeed()
+	}
+
+	private fun riversOf(land: PlanetLand, random: Random, many: Int) =
+		generateSequence { random.nextInt(3_000_000) - 1_500_000 to random.nextInt(2_000_000) - 1_000_000 }.filter { (x, z) -> land.column(x, z).water > 66.0 }.take(many).toList()
 
 	private companion object {
 		val SIDES = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
