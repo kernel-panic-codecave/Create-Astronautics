@@ -927,6 +927,8 @@ push that way. For KSP's flight, by roles:
 - **Degenerate matter** fuels impulse engines. A **synchrotron** makes it, from what the Overworld and its system have.
 - **Exotic matter** and degenerate matter both are needed for warp. A larger **particle accelerator** makes the two of them; building it
   takes materials from the End.
+- **Feeding the accelerator** (the user's): its ring can be boosted with impulse parts, and fed by many synchrotrons round it, as real ones are by smaller
+  rings. A ring's size sets the most it can put out; its synchrotrons and boosters bring it up to that.
 - So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
   shorten it (EndPortals), unless the config has them lead to the End.
 - **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it. Time warp for
