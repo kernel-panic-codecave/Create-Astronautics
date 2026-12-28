@@ -3,7 +3,15 @@ package net.kernelpanicsoft.astronautics.mixin.world;
 import net.kernelpanicsoft.astronautics.world.PlanetTagged;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import net.kernelpanicsoft.astronautics.world.PlanetLand;
+import net.kernelpanicsoft.astronautics.world.RiverAquifer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.Aquifer;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.kernelpanicsoft.astronautics.world.PlanetNoise;
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces;
 import net.minecraft.world.level.biome.Climate;
@@ -33,6 +41,16 @@ public class NoiseChunkPlanetMixin {
 	private NoiseRouter astronautics$planet(NoiseRouter router, @Local(argsOnly = true) RandomState state) {
 		astronautics$shape = PlanetSurfaces.shapeOf(state);
 		return router;
+	}
+
+	/** The Realistic land's rivers' water, and the rock that holds it. */
+	@WrapOperation(method = "<init>", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/levelgen/Aquifer;create(Lnet/minecraft/world/level/levelgen/NoiseChunk;Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/world/level/levelgen/NoiseRouter;Lnet/minecraft/world/level/levelgen/PositionalRandomFactory;IILnet/minecraft/world/level/levelgen/Aquifer$FluidPicker;)Lnet/minecraft/world/level/levelgen/Aquifer;"))
+	private Aquifer astronautics$rivers(NoiseChunk chunk, ChunkPos pos, NoiseRouter router, PositionalRandomFactory random, int minY, int height, Aquifer.FluidPicker picker,
+			Operation<Aquifer> original, @Local(argsOnly = true) RandomState state, @Local(argsOnly = true) NoiseGeneratorSettings settings) {
+		Aquifer inner = original.call(chunk, pos, router, random, minY, height, picker);
+		PlanetLand land = PlanetSurfaces.land(state);
+		return land == null || settings.defaultFluid().isAir() ? inner : new RiverAquifer(inner, land, settings.defaultFluid(), settings.seaLevel());
 	}
 
 	@ModifyArg(method = "wrapNew", at = @At(value = "INVOKE",

@@ -55,6 +55,11 @@ import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
+import net.kernelpanicsoft.astronautics.world.PlanetLand
+import net.kernelpanicsoft.astronautics.world.Strata
+import net.kernelpanicsoft.astronautics.world.Wear
+import net.kernelpanicsoft.astronautics.world.GiantStyleFiles
+import net.kernelpanicsoft.astronautics.world.PlanetClassFiles
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
 import net.minecraft.resources.ResourceLocation
@@ -78,6 +83,8 @@ object CreateAstronautics {
 
 	init {
 		AstronauticsConfig.init()
+		PlanetClassFiles.init()
+		GiantStyleFiles.init()
 		PlanetStyles.init()
 		AstronauticsRegistries.init()
 		AstronauticsFieldTypes.init()
@@ -97,6 +104,9 @@ object CreateAstronautics {
 		PonderflatGenerator.register()
 		PlanetBiomeSource.register()
 		Craters.register()
+		PlanetLand.register()
+		Wear.register()
+		Strata.register()
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		AstronauticsForceGroups.register()

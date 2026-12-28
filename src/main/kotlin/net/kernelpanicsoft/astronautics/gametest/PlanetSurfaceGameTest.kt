@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import com.google.gson.JsonParser
+import com.mojang.serialization.JsonOps
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
@@ -9,12 +11,16 @@ import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Giant
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyle
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
+import net.kernelpanicsoft.astronautics.world.GiantStyleFiles
+import net.kernelpanicsoft.astronautics.world.PlanetClassFiles
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetSpawn
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
@@ -22,6 +28,7 @@ import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
 import net.kernelpanicsoft.astronautics.world.WholeNoise
 import net.minecraft.core.BlockPos
+import net.minecraft.locale.Language
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerLevel
@@ -255,7 +262,7 @@ class PlanetSurfaceGameTest {
 		val server = level.server
 		val found = listOf(PlanetClass.D, PlanetClass.K, PlanetClass.N).map { kind ->
 			val style = PlanetStyles.of(server.registryAccess(), kind)!!
-			val name = "dry_caves_${kind.name.lowercase()}"
+			val name = "dry_caves_${kind.letter.lowercase()}"
 			val planet = PlanetSurfaces.level(server, name, PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, 4096, 256, climateScale = 1.0), style), style, 7L)
 			val source = planet.chunkSource.generator.biomeSource as PlanetBiomeSource
 			val sampler = planet.chunkSource.randomState().sampler()
@@ -272,12 +279,55 @@ class PlanetSurfaceGameTest {
 				instead.merge(biome.unwrapKey().map { it.location().toString() }.orElse("?"), 1, Int::plus)
 			}
 			PlanetSurfaces.remove(server, name)
-			CreateAstronautics.LOGGER.info("Dry caves: class {}: the overworld's wet at {} places ({}), {} still; instead {}", kind.name, found, there, still, instead.entries.sortedByDescending { it.value }.take(6))
-			Triple(kind.name, there, still)
+			CreateAstronautics.LOGGER.info("Dry caves: class {}: the overworld's wet at {} places ({}), {} still; instead {}", kind.id, found, there, still, instead.entries.sortedByDescending { it.value }.take(6))
+			Triple(kind.id, there, still)
 		}
 		for ((kind, there, still) in found) assertTrue(still == 0) { "wet caves still at $still places of $there in a class $kind world" }
 		// (Both kinds among what was looked at, or it shows nothing.)
 		for (cave in listOf("minecraft:lush_caves", "minecraft:dripstone_caves")) assertTrue(found.any { cave in it.second }) { "no $cave in the overworld's ground to look for" }
+		succeed()
+	}
+
+	/**
+	 * Planet classes are data (PlanetClassFiles' registry): the game's own as they're written in code, each with its name in
+	 * the language; every one with ground has a style; and one of a pack's is read, its places and all.
+	 */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 100)
+	fun GameTestHelper.planetClassesAreData() {
+		fun json(planetClass: PlanetClass) = PlanetClassFiles.CODEC.encodeStart(JsonOps.INSTANCE, planetClass).orThrow
+		val classes = PlanetClassFiles.classes(level.server.registryAccess())
+		val registered = level.server.registryAccess().registryOrThrow(PlanetClassFiles.KEY).keySet().map { it.toString() }
+		val absent = PlanetClass.ALL.filterNot { it.id in registered }
+		val changed = PlanetClass.ALL.filterNot { json(it) == json(classes.own(it)) }
+		val nameless = PlanetClass.ALL.filterNot { Language.getInstance().has("planet_class.${it.id.replace(':', '.')}") && Language.getInstance().has("planet_class.${it.id.replace(':', '.')}.description") }
+		val bare = PlanetClass.ALL.filter { it != PlanetClass.J && it != PlanetClass.T && PlanetStyles.of(level.server.registryAccess(), it) == null }
+		val read = PlanetClassFiles.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""{"letter": "X", "found": {"temperature": "habitable", "mass": {"min": 0.5}}}""")).orThrow
+		val wrong = PlanetClassFiles.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""{"letter": "X", "found": {"temperature": "balmy"}}"""))
+		CreateAstronautics.LOGGER.info("Planet classes: {} registered; M is {}", registered.size, PlanetClassFiles.name(classes.own(PlanetClass.M)).string)
+		assertTrue(absent.isEmpty() && changed.isEmpty()) { "not registered: $absent; not as in code: $changed" }
+		assertTrue(nameless.isEmpty()) { "no name or description in the language: $nameless" }
+		assertTrue(bare.isEmpty()) { "no style: $bare" }
+		assertTrue(read.found == listOf(PlanetClass.Found(temperature = PlanetClass.Zone.HABITABLE.band, mass = PlanetClass.Band(above = 0.5)))) { "read as ${read.found}" }
+		assertTrue(wrong.isError) { "a zone there isn't was read" }
+		succeed()
+	}
+
+	/** Gas and ice giants' styles are data (GiantStyleFiles' registry): the game's own as they're written in code; one of a pack's is read, what it leaves out as usual; one that mixes in a gas with no colour isn't. */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 100)
+	fun GameTestHelper.giantStylesAreData() {
+		fun json(style: GiantStyle) = GiantStyleFiles.CODEC.encodeStart(JsonOps.INSTANCE, style).orThrow
+		val styles = GiantStyleFiles.styles(level.server.registryAccess()).all.associateBy { it.id }
+		val changed = GiantStyle.ALL.filterNot { own -> styles[own.id]?.let { json(it) == json(own) } == true }
+		fun read(stirred: String) = GiantStyleFiles.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""{"classes": ["astronautics:j"], "found": {"build": ["gas_giant"]},
+			"gases": {"pack:green": {"colour": [0.2, 0.8, 0.3]}, "pack:red": {"colour": {"high": [0.8, 0.1, 0.1]}, "share": 0.01}},
+			"high": {"gas": "pack:green", "depth": 4, "stirred": [{"gas": "$stirred", "much": {"base": 0.1, "seed": 0.5}}]}, "belts": {"gas": "pack:green", "depth": 6},
+			"deep": {"gas": "pack:green", "depth": 20}, "haze": {"gas": "pack:green", "depth": 0.2}, "clear": [0.1, 0.1, 0.1], "bands": {"wide": 0.4, "blended": 0.6}, "turbulence": {"curl": 0.4}}"""))
+		val style = read("pack:red").orThrow
+		val giant = Giant(5, style, 120.0)
+		CreateAstronautics.LOGGER.info("Giant styles: {}; a pack's clouds {}", styles.keys, giant.zone.toList())
+		assertTrue(changed.isEmpty()) { "not as in code: $changed" }
+		assertTrue(style.bands.wide == GiantStyle.Span(0.4) && style.storms == GiantStyle.Storms() && giant.zone.toList() == listOf(0.2, 0.8, 0.3)) { "read as ${style.bands}, ${style.storms}, ${giant.zone.toList()}" }
+		assertTrue(read("pack:blue").isError) { "a gas with no colour was read" }
 		succeed()
 	}
 

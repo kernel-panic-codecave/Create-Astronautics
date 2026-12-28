@@ -1,0 +1,85 @@
+{
+  "belts": {
+    "depth": 5.0,
+    "gas": "astronautics:water",
+    "stirred": [
+      {
+        "gas": "astronautics:sulfur",
+        "much": {
+          "seed": 1.0
+        }
+      }
+    ]
+  },
+  "classes": [
+    "astronautics:j",
+    "astronautics:t"
+  ],
+  "clear": [
+    0.05,
+    0.12,
+    0.3
+  ],
+  "deep": {
+    "depth": 25.0,
+    "gas": "astronautics:water"
+  },
+  "found": {
+    "build": [
+      "gas_giant"
+    ],
+    "temperature": {
+      "max": 350.0,
+      "min": 150.0
+    }
+  },
+  "gases": {
+    "astronautics:sulfur": {
+      "colour": {
+        "belts": [
+          0.66,
+          0.6,
+          0.52
+        ]
+      }
+    },
+    "astronautics:water": {
+      "colour": {
+        "belts": [
+          0.52,
+          0.62,
+          0.74
+        ],
+        "deep": [
+          0.1,
+          0.18,
+          0.32
+        ],
+        "haze": [
+          0.95,
+          0.97,
+          1.0
+        ],
+        "high": [
+          0.92,
+          0.94,
+          0.96
+        ]
+      }
+    }
+  },
+  "haze": {
+    "depth": 0.08,
+    "gas": "astronautics:water"
+  },
+  "high": {
+    "depth": 6.0,
+    "gas": "astronautics:water"
+  },
+  "winds": {
+    "speed": {
+      "max": 300.0,
+      "min": 150.0
+    }
+  }
+}

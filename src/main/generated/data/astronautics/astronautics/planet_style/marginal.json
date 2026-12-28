@@ -3,8 +3,9 @@
     "latitude": 68.0
   },
   "classes": [
-    "L"
+    "astronautics:l"
   ],
+  "colour": "#7C7A42",
   "default": "astronautics:marginal_steppe",
   "fluid": "minecraft:water",
   "frozen": "astronautics:marginal_ice_cap",
@@ -183,6 +184,14 @@
       ]
     }
   ],
+  "strata": {
+    "crumple": 0.5,
+    "fold": 0.5,
+    "rocks": "#astronautics:strata/marginal",
+    "seams": "#astronautics:strata/marginal_seams",
+    "thick": 1.2,
+    "tilt": 0.8
+  },
   "weather": {
     "cloud": 0.35,
     "rain": 0.06,

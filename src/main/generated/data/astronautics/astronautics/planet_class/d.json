@@ -1,0 +1,21 @@
+{
+  "found": [
+    {
+      "mass": {
+        "max": 0.08
+      }
+    },
+    {
+      "mass": {
+        "max": 1.5,
+        "min": 0.08
+      },
+      "temperature": "scorching"
+    }
+  ],
+  "hazards": [
+    "airless",
+    "radiation"
+  ],
+  "letter": "D"
+}

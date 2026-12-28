@@ -5,6 +5,7 @@ import java.util.concurrent.ForkJoinPool
 import java.util.stream.IntStream
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +19,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyPresets
 import net.kernelpanicsoft.astronautics.physics.galaxy.KeplerOrbit
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClasses
+import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.Stellar
@@ -149,11 +152,55 @@ class GalaxyTest {
 	@Test
 	fun worldsAreWarmedByTheirStar() {
 		val m = PlanetClass.M
-		val out = listOf(0.88, 0.95, 1.0, 1.1, 1.3, 1.43).map { PlanetClass.warmth(m, 1.0, PlanetClass.equilibrium(1.0, it)) }
+		val out = listOf(0.88, 0.95, 1.0, 1.1, 1.3, 1.43).map { m.warmth(1.0, PlanetClass.equilibrium(1.0, it)) }
 		assertTrue(out.zipWithNext().all { (near, far) -> near > far }, "nearer is warmer: $out")
 		assertEquals(0.0, out[2], 0.01)
 		assertTrue(out.first() > 0.8 && out.last() < -0.8, "$out")
-		assertEquals(0.0, PlanetClass.warmth(PlanetClass.D, 0.01, 100.0))
+		assertEquals(0.0, PlanetClass.D.warmth(0.01, 100.0))
+	}
+
+	/** The game's own classes pick as the rules they were first written as did, for any body. */
+	@Test
+	fun classesAreFoundWhereTheyWere() {
+		fun before(build: BodyBuild, mass: Double, temperature: Double, water: Double): PlanetClass {
+			if (build.giant) return if (mass > 4000.0) PlanetClass.T else PlanetClass.J
+			if (mass < 0.08) return PlanetClass.D
+			val surface = temperature + 33.0 * minOf(mass, 4.0)
+			return if (surface > 700.0) { if (mass > 1.5) PlanetClass.Y else PlanetClass.D }
+			else if (surface > 400.0) { if (mass > 0.6 && water > 0.4) PlanetClass.N else PlanetClass.H }
+			else if (surface > 330.0) PlanetClass.H
+			else if (surface > 265.0) { if (water > 0.85) PlanetClass.O else if (water > 0.35) PlanetClass.M else PlanetClass.L }
+			else if (surface > 220.0) { if (water > 0.5) PlanetClass.L else PlanetClass.K }
+			else if (surface > 150.0) { if (water > 0.3) PlanetClass.P else PlanetClass.K }
+			else PlanetClass.P
+		}
+		val random = SeededRandom(5L)
+		val counts = HashMap<PlanetClass, Int>()
+		repeat(200_000) {
+			val build = listOf(BodyBuild.ROCKY, BodyBuild.ROCKY, BodyBuild.ROCKY, BodyBuild.DWARF, BodyBuild.GAS_GIANT)[random.nextInt(5)]
+			val mass = 10.0.pow(if (build.giant) random.range(1.0, 4.0) else random.range(-3.0, 1.0)); val temperature = random.range(20.0, 1000.0); val water = random.nextDouble()
+			val found = PlanetClasses.OWN.of(build, mass, temperature, water, random.nextLong())
+			assertEquals(before(build, mass, temperature, water), found, "${build.id} of $mass at $temperature, $water wet")
+			counts.merge(found, 1, Int::plus)
+		}
+		assertEquals(PlanetClass.ALL.size, counts.size, "every class found: $counts")
+	}
+
+	/** Another class where M's found shares its worlds by weight, or has them all by priority; nothing else changes, and the same galaxy comes out the same. */
+	@Test
+	fun classesCanBeAdded() {
+		fun galaxy(vararg more: PlanetClass) = Galaxy(small().parameters, PlanetClasses(more.toList()))
+		fun bodies(galaxy: Galaxy) = galaxy.near(galaxy.radius * 0.35, 0.0, 0.0, 60.0).flatMap { galaxy.system(it).bodies }
+		fun other(weight: Double, priority: Int) = PlanetClass("test:x", "X", found = PlanetClass.M.found, weight = weight, priority = priority)
+		val own = bodies(galaxy()); val shared = bodies(galaxy(other(3.0, 0))); val taken = bodies(galaxy(other(1.0, 1)))
+		val earths = own.indices.filter { own[it].planetClass == PlanetClass.M }
+		val share = earths.count { shared[it].planetClass.id == "test:x" } / earths.size.toDouble()
+		println("${earths.size} class M worlds, $share of them another's of three times its weight")
+		assertEquals(0.75, share, 0.15)
+		assertTrue(earths.all { taken[it].planetClass.id == "test:x" }, "the higher priority has them all")
+		assertTrue(own.indices.all { it in earths || own[it].planetClass == shared[it].planetClass && own[it].planetClass == taken[it].planetClass }, "the rest as they were")
+		assertEquals(own.map { it.mass }, shared.map { it.mass })
+		assertEquals(shared.map { it.planetClass }, bodies(galaxy(other(3.0, 0))).map { it.planetClass })
 	}
 
 	@Test

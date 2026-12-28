@@ -261,7 +261,8 @@ class PlanetUpClientTest {
 			CreateAstronautics.LOGGER.info("On F3: {}; folded {}", now, folded)
 			check(now == listOf("Facing (true): east, 90°", "Earth: 45.000° N, 45.000° E")) { "$now" }
 			val shown = computeOnClient { PlaceHud.shown }
-			check(shown == now) { "F3 shows $shown" }
+			// (As the overworld's own ground is: it folds.)
+			check(shown == lines(shape)) { "F3 shows $shown, not ${lines(shape)}" }
 			check(folded[1] != now[1] && folded[1].contains("° N, ") && folded[1].endsWith("° E")) { "$folded" }
 		}
 	}

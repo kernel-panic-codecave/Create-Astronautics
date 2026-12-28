@@ -22,6 +22,7 @@ internal object AstronauticsLang {
 		advancements()
 		generators()
 		biomes()
+		planetClasses()
 		createWorld()
 		blocks()
 		itemGroups()
@@ -29,6 +30,50 @@ internal object AstronauticsLang {
 		misc()
 		debug()
 		items()
+	}
+
+	/** What the planet classes are called, and like (PlanetClassFiles.name). */
+	private fun ALanguageProvider.planetClasses() {
+		add("planet_class.astronautics.d", "Planetoid")
+		add("planet_class.astronautics.d.description", "Airless rock or ice, too small to hold air")
+		add("planet_class.astronautics.h", "Desert")
+		add("planet_class.astronautics.h.description", "Hot and dry, a thin atmosphere, little water")
+		add("planet_class.astronautics.j", "Gas giant")
+		add("planet_class.astronautics.j.description", "A giant of gas or ice, no surface")
+		add("planet_class.astronautics.k", "Adaptable")
+		add("planet_class.astronautics.k.description", "Cold, with thin air; livable in domes")
+		add("planet_class.astronautics.l", "Marginal")
+		add("planet_class.astronautics.l.description", "Cool or dry, barely livable: hardy plants, no animals")
+		add("planet_class.astronautics.m", "Gaia")
+		add("planet_class.astronautics.m.description", "Air to breathe, liquid water, life")
+		add("planet_class.astronautics.n", "Greenhouse")
+		add("planet_class.astronautics.n.description", "A crushing, scalding atmosphere")
+		add("planet_class.astronautics.o", "Ocean")
+		add("planet_class.astronautics.o.description", "Almost all ocean, warm and wet")
+		add("planet_class.astronautics.p", "Glacial")
+		add("planet_class.astronautics.p.description", "Frozen over, ice to the horizon")
+		add("planet_class.astronautics.t", "Gas supergiant")
+		add("planet_class.astronautics.t.description", "A giant near the size of a small star")
+		add("planet_class.astronautics.y", "Demon")
+		add("planet_class.astronautics.y.description", "Toxic air, savage heat and radiation")
+		add("planet_class.astronautics.hazard.airless", "No air")
+		add("planet_class.astronautics.hazard.thin_air", "Thin air")
+		add("planet_class.astronautics.hazard.unbreathable", "Unbreathable")
+		add("planet_class.astronautics.hazard.toxic", "Toxic")
+		add("planet_class.astronautics.hazard.crushing", "Crushing pressure")
+		add("planet_class.astronautics.hazard.heat", "Heat")
+		add("planet_class.astronautics.hazard.cold", "Cold")
+		add("planet_class.astronautics.hazard.radiation", "Radiation")
+		add("planet_class.astronautics.gas", "%s %s%%")
+		add("gas.astronautics.nitrogen", "Nitrogen")
+		add("gas.astronautics.oxygen", "Oxygen")
+		add("gas.astronautics.argon", "Argon")
+		add("gas.astronautics.carbon_dioxide", "Carbon dioxide")
+		add("gas.astronautics.sulfur_dioxide", "Sulfur dioxide")
+		add("gas.astronautics.methane", "Methane")
+		add("gas.astronautics.ammonia", "Ammonia")
+		add("gas.astronautics.hydrogen", "Hydrogen")
+		add("gas.astronautics.helium", "Helium")
 	}
 
 	/** Planets' own biomes (PlanetStyles). */
@@ -300,6 +345,7 @@ internal object AstronauticsLang {
 
 	private fun ALanguageProvider.generators() {
 		add("generator.astronautics.ponderflat", "Ponderflat")
+		add("generator.astronautics.realistic", "Realistic")
 	}
 
 	private fun ALanguageProvider.createWorld() {

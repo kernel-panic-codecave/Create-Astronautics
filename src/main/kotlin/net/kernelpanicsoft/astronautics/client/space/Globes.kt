@@ -14,11 +14,9 @@ import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.GlobeFaces
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
-import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
-import net.kernelpanicsoft.astronautics.space.GiantAir
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
@@ -156,7 +154,7 @@ object Globes {
 			if (body.radius / d < POINT) {
 				val lit = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
 				val seen = 0.5 - 0.5 * (lit[0] * centre[0] + lit[1] * centre[1] + lit[2] * centre[2]) / sqrt(centre.sumOf { it * it })
-				val colour = GiantAir.of(play, body)?.plain ?: body.body?.let { plain(it) } ?: 0x909090
+				val colour = Giants.of(play, body)?.plain ?: body.body?.let { plain(it) } ?: 0x909090
 				halo(centre, SKY * POINT * 1.6, mix(colour, 0xFFFFFF, 0.5), (0.25 + 0.75 * seen).toFloat(), modelView, projection)
 				continue
 			}
@@ -599,16 +597,7 @@ object Globes {
 	private fun shade(rgb: Int, by: Double): Int = mix(0, rgb, by)
 
 	/** The one colour [planet] is as a point of light, or till its map's come: what its class looks like from afar. */
-	private fun plain(planet: Body): Int = when (planet.planetClass) {
-		PlanetClass.M, PlanetClass.O -> 0x2C5C90
-		PlanetClass.L -> 0x7C7A42
-		PlanetClass.H -> 0xC09860
-		PlanetClass.K -> 0xB4724B
-		PlanetClass.P -> 0xD3E3F0
-		PlanetClass.N -> 0xD8C588
-		PlanetClass.Y -> 0x7A2616
-		else -> 0x84807B
-	}
+	private fun plain(planet: Body): Int = SpaceAir.style(planet)?.colour ?: 0x84807B
 
 	private fun mix(a: Int, b: Int, t: Double): Int {
 		val u = t.coerceIn(0.0, 1.0)

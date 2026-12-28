@@ -16,12 +16,13 @@ import kotlin.math.sqrt
  * (Rayleigh's: blue far more than red, so blue days, and red where it's come a long way through) and by haze and dust
  * (Mie's, mostly onward: a glow round the star), falling off with height, over a globe [radius] blocks wide from its
  * middle, down by e each [scale] blocks. [thick] is how much air there is (Earth's, 1), [dust] how much haze,
- * [rust] (0 to 1) how much of that is iron's dust, which keeps the blue of what falls on it.
+ * [rust] (0 to 1) how much of that is coarse, as iron's dust is, and `colour` what it gives back of what falls on it (iron's
+ * keeps the blue).
  *
  * What's seen from a place is worked out into a small table ([view]), not at every pixel: the star moves slowly, and
  * the same table's the sky from the ground, the rim of the globe from orbit, and the haze over what's far off.
  */
-class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val dust: Double, val rust: Double = 0.0) {
+class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val dust: Double, val rust: Double = 0.0, colour: Int = 0xFFFFFF) {
 	/** The top of the air: nothing to speak of over it. */
 	val top: Double = radius + scale * HEIGHTS
 
@@ -30,7 +31,7 @@ class Atmosphere(val radius: Double, val scale: Double, val thick: Double, val d
 	val haze = HAZE * dust
 
 	/** How much of what falls on its haze is given back. */
-	val given = doubleArrayOf(1.0, 1.0 - 0.32 * rust, 1.0 - 0.62 * rust)
+	val given = DoubleArray(3) { ((colour shr (16 - 8 * it)) and 0xFF) / 255.0 }
 
 	/**
 	 * How strongly its haze scatters each onward. (Iron's dust is coarse, and what's red goes round it wider than what's blue: so a rusty

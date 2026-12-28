@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:granite",
+    "minecraft:andesite",
+    "minecraft:diorite",
+    "minecraft:tuff",
+    "minecraft:stone",
+    {
+      "id": "create:limestone",
+      "required": false
+    }
+  ]
+}

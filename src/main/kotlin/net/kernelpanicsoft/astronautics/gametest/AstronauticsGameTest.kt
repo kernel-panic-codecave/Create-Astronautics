@@ -59,6 +59,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<LodStoreGameTest>(only)) register<LodStoreGameTest>()
 			if (wants<FarFeaturesGameTest>(only)) register<FarFeaturesGameTest>()
 			if (wants<FarGroundGameTest>(only)) register<FarGroundGameTest>()
+			if (wants<RealisticLandGameTest>(only)) register<RealisticLandGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()
@@ -78,6 +79,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<PlanetUpClientTest>(only)) register<PlanetUpClientTest>()
 			if (wants<SeatCrossingClientTest>(only)) register<SeatCrossingClientTest>()
 			if (wants<LodTerrainClientTest>(only)) register<LodTerrainClientTest>()
+			if (wants<RealisticLandClientTest>(only)) register<RealisticLandClientTest>()
 		}
 	}
 }

@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyle.Layer
 import java.util.stream.IntStream
 import kotlin.math.PI
 import kotlin.math.abs
@@ -12,12 +13,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A gas or [ice] giant's air (docs/space.md: giants as thick air), all of its own [seed] and how warm its star keeps it
- * ([temperature], K): haze over three decks of cloud, in bands by latitude that blow past each other, an oval storm or
+ * A gas or ice giant's air (docs/space.md: giants as thick air), as its [style] has it, all of its own [seed], how warm its
+ * star keeps it ([temperature], K) and what [gases] it's of (its class's, by share): haze over three decks of cloud, in bands by latitude that blow past each other, an oval storm or
  * two among them, and under them murk that thickens till nothing's seen through it. Heights here are in its scale
  * heights (its pressure up by e each one down) from where it's one atmosphere, its globe's radius.
  */
-class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
+class Giant(val seed: Long, val style: GiantStyle, val temperature: Double, private val gases: Map<String, Double> = PlanetClass.J.gases) {
 	/** An oval storm: its middle's longitude at time 0 and latitude (radians), its half widths, how fast it goes round against the globe (radians a second), its [tint] and how far it winds its clouds. */
 	class Storm(val longitude: Double, val latitude: Double, val wide: Double, val high: Double, val rate: Double, val tint: DoubleArray, val winds: Double)
 
@@ -49,133 +50,85 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 
 	init {
 		val random = SeededRandom(Hash.of(seed, 0x61A7))
-		val stain = random.nextDouble()
-		// (Colder, its clouds lie lower under more haze, as Saturn's under Jupiter's.)
-		val cold = ((125.0 - temperature) / 40.0).coerceIn(0.0, 1.0)
-		if (ice) {
-			val blue = ((62.0 - temperature) / 14.0 + 0.4 * (stain - 0.5)).coerceIn(0.0, 1.0)
-			zone = mix(rgb(0.62, 0.86, 0.88), rgb(0.42, 0.66, 0.92), blue)
-			belt = mix(rgb(0.36, 0.68, 0.72), rgb(0.13, 0.30, 0.66), blue)
-			deep = mix(rgb(0.10, 0.34, 0.40), rgb(0.03, 0.10, 0.34), blue)
-			decks = doubleArrayOf(0.35, 2.5, 14.0)
-			haze = 0.35 - 0.2 * blue
-			given = mix(rgb(0.70, 0.97, 1.0), rgb(0.55, 0.85, 1.0), blue)
-			// (Methane: red doesn't come back out.)
-			gas = doubleArrayOf(0.10, 0.16, 0.38)
-			gale = random.range(250.0, 500.0)
-		} else when {
-			temperature < 150.0 -> {
-				zone = mix(rgb(0.88, 0.80, 0.66), rgb(0.90, 0.75, 0.40), 0.75 * cold + 0.25 * stain)
-				belt = mix(mix(rgb(0.50, 0.17, 0.03), rgb(0.55, 0.28, 0.07), stain), rgb(0.64, 0.42, 0.13), 0.8 * cold)
-				deep = rgb(0.26, 0.16, 0.11)
-				decks = doubleArrayOf(5.0, 8.0, 30.0)
-				haze = 0.16 + 0.40 * cold
-				given = mix(rgb(0.97, 0.85, 0.66), rgb(0.95, 0.81, 0.50), cold)
-				gas = doubleArrayOf(0.03, 0.06, 0.12)
-				gale = random.range(120.0, 200.0) + 200.0 * cold
-			}
-			// (Too warm for ammonia: water's clouds, white.)
-			temperature < 350.0 -> {
-				zone = rgb(0.92, 0.94, 0.96)
-				belt = mix(rgb(0.52, 0.62, 0.74), rgb(0.66, 0.60, 0.52), stain)
-				deep = rgb(0.10, 0.18, 0.32)
-				decks = doubleArrayOf(6.0, 5.0, 25.0)
-				haze = 0.08
-				given = rgb(0.95, 0.97, 1.0)
-				gas = doubleArrayOf(0.05, 0.12, 0.30)
-				gale = random.range(150.0, 300.0)
-			}
-			// (Too warm for any cloud, till rock's: clear and blue, deep down.)
-			temperature < 900.0 -> {
-				zone = rgb(0.36, 0.48, 0.70)
-				belt = rgb(0.12, 0.22, 0.48)
-				deep = rgb(0.03, 0.06, 0.16)
-				decks = doubleArrayOf(0.25, 1.0, 20.0)
-				haze = 0.10
-				given = rgb(0.70, 0.82, 1.0)
-				gas = doubleArrayOf(0.08, 0.20, 0.52)
-				gale = random.range(400.0, 900.0)
-			}
-			// (Sodium's and potassium's vapour: nearly black, and glowing dully.)
-			temperature < 1400.0 -> {
-				zone = rgb(0.30, 0.24, 0.24)
-				belt = rgb(0.13, 0.09, 0.11)
-				deep = rgb(0.05, 0.03, 0.04)
-				decks = doubleArrayOf(0.8, 3.0, 20.0)
-				haze = 0.25
-				given = rgb(0.62, 0.52, 0.55)
-				gas = doubleArrayOf(0.06, 0.12, 0.22)
-				gale = random.range(800.0, 1500.0)
-			}
-			// (Clouds of rock and iron.)
-			else -> {
-				zone = rgb(0.72, 0.68, 0.58)
-				belt = rgb(0.42, 0.30, 0.22)
-				deep = rgb(0.22, 0.10, 0.06)
-				decks = doubleArrayOf(3.0, 6.0, 25.0)
-				haze = 0.30
-				given = rgb(0.86, 0.80, 0.70)
-				gas = doubleArrayOf(0.05, 0.10, 0.20)
-				gale = random.range(1000.0, 2000.0)
-			}
+		val luck = random.nextDouble()
+		val cold = style.cools.of(temperature, luck)
+		fun colour(layer: Layer): DoubleArray {
+			val deck = style.deck(layer)
+			fun of(gas: String) = style.gases.getValue(gas).colours.getValue(layer).toDoubleArray()
+			return deck.stirred.fold(of(deck.gas)) { all, stir -> mix(all, of(stir.gas), (stir.much.of(cold, luck) * plenty(stir.gas)).coerceIn(0.0, 1.0)) }
 		}
+		fun depth(layer: Layer): Double = style.deck(layer).let { max(it.depth.of(cold, luck) * plenty(it.gas), 0.0) }
+		zone = colour(Layer.HIGH)
+		belt = colour(Layer.BELTS)
+		deep = colour(Layer.DEEP)
+		decks = doubleArrayOf(depth(Layer.HIGH), depth(Layer.BELTS), depth(Layer.DEEP))
+		haze = depth(Layer.HAZE)
+		given = colour(Layer.HAZE)
+		gas = style.clear.toDoubleArray()
+		gale = style.winds.speed.of(random) + style.winds.cold * cold
 		val hot = ((temperature - 850.0) / 1000.0).coerceIn(0.0, 1.5)
 		glow = doubleArrayOf(0.050 * hot, 0.014 * hot * hot, 0.004 * hot.pow(3.0))
 		bands = bands(random)
 		storms = storms(random)
 	}
 
+	/** How much of [gas] there is over what its style's told for: its class's share of it over the style's. */
+	private fun plenty(gas: String): Double = style.gases[gas]?.share?.let { ((gases[gas] ?: 0.0) / it).coerceAtMost(MOST) } ?: 1.0
+
 	/** Its winds and belts: edges from pole to pole, a jet along each, east and west by turns, and between them zones and belts by turns. */
 	private fun bands(random: SeededRandom): FloatArray {
-		val each = if (ice) random.range(0.55, 0.8) else random.range(0.17, 0.26)
+		val how = style.bands; val winds = style.winds
+		val each = how.wide.of(random)
 		val edges = ArrayList<Double>()
 		// (The zone or belt over the equator the widest.)
 		val first = each * random.range(0.6, 0.8)
 		var at = first
 		while (at < 1.25) { edges += at; at += each * random.range(0.65, 1.3) * (1.0 - 0.25 * at) }
 		edges.addAll(0, edges.map { -it * random.range(0.92, 1.08) }.reversed())
-		val opens = DoubleArray(edges.size + 1) { random.range(0.7, 1.0) }
+		val opens = DoubleArray(edges.size + 1) { how.belts.of(random) }
 		val stains = DoubleArray(edges.size + 1) { random.nextDouble() }
 		val middle = edges.size / 2
 		// (Hot giants' winds are one great jet round their middles.)
 		val strengths = DoubleArray(edges.size) { k ->
-			val near = exp(-(edges[k] / 0.45).pow(2))
-			(if ((k + (if (k >= middle) 1 else 0) + middle) % 2 == 0) 1.0 else -0.6) * (0.25 + 0.75 * near) * random.range(0.7, 1.0)
+			val near = exp(-(edges[k] / winds.middle).pow(2))
+			(if ((k + (if (k >= middle) 1 else 0) + middle) % 2 == 0) 1.0 else -winds.back) * (winds.away + (1.0 - winds.away) * near) * random.range(0.7, 1.0)
 		}
 		val out = FloatArray(BANDS * 4)
 		for (i in 0 until BANDS) {
 			val lat = ((i + 0.5) / BANDS - 0.5) * PI
 			val k = edges.count { it < lat }
-			fun belt(k: Int): Double = if ((k + middle) % 2 == 0) 0.06 + 0.1 * stains[k] else opens[k]
+			fun belt(k: Int): Double = if ((k + middle) % 2 == 0) how.zones.min + (how.zones.max - how.zones.min) * stains[k] else opens[k]
 			// (Soft at its edges.)
 			var open = belt(k); var stain = stains[k]
 			for ((edge, other) in listOf(k - 1 to k - 1, k to k + 1)) if (edge in edges.indices) {
-				val far = abs(lat - edges[edge]) / (0.10 * each)
+				val far = abs(lat - edges[edge]) / (how.blended * each)
 				if (far < 1.0) { val by = 0.5 * (1.0 - soft(far)); open += (belt(other) - open) * by; stain += (stains[other] - stain) * by }
 			}
 			val before = edges.getOrNull(k - 1) ?: -PI / 2; val after = edges.getOrNull(k) ?: (PI / 2)
 			val from = strengths.getOrNull(k - 1) ?: 0.0; val to = strengths.getOrNull(k) ?: 0.0
 			val wind = from + (to - from) * soft((lat - before) / (after - before))
 			// (Toward the poles, no bands: all one, and rough.)
-			val polar = soft((abs(lat) - 0.95) / 0.35)
+			val polar = soft((abs(lat) - how.poles) / how.fading)
 			out[i * 4] = (open + (0.55 - open) * polar).toFloat()
 			out[i * 4 + 1] = (stain + (0.5 - stain) * polar).toFloat()
 			out[i * 4 + 2] = (wind * cos(lat)).toFloat()
-			out[i * 4 + 3] = (0.35 + 0.65 * max(polar, abs(to - from) * 0.6).coerceAtMost(1.0)).toFloat()
+			out[i * 4 + 3] = (style.turbulence.rough + (1.0 - style.turbulence.rough) * max(polar, abs(to - from) * 0.6).coerceAtMost(1.0)).toFloat()
 		}
 		return out
 	}
 
 	private fun storms(random: SeededRandom): List<Storm> {
 		val out = ArrayList<Storm>()
-		val count = if (ice) random.nextInt(2) + (if (temperature < 55.0) 1 else 0) else 1 + random.nextInt(3)
+		val how = style.storms
+		fun shade(of: GiantStyle.Shade): DoubleArray = of.given?.toDoubleArray() ?: when (of.layer) { Layer.BELTS -> belt; Layer.DEEP -> deep; Layer.HAZE -> given; else -> zone }
+		val count = how.least + random.nextInt(how.most - how.least + 1)
 		var side = if (random.chance(0.6)) -1.0 else 1.0
 		for (n in 0 until minOf(count, STORMS)) {
-			val great = if (n == 0) 1.0 else random.range(0.35, 0.6)
-			val wide = random.range(0.11, 0.17) * great
-			val tint = if (ice) mix(belt, deep, 0.5) else if (temperature < 150.0 && n == 0) mix(rgb(0.62, 0.24, 0.11), belt, random.range(0.0, 0.6)) else mix(zone, rgb(1.0, 1.0, 1.0), 0.3)
-			val lat = side * random.range(0.3, 0.75)
-			out += Storm(random.range(0.0, 2.0 * PI), lat, wide, wide * random.range(0.5, 0.65), random.range(-1.0, 1.0) * 2.0e-6, tint, -side * random.range(3.0, 5.0))
+			val great = if (n == 0) 1.0 else how.lesser.of(random)
+			val wide = how.wide.of(random) * great
+			val tint = (if (n == 0) how.great else how.others).let { mix(shade(it.from), shade(it.into), it.much.of(random)) }
+			val lat = side * how.latitude.of(random)
+			out += Storm(random.range(0.0, 2.0 * PI), lat, wide, wide * how.tall.of(random), random.range(-1.0, 1.0) * 2.0e-6, tint, -side * how.winding.of(random))
 			side = -side
 		}
 		return out
@@ -195,6 +148,7 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 	 */
 	fun swirls(wide: Int): FloatArray {
 		val high = wide / 2
+		val curl = style.turbulence.curl; val shear = style.turbulence.shear
 		// (The winds there, on a coarser grid: east and north, radians a step.)
 		val gw = 512; val gh = 256
 		val push = FloatArray(gw * gh)
@@ -205,7 +159,7 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 				val lon = 2.0 * PI * i / gw
 				val x = cos(lat) * cos(lon); val y = sin(lat); val z = -cos(lat) * sin(lon)
 				val where = 0.5 + 0.8 * noise(x * 3.0, y * 5.0, z * 3.0, 11)
-				push[j * gw + i] = ((noise(x * 9.0, y * 13.0, z * 9.0, 12) / 11.0 + 0.8 * noise(x * 21.0, y * 27.0, z * 21.0, 13) / 24.0) * rough * where.coerceIn(0.15, 1.2) * CURL).toFloat()
+				push[j * gw + i] = ((noise(x * 9.0, y * 13.0, z * 9.0, 12) / 11.0 + 0.8 * noise(x * 21.0, y * 27.0, z * 21.0, 13) / 24.0) * rough * where.coerceIn(0.15, 1.2) * curl).toFloat()
 			}
 		}
 		val east = FloatArray(gw * gh); val north = FloatArray(gw * gh)
@@ -215,12 +169,12 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 			val fade = soft((PI / 2 - abs(lat)) / 0.15)
 			for (i in 0 until gw) {
 				fun at(i: Int, j: Int) = push[j.coerceIn(0, gh - 1) * gw + Math.floorMod(i, gw)].toDouble()
-				east[j * gw + i] = ((fade * (at(i, j + 1) - at(i, j - 1)) / (2.0 * PI / gh) + band(lat, 2) * SHEAR) / STEPS / c).toFloat()
+				east[j * gw + i] = ((fade * (at(i, j + 1) - at(i, j - 1)) / (2.0 * PI / gh) + band(lat, 2) * shear) / STEPS / c).toFloat()
 				north[j * gw + i] = (fade * (at(i + 1, j) - at(i - 1, j)) / (4.0 * PI / gw) / c / STEPS).toFloat()
 			}
 		}
 		val out = FloatArray(wide * high * 4)
-		val long = if (ice) 0.45 else 1.0
+		val long = style.turbulence.fine
 		eachRow(high) { j ->
 			val lat = (0.5 - (j + 0.5) / high) * PI
 			for (i in 0 until wide) {
@@ -325,8 +279,9 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 		const val MURK = 0.03
 
 		private const val STEPS = 40
-		private const val CURL = 0.16
-		private const val SHEAR = 0.22
+
+		/** No more than this many times as much of a gas as its style's told for is reckoned with. */
+		private const val MOST = 4.0
 
 		/** Its pressure (atmospheres) [height] scale heights over where it's one. */
 		fun pressure(height: Double): Double = exp(-height.coerceIn(-DEEPEST, 700.0))
@@ -334,7 +289,6 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 		/** No thicker is reckoned with than this many scale heights down. */
 		private const val DEEPEST = 12.0
 
-		private fun rgb(r: Double, g: Double, b: Double) = doubleArrayOf(r, g, b)
 		private fun mix(a: DoubleArray, b: DoubleArray, t: Double) = DoubleArray(3) { a[it] + (b[it] - a[it]) * t }
 		private fun soft(t: Double): Double = t.coerceIn(0.0, 1.0).let { it * it * (3.0 - 2.0 * it) }
 	}

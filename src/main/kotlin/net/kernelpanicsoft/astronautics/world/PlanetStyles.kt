@@ -60,14 +60,14 @@ object PlanetStyles {
 	 * its [weather] (Weather): `rain` the share of the time it rains, `storms` the share of that it thunders, `cloud` how
 	 * much of its sky's covered, none of them if it doesn't say.
 	 *
-	 * Its JSON: [classes] the planet classes it's for (their survey letters, `"K"`); [generator] the world whose
+	 * Its JSON: [classes] the planet classes it's for (their files, `"astronautics:k"`: PlanetClassFiles); [generator] the world whose
 	 * generator it uses (the overworld's without one); then, to restyle it, [rules] each a list of biome tags and the
 	 * style's biome for them, [default] for everywhere else, [fluid] the block that fills its seas, and [layers] each of
-	 * its biomes' ground. A style with a [default] but no [generator] restyles the overworld, as class K's and H's do; one
+	 * its biomes' ground; and, for any, its [colour] from afar, how its [air] looks, and its rock in the Realistic world type ([strata]). A style with a [default] but no [generator] restyles the overworld, as class K's and H's do; one
 	 * with a [generator] but no [default] is that world as it is (class M's and Y's).
 	 */
 	class Style(
-		val classes: List<PlanetClass>,
+		val classes: List<ResourceLocation>,
 		val generator: ResourceKey<LevelStem>?,
 		val rules: List<Rule>,
 		val default: ResourceKey<Biome>?,
@@ -81,6 +81,9 @@ object PlanetStyles {
 		val cap: PlanetNoise.Cap? = null,
 		val frozen: ResourceKey<Biome>? = null,
 		val relief: Double = 1.0,
+		val colour: Int = 0x84807B,
+		val air: Air = Air(),
+		val strata: Geology? = null,
 	) {
 		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default, lava, frozen)).distinct()
 
@@ -112,7 +115,7 @@ object PlanetStyles {
 		companion object {
 			val CODEC: Codec<Style> = RecordCodecBuilder.create<Style> { instance ->
 				instance.group(
-					PLANET_CLASS.listOf().fieldOf("classes").forGetter { it.classes },
+					ResourceLocation.CODEC.listOf().fieldOf("classes").forGetter { it.classes },
 					ResourceKey.codec(Registries.LEVEL_STEM).optionalFieldOf("generator").forGetter { Optional.ofNullable(it.generator) },
 					Rule.CODEC.listOf().optionalFieldOf("rules", emptyList()).forGetter { it.rules },
 					ResourceKey.codec(Registries.BIOME).optionalFieldOf("default").forGetter { Optional.ofNullable(it.default) },
@@ -126,9 +129,11 @@ object PlanetStyles {
 					PlanetNoise.Cap.CODEC.optionalFieldOf("cap").forGetter { Optional.ofNullable(it.cap) },
 					ResourceKey.codec(Registries.BIOME).optionalFieldOf("frozen").forGetter { Optional.ofNullable(it.frozen) },
 					Codec.doubleRange(0.0, 1.0).optionalFieldOf("relief", 1.0).forGetter { it.relief },
-				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters, lava, rubble, weather, cap, frozen, relief ->
+					Look.CODEC.forGetter { Look(it.colour, it.air) },
+					Geology.CODEC.optionalFieldOf("strata").forGetter { Optional.ofNullable(it.strata) },
+				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters, lava, rubble, weather, cap, frozen, relief, look, strata ->
 					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts, craters.orElse(null), lava.orElse(null), rubble.orElse(null), weather,
-						cap.orElse(null), frozen.orElse(null), relief)
+						cap.orElse(null), frozen.orElse(null), relief, look.colour, look.air, strata.orElse(null))
 				}
 			}.flatXmap({ style ->
 				val missing = style.default?.let { (style.rules.map { it.biome } + listOfNotNull(it, style.lava, style.frozen)).filterNot { biome -> biome in style.layers } } ?: emptyList()
@@ -139,6 +144,34 @@ object PlanetStyles {
 					else -> DataResult.success(style)
 				}
 			}, { DataResult.success(it) })
+		}
+	}
+
+	/**
+	 * How a style's air looks, over what its class's pressure makes of it: how much [haze] is in it (Earth's, 1; by its
+	 * pressure if it doesn't say), what [colour] that is, and how much of it's [dust], coarse, its light spread wide.
+	 */
+	class Air(val haze: Double? = null, val colour: Int = 0xFFFFFF, val dust: Double = 0.0) {
+		companion object {
+			val CODEC: Codec<Air> = RecordCodecBuilder.create { instance ->
+				instance.group(
+					Codec.doubleRange(0.0, 100.0).optionalFieldOf("haze").forGetter { Optional.ofNullable(it.haze) },
+					COLOUR.optionalFieldOf("colour", 0xFFFFFF).forGetter { it.colour },
+					Codec.doubleRange(0.0, 1.0).optionalFieldOf("dust", 0.0).forGetter { it.dust },
+				).apply(instance) { haze, colour, dust -> Air(haze.orElse(null), colour, dust) }
+			}
+		}
+	}
+
+	/** What a style's worlds look like from space: their one [colour] from afar, and their [air]. (Its own group: a codec takes sixteen fields at most.) */
+	private class Look(val colour: Int, val air: Air) {
+		companion object {
+			val CODEC: MapCodec<Look> = RecordCodecBuilder.mapCodec { instance ->
+				instance.group(
+					COLOUR.optionalFieldOf("colour", 0x84807B).forGetter { it.colour },
+					Air.CODEC.optionalFieldOf("air").forGetter { look -> Optional.of(look.air).filter { it.haze != null || it.colour != 0xFFFFFF || it.dust != 0.0 } },
+				).apply(instance) { colour, air -> Look(colour, air.orElseGet { Air() }) }
+			}
 		}
 	}
 
@@ -217,7 +250,7 @@ object PlanetStyles {
 			}.listOf(1, 16).xmap(::Mix) { it.blocks }
 
 			/** What a normal distribution's values (of deviation 1) are under [share] of the time, by Winitzki's inverse of the error function. */
-			private fun normal(share: Double): Double {
+			internal fun normal(share: Double): Double {
 				val x = 2.0 * share.coerceIn(1e-6, 1.0 - 1e-6) - 1.0
 				val l = ln(1.0 - x * x)
 				val a = 2.0 / (PI * 0.147) + l / 2.0
@@ -259,10 +292,10 @@ object PlanetStyles {
 	/** The name [STRATA] goes by in a layer's JSON. */
 	private const val STRATA_NAME = "strata"
 
-	private val PLANET_CLASS: Codec<PlanetClass> = Codec.STRING.comapFlatMap({ letter ->
-		PlanetClass.ALL.firstOrNull { it.letter.toString() == letter }?.let { DataResult.success(it) }
-			?: DataResult.error { "no planet class $letter" }
-	}, { it.letter.toString() })
+	/** A colour, `"#RRGGBB"`. */
+	private val COLOUR: Codec<Int> = Codec.STRING.comapFlatMap({ text ->
+		text.takeIf { it.length == 7 && it[0] == '#' }?.drop(1)?.toIntOrNull(16)?.let { DataResult.success(it) } ?: DataResult.error { "not a colour: $text" }
+	}, { "#%06X".format(it) })
 
 	private val BLOCK: Codec<Block> = ResourceLocation.CODEC.comapFlatMap({ id ->
 		BuiltInRegistries.BLOCK.getOptional(id).map { DataResult.success(it) }
@@ -302,7 +335,7 @@ object PlanetStyles {
 	/** The style of [planetClass]'s worlds; null if none is (then they have no surface yet). */
 	fun of(registries: RegistryAccess, planetClass: PlanetClass): Holder.Reference<Style>? {
 		val registry = registries.registryOrThrow(KEY)
-		val key = registry.entrySet().sortedBy { it.key.location() }.firstOrNull { planetClass in it.value.classes }?.key ?: return null
+		val key = registry.entrySet().sortedBy { it.key.location() }.firstOrNull { (_, style) -> style.classes.any { it.toString() == planetClass.id } }?.key ?: return null
 		return registry.getHolderOrThrow(key)
 	}
 

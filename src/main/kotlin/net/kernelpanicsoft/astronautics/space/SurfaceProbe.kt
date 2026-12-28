@@ -21,6 +21,7 @@ import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.levelgen.SurfaceRules
 import net.minecraft.world.level.levelgen.WorldGenerationContext
 import net.minecraft.world.level.levelgen.blending.Blender
+import net.kernelpanicsoft.astronautics.world.Wear
 import kotlin.math.roundToInt
 
 /**
@@ -33,7 +34,10 @@ import kotlin.math.roundToInt
  */
 class SurfaceProbe private constructor(private val sampler: ColumnSampler, private val generator: NoiseBasedChunkGenerator, biomes: Registry<Biome>, private val apart: Boolean) {
 	/** The stand-in chunk: its heights the ones set before each column's asked about (local x, z: 16 × 16). */
-	private class Heights(heights: LevelHeightAccessor, biomes: Registry<Biome>) : ProtoChunk(ChunkPos.ZERO, UpgradeData.EMPTY, heights, biomes, null) {
+	private class Heights(heights: LevelHeightAccessor, biomes: Registry<Biome>) : ProtoChunk(ChunkPos.ZERO, UpgradeData.EMPTY, heights, biomes, null), Wear.Sloped {
+		override var slopeX = 0.0
+		override var slopeZ = 0.0
+		override var span = 1.0
 		val top = IntArray(256)
 		override fun getHeight(type: Heightmap.Types, x: Int, z: Int): Int = top[(z and 15) * 16 + (x and 15)]
 	}
@@ -77,9 +81,10 @@ class SurfaceProbe private constructor(private val sampler: ColumnSampler, priva
 
 	/**
 	 * The blocks at column [x], [z], its ground's top at [top] and fluid over it up to [fluidTop] (if [wet]); how steeply
-	 * it rises (blocks a block) east ([slopeX]) and south ([slopeZ]), for the rules' steepness.
+	 * it rises (blocks a block) east ([slopeX]) and south ([slopeZ]), as measured over [span] blocks, for the rules' steepness.
 	 */
-	fun layers(x: Int, z: Int, top: Int, wet: Boolean, fluidTop: Int, slopeX: Double, slopeZ: Double): Layers {
+	fun layers(x: Int, z: Int, top: Int, wet: Boolean, fluidTop: Int, slopeX: Double, slopeZ: Double, span: Double = 1.0): Layers {
+		chunk.slopeX = slopeX; chunk.slopeZ = slopeZ; chunk.span = span
 		// (The stand-in's heights round the column: its own, and a block either way along its slope.)
 		val lx = x and 15; val lz = z and 15
 		fun set(dx: Int, dz: Int) {

@@ -1,0 +1,68 @@
+{
+  "belts": {
+    "depth": 3.0,
+    "gas": "astronautics:sodium"
+  },
+  "classes": [
+    "astronautics:j",
+    "astronautics:t"
+  ],
+  "clear": [
+    0.06,
+    0.12,
+    0.22
+  ],
+  "deep": {
+    "depth": 20.0,
+    "gas": "astronautics:sodium"
+  },
+  "found": {
+    "build": [
+      "gas_giant"
+    ],
+    "temperature": {
+      "max": 1400.0,
+      "min": 900.0
+    }
+  },
+  "gases": {
+    "astronautics:sodium": {
+      "colour": {
+        "belts": [
+          0.13,
+          0.09,
+          0.11
+        ],
+        "deep": [
+          0.05,
+          0.03,
+          0.04
+        ],
+        "haze": [
+          0.62,
+          0.52,
+          0.55
+        ],
+        "high": [
+          0.3,
+          0.24,
+          0.24
+        ]
+      }
+    }
+  },
+  "haze": {
+    "depth": 0.25,
+    "gas": "astronautics:sodium"
+  },
+  "high": {
+    "depth": 0.8,
+    "gas": "astronautics:sodium"
+  },
+  "winds": {
+    "speed": {
+      "max": 1500.0,
+      "min": 800.0
+    }
+  }
+}

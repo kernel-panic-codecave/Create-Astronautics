@@ -1,11 +1,17 @@
 {
+  "air": {
+    "colour": "#FFAD61",
+    "dust": 1.0,
+    "haze": 6.0
+  },
   "cap": {
     "latitude": 76.0,
     "only": true
   },
   "classes": [
-    "K"
+    "astronautics:k"
   ],
+  "colour": "#B4724B",
   "default": "astronautics:rust_plains",
   "frozen": "astronautics:rust_polar_cap",
   "generator": "minecraft:overworld",
@@ -187,6 +193,15 @@
       ]
     }
   ],
+  "strata": {
+    "base": "#astronautics:strata/rust_base",
+    "crumple": 0.1,
+    "fold": 0.1,
+    "rocks": "#astronautics:strata/rust",
+    "seams": "#astronautics:strata/rust_seams",
+    "thick": 1.5,
+    "tilt": 0.15
+  },
   "weather": {
     "cloud": 0.08
   }

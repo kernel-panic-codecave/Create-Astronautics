@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:sandstone",
+    "minecraft:smooth_sandstone",
+    {
+      "id": "create:limestone",
+      "required": false
+    },
+    {
+      "id": "create:scoria",
+      "required": false
+    }
+  ]
+}
