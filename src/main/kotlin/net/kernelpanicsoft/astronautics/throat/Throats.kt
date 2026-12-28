@@ -309,7 +309,7 @@ object Throats {
 				inside += ship.uniqueId
 				val p = place(ship)
 				val v = body.getLinearVelocity(Vector3d()).let { Vec3(it.x, it.y, it.z) }
-				warm(throat, p)
+				warmRound(throat, p, wait = false)
 				val eyes = eyes(throat, ship, p)
 				val toB = v.y > 0.0
 				val left = if (toB) space.length - eyes.y else eyes.y
@@ -317,7 +317,7 @@ object Throats {
 				val (there, mouth) = if (toB) record.levelB to record.b else record.levelA to record.a
 				val to = server.getLevel(there) ?: continue
 				val exit = space.leave(Vec3(eyes.x, if (toB) space.length + maxOf(-left, 1e-3) else minOf(left, -1e-3), eyes.z), Vec3.ZERO) ?: continue
-				warm(to, mouth.add(exit.state.position), wait = left <= 0.0)
+				warmRound(to, mouth.add(exit.state.position), wait = left <= 0.0)
 				if (left > 0.0) continue
 				val n = space.around(eyes)
 				val turn = space.chart(n).conjugate()
@@ -341,7 +341,7 @@ object Throats {
 					val near = if (rel.length() < space.mouth) eyes else closest(eyes.subtract(v.scale(1.0 / 20.0)), eyes, mouth)
 					val into = space.enter(side, near.subtract(mouth), Vec3.ZERO).position
 					if (near.distanceTo(mouth) >= space.mouth) {
-						warm(throat, into, wait = false)
+						warmRound(throat, into, wait = false)
 						continue
 					}
 					val n = space.around(into)
@@ -369,7 +369,7 @@ object Throats {
 	private fun moveShip(record: Record, ship: ServerSubLevel, body: RigidBodyHandle, from: ServerLevel, to: ServerLevel, p: Vec3, at: Vec3,
 			turn: Quaterniond, own: Quaterniond, v: Vec3): ServerSubLevel? {
 		val aboard = aboard(from, ship, p)
-		warm(to, at)
+		warmRound(to, at)
 		val velocity = PlayerOrientation.turn(turn, v)
 		val spin = body.getAngularVelocity(Vector3d()).also { turn.transform(it) }
 		val moved = Seated.move(ship, from, to, at, turn, IPSableBridge.Velocity(Vector3d(velocity.x, velocity.y, velocity.z), spin))?.sub()
@@ -457,6 +457,11 @@ object Throats {
 		val key = level.dimension() to chunk.toLong()
 		if (warmed.put(key, level.gameTime + WARM_TICKS) == null) level.chunkSource.updateChunkForced(chunk, true)
 		if (wait) level.getChunk(chunk.x, chunk.z)
+	}
+
+	/** [warm], and the chunks round it: for a ship, what's aboard or adrift in it being in those (one not yet loaded would hold it there while the ship went on). */
+	fun warmRound(level: ServerLevel, at: Vec3, wait: Boolean = true) {
+		for (x in -1..1) for (z in -1..1) warm(level, at.add(16.0 * x, 0.0, 16.0 * z), wait)
 	}
 
 	/** Lets go of the chunks [warm] forced that nothing's asked for lately. */

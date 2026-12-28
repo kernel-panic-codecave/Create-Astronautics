@@ -54,6 +54,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<NetherSurfaceGameTest>(only)) register<NetherSurfaceGameTest>()
 			if (wants<ProceduralPlacesGameTest>(only)) register<ProceduralPlacesGameTest>()
 			if (wants<FrameGroupsGameTest>(only)) register<FrameGroupsGameTest>()
+			if (wants<EndPortalGameTest>(only)) register<EndPortalGameTest>()
 			if (wants<PlanetGravityGameTest>(only)) register<PlanetGravityGameTest>()
 			if (wants<GiantAirGameTest>(only)) register<GiantAirGameTest>()
 			if (wants<NaturalWormholeGameTest>(only)) register<NaturalWormholeGameTest>()

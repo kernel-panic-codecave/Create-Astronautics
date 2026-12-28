@@ -78,6 +78,9 @@ object NaturalWormholes {
 	/** How far from its frame's origin (blocks) what's in a throat gets before that's moved to it. */
 	private const val RECENTRE = 32.0
 
+	/** How soon (seconds) before a thing comes out in the End its chunks there are loaded. */
+	private const val AHEAD = 5.0
+
 	/** How far off the mouth in the End's seen (blocks). */
 	const val END_SEEN = 1500.0
 
@@ -443,6 +446,11 @@ object NaturalWormholes {
 		val going = place.axes.transform(Vector3d(moving)).add(place.velocity)
 		val along = going.dot(place.n)
 		if (abs(place.l) >= passage.throat.halfLength && along * sign(place.l) > 0.0) return leave(server, galaxy, frame, level, passage, place, at, moving, going)
+		// (Nearing the End: where it'll come out, loaded before it gets there.)
+		if (data(server).made[passage.link]?.b == StarId.END && along > 0.0 && passage.throat.halfLength - place.l < along * AHEAD) server.getLevel(Level.END)?.let { end ->
+			val out = Vector3d(place.n).mul(passage.throat.mouth)
+			Throats.warmRound(end, middle(galaxy, Level.END).add(out.x, out.y, out.z), wait = false)
+		}
 		if (at.length() > RECENTRE) {
 			LocalFrames.shift(level, at, Vector3d(), Quaterniond(), Vector3d(moving).negate())
 			frame.passage = passage.from(place, going, t)
