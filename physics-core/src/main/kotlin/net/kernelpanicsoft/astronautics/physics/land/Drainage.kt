@@ -4,6 +4,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
 import java.util.PriorityQueue
 import java.util.concurrent.atomic.AtomicReferenceArray
 import java.util.stream.IntStream
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
@@ -109,15 +110,15 @@ internal class Drainage(private val land: Land) {
 		}
 	}
 
-	/** The channels round a cell ([i], [j]) of one size: which, where from, and which way round (1, or −1 turned): [count] of them. */
+	/** The channels that come by a cell ([i], [j]) of one size: which, where from, and which way round (1, or −1 turned): [count] of them. */
 	internal class Round {
 		var i = Int.MIN_VALUE
 		var j = 0
 		var count = 0
-		internal val channels = arrayOfNulls<Any>(25)
-		val x = DoubleArray(25)
-		val z = DoubleArray(25)
-		val sign = DoubleArray(25)
+		internal val channels = arrayOfNulls<Any>(ROUND)
+		val x = DoubleArray(ROUND)
+		val z = DoubleArray(ROUND)
+		val sign = DoubleArray(ROUND)
 	}
 
 	private fun round(size: Size, i: Int, j: Int, q: Query): Round {
@@ -125,10 +126,10 @@ internal class Drainage(private val land: Land) {
 		if (round.i == i && round.j == j) return round
 		round.i = Int.MIN_VALUE
 		var n = 0
-		for (cj in j - 2..j + 2) for (ci in i - 2..i + 2) {
+		fun add(ci: Int, cj: Int) {
 			val own = size.own(ci, cj)
 			val key = own and 1L.inv()
-			val channel = channel(size, key) ?: continue
+			val channel = channel(size, key) ?: return
 			val spring = spring(size, key)
 			round.channels[n] = channel
 			round.x[n] = there(size, ci, cj, spring.x, own, true)
@@ -136,8 +137,35 @@ internal class Drainage(private val land: Land) {
 			round.sign[n] = if (own and 1L != 0L) -1.0 else 1.0
 			n++
 		}
+		for (cj in j - 2..j + 2) for (ci in i - 2..i + 2) add(ci, cj)
+		// (And any from farther that comes within reach of this: one with nowhere lower beside it runs to a wider one, however far.)
+		if (size.level == 1 || size.level == 2) for (bj in (j - AFAR shr BLOCK)..(j + AFAR shr BLOCK)) for (bi in (i - AFAR shr BLOCK)..(i + AFAR shr BLOCK)) for (far in longs(size, bi, bj)) {
+			if (n == ROUND || max(abs(far.i - i), abs(far.j - j)) <= 2) continue
+			if (far.x1 < i - REACH || far.x0 > i + 1 + REACH || far.z1 < j - REACH || far.z0 > j + 1 + REACH) continue
+			add(far.i, far.j)
+		}
 		round.count = n; round.i = i; round.j = j
 		return round
+	}
+
+	/** The cell a channel comes from that runs farther than those round it look; and what it's within, in cells. */
+	private class Afar(val i: Int, val j: Int, val x0: Double, val z0: Double, val x1: Double, val z1: Double)
+
+	/** Those of a block ([bi], [bj]) of cells. */
+	private fun longs(size: Size, bi: Int, bj: Int): Array<Afar> = kept(size.longs, (bi.toLong() shl 32) or (bj.toLong() and 0xffffffffL)) {
+		val found = ArrayList<Afar>(0)
+		for (cj in (bj shl BLOCK) until (bj + 1 shl BLOCK)) for (ci in (bi shl BLOCK) until (bi + 1 shl BLOCK)) {
+			val own = size.own(ci, cj)
+			val spring = spring(size, own and 1L.inv())
+			if (spring.sea || spring.off == Double.MAX_VALUE || spring.off < 0.9 * size.cell || join(size, own and 1L.inv()) !== STAY) continue
+			// (Straight there, but for its windings.)
+			val sign = if (own and 1L != 0L) -1.0 else 1.0
+			val x = there(size, ci, cj, spring.x, own, true) / size.cell; val z = there(size, ci, cj, spring.z, own, false) / size.cell
+			val tx = x + sign * (spring.toX - spring.x) / size.cell; val tz = z + sign * (spring.toZ - spring.z) / size.cell
+			val wind = 0.4 * spring.off / size.cell
+			found += Afar(ci, cj, min(x, tx) - wind, min(z, tz) - wind, max(x, tx) + wind, max(z, tz) + wind)
+		}
+		found.toTypedArray()
 	}
 
 	private inner class Size(val level: Int, val cells: Int) {
@@ -146,6 +174,7 @@ internal class Drainage(private val land: Land) {
 		val channels = AtomicReferenceArray<Kept<Channel?>>(KEPT)
 		val joins = AtomicReferenceArray<Kept<IntArray>>(KEPT)
 		val flows = AtomicReferenceArray<Kept<Int>>(KEPT)
+		val longs = AtomicReferenceArray<Kept<Array<Afar>>>(KEPT)
 
 		/** Cell ([i], [j])'s own on the map (as a number), and whether it's that turned half round. */
 		fun own(i: Int, j: Int): Long {
@@ -374,6 +403,8 @@ internal class Drainage(private val land: Land) {
 		if (to[0] == 0 && to[1] == 0) {
 			// (Or it's in a lake.)
 			if (here.off == Double.MAX_VALUE || here.off <= 0.0) return@kept null
+			// (The least, always dry, just aren't if they'd run farther than they're looked for.)
+			if (size.level > 2 && here.off > 1.7 * size.cell) return@kept null
 			val long = here.off
 			return@kept bends(size, own, here.toX - here.x, here.toZ - here.z, here.runX, here.runZ, false, max(high, here.toLevel), here.toLevel, here.toDown + ALONG * long, here.toDown, from, wide, head, null)
 		}
@@ -556,6 +587,8 @@ internal class Drainage(private val land: Land) {
 		val share = SHARE[level] * if (level >= 3) 0.55 + 0.9 * country.soft else 1.0
 		val table = country.table
 		val wide = WIDE * cell
+		// (Farther from any than that, up to its summit: soon, or in a range late, so there's height left for its lesser valleys to be cut in; but always by where it's looked for no more ([REACH]).)
+		val open = 1.0 - 0.93 * min(1.7 * country.range + 0.75 * country.hills * (1.0 - country.table), 1.0)
 		var least = Double.MAX_VALUE
 		var from = 0
 		for (k in 0 until q.count) {
@@ -566,8 +599,8 @@ internal class Drainage(private val land: Land) {
 			// (A mountain's side is straight; a hill's rounded; a table's a cliff, then flat.)
 			val round = c * c * (3.0 - 2.0 * c)
 			val steep = 1.0 - (1.0 - c) * (1.0 - c) * (1.0 - c)
-			val shape = (country.range * c + (1.0 - country.range) * round).let { it + (steep - it) * table }
-			val up = top + left * share * shape + max(t - 1.0, 0.0) * (2.0 + left)
+			val shape = (country.range * c * (0.45 + 0.55 * c) + (1.0 - country.range) * round).let { it + (steep - it) * table }
+			val up = top + left * share * shape + max(t - 1.0, 0.0).let { far -> (2.0 + left) * (open * far + (1.0 - open) * (far / FAR) * (far / FAR) * (far / FAR)) }
 			// (Level with another, as over a flat: whichever's the less way to the sea.)
 			if (up < least || up == least && q.runs[0][k] + q.runs[1][k] < q.runs[0][from] + q.runs[1][from]) { least = up; from = k }
 		}
@@ -613,14 +646,20 @@ internal class Drainage(private val land: Land) {
 		/** How far (cells) a place looks for channels; from how far off one's climbed all the way from; and from how near a spring runs straight to a wider one. */
 		const val REACH = 1.6
 		const val WIDE = 0.6
+		const val FAR = 0.95 * (REACH / WIDE - 1.0)
 		const val NEAR = 0.9
 
 		/** How much less it is to go along a channel than to one: tributaries slant into it, the way it runs. */
 		const val ALONG = 0.45
 
-		/** How much height a block nearer the sea is worth to water choosing where to run; and the most channels there could be by a place. */
+		/** How much height a block nearer the sea is worth to water choosing where to run; and the most channels there could be by a place, of each size and in all. */
 		const val DOWN = 0.02
-		const val MOST = 25 * SIZES
+		const val ROUND = 64
+		const val MOST = ROUND * SIZES
+
+		/** How many cells off a channel's spring may be that comes by here: as far as one runs to a wider one ([REACH] of its cells, four of these), and winds; and the blocks of cells those are kept by (8 a side). */
+		const val AFAR = 9
+		const val BLOCK = 3
 
 		/** The steepest a great river runs. */
 		const val STEEPEST = 0.004

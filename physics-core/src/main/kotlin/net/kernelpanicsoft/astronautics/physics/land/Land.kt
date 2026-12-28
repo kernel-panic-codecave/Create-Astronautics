@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.physics.land
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -65,6 +66,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	private val tops = GlobeNoise(seed xor 0x51AB22)
 	private val rough = GlobeNoise(seed xor 0x51AB23)
 	private val beds = GlobeNoise(seed xor 0x51AB24)
+	private val peaks = GlobeNoise(seed xor 0x51AB26)
 	private val folds = GlobeNoise(seed xor 0x51AB25)
 
 	internal val drainage = Drainage(this)
@@ -86,7 +88,9 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		// (Ranges in long belts, not everywhere there could be one, their edges ragged.)
 		val chain = 1.0 - 3.4 * abs(of(chains, 260_000.0, 2)) + 0.9 * of(tables, 150_000.0, 1)
 		val range = smooth((chain + 0.75 * of(broken, 16_000.0, 3) - 0.4) / 0.6)
-		val hills = smooth((of(hilly, 9_000.0, 2) + 0.12) / 0.45)
+		// (Foothills, before one.)
+		val foot = smooth((chain + 0.75 * of(broken, 16_000.0, 3) + 0.5) / 0.7)
+		val hills = max(smooth((of(hilly, 9_000.0, 2) + 0.12) / 0.45), foot)
 		val table = smooth((of(tables, 17_000.0, 2) - 0.12) / 0.16) * (1.0 - range)
 		val top = of(tops, 2_600.0, 3)
 		val near = of(rough, 620.0, 2)
@@ -96,10 +100,13 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		out.odd = of(hilly, 3_100.0, 1)
 		out.low = settings.sea + settings.relief * (3.0 * shore + 34.0 * far)
 		val gentle = 9.0 + 9.0 * near + hills * (34.0 + 26.0 * top + 22.0 * near)
-		val high = 165.0 + 95.0 * top + 40.0 * near
+		// (Along the crests of a range, and highest where they come to a peak; lower between, and round its edges.)
+		val crest = smooth(1.0 - 2.6 * abs(of(peaks, 6_500.0, 2)))
+		val peak = smooth((of(peaks, 1_900.0, 2) + 0.05) / 0.45)
+		val high = 112.0 + 78.0 * crest + (30.0 + 115.0 * crest) * peak + 26.0 * near
 		val flat = 52.0 + 14.0 * top
 		val over = (gentle + (flat - gentle) * table).let { it + (high - it) * range }
-		out.summit = min(out.low + settings.relief * shore * max(over, 3.0), settings.sea + 1.0 + shore * (HIGHEST - settings.sea))
+		out.summit = under(out.low + settings.relief * shore * max(over, 3.0), settings.sea + 1.0 + shore * (HIGHEST - settings.sea), 1.0 + BENDS * shore)
 	}
 
 	/** How much lower the layers of its rock lie at ([x], [z]) than where they're level (blocks): tilted from land to land, and folded, the more where its [range]s were thrown up. */
@@ -170,6 +177,15 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 
 		/** The highest a summit stands: under the top of the world. */
 		const val HIGHEST = 292.0
+
+		/** [height], but never over [most]: from so far under that ([bends]) it rises less and less. */
+		private fun under(height: Double, most: Double, bends: Double): Double {
+			val from = most - bends
+			return if (height <= from) height else from + bends * (1.0 - exp((from - height) / bends))
+		}
+
+		/** How far (blocks) under the highest a summit stands it's held back so, away from the shore. */
+		private const val BENDS = 40.0
 
 		internal fun smooth(t: Double): Double { val c = t.coerceIn(0.0, 1.0); return c * c * (3.0 - 2.0 * c) }
 	}

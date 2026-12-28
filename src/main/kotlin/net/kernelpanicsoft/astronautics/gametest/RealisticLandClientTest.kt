@@ -91,7 +91,8 @@ class RealisticLandClientTest {
 				val (x, y, z, yaw) = at ?: run { CreateAstronautics.LOGGER.warn("Realistic land: no {}", view.name); continue }
 				command("execute in minecraft:overworld run tp @p $x.5 $y $z.5 $yaw ${view.down}")
 				var waited = 0; var still = 0
-				while (waited < 700 && still < 3) {
+				// (High up there's more to come.)
+				while ((if (view.up > 80) 2000 else 700) > waited && still < 3) {
 					waitTicks(20); waited += 20
 					val ready = computeOnClient { mc ->
 						val p = mc.player!!.blockPosition()

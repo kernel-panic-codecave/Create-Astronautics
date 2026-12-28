@@ -1127,6 +1127,10 @@ written as a plan.
     with no way out.
   - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
     strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
+  - Ranges (the user's: big ones would look epic; the same height of world): summits along crests, highest where those come to
+    a peak and lower between, held back softly under the top, not cut off flat at it; their sides hollowed, so crests are sharp;
+    valleys of every size cut right up to them, as the ground far from a river no longer climbs all the way to its summit
+    before the lesser ones are cut; foothills before them.
   - Strata (built: `Strata`): the ground's rock in layers under the whole surface (the user's), laid flat, tilted over some 14,000
     blocks and folded with the land (more in its ranges), so they're seen where it's cut: cliffs, valleys, caves. Not following
     the surface, as TerraForged's do. From stones there are already, by tag (the user's): `astronautics:strata`, thick, and
