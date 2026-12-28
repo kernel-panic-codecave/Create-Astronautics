@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.gametest
 import com.mojang.blaze3d.platform.NativeImage
 import java.nio.file.Files
 import java.nio.file.Path
+import net.neoforged.fml.ModList
 import org.joml.Quaterniond
 import kotlin.math.sqrt
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
@@ -141,6 +142,30 @@ class CompactClientTest {
 			waitTicks(60)
 			takeScreenshot("wormhole_g_past")
 			check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).isNotEmpty() }) { "no mouth behind" }
+		}
+	}
+
+	/** Under a shader pack (-PwithIris): the core, a hole, a neutron star and a pulsar drawn by the lens, and a natural wormhole's mouth. */
+	@ClientGameTest
+	fun ClientGameTestContext.compactPack() {
+		if (!ClientTestInput.selected("compactPack") || !ModList.get().isLoaded("iris")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			PackSeen.reload()
+			waitTicks(60)
+			val problems = ArrayList<String>()
+			for ((what, name) in listOf("core" to "a_core", "black_hole 60000" to "b_hole", "neutron_star 6000" to "c_neutron", "microquasar 100000" to "d_microquasar",
+				"pulsar" to "e_pulsar", "white_dwarf" to "f_dwarf", "wormhole 300" to "g_wormhole")) {
+				command("execute as @p at @p run astronautics space orbit $what")
+				waitTicks(80)
+				settle()
+				command("execute as @p at @p run astronautics space orbit $what")
+				waitTicks(20)
+				if (!computeOnClient { PackSeen.inUse() }) problems += "$what: no pack in use"
+				if (what != "white_dwarf" && !computeOnClient { Lens.showing }) problems += "$what: not drawn by the lens"
+				takeScreenshot("pack_$name")
+			}
+			check(problems.isEmpty()) { problems.joinToString("; ") }
 		}
 	}
 

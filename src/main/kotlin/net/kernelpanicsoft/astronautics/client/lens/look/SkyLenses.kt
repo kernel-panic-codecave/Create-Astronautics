@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.lens.look
 
+import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.field.SourceInstance
@@ -146,9 +147,11 @@ object SkyLenses {
 		val jets = quasar || nature.sort === RemnantSort.MICROQUASAR
 		// (Its disk, too far off to have a shape: a point of light, coming as that goes.)
 		val far = ((distance / horizon / GLARE_FROM).coerceAtLeast(1.0).let { ln(it) / ln(10.0) }).coerceAtMost(1.0)
-		val glare = if (nature.feeding <= 0.0) 0.0 else far * (0.5 + 0.8 * nature.feeding)
+		// (The core's from other systems as bright and wide at the least as it's seen from farther off, a point in the sky: SpaceSky.)
+		val light = if (star.id == StarId.CORE) SpaceSky.coreLight(galaxy, distance / Grid.LIGHT_YEAR) else null
+		val glare = if (nature.feeding <= 0.0) 0.0 else maxOf(far * (0.5 + 0.8 * nature.feeding), far * (light?.second ?: 0.0))
 		holes[id] = Hole(minOf(SystemDimensions.LIGHT * k, DISK_TURN / sqrt(0.5 * size / inner.pow(3))), if (jets) 0.8 else 0.0, (if (quasar) QUASAR_JETS else JETS) * size,
-			glare, HOLE_GLARE * (1.0 + 2.0 * nature.feeding))
+			glare, maxOf(HOLE_GLARE * (1.0 + 2.0 * nature.feeding), light?.first ?: 0.0))
 	}
 
 	/** A magnetar's colour. */

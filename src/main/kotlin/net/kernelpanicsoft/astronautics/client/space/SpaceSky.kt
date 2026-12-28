@@ -144,13 +144,19 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		val away = sqrt(at.sumOf { it * it })
 		if (away < BY_CORE) return
 		val active = CompactBody.of(galaxy, galaxy.coreStar).sort === RemnantSort.QUASAR
-		val bright = log10(EDDINGTON * galaxy.core.mass * (if (active) 1.0 else QUIET) / (away * away))
-		if (bright < -4.0) return
-		val size = 0.006 * (1.0 + 0.5 * (bright + 3.0).coerceIn(0.0, 10.0))
+		val (size, light) = coreLight(galaxy, away) ?: return
 		val centre = DoubleArray(3) { -at[it] / away * DOME }
-		val alpha = (0.5 + 0.2 * (bright + 4.0)).coerceIn(0.0, 1.0).toFloat() * shine
+		val alpha = light.toFloat() * shine
 		if (active) Globes.halo(centre, 2.5 * size * DOME, 0x9DB8FF, 0.35f * alpha, modelView, projection)
 		Globes.halo(centre, size * DOME, 0xE4ECFF, alpha, modelView, projection)
+	}
+
+	/** How wide (radians) and how bright (of the most) the core's light is seen from [away] light years; null if it isn't. */
+	fun coreLight(galaxy: Galaxy, away: Double): Pair<Double, Double>? {
+		val active = CompactBody.of(galaxy, galaxy.coreStar).sort === RemnantSort.QUASAR
+		val bright = log10(EDDINGTON * galaxy.core.mass * (if (active) 1.0 else QUIET) / (away * away))
+		if (bright < -4.0) return null
+		return 0.006 * (1.0 + 0.5 * (bright + 3.0).coerceIn(0.0, 10.0)) to (0.5 + 0.2 * (bright + 4.0)).coerceIn(0.0, 1.0)
 	}
 
 	/** The sky seen from [at] (light years): a quad per star and per glow sample, round the dome. */

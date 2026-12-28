@@ -55,7 +55,8 @@ class NaturalWormholeGameTest {
 	private fun going(ship: ServerSubLevel): Vector3d = RigidBodyHandle.of(ship)!!.getLinearVelocity(Vector3d())
 
 	/** A small armour stand on [ship] (its middle within a block of it, or it's not aboard), going with it. */
-	private fun stand(there: ServerLevel, ship: ServerSubLevel, velocity: Vec3): UUID = place(ship).let { at ->
+	private fun stand(there: ServerLevel, ship: ServerSubLevel): UUID = place(ship).let { at ->
+		val velocity = going(ship).let { Vec3(it.x, it.y, it.z) }
 		ArmorStand(there, at.x, at.y + 1.6, at.z).also {
 			it.entityData.set(ArmorStand.DATA_CLIENT_FLAGS, ArmorStand.CLIENT_FLAG_SMALL.toByte())
 			it.refreshDimensions()
@@ -65,7 +66,8 @@ class NaturalWormholeGameTest {
 	}
 
 	private fun on(there: ServerLevel, stand: UUID, ship: ServerSubLevel): Boolean =
-		there.getEntity(stand)?.position()?.distanceTo(place(ship).let { Vec3(it.x, it.y, it.z) })?.let { it < 8.0 } == true
+		// (All its entities, not those of loaded sections only: what's just arrived may be in one still loading.)
+		there.allEntities.firstOrNull { it.uuid == stand }?.position()?.distanceTo(place(ship).let { Vec3(it.x, it.y, it.z) })?.let { it < 8.0 } == true
 
 	/**
 	 * A ship in a frame 10,000 blocks from the nearest natural wormhole's mouth: the frame's by the mouth, the mouth at its
@@ -110,7 +112,7 @@ class NaturalWormholeGameTest {
 				val p = place(ship!!)
 				val u = going(ship)
 				assertTrue(tick - since < 400) { "never through: at $p going $u in ${frame.parent.location()}" }
-				if (stand == null && p.x < radius + 12.0) stand = stand(there, ship, Vec3(-SPEED, 0.0, 0.0))
+				if (stand == null && p.x < radius + 12.0) stand = stand(there, ship)
 				val passage = frame.passage
 				if (passage != null) {
 					val place = passage.at(LocalFrames.now(server)).moved(p)
@@ -118,11 +120,11 @@ class NaturalWormholeGameTest {
 					if (seen++ % 10 == 0) CreateAstronautics.LOGGER.info("Natural wormhole test: in the throat at {} of {}, going {}, the ship at {} in its frame", place.l, passage.throat.halfLength, speed, p)
 					assertTrue(speed > 0.95 * SPEED && speed < 1.05 * SPEED) { "in the throat going $speed" }
 					assertTrue(Wormholes.mouths(there).isEmpty()) { "a mouth in the throat" }
-					assertTrue(on(there, stand!!, ship)) { "the armour stand's not on it in the throat: ${there.getEntity(stand!!)?.position()}, the ship at $p" }
+					assertTrue(on(there, stand!!, ship)) { "the armour stand's not on it in the throat: ${there.allEntities.firstOrNull { it.uuid == stand }?.position()}, the ship at $p" }
 				} else if (seen > 0) {
 					CreateAstronautics.LOGGER.info("Natural wormhole test: through after {} ticks, {} of them in it, at {} going {}", tick - since, seen, p, u)
 					assertTrue(frame.parent == SystemDimensions.key(other) && frame.mouth == LocalFrames.Mouth(link.id, other)) { "out in ${frame.parent.location()} by ${frame.mouth}" }
-					assertTrue(on(there, stand!!, ship)) { "the armour stand's not on it: ${there.getEntity(stand!!)?.position()}, the ship at $p" }
+					assertTrue(on(there, stand!!, ship)) { "the armour stand's not on it: ${there.allEntities.firstOrNull { it.uuid == stand }?.position()}, the ship at $p" }
 					// (In a little to one side of the middle, so round it a little and out so.)
 					assertTrue(p.x < -0.8 * radius && p.length() < radius + 40.0) { "out at $p, not by the mouth's far side" }
 					assertTrue(u.length() > 0.88 * SPEED && u.length() < 1.02 * SPEED && u.x < -0.75 * SPEED) { "out going $u" }
@@ -174,7 +176,7 @@ class NaturalWormholeGameTest {
 				assertTrue(on(inside!!, stand!!, ship)) { "the armour stand's not on it in the throat, the ship at ${place(ship)}" }
 			}
 			val ship = LocalFrames.ships(there).firstOrNull() ?: return@onEachTick
-			if (stand == null && place(ship).x < radius + 8.0) stand = stand(there, ship, Vec3(-20.0, 0.0, 0.0))
+			if (stand == null && place(ship).x < radius + 8.0) stand = stand(there, ship)
 			if (!seen) return@onEachTick
 			val rel = place(ship).sub(b)
 			CreateAstronautics.LOGGER.info("Placed wormhole test: out at {} from the other mouth, going {}", rel, going(ship))
