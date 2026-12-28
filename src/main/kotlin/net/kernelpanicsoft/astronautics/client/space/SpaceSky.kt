@@ -233,24 +233,31 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	private const val BY_CORE = 0.1
 
 	private val SPRITE = CreateAstronautics.id("space/star")
-	private var spriteMade = false
+	private val GLOW = CreateAstronautics.id("space/glow")
+	private var spritesMade = false
 
-	/** A soft round point (a gaussian, a brighter core): each star's and glow sample's look (and a star globe's halo). */
-	fun spriteTexture(): ResourceLocation {
-		if (!spriteMade) {
-			val n = 32
+	/** A soft round point (a gaussian, a brighter core), white by its alpha: each star's and glow sample's look. */
+	fun spriteTexture(): ResourceLocation = sprites().let { SPRITE }
+
+	/** The same by its colour, opaque: added on, a globe's halo (Globes.halo). */
+	fun glowTexture(): ResourceLocation = sprites().let { GLOW }
+
+	private fun sprites() {
+		if (spritesMade) return
+		fun make(id: ResourceLocation, n: Int, pixel: (Int) -> Int) {
 			val image = NativeImage(n, n, false)
 			for (y in 0 until n) for (x in 0 until n) {
 				val dx = (x + 0.5) / n * 2.0 - 1.0
 				val dy = (y + 0.5) / n * 2.0 - 1.0
 				val r2 = dx * dx + dy * dy
 				val a = (exp(-r2 * 6.0) + 0.6 * exp(-r2 * 40.0)).coerceAtMost(1.0)
-				image.setPixelRGBA(x, y, ((a * 255).toInt() shl 24) or 0xFFFFFF)
+				image.setPixelRGBA(x, y, pixel((a * 255).toInt()))
 			}
-			Minecraft.getInstance().textureManager.register(SPRITE, DynamicTexture(image).also { it.setFilter(true, false) })
-			spriteMade = true
+			Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
 		}
-		return SPRITE
+		make(SPRITE, 32) { (it shl 24) or 0xFFFFFF }
+		make(GLOW, 64) { (0xFF shl 24) or it * 0x10101 }
+		spritesMade = true
 	}
 
 	private fun distance(a: DoubleArray, b: DoubleArray) = sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))

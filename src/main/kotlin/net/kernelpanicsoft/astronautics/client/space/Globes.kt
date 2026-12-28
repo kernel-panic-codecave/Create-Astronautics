@@ -344,9 +344,10 @@ object Globes {
 		}
 	}
 
+	/** A soft glow round [centre], [h] out: its light in its colour, not its alpha (the game's shader leaves out what's under a tenth opaque: a hard rim, close by). */
 	fun halo(centre: DoubleArray, h: Double, colour: Int, alpha: Float, modelView: Matrix4f, projection: Matrix4f) {
 		RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
-		RenderSystem.setShaderTexture(0, SpaceSky.spriteTexture())
+		RenderSystem.setShaderTexture(0, SpaceSky.glowTexture())
 		RenderSystem.setShader { GameRenderer.getPositionTexColorShader() }
 		val n = DoubleArray(3) { centre[it] }.also { normalise(it) }
 		val ax = if (abs(n[1]) < 0.9) doubleArrayOf(-n[2], 0.0, n[0]) else doubleArrayOf(0.0, n[2], -n[1])
@@ -356,7 +357,7 @@ object Globes {
 		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
 		for ((su, sv) in listOf(-1.0 to -1.0, 1.0 to -1.0, 1.0 to 1.0, -1.0 to 1.0)) {
 			builder.addVertex(modelView, (centre[0] + (ax[0] * su + ay[0] * sv) * h).toFloat(), (centre[1] + (ax[1] * su + ay[1] * sv) * h).toFloat(),
-				(centre[2] + (ax[2] * su + ay[2] * sv) * h).toFloat()).setUv(((su + 1) / 2).toFloat(), ((sv + 1) / 2).toFloat()).setColor(r, g, b, alpha)
+				(centre[2] + (ax[2] * su + ay[2] * sv) * h).toFloat()).setUv(((su + 1) / 2).toFloat(), ((sv + 1) / 2).toFloat()).setColor(r * alpha, g * alpha, b * alpha, 1f)
 		}
 		upload(builder, projection)
 	}
