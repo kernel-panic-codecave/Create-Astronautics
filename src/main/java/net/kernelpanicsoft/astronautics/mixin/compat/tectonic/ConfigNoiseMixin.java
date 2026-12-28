@@ -39,15 +39,15 @@ public abstract class ConfigNoiseMixin implements PlanetNoiseLeaf {
 		return scale * PlanetNoise.scale(noise);
 	}
 
-	/** (A planet's that goes round of itself, WholeNoise.) */
+	/** (A planet's, going round it: WholeNoise.) */
 	@WrapOperation(method = "compute", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/DensityFunction$NoiseHolder;getValue(DDD)D"))
 	private double astronautics$whole(DensityFunction.NoiseHolder holder, double x, double y, double z, Operation<Double> original) {
-		return PlanetNoise.whole(holder) ? PlanetNoise.value(holder, x, y, z, scale * PlanetNoise.scale(noise), y == 0.0) : original.call(holder, x, y, z);
+		return PlanetNoise.planets(holder) ? PlanetNoise.value(holder, x, y, z, scale * PlanetNoise.scale(noise), y == 0.0) : original.call(holder, x, y, z);
 	}
 
 	@ModifyReturnValue(method = "compute", at = @At("RETURN"))
 	private double astronautics$sampled(double value, DensityFunction.FunctionContext context) {
-		return PlanetNoise.sampled((DensityFunction) (Object) this, noise, value, context, scale);
+		return PlanetNoise.sampled(noise, value, context, scale);
 	}
 
 	@ModifyReturnValue(method = "mapAll", at = @At("RETURN"))

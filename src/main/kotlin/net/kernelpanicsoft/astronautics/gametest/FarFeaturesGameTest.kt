@@ -31,7 +31,7 @@ class FarFeaturesGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 60000)
 	fun GameTestHelper.farTreesAreTheChunks() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, NAME, PlanetNoise.Shape(0, 0, HALF, 256, climateScale = 1.0))
+		val planet = PlanetSurfaces.level(server, NAME, PlanetNoise.Shape(HALF, climateScale = 1.0, biomeScale = 1.0))
 		val source = planet.chunkSource
 		// (A tile's square wooded all over, on dry land: by its biomes at its corners, middle and round it.)
 		fun wooded(tx: Int, tz: Int): Boolean = (-1..3).all { i -> (-1..3).all { j ->
@@ -39,7 +39,7 @@ class FarFeaturesGameTest {
 			source.generator.biomeSource.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(80), QuartPos.fromBlock(z), source.randomState().sampler()).`is`(Biomes.FOREST)
 		} }
 		val n = HALF / 32 - 4
-		val spot = (0 until n * n).asSequence().map { it % n - n / 2 to it / n - n / 2 }.firstOrNull { (x, z) -> wooded(x, z) &&
+		val spot = (0 until n * n / 2).asSequence().map { it % n - n / 2 to it / n - n / 4 }.firstOrNull { (x, z) -> wooded(x, z) &&
 			source.generator.getBaseHeight(x * 32 + 16, z * 32 + 16, Heightmap.Types.OCEAN_FLOOR_WG, planet, source.randomState()) > source.generator.seaLevel + 1 }
 		if (spot == null) { PlanetSurfaces.remove(server, NAME); assertTrue(false, "no wood on the planet to look at"); return }
 		val (tx, tz) = spot

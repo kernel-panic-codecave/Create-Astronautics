@@ -27,7 +27,14 @@ class RealisticLandClientTest {
 	private companion object {
 		fun round(land: PlanetLand, x: Int, z: Int, far: Int): List<PlanetLand.Column> = (0 until 8).map { land.column(x + (far * cos(it * PI / 4)).toInt(), z + (far * sin(it * PI / 4)).toInt()) }
 
+		/** Whether there's a cliff over ([x], [z]) and open ground before it. */
+		fun cliff(land: PlanetLand, x: Int, z: Int): Boolean = land.column(x, z).height.let { h -> round(land, x, z, 80).count { it.height > h + 40 } >= 2 && round(land, x, z, 50).count { it.height < h + 8 } >= 3 }
+
 		val VIEWS = listOf(
+			View("cliff_desert", 28, 2, 66..160, 0.6..1.0, ::cliff),
+			View("cliff_tropical", 28, 2, 66..160, 0.25..0.5, ::cliff),
+			View("cliff_temperate", 28, 2, 66..160, -0.1..0.15, ::cliff),
+			View("cliff_snowy", 28, 2, 66..160, -0.9..-0.5, ::cliff),
 			View("table_cliffs", 26, 2, 66..150, -0.2..0.6) { land, x, z -> land.column(x, z).let { c -> c.table > 0.5 && round(land, x, z, 80).count { it.height > c.height + 28 } >= 2 && round(land, x, z, 50).count { it.height < c.height + 8 } >= 3 } },
 			View("range_cliffs", 45, 4, 110..180, -0.2..0.2) { land, x, z -> land.column(x, z).let { c -> c.range > 0.7 && round(land, x, z, 90).count { it.height > c.height + 60 } >= 2 && round(land, x, z, 60).count { it.height < c.height + 10 } >= 3 } },
 			View("mountain_lake", 55, 16, 80..160, -0.4..0.1) { land, x, z -> land.column(x, z).let { c -> c.lake && c.water > 72 && !land.column(x + 24, z).lake && round(land, x, z, 260).count { it.height > c.water + 60 } >= 3 } },
@@ -49,7 +56,8 @@ class RealisticLandClientTest {
 			command("gamemode spectator @a")
 			command("time set noon")
 			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF); it.options.renderDistance().set(12) }
-			for (view in VIEWS) {
+			// (Only some: `-Dastronautics.views=cliff_desert,range`.)
+			for (view in VIEWS.filter { view -> System.getProperty("astronautics.views")?.let { view.name in it.split(',') } != false }) {
 				var at: IntArray? = null
 				onServer { server ->
 					val land = PlanetSurfaces.land(server.overworld().chunkSource.randomState()) ?: error("no realistic land")

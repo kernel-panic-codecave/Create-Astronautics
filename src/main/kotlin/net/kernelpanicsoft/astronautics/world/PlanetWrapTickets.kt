@@ -12,6 +12,7 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * A planet's players' ticking areas carried round it (PlanetSurfaces: its level wraps at its square's edges). Vanilla
@@ -58,21 +59,18 @@ object PlanetWrapTickets {
 
 	/**
 	 * Where [centre]'s ghosts are on a planet of [shape], whose area reaches [reach] blocks round it: a side's width over
-	 * across each edge (and corner) whose area would reach in over the square; over a north or south edge that folds, turned
-	 * half round. None if it's nowhere near an edge.
+	 * across an east or west edge whose area would reach in over the ground; over a north or south one, turned half round. None if it's nowhere near an edge.
 	 */
 	fun ghosts(shape: PlanetNoise.Shape, centre: Vec3, reach: Double): List<Vec3> {
 		val side = shape.side.toDouble()
 		val sideZ = shape.sideZ.toDouble()
-		val (minX, maxX) = shape.centreX - shape.half.toDouble() to shape.centreX + shape.half.toDouble()
-		val (minZ, maxZ) = shape.centreZ - shape.halfZ.toDouble() to shape.centreZ + shape.halfZ.toDouble()
 		val out = ArrayList<Vec3>()
 		for (i in -1..1) for (j in -1..1) {
 			if (i == 0 && j == 0) continue
-			val ghost = if (!shape.folded || j == 0) centre.add(i * side, 0.0, j * sideZ)
+			val ghost = if (j == 0) centre.add(i * side, 0.0, j * sideZ)
 				else Vec3(shape.half + (i - (if (centre.x < 0.0) 1 else 0)) * side - centre.x, centre.y, j * sideZ - centre.z)
 			// (Its area reaching in over the square.)
-			if (ghost.x + reach >= minX && ghost.x - reach <= maxX && ghost.z + reach >= minZ && ghost.z - reach <= maxZ) out += ghost
+			if (abs(ghost.x) <= shape.half + reach && abs(ghost.z) <= shape.halfZ + reach) out += ghost
 		}
 		return out
 	}

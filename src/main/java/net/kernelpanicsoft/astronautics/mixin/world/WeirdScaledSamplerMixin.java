@@ -18,14 +18,14 @@ public abstract class WeirdScaledSamplerMixin {
 	@Final
 	private DensityFunction.NoiseHolder noise;
 
-	/** (A planet's that goes round of itself, WholeNoise.) */
+	/** (A planet's, going round it: WholeNoise.) */
 	@WrapOperation(method = "transform", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/levelgen/DensityFunction$NoiseHolder;getValue(DDD)D"))
 	private double astronautics$whole(DensityFunction.NoiseHolder holder, double x, double y, double z, Operation<Double> original, @Local(ordinal = 1) double rarity) {
-		return PlanetNoise.whole(holder) ? PlanetNoise.value(holder, x, y, z, 1.0 / rarity, false) : original.call(holder, x, y, z);
+		return PlanetNoise.planets(holder) ? PlanetNoise.value(holder, x, y, z, 1.0 / rarity, false) : original.call(holder, x, y, z);
 	}
 
 	@ModifyReturnValue(method = "transform", at = @At("RETURN"))
 	private double astronautics$sampled(double value, DensityFunction.FunctionContext context, double input) {
-		return PlanetNoise.sampled((DensityFunction) (Object) this, noise, value, context, 1.0);
+		return PlanetNoise.sampled(noise, value, context, 1.0);
 	}
 }

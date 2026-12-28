@@ -128,7 +128,6 @@
     "world.ImprovedNoiseAccessor",
     "world.BlendedNoiseMixin",
     "world.ClimateSamplerMixin",
-    "world.DensityMarkerMixin",
     "world.NoiseChunkPlanetMixin",
     "world.NoiseFunctionMixin",
     "world.ShiftedNoiseFunctionMixin",

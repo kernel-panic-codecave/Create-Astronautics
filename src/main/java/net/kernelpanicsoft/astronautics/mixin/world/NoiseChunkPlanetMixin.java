@@ -15,7 +15,6 @@ import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.kernelpanicsoft.astronautics.world.PlanetNoise;
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces;
 import net.minecraft.world.level.biome.Climate;
-import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.NoiseChunk;
 import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -23,11 +22,9 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
- * A planet's chunk as it's made: what it interpolates (the terrain) blended as a whole across the planet's edges, at the
- * cell corners it samples it at; its climate sampler the planet's, by latitude, as its level's own is.
+ * A planet's chunk as it's made: its rivers' water in it; its climate sampler the planet's, by latitude, as its level's own is.
  */
 @Mixin(NoiseChunk.class)
 public class NoiseChunkPlanetMixin {
@@ -51,12 +48,6 @@ public class NoiseChunkPlanetMixin {
 		Aquifer inner = original.call(chunk, pos, router, random, minY, height, picker);
 		PlanetLand land = PlanetSurfaces.land(state);
 		return land == null || settings.defaultFluid().isAir() ? inner : new RiverAquifer(inner, land, settings.defaultFluid(), settings.seaLevel());
-	}
-
-	@ModifyArg(method = "wrapNew", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/world/level/levelgen/NoiseChunk$NoiseInterpolator;<init>(Lnet/minecraft/world/level/levelgen/NoiseChunk;Lnet/minecraft/world/level/levelgen/DensityFunction;)V"))
-	private DensityFunction astronautics$seamless(DensityFunction interpolated) {
-		return astronautics$shape == null ? interpolated : PlanetNoise.seamless(interpolated, astronautics$shape);
 	}
 
 	@ModifyReturnValue(method = "cachedClimateSampler", at = @At("RETURN"))

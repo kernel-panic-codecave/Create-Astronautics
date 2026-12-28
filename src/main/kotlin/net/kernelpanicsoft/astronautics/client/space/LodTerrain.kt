@@ -255,7 +255,6 @@ object LodTerrain {
 		val looks = event.modelViewMatrix
 		val turned = looks.m00() * mainLooks.m00() + looks.m01() * mainLooks.m01() + looks.m02() * mainLooks.m02() +
 			looks.m20() * mainLooks.m20() + looks.m21() * mainLooks.m21() + looks.m22() * mainLooks.m22() < 0f
-		if (turned && !shape.folded) return
 		val across = shape.near(main.x, main.z, camera.x, camera.z, turned)
 		if (across == MapMove.NONE || abs(across.x(main.x) - camera.x) > 0.5 || abs(across.z(main.z) - camera.z) > 0.5 || abs(camera.y - main.y) > 0.5) return
 		draw(emptyList(), event.modelViewMatrix, event.projectionMatrix, main.x, main.y - planet.sea, main.z, planet.radius, reachLast, 0.0, across)

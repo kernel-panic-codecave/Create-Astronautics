@@ -79,7 +79,6 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> {
 			GlobeMaps.forgetClient()
 			LodTiles.forgetClient()
-			SurfaceCrossing.told = null
 		}
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)

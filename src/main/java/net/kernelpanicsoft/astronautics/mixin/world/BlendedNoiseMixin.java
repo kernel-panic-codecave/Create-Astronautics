@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The terrain's base noise, a planet's seamless across its edges (PlanetNoise.blended). */
+/** The terrain's base noise, a planet's seamless across its edges (PlanetNoise.octave). */
 @Mixin(BlendedNoise.class)
-public abstract class BlendedNoiseMixin implements PlanetTagged, Cloneable {
+public abstract class BlendedNoiseMixin implements PlanetTagged {
 	@Unique
 	@Nullable
 	private Object astronautics$planet;
@@ -34,15 +34,6 @@ public abstract class BlendedNoiseMixin implements PlanetTagged, Cloneable {
 		astronautics$planet = planet;
 	}
 
-	@Override
-	public Object astronautics$another() {
-		try {
-			return super.clone();
-		} catch (CloneNotSupportedException e) {
-			throw new AssertionError(e);
-		}
-	}
-
 	@Shadow
 	@Final
 	private double xzMultiplier;
@@ -51,11 +42,11 @@ public abstract class BlendedNoiseMixin implements PlanetTagged, Cloneable {
 	@Final
 	private double xzFactor;
 
-	/** (Each octave of a planet's that goes round of itself, WholeNoise: which of the two limits it's nearer.) */
+	/** (Each octave of a planet's, going round it, WholeNoise: which of the two limits it's nearer.) */
 	@WrapOperation(method = "compute", at = @At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/world/level/levelgen/synth/ImprovedNoise;noise(DDDDD)D"))
 	private double astronautics$wholeMain(ImprovedNoise octave, double x, double y, double z, double step, double most, Operation<Double> original,
 			@Local(argsOnly = true) DensityFunction.FunctionContext context, @Local(index = 25) double scale) {
-		return PlanetNoise.whole(astronautics$planet) ? PlanetNoise.octave(octave, astronautics$planet, context, xzMultiplier / xzFactor * scale, y, step, most)
+		return astronautics$planet != null ? PlanetNoise.octave(octave, astronautics$planet, context, xzMultiplier / xzFactor * scale, y, step, most)
 			: original.call(octave, x, y, z, step, most);
 	}
 
@@ -63,12 +54,12 @@ public abstract class BlendedNoiseMixin implements PlanetTagged, Cloneable {
 	@WrapOperation(method = "compute", at = {@At(value = "INVOKE", ordinal = 1, target = "Lnet/minecraft/world/level/levelgen/synth/ImprovedNoise;noise(DDDDD)D"), @At(value = "INVOKE", ordinal = 2, target = "Lnet/minecraft/world/level/levelgen/synth/ImprovedNoise;noise(DDDDD)D")})
 	private double astronautics$wholeLimits(ImprovedNoise octave, double x, double y, double z, double step, double most, Operation<Double> original,
 			@Local(argsOnly = true) DensityFunction.FunctionContext context, @Local(index = 25) double scale) {
-		return PlanetNoise.whole(astronautics$planet) ? PlanetNoise.octave(octave, astronautics$planet, context, xzMultiplier * scale, y, step, most)
+		return astronautics$planet != null ? PlanetNoise.octave(octave, astronautics$planet, context, xzMultiplier * scale, y, step, most)
 			: original.call(octave, x, y, z, step, most);
 	}
 
 	@ModifyReturnValue(method = "compute", at = @At("RETURN"))
-	private double astronautics$seamless(double value, DensityFunction.FunctionContext context) {
-		return astronautics$planet == null ? value : PlanetNoise.blended((DensityFunction) (Object) this, astronautics$planet, value, context);
+	private double astronautics$relief(double value) {
+		return astronautics$planet == null ? value : PlanetNoise.rough(astronautics$planet, value);
 	}
 }

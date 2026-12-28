@@ -473,7 +473,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		return if (block != 0 && source.kind(dimension, block).stands) LodMesher.height(v) else 0
 	}
 
-	/** Half its ground's width, if its planet's folds (GuyouMap; else 0). */
+	/** Half its ground's width, a planet's (GuyouMap; else 0). */
 	@Volatile
 	var foldedHalf = 0
 

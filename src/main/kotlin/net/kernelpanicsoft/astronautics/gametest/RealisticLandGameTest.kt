@@ -81,7 +81,7 @@ class RealisticLandGameTest {
 			val start = System.nanoTime()
 			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.CARVERS, true)!!
 			ms += (System.nanoTime() - start) / 1_000_000
-			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16, Long::toInt, Long::toInt)!!
+			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16)!!
 			fun block(x: Int, y: Int, z: Int) = chunk.getBlockState(at.set(p.minBlockX + x, y, p.minBlockZ + z))
 			for (z in 0 until 16) for (x in 0 until 16) {
 				columns++
@@ -232,7 +232,7 @@ class RealisticLandGameTest {
 				val (x0, z0) = corner
 				val start = System.nanoTime()
 				val guess = intArrayOf(95)
-				val grid = if (cell <= 4) sampler.sampleGrid(x0.toLong(), z0.toLong(), cell, n, Long::toInt, Long::toInt)!!
+				val grid = if (cell <= 4) sampler.sampleGrid(x0.toLong(), z0.toLong(), cell, n)!!
 					else Array(n * n) { sampler.sample(x0 + it % n * cell, z0 + it / n * cell, guess) }
 				val between = System.nanoTime()
 				val probe = SurfaceProbe.of(sampler, biomes, cell >= 16)!!

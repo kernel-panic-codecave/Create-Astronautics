@@ -8,9 +8,4 @@ public interface PlanetTagged {
 	Object astronautics$planet();
 
 	void astronautics$setPlanet(@Nullable Object planet);
-
-	/** Another of a noise, sharing all it's made of, to be tagged otherwise. */
-	default Object astronautics$another() {
-		throw new UnsupportedOperationException();
-	}
 }

@@ -41,7 +41,6 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			GlobeMaps.Map::class,
 			LodTiles.Tile::class,
 			LodTiles.Surface::class,
-			SurfaceCrossing.Chart::class,
 		)
 		serverbound(PilotInput::class, PlayerOrientation.Frame::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
 			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class)

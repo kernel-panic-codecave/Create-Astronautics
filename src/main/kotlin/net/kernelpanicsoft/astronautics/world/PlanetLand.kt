@@ -140,9 +140,8 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		/** Those made, while their server runs: a level's, its globe's and its far ground's are one. */
 		private val made = ConcurrentHashMap<Pair<PlanetNoise.Shape, Long>, PlanetLand>()
 
-		/** The land of a planet of [shape] and [seed], if [router]'s made for one; else null. (Only for ground that's its globe's, folded.) */
+		/** The land of a planet of [shape] and [seed], if [router]'s made for one; else null. */
 		fun of(router: NoiseRouter, shape: PlanetNoise.Shape, seed: Long, craters: Craters.Field?): PlanetLand? {
-			if (!shape.folded) return null
 			var ours = false
 			router.finalDensity().mapAll { if (it is Function) ours = true; it }
 			if (!ours) return null

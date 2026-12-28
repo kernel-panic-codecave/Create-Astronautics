@@ -239,7 +239,7 @@ object VoxelLod {
 		fun follow(x: Double, z: Double, shape: PlanetNoise.Shape?) {
 			val was = at
 			map = shape
-			tree.foldedHalf = if (shape?.folded == true) shape.half else 0
+			tree.foldedHalf = shape?.half ?: 0
 			if (shape == null || was == null) move = MapMove.NONE
 			else if (maxOf(abs(move.x(x) - was.first), abs(move.z(z) - was.second)) > STEP) {
 				move = shape.near(x, z, was.first, was.second)
@@ -258,7 +258,7 @@ object VoxelLod {
 			val (cx, cz) = at ?: return
 			val span = SIZE.toLong() shl key.level
 			val mx = (key.x + 0.5) * span; val mz = (key.z + 0.5) * span
-			for (turned in if (m.folded) listOf(false, true) else listOf(false)) {
+			for (turned in listOf(false, true)) {
 				val move = m.near(mx, mz, cx, cz, turned)
 				if (move == MapMove.NONE) continue
 				// (Across several there, where the map's width isn't a whole number of its level's.)
@@ -837,8 +837,8 @@ object VoxelLod {
 		far.m22(-(end + near) / (end - near))
 		far.m32(-2f * end * near / (end - near))
 		val view = LodGpu.View(turned(modelView, d.move.turned), far, d.move.x(x), surface.sea + height, d.move.z(z), surface.sea, radius.toFloat(), 1e9f, 2e9f, floatArrayOf(0f, 0f, 0f),
-			GLOBE_SHADE, turned(sun, d.move.turned), round, globe = shape.globe?.let { LodGpu.OnGlobe(it, d.move.x(x), d.move.z(z), trueFrom(height, radius)) })
-		d.tree.prepare(view, surface.bottom, surface.top, shape.globe?.let { across(round, radius, shape, it, x, z) } ?: across(round, radius))
+			GLOBE_SHADE, turned(sun, d.move.turned), round, globe = LodGpu.OnGlobe(shape.globe, d.move.x(x), d.move.z(z), trueFrom(height, radius)))
+		d.tree.prepare(view, surface.bottom, surface.top, across(round, radius, shape, shape.globe, x, z))
 		val covered = d.tree.covered(view)
 		if (covered) d.shown = true
 		if (!d.shown) return null

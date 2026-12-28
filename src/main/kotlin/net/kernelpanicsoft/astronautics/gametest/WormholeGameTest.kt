@@ -210,9 +210,9 @@ class WormholeGameTest {
 				val folded = StitchedSquare(0.0, 0.0, 5.0, StitchedSquare.Stitch.FOLD).bringBack(Vec3(5.1, 2.0, 0.3), Vec3(0.2, 0.0, 0.1))
 				if (folded == null || folded.position.distanceTo(Vec3(4.9, 2.0, -0.3)) > 1e-9 || folded.velocity != Vec3(-0.2, 0.0, -0.1) || folded.turn != 180f)
 					problems += "over a folded edge, brought back to $folded"
-				val wrapped = StitchedSquare(0.0, 0.0, 5.0, StitchedSquare.Stitch.WRAP).bringBack(Vec3(5.1, 2.0, 0.3), Vec3(0.2, 0.0, 0.1))
+				val wrapped = StitchedSquare(0.0, 0.0, 5.0, StitchedSquare.Stitch.GLOBE, 2.5).bringBack(Vec3(5.1, 2.0, 0.3), Vec3(0.2, 0.0, 0.1))
 				if (wrapped == null || wrapped.position.distanceTo(Vec3(-4.9, 2.0, 0.3)) > 1e-9 || wrapped.velocity != Vec3(0.2, 0.0, 0.1) || wrapped.turn != 0f)
-					problems += "over a wrapped edge, brought back to $wrapped"
+					problems += "over a globe's east edge, brought back to $wrapped"
 				assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
 				Wormholes.clear(level)
 				val at = absoluteVec(Vec3(2.5, 3.5, 2.5))

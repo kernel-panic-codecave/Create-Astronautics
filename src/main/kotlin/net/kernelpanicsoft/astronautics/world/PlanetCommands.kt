@@ -88,12 +88,11 @@ object PlanetCommands {
 			?: return fail(source, "commands.astronautics.planet.no_style", letter)
 		// (Its width whole cells of 64 blocks, half as high; as a body's surface is shaped, GlobeMaps.shapeOf.)
 		val side = size / 64 * 64
-		val shape = PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
-			biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side))
+		val shape = PlanetNoise.Shape(side / 2)
 		val seed = source.server.overworld().seed xor (name.hashCode().toLong() * 0x9E3779B97F4A7C15uL.toLong())
 		val level = PlanetSurfaces.level(source.server, name, shape, style, seed)
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.created", name, letter, side) }, true)
-		return land(source, level, shape.centreX, shape.centreZ)
+		return land(source, level, 0, 0)
 	}
 
 	private fun visit(ctx: CommandContext<CommandSourceStack>): Int {
@@ -111,7 +110,7 @@ object PlanetCommands {
 		source.sendSuccess({ Component.translatable("commands.astronautics.planet.visiting", body.name, body.planetClass.letter, shape.side) }, true)
 		// (Earth and Vulkan are the overworld and the nether, as they are: landed near their middles.)
 		if (body.overworld || body.nether) return land(source, level, 0, 0)
-		return land(source, level, shape.centreX, shape.centreZ)
+		return land(source, level, 0, 0)
 	}
 
 	/**
@@ -150,7 +149,7 @@ object PlanetCommands {
 		val name = StringArgumentType.getString(ctx, "name").lowercase()
 		val shape = PlanetSurfaces.list(source.server)[name] ?: return fail(source, "commands.astronautics.planet.unknown", name)
 		val level = source.server.getLevel(PlanetSurfaces.key(name)) ?: return fail(source, "commands.astronautics.planet.unknown", name)
-		return land(source, level, shape.centreX, shape.centreZ)
+		return land(source, level, 0, 0)
 	}
 
 	private fun list(ctx: CommandContext<CommandSourceStack>): Int {

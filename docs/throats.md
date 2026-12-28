@@ -72,7 +72,7 @@ them loaded as far as the server's view distance). Throats have no edge portals:
 |---|---|
 | `throat/Throats.kt` | records, dimensions, the crossing, chunk warming, the other side loaded for players, the clients told |
 | `throat/ThroatSpace.kt` | the layout: enter, leave, warp, frame |
-| `world/StitchedSquare.kt` | a square with stitched edges: FOLD (throats), WRAP (a torus, for planets) |
+| `world/StitchedSquare.kt` | a square with stitched edges: FOLD (throats), GLOBE (planets: their whole globe's map) |
 | `mixin/EntityThroatMixin.java` | no gravity in a throat, moves warped (players': their own, PlayerOrientation) |
 | `entity/PlayerOrientation.kt`, `client/PlayerOrientationClient.kt` | a player's frame: turned at crossings, round the throat, righted |
 | `mixin/client/CameraOrientationMixin.java`, `mixin/EntityOrientationMixin.java` | the camera and a player's look turned by its frame |

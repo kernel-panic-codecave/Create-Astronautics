@@ -167,7 +167,7 @@ object Weather {
 	private fun clouds(seed: Long, shape: PlanetNoise.Shape, field: WeatherField): CloudField {
 		val side = shape.side.toDouble(); val sideZ = shape.sideZ.toDouble()
 		return CloudField(seed, side, sideZ, CloudDrift(side, sideZ, field.winds) { x, z ->
-			PlanetNoise.latitude(shape, shape.centreX + x, shape.centreZ + z) to PI + PlanetNoise.longitude(shape, shape.centreX + x, shape.centreZ + z)
+			PlanetNoise.latitude(shape, x, z) to PI + PlanetNoise.longitude(shape, x, z)
 		})
 	}
 

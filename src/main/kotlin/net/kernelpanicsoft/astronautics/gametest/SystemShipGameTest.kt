@@ -34,7 +34,6 @@ import org.joml.Vector3d
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.sqrt
 
 /** Sable ships in space: weightless (SpaceGravityMixin), carried by their frames across a star system's boundary, and across a planet's shell whole. */
 @Suppress("unused")
@@ -186,7 +185,7 @@ class SystemShipGameTest {
 		fun under(at: Vec3, t: Double): Pair<Double, Double> {
 			return GlobeChart(shape.globe).also { it.follow(doubleArrayOf(at.x, at.y, at.z), sf.spin(play, earth, t)) }.let { it.u to it.v }
 		}
-		val way = DoubleArray(3).also { GlobeChart.wayAt(0.5, 0.5, sf.spin(play, earth, SystemBodies.seconds(overworld)), it) }
+		val way = DoubleArray(3).also { GlobeChart.toLevel(doubleArrayOf(-1.0, 0.0, 0.0), sf.spin(play, earth, SystemBodies.seconds(overworld)), it) }
 			.let { Vec3(it[0], it[1], it[2]) }
 		// (A frame 20 over the shell there, at rest in Earth's map for now (its pull barely moves it in the test's seconds).)
 		val start = way.scale(shell + 20.0)
@@ -235,7 +234,7 @@ class SystemShipGameTest {
 						val ahead = ((c.length() - shell) / (SHELL_SPEED / 20.0)).coerceAtLeast(0.0)
 						for (extra in 0..20 step 4) {
 							val (fu, fw) = under(c.normalize().scale(shell), SystemBodies.seconds(inFrame) + (ahead + extra) / 20.0)
-							force(overworld, Vec3(shape.centreX - shape.half + fu * shape.side, 0.0, shape.centreZ - shape.halfZ + fw * shape.sideZ))
+							force(overworld, Vec3(-shape.half + fu * shape.side, 0.0, -shape.halfZ + fw * shape.sideZ))
 						}
 						fly(ship, way.scale(-SHELL_SPEED))
 						if (tick > 300) { problems += "the ship never went down: at ${c.length()} from the centre"; finish(); stage = 9 }
@@ -252,8 +251,8 @@ class SystemShipGameTest {
 					val box = boxAtArrival!!
 					val v = RigidBodyHandle.of(down as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d()
 					val (u, w) = lastUnderAtArrival ?: (0.5 to 0.5)
-					val x = shape.centreX - shape.half + u * shape.side
-					val z = shape.centreZ - shape.halfZ + w * shape.sideZ
+					val x = -shape.half + u * shape.side
+					val z = -shape.halfZ + w * shape.sideZ
 					CreateAstronautics.LOGGER.info("Ship down through the shell: under ({}, {}), to ({}, {}); came out at {} ({} × {} × {}) moving {}, then {} at {}", u, w, x, z, box.center, box.xsize, box.ysize, box.zsize, arrivedMoving, v, IPSableBridge.worldAabb(down).center)
 					// (Off by the tick it was read before crossing: the ground turns some 12 blocks a tick at Earth's equator.)
 					if (abs(box.center.x - x) > 300.0 || abs(box.center.z - z) > 300.0) problems += "came down at ${box.center}, not by ($x, $z)"
@@ -294,8 +293,8 @@ class SystemShipGameTest {
 					if (tick < arrivedAt + 12) return@onEachTick
 					val (c, moving) = fromCentre(there, IPSableBridge.worldAabb(out).center,
 						RigidBodyHandle.of(out as ServerSubLevel)?.getLinearVelocity(Vector3d()) ?: Vector3d())
-					val u = (upFrom.x + 0.5 - (shape.centreX - shape.half)) / shape.side
-					val w = (upFrom.z + 0.5 - (shape.centreZ - shape.halfZ)) / shape.sideZ
+					val u = (upFrom.x + 0.5 + shape.half) / shape.side
+					val w = (upFrom.z + 0.5 + shape.halfZ) / shape.sideZ
 					// (Over the ground it left: read now, the planet as turned now (it's gone round with the ground since).)
 					val now = SystemBodies.seconds(there)
 					val (au, aw) = under(c, now)

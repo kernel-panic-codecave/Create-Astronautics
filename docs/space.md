@@ -204,13 +204,12 @@ At a light of 3·10⁸: orbits (a few thousand a second) are 10⁻⁵ of it, dil
 
 ## Planets' surfaces
 
-A planet with a surface has a level of its own (PLAN §9b): a square that wraps on both axes (a torus), its width in
-proportion to the planet's true circumference, Earth's 1 million blocks (Mars ~530 000, the Moon ~270 000, small
-moons tens of thousands): as big as Sable lets ships fly over (physics precision, above), still far more than a player
+A planet with a surface has a level of its own (PLAN §9b): a map of all its globe (GuyouMap: "A world's ground as Guyou's
+projection of its globe", below), twice as wide as high, its width in proportion to the planet's true circumference,
+Earth's 8 million blocks (Mars ~4 240 000, the Moon ~2 160 000, small moons far less): far more than a player
 crosses on foot, and small enough that going elsewhere pays. It isn't the globe at the same scale (Earth's globe is
-~9 400 blocks round, ~106 times smaller): the globe's map is the surface sampled from its
-generator (heights, biomes, colours), and seen from orbit it's mapped with the poles pinned to the top and bottom of the
-planet as the camera sees it, so the torus's distortion is at the limb and the seam behind.
+~9 400 blocks round, ~850 times smaller): the globe is that ground, sampled from its generator (heights, biomes,
+colours), each place on it where it truly is.
 
 Between them, a handover at the lowest stable orbit (the planet ↔ space boundary, below): climbing past it puts you
 in a frame over the globe at the matching latitude and longitude (the surface's x, z over its width), going as you
@@ -323,15 +322,14 @@ functions and biome placement; Tectonic: its own density functions and noise rou
 its functions are replaced. A planet's noise state keeps the pack's own, its noises tagged with the planet, and what's
 sampled of them is redirected where the game samples it (mixins in mixin.world):
 - **The wrap: every noise goes round the planet** (WholeNoise): each octave has a whole number of its cells from edge to
-  edge, its lattice begun again after them, so what's at one edge is what's at the other, nothing blended. The octaves,
+  edge, its lattice laid to be on itself where the ground meets itself (its north and south edges turned half round), so
+  what's at an edge is what's over it, nothing blended; what lays out the land is sampled on the globe itself. The octaves,
   seeds and scales are the game's; fitting moves a scale by at most half a cell over the whole planet, next to nothing
-  but for the few widest octaves. (A world made before this has its edges blended instead: a band at the far ones, x and
-  x − W faded, the terrain as a whole, all else noise by noise.)
+  but for the few widest octaves.
 - **Biomes in two scales** (picked by eye from globes' maps): broad climates some 200 000 blocks across, seen from space,
   and in them biomes three times the game's, the hills, valleys and rivers in them the game's own size (a planet
   too small to hold those has them faster); weighted by latitude in the climate sampler itself, a level's and each
-  chunk's. A biome that doesn't suit a region's a journey off, so /locate biome looks five times as far. Worlds made
-  before (astronautics_wraps.txt: whole, not regions) keep the game's sizes.
+  chunk's. A biome that doesn't suit a region's a journey off, so /locate biome looks five times as far.
 - **Landforms in three sizes** (erosion and ridges; picked by the user from maps): the game's own hills, valleys and rivers
   near, at the game's size and near its strength; ranges and plains ten to twenty thousand blocks across, which gather them;
   and the planet's lands over all (0.8, 0.9 and 0.4 of the same noise, at three scales: PlanetNoise.ranges). What moves the
@@ -381,8 +379,8 @@ nothing woody), glacial worlds (class P: ice sheets, frozen seas with shelves an
 greenhouse worlds (class N: basalt plains with lava lakes, tuff tesserae, dry basins, ochre dust) and planetoids (class
 D: airless calcite highlands and basalt maria under a black sky, its land raised so few basins, pocked with craters).
 A style's `craters` (Craters) lay a field of impact craters on its ground: each a bowl, a raised rim and ejecta thinning
-to three radii, in sizes a third apart (each nine times as many), placed by hashed cells that wrap with the planet's
-square, so seamless. They're laid on the terrain as a height per column, the terrain's height gradients (its depth, its
+to three radii, in sizes a third apart (each nine times as many), placed by hashed cells that fold with the planet's
+ground, so seamless (the biggest one by one on its globe). They're laid on the terrain as a height per column, the terrain's height gradients (its depth, its
 slides) read with the ground raised by it there: its noise, caches and interpolation untouched; the climate's depth
 too, so a crater's floor is still the surface to its biomes. Ocean
 worlds (class O) are the overworld as it is, sunk: a style may shift any climate noise (`shifts`, by noise key), which
@@ -395,21 +393,22 @@ begin (some 25 blocks below the climate's surface), so its caves and ores stay; 
 caves on a world with no water (the Moon, Mars, Venus: the biomes tagged `wet_caves`), where it's what the overworld would have there in
 drier air, or nearer a coast.
 
-**Going round:** a planet's level wraps both ways at its square's edges: four Immersive Portals global portals
-(StitchedSquare, WRAP), from the bottom of the level to its top, each showing the far edge and carrying through it what
-crosses, players and all, so walking or flying off one edge comes in at the opposite one as if nothing were there.
+**Going round:** a planet's level goes round at its ground's edges: six Immersive Portals global portals (StitchedSquare,
+GLOBE), from the bottom of the level to its top, each showing what's over it and carrying through it what crosses,
+players and all, as if nothing were there: off the east edge in at the west; over the north one, or the south, back in
+by the same edge, turned half round (each half of it leading to the other).
 The far side's chunks load through them as far off as chunks do anywhere (EdgePortalLoadingMixin).
-A planet's world border is its own (PlanetSurfaces.border), two chunks past its square's edges (a backstop, should
+A planet's world border is its own (PlanetSurfaces.border), two chunks past its long edges (a backstop, should
 anything not be carried round), not the overworld's as other levels' are, and it's the one sent to players there
 (vanilla sends the overworld's whatever the level). Its edges are on chunk borders (the square on the 16-block grid,
 whole aquifer cells round). Earth's surface is 8 000 000 blocks round (GlobeMaps.EARTH_SIDE) by 4 000 000 pole to
 pole: its edges ±4 000 000 and ±2 000 000 out, within vanilla's ±30 000 000. (It was 1 000 000, as far as Sable moved
 a ship precisely with single-precision physics; the bundled double-precision Rapier lifts that.) Vulkan's is an eighth
-of Earth's across, the nether's coordinate scale, so as both wrap, nether portals near one's seam lead near the
-other's. The overworld and the nether go round as planets' levels do in a world made since they could
-(PlanetSurfaces.ownWraps: kept with the world); one made before keeps its ground as it was, unwrapped.
+of Earth's across, the nether's coordinate scale, so as both go round, nether portals near one's seam lead near the
+other's. The overworld and the nether go round as planets' levels do; but in a world generated before the
+mod was added they stay the game's own flat ground, no planet's (PlanetSurfaces.ownWraps: kept with the world).
 A player's ticking area goes round too (PlanetWrapTickets): near an edge, the same area (its simulation distance) is
-held round the player's ghosts, a side's width over across that edge, so the far side's ground ticks as the player's
+held round the player's ghosts, over that edge, so the far side's ground ticks as the player's
 own does: what's there moves, and what crosses near a player comes into ticking ground. (With no player near, nothing
 holds the far side.)
 Sable ships cross too (Immersive Portals' ships through portals, which counts global portals): checked every few ticks,
@@ -451,15 +450,9 @@ The plane at 384 as built:
 - **The night sky is space's.** At night (and through the fade by day) a planet's sky is the galaxy's own sky as it's
   seen from there: the real stars, the system's star and planets and moons where they are (SpaceSky), not vanilla's.
 - **Crossing.** Up through the plane is out through the shell; in through the shell is down through the plane.
-- **The map.** Not fixed latitude and longitude, but the viewer's chart (physics-core GlobeChart, built; right-handed,
-  the map's u running east, the planet turning east): a globe
-  with a map is drawn charted round the camera, its middle the point under it, its poles at the top and bottom as the
-  camera sees it (so the torus's stretch is at the limb and its seam behind); as the camera moves over it the chart
-  slides with it, the map's place under it moved by how far east and north it went (a turn of longitude the map's
-  width, a half turn of latitude its height) and its east and north carried along the shortest turn. So the boundary's
-  map for a thing crossing is that thing's own chart, carried the same way on the server: the point under it is where
-  it comes down, which is what the globe showed it. The server's is the one that counts, and a player's client is told
-  it (SurfaceCrossing's Chart, a few times a second at most) and takes it up if its own has drifted. Height above the plane
+- **The map.** The ground's a map of the whole globe, so the place under a thing is simply where it truly is (physics-core
+  GlobeChart over a GuyouMap; right-handed, the planet turning east), the same for whatever's there and however it came: the
+  client draws the globe by it, and the server brings down by it what crosses, with nothing to keep in step. Height above the plane
   is height above the shell, one for one. Directions map through the shell's local east, north and up there: velocity
   and facing kept, a 220 blocks/s orbit 220 blocks/s either side. Position scales (Earth's 1 000 000-block square onto
   a 9 800-block shell, about 100 to 1); speed and size don't.
@@ -486,13 +479,11 @@ The plane at 384 as built:
   never close (its generation references never let go). A player crosses by our own code, and sees the surface from
   orbit as levels of detail on the globe.
 - **Everything else** (players on foot, loose things) crosses by our own code with the same map (SurfaceCrossing,
-  built): each thing in a sphere carries its own chart, started at the true place under it as it arrives (as its
-  client's globe's chart is, restarted with each level); the far side warmed ahead; arriving 2 blocks past the other
+  built): each thing in a sphere comes down at the true place under it; the far side warmed ahead; arriving 2 blocks past the other
   side so nothing flickers back. Up from a surface, it comes out over the place's own latitude and longitude. On Earth
   the plane is the overworld's (y 312): anything going up past it goes to space.
-- **The poles and the seam.** The plane's north and south edges are the poles, its east and west edges the seam
-  behind; the plane wraps (the planet's edge portals) where the shell doesn't, so near the poles the map stretches.
-  Crossings near a pole go to the shell's matching latitude (the stretch is where the torus's distortion is).
+- **The poles and the edges.** A pole's half way along the north edge, or the south, a place like any other: the ground goes
+  on over the edge (its portals), and the shell has neither.
 - **Needs first:**
   1. A planet's sphere of influence as a frame anchored on its body (SphereFrames, built): `sphere/<star>/<path>`, its
      origin the body's centre on its rails (place and velocity), the body and its moons pulling in it, the star's pull
@@ -1020,13 +1011,13 @@ written as a plan.
   how far off it is, and where in its class's range it is moves its temperature noise (Earth's not at all): near the inner
   edge forest to the poles and little ice; near the outer one, snow to the middle latitudes. Kept with the planet, so ones
   made before stay as they are. To do: how much it rains, storms and clouds over by it too (now its style's).
-- **A world's ground as Guyou's projection of its globe** (decided with the user; every world: the mod's unreleased, so nothing
-  older is kept, and what was for older worlds goes once this works: edges blended or unwrapped, the kinds of world, GlobeChart). The ground stays flat, twice
+- **A world's ground as Guyou's projection of its globe** (decided with the user, and built: every planet's, the only
+  kind of ground there is). The ground stays flat, twice
   as wide as high, and each place on it is one place on the globe (GuyouMap), shapes true everywhere but at four points.
-  Charted round the camera (now), ice is a belt from over a pole, not a cap; rows as latitudes pinch at the poles, whichever
+  Charted round the camera (as it was), ice was a belt from over a pole, not a cap; rows as latitudes pinch at the poles, whichever
   their spacing (Mercator's backwards, equal-area: looked at); a pole's edge joined to itself point for point is a mirror's
   image, and the world a Klein bottle.
-  - East and west meet as now. The north edge meets itself turned half round (x with half the width less x), and the south
+  - East and west meet, one the other. The north edge meets itself turned half round (x with half the width less x), and the south
     one: a sphere, right-handed. A pole's a place like any other, half way along its edge.
   - The four corners the edges turn about, at 45° north and south on two meridians: the ground there far bigger than the
     globe's were it left, and only half a turn round. Deep ocean, its weather any other sea's (no storm without end: the
@@ -1050,10 +1041,10 @@ written as a plan.
     ground truly is, all of it so from 8 times as high (Earth's: some 250 000 blocks). Toward a corner it's the true globe at
     any height, or the ground past it would be seen twice over: crossing within some 24° of one, the sea that way shifts.
   - On F3 (the user's idea): the planet, latitude and longitude, and how far true north is from the map's (PlanetNoise.latitude,
-    GuyouMap); from orbit, the place under the ship and its height. On older worlds too, by theirs. Hidden with the
-    coordinates (reducedDebugInfo). Two norths, so named (the user's; mapmakers' names): on a ground that folds the game's
+    GuyouMap); from orbit, the place under the ship and its height. Hidden with the
+    coordinates (reducedDebugInfo). Two norths, so named (the user's; mapmakers' names): the game's
     line is "Facing (grid)", blocks' and machines', and one under it "Facing (true)", toward the pole, by which our own
-    instruments go; elsewhere they're one, and the line's as it was. First after the generator: it's what the globe and ground are checked by.
+    instruments go; on no planet they're one, and the line's the game's. First after the generator: it's what the globe and ground are checked by.
   - In order: the projection; the generator, and pictures of the ground and the globe; the edges, players and ships turned
     half round over them, with far terrain; the globe and the crossing; the Sun, weather and compasses. Were turning ships
     to prove too hard: the ground wrapping twice round the globe, no edge turned, two of every place.

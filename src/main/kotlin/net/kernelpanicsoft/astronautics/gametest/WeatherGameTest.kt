@@ -45,7 +45,7 @@ class WeatherGameTest {
 	private fun places(level: ServerLevel): Sequence<Vec3> {
 		val shape = PlanetGravity.of(level)!!.shape
 		val random = Random(11)
-		return generateSequence { Vec3(shape.centreX + (random.nextDouble() - 0.5) * shape.side, 64.0, shape.centreZ + (random.nextDouble() - 0.5) * shape.sideZ * 0.9) }.take(20_000)
+		return generateSequence { Vec3((random.nextDouble() - 0.5) * shape.side, 64.0, (random.nextDouble() - 0.5) * shape.sideZ * 0.9) }.take(20_000)
 	}
 
 	/**

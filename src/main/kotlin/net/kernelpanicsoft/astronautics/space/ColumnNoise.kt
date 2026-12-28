@@ -1,7 +1,5 @@
 package net.kernelpanicsoft.astronautics.space
 
-import net.kernelpanicsoft.astronautics.world.PlanetNoise
-import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetTagged
 import net.minecraft.util.KeyDispatchDataCodec
 import net.minecraft.world.level.biome.Climate
@@ -17,7 +15,6 @@ import net.minecraft.world.level.levelgen.RandomState
  * same functions, so the same ground, whatever pack they're from.
  */
 class ColumnNoise(state: RandomState) : DensityFunction.Visitor {
-	private val shape = PlanetSurfaces.shapeOf(state)
 
 	/** What's been made of each function, so one that's in several places is still one, and kept once. */
 	private val made = HashMap<DensityFunction, DensityFunction>()
@@ -41,8 +38,7 @@ class ColumnNoise(state: RandomState) : DensityFunction.Visitor {
 		if (function !is DensityFunctions.Marker) return@getOrPut function
 		when (function.type()) {
 			DensityFunctions.Marker.Type.FlatCache, DensityFunctions.Marker.Type.Cache2D -> function.wrapped().let { it as? Kept ?: Kept(it) }
-			// (Made anew without its planet's tag, so blended across its edges by what a chunk's is.)
-			DensityFunctions.Marker.Type.Interpolated -> if (shape == null) function else PlanetNoise.seamless(function.wrapped(), shape)
+			DensityFunctions.Marker.Type.Interpolated -> function.wrapped()
 			else -> function
 		}
 	}
@@ -71,7 +67,7 @@ class ColumnNoise(state: RandomState) : DensityFunction.Visitor {
 		private var value = 0.0
 
 		override fun compute(context: DensityFunction.FunctionContext): Double {
-			// (Another kind of context may be asking for something else of it: PlanetNoise's, blending over an edge.)
+			// (Another kind of context may be asking for something else of it: a chunk's.)
 			if (context !is DensityFunction.SinglePointContext) return inner.compute(context)
 			if (context.blockX() != x || context.blockZ() != z) {
 				value = inner.compute(context)

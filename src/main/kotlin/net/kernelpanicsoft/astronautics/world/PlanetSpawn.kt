@@ -74,7 +74,7 @@ object PlanetSpawn {
 				val way = 2.0 * PI * (i + ring * 0.382) / ROUND
 				val x = found.x + (reach * cos(way)).roundToInt()
 				val z = found.z + (reach * sin(way)).roundToInt()
-				if (abs(x - shape.centreX) > shape.half - shape.band - ROOM || abs(z - shape.centreZ) > shape.halfZ * TEMPERATE) continue
+				if (abs(x) > shape.half - ROOM || abs(z) > shape.halfZ * TEMPERATE) continue
 				if (country(x, z)) return BlockPos(x, found.y, z)
 			}
 			reach *= WIDER

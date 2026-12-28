@@ -244,8 +244,8 @@ class SystemBodiesGameTest {
 				val arrived = overworld.getEntity(down.uuid) ?: return@onEachTick
 				landed = true
 				val (u, v) = lastUnder ?: (0.0 to 0.0)
-				val x = shape.centreX - shape.half + u * shape.side
-				val z = shape.centreZ - shape.halfZ + v * shape.sideZ
+				val x = -shape.half + u * shape.side
+				val z = -shape.halfZ + v * shape.sideZ
 				val at = arrived.position().add(0.0, arrived.bbHeight / 2.0, 0.0)
 				CreateAstronautics.LOGGER.info("Down through the shell: under ({}, {}), to ({}, {}); came out at {} moving {}", u, v, x, z, at, arrived.deltaMovement)
 				// (Read a tick before it crossed: the planet's turned a tick's worth since, some 12 blocks at its true size.)
@@ -268,8 +268,8 @@ class SystemBodiesGameTest {
 			if (leftAt.isNaN()) leftAt = SystemBodies.seconds(overworld)
 			val arrived = frames.frames(server).filter { it.parent == map }.firstNotNullOfOrNull { f -> server.getLevel(f.key)?.getEntity(rising.uuid) } ?: return@onEachTick
 			val (at, moving) = fromCentre(arrived)
-			val u = (upFrom.x - (shape.centreX - shape.half)) / shape.side
-			val v = (upFrom.z - (shape.centreZ - shape.halfZ)) / shape.sideZ
+			// (The test may stand past its edges: where that really is.)
+			val (u, v) = GlobeChart(shape.globe).also { it.startAt((upFrom.x + shape.half) / shape.side, (upFrom.z + shape.halfZ) / shape.sideZ) }.let { it.u to it.v }
 			// (Where it came out over as the planet was turned when it left: it may be found a few ticks after.)
 			val (au, av) = under(at, leftAt)
 			CreateAstronautics.LOGGER.info("Up through the plane: from ({}, {}), map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}",

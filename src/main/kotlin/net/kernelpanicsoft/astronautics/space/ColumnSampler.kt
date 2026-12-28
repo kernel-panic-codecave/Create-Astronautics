@@ -112,21 +112,20 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	/**
 	 * A grid of columns [n] a side from ([x0], [z0]), [step] blocks apart (at most a cell of worldgen's lattice: 4), as
 	 * worldgen makes them: its density at its lattice's corners (4 blocks across, 8 up), each column's between them
-	 * interpolated, its ground where that turns solid from above. The lattice's corners each worked out once ([wrapX],
-	 * [wrapZ]: where a place really is, round a planet). Null for a generator with no density (sample those).
+	 * interpolated, its ground where that turns solid from above. The lattice's corners each worked out once. Null for a generator with no density (sample those).
 	 */
-	fun sampleGrid(x0: Long, z0: Long, step: Int, n: Int, wrapX: (Long) -> Int, wrapZ: (Long) -> Int): Array<Column>? {
+	fun sampleGrid(x0: Long, z0: Long, step: Int, n: Int): Array<Column>? {
 		land?.let { land ->
 			val biomeCache = HashMap<Long, String>()
 			return Array(n * n) { k ->
 				val x = x0 + (k % n) * step; val z = z0 + (k / n) * step
-				onLand(land, wrapX(x), wrapZ(z)) { wx, top, wz -> biomeCache.getOrPut((x.floorDiv(4L) shl 32) xor (z.floorDiv(4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) } }
+				onLand(land, x.toInt(), z.toInt()) { wx, top, wz -> biomeCache.getOrPut((x.floorDiv(4L) shl 32) xor (z.floorDiv(4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) } }
 			}
 		}
 		val density = noise?.density ?: return null
 		val values = HashMap<Long, Double>()
 		fun at(lx: Long, ly: Int, lz: Long): Double = values.getOrPut((lx shl 40) xor (lz shl 12) xor (ly.toLong() and 0xFFF)) {
-			density.compute(DensityFunction.SinglePointContext(wrapX(lx * 4), ly * 8, wrapZ(lz * 4)))
+			density.compute(DensityFunction.SinglePointContext((lx * 4).toInt(), ly * 8, (lz * 4).toInt()))
 		}
 		val lowest = minY.floorDiv(8)
 		val highest = maxY.floorDiv(8)
@@ -170,7 +169,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 				upper = lower
 				ly--
 			}
-			val wx = wrapX(x); val wz = wrapZ(z)
+			val wx = x.toInt(); val wz = z.toInt()
 			val fluid = fluidOver(top)
 			val biome = biomeCache.getOrPut((x.floorDiv(4L) shl 32) xor (z.floorDiv(4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) }
 			Column(top, fluid?.first, fluid?.second ?: 0, biome)
