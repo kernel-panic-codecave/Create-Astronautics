@@ -725,6 +725,8 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
   580 blocks out, 80 up, which way by the galaxy's seed. The End's a level like any other, so there's no frame at that mouth: what
   comes out there leaves its frame for the End, which is let go, and what reaches the mouth there goes into the throat in a frame of its own.
   In the End it's seen from the main island. A way there with no stronghold, and home from it.
+- **Strongholds' portals** (`EndPortals`; the config's End Portals) don't lead to the End then, but onto a world of some star's, by the
+  portal: one that can be lived on if that star has any, on dry ground, one way. Or they never open, or lead to the End as the game has it.
 - **`/astronautics space orbit wormhole [distance]`** puts you by the nearest between stars, `end_wormhole` by the home system's.
 
 ## Stars' lives
@@ -918,6 +920,15 @@ push that way. For KSP's flight, by roles:
   Down from orbit: slowed at impulse to the ground's motion under it; through the shell (its motion over the ground
   carried, small by then); under the plane, over the place it aimed for, a block for a block; antigravity on,
   dampeners on, down. Up, the same backwards. (Arriving slow keeps terrain's chunks loading ahead of it.)
+
+**Fuels, and what opens what** (decided with the user; none of it built):
+- **Degenerate matter** fuels impulse engines. A **synchrotron** makes it, from what the Overworld and its system have.
+- **Exotic matter** and degenerate matter both are needed for warp. A larger **particle accelerator** makes the two of them; building it
+  takes materials from the End.
+- So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
+  shorten it (EndPortals), unless the config has them lead to the End.
+- **To settle:** the wormhole's some 43 AU out, about a day of real time at a quarter of light, and warp can't be had before it. Time warp for
+  coasting (Order of work, 10) is the way over that already planned; it'd have to come before or with these.
 
 First the controls and these roles; then **propellant and Δv**: tanks, each engine's propellant drawn by its Isp, a
 ship's mass falling as it burns (Tsiolkovsky), a Δv readout, which is what makes an orbit's plan mean something.

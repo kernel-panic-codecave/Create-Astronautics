@@ -67,6 +67,8 @@ class NaturalWormholeGameTest {
 		}.uuid
 	}
 
+	private fun where(there: ServerLevel, stand: UUID): Vec3? = there.allEntities.firstOrNull { it.uuid == stand }?.position()
+
 	private fun on(there: ServerLevel, stand: UUID, ship: ServerSubLevel): Boolean =
 		// (All its entities, not those of loaded sections only: what's just arrived may be in one still loading.)
 		there.allEntities.firstOrNull { it.uuid == stand }?.position()?.distanceTo(place(ship).let { Vec3(it.x, it.y, it.z) })?.let { it < 8.0 } == true
@@ -105,8 +107,8 @@ class NaturalWormholeGameTest {
 				val p = place(ship)
 				CreateAstronautics.LOGGER.info("Natural wormhole test: throat {} by {}, ship by it at {}", link.throat, link.tunnel, p)
 				assertTrue(p.distance(FAR, 0.0, 0.0) < 100.0) { "the ship's at $p by the mouth, not $FAR off" }
-				// (Nearer, and off at it, a little to one side.)
-				send(there, ship, Vector3d(300.0, 5.0, 0.0), Vector3d(-SPEED, 0.0, 0.0))
+				// (Nearer, and off at it, a hair to one side: in the throat, so narrow, that's a good way round it.)
+				send(there, ship, Vector3d(300.0, 0.5, 0.0), Vector3d(-SPEED, 0.0, 0.0))
 				stage = 1
 				since = tick
 			} else if (stage == 1) {
@@ -175,7 +177,7 @@ class NaturalWormholeGameTest {
 			inside?.let { LocalFrames.ships(it).firstOrNull() }?.let { ship ->
 				if (!seen) CreateAstronautics.LOGGER.info("Placed wormhole test: in the throat at {} going {}", place(ship), going(ship))
 				seen = true
-				assertTrue(on(inside!!, stand!!, ship)) { "the armour stand's not on it in the throat, the ship at ${place(ship)}" }
+				assertTrue(on(inside!!, stand!!, ship)) { "the armour stand's at ${where(inside!!, stand!!) ?: where(there, stand!!)?.let { "$it still outside" }}, not on it in the throat, the ship at ${place(ship)}" }
 			}
 			val ship = LocalFrames.ships(there).firstOrNull() ?: return@onEachTick
 			if (stand == null && place(ship).x < radius + 8.0) stand = stand(there, ship)

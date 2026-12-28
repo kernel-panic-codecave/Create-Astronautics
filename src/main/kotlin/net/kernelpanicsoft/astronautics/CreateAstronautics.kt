@@ -54,6 +54,7 @@ import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.kernelpanicsoft.astronautics.world.Craters
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+import net.kernelpanicsoft.astronautics.world.EndPortals
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
@@ -138,6 +139,7 @@ object CreateAstronautics {
 		FrameCrossing.init()
 		CompactStars.init()
 		NaturalWormholes.init()
+		EndPortals.init()
 		GlobeMaps.init()
 		LodTiles.init()
 		Throats.init()

@@ -16,15 +16,10 @@ import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.SharedSuggestionProvider
-import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.levelgen.Heightmap
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -168,26 +163,13 @@ object PlanetCommands {
 		return 1
 	}
 
-	/**
-	 * The player put down in [level] near ([x], [z]): on the first dry ground found going out in rings (16 blocks apart,
-	 * up to 128 out), else there anyway.
-	 */
+	/** The player put down in [level] near ([x], [z]), on dry ground if there's any (PlanetSpawn.dryNear). */
 	private fun land(source: CommandSourceStack, level: ServerLevel, x: Int, z: Int): Int {
 		val player = source.player ?: return 1
-		fun top(px: Int, pz: Int): Int = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, px, pz)
-		fun dry(px: Int, pz: Int): Boolean = level.getFluidState(BlockPos(px, top(px, pz) - 1, pz)).isEmpty
-		var at = x to z
-		search@ for (r in 0..128 step 16) {
-			val ring = if (r == 0) listOf(0 to 0) else (0 until 8).map { k ->
-				val a = k * PI / 4
-				(r * cos(a)).toInt() to (r * sin(a)).toInt()
-			}
-			for ((dx, dz) in ring) if (dry(x + dx, z + dz)) { at = (x + dx) to (z + dz); break@search }
-		}
-		val (px, pz) = at
-		player.teleportTo(level, px + 0.5, top(px, pz).toDouble(), pz + 0.5, setOf(), player.yRot, player.xRot)
+		val at = PlanetSpawn.dryNear(level, x, z)
+		player.teleportTo(level, at.x + 0.5, at.y.toDouble(), at.z + 0.5, setOf(), player.yRot, player.xRot)
 		PlayerOrientation.reset(player, level.dimension())
-		source.sendSuccess({ Component.translatable("commands.astronautics.planet.landed", level.dimension().location().toString(), px, pz) }, false)
+		source.sendSuccess({ Component.translatable("commands.astronautics.planet.landed", level.dimension().location().toString(), at.x, at.z) }, false)
 		return 1
 	}
 

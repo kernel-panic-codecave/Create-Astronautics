@@ -377,7 +377,8 @@ object Throats {
 			return null
 		}
 		for (each in aboard) {
-			val entity = to.getEntity(each.id) ?: continue
+			// (What stands on it has come with it; what's only adrift in it hasn't.)
+			val entity = to.getEntity(each.id) ?: from.getEntity(each.id) ?: continue
 			if (entity is ServerPlayer) PlayerOrientation.turn(entity, own, to.dimension())
 			each.put(entity, to, at, turn)
 		}
