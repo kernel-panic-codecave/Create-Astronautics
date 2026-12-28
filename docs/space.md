@@ -968,7 +968,7 @@ written as a plan.
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit (built); stylized; realistic; giants as thick air.
    6. The Realistic world type (Terrain of our own, below), each its own commit, with pictures before the next: land and rivers
-      (built); wear and surfaces by slope; strata; each style's settings; ores by world.
+      (built); wear and surfaces by slope (built); strata (built); planet classes as data; each style's settings; ores by world.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
@@ -1099,12 +1099,15 @@ written as a plan.
     with no way out.
   - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
     strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
-  - Strata: the ground's rock in layers, under the whole surface (the user's), tilted and folded with the land, seen where it's cut (cliffs, canyons, caves, worn
-    slopes); which rocks, how thick and how folded, the planet style's (Mars's rusty sandstones and basalts, the Moon's dust
-    over basalt and broken rock). From stones there are already, by a tag (the user's), so packs and mods can add theirs. Ores kept (the user's
-    rule): only the upper ground's in layers, plain stone always under them and deepslate further down, at the game's own
-    heights, so the deep ores lie as ever; the layers up in mountains with plain stone among them, for the coal, iron and
-    emeralds that lie high.
+  - Strata (built: `Strata`): the ground's rock in layers under the whole surface (the user's), laid flat, tilted over some 14,000
+    blocks and folded with the land (more in its ranges), so they're seen where it's cut: cliffs, valleys, caves. Not following
+    the surface, as TerraForged's do. From stones there are already, by tag (the user's): `astronautics:strata`, thick, and
+    `astronautics:strata_seams`, thin ones between. They end 46 blocks or so down, and at y 8 whatever's over it: plain stone
+    under that, and deepslate, for ore generators and the deep ores (the user's rule). Ores and caves take the layers for stone,
+    in this world type only.
+  - Each class's own geology (the user's): its own tag of stones, how thick its layers are and how folded, in its style. M all
+    kinds, much folded; O limestone over basalt; L older, gentler; H sandstones, tilted; P old granites under the ice; K rusty
+    sandstone and basalt, near flat; N lava flows, crumpled in its highlands; D basalt over broken rock, no folds; Y the nether's.
   - Ores by world (the user's): which, how much and how deep the planet style's, from how the world came to be. Coal only where
     there's been life enough to bury (class M); others by their making. A style that says nothing has the game's own. A
     pack's or mod's ores in the lists too, by tag; what Create needs (iron, copper, zinc) all found on the starting world.

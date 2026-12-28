@@ -56,6 +56,7 @@ import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
 import net.kernelpanicsoft.astronautics.world.PlanetLand
+import net.kernelpanicsoft.astronautics.world.Strata
 import net.kernelpanicsoft.astronautics.world.Wear
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
@@ -101,6 +102,7 @@ object CreateAstronautics {
 		Craters.register()
 		PlanetLand.register()
 		Wear.register()
+		Strata.register()
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityJoin)
 		NeoForge.EVENT_BUS.addListener(SpacetimeField::onEntityLeave)
 		AstronauticsForceGroups.register()

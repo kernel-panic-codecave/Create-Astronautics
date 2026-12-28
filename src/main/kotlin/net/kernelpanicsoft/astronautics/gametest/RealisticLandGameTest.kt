@@ -12,18 +12,25 @@ import net.kernelpanicsoft.astronautics.world.Craters
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.Strata
 import net.kernelpanicsoft.astronautics.world.Wear
 import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.tags.BiomeTags
+import net.minecraft.tags.BlockTags
+import net.minecraft.util.RandomSource
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.LevelHeightAccessor
 import net.minecraft.world.level.NoiseColumn
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+import net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest
 import java.util.Random
 import kotlin.math.abs
 
@@ -239,6 +246,63 @@ class RealisticLandGameTest {
 		}
 		PlanetSurfaces.remove(server, own)
 		CreateAstronautics.LOGGER.info("Realistic land: a far tile, by its cells: {}", times)
+		succeed()
+	}
+
+	/** Its rock in layers under all of its surface, plain stone under them; ore in them as in stone, though in no other world. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticRockLiesInLayers() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_strata"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val random = Random(23)
+		val places = generateSequence { random.nextInt(2_000_000) - 1_000_000 to random.nextInt(1_600_000) - 800_000 }.filter { (x, z) -> land.column(x, z).height > 70 }.take(8).toList()
+		val at = BlockPos.MutableBlockPos()
+		var layered = 0; var other = 0; var under = 0; var stray = 0; var without = 0
+		val rocks = HashMap<String, Int>(); val soils = HashMap<String, Int>()
+		fun name(state: BlockState) = BuiltInRegistries.BLOCK.getKey(state.block).path
+		for ((px, pz) in places) {
+			val p = ChunkPos(px shr 4, pz shr 4)
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			for (z in 0 until 16 step 3) for (x in 0 until 16 step 3) {
+				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+				val column = land.column(bx, bz)
+				val lie = land.lie(bx, bz); val least = land.plain(bx, bz)
+				var seen = 0
+				for (y in column.top downTo -20) {
+					val block = chunk.getBlockState(at.set(bx, y, bz))
+					if (block.isAir || !block.fluidState.isEmpty) continue
+					// (Under its soil, or its sand.)
+					if (y > column.top - 12) continue
+					if (y >= least) {
+						if (block == land.strata.at(y, lie)) { layered++; seen++; rocks.merge(name(block), 1, Int::plus) }
+						// (Soil and sand on a cave's floor near the surface, or down a desert, are the game's own; rock's never but the land's.)
+						else if (block.`is`(Strata.ROCKS) || block.`is`(Strata.SEAMS)) other++ else soils.merge(name(block), 1, Int::plus)
+					} else if (block.`is`(Blocks.STONE) || block.`is`(Blocks.DEEPSLATE)) under++ else stray++
+				}
+				if (seen == 0) without++
+			}
+		}
+		// (Ore in what the game has none in, all the way up: a chunk with its features.)
+		val limestone = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:limestone")).defaultBlockState()
+		val test = TagMatchTest(BlockTags.STONE_ORE_REPLACEABLES)
+		val source = RandomSource.create(1L)
+		val here = Strata.ores(planet) { test.test(limestone, source) }
+		val elsewhere = Strata.ores(server.overworld()) { test.test(limestone, source) }
+		val before = test.test(limestone, source)
+		val cut = Strata.carved(planet.chunkSource.randomState(), limestone); val uncut = Strata.carved(server.overworld().chunkSource.randomState(), limestone)
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic land: rock in layers {}, not {}; {} plain under them, {} not; {} columns without; {}; soil among them {}", layered, other, under, stray, without, rocks, soils)
+		assertTrue(layered > 2000 && other == 0) { "$other of ${layered + other} blocks of rock not in the land's layers" }
+		assertTrue(soils.values.sum() < layered / 10) { "soil in the layers: $soils" }
+		assertTrue(under > 500 && stray == 0) { "$stray of ${under + stray} blocks under the layers not plain" }
+		assertTrue(without == 0) { "$without columns without layers" }
+		assertTrue(rocks.size >= 5) { "only $rocks" }
+		assertTrue(here && !elsewhere && !before) { "ore in limestone: here $here, in another world $elsewhere, not being put in $before" }
+		assertTrue(cut && !uncut) { "limestone cut by caves: here $cut, in another world $uncut" }
 		succeed()
 	}
 

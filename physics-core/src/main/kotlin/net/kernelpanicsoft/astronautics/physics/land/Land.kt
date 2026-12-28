@@ -61,6 +61,8 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	private val tables = GlobeNoise(seed xor 0x51AB21)
 	private val tops = GlobeNoise(seed xor 0x51AB22)
 	private val rough = GlobeNoise(seed xor 0x51AB23)
+	private val beds = GlobeNoise(seed xor 0x51AB24)
+	private val folds = GlobeNoise(seed xor 0x51AB25)
 
 	internal val drainage = Drainage(this)
 
@@ -95,6 +97,21 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		val flat = 52.0 + 14.0 * top
 		val over = (gentle + (flat - gentle) * table).let { it + (high - it) * range }
 		out.summit = min(out.low + settings.relief * shore * max(over, 3.0), settings.sea + 1.0 + shore * (HIGHEST - settings.sea))
+	}
+
+	/** How much lower the layers of its rock lie at ([x], [z]) than where they're level (blocks): tilted from land to land, and folded, the more where its [range]s were thrown up. */
+	fun lie(x: Double, z: Double, range: Double): Double {
+		val at = room.get().at
+		globe.toGlobe(x, z, at)
+		fun of(noise: GlobeNoise, wave: Double, octaves: Int) = (2.0 * radius / wave).let { noise.at(at[0] * it, at[1] * it, at[2] * it, octaves) }
+		return 420.0 * of(beds, 14_000.0, 2) + (16.0 + 44.0 * range) * of(folds, 900.0, 2) + (2.0 + 5.0 * range) * of(folds, 130.0, 2)
+	}
+
+	/** How far down (blocks) the layers go at ([x], [z]), plain stone under them. */
+	fun cover(x: Double, z: Double): Double {
+		val at = room.get().at
+		globe.toGlobe(x, z, at)
+		return (2.0 * radius / 500.0).let { 46.0 + 24.0 * beds.at(at[0] * it, at[1] * it, at[2] * it, 2) }
 	}
 
 	/** The place at ([x], [z]); of ground looked at only every [cell] blocks, its valleys too small for that evened out. */

@@ -74,6 +74,11 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake).also { recent.keys[slot] = key; recent.columns[slot] = it }
 	}
 
+	/** How its rock's layers lie at block [x], [z] ([Land.lie]); how low they go there ([Land.cover]; plain stone from [Strata.LEAST] down, whatever's over it); and which they are. */
+	fun lie(x: Int, z: Int): Double = land.lie(x + 0.5, z + 0.5, column(x, z).range)
+	fun plain(x: Int, z: Int): Double = max(column(x, z).height - land.cover(x + 0.5, z + 0.5), Strata.LEAST)
+	val strata: Strata by lazy { Strata(land.seed) }
+
 	/** How steeply the ground rises (blocks a block) east, and south, at block [x], [z]. */
 	fun slopeX(x: Int, z: Int): Double = (column(x + 2, z).height - column(x - 2, z).height) / 4.0
 	fun slopeZ(x: Int, z: Int): Double = (column(x, z + 2).height - column(x, z - 2).height) / 4.0
@@ -162,7 +167,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 
 		/**
 		 * The overworld's noise settings, its ground [Land]'s: exactly, block by block, not between the lattice's corners;
-		 * its top as [Wear] has it, then the game's own; its caves the game's own, under it, as are its ores, its aquifers and its climate.
+		 * its top as [Wear] has it, then the game's own, its rock [Strata]; its caves the game's own, under it, as are its ores, its aquifers and its climate.
 		 */
 		fun settings(context: BootstrapContext<NoiseGeneratorSettings>) {
 			val own = NoiseGeneratorSettings.overworld(context, false, false)
@@ -191,7 +196,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			val router = NoiseRouter(r.barrierNoise(), r.fluidLevelFloodednessNoise(), r.fluidLevelSpreadNoise(), r.lavaNoise(), r.temperature(), r.vegetation(),
 				r.continents(), part(Function.Part.EROSION), part(Function.Part.DEPTH), part(Function.Part.RIDGES), part(Function.Part.ROUGH),
 				DensityFunctions.min(part(Function.Part.GROUND), hollow), r.veinToggle(), r.veinRidged(), r.veinGap())
-			context.register(SETTINGS, NoiseGeneratorSettings(own.noiseSettings(), own.defaultBlock(), own.defaultFluid(), router, SurfaceRules.sequence(Wear.rule(), own.surfaceRule()), own.spawnTarget(),
+			context.register(SETTINGS, NoiseGeneratorSettings(own.noiseSettings(), own.defaultBlock(), own.defaultFluid(), router, Strata.Rule(SurfaceRules.sequence(Wear.rule(), own.surfaceRule())), own.spawnTarget(),
 				own.seaLevel(), own.disableMobGeneration(), own.aquifersEnabled(), own.oreVeinsEnabled(), own.useLegacyRandomSource()))
 		}
 

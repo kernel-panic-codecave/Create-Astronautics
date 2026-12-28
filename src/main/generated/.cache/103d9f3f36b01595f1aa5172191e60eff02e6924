@@ -1,5 +1,5 @@
-// 1.21.1	2026-12-27T22:27:25.214645273	Registries
+// 1.21.1	2026-12-27T23:35:52.83881252	Registries
 4e6f5ec0d13d996446caf8f8d42a3eda8a32dd4c data/astronautics/dimension_type/space.json
 89cc4f9c8ae7dd759c4e3765d05e290d84bf0eb7 data/astronautics/dimension_type/throat.json
-f7c88fcedaf48dd5b29b2c3bc270730ffcd0ecd4 data/astronautics/worldgen/noise_settings/realistic.json
+b427389102b872b14128d7456960c4cfc1f54ce3 data/astronautics/worldgen/noise_settings/realistic.json
 aa52437e5cbb5f8a63c9548ad204a8c67a66e469 data/astronautics/worldgen/world_preset/realistic.json
