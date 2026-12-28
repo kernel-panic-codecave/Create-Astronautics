@@ -93,10 +93,12 @@ object PackSky {
 	fun space(within: Giants.Within?, modelView: Matrix4f, projection: Matrix4f) {
 		draw(null, 1.0, 1.0, modelView, projection)
 		sky.w = 3f
+		// (Past the planets before it. Never quite none: the pack makes a colour of it, whatever its strength.)
+		val lit = PackSun.lit().toFloat().coerceAtLeast(1e-4f)
+		straight.set(lit, lit, lit, 1f)
 		if (within == null) return
 		about.set(within.colour[0].toFloat(), within.colour[1].toFloat(), within.colour[2].toFloat(), within.about.toFloat())
-		// (Never quite none: the pack makes a colour of it, whatever its strength.)
-		straight.set(within.straight[0].toFloat().coerceAtLeast(1e-4f), within.straight[1].toFloat().coerceAtLeast(1e-4f), within.straight[2].toFloat().coerceAtLeast(1e-4f), 1f)
+		straight.set((within.straight[0].toFloat() * lit).coerceAtLeast(1e-4f), (within.straight[1].toFloat() * lit).coerceAtLeast(1e-4f), (within.straight[2].toFloat() * lit).coerceAtLeast(1e-4f), 1f)
 	}
 
 	/** A sky that's the pack's own. */

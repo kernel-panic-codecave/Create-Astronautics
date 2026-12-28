@@ -77,10 +77,9 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		event.blue = air?.get(2)?.toFloat() ?: 0f
 	}
 
-	/** In a giant's air, all in it's lit by that by day, there being no other light out here. */
+	/** What's out here lit by its star, and in a giant's air by that (SpaceLight), there being no other light. */
 	override fun adjustLightmapColors(level: ClientLevel, partialTicks: Float, skyDarken: Float, blockLightRedFlicker: Float, skyLight: Float, pixelX: Int, pixelY: Int, colors: Vector3f) {
-		val air = Giants.within ?: return
-		colors.max(Vector3f(air.colour[0].toFloat(), air.colour[1].toFloat(), air.colour[2].toFloat()).mul(air.about.toFloat()))
+		SpaceLight.lightmap(level, pixelX, pixelY, colors)
 	}
 
 	override fun renderClouds(level: ClientLevel, ticks: Int, partialTick: Float, poseStack: PoseStack, camX: Double, camY: Double, camZ: Double, modelViewMatrix: Matrix4f, projectionMatrix: Matrix4f): Boolean = true

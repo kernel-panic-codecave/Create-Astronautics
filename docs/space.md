@@ -297,7 +297,10 @@ as you cross the boundary):
   - In space there's no night and no up: the light's always the star's, its colour noon's (by the time of day it would
     go red, or be swapped for the Moon's). Complementary fades its light and shadows out as the Sun crosses the horizon, by how
     far it is from the game's up, which in space is nearly always square to it: its patch has it always full day there
-    (AstroDay), and what's in shade lit as faintly as on a world with no air, there being no skylight to go by. In a planet's shadow it's put out by a uniform of ours the patch uses.
+    (AstroDay), and what's in shade lit as faintly as on a world with no air, there being no skylight to go by. In a planet's shadow it's put out by a uniform of ours the patch uses (astroStraight; `PackSun.lit`, by where the camera is).
+  - **Without a pack** (SpaceLight) ships in space are lit so too, simply: each block face by how it's turned to the star, faint
+    where it's turned away, lamps' light added; flight parts the same; chests, beings and machines evenly, by the lightmap (chests
+    and beings shaded from the star's side). Nothing throws a shadow but planets and moons, so the star's light gets inside ships.
   - Star's colour and strength the same way, by patch; without one, the pack's own daylight, from the right side.
   - Each view its own: a portal's other side has another Sun, so it's asked for by the level being drawn, not once a frame.
 - **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its

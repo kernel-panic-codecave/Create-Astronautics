@@ -49,6 +49,9 @@
     "client.FreedSectionMixin",
     "client.CloudsMixin",
     "client.SurfaceSkyMixin",
+    "client.SunnyShipsMixin",
+    "client.ShipSunMixin",
+    "client.SpaceLightingMixin",
     "portal.VastPortalAreaMixin"
   ],
   "injectors": {

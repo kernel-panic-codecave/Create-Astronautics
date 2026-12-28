@@ -6,9 +6,12 @@ import dev.ryanhcode.sable.Sable
 import dev.ryanhcode.sable.render.dynamic_shade.SableDynamicDirectionalShading
 import dev.ryanhcode.sable.sublevel.ClientSubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.pack.PackSun
+import net.kernelpanicsoft.astronautics.client.space.SpaceLight
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.LevelRenderer
+import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
@@ -24,7 +27,7 @@ import kotlin.math.floor
  * as blocks are, in the solid block layer, shaded by the way each face faces on its block (vanilla's: top 1,
  * north/south 0.8, east/west 0.6, bottom 0.5; baked in, as for blocks; on a ship, by the way it faces in the world if
  * Sable's dynamic shading is on, else on its ship, as Sable's blocks are) and lit
- * from the block it faces into, in the metal texture tinted (or a casing in the block it's styled as: Copycat).
+ * from the block it faces into (in space, by the star as each face is turned to it: SpaceLight), in the metal texture tinted (or a casing in the block it's styled as: Copycat).
  */
 object SolidParts {
 	private val METAL = CreateAstronautics.id("block/flight_metal")
@@ -67,6 +70,8 @@ object SolidParts {
 		// ship: as theirs, then. Its shader does it for chunks only, so here it's baked.)
 		val turn = ship(entity)?.renderPose()?.orientation()?.let { Quaternionf(it.x().toFloat(), it.y().toFloat(), it.z().toFloat(), it.w().toFloat()) }
 		val world = Vector3f()
+		// (In space: where their star is, if it's ours to light them by.)
+		val star = SpaceLight.star()?.let { PackSun.way() }
 		val n = Vector3f()
 		val centre = Vector3f()
 		val p = Vector3f()
@@ -79,13 +84,20 @@ object SolidParts {
 			val tint = tint(entity, part)
 			for (quad in mesh.quads) {
 				local.transformDirection(n.set(quad.normal)).normalize()
-				val shade = shade(turn?.transform(world.set(n)) ?: n)
+				val facing = turn?.transform(world.set(n)) ?: world.set(n)
+				var shade = shade(facing)
 				// (Lit from the block it faces into: as a block's face is.)
 				centre.set(0f)
 				for (c in quad.corners) centre.add(local.transformPosition(p.set(c)))
 				centre.div(quad.corners.size.toFloat()).add(n.x * 0.5f, n.y * 0.5f, n.z * 0.5f)
 				val at = entity.blockPos.offset(floor(centre.x).toInt(), floor(centre.y).toInt(), floor(centre.z).toInt())
-				val light = lights.getOrPut(at.asLong()) { LevelRenderer.getLightColor(level, at) }
+				var light = lights.getOrPut(at.asLong()) { LevelRenderer.getLightColor(level, at) }
+				if (star != null) {
+					// (A vertex has one place in the lightmap: the star's light or the lamps', whichever's more.)
+					val lamps = LightTexture.block(light)
+					val sunny = SpaceLight.facing(facing, star)
+					if (sunny * 15f >= lamps) { shade = sunny; light = SpaceLight.packed(0, SpaceLight.SUN) } else light = SpaceLight.packed(lamps, SpaceLight.SHADE)
+				}
 				val view = normals.transform(Vector3f(quad.normal)).normalize()
 				for ((i, c) in quad.corners.withIndex()) {
 					buffer.addVertex(toView, c.x, c.y, c.z)

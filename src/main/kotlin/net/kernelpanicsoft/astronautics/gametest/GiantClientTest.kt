@@ -7,6 +7,7 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.Giants
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.toDegrees
@@ -21,6 +22,7 @@ import net.minecraft.world.level.LightLayer
 import net.minecraft.world.level.block.Blocks
 import org.joml.Matrix3d
 import org.joml.Quaterniond
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -137,7 +139,7 @@ class GiantClientTest {
 			val play = SystemDimensions.play(galaxy.system(galaxy.home))
 			val target = play.bodies.first { it.name == "Jupiter" }
 			val map = SphereFrames.mapKey(galaxy.home.id, target.path)
-			for ((file, height, lit) in listOf(Triple("a_space", 60.0, true), Triple("b_space_dark", 60.0, false), Triple("c_clouds", 0.2, true))) {
+			for ((file, height, lit) in listOf(Triple("a_space", 60.0, true), Triple("b_space_dark", 60.0, false), Triple("c_clouds", 0.2, true), Triple("d_behind", 60.0, true))) {
 				var place = DoubleArray(3)
 				var from = DoubleArray(3)
 				onServer { server ->
@@ -146,7 +148,8 @@ class GiantClientTest {
 					val sun = DoubleArray(3).also { play.position(play.stars[0], now, it) }
 					val a = atan2(sun[2] - at[2], sun[0] - at[0])
 					val r = (SphereFrames.trueRadius(target) + height * GiantAir.scale(target)) / Grid.scale(GalaxyWorld.of(server), map)
-					place = doubleArrayOf(r * cos(a + 0.5), 0.0, r * sin(a + 0.5))
+					val round = a + if (file == "d_behind") PI else 0.5
+					place = doubleArrayOf(r * cos(round), 0.0, r * sin(round))
 					for (f in LocalFrames.frames(server).toList()) LocalFrames.remove(server, f.id)
 					val (made, level) = LocalFrames.make(server, map, place, DoubleArray(3))
 					LocalFrames.hold(server, made, place, DoubleArray(3))
@@ -161,6 +164,11 @@ class GiantClientTest {
 					for (cx in -2..2) for (cz in -2..2) level.setChunkForced(cx, cz, true)
 					for (u in -4..4) for (v in -4..4) on(u, v, 0).let { blocks += it; level.setBlock(it, (if ((u + v) % 2 == 0) Blocks.WHITE_CONCRETE else Blocks.IRON_BLOCK).defaultBlockState(), 3) }
 					for (out in 1..4) on(0, 0, out).let { blocks += it; level.setBlock(it, Blocks.ORANGE_CONCRETE.defaultBlockState(), 3) }
+					// (What's not drawn as blocks are: a chest and a thruster on its face, and a lamp on its back.)
+					for ((at, block) in listOf(on(-3, 3, 1) to Blocks.CHEST, on(3, 3, 1) to AstronauticsBlocks.HYDROGEN_THRUSTER.get(), on(3, -3, -1) to Blocks.GLOWSTONE, on(-3, -3, -1) to Blocks.CHEST)) {
+						blocks += at
+						level.setBlock(at, block.defaultBlockState(), 3)
+					}
 					SubLevelAssemblyHelper.assembleBlocks(level, middle, blocks, BoundingBox3i(middle.offset(-4, -4, -4), middle.offset(4, 4, 4)))
 					val player = server.playerList.players.first()
 					player.teleportTo(level, 0.5, 0.0, 0.5, setOf(), 0f, 0f)
