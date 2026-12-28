@@ -65,7 +65,9 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		val cell = max(1.0, Craters.cell())
 		if (recent.cell != cell) { recent.keys.fill(Long.MIN_VALUE); recent.cell = cell }
 		val key = (x.toLong() shl 32) xor (z.toLong() and 0xFFFFFFFFL)
-		val slot = (z and KEPT - 1) * KEPT + (x and KEPT - 1)
+		// (By which of the places looked at it is: a far tile's, however far apart, each have room of their own.)
+		val apart = cell.toInt()
+		val slot = (z.floorDiv(apart) and KEPT - 1) * KEPT + (x.floorDiv(apart) and KEPT - 1)
 		if (recent.keys[slot] == key) return recent.columns[slot]!!
 		val place = land.at(x + 0.5, z + 0.5, cell)
 		val raised = craters?.height(x, z) ?: 0.0
@@ -117,7 +119,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 	}
 
 	companion object {
-		/** A thread keeps this many columns each way: a chunk's, and those round it. */
+		/** A thread keeps this many columns each way: a chunk's, and those round it, or a far tile's. */
 		private const val KEPT = 64
 
 		/** Less humid than this is dry: the game's driest climates, deserts and savannas and the cold ones like them. */

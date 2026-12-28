@@ -202,6 +202,46 @@ class RealisticLandGameTest {
 		succeed()
 	}
 
+	/** How long far terrain takes to read of it, tile by tile, seen every few blocks and every few hundred (logged). */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticFarTerrainTimed() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_timed"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val sampler = LodTiles.ground(planet).sampler
+		val biomes = server.registryAccess().registryOrThrow(Registries.BIOME)
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val random = Random(17)
+		val corners = generateSequence { random.nextInt(1000) * 1024 - 512_000 to random.nextInt(800) * 1024 - 409_600 }.filter { (x, z) -> land.column(x, z).height > 70 }.take(13).toList()
+		val n = 33
+		val times = listOf(2, 16, 64, 256).associateWith { cell ->
+			var read = 0L; var ruled = 0L
+			// (The first of them warms it up.)
+			for ((t, corner) in corners.withIndex()) Craters.over(cell.toDouble()) {
+				val (x0, z0) = corner
+				val start = System.nanoTime()
+				val guess = intArrayOf(95)
+				val grid = if (cell <= 4) sampler.sampleGrid(x0.toLong(), z0.toLong(), cell, n, Long::toInt, Long::toInt)!!
+					else Array(n * n) { sampler.sample(x0 + it % n * cell, z0 + it / n * cell, guess) }
+				val between = System.nanoTime()
+				val probe = SurfaceProbe.of(sampler, biomes, cell >= 16)!!
+				for (j in 0 until n) for (i in 0 until n) {
+					val here = grid[j * n + i]
+					val east = grid[j * n + minOf(i + 1, n - 1)].top - grid[j * n + maxOf(i - 1, 0)].top
+					val south = grid[minOf(j + 1, n - 1) * n + i].top - grid[maxOf(j - 1, 0) * n + i].top
+					probe.layers(x0 + i * cell, z0 + j * cell, here.top, here.fluid != null, here.fluidTop, east / (2.0 * cell), south / (2.0 * cell), cell.toDouble())
+				}
+				if (t > 0) { read += between - start; ruled += System.nanoTime() - between }
+			}
+			"%.1f ms read, %.1f ruled".format(read / 1e6 / (corners.size - 1), ruled / 1e6 / (corners.size - 1))
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic land: a far tile, by its cells: {}", times)
+		succeed()
+	}
+
 	private fun riversOf(land: PlanetLand, random: Random, many: Int) =
 		generateSequence { random.nextInt(3_000_000) - 1_500_000 to random.nextInt(2_000_000) - 1_000_000 }.filter { (x, z) -> land.column(x, z).water > 66.0 }.take(many).toList()
 

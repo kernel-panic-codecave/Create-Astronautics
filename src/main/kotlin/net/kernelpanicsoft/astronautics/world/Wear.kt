@@ -43,20 +43,34 @@ class Wear(val left: Left) : SurfaceRules.ConditionSource {
 		val land = PlanetSurfaces.land(context.randomState) ?: return SurfaceRules.Condition { false }
 		val noise = context.randomState.getOrCreateNoise(PlanetStyles.GROUND)
 		val told = context.chunk as? Sloped
-		// (Asked block after block down the same column: worked out once for each.)
-		var x = Int.MIN_VALUE; var z = Int.MIN_VALUE; var here = false
-		return SurfaceRules.Condition {
-			// (Told anew each time: a stand-in's asked about one column after another, some of them twice.)
-			if (told != null || context.blockX != x || context.blockZ != z) {
-				x = context.blockX; z = context.blockZ
-				here = of(land, noise, x, z, told) == left
+		val last = last.get()
+		return SurfaceRules.Condition { last.of(land, noise, context.blockX, context.blockZ, told) == left }
+	}
+
+	/** What a thread last found left, and where: asked for each kind of it, block after block down the same column, it's worked out once. */
+	private class Last {
+		private var land: PlanetLand? = null
+		private var x = 0
+		private var z = 0
+		private var slopeX = 0.0
+		private var slopeZ = 0.0
+		private var span = 0.0
+		private var left = Left.NOTHING
+
+		fun of(land: PlanetLand, noise: NormalNoise, x: Int, z: Int, told: Sloped?): Left {
+			// (Not told: as no span is.)
+			val slopeX = told?.slopeX ?: 0.0; val slopeZ = told?.slopeZ ?: 0.0; val span = told?.span ?: -1.0
+			if (this.land !== land || this.x != x || this.z != z || this.slopeX != slopeX || this.slopeZ != slopeZ || this.span != span) {
+				left = Companion.of(land, noise, x, z, told)
+				this.land = land; this.x = x; this.z = z; this.slopeX = slopeX; this.slopeZ = slopeZ; this.span = span
 			}
-			here
+			return left
 		}
 	}
 
 	companion object {
 		private val CODEC: MapCodec<Wear> = (StringRepresentable.fromEnum(Left::values) as Codec<Left>).fieldOf("left").xmap(::Wear, Wear::left)
+		private val last = ThreadLocal.withInitial { Last() }
 		private val REGISTER = DeferredRegister.create(Registries.MATERIAL_CONDITION, CreateAstronautics.MOD_ID)
 
 		init {
