@@ -10,6 +10,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.data.AstronauticsLang.english
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
+import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.GlacialBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.GreenhouseBiomes
@@ -42,11 +43,17 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				DatapackBuiltinEntriesProvider(
 					output, registries,
 					RegistrySetBuilder()
-						.add(Registries.DIMENSION_TYPE, AstronauticsDimensions::bootstrap),
+						.add(Registries.DIMENSION_TYPE, AstronauticsDimensions::bootstrap)
+						.add(Registries.NOISE_SETTINGS, PlanetLand::settings)
+						.add(Registries.WORLD_PRESET, PlanetLand::preset),
 					setOf(CreateAstronautics.MOD_ID),
 				)
 			}
-			// Planet styles (PlanetStyles' data): class M's Earth-like (gaia) worlds as the overworld is, class Y's demon
+			// The planet classes (PlanetClassFiles' data).
+			addProvider(isServer) { output, _ -> PlanetClassProvider(output, CreateAstronautics.MOD, true) }
+			// Gas and ice giants' styles (GiantStyleFiles' data).
+			addProvider(isServer) { output, _ -> GiantStyleProvider(output, CreateAstronautics.MOD, true) }
+			// Planet styles (PlanetStyles' data): class M's (gaia) worlds as the overworld is, class Y's demon
 			// (hell) ones as the nether is; class K's rust worlds, class H's hot ones, class L's marginal ones, class P's
 			// glacial ones, class N's greenhouse ones and class D's planetoids over the overworld's ground; class O's ocean
 			// worlds the overworld sunk under its sea.
@@ -64,16 +71,23 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						val ochrum = AllPaletteStoneTypes.OCHRUM.baseBlock.get()
 						style("gaia") {
 							forClasses(PlanetClass.M)
+							colour(0x2C5C90)
 							weather(rain = 0.16, storms = 0.1, cloud = 0.55)
 							caps(72.0)
 							generator(LevelStem.OVERWORLD)
 						}
 						style("hell") {
 							forClasses(PlanetClass.Y)
+							colour(0x7A2616)
 							generator(LevelStem.NETHER)
 						}
 						style("rust") {
 							forClasses(PlanetClass.K)
+							// (No plates to fold them: laid down by its old water and wind, on its lava.)
+							strata("rust", seams = true, base = true, thick = 1.5, tilt = 0.15, fold = 0.1)
+							colour(0xB4724B)
+							// (Iron's dust: rusty, and coarse.)
+							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)
 							weather(rain = 0.0, storms = 0.0, cloud = 0.08)
 							generator(LevelStem.OVERWORLD)
 							caps(76.0, RustBiomes.POLAR_CAP, only = true)
@@ -99,6 +113,10 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("hot") {
 							forClasses(PlanetClass.H)
+							strata("hot", seams = true, thick = 2.0, fold = 0.15)
+							colour(0xC09860)
+							// (Iron's dust: rusty, and coarse.)
+							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)
 							weather(rain = 0.0, storms = 0.0, cloud = 0.05)
 							generator(LevelStem.OVERWORLD)
 							rule(HotBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
@@ -119,6 +137,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("marginal") {
 							forClasses(PlanetClass.L)
+							// (Old ranges, long worn.)
+							strata("marginal", seams = true, thick = 1.2, tilt = 0.8, fold = 0.5)
+							colour(0x7C7A42)
 							weather(rain = 0.06, storms = 0.05, cloud = 0.35)
 							caps(68.0, MarginalBiomes.ICE_CAP)
 							generator(LevelStem.OVERWORLD)
@@ -142,6 +163,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("glacial") {
 							forClasses(PlanetClass.P)
+							// (Old, hard rock, what lay on it scraped off by its ice.)
+							strata("glacial", thick = 1.5, tilt = 0.8, fold = 0.6)
+							colour(0xD3E3F0)
 							weather(rain = 0.15, storms = 0.0, cloud = 0.5)
 							generator(LevelStem.OVERWORLD)
 							rule(GlacialBiomes.SHELF, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_BEACH)
@@ -159,6 +183,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("ocean") {
 							forClasses(PlanetClass.O)
+							// (Limestone, of all that lived in its seas, over their basalt floors.)
+							strata("ocean", base = true, tilt = 0.5, fold = 0.4)
+							colour(0x2C5C90)
 							weather(rain = 0.25, storms = 0.15, cloud = 0.7)
 							generator(LevelStem.OVERWORLD)
 							// (The overworld as it is, its continents sunk nearly all under the sea, and warmer: reefs and islands.)
@@ -167,6 +194,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("planetoid") {
 							forClasses(PlanetClass.D)
+							// (Broken up by all that's fallen on it, over old lava.)
+							strata("planetoid", base = true, tilt = 0.1, fold = 0.0, broken = 1.0)
 							generator(LevelStem.OVERWORLD)
 							shift(Noises.CONTINENTALNESS, 0.3)
 							// (No rain or rivers cut it: rolling ground, its craters what there is of it.)
@@ -187,6 +216,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("greenhouse") {
 							forClasses(PlanetClass.N)
+							// (Flow on flow of lava, crumpled where its crust was pushed together.)
+							strata("greenhouse", thick = 1.3, tilt = 0.2, fold = 0.05, crumple = 1.5)
+							colour(0xD8C588)
 							weather(rain = 0.0, storms = 0.0, cloud = 1.0)
 							generator(LevelStem.OVERWORLD)
 							rule(GreenhouseBiomes.LOWLANDS, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER,

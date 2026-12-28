@@ -5,10 +5,11 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
-import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.Giant
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyle
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyles
 import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
@@ -40,16 +41,18 @@ object GiantAir {
 	const val HEIGHTS = 10.0
 
 	/** What a giant's all worked out from. */
-	private data class Made(val seed: Long, val ice: Boolean, val temperature: Double)
+	private data class Made(val seed: Long, val style: GiantStyle, val temperature: Double, val planetClass: PlanetClass)
 
 	private val giants = ConcurrentHashMap<Made, Giant>()
 
-	/** [body]'s air, in [system]; null if it's no giant. */
-	fun of(system: PlaySystem, body: PlayBody): Giant? {
+	/** [body]'s air, in [system], as the one of [styles] that it's of has it; null if it's no giant. */
+	fun of(system: PlaySystem, body: PlayBody, styles: GiantStyles): Giant? {
 		val star = system.system.star
 		val planet = body.body?.takeIf { it.build.giant } ?: return null
-		val made = Made(Hash.of(star.id, body.path.hashCode().toLong()), planet.build == BodyBuild.ICE_GIANT, PlanetClass.equilibrium(star.totalLuminosity, planet.orbit.a))
-		return giants.getOrPut(made) { Giant(made.seed, made.ice, made.temperature) }
+		val seed = Hash.of(star.id, body.path.hashCode().toLong())
+		val temperature = PlanetClass.equilibrium(star.totalLuminosity, planet.orbit.a)
+		val made = Made(seed, styles.of(planet.planetClass, planet.build, planet.mass, temperature, seed), temperature, planet.planetClass)
+		return giants.getOrPut(made) { Giant(seed, made.style, temperature, planet.planetClass.gases) }
 	}
 
 	/** How high (true blocks) [body]'s air thins by e in: as far beside its lowest orbit as a planet's. */

@@ -44,7 +44,7 @@ class AtmosphereTest {
 	fun pictures() {
 		val folder = System.getenv("ASTRONAUTICS_SKIES")?.let(::File) ?: return
 		folder.mkdirs()
-		val mars = Atmosphere(670_000.0, 1900.0, 0.05, 6.0, 1.0)
+		val mars = Atmosphere(670_000.0, 1900.0, 0.05, 6.0, 1.0, 0xFFAD61)
 		for ((name, air, height, sun) in listOf(
 			Look("1_noon", earth, 80.0, 60.0), Look("2_afternoon", earth, 80.0, 20.0), Look("3_low", earth, 80.0, 5.0), Look("4_sunset", earth, 80.0, 0.0), Look("5_dusk", earth, 80.0, -4.0),
 			Look("6_late", earth, 80.0, -9.0), Look("7_high_10k", earth, 10_000.0, 40.0), Look("8_edge_31k", earth, 31_000.0, 40.0), Look("9_mars_noon", mars, 80.0, 60.0), Look("9_mars_sunset", mars, 80.0, 1.0))) {

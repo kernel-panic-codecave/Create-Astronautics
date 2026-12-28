@@ -1,0 +1,37 @@
+{
+  "found": [
+    {
+      "mass": {
+        "min": 0.08
+      },
+      "temperature": "habitable",
+      "water": {
+        "max": 0.35
+      }
+    },
+    {
+      "mass": {
+        "min": 0.08
+      },
+      "temperature": {
+        "max": 265.0,
+        "min": 220.0
+      },
+      "water": {
+        "min": 0.5
+      }
+    }
+  ],
+  "gases": {
+    "astronautics:argon": 0.01,
+    "astronautics:nitrogen": 0.83,
+    "astronautics:oxygen": 0.16
+  },
+  "letter": "L",
+  "pressure": 0.8,
+  "usual": {
+    "cold": 220.0,
+    "hot": 330.0,
+    "usual": 280.0
+  }
+}

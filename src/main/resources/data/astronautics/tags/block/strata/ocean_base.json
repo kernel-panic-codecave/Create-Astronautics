@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:basalt",
+    "minecraft:smooth_basalt",
+    {
+      "id": "create:scoria",
+      "required": false
+    }
+  ]
+}

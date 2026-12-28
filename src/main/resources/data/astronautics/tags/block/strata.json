@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "#c:stones",
+    {
+      "id": "create:limestone",
+      "required": false
+    },
+    {
+      "id": "create:scoria",
+      "required": false
+    },
+    {
+      "id": "create:scorchia",
+      "required": false
+    }
+  ]
+}

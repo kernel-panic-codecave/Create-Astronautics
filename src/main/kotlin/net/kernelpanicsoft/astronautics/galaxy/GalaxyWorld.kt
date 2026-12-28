@@ -16,6 +16,7 @@ import java.nio.file.Path
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyPresets
+import net.kernelpanicsoft.astronautics.world.PlanetClassFiles
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.MinecraftServer
@@ -88,8 +89,9 @@ object GalaxyWorld {
 	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String) : ClientboundPacket {
 		// (Made off the main thread: a galaxy takes a while to build; the client's copy till then the one before.)
 		override fun handleOnClient(context: IPacketContext) {
+			val classes = PlanetClassFiles.classes(context.player.registryAccess())
 			async {
-				val galaxy = Galaxy(Data(preset, stars, seed, design).parameters())
+				val galaxy = Galaxy(Data(preset, stars, seed, design).parameters(), classes)
 				client = galaxy
 				galaxy.sectors.prepareNames()
 			}
@@ -112,7 +114,7 @@ object GalaxyWorld {
 			val preset = AstronauticsConfig.Server.Galaxy.preset.takeIf { GalaxyPresets.byId(it) != null } ?: GalaxyPresets.MILKY_WAY.id
 			Data(preset, AstronauticsConfig.Server.Galaxy.stars.coerceIn(1.0, GalaxyPresets.MILKY_WAY_STARS), server.worldData.worldGenOptions().seed()).also { it.setDirty() }
 		}, Data::load, null), NAME)
-		val made = Galaxy(data.parameters())
+		val made = Galaxy(data.parameters(), PlanetClassFiles.classes(server.registryAccess()))
 		async { made.sectors.prepareNames() }
 		CreateAstronautics.LOGGER.info("Galaxy: {}, {} stars, radius {} ly", data.preset, "%.3g".format(data.stars), "%.0f".format(made.radius))
 		galaxy = made

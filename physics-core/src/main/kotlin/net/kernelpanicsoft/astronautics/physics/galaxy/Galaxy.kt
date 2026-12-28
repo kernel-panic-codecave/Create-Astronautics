@@ -38,9 +38,11 @@ class GalaxyParameters(
  * centre at their guiding radius' angular rate (a rotation curve flat outside its core) with a small epicycle; their
  * heights stay as generated (no vertical oscillation yet).
  *
+ * Its bodies are of [classes].
+ *
  * Thread-safe: generation is pure, the cell cache concurrent.
  */
-class Galaxy(val parameters: GalaxyParameters) {
+class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = PlanetClasses.OWN) {
 	val seed = parameters.seed
 	val radius = parameters.radius
 	val shape: GalaxyShape = parameters.preset.shape(seed)

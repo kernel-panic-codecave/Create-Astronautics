@@ -1,5 +1,11 @@
 package net.kernelpanicsoft.astronautics.client.space
 
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.galaxy.Body
+import net.minecraft.client.Minecraft
+import net.minecraft.core.RegistryAccess
 import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
@@ -11,6 +17,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Atmosphere
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.minecraft.client.renderer.ShaderInstance
 import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import org.joml.Matrix4f
@@ -31,10 +38,6 @@ object SpaceAir {
 
 	/** The most air a planet's reckoned with (Earth's, 1): thicker would only be dark. */
 	private const val THICKEST = 2.0
-
-	/** Air thinner than this is a dry world's, and this many times as hazy as Earth's, with rust. */
-	private const val DRY = 0.3
-	private const val DUSTY = 6.0
 
 	/** How many planets' air is kept. */
 	private const val KEPT = 32
@@ -62,13 +65,27 @@ object SpaceAir {
 		}
 	}
 
+	/** The world's styles by class, as they're asked for, and the registries they're from. */
+	private class Styles(val from: RegistryAccess) {
+		val byClass = ConcurrentHashMap<PlanetClass, Optional<PlanetStyles.Style>>()
+	}
+
+	@Volatile private var styles: Styles? = null
+
+	/** [planet]'s class's style in this world; null if it has none, or there's no world. */
+	fun style(planet: Body): PlanetStyles.Style? {
+		val registries = Minecraft.getInstance().level?.registryAccess() ?: return null
+		val known = styles?.takeIf { it.from === registries } ?: Styles(registries).also { styles = it }
+		return known.byClass.computeIfAbsent(planet.planetClass) { Optional.ofNullable(PlanetStyles.of(registries, it)?.value()) }.orElse(null)
+	}
+
 	private fun airOf(star: Long, body: PlayBody): Air {
 		val pressure = body.body?.takeIf { !it.build.giant }?.planetClass?.pressure ?: 0.0
 		val radius = SphereFrames.trueRadius(body)
-		return airs.getOrPut("$star ${body.path} $radius $pressure") {
-			val dry = pressure < DRY
+		val look = body.body?.let(::style)?.air ?: PlanetStyles.Air()
+		return airs.getOrPut("$star ${body.path} $radius $pressure ${look.haze} ${look.colour} ${look.dust}") {
 			Air(if (pressure <= 0.0) null else Atmosphere(radius, PlanetGravity.BOUNDARY_SHARE * radius / PlanetGravity.SCALE_HEIGHTS, minOf(pressure, THICKEST),
-				if (dry) DUSTY else minOf(pressure, THICKEST), if (dry) 1.0 else 0.0))
+				look.haze ?: minOf(pressure, THICKEST), look.dust, look.colour))
 		}
 	}
 

@@ -1,4 +1,4 @@
 {
   "replace": false,
-  "values": ["astronautics:ponderflat"]
+  "values": ["astronautics:ponderflat", "astronautics:realistic"]
 }

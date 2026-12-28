@@ -1,11 +1,19 @@
 {
   "classes": [
-    "O"
+    "astronautics:o"
   ],
+  "colour": "#2C5C90",
   "generator": "minecraft:overworld",
   "shifts": {
     "minecraft:continentalness": -0.45,
     "minecraft:temperature": 0.35
+  },
+  "strata": {
+    "base": "#astronautics:strata/ocean_base",
+    "crumple": 0.4,
+    "fold": 0.4,
+    "rocks": "#astronautics:strata/ocean",
+    "tilt": 0.5
   },
   "weather": {
     "cloud": 0.7,
