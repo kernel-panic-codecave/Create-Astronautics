@@ -71,6 +71,7 @@ internal object AstronauticsLang {
 		add("gas.astronautics.carbon_dioxide", "Carbon dioxide")
 		add("gas.astronautics.sulfur_dioxide", "Sulfur dioxide")
 		add("gas.astronautics.methane", "Methane")
+		add("gas.astronautics.ammonia", "Ammonia")
 		add("gas.astronautics.hydrogen", "Hydrogen")
 		add("gas.astronautics.helium", "Helium")
 	}

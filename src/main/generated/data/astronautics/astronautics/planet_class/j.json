@@ -9,8 +9,10 @@
     }
   },
   "gases": {
+    "astronautics:ammonia": 3.0E-4,
     "astronautics:helium": 0.14,
-    "astronautics:hydrogen": 0.86
+    "astronautics:hydrogen": 0.8567,
+    "astronautics:methane": 0.003
   },
   "hazards": [
     "unbreathable",

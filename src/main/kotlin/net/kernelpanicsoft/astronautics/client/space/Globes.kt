@@ -11,7 +11,6 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lod.BlockColours
 import net.kernelpanicsoft.astronautics.physics.toRadians
-import net.kernelpanicsoft.astronautics.space.GiantAir
 import net.kernelpanicsoft.astronautics.space.GlobeFaces
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
@@ -155,7 +154,7 @@ object Globes {
 			if (body.radius / d < POINT) {
 				val lit = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
 				val seen = 0.5 - 0.5 * (lit[0] * centre[0] + lit[1] * centre[1] + lit[2] * centre[2]) / sqrt(centre.sumOf { it * it })
-				val colour = GiantAir.of(play, body)?.plain ?: body.body?.let { plain(it) } ?: 0x909090
+				val colour = Giants.of(play, body)?.plain ?: body.body?.let { plain(it) } ?: 0x909090
 				halo(centre, SKY * POINT * 1.6, mix(colour, 0xFFFFFF, 0.5), (0.25 + 0.75 * seen).toFloat(), modelView, projection)
 				continue
 			}

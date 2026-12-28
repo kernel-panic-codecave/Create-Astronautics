@@ -11,12 +11,15 @@ import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Giant
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyle
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
+import net.kernelpanicsoft.astronautics.world.GiantStyleFiles
 import net.kernelpanicsoft.astronautics.world.PlanetClassFiles
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetSpawn
@@ -306,6 +309,25 @@ class PlanetSurfaceGameTest {
 		assertTrue(bare.isEmpty()) { "no style: $bare" }
 		assertTrue(read.found == listOf(PlanetClass.Found(temperature = PlanetClass.Zone.HABITABLE.band, mass = PlanetClass.Band(above = 0.5)))) { "read as ${read.found}" }
 		assertTrue(wrong.isError) { "a zone there isn't was read" }
+		succeed()
+	}
+
+	/** Gas and ice giants' styles are data (GiantStyleFiles' registry): the game's own as they're written in code; one of a pack's is read, what it leaves out as usual; one that mixes in a gas with no colour isn't. */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 100)
+	fun GameTestHelper.giantStylesAreData() {
+		fun json(style: GiantStyle) = GiantStyleFiles.CODEC.encodeStart(JsonOps.INSTANCE, style).orThrow
+		val styles = GiantStyleFiles.styles(level.server.registryAccess()).all.associateBy { it.id }
+		val changed = GiantStyle.ALL.filterNot { own -> styles[own.id]?.let { json(it) == json(own) } == true }
+		fun read(stirred: String) = GiantStyleFiles.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""{"classes": ["astronautics:j"], "found": {"build": ["gas_giant"]},
+			"gases": {"pack:green": {"colour": [0.2, 0.8, 0.3]}, "pack:red": {"colour": {"high": [0.8, 0.1, 0.1]}, "share": 0.01}},
+			"high": {"gas": "pack:green", "depth": 4, "stirred": [{"gas": "$stirred", "much": {"base": 0.1, "seed": 0.5}}]}, "belts": {"gas": "pack:green", "depth": 6},
+			"deep": {"gas": "pack:green", "depth": 20}, "haze": {"gas": "pack:green", "depth": 0.2}, "clear": [0.1, 0.1, 0.1], "bands": {"wide": 0.4, "blended": 0.6}, "turbulence": {"curl": 0.4}}"""))
+		val style = read("pack:red").orThrow
+		val giant = Giant(5, style, 120.0)
+		CreateAstronautics.LOGGER.info("Giant styles: {}; a pack's clouds {}", styles.keys, giant.zone.toList())
+		assertTrue(changed.isEmpty()) { "not as in code: $changed" }
+		assertTrue(style.bands.wide == GiantStyle.Span(0.4) && style.storms == GiantStyle.Storms() && giant.zone.toList() == listOf(0.2, 0.8, 0.3)) { "read as ${style.bands}, ${style.storms}, ${giant.zone.toList()}" }
+		assertTrue(read("pack:blue").isError) { "a gas with no colour was read" }
 		succeed()
 	}
 

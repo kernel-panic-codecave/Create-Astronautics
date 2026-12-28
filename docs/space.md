@@ -637,6 +637,15 @@ half the size. What they're made of comes of the seed and how warm their star ke
 black and glowing dully, clouds of rock; ice giants pale cyan to deep blue. Heights go by scale heights, as many blocks for
 its radius as a planet's (Jupiter's some 19 000), from where it's one atmosphere: its globe's radius.
 
+**Their styles, as data** (built: GiantStyle, GiantStyleFiles): `data/<pack>/astronautics/giant_style/<id>.json`, for the `classes`
+and where they're `found` (build, and equilibrium temperature: they've no ground), several that fit one sharing by `weight`.
+What `colour` each of its `gases` is, in the `high` clouds, `belts`, `deep` ones and `haze`; what gas makes each of those four, how
+deep, and which are `stirred` in, how much; how `clear` the gas between is; `bands` (how wide, how blended at their edges, how open),
+`winds`, `turbulence` (curl, shear, how rough, how fine) and `storms`. Amounts may go up with cold (`cools`) and by each giant's own
+seed. Which gases there are and how much is the class's: a gas with a `share` counts by how much of it the class has over that, so
+a class with more methane is bluer. The looks above are the game's: jovian, watery, cloudless, alkaline, rock_clouds, uranian and
+neptunian, each number of them as it was before they were data.
+
 **Diving in** (built: GiantAir): gas and ice giants have no level: a dive stays in a frame falling through the giant's map.
 - **Pressure** goes up by e each scale height down; thrusters go by it as on a planet.
 - **Drag** goes by the square of the speed against the air, which turns with the giant. What all in a frame feel alike slows the
@@ -996,7 +1005,7 @@ written as a plan.
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit, stylized and realistic (built); giants as thick air (built).
    6. The Realistic world type (Terrain of our own, below), each its own commit, with pictures before the next: land and rivers
-      (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles; ores by world.
+      (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles (built); ores by world.
 5. Black holes in systems and cells; compact bodies' lensing.
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
@@ -1138,7 +1147,7 @@ written as a plan.
     tilted, folded, crumpled in its ranges and broken up. M all kinds, much folded; O limestone over basalt; L older, gentler; H
     sandstones, tilted; P old granites under the ice; K rusty sandstone over basalt, near flat; N lava flows, crumpled in its
     highlands; D broken rock over basalt, no folds; Y the nether's. Bare on their steep slopes too, but for ground banded already.
-  - Giants' styles (the user's, next): what colour each gas gets, how they mix, turbulence, winds, bands and storms.
+  - Giants' styles (the user's; built: Their styles, under Giants drawn as thick air).
   - Ores by world (the user's): which, how much and how deep the planet style's, from how the world came to be. Coal only where
     there's been life enough to bury (class M); others by their making. A style that says nothing has the game's own. A
     pack's or mod's ores in the lists too, by tag; what Create needs (iron, copper, zinc) all found on the starting world.

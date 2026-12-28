@@ -90,6 +90,8 @@ class PlanetClass(
 
 		private fun air(vararg gases: Pair<String, Double>) = gases.associate { (gas, share) -> "astronautics:$gas" to share }
 
+		private val GIANT_AIR = air("hydrogen" to 0.8567, "helium" to 0.14, "methane" to 0.003, "ammonia" to 0.0003)
+
 		// The game's own. Their files are generated from these; a galaxy made with no others uses them as they are.
 		val D = PlanetClass(own('D'), "D",
 			found = listOf(Found(mass = Band(upTo = AIRLESS)), Found(temperature = Zone.SCORCHING.band, mass = Band(AIRLESS, 1.5))),
@@ -98,7 +100,7 @@ class PlanetClass(
 			listOf(Found(temperature = Zone.HOT.band, mass = AIRY)), usual = Usual(330.0, 420.0, 700.0),
 			gases = air("carbon_dioxide" to 0.7, "nitrogen" to 0.3), hazards = setOf(Hazard.THIN_AIR, Hazard.UNBREATHABLE, Hazard.HEAT))
 		val J = PlanetClass(own('J'), "J", found = listOf(Found(GIANT, mass = Band(upTo = 4000.0))),
-			gases = air("hydrogen" to 0.86, "helium" to 0.14), hazards = setOf(Hazard.UNBREATHABLE, Hazard.CRUSHING))
+			gases = GIANT_AIR, hazards = setOf(Hazard.UNBREATHABLE, Hazard.CRUSHING))
 		val K = PlanetClass(own('K'), "K", 0.05,
 			listOf(Found(temperature = Band(220.0, 265.0), mass = AIRY, water = Band(upTo = 0.5)), Found(temperature = Band(150.0, 220.0), mass = AIRY, water = Band(upTo = 0.3))),
 			usual = Usual(150.0, 215.0, 265.0),
@@ -122,7 +124,7 @@ class PlanetClass(
 			usual = Usual(50.0, 150.0, 220.0),
 			gases = air("nitrogen" to 0.98, "methane" to 0.02), hazards = setOf(Hazard.UNBREATHABLE, Hazard.COLD))
 		val T = PlanetClass(own('T'), "T", found = listOf(Found(GIANT, mass = Band(above = 4000.0))),
-			gases = air("hydrogen" to 0.86, "helium" to 0.14), hazards = setOf(Hazard.UNBREATHABLE, Hazard.CRUSHING, Hazard.RADIATION))
+			gases = GIANT_AIR, hazards = setOf(Hazard.UNBREATHABLE, Hazard.CRUSHING, Hazard.RADIATION))
 		val Y = PlanetClass(own('Y'), "Y", 3.0,
 			listOf(Found(temperature = Zone.SCORCHING.band, mass = Band(above = 1.5))),
 			gases = air("carbon_dioxide" to 0.6, "sulfur_dioxide" to 0.4), hazards = setOf(Hazard.UNBREATHABLE, Hazard.TOXIC, Hazard.HEAT, Hazard.RADIATION))

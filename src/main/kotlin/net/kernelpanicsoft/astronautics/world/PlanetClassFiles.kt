@@ -67,7 +67,8 @@ object PlanetClassFiles {
 		).apply(instance, ::Found)
 	}
 
-	private val FOUNDS: Codec<List<Found>> = Codec.either(FOUND, FOUND.listOf()).xmap({ e -> e.map({ listOf(it) }, { it }) }, { if (it.size == 1) Either.left(it.single()) else Either.right(it) })
+	/** Where bodies are found: one [Found], or a list. */
+	val FOUNDS: Codec<List<Found>> = Codec.either(FOUND, FOUND.listOf()).xmap({ e -> e.map({ listOf(it) }, { it }) }, { if (it.size == 1) Either.left(it.single()) else Either.right(it) })
 
 	private val USUAL: Codec<Usual> = RecordCodecBuilder.create<Usual> { instance ->
 		instance.group(

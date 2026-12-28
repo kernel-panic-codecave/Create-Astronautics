@@ -1,0 +1,155 @@
+{
+  "bands": {
+    "wide": {
+      "max": 0.8,
+      "min": 0.55
+    }
+  },
+  "belts": {
+    "depth": 2.5,
+    "gas": "astronautics:hydrogen_sulfide",
+    "stirred": [
+      {
+        "gas": "astronautics:methane",
+        "much": {
+          "cold": 1.0
+        }
+      }
+    ]
+  },
+  "classes": [
+    "astronautics:j",
+    "astronautics:t"
+  ],
+  "clear": [
+    0.1,
+    0.16,
+    0.38
+  ],
+  "cools": {
+    "from": 62.0,
+    "seed": 0.4,
+    "to": 48.0
+  },
+  "deep": {
+    "depth": 14.0,
+    "gas": "astronautics:hydrogen_sulfide",
+    "stirred": [
+      {
+        "gas": "astronautics:methane",
+        "much": {
+          "cold": 1.0
+        }
+      }
+    ]
+  },
+  "found": {
+    "build": [
+      "ice_giant"
+    ],
+    "temperature": {
+      "min": 55.0
+    }
+  },
+  "gases": {
+    "astronautics:hydrogen_sulfide": {
+      "colour": {
+        "belts": [
+          0.36,
+          0.68,
+          0.72
+        ],
+        "deep": [
+          0.1,
+          0.34,
+          0.4
+        ],
+        "haze": [
+          0.7,
+          0.97,
+          1.0
+        ],
+        "high": [
+          0.62,
+          0.86,
+          0.88
+        ]
+      }
+    },
+    "astronautics:methane": {
+      "colour": {
+        "belts": [
+          0.13,
+          0.3,
+          0.66
+        ],
+        "deep": [
+          0.03,
+          0.1,
+          0.34
+        ],
+        "haze": [
+          0.55,
+          0.85,
+          1.0
+        ],
+        "high": [
+          0.42,
+          0.66,
+          0.92
+        ]
+      },
+      "share": 0.003
+    }
+  },
+  "haze": {
+    "depth": {
+      "base": 0.35,
+      "cold": -0.2
+    },
+    "gas": "astronautics:hydrogen_sulfide",
+    "stirred": [
+      {
+        "gas": "astronautics:methane",
+        "much": {
+          "cold": 1.0
+        }
+      }
+    ]
+  },
+  "high": {
+    "depth": 0.35,
+    "gas": "astronautics:hydrogen_sulfide",
+    "stirred": [
+      {
+        "gas": "astronautics:methane",
+        "much": {
+          "cold": 1.0
+        }
+      }
+    ]
+  },
+  "storms": {
+    "great": {
+      "from": "belts",
+      "into": "deep",
+      "much": 0.5
+    },
+    "least": 0,
+    "most": 1,
+    "others": {
+      "from": "belts",
+      "into": "deep",
+      "much": 0.5
+    }
+  },
+  "turbulence": {
+    "fine": 0.45
+  },
+  "winds": {
+    "speed": {
+      "max": 500.0,
+      "min": 250.0
+    }
+  }
+}

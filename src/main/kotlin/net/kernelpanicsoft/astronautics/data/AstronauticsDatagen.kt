@@ -51,6 +51,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 			}
 			// The planet classes (PlanetClassFiles' data).
 			addProvider(isServer) { output, _ -> PlanetClassProvider(output, CreateAstronautics.MOD, true) }
+			// Gas and ice giants' styles (GiantStyleFiles' data).
+			addProvider(isServer) { output, _ -> GiantStyleProvider(output, CreateAstronautics.MOD, true) }
 			// Planet styles (PlanetStyles' data): class M's (gaia) worlds as the overworld is, class Y's demon
 			// (hell) ones as the nether is; class K's rust worlds, class H's hot ones, class L's marginal ones, class P's
 			// glacial ones, class N's greenhouse ones and class D's planetoids over the overworld's ground; class O's ocean
