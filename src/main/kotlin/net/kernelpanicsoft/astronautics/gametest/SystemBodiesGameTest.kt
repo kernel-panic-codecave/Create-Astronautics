@@ -270,8 +270,8 @@ class SystemBodiesGameTest {
 			val (at, moving) = fromCentre(arrived)
 			// (The test may stand past its edges: where that really is.)
 			val (u, v) = GlobeChart(shape.globe).also { it.startAt((upFrom.x + shape.half) / shape.side, (upFrom.z + shape.halfZ) / shape.sideZ) }.let { it.u to it.v }
-			// (Where it came out over as the planet was turned when it left: it may be found a few ticks after.)
-			val (au, av) = under(at, leftAt)
+			// (As the planet's turned now: it may be found some ticks after, gone round with the ground since.)
+			val (au, av) = under(at, SystemBodies.seconds(overworld))
 			CreateAstronautics.LOGGER.info("Up through the plane: from ({}, {}), map ({}, {}); came out at {} over ({}, {}), {} from the centre, moving {}",
 				upFrom.x, upFrom.z, u, v, at, au, av, at.length(), moving)
 			if (apart(au, u) + apart(av, v) > 1e-4) problems += "came out over ($au, $av), not ($u, $v)"
