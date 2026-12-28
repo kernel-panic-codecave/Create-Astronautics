@@ -283,6 +283,12 @@ class Giant(val seed: Long, val ice: Boolean, val temperature: Double) {
 		return DoubleArray(3) { ((light[it] / bright).pow(1.55) * seen).pow(1.0 / 2.2) }
 	}
 
+	/** How much of its star's light (red, green and blue) comes straight to a place [height] up, the star at a cosine [m] from straight up there: the rest's scattered on its way, or past the giant's edge. */
+	fun straight(height: Double, m: Double): DoubleArray {
+		val day = 1.0 / (1.0 + exp(-20.0 * (m + 0.05)))
+		return DoubleArray(3) { exp(-over(height, it) / sqrt(max(m, 0.0).pow(2) + 0.02)) * day }
+	}
+
 	/** How deep all that's over [height] is to colour [c], straight up. */
 	private fun over(height: Double, c: Int): Double {
 		var sum = gas[c] * exp(-height) + haze * exp(-height / HAZE_SCALE) + 0.5 * MURK * exp(-2.0 * height)

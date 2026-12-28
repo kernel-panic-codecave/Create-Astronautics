@@ -39,6 +39,8 @@ class GiantTest {
 			val giant = Giant(3, ice, warm)
 			assertTrue(giant.thickness(-6.0) > 10.0 * giant.thickness(-4.6))
 			assertTrue(giant.about(-5.0, 1.0, 5.5).sum() < giant.about(0.5, 1.0, 5.5).sum())
+			// (Its star's light comes straight to its top, hardly under its clouds, and not at all by night.)
+			assertTrue(giant.straight(10.0, 1.0).all { it > 0.99 } && giant.straight(-4.0, 1.0).all { it < 0.01 } && giant.straight(10.0, -0.5).all { it < 0.01 })
 		}
 		assertTrue(abs(Giant.pressure(-4.60517) - 100.0) < 1e-3 && abs(Giant.pressure(2.0) - exp(-2.0)) < 1e-12)
 	}

@@ -107,8 +107,8 @@ object Giants {
 	/** Whether [body]'s curls have come (tests). */
 	fun ready(system: PlaySystem, body: PlayBody): Boolean = looks[GiantAir.of(system, body)]?.let { it.curls != 0 } == true
 
-	/** The air the camera was last in: how high in it (scale heights), its colour there as on the screen, and how far is seen through it (blocks); null out of any. */
-	class Within(val height: Double, val colour: DoubleArray, val sight: Double) {
+	/** The air the camera was last in: how high in it (scale heights), its colour there as on the screen, how far is seen through it (blocks), and how much of its star's light comes straight there; null out of any. */
+	class Within(val height: Double, val colour: DoubleArray, val sight: Double, val straight: DoubleArray) {
 		/** How much of what's about the camera is air, 0 to 1: all of it low down, none at its top. */
 		val about: Double get() = exp((3.0 - height) / 1.5).coerceAtMost(1.0)
 	}
@@ -187,7 +187,10 @@ object Giants {
 		if (low) laid(port) else if (top / far > BIG) SurfaceSky.cube(turned, projection) else SpaceAir.square(eye, far, tan(asin(top / far)) * 1.02, turned, projection)
 		RenderSystem.defaultBlendFunc()
 
-		if (height < GiantAir.HEIGHTS) within = Within(height, giant.about(height, (0..2).sumOf { eye[it] * star[it] } / far, EXPOSURE), 3.0 * scale / giant.thickness(height))
+		if (height < GiantAir.HEIGHTS) {
+			val m = (0..2).sumOf { eye[it] * star[it] } / far
+			within = Within(height, giant.about(height, m, EXPOSURE), 3.0 * scale / giant.thickness(height), giant.straight(height, m))
+		}
 	}
 
 	/** What [draw] draws, half the size of what's being drawn to ([port], its view), to [half]; then that's drawn to again. */

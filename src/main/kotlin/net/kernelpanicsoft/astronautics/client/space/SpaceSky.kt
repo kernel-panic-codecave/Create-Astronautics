@@ -105,7 +105,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		// (Under a shader pack that takes our sky, its own to draw: there's no air, and always day.)
 		if (SurfaceSky.packed() && PackSky.takes()) {
 			PackSky.beyond(beyond)
-			PackSky.draw(null, 1.0, 1.0, modelViewMatrix, projectionMatrix)
+			PackSky.space(Giants.within, modelViewMatrix, projectionMatrix)
 		} else beyond()
 		return true
 	}

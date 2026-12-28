@@ -295,7 +295,9 @@ as you cross the boundary):
   Sun's height by latitude, which the time of day alone hasn't got.
   - A pack that works the Sun out for itself from the time (Complementary's GetSunVector) takes `sunPosition` by a patch.
   - In space there's no night and no up: the light's always the star's, its colour noon's (by the time of day it would
-    go red, or be swapped for the Moon's), and in a planet's shadow it's put out by a uniform of ours the patch uses.
+    go red, or be swapped for the Moon's). Complementary fades its light and shadows out as the Sun crosses the horizon, by how
+    far it is from the game's up, which in space is nearly always square to it: its patch has it always full day there
+    (AstroDay), and what's in shade lit as faintly as on a world with no air, there being no skylight to go by. In a planet's shadow it's put out by a uniform of ours the patch uses.
   - Star's colour and strength the same way, by patch; without one, the pack's own daylight, from the right side.
   - Each view its own: a portal's other side has another Sun, so it's asked for by the level being drawn, not once a frame.
 - **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its
@@ -628,7 +630,8 @@ its radius as a planet's (Jupiter's some 19 000), from where it's one atmosphere
   frame's own fall, so an entry at orbit's speed doesn't fling anybody about their ship; only what one ship feels otherwise is a
   force on it. Wings and balloons don't know of it yet (they go by the frame, not the air): with the aerodynamics (order 10).
 - **Sight** closes in with depth: some 200 blocks round Jupiter at 100 atmospheres. By day all in the air is lit by it (its
-  colour there, dark by some three scale heights down) and it hides the stars; shader packs light ships their own way, dark as elsewhere in space.
+  colour there, dark by some three scale heights down) and it hides the stars. A patched shader pack
+  lights them so too, softly from all round, its star's own light and the shadows it throws fading with depth.
 - **Crushing** (the user's choice): past 100 atmospheres (the config's; some 87 000 blocks under Jupiter's one atmosphere), ships lose
   blocks from the outside in, and whoever's there is hurt, faster the deeper. One number for all ships till **hull integrity**
   (the user's, for later: impulse and warp craft above all, which needn't be built like rockets): GiantAir.bears is
