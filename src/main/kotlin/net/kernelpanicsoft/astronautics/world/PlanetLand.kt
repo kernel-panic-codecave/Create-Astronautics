@@ -37,7 +37,7 @@ import kotlin.math.max
  * water ever wore it). Its columns are worked out whole ([column]), each thread keeping those it last asked for.
  */
 class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val rain: DensityFunction, private val craters: Craters.Field?) {
-	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null), { x, z -> at(rain, x, z) < DRY }) { x, z -> at(continents, x, z) }
+	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null, beds = (shape.geology ?: Geology.EARTH).lie), { x, z -> at(rain, x, z) < DRY }) { x, z -> at(continents, x, z) }
 
 	private fun at(function: DensityFunction, x: Double, z: Double): Double = function.compute(DensityFunction.SinglePointContext(floor(x).toInt(), 0, floor(z).toInt()))
 
@@ -77,7 +77,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 	/** How its rock's layers lie at block [x], [z] ([Land.lie]); how low they go there ([Land.cover]; plain stone from [Strata.LEAST] down, whatever's over it); and which they are. */
 	fun lie(x: Int, z: Int): Double = land.lie(x + 0.5, z + 0.5, column(x, z).range)
 	fun plain(x: Int, z: Int): Double = max(column(x, z).height - land.cover(x + 0.5, z + 0.5), Strata.LEAST)
-	val strata: Strata by lazy { Strata(land.seed) }
+	val strata: Strata by lazy { Strata(land.seed, shape.geology ?: Geology.EARTH) }
 
 	/** How steeply the ground rises (blocks a block) east, and south, at block [x], [z]. */
 	fun slopeX(x: Int, z: Int): Double = (column(x + 2, z).height - column(x - 2, z).height) / 4.0

@@ -81,6 +81,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("rust") {
 							forClasses(PlanetClass.K)
+							// (No plates to fold them: laid down by its old water and wind, on its lava.)
+							strata("rust", seams = true, base = true, thick = 1.5, tilt = 0.15, fold = 0.1)
 							colour(0xB4724B)
 							// (Iron's dust: rusty, and coarse.)
 							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)
@@ -109,6 +111,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("hot") {
 							forClasses(PlanetClass.H)
+							strata("hot", seams = true, thick = 2.0, fold = 0.15)
 							colour(0xC09860)
 							// (Iron's dust: rusty, and coarse.)
 							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)
@@ -132,6 +135,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("marginal") {
 							forClasses(PlanetClass.L)
+							// (Old ranges, long worn.)
+							strata("marginal", seams = true, thick = 1.2, tilt = 0.8, fold = 0.5)
 							colour(0x7C7A42)
 							weather(rain = 0.06, storms = 0.05, cloud = 0.35)
 							caps(68.0, MarginalBiomes.ICE_CAP)
@@ -156,6 +161,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("glacial") {
 							forClasses(PlanetClass.P)
+							// (Old, hard rock, what lay on it scraped off by its ice.)
+							strata("glacial", thick = 1.5, tilt = 0.8, fold = 0.6)
 							colour(0xD3E3F0)
 							weather(rain = 0.15, storms = 0.0, cloud = 0.5)
 							generator(LevelStem.OVERWORLD)
@@ -174,6 +181,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("ocean") {
 							forClasses(PlanetClass.O)
+							// (Limestone, of all that lived in its seas, over their basalt floors.)
+							strata("ocean", base = true, tilt = 0.5, fold = 0.4)
 							colour(0x2C5C90)
 							weather(rain = 0.25, storms = 0.15, cloud = 0.7)
 							generator(LevelStem.OVERWORLD)
@@ -183,6 +192,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("planetoid") {
 							forClasses(PlanetClass.D)
+							// (Broken up by all that's fallen on it, over old lava.)
+							strata("planetoid", base = true, tilt = 0.1, fold = 0.0, broken = 1.0)
 							generator(LevelStem.OVERWORLD)
 							shift(Noises.CONTINENTALNESS, 0.3)
 							// (No rain or rivers cut it: rolling ground, its craters what there is of it.)
@@ -203,6 +214,8 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("greenhouse") {
 							forClasses(PlanetClass.N)
+							// (Flow on flow of lava, crumpled where its crust was pushed together.)
+							strata("greenhouse", thick = 1.3, tilt = 0.2, fold = 0.05, crumple = 1.5)
 							colour(0xD8C588)
 							weather(rain = 0.0, storms = 0.0, cloud = 1.0)
 							generator(LevelStem.OVERWORLD)

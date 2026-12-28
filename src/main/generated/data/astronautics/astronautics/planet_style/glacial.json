@@ -104,6 +104,13 @@
       ]
     }
   ],
+  "strata": {
+    "crumple": 0.6,
+    "fold": 0.6,
+    "rocks": "#astronautics:strata/glacial",
+    "thick": 1.5,
+    "tilt": 0.8
+  },
   "weather": {
     "cloud": 0.5,
     "rain": 0.15

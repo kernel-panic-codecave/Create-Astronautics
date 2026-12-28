@@ -27,7 +27,10 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	internal fun dry(x: Double, z: Double): Boolean = aridity.at(x, z)
 
 	/** [relief]: how high its land stands, of Earth's; whether it's [worn] by water at all; the top of its seas. */
-	data class Settings(val relief: Double = 1.0, val worn: Boolean = true, val sea: Double = 63.0)
+	data class Settings(val relief: Double = 1.0, val worn: Boolean = true, val sea: Double = 63.0, val beds: Beds = Beds())
+
+	/** How its rock's layers lie ([lie]), each over Earth's (1): how [tilt]ed, how [fold]ed everywhere and [crumple]d in its ranges besides, and how [broken] up, as nothing on Earth is (0). */
+	data class Beds(val tilt: Double = 1.0, val fold: Double = 1.0, val crumple: Double = 1.0, val broken: Double = 0.0)
 
 	/** What a place's country is, before it's worn. */
 	class Country {
@@ -104,7 +107,10 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		val at = room.get().at
 		globe.toGlobe(x, z, at)
 		fun of(noise: GlobeNoise, wave: Double, octaves: Int) = (2.0 * radius / wave).let { noise.at(at[0] * it, at[1] * it, at[2] * it, octaves) }
-		return 420.0 * of(beds, 14_000.0, 2) + (16.0 + 44.0 * range) * of(folds, 900.0, 2) + (2.0 + 5.0 * range) * of(folds, 130.0, 2)
+		val lie = settings.beds
+		val everywhere = lie.fold; val ranges = lie.crumple * range
+		return 420.0 * lie.tilt * of(beds, 14_000.0, 2) + (16.0 * everywhere + 44.0 * ranges) * of(folds, 900.0, 2) + (2.0 * everywhere + 5.0 * ranges) * of(folds, 130.0, 2) +
+			(if (lie.broken > 0.0) 14.0 * lie.broken * of(folds, 34.0, 2) else 0.0)
 	}
 
 	/** How far down (blocks) the layers go at ([x], [z]), plain stone under them. */

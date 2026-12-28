@@ -146,6 +146,13 @@
       ]
     }
   ],
+  "strata": {
+    "crumple": 0.15,
+    "fold": 0.15,
+    "rocks": "#astronautics:strata/hot",
+    "seams": "#astronautics:strata/hot_seams",
+    "thick": 2.0
+  },
   "weather": {
     "cloud": 0.05
   }

@@ -98,6 +98,7 @@ object PlanetSurfaces {
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				putDouble("Relief", shape.relief)
 				putBoolean("Faces", shape.faces)
+				shape.geology?.let { g -> Geology.CODEC.encodeStart(NbtOps.INSTANCE, g).result().ifPresent { put("Geology", it) } }
 				shape.cap?.let { c -> PlanetNoise.Cap.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Cap", it) } }
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
 				putLong("Seed", seed)
@@ -125,7 +126,8 @@ object PlanetSurfaces {
 							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"), warmth = planet.getDouble("Warmth"), folded = planet.getBoolean("Folded"),
 							relief = if (planet.contains("Relief")) planet.getDouble("Relief") else 1.0,
 							cap = planet.get("Cap")?.let { PlanetNoise.Cap.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
-							faces = planet.getBoolean("Faces"))
+							faces = planet.getBoolean("Faces"),
+							geology = planet.get("Geology")?.let { Geology.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) })
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -476,8 +478,11 @@ object PlanetSurfaces {
 		// (No aquifers on a dry world: they'd wall their cells off from one another, each with its own level of nothing, and
 		// those walls stand up out of the ground by several blocks, a patchwork of them all over it.)
 		val aquifers = s.aquifersEnabled() && !value.fluid.isAir
+		// (Realistic ground's: bare where it's worn so, then the style's, all in layers.)
+		val own = s.surfaceRule()
+		val rule = if (own is Strata.Rule) Strata.Rule(SurfaceRules.sequence(Wear.bare(value), value.rule, own.under)) else SurfaceRules.sequence(value.rule, own)
 		val settings = NoiseGeneratorSettings(
-			s.noiseSettings(), s.defaultBlock(), value.fluid, s.noiseRouter(), SurfaceRules.sequence(value.rule, s.surfaceRule()),
+			s.noiseSettings(), s.defaultBlock(), value.fluid, s.noiseRouter(), rule,
 			s.spawnTarget(), s.seaLevel(), s.disableMobGeneration(), aquifers, s.oreVeinsEnabled(), s.useLegacyRandomSource(),
 		)
 		val biomes = PlanetBiomeSource(generator.biomeSource, style, server.registryAccess().lookupOrThrow(Registries.BIOME))
@@ -487,7 +492,7 @@ object PlanetSurfaces {
 	/** [shape] with [style]'s climate shifts, craters, ice caps and relief (PlanetStyles.Style.shifts, craters, cap, relief), if it has a style. */
 	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape {
 		val value = style?.value() ?: return shape
-		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief)
+		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief, geology = value.strata)
 	}
 
 	/** How far past a planet's edges (blocks: two chunks) its world border stands. */

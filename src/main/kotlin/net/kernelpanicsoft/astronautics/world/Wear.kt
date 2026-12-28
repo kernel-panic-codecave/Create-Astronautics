@@ -133,6 +133,15 @@ class Wear(val left: Left) : SurfaceRules.ConditionSource {
 		/** Under this the ground's the sea's. */
 		private const val SEA = 62.0
 
+		/** [style]'s ground bare where it's too steep for any other, with scree under that; not where it's banded already. */
+		fun bare(style: PlanetStyles.Style): SurfaceRules.RuleSource {
+			val stone = SurfaceRules.ifTrue(SurfaceRules.UNDER_FLOOR, SurfaceRules.state(Blocks.STONE.defaultBlockState()))
+			val scree = SurfaceRules.sequence(SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR, PlanetStyles.Mix(listOf(Blocks.STONE to 0.3, Blocks.GRAVEL to 0.7)).rule()), stone)
+			val bare = SurfaceRules.sequence(SurfaceRules.ifTrue(Wear(Left.ROCK), stone), SurfaceRules.ifTrue(Wear(Left.SCREE), scree))
+			val banded = style.layers.filterValues { it.under === PlanetStyles.STRATA || it.deep === PlanetStyles.STRATA }.keys.toTypedArray()
+			return SurfaceRules.ifTrue(SurfaceRules.abovePreliminarySurface(), if (banded.isEmpty()) bare else SurfaceRules.ifTrue(SurfaceRules.not(SurfaceRules.isBiome(*banded)), bare))
+		}
+
 		/** The ground's top blocks as wear's left them, before the game's own: none where a biome's ground is its own rock, ice or bands. */
 		fun rule(): SurfaceRules.RuleSource {
 			fun block(block: Block) = SurfaceRules.state(block.defaultBlockState())

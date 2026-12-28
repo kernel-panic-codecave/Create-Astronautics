@@ -77,7 +77,8 @@ object PlanetNoise {
 	 * and whether its ground's its globe's, folded ([folded]: GuyouMap): what's as wide as the planet is then sampled on
 	 * the globe, the rest on the ground, each of its north and south edges meeting itself turned half round; and its ice
 	 * caps, if it has them ([cap]: its style's); and how hilly its land is ([relief]: its style's; 1 as the overworld's, 0 one plain, [Sampled.calm]);
-	 * and whether it's a moon that keeps its ground's middle to its planet ([faces]), its seas of lava then on that side (Craters).
+	 * and whether it's a moon that keeps its ground's middle to its planet ([faces]), its seas of lava then on that side (Craters);
+	 * and what rock it's of, if its style says ([geology]).
 	 */
 	data class Shape(
 		val centreX: Int,
@@ -99,6 +100,7 @@ object PlanetNoise {
 		val cap: Cap? = null,
 		val relief: Double = 1.0,
 		val faces: Boolean = false,
+		val geology: Geology? = null,
 	) {
 		/** Its ground as its globe's, if it's [folded]. */
 		val globe: GuyouMap? = if (folded) GuyouMap(half.toDouble()) else null

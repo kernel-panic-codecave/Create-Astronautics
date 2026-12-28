@@ -16,37 +16,28 @@ import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.levelgen.SurfaceRules
 import net.neoforged.neoforge.registries.DeferredRegister
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * The Realistic world type's rock ([PlanetLand]) in layers, one over another from any depth to any height, tilted and folded
  * with the land (Land.lie): under the whole surface, some way down (Land.cover), the game's own stone and deepslate beneath, its deep ores in them as ever.
- * Which rocks, by tag ([ROCKS], and [SEAMS], of which there's only a thin layer here and there), so packs and mods can add
- * theirs; how they lie on one another, by the planet's seed.
+ * Which rocks, how thick and how they lie, its style's ([Geology]), by tag, so packs and mods can add theirs; in what order,
+ * by the planet's seed.
  */
-class Strata(seed: Long) {
+class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 	/** What's at each height, before it's tilted: over and over, every [DEEP] blocks. */
-	private val layers: Array<BlockState> = run {
-		val rocks = blocks(ROCKS).ifEmpty { listOf(Blocks.STONE) }
-		val seams = blocks(SEAMS)
-		fun unit(n: Int) = (Hash.mix(Hash.mix(seed xor 0x57A7AL) + n) ushr 11) * (1.0 / (1L shl 53))
-		var n = 0
-		val all = ArrayList<BlockState>()
-		var last: Block? = null
-		while (all.size < DEEP) {
-			val seam = seams.isNotEmpty() && unit(n++) < SEAMED
-			val from = if (seam) seams else rocks
-			var block = from[(unit(n++) * from.size).toInt()]
-			if (block == last && from.size > 1) block = from[(from.indexOf(block) + 1 + (unit(n) * (from.size - 1)).toInt()) % from.size]
-			n++
-			val thick = unit(n++).let { if (seam) 1 + (2 * it).toInt() else 3 + (13 * it * it).toInt() }
-			repeat(thick) { all += block.defaultBlockState() }
-			last = block
-		}
-		Array(DEEP) { all[it] }
-	}
+	private val layers = layers(seed xor 0x57A7AL, geology.rocks, geology.seams, geology.thick)
+
+	/** And what's under the land's base, if that's another rock. */
+	private val base = geology.base?.let { layers(seed xor 0xBA5EL, it, null, geology.thick) }
+
+	private val blocks: Set<Block> = (layers.asSequence() + base.orEmpty().asSequence()).map { it.block }.toSet()
 
 	/** The rock [y] up in layers that lie [lie] blocks lower here than where they're level. */
-	fun at(y: Int, lie: Double): BlockState = layers[floor(y + lie).toInt().mod(DEEP)]
+	fun at(y: Int, lie: Double): BlockState = (if (base != null && y + BASE_LIES * lie < BASE) base else layers)[floor(y + lie).toInt().mod(DEEP)]
+
+	/** Whether [state] is a rock of its layers. */
+	operator fun contains(state: BlockState): Boolean = state.block in blocks
 
 	/** [under]'s blocks, and where it has bare stone, or leaves it, the land's layers. */
 	class Rule(val under: SurfaceRules.RuleSource) : SurfaceRules.RuleSource {
@@ -67,9 +58,6 @@ class Strata(seed: Long) {
 	}
 
 	companion object {
-		val ROCKS: TagKey<Block> = TagKey.create(Registries.BLOCK, CreateAstronautics.id("strata"))
-		val SEAMS: TagKey<Block> = TagKey.create(Registries.BLOCK, CreateAstronautics.id("strata_seams"))
-
 		/** The lowest they go: where the game's deepslate begins. */
 		const val LEAST = 8.0
 
@@ -91,26 +79,51 @@ class Strata(seed: Long) {
 			REGISTER.register(MOD_BUS)
 		}
 
+		/** How high (blocks) the land's base comes, where its layers are level: under the sea's floor and the deepest valleys, mostly; and how much of their tilt it has. */
+		private const val BASE = 54.0
+		private const val BASE_LIES = 0.25
+
+		/** [DEEP] blocks of [rocks]' layers, [seams] among them, [scale] times as thick as Earth's. */
+		private fun layers(seed: Long, rocks: TagKey<Block>, seams: TagKey<Block>?, scale: Double): Array<BlockState> {
+			val thick = blocks(rocks).ifEmpty { listOf(Blocks.STONE) }
+			val thin = seams?.let(::blocks).orEmpty()
+			fun unit(n: Int) = (Hash.mix(Hash.mix(seed) + n) ushr 11) * (1.0 / (1L shl 53))
+			var n = 0
+			val all = ArrayList<BlockState>()
+			var last: Block? = null
+			while (all.size < DEEP) {
+				val seam = thin.isNotEmpty() && unit(n++) < SEAMED
+				val from = if (seam) thin else thick
+				var block = from[(unit(n++) * from.size).toInt()]
+				if (block == last && from.size > 1) block = from[(from.indexOf(block) + 1 + (unit(n) * (from.size - 1)).toInt()) % from.size]
+				n++
+				val blocks = unit(n++).let { if (seam) 1 + (2 * it).toInt() else 3 + (13 * it * it).toInt() }
+				repeat(if (seam) blocks else (blocks * scale).roundToInt().coerceAtLeast(1)) { all += block.defaultBlockState() }
+				last = block
+			}
+			return Array(DEEP) { all[it] }
+		}
+
 		/** (By name: a tag's order is its files'.) */
 		private fun blocks(tag: TagKey<Block>): List<Block> =
 			BuiltInRegistries.BLOCK.getTagOrEmpty(tag).map { it.value() }.sortedBy { BuiltInRegistries.BLOCK.getKey(it).toString() }
 
-		private val ores = ThreadLocal.withInitial { false }
+		private val ores = ThreadLocal<Strata?>()
 
 		/** Ore put in [level] by [place]: into layers too, if its ground's in them; any other's as the game has it. */
 		@JvmStatic
 		fun ores(level: ServerLevel, place: () -> Boolean): Boolean {
-			if (PlanetSurfaces.land(level.chunkSource.randomState()) == null) return place()
-			ores.set(true)
-			try { return place() } finally { ores.set(false) }
+			val land = PlanetSurfaces.land(level.chunkSource.randomState()) ?: return place()
+			ores.set(land.strata)
+			try { return place() } finally { ores.remove() }
 		}
 
 		/** Whether [state] is a layer's rock of the land that [random]'s for, which caves are cut through. */
 		@JvmStatic
-		fun carved(random: RandomState, state: BlockState): Boolean = (state.`is`(ROCKS) || state.`is`(SEAMS)) && PlanetSurfaces.land(random) != null
+		fun carved(random: RandomState, state: BlockState): Boolean = PlanetSurfaces.land(random)?.let { state in it.strata } == true
 
 		/** Whether [state] is a layer's rock that ore's being put in, as it is in stone. */
 		@JvmStatic
-		fun takesOre(state: BlockState): Boolean = ores.get() && (state.`is`(ROCKS) || state.`is`(SEAMS))
+		fun takesOre(state: BlockState): Boolean = ores.get()?.let { state in it } == true
 	}
 }

@@ -6,7 +6,9 @@ import net.kernelpanicsoft.archie.Archie
 import net.kernelpanicsoft.archie.data.IADataProvider
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.WeatherField
+import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.world.Craters
+import net.kernelpanicsoft.astronautics.world.Geology
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.Style
@@ -81,6 +83,7 @@ abstract class PlanetStyleProvider(
 		private var hilly = 1.0
 		private var afar = 0x84807B
 		private var air = PlanetStyles.Air()
+		private var rock: Geology? = null
 		private var climate = WeatherField.Climate.NONE
 
 		/** The planet classes ([PlanetClass]) the style is for. */
@@ -136,6 +139,15 @@ abstract class PlanetStyleProvider(
 			hilly = much
 		}
 
+		/**
+		 * Its planets' rock in the Realistic world type ([Geology]), of the tags `astronautics:strata/<name>`, that with `_seams`
+		 * if it has [seams] and with `_base` if it has another [base]; its layers [thick] and lying as they're told.
+		 */
+		fun strata(name: String, seams: Boolean = false, base: Boolean = false, thick: Double = 1.0, tilt: Double = 1.0, fold: Double = 1.0, crumple: Double = fold, broken: Double = 0.0) {
+			rock = Geology(Geology.tag("strata/$name"), if (seams) Geology.tag("strata/${name}_seams") else null, if (base) Geology.tag("strata/${name}_base") else null,
+				thick, Land.Beds(tilt, fold, crumple, broken))
+		}
+
 		/** Its planets' one colour from afar. */
 		fun colour(rgb: Int) {
 			afar = rgb
@@ -164,7 +176,7 @@ abstract class PlanetStyleProvider(
 			require(biome != null || (rules.isEmpty() && grounds.isEmpty())) { "a style without a default biome can't restyle its generator" }
 			val missing = biome?.let { (rules.map { it.biome } + listOfNotNull(it, flooded, frozen)).filterNot { biome -> biome in grounds } }.orEmpty()
 			require(missing.isEmpty()) { "no layers for $missing" }
-			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater, flooded, rubble, climate, cap, frozen, hilly, afar, air)
+			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater, flooded, rubble, climate, cap, frozen, hilly, afar, air, rock)
 		}
 	}
 }

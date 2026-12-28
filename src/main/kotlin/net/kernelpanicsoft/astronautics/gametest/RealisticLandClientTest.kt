@@ -4,10 +4,13 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.minecraft.client.CloudStatus
 import net.minecraft.world.level.levelgen.DensityFunction
 import java.util.Random
@@ -90,6 +93,61 @@ class RealisticLandClientTest {
 				}
 				CreateAstronautics.LOGGER.info("Realistic land: {} {} after {} ticks", view.name, if (still >= 3) "settled" else "still coming", waited)
 				takeScreenshot("realistic_${view.name}")
+			}
+		}
+	}
+
+	/** Every kind of planet's rock seen: its steepest ground, of the home system's own where it has one (its sky with it), else Earth's land in its style. */
+	@ClientGameTest
+	fun ClientGameTestContext.realisticPlanets() {
+		if (!ClientTestInput.selected("realisticPlanets")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true, preset = PlanetLand.PRESET) {
+			command("gamemode spectator @a")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF); it.options.renderDistance().set(12) }
+			for ((kind, name) in listOf(PlanetClass.K to "Mars", PlanetClass.D to "Moon", PlanetClass.N to "Venus", PlanetClass.P to "Ganymede", PlanetClass.H to null, PlanetClass.L to null, PlanetClass.O to null)
+				// (Only some classes': `-Dastronautics.looks=K,D`.)
+				.filter { (kind, _) -> System.getProperty("astronautics.looks")?.let { kind.letter in it.split(',') } != false }) {
+				var at: IntArray? = null; var key = ""
+				onServer { server ->
+					val galaxy = GalaxyWorld.of(server)
+					val bodies = galaxy.system(galaxy.home).bodies
+					val level = if (name != null) PlanetSurfaces.surface(server, galaxy.home.id, bodies.single { it.name == name })!!
+						else PlanetSurfaces.level(server, "seen_${kind.letter.lowercase()}", PlanetSurfaces.plan(server, galaxy.home.id, bodies.single { it.overworld })!!.shape,
+							PlanetStyles.of(server.registryAccess(), kind)!!, 20L, PlanetSurfaces.generator(server, server.overworld().chunkSource.generator))
+					key = level.dimension().location().toString()
+					val land = PlanetSurfaces.land(level.chunkSource.randomState()) ?: error("no realistic land on $name")
+					val half = PlanetSurfaces.shape(level.dimension())!!.half
+					val random = Random(kind.id.hashCode().toLong())
+					/** How much the ground rises over a stretch of it, and from where to where. */
+					fun steep(x: Int, z: Int, turn: Int): Double {
+						val a = turn * PI / 18
+						return land.column(x - (sin(a) * 70).toInt(), z + (cos(a) * 70).toInt()).height - land.column(x, z).height
+					}
+					var best = -1.0
+					// (Lit: by where it's day, near its map's middle at noon.)
+					repeat(6000) {
+						val x = random.nextInt(half) - half / 2; val z = random.nextInt(half / 2) - half / 4
+						val turn = random.nextInt(36)
+						if (land.column(x, z).height < 66) return@repeat
+						val rise = steep(x, z, turn)
+						if (rise > best) {
+							best = rise
+							val a = turn * PI / 18
+							val bx = x + (sin(a) * 45).toInt(); val bz = z - (cos(a) * 45).toInt()
+							at = intArrayOf(bx, (0..9).maxOf { land.column(bx - (sin(a) * 5 * it).toInt(), bz + (cos(a) * 5 * it).toInt()).height }.toInt() + 16, bz, turn * 10)
+						 }
+					}
+					CreateAstronautics.LOGGER.info("Realistic rock seen: class {} at {}, rising {}", kind.letter, at?.toList(), best)
+				}
+				val (x, y, z, yaw) = at ?: error("nowhere steep on $name")
+				command("execute in $key run tp @p $x.5 $y $z.5 $yaw 4")
+				command("execute in $key positioned $x $y $z run time set noon")
+				var waited = 0; var still = 0
+				while (waited < 700 && still < 3) {
+					waitTicks(20); waited += 20
+					still = if (computeOnClient { mc -> VoxelLod.progress(mc.level!!).second == 0 && mc.levelRenderer.hasRenderedAllSections() }) still + 1 else 0
+				}
+				takeScreenshot("rock_${kind.letter.lowercase()}")
 			}
 		}
 	}

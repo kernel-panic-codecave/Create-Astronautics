@@ -63,7 +63,7 @@ object PlanetStyles {
 	 * Its JSON: [classes] the planet classes it's for (their files, `"astronautics:k"`: PlanetClassFiles); [generator] the world whose
 	 * generator it uses (the overworld's without one); then, to restyle it, [rules] each a list of biome tags and the
 	 * style's biome for them, [default] for everywhere else, [fluid] the block that fills its seas, and [layers] each of
-	 * its biomes' ground; and, for any, its [colour] from afar and how its [air] looks. A style with a [default] but no [generator] restyles the overworld, as class K's and H's do; one
+	 * its biomes' ground; and, for any, its [colour] from afar, how its [air] looks, and its rock in the Realistic world type ([strata]). A style with a [default] but no [generator] restyles the overworld, as class K's and H's do; one
 	 * with a [generator] but no [default] is that world as it is (class M's and Y's).
 	 */
 	class Style(
@@ -83,6 +83,7 @@ object PlanetStyles {
 		val relief: Double = 1.0,
 		val colour: Int = 0x84807B,
 		val air: Air = Air(),
+		val strata: Geology? = null,
 	) {
 		val biomes: List<ResourceKey<Biome>> = (rules.map { it.biome } + listOfNotNull(default, lava, frozen)).distinct()
 
@@ -129,9 +130,10 @@ object PlanetStyles {
 					ResourceKey.codec(Registries.BIOME).optionalFieldOf("frozen").forGetter { Optional.ofNullable(it.frozen) },
 					Codec.doubleRange(0.0, 1.0).optionalFieldOf("relief", 1.0).forGetter { it.relief },
 					Look.CODEC.forGetter { Look(it.colour, it.air) },
-				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters, lava, rubble, weather, cap, frozen, relief, look ->
+					Geology.CODEC.optionalFieldOf("strata").forGetter { Optional.ofNullable(it.strata) },
+				).apply(instance) { classes, generator, rules, default, fluid, layers, shifts, craters, lava, rubble, weather, cap, frozen, relief, look, strata ->
 					Style(classes, generator.orElse(null), rules, default.orElse(null), fluid, layers, shifts, craters.orElse(null), lava.orElse(null), rubble.orElse(null), weather,
-						cap.orElse(null), frozen.orElse(null), relief, look.colour, look.air)
+						cap.orElse(null), frozen.orElse(null), relief, look.colour, look.air, strata.orElse(null))
 				}
 			}.flatXmap({ style ->
 				val missing = style.default?.let { (style.rules.map { it.biome } + listOfNotNull(it, style.lava, style.frozen)).filterNot { biome -> biome in style.layers } } ?: emptyList()

@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
@@ -32,6 +33,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest
 import java.util.Random
+import kotlin.math.ceil
 import kotlin.math.abs
 
 /** The Realistic world type's ground (PlanetLand) as its chunks are made: its rivers full to their own heights, and its far terrain the same. */
@@ -280,7 +282,7 @@ class RealisticLandGameTest {
 					if (y >= least) {
 						if (block == land.strata.at(y, lie)) { layered++; seen++; rocks.merge(name(block), 1, Int::plus) }
 						// (Soil and sand on a cave's floor near the surface, or down a desert, are the game's own; rock's never but the land's.)
-						else if (block.`is`(Strata.ROCKS) || block.`is`(Strata.SEAMS)) other++ else soils.merge(name(block), 1, Int::plus)
+						else if (block in land.strata) other++ else soils.merge(name(block), 1, Int::plus)
 					} else if (block.`is`(Blocks.STONE) || block.`is`(Blocks.DEEPSLATE)) under++ else stray++
 				}
 				if (seen == 0) without++
@@ -303,6 +305,48 @@ class RealisticLandGameTest {
 		assertTrue(rocks.size >= 5) { "only $rocks" }
 		assertTrue(here && !elsewhere && !before) { "ore in limestone: here $here, in another world $elsewhere, not being put in $before" }
 		assertTrue(cut && !uncut) { "limestone cut by caves: here $cut, in another world $uncut" }
+		succeed()
+	}
+
+	/** Every kind of planet's rock is its own style's: in layers of its own tags' stones under its own ground, none of them missing. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticRockIsEachStylesOwn() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val wrong = ArrayList<String>()
+		for (kind in listOf(PlanetClass.O, PlanetClass.L, PlanetClass.H, PlanetClass.P, PlanetClass.K, PlanetClass.N, PlanetClass.D)) {
+			val style = PlanetStyles.of(server.registryAccess(), kind)!!
+			val rock = style.value().strata
+			if (rock == null) { wrong += "${kind.letter} has no rock of its own"; continue }
+			for (tag in listOfNotNull(rock.rocks, rock.seams, rock.base)) if (BuiltInRegistries.BLOCK.getTagOrEmpty(tag).none()) wrong += "${kind.letter}: nothing in ${tag.location()}"
+			val own = "realistic_rock_${kind.letter.lowercase()}"
+			PlanetSurfaces.remove(server, own)
+			val planet = PlanetSurfaces.level(server, own, plan.shape, style, 20L, generator())
+			val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+			val random = Random(29)
+			val at = BlockPos.MutableBlockPos()
+			var layered = 0; var other = 0
+			val rocks = HashMap<String, Int>(); val soils = HashMap<String, Int>()
+			for ((px, pz) in generateSequence { random.nextInt(2_000_000) - 1_000_000 to random.nextInt(1_600_000) - 800_000 }.filter { (x, z) -> land.column(x, z).height > 66 }.take(3)) {
+				val p = ChunkPos(px shr 4, pz shr 4)
+				val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+				for (z in 0 until 16 step 4) for (x in 0 until 16 step 4) {
+					val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+					val lie = land.lie(bx, bz)
+					for (y in land.column(bx, bz).top - 12 downTo ceil(land.plain(bx, bz)).toInt()) {
+						val block = chunk.getBlockState(at.set(bx, y, bz))
+						if (block.isAir || !block.fluidState.isEmpty) continue
+						if (block == land.strata.at(y, lie)) { layered++; rocks.merge(BuiltInRegistries.BLOCK.getKey(block.block).path, 1, Int::plus) }
+						// (Soil and sand on a cave's floor near the surface, or down a desert, are its style's or the game's own.)
+						else if (block in land.strata || block.`is`(Blocks.STONE)) other++ else soils.merge(BuiltInRegistries.BLOCK.getKey(block.block).path, 1, Int::plus)
+					}
+				}
+			}
+			PlanetSurfaces.remove(server, own)
+			CreateAstronautics.LOGGER.info("Realistic rock: class {}: {} in layers, {} not: {}; soil among them {}", kind.letter, layered, other, rocks, soils)
+			if (layered < 500 || other > layered / 50 || soils.values.sum() > layered / 4 || rocks.size < 2) wrong += "${kind.letter}: $layered in layers, $other not, $rocks, soil $soils"
+		}
+		assertTrue(wrong.isEmpty()) { wrong.joinToString("; ") }
 		succeed()
 	}
 
