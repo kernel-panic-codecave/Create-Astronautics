@@ -22,6 +22,7 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.SubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.Seated
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import org.joml.Vector3d

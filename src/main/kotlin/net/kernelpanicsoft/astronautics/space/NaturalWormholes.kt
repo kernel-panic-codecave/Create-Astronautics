@@ -526,7 +526,9 @@ object NaturalWormholes {
 	 * The portal at [frame]'s origin, the mouth it's by (spacetime.Wormholes: seen through, its field felt): made if there's
 	 * none, set to that mouth if it was another's. One's kept through a throat, asleep (Wormholes.mouths), so it's there at once at the other end.
 	 */
-	private fun portal(server: MinecraftServer, frame: LocalFrames.Frame, level: ServerLevel) = portal(server, frame.mouth ?: return, level, Vec3.ZERO)
+	private fun portal(server: MinecraftServer, frame: LocalFrames.Frame, level: ServerLevel) {
+		portal(server, frame.mouth ?: return, level, Vec3.ZERO)
+	}
 
 	/** [portal], for [mouth] at [at] in [level]. */
 	private fun portal(server: MinecraftServer, mouth: LocalFrames.Mouth, level: ServerLevel, at: Vec3) {
