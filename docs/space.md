@@ -674,7 +674,7 @@ bending of light under a pixel anywhere, so it's drawn as a star is, with a poin
   beams a steady blur (nothing flickers); about one in eight a *magnetar*, slow, violet, its field's loops seen, flaring
   every 45 s or so: within 20 million blocks a flare burns whoever has nothing between them and it. One galaxy in eight has
   a *quasar* for its core, a bright point in every sky in it. `galaxy system` and `near` name them.
-- **The core from other systems:** the lens draws it from wherever its ring's a pixel or more (within some one to nine light years, by its mass: the nearest few systems), its disk a point of light, an active one's jets a tenth of a light year long
+- **The core from other systems:** the lens draws it from wherever its ring's a pixel or more (within some one to four light years, by its mass: the nearest few systems), its disk a point of light, an active one's jets a tenth of a light year long
   seen from ten; from farther it's a point in the sky, a quiet one's a star's.
 - **Met:** a frame falls by it as by any star, its pull not felt; its tide is (CompactStars), stretching beings and tearing
   ships as a small hole's does, and what reaches the horizon, or a neutron star's surface, is gone. A creative player isn't.
