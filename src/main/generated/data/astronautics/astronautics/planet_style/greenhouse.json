@@ -1,7 +1,8 @@
 {
   "classes": [
-    "N"
+    "astronautics:n"
   ],
+  "colour": "#D8C588",
   "default": "astronautics:greenhouse_plains",
   "generator": "minecraft:overworld",
   "layers": {
@@ -96,6 +97,13 @@
       ]
     }
   ],
+  "strata": {
+    "crumple": 1.5,
+    "fold": 0.05,
+    "rocks": "#astronautics:strata/greenhouse",
+    "thick": 1.3,
+    "tilt": 0.2
+  },
   "weather": {
     "cloud": 1.0
   }

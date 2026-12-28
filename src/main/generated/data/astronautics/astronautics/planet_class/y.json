@@ -1,0 +1,20 @@
+{
+  "found": {
+    "mass": {
+      "min": 1.5
+    },
+    "temperature": "scorching"
+  },
+  "gases": {
+    "astronautics:carbon_dioxide": 0.6,
+    "astronautics:sulfur_dioxide": 0.4
+  },
+  "hazards": [
+    "unbreathable",
+    "toxic",
+    "heat",
+    "radiation"
+  ],
+  "letter": "Y",
+  "pressure": 3.0
+}

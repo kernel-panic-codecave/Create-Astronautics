@@ -1,0 +1,67 @@
+{
+  "belts": {
+    "depth": 6.0,
+    "gas": "astronautics:silicates"
+  },
+  "classes": [
+    "astronautics:j",
+    "astronautics:t"
+  ],
+  "clear": [
+    0.05,
+    0.1,
+    0.2
+  ],
+  "deep": {
+    "depth": 25.0,
+    "gas": "astronautics:silicates"
+  },
+  "found": {
+    "build": [
+      "gas_giant"
+    ],
+    "temperature": {
+      "min": 1400.0
+    }
+  },
+  "gases": {
+    "astronautics:silicates": {
+      "colour": {
+        "belts": [
+          0.42,
+          0.3,
+          0.22
+        ],
+        "deep": [
+          0.22,
+          0.1,
+          0.06
+        ],
+        "haze": [
+          0.86,
+          0.8,
+          0.7
+        ],
+        "high": [
+          0.72,
+          0.68,
+          0.58
+        ]
+      }
+    }
+  },
+  "haze": {
+    "depth": 0.3,
+    "gas": "astronautics:silicates"
+  },
+  "high": {
+    "depth": 3.0,
+    "gas": "astronautics:silicates"
+  },
+  "winds": {
+    "speed": {
+      "max": 2000.0,
+      "min": 1000.0
+    }
+  }
+}

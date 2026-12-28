@@ -3,8 +3,9 @@
     "latitude": 72.0
   },
   "classes": [
-    "M"
+    "astronautics:m"
   ],
+  "colour": "#2C5C90",
   "generator": "minecraft:overworld",
   "weather": {
     "cloud": 0.55,

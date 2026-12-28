@@ -1,0 +1,154 @@
+package net.kernelpanicsoft.astronautics.gametest
+
+import net.kernelpanicsoft.archie.gametest.ClientGameTest
+import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.space.VoxelLod
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.land.Land
+import net.kernelpanicsoft.astronautics.world.PlanetLand
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
+import net.minecraft.client.CloudStatus
+import net.minecraft.world.level.levelgen.DensityFunction
+import java.util.Random
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** The Realistic world type seen: a world of it made as from the world screen, shot by its rivers and over its ranges. */
+@Suppress("unused")
+class RealisticLandClientTest {
+	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]. */
+	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val fits: (PlanetLand, Int, Int) -> Boolean)
+
+	private companion object {
+		fun round(land: PlanetLand, x: Int, z: Int, far: Int): List<PlanetLand.Column> = (0 until 8).map { land.column(x + (far * cos(it * PI / 4)).toInt(), z + (far * sin(it * PI / 4)).toInt()) }
+
+		val VIEWS = listOf(
+			View("table_cliffs", 26, 2, 66..150, -0.2..0.6) { land, x, z -> land.column(x, z).let { c -> c.table > 0.5 && round(land, x, z, 80).count { it.height > c.height + 28 } >= 2 && round(land, x, z, 50).count { it.height < c.height + 8 } >= 3 } },
+			View("range_cliffs", 45, 4, 110..180, -0.2..0.2) { land, x, z -> land.column(x, z).let { c -> c.range > 0.7 && round(land, x, z, 90).count { it.height > c.height + 60 } >= 2 && round(land, x, z, 60).count { it.height < c.height + 10 } >= 3 } },
+			View("mountain_lake", 55, 16, 80..160, -0.4..0.1) { land, x, z -> land.column(x, z).let { c -> c.lake && c.water > 72 && !land.column(x + 24, z).lake && round(land, x, z, 260).count { it.height > c.water + 60 } >= 3 } },
+			View("lowland_lake", 70, 18, 60..90, -0.1..0.4) { land, x, z -> land.column(x, z).lake && !land.column(x + 24, z).lake && round(land, x, z, 220).count { it.lake } >= 3 },
+			View("lake_from_high", 700, 45, 60..200, -0.4..0.3) { land, x, z -> land.column(x, z).lake && round(land, x, z, 150).count { it.lake } >= 5 },
+			View("range", 90, 14, 180..300, -1.0..-0.15) { land, x, z -> land.column(x, z).height > 215 },
+			View("from_high", 1400, 40, 140..300, -0.4..0.1) { land, x, z -> land.column(x, z).water > 80 && round(land, x, z, 800).count { it.height > 170 } >= 3 },
+			View("mountain_river", 30, 8, 130..300, -0.4..0.1) { land, x, z -> land.column(x, z).let { c -> c.water > 72 && round(land, x, z, 220).count { it.height > c.water + 70 } >= 4 } },
+			View("great_river", 45, 14, 66..110, 0.0..0.4) { land, x, z -> land.column(x, z).water > 64 && round(land, x, z, 14).all { it.water != Land.NONE } },
+			View("hills", 40, 10, 85..130, -0.1..0.3) { land, x, z -> land.column(x, z).let { c -> c.water > 66 && round(land, x, z, 150).let { r -> r.count { it.height > c.water + 25 } >= 4 && r.none { it.height > c.water + 60 } } } },
+			View("coast", 60, 14, 50..66, 0.0..0.4) { land, x, z -> land.column(x, z).height < 62 && round(land, x, z, 120).count { it.height > 66 } in 3..5 },
+		)
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.realisticLand() {
+		if (!ClientTestInput.selected("realisticLand")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true, preset = PlanetLand.PRESET) {
+			command("gamemode spectator @a")
+			command("time set noon")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF); it.options.renderDistance().set(12) }
+			for (view in VIEWS) {
+				var at: IntArray? = null
+				onServer { server ->
+					val land = PlanetSurfaces.land(server.overworld().chunkSource.randomState()) ?: error("no realistic land")
+					val shape = PlanetSurfaces.shape(server.overworld().dimension())!!
+					val raw = server.overworld().chunkSource.randomState().sampler().temperature()
+					fun warm(x: Int, z: Int) = PlanetNoise.temperature(shape, raw.compute(DensityFunction.SinglePointContext(x, 0, z)), x, z)
+					val random = Random(view.name.hashCode().toLong())
+					// (Somewhere roughly right, then all about it: ground worked out near ground that is costs far less.)
+					var x0 = 0; var z0 = 0
+					for (tried in 0 until 60_000) {
+						if (tried % 600 == 0) {
+							// (Its climate told first, which costs least; none so warm and so high in a while, and any climate will do.)
+							var looked = 0
+							do { x0 = random.nextInt(2_400_000) - 1_200_000; z0 = random.nextInt(1_600_000) - 800_000 }
+							while (looked++ < 3000 && (looked < 2000 && warm(x0, z0) !in view.warm || land.column(x0, z0).height.toInt() !in view.high))
+						}
+						val x = x0 + random.nextInt(4000) - 2000; val z = z0 + random.nextInt(4000) - 2000
+						if (!view.fits(land, x, z)) continue
+						// (Along the river, the way most of it goes; else to the highest ground.)
+						val turn = (0 until 36).maxBy { t ->
+							val a = t * PI / 18
+							val seen = (1..12).map { land.column(x - (sin(a) * 14 * it).toInt(), z + (cos(a) * 14 * it).toInt()) }
+							if (land.column(x, z).water != Land.NONE) seen.count { it.water != Land.NONE }.toDouble() else seen.maxOf { it.height }
+						}
+						val column = land.column(x, z)
+						at = intArrayOf(x, maxOf(column.height, column.water, 63.0).toInt() + view.up, z, turn * 10)
+						CreateAstronautics.LOGGER.info("Realistic land: {} at {}, {} after {} tries: ground {}, river {}", view.name, x, z, tried, column.height, column.water)
+						break
+					}
+				}
+				val (x, y, z, yaw) = at ?: run { CreateAstronautics.LOGGER.warn("Realistic land: no {}", view.name); continue }
+				command("execute in minecraft:overworld run tp @p $x.5 $y $z.5 $yaw ${view.down}")
+				var waited = 0; var still = 0
+				while (waited < 700 && still < 3) {
+					waitTicks(20); waited += 20
+					val ready = computeOnClient { mc ->
+						val p = mc.player!!.blockPosition()
+						VoxelLod.progress(mc.level!!).second == 0 && mc.levelRenderer.hasRenderedAllSections() && (view.up > 300 || (-10..10).all { dx -> (-10..10).all { dz -> mc.level!!.hasChunk((p.x shr 4) + dx, (p.z shr 4) + dz) } })
+					}
+					still = if (ready) still + 1 else 0
+				}
+				CreateAstronautics.LOGGER.info("Realistic land: {} {} after {} ticks", view.name, if (still >= 3) "settled" else "still coming", waited)
+				takeScreenshot("realistic_${view.name}")
+			}
+		}
+	}
+
+	/** Every kind of planet's rock seen: its steepest ground, of the home system's own where it has one (its sky with it), else Earth's land in its style. */
+	@ClientGameTest
+	fun ClientGameTestContext.realisticPlanets() {
+		if (!ClientTestInput.selected("realisticPlanets")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true, preset = PlanetLand.PRESET) {
+			command("gamemode spectator @a")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF); it.options.renderDistance().set(12) }
+			for ((kind, name) in listOf(PlanetClass.K to "Mars", PlanetClass.D to "Moon", PlanetClass.N to "Venus", PlanetClass.P to "Ganymede", PlanetClass.H to null, PlanetClass.L to null, PlanetClass.O to null)
+				// (Only some classes': `-Dastronautics.looks=K,D`.)
+				.filter { (kind, _) -> System.getProperty("astronautics.looks")?.let { kind.letter in it.split(',') } != false }) {
+				var at: IntArray? = null; var key = ""
+				onServer { server ->
+					val galaxy = GalaxyWorld.of(server)
+					val bodies = galaxy.system(galaxy.home).bodies
+					val level = if (name != null) PlanetSurfaces.surface(server, galaxy.home.id, bodies.single { it.name == name })!!
+						else PlanetSurfaces.level(server, "seen_${kind.letter.lowercase()}", PlanetSurfaces.plan(server, galaxy.home.id, bodies.single { it.overworld })!!.shape,
+							PlanetStyles.of(server.registryAccess(), kind)!!, 20L, PlanetSurfaces.generator(server, server.overworld().chunkSource.generator))
+					key = level.dimension().location().toString()
+					val land = PlanetSurfaces.land(level.chunkSource.randomState()) ?: error("no realistic land on $name")
+					val half = PlanetSurfaces.shape(level.dimension())!!.half
+					val random = Random(kind.id.hashCode().toLong())
+					/** How much the ground rises over a stretch of it, and from where to where. */
+					fun steep(x: Int, z: Int, turn: Int): Double {
+						val a = turn * PI / 18
+						return land.column(x - (sin(a) * 70).toInt(), z + (cos(a) * 70).toInt()).height - land.column(x, z).height
+					}
+					var best = -1.0
+					// (Lit: by where it's day, near its map's middle at noon.)
+					repeat(6000) {
+						val x = random.nextInt(half) - half / 2; val z = random.nextInt(half / 2) - half / 4
+						val turn = random.nextInt(36)
+						if (land.column(x, z).height < 66) return@repeat
+						val rise = steep(x, z, turn)
+						if (rise > best) {
+							best = rise
+							val a = turn * PI / 18
+							val bx = x + (sin(a) * 45).toInt(); val bz = z - (cos(a) * 45).toInt()
+							at = intArrayOf(bx, (0..9).maxOf { land.column(bx - (sin(a) * 5 * it).toInt(), bz + (cos(a) * 5 * it).toInt()).height }.toInt() + 16, bz, turn * 10)
+						 }
+					}
+					CreateAstronautics.LOGGER.info("Realistic rock seen: class {} at {}, rising {}", kind.letter, at?.toList(), best)
+				}
+				val (x, y, z, yaw) = at ?: error("nowhere steep on $name")
+				command("execute in $key run tp @p $x.5 $y $z.5 $yaw 4")
+				command("execute in $key positioned $x $y $z run time set noon")
+				var waited = 0; var still = 0
+				while (waited < 700 && still < 3) {
+					waitTicks(20); waited += 20
+					still = if (computeOnClient { mc -> VoxelLod.progress(mc.level!!).second == 0 && mc.levelRenderer.hasRenderedAllSections() }) still + 1 else 0
+				}
+				takeScreenshot("rock_${kind.letter.lowercase()}")
+			}
+		}
+	}
+}

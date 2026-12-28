@@ -263,7 +263,7 @@ object GlobeMaps {
 				texels[t + 3] = ((column.fluidTop - minY) / step).coerceIn(0, 255).toByte()
 				if (wet) continue
 				// (Texels lie blocks by the thousand apart: its slope isn't theirs, so none's told.)
-				val block = if (cold) Blocks.SNOW_BLOCK.defaultBlockState() else runCatching { probe?.layers(x, z, column.top, false, 0, 0.0, 0.0)?.top }.getOrNull() ?: continue
+				val block = if (cold) Blocks.SNOW_BLOCK.defaultBlockState() else runCatching { probe?.layers(x, z, column.top, false, 0, 0.0, 0.0, texel)?.top }.getOrNull() ?: continue
 				val kind = blocks.computeIfAbsent(BuiltInRegistries.BLOCK.getKey(block.block).toString()) { synchronized(blocks) { blocks.size } }
 				if (kind < 255) texels[t + 4] = (kind + 1).toByte()
 			}

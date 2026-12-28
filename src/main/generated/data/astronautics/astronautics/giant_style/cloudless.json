@@ -1,0 +1,68 @@
+{
+  "belts": {
+    "depth": 1.0,
+    "gas": "astronautics:hydrogen"
+  },
+  "classes": [
+    "astronautics:j",
+    "astronautics:t"
+  ],
+  "clear": [
+    0.08,
+    0.2,
+    0.52
+  ],
+  "deep": {
+    "depth": 20.0,
+    "gas": "astronautics:hydrogen"
+  },
+  "found": {
+    "build": [
+      "gas_giant"
+    ],
+    "temperature": {
+      "max": 900.0,
+      "min": 350.0
+    }
+  },
+  "gases": {
+    "astronautics:hydrogen": {
+      "colour": {
+        "belts": [
+          0.12,
+          0.22,
+          0.48
+        ],
+        "deep": [
+          0.03,
+          0.06,
+          0.16
+        ],
+        "haze": [
+          0.7,
+          0.82,
+          1.0
+        ],
+        "high": [
+          0.36,
+          0.48,
+          0.7
+        ]
+      }
+    }
+  },
+  "haze": {
+    "depth": 0.1,
+    "gas": "astronautics:hydrogen"
+  },
+  "high": {
+    "depth": 0.25,
+    "gas": "astronautics:hydrogen"
+  },
+  "winds": {
+    "speed": {
+      "max": 900.0,
+      "min": 400.0
+    }
+  }
+}

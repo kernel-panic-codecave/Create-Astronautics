@@ -1,5 +1,8 @@
 package net.kernelpanicsoft.astronautics.space
 
+import net.kernelpanicsoft.astronautics.physics.land.Land
+import net.kernelpanicsoft.astronautics.world.PlanetLand
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.core.QuartPos
 import net.minecraft.world.level.LevelHeightAccessor
 import net.minecraft.world.level.block.Blocks
@@ -33,6 +36,9 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	/** The asking thread's own of the generator's functions; null for a generator that has none. */
 	val noise: ColumnNoise? get() = own?.get()
 	private val biomes = generator.biomeSource
+
+	/** Its ground as a function of the place, if it's that (the Realistic world type): no search for it. */
+	private val land = PlanetSurfaces.land(state)
 	private val netherAug = generator.genDepth == 256 && generator.seaLevel == 144
 
 	/**
@@ -40,6 +46,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	 * the search.
 	 */
 	fun sample(x: Int, z: Int, guess: IntArray): Column {
+		land?.let { return onLand(it, x, z, biomeAt = ::biomeAt) }
 		val density = noise?.density
 		var fluid: BlockState? = null
 		var fluidTop = 0
@@ -78,6 +85,15 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 		return Column(top, fluid, fluidTop, biomeAt(x, top, z), layers)
 	}
 
+	/** The column at [x], [z] of [land]: its river's water on it, or its seas'. */
+	private inline fun onLand(land: PlanetLand, x: Int, z: Int, biomeAt: (Int, Int, Int) -> String): Column {
+		val column = land.column(x, z)
+		val top = column.top.coerceIn(minY, maxY)
+		val wet = settings!!.defaultFluid().takeIf { column.water != Land.NONE && !it.isAir }
+		val fluid = if (wet != null) wet to column.water.toInt() - 1 else fluidOver(top)
+		return Column(top, fluid?.first, fluid?.second ?: 0, biomeAt(x, top, z))
+	}
+
 	/** The fluid its picker lays over ground topped at [top], and its top (null for none). */
 	private fun fluidOver(top: Int): Pair<BlockState, Int>? {
 		val sea = if (netherAug) {
@@ -100,6 +116,13 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	 * [wrapZ]: where a place really is, round a planet). Null for a generator with no density (sample those).
 	 */
 	fun sampleGrid(x0: Long, z0: Long, step: Int, n: Int, wrapX: (Long) -> Int, wrapZ: (Long) -> Int): Array<Column>? {
+		land?.let { land ->
+			val biomeCache = HashMap<Long, String>()
+			return Array(n * n) { k ->
+				val x = x0 + (k % n) * step; val z = z0 + (k / n) * step
+				onLand(land, wrapX(x), wrapZ(z)) { wx, top, wz -> biomeCache.getOrPut((x.floorDiv(4L) shl 32) xor (z.floorDiv(4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) } }
+			}
+		}
 		val density = noise?.density ?: return null
 		val values = HashMap<Long, Double>()
 		fun at(lx: Long, ly: Int, lz: Long): Double = values.getOrPut((lx shl 40) xor (lz shl 12) xor (ly.toLong() and 0xFFF)) {

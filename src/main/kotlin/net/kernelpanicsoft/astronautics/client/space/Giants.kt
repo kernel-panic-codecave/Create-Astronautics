@@ -9,14 +9,17 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Giant
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyles
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.space.GiantAir
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
+import net.kernelpanicsoft.astronautics.world.GiantStyleFiles
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.FogRenderer
 import net.minecraft.client.renderer.ShaderInstance
+import net.minecraft.core.RegistryAccess
 import net.minecraft.world.level.material.FogType
 import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import net.neoforged.neoforge.client.event.ViewportEvent
@@ -104,8 +107,20 @@ object Giants {
 		}
 	}
 
+	/** The world's giants' styles, and the registries they're from. */
+	private class Styles(val from: RegistryAccess, val all: GiantStyles)
+
+	@Volatile private var styles: Styles? = null
+
+	/** [body]'s air, in [system], in its style in this world; null if it's no giant. */
+	fun of(system: PlaySystem, body: PlayBody): Giant? {
+		val registries = Minecraft.getInstance().level?.registryAccess() ?: return GiantAir.of(system, body, GiantStyles.OWN)
+		val known = styles?.takeIf { it.from === registries } ?: Styles(registries, GiantStyleFiles.styles(registries)).also { styles = it }
+		return GiantAir.of(system, body, known.all)
+	}
+
 	/** Whether [body]'s curls have come (tests). */
-	fun ready(system: PlaySystem, body: PlayBody): Boolean = looks[GiantAir.of(system, body)]?.let { it.curls != 0 } == true
+	fun ready(system: PlaySystem, body: PlayBody): Boolean = looks[of(system, body)]?.let { it.curls != 0 } == true
 
 	/** The air the camera was last in: how high in it (scale heights), its colour there as on the screen, how far is seen through it (blocks), and how much of its star's light comes straight there; null out of any. */
 	class Within(val height: Double, val colour: DoubleArray, val sight: Double, val straight: DoubleArray) {
@@ -123,7 +138,7 @@ object Giants {
 	 */
 	fun draw(system: PlaySystem, body: PlayBody, from: DoubleArray, sun: DoubleArray, spin: Double, t: Double, modelView: Matrix4f, projection: Matrix4f) {
 		val shader = SHADER ?: return
-		val giant = GiantAir.of(system, body) ?: return
+		val giant = of(system, body) ?: return
 		val look = looks.getOrPut(giant) { Look(giant) }
 		if (look.bands == 0) look.bands = texture(giant.bands, Giant.BANDS, 1, GL12.GL_CLAMP_TO_EDGE)
 		if (look.curls == 0) {

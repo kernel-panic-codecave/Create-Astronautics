@@ -398,7 +398,7 @@ object LodTiles {
 				val south = heights[minOf(j + 1, SAMPLES - 1) * SAMPLES + i] - heights[maxOf(j - 1, 0) * SAMPLES + i]
 				val span = 2.0 * cell
 				val layers = runCatching {
-					probe.layers(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), heights[k].toInt(), fluids[k] != 0.toByte(), tops[k].toInt(), east / span, south / span)
+					probe.layers(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), heights[k].toInt(), fluids[k] != 0.toByte(), tops[k].toInt(), east / span, south / span, cell.toDouble())
 				}.getOrNull() ?: continue
 				lay(k, layers)
 			}

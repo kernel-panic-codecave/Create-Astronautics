@@ -1,0 +1,359 @@
+package net.kernelpanicsoft.astronautics.gametest
+
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.archie.gametest.assertTrue
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.land.Land
+import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.space.SurfaceProbe
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.world.Craters
+import net.kernelpanicsoft.astronautics.world.PlanetLand
+import net.kernelpanicsoft.astronautics.world.PlanetStyles
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.Strata
+import net.kernelpanicsoft.astronautics.world.Wear
+import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.core.registries.Registries
+import net.minecraft.gametest.framework.GameTest
+import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.tags.BiomeTags
+import net.minecraft.tags.BlockTags
+import net.minecraft.util.RandomSource
+import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.LevelHeightAccessor
+import net.minecraft.world.level.NoiseColumn
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
+import net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest
+import java.util.Random
+import kotlin.math.ceil
+import kotlin.math.abs
+
+/** The Realistic world type's ground (PlanetLand) as its chunks are made: its rivers full to their own heights, and its far terrain the same. */
+class RealisticLandGameTest {
+	private fun GameTestHelper.generator() = level.server.registryAccess().registryOrThrow(Registries.WORLD_PRESET).getOrThrow(PlanetLand.PRESET)
+		.overworld().get().generator() as NoiseBasedChunkGenerator
+
+	private fun GameTestHelper.body(name: String): PlayBody {
+		val galaxy = GalaxyWorld.of(level.server)
+		return SystemDimensions.play(galaxy.system(galaxy.home)).bodies.first { it.name == name }
+	}
+
+	/** Chunks with a river in them, at a lake's shore, and others, made up to their caves and ravines: against [PlanetLand] and the far terrain. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticRiversRunInTheirBeds() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_test"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())
+		assertTrue(land != null) { "no land for a realistic planet" }
+		val sampler = LodTiles.ground(planet).sampler
+		val random = Random(5)
+		val rivers = ArrayList<ChunkPos>()
+		val lakes = ArrayList<ChunkPos>()
+		val others = ArrayList<ChunkPos>()
+		val finding = System.nanoTime()
+		for (tried in 0 until 40_000) {
+			if (rivers.size == 14 && lakes.size == 6 && others.size == 6) break
+			val x = random.nextInt(3_000_000) - 1_500_000; val z = random.nextInt(2_000_000) - 1_000_000
+			val column = land!!.column(x, z)
+			val water = column.water
+			if (column.lake) {
+				if (lakes.size < 6) lakes += ChunkPos(generateSequence(x) { it + 4 }.first { !land.column(it, z).lake } shr 4, z shr 4)
+			} else if (water > 66.0 && rivers.size < 14) rivers += ChunkPos(x shr 4, z shr 4)
+			else if (water == Land.NONE && others.size < 6) others += ChunkPos(x shr 4, z shr 4)
+		}
+		CreateAstronautics.LOGGER.info("Realistic land: {} river chunks and {} of lakes found in {} ms", rivers.size, lakes.size, (System.nanoTime() - finding) / 1_000_000)
+		assertTrue(rivers.size == 14) { "only ${rivers.size} river chunks" }
+		assertTrue(lakes.size == 6) { "only ${lakes.size} lakes" }
+		val at = BlockPos.MutableBlockPos()
+		var wet = 0; var dry = 0; var leaks = 0; var off = 0; var open = 0; var columns = 0; var asRiver = 0; var differ = 0; var ms = 0L
+		for (p in rivers + lakes + others) {
+			val start = System.nanoTime()
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.CARVERS, true)!!
+			ms += (System.nanoTime() - start) / 1_000_000
+			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16, Long::toInt, Long::toInt)!!
+			fun block(x: Int, y: Int, z: Int) = chunk.getBlockState(at.set(p.minBlockX + x, y, p.minBlockZ + z))
+			for (z in 0 until 16) for (x in 0 until 16) {
+				columns++
+				val column = land!!.column(p.minBlockX + x, p.minBlockZ + z)
+				val far = grid[z * 16 + x]
+				if (far.top != column.top) differ++
+				var top = planet.maxBuildHeight - 1
+				while (top > planet.minBuildHeight && (block(x, top, z).isAir || !block(x, top, z).fluidState.isEmpty)) top--
+				if (abs(top - column.top) > 1) off++
+				if (column.water == Land.NONE) continue
+				val surface = column.water.toInt() - 1
+				if (block(x, surface, z).`is`(Blocks.WATER) && block(x, surface + 1, z).isAir) wet++ else dry++
+				if (far.fluidTop != surface || far.fluid?.`is`(Blocks.WATER) != true) differ++
+				if (planet.chunkSource.generator.biomeSource.getNoiseBiome((p.minBlockX + x) shr 2, surface shr 2, (p.minBlockZ + z) shr 2, planet.chunkSource.randomState().sampler()).`is`(BiomeTags.IS_RIVER)) asRiver++
+				// (Nothing hollow against its water but another of its columns, a step down; nor under its bed.)
+				for (y in column.top + 1..surface) for ((dx, dz) in SIDES) {
+					if (x + dx !in 0..15 || z + dz !in 0..15) continue
+					if (block(x + dx, y, z + dz).isAir && land.column(p.minBlockX + x + dx, p.minBlockZ + z + dz).water == Land.NONE) leaks++
+				}
+				for (y in column.top - 3..column.top) if (block(x, y, z).isAir) open++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic land: {} river columns full, {} not; {} leaks, {} open beds; {} in a river's biome; {} of {} columns over a block off, {} other than the far terrain's; {} ms a chunk",
+			wet, dry, leaks, open, asRiver, off, columns, differ, ms / (rivers.size + lakes.size + others.size))
+		assertTrue(wet > 200 && dry == 0) { "$dry river columns not full, $wet full" }
+		assertTrue(leaks == 0 && open == 0) { "$leaks leaks, $open open beds" }
+		assertTrue(differ == 0) { "$differ columns other than the far terrain's" }
+		assertTrue(off < columns / 20) { "$off of $columns columns over a block off" }
+		assertTrue(asRiver > wet / 2) { "$asRiver of $wet river columns in a river's biome" }
+		succeed()
+	}
+
+	/** Over an edge of its map it's the same ground, turned half round, block by block, its rivers too; and dry worlds have none. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 6000)
+	fun GameTestHelper.realisticLandMeetsItself() {
+		val server = level.server
+		val home = GalaxyWorld.of(server).home.id
+		val own = "realistic_edges"
+		PlanetSurfaces.remove(server, own)
+		val plan = PlanetSurfaces.plan(server, home, body("Mars").body!!)!!
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 21L, generator())
+		val state = planet.chunkSource.randomState()
+		val generator = planet.chunkSource.generator
+		val heights = LevelHeightAccessor.create(planet.minBuildHeight, planet.height)
+		val half = plan.shape.half; val halfZ = plan.shape.halfZ
+		val random = Random(9)
+		var water = 0; var rounded = 0
+		val seen = HashSet<Int>()
+		repeat(60) {
+			val x = random.nextInt(half) - half / 2; val over = random.nextInt(600)
+			for ((a, b) in listOf((x to halfZ + over) to (-1 - x + half to halfZ - 1 - over), (half + over to x / 2) to (over - half to x / 2))) {
+				val one = generator.getBaseColumn(a.first, a.second, heights, state)
+				val other = generator.getBaseColumn(b.first, b.second, heights, state)
+				// (The ground: its caves are the game's noises, whose own folding's tested with the rest.)
+				fun top(of: NoiseColumn) = (planet.maxBuildHeight - 1 downTo planet.minBuildHeight).first { !of.getBlock(it).isAir }
+				val here = top(one)
+				seen += here
+				// (How far inland is told at blocks' corners, not their middles: where that rounds the other way, a block.)
+				assertTrue(abs(here - top(other)) <= 1) { "$a is $here, $b ${top(other)}" }
+				if (here != top(other)) rounded++
+				if (!one.getBlock(here).fluidState.isEmpty) water++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic land: its edges meet, at {} heights; {} places wet on a dry world", seen.size, water)
+		assertTrue(rounded < 12) { "$rounded of 120 a block off" }
+		assertTrue(seen.size > 10) { "flat: $seen" }
+		assertTrue(water == 0) { "$water places wet on a dry world" }
+		succeed()
+	}
+
+	/** Steep ground bare, near as in its far terrain; and from far off as much of it bare as there is. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticSlopesAreBare() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_slopes"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val state = planet.chunkSource.randomState()
+		val land = PlanetSurfaces.land(state)!!
+		val noise = state.getOrCreateNoise(PlanetStyles.GROUND)
+		val sampler = LodTiles.ground(planet).sampler
+		val probe = SurfaceProbe.of(sampler, server.registryAccess().registryOrThrow(Registries.BIOME))!!
+		val random = Random(11)
+		val places = generateSequence { random.nextInt(3_000_000) - 1_500_000 to random.nextInt(2_000_000) - 1_000_000 }
+			.filter { (x, z) -> land.column(x, z).range > 0.6 }.take(600).toList()
+		// (From one height to another as far apart as it's seen.)
+		val shares = listOf(1, 8, 32, 128, 512).map { cell ->
+			val left = Craters.over(cell.toDouble()) { places.map { (x, z) ->
+				fun high(dx: Int, dz: Int) = land.column(x + dx * cell, z + dz * cell).height
+				val told = if (cell == 1) null else object : Wear.Sloped {
+					override val slopeX = (high(1, 0) - high(-1, 0)) / (2.0 * cell)
+					override val slopeZ = (high(0, 1) - high(0, -1)) / (2.0 * cell)
+					override val span = cell.toDouble()
+				}
+				Wear.of(land, noise, x, z, told)
+			} }
+			cell to Wear.Left.entries.associateWith { kind -> left.count { it == kind } / places.size.toDouble() }
+		}
+		CreateAstronautics.LOGGER.info("Realistic slopes: of mountains, seen every so many blocks: {}", shares)
+		val at = BlockPos.MutableBlockPos()
+		var bare = 0; var soil = 0; var same = 0; var other = 0; var silt = 0
+		for ((px, pz) in places.take(8) + riversOf(land, random, 6)) {
+			val p = ChunkPos(px shr 4, pz shr 4)
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			for (z in 1 until 15) for (x in 1 until 15) {
+				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+				val column = land.column(bx, bz)
+				val block = chunk.getBlockState(at.set(bx, column.top, bz))
+				if (block.isAir || column.water != Land.NONE) continue
+				val left = Wear.of(land, noise, bx, bz, null)
+				if (left == Wear.Left.SILT) silt++
+				if (left == Wear.Left.ROCK) { if (block.`is`(Blocks.GRASS_BLOCK) || block.`is`(Blocks.DIRT)) soil++ else bare++ }
+				val far = probe.layers(bx, bz, column.top, false, 0, land.slopeX(bx, bz), land.slopeZ(bx, bz)).top
+				if (far.block == block.block) same++ else other++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic slopes: {} steep columns bare, {} with soil; {} silt; far terrain's top the same at {}, other at {}", bare, soil, silt, same, other)
+		assertTrue(bare > 100 && soil == 0) { "$soil steep columns with soil, $bare bare" }
+		assertTrue(silt > 0) { "no silt by a river" }
+		assertTrue(other < (same + other) / 10) { "$other of ${same + other} tops other than far terrain's" }
+		val near = shares.first().second.getValue(Wear.Left.ROCK)
+		for ((cell, share) in shares) assertTrue(abs(share.getValue(Wear.Left.ROCK) - near) < 0.1) { "bare near $near, seen every $cell blocks $share" }
+		succeed()
+	}
+
+	/** How long far terrain takes to read of it, tile by tile, seen every few blocks and every few hundred (logged). */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticFarTerrainTimed() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_timed"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val sampler = LodTiles.ground(planet).sampler
+		val biomes = server.registryAccess().registryOrThrow(Registries.BIOME)
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val random = Random(17)
+		val corners = generateSequence { random.nextInt(1000) * 1024 - 512_000 to random.nextInt(800) * 1024 - 409_600 }.filter { (x, z) -> land.column(x, z).height > 70 }.take(13).toList()
+		val n = 33
+		val times = listOf(2, 16, 64, 256).associateWith { cell ->
+			var read = 0L; var ruled = 0L
+			// (The first of them warms it up.)
+			for ((t, corner) in corners.withIndex()) Craters.over(cell.toDouble()) {
+				val (x0, z0) = corner
+				val start = System.nanoTime()
+				val guess = intArrayOf(95)
+				val grid = if (cell <= 4) sampler.sampleGrid(x0.toLong(), z0.toLong(), cell, n, Long::toInt, Long::toInt)!!
+					else Array(n * n) { sampler.sample(x0 + it % n * cell, z0 + it / n * cell, guess) }
+				val between = System.nanoTime()
+				val probe = SurfaceProbe.of(sampler, biomes, cell >= 16)!!
+				for (j in 0 until n) for (i in 0 until n) {
+					val here = grid[j * n + i]
+					val east = grid[j * n + minOf(i + 1, n - 1)].top - grid[j * n + maxOf(i - 1, 0)].top
+					val south = grid[minOf(j + 1, n - 1) * n + i].top - grid[maxOf(j - 1, 0) * n + i].top
+					probe.layers(x0 + i * cell, z0 + j * cell, here.top, here.fluid != null, here.fluidTop, east / (2.0 * cell), south / (2.0 * cell), cell.toDouble())
+				}
+				if (t > 0) { read += between - start; ruled += System.nanoTime() - between }
+			}
+			"%.1f ms read, %.1f ruled".format(read / 1e6 / (corners.size - 1), ruled / 1e6 / (corners.size - 1))
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic land: a far tile, by its cells: {}", times)
+		succeed()
+	}
+
+	/** Its rock in layers under all of its surface, plain stone under them; ore in them as in stone, though in no other world. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticRockLiesInLayers() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_strata"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val random = Random(23)
+		val places = generateSequence { random.nextInt(2_000_000) - 1_000_000 to random.nextInt(1_600_000) - 800_000 }.filter { (x, z) -> land.column(x, z).height > 70 }.take(8).toList()
+		val at = BlockPos.MutableBlockPos()
+		var layered = 0; var other = 0; var under = 0; var stray = 0; var without = 0
+		val rocks = HashMap<String, Int>(); val soils = HashMap<String, Int>()
+		fun name(state: BlockState) = BuiltInRegistries.BLOCK.getKey(state.block).path
+		for ((px, pz) in places) {
+			val p = ChunkPos(px shr 4, pz shr 4)
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			for (z in 0 until 16 step 3) for (x in 0 until 16 step 3) {
+				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+				val column = land.column(bx, bz)
+				val lie = land.lie(bx, bz); val least = land.plain(bx, bz)
+				var seen = 0
+				for (y in column.top downTo -20) {
+					val block = chunk.getBlockState(at.set(bx, y, bz))
+					if (block.isAir || !block.fluidState.isEmpty) continue
+					// (Under its soil, or its sand.)
+					if (y > column.top - 12) continue
+					if (y >= least) {
+						if (block == land.strata.at(y, lie)) { layered++; seen++; rocks.merge(name(block), 1, Int::plus) }
+						// (Soil and sand on a cave's floor near the surface, or down a desert, are the game's own; rock's never but the land's.)
+						else if (block in land.strata) other++ else soils.merge(name(block), 1, Int::plus)
+					} else if (block.`is`(Blocks.STONE) || block.`is`(Blocks.DEEPSLATE)) under++ else stray++
+				}
+				if (seen == 0) without++
+			}
+		}
+		// (Ore in what the game has none in, all the way up: a chunk with its features.)
+		val limestone = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:limestone")).defaultBlockState()
+		val test = TagMatchTest(BlockTags.STONE_ORE_REPLACEABLES)
+		val source = RandomSource.create(1L)
+		val here = Strata.ores(planet) { test.test(limestone, source) }
+		val elsewhere = Strata.ores(server.overworld()) { test.test(limestone, source) }
+		val before = test.test(limestone, source)
+		val cut = Strata.carved(planet.chunkSource.randomState(), limestone); val uncut = Strata.carved(server.overworld().chunkSource.randomState(), limestone)
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic land: rock in layers {}, not {}; {} plain under them, {} not; {} columns without; {}; soil among them {}", layered, other, under, stray, without, rocks, soils)
+		assertTrue(layered > 2000 && other == 0) { "$other of ${layered + other} blocks of rock not in the land's layers" }
+		assertTrue(soils.values.sum() < layered / 10) { "soil in the layers: $soils" }
+		assertTrue(under > 500 && stray == 0) { "$stray of ${under + stray} blocks under the layers not plain" }
+		assertTrue(without == 0) { "$without columns without layers" }
+		assertTrue(rocks.size >= 5) { "only $rocks" }
+		assertTrue(here && !elsewhere && !before) { "ore in limestone: here $here, in another world $elsewhere, not being put in $before" }
+		assertTrue(cut && !uncut) { "limestone cut by caves: here $cut, in another world $uncut" }
+		succeed()
+	}
+
+	/** Every kind of planet's rock is its own style's: in layers of its own tags' stones under its own ground, none of them missing. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticRockIsEachStylesOwn() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val wrong = ArrayList<String>()
+		for (kind in listOf(PlanetClass.O, PlanetClass.L, PlanetClass.H, PlanetClass.P, PlanetClass.K, PlanetClass.N, PlanetClass.D)) {
+			val style = PlanetStyles.of(server.registryAccess(), kind)!!
+			val rock = style.value().strata
+			if (rock == null) { wrong += "${kind.letter} has no rock of its own"; continue }
+			for (tag in listOfNotNull(rock.rocks, rock.seams, rock.base)) if (BuiltInRegistries.BLOCK.getTagOrEmpty(tag).none()) wrong += "${kind.letter}: nothing in ${tag.location()}"
+			val own = "realistic_rock_${kind.letter.lowercase()}"
+			PlanetSurfaces.remove(server, own)
+			val planet = PlanetSurfaces.level(server, own, plan.shape, style, 20L, generator())
+			val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+			val random = Random(29)
+			val at = BlockPos.MutableBlockPos()
+			var layered = 0; var other = 0
+			val rocks = HashMap<String, Int>(); val soils = HashMap<String, Int>()
+			for ((px, pz) in generateSequence { random.nextInt(2_000_000) - 1_000_000 to random.nextInt(1_600_000) - 800_000 }.filter { (x, z) -> land.column(x, z).height > 66 }.take(3)) {
+				val p = ChunkPos(px shr 4, pz shr 4)
+				val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+				for (z in 0 until 16 step 4) for (x in 0 until 16 step 4) {
+					val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+					val lie = land.lie(bx, bz)
+					for (y in land.column(bx, bz).top - 12 downTo ceil(land.plain(bx, bz)).toInt()) {
+						val block = chunk.getBlockState(at.set(bx, y, bz))
+						if (block.isAir || !block.fluidState.isEmpty) continue
+						if (block == land.strata.at(y, lie)) { layered++; rocks.merge(BuiltInRegistries.BLOCK.getKey(block.block).path, 1, Int::plus) }
+						// (Soil and sand on a cave's floor near the surface, or down a desert, are its style's or the game's own.)
+						else if (block in land.strata || block.`is`(Blocks.STONE)) other++ else soils.merge(BuiltInRegistries.BLOCK.getKey(block.block).path, 1, Int::plus)
+					}
+				}
+			}
+			PlanetSurfaces.remove(server, own)
+			CreateAstronautics.LOGGER.info("Realistic rock: class {}: {} in layers, {} not: {}; soil among them {}", kind.letter, layered, other, rocks, soils)
+			if (layered < 500 || other > layered / 50 || soils.values.sum() > layered / 4 || rocks.size < 2) wrong += "${kind.letter}: $layered in layers, $other not, $rocks, soil $soils"
+		}
+		assertTrue(wrong.isEmpty()) { wrong.joinToString("; ") }
+		succeed()
+	}
+
+	private fun riversOf(land: PlanetLand, random: Random, many: Int) =
+		generateSequence { random.nextInt(3_000_000) - 1_500_000 to random.nextInt(2_000_000) - 1_000_000 }.filter { (x, z) -> land.column(x, z).water > 66.0 }.take(many).toList()
+
+	private companion object {
+		val SIDES = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+	}
+}

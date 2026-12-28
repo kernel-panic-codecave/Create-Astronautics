@@ -49,7 +49,7 @@ object PlanetCommands {
 		Commands.literal("planet")
 			.then(Commands.literal("create").then(Commands.argument("name", StringArgumentType.word())
 				.then(Commands.argument("class", StringArgumentType.word())
-					.suggests { ctx, builder -> SharedSuggestionProvider.suggest(styledClasses(ctx.source).map { it.letter.toString() }, builder) }
+					.suggests { ctx, builder -> SharedSuggestionProvider.suggest(styledClasses(ctx.source).map { it.letter }, builder) }
 					.executes { create(it, DEFAULT_SIZE) }
 					.then(Commands.argument("size", IntegerArgumentType.integer(1024, 1 shl 22))
 						.executes { create(it, IntegerArgumentType.getInteger(it, "size")) }))))
@@ -69,7 +69,7 @@ object PlanetCommands {
 
 	/** The planet classes with a style (a surface to make). */
 	private fun styledClasses(source: CommandSourceStack): List<PlanetClass> =
-		PlanetClass.ALL.filter { PlanetStyles.of(source.server.registryAccess(), it) != null }
+		PlanetClassFiles.classes(source.server.registryAccess()).all.filter { PlanetStyles.of(source.server.registryAccess(), it) != null }
 
 	/** The home system's bodies, planets and moons. */
 	private fun homeBodies(source: CommandSourceStack): List<Body> {
@@ -81,8 +81,8 @@ object PlanetCommands {
 		val source = ctx.source
 		val name = StringArgumentType.getString(ctx, "name").lowercase()
 		if (!ResourceLocation.isValidPath(name)) return fail(source, "commands.astronautics.planet.bad_name", name)
-		val letter = StringArgumentType.getString(ctx, "class").uppercase()
-		val planetClass = PlanetClass.ALL.firstOrNull { it.letter.toString() == letter }
+		val letter = StringArgumentType.getString(ctx, "class")
+		val planetClass = PlanetClassFiles.classes(source.server.registryAccess()).all.let { all -> all.firstOrNull { it.letter.equals(letter, true) } ?: all.firstOrNull { it.id.substringAfter(':') == letter } }
 			?: return fail(source, "commands.astronautics.planet.no_class", letter)
 		val style = PlanetStyles.of(source.server.registryAccess(), planetClass)
 			?: return fail(source, "commands.astronautics.planet.no_style", letter)
@@ -105,10 +105,10 @@ object PlanetCommands {
 		if (body.build.giant) return fail(source, "commands.astronautics.planet.no_surface", body.name)
 		val galaxy = GalaxyWorld.of(server)
 		val level = PlanetSurfaces.surface(server, galaxy.home.id, body)
-			?: return fail(source, "commands.astronautics.planet.no_style", body.planetClass.letter.toString())
+			?: return fail(source, "commands.astronautics.planet.no_style", body.planetClass.letter)
 		val shape = PlanetSurfaces.plan(server, galaxy.home.id, body)?.shape
 			?: GlobeMaps.shapeOf(SystemDimensions.play(galaxy.system(galaxy.home)).body(body.path)!!)
-		source.sendSuccess({ Component.translatable("commands.astronautics.planet.visiting", body.name, body.planetClass.letter.toString(), shape.side) }, true)
+		source.sendSuccess({ Component.translatable("commands.astronautics.planet.visiting", body.name, body.planetClass.letter, shape.side) }, true)
 		// (Earth and Vulkan are the overworld and the nether, as they are: landed near their middles.)
 		if (body.overworld || body.nether) return land(source, level, 0, 0)
 		return land(source, level, shape.centreX, shape.centreZ)

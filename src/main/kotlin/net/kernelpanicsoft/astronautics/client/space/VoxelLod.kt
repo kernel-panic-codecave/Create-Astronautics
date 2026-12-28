@@ -45,6 +45,7 @@ import net.minecraft.world.level.biome.BiomeManager
 import net.minecraft.world.level.block.BushBlock
 import net.minecraft.world.level.block.LeavesBlock
 import net.minecraft.world.level.block.LiquidBlock
+import net.minecraft.world.level.block.PowderSnowBlock
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.DataLayer
 import net.minecraft.world.level.chunk.LevelChunk
@@ -642,6 +643,8 @@ object VoxelLod {
 			if (ItemBlockRenderTypes.getRenderLayer(state.fluidState) == RenderType.translucent()) LodMesher.Kind.CLEAR_FLUID else LodMesher.Kind.FLUID
 		state.block is LeavesBlock -> if (fancy) LodMesher.Kind.LEAVES else LodMesher.Kind.OPAQUE
 		state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) -> LodMesher.Kind.OPAQUE
+		// (Whole to look at, whatever the game says: else lit from within, black where it's ground.)
+		state.block is PowderSnowBlock -> LodMesher.Kind.OPAQUE
 		ItemBlockRenderTypes.getChunkRenderType(state) == RenderType.translucent() -> LodMesher.Kind.CLEAR
 		!state.fluidState.isEmpty -> LodMesher.Kind.WATERLOGGED
 		state.block is BushBlock -> LodMesher.Kind.PLANT

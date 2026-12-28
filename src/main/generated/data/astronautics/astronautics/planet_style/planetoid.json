@@ -4,7 +4,7 @@
     "only": true
   },
   "classes": [
-    "D"
+    "astronautics:d"
   ],
   "craters": {},
   "default": "astronautics:planetoid_highlands",
@@ -159,5 +159,13 @@
   "shifts": {
     "minecraft:cave_entrance": 1.0,
     "minecraft:continentalness": 0.3
+  },
+  "strata": {
+    "base": "#astronautics:strata/planetoid_base",
+    "broken": 1.0,
+    "crumple": 0.0,
+    "fold": 0.0,
+    "rocks": "#astronautics:strata/planetoid",
+    "tilt": 0.1
   }
 }

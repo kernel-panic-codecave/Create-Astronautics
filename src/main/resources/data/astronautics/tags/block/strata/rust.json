@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:red_sandstone",
+    "minecraft:smooth_red_sandstone",
+    "minecraft:terracotta",
+    {
+      "id": "create:crimsite",
+      "required": false
+    }
+  ]
+}

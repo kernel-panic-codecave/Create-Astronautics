@@ -358,12 +358,22 @@ level's, and the ground to its continents; run with those packs in by `./gradlew
 (ConfigNoiseMixin); a mod that compiles density functions to code of its own (C2ME can) would go round the redirects
 (not tested).
 
+**Classes, as data:** what kinds of planet there are, `data/<pack>/astronautics/planet_class/<id>.json` (`PlanetClass`,
+`PlanetClassFiles`): what's true of a class whoever looks at it. Its `letter`; where it's `found` (any of a list: the `build`
+of the body, the `temperature` of its ground, a zone's name (`scorching`, `hot`, `habitable`, `cold`, `frozen`) or kelvins, its
+`mass` and its `water`, each over a `min` and up to a `max`); of the classes a body fits, the highest `priority`'s, and of those
+as high, one by `weight` and the body's own hash, so a pack's class can share a zone with one of the game's, or take it; its
+air's `pressure` and `gases`, and its `hazards` (told, not yet felt); and the temperatures `usual` for it. What it's called is the
+language's (`planet_class.<pack>.<id>`, and `.description`). Adding one to a world that's there changes which class its planets
+are. How a class's worlds look is all their style's:
+
 **Styles, as data:** each kind of planet's surface is a style,
 `data/<pack>/astronautics/planet_style/<id>.json`: the classes it's for, the world whose generator it takes (the
 overworld's, or the nether's, as a `LevelStem` key), and — to restyle that world — ordered rules from biome tags (so a
 biome mod's deserts, badlands or ice become the planet's own), the default biome, the fluid that fills its seas (air for
-none), and each biome's top, under and deep layers (a block, or `strata`). A style with a generator and nothing else is
-that world as it is: the mod's gaia style (class M, Earth-like) takes the overworld, its hell style (class Y, demon) the
+none), and each biome's top, under and deep layers (a block, or `strata`); its `colour` from afar, how its `air` looks (`haze`,
+`colour`, `dust`), and its rock in the Realistic world type (`strata`: `Geology`). A style with a generator and nothing else is
+that world as it is: the mod's gaia style (class M, Gaia) takes the overworld, its hell style (class Y, demon) the
 nether — among the home system's worlds, Vulkan, a scorched super-Earth inside Mercury's orbit, is its own (class Y).
 The restyling styles the mod ships are generated from `PlanetStyleProvider`'s DSL over the overworld: rust worlds (class
 K), hot worlds (class H), marginal worlds (class L: steppe, tundra and scrub, sparse grass and dead bushes, grey seas;
@@ -626,6 +636,15 @@ steps are longer the smaller it's seen, so there's no separate far picture; low 
 half the size. What they're made of comes of the seed and how warm their star keeps them: ammonia's tan, white and rust (paler and hazier the colder, as Saturn), water's white clouds, clear deep blue, nearly
 black and glowing dully, clouds of rock; ice giants pale cyan to deep blue. Heights go by scale heights, as many blocks for
 its radius as a planet's (Jupiter's some 19 000), from where it's one atmosphere: its globe's radius.
+
+**Their styles, as data** (built: GiantStyle, GiantStyleFiles): `data/<pack>/astronautics/giant_style/<id>.json`, for the `classes`
+and where they're `found` (build, and equilibrium temperature: they've no ground), several that fit one sharing by `weight`.
+What `colour` each of its `gases` is, in the `high` clouds, `belts`, `deep` ones and `haze`; what gas makes each of those four, how
+deep, and which are `stirred` in, how much; how `clear` the gas between is; `bands` (how wide, how blended at their edges, how open),
+`winds`, `turbulence` (curl, shear, how rough, how fine) and `storms`. Amounts may go up with cold (`cools`) and by each giant's own
+seed. Which gases there are and how much is the class's: a gas with a `share` counts by how much of it the class has over that, so
+a class with more methane is bluer. The looks above are the game's: jovian, watery, cloudless, alkaline, rock_clouds, uranian and
+neptunian, each number of them as it was before they were data.
 
 **Diving in** (built: GiantAir): gas and ice giants have no level: a dive stays in a frame falling through the giant's map.
 - **Pressure** goes up by e each scale height down; thrusters go by it as on a planet.
@@ -1028,7 +1047,8 @@ written as a plan.
    4. Far ground from orbit: tiles made faster (ColumnNoise; built), the coarsest looking first; then the voxels' normal map, one tilt a
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit, stylized and realistic (built); giants as thick air (built).
-   6. The Realistic world type (A planet's land, below).
+   6. The Realistic world type (Terrain of our own, below), each its own commit, with pictures before the next: land and rivers
+      (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles (built); ores by world.
 5. Black holes in systems and cells; compact bodies' lensing (built; relativistic orbits and clocks near the core to do).
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
@@ -1148,12 +1168,29 @@ written as a plan.
   ask for coarse tiles of a whole globe, so worn valleys are either worked out in tiles that overlap or shaped into the noise,
   and coarse levels agree with fine; a world type of its own, "Realistic", picked as a world's made (every planet's land in it
   ours), the default type the game's own terrain or a pack's (Tectonic, Terralith) as now. Others' code only as its licence lets it.
-  - Strata: the ground's rock in layers, tilted and folded with the land, seen where it's cut (cliffs, canyons, caves, worn
-    slopes); which rocks, how thick and how folded, the planet style's (Mars's rusty sandstones and basalts, the Moon's dust
-    over basalt and broken rock). From the game's blocks. Ores kept (the user's
-    rule): only the upper ground's in layers, plain stone always under them and deepslate further down, at the game's own
-    heights, so the deep ores lie as ever; the layers up in mountains with plain stone among them, for the coal, iron and
-    emeralds that lie high.
+  - Land and rivers (built: `PlanetLand`, over physics-core's `Land` and `Drainage`): the "Realistic" world type, its height a
+    formula of the place alone, worn as water would by channels in five sizes, each run down into the next. The great rivers
+    are worked out over the whole planet, out from its seas, so all of them reach one; the rest where they're asked for.
+    Rivers run at their own height, a step down at a time; rock's kept solid round them (`RiverAquifer`), so no cave drains one.
+    Far terrain asks the same formula, coarser. Dry worlds have the valleys and no water.
+  - Lakes (the user's; built: `Drainage.Lake`): rivers come from mountains and lakes to the ocean, and go from mountains to lakes
+    too. A lake's a reach of a river above where it meets the next, on half of the great rivers' meetings and a quarter of the next
+    size's: level, swollen into bays, its bed shelving, one river out at its low end; where it's dry a few great rivers end in one
+    with no way out.
+  - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
+    strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
+  - Strata (built: `Strata`): the ground's rock in layers under the whole surface (the user's), laid flat, tilted over some 14,000
+    blocks and folded with the land (more in its ranges), so they're seen where it's cut: cliffs, valleys, caves. Not following
+    the surface, as TerraForged's do. From stones there are already, by tag (the user's): `astronautics:strata`, thick, and
+    `astronautics:strata_seams`, thin ones between. They end 46 blocks or so down, and at y 8 whatever's over it: plain stone
+    under that, and deepslate, for ore generators and the deep ores (the user's rule). Ores and caves take the layers for stone,
+    in this world type only.
+  - Each class's own geology (the user's; built: `Geology`, a style's `strata`): its own tags of stones (`astronautics:strata/…`),
+    its seams' and its base's, the older rock everything was laid on, down by the sea's floor; how thick its layers are, how
+    tilted, folded, crumpled in its ranges and broken up. M all kinds, much folded; O limestone over basalt; L older, gentler; H
+    sandstones, tilted; P old granites under the ice; K rusty sandstone over basalt, near flat; N lava flows, crumpled in its
+    highlands; D broken rock over basalt, no folds; Y the nether's. Bare on their steep slopes too, but for ground banded already.
+  - Giants' styles (the user's; built: Their styles, under Giants drawn as thick air).
   - Ores by world (the user's): which, how much and how deep the planet style's, from how the world came to be. Coal only where
     there's been life enough to bury (class M); others by their making. A style that says nothing has the game's own. A
     pack's or mod's ores in the lists too, by tag; what Create needs (iron, copper, zinc) all found on the starting world.
@@ -1164,7 +1201,9 @@ written as a plan.
     one class M had a longer Carboniferous than another, and so more coal (its age, water and warmth). No luck takes an ore
     from the starting world, or leaves it scarce there.
     Whatever's placed as the game's ores are (an ore feature, whose blocks say which ore) can be scaled so, known or not.
-  - Surfaces by slope and wear: bare rock where it's steep, scree under it, silt in valleys and by rivers.
+  - Surfaces by slope and wear (built: `Wear`): bare rock where it's too steep for soil, scree under it, silt by rivers, asked before the
+    game's own surface rules; biomes whose ground is their own rock, ice or bands left as they are. Far terrain asks the same,
+    a slope seen over many blocks made up for looking gentler; from very far off, as much is bare as is on the whole.
   - Kinds of land mixed across a world, a style's own list of them and how much of each: plains, dales, plateaus, badlands,
     ranges, volcanoes.
 - **Survey satellites** (the user's idea): a craft left in orbit with an instrument maps the world under it, and finds things:

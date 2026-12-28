@@ -1,6 +1,10 @@
 package net.kernelpanicsoft.astronautics.physics
 
+import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.Giant
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyle
+import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyles
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.test.Test
@@ -10,6 +14,36 @@ import kotlin.test.assertTrue
 /** Giants' air ([Giant]): the same for one seed, its bands and curls within bounds, thicker the deeper. */
 class GiantTest {
 	private val kinds = listOf(false to 122.0, false to 90.0, false to 250.0, false to 600.0, false to 1100.0, false to 1700.0, true to 63.0, true to 51.0)
+
+	private fun style(ice: Boolean, warm: Double, seed: Long = 0) = GiantStyles.OWN.of(PlanetClass.J, if (ice) BodyBuild.ICE_GIANT else BodyBuild.GAS_GIANT, 100.0, warm, seed)
+
+	private fun Giant(seed: Long, ice: Boolean, warm: Double) = Giant(seed, style(ice, warm, seed), warm)
+
+	/** The game's own styles: whole, and one for any giant. */
+	@Test
+	fun ownStylesCoverAll() {
+		for (style in GiantStyle.ALL) assertTrue(style.wrong() == null, "${style.id}: ${style.wrong()}")
+		for (build in listOf(BodyBuild.GAS_GIANT, BodyBuild.ICE_GIANT)) for (warm in 5..4000) assertTrue(GiantStyle.ALL.count { s -> s.found.any { it.fits(build, 100.0, warm.toDouble(), 0.0) } } == 1, "$build at $warm K")
+	}
+
+	/** What a class is made of tells: with more methane an ice giant's bluer, with none it isn't blue at all; without ammonia, no high clouds. */
+	@Test
+	fun gasesTell() {
+		val air = PlanetClass.J.gases
+		fun ice(methane: Double) = Giant(3, GiantStyle.URANIAN, 58.0, air + ("astronautics:methane" to methane)).zone[0]
+		assertTrue(ice(0.0) > ice(0.003) && ice(0.003) > ice(0.01), "red back from it: ${ice(0.0)}, ${ice(0.003)}, ${ice(0.01)}")
+		assertTrue(Giant(3, GiantStyle.JOVIAN, 122.0, air - "astronautics:ammonia").decks[0] == 0.0)
+	}
+
+	/** A pack's style shares its giants with the game's by weight, and only its own classes'. */
+	@Test
+	fun stylesShareByWeight() {
+		val own = GiantStyle.JOVIAN
+		val green = GiantStyle("pack:green", listOf(PlanetClass.J.id), own.found, own.gases, own.high, own.belts, own.deep, own.haze, own.clear, weight = 3.0)
+		val styles = GiantStyles(GiantStyle.ALL + green)
+		fun share(planetClass: PlanetClass) = (1L..4000L).count { styles.of(planetClass, BodyBuild.GAS_GIANT, 100.0, 120.0, it) == green } / 4000.0
+		assertTrue(abs(share(PlanetClass.J) - 0.75) < 0.03 && share(PlanetClass.T) == 0.0, "${share(PlanetClass.J)} of class J, ${share(PlanetClass.T)} of T")
+	}
 
 	@Test
 	fun sameForOneSeedAndWithinBounds() {

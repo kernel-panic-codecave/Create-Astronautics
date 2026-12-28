@@ -1,6 +1,7 @@
 {
   "classes": [
-    "Y"
+    "astronautics:y"
   ],
+  "colour": "#7A2616",
   "generator": "minecraft:the_nether"
 }
