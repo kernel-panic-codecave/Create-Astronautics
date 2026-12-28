@@ -58,12 +58,18 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 
 	private class Made(val galaxy: Galaxy, val at: DoubleArray, val vertices: FloatArray)
 
-	private var buffer: VertexBuffer? = null
-	private var shown: Made? = null
+	/** A sky as it's drawn: from [at] in [galaxy]. */
+	private class Kept(val galaxy: Galaxy, val at: DoubleArray, val buffer: VertexBuffer)
+
+	/** How many skies are kept: here's, and those seen through wormholes. */
+	private const val KEPT = 4
+
+	/** The skies made, the last drawn last. */
+	private val kept = ArrayList<Kept>()
 	private var making: CompletableFuture<Made>? = null
 
 	/** Whether the sky's made for where you are (tests). */
-	val ready: Boolean get() = shown != null && making == null
+	val ready: Boolean get() = kept.isNotEmpty() && making == null
 
 	override fun getBrightnessDependentFogColor(color: Vec3, brightness: Float): Vec3 = Vec3.ZERO
 
@@ -118,10 +124,12 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			making = null
 			future.getNow(null)?.let(::upload)
 		}
-		val current = shown
-		val stale = current == null || current.galaxy !== galaxy || distance(current.at, at) > MOVE
-		if (stale && making == null) making = GalaxyWorld.async { build(galaxy, at) }
-		val vb = buffer ?: return
+		// (The nearest made, till its own is.)
+		val current = kept.filter { it.galaxy === galaxy }.minByOrNull { distance(it.at, at) }
+		if ((current == null || distance(current.at, at) > MOVE) && making == null) making = GalaxyWorld.async { build(galaxy, at) }
+		val vb = (current ?: return).buffer
+		kept.remove(current)
+		kept.add(current)
 		RenderSystem.depthMask(false)
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
@@ -222,13 +230,16 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			i += 9
 		}
 		val mesh = builder.build()
-		val vb = buffer ?: VertexBuffer(VertexBuffer.Usage.STATIC).also { buffer = it }
+		// (In place of another galaxy's, one it's moved on from, or the longest not drawn.)
+		val old = kept.firstOrNull { it.galaxy !== made.galaxy } ?: kept.firstOrNull { distance(it.at, made.at) < 4.0 * MOVE } ?: kept.firstOrNull()?.takeIf { kept.size >= KEPT }
+		if (old != null) kept.remove(old)
+		val vb = old?.buffer ?: VertexBuffer(VertexBuffer.Usage.STATIC)
 		if (mesh != null) {
 			vb.bind()
 			vb.upload(mesh)
 			VertexBuffer.unbind()
 		}
-		shown = made
+		kept.add(Kept(made.galaxy, made.at, vb))
 	}
 
 	/** The most light a black hole's disk gives out for each of its suns' mass (Eddington's), in the Sun's. */

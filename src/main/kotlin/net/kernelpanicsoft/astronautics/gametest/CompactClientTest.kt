@@ -27,6 +27,27 @@ import net.minecraft.world.phys.Vec3
 /** Dead stars' remnants from space (SkyLenses, Globes): a picture of each, far and near. */
 @Suppress("unused")
 class CompactClientTest {
+	/** The player in orbit round [what], held where it is and looking at it. */
+	private fun ClientGameTestContext.standBy(what: String) {
+		command("execute as @p at @p run astronautics space orbit $what")
+		waitTicks(40)
+		// (Held where it is: it'd be round the other side in seconds.)
+		onServer { server ->
+			val frame = LocalFrames.frames(server).last()
+			val r = DoubleArray(3).also { frame.at(LocalFrames.now(server), it, null) }
+			LocalFrames.hold(server, frame, r, DoubleArray(3))
+			val star = SystemDimensions.starOf(frame.parent)!!
+			CreateAstronautics.LOGGER.info("Compact: {} at {} in {} of star {}", what, r.map { it * SphereFrames.SYSTEM_GRID }, frame.parent.location(), star)
+		}
+		// (Back to looking at it: it's moved on.)
+		onServer { server ->
+			val frame = LocalFrames.frames(server).last()
+			val r = DoubleArray(3).also { frame.at(LocalFrames.now(server), it, null) }
+			server.playerList.players.first().lookAt(EntityAnchorArgument.Anchor.EYES,
+				Vec3(-r[0], -r[1], -r[2]).normalize().scale(1000.0))
+		}
+	}
+
 	/**
 	 * The galaxy's core from ten and from thirty of its horizons, the nearest black hole, neutron star and white dwarf from
 	 * where `space orbit` puts you and nearer: the core's shadow is black in the middle of the view, and not there with the
@@ -40,23 +61,7 @@ class CompactClientTest {
 			var last = ""
 			fun shot(what: String, file: String, lensed: Boolean = true): Path {
 				if (what != last) {
-					command("execute as @p at @p run astronautics space orbit $what")
-					waitTicks(40)
-					// (Held where it is: it'd be round the other side in seconds.)
-					onServer { server ->
-						val frame = LocalFrames.frames(server).last()
-						val r = DoubleArray(3).also { frame.at(LocalFrames.now(server), it, null) }
-						LocalFrames.hold(server, frame, r, DoubleArray(3))
-						val star = SystemDimensions.starOf(frame.parent)!!
-						CreateAstronautics.LOGGER.info("Compact: {} at {} in {} of star {}", what, r.map { it * SphereFrames.SYSTEM_GRID }, frame.parent.location(), star)
-					}
-					// (Back to looking at it: it's moved on.)
-					onServer { server ->
-						val frame = LocalFrames.frames(server).last()
-						val r = DoubleArray(3).also { frame.at(LocalFrames.now(server), it, null) }
-						server.playerList.players.first().lookAt(EntityAnchorArgument.Anchor.EYES,
-							Vec3(-r[0], -r[1], -r[2]).normalize().scale(1000.0))
-					}
+					standBy(what)
 					waitTicks(60)
 					last = what
 				}
@@ -204,11 +209,10 @@ class CompactClientTest {
 			val problems = ArrayList<String>()
 			for ((what, name) in listOf("core" to "a_core", "black_hole 60000" to "b_hole", "neutron_star 6000" to "c_neutron", "microquasar 100000" to "d_microquasar",
 				"pulsar" to "e_pulsar", "white_dwarf" to "f_dwarf", "wormhole 300" to "g_wormhole")) {
-				command("execute as @p at @p run astronautics space orbit $what")
-				waitTicks(80)
-				waitTicks(40)
-				command("execute as @p at @p run astronautics space orbit $what")
-				waitTicks(20)
+				// (By a mouth you go with it, and look at it, as it is.)
+				if (what.startsWith("wormhole")) command("execute as @p at @p run astronautics space orbit $what") else standBy(what)
+				// (Its star's sky made, and the other side's of a wormhole.)
+				waitTicks(100)
 				if (!computeOnClient { PackSeen.inUse() }) problems += "$what: no pack in use"
 				if (what != "white_dwarf" && !computeOnClient { Lens.showing }) problems += "$what: not drawn by the lens"
 				takeScreenshot("pack_$name")
