@@ -1,0 +1,37 @@
+{
+  "found": [
+    {
+      "mass": {
+        "min": 0.08
+      },
+      "temperature": {
+        "max": 220.0,
+        "min": 150.0
+      },
+      "water": {
+        "min": 0.3
+      }
+    },
+    {
+      "mass": {
+        "min": 0.08
+      },
+      "temperature": "frozen"
+    }
+  ],
+  "gases": {
+    "astronautics:methane": 0.02,
+    "astronautics:nitrogen": 0.98
+  },
+  "hazards": [
+    "unbreathable",
+    "cold"
+  ],
+  "letter": "P",
+  "pressure": 0.6,
+  "usual": {
+    "cold": 50.0,
+    "hot": 220.0,
+    "usual": 150.0
+  }
+}

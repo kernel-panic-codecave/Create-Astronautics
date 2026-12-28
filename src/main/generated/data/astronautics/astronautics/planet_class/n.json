@@ -1,0 +1,28 @@
+{
+  "found": {
+    "mass": {
+      "min": 0.6
+    },
+    "temperature": {
+      "max": 700.0,
+      "min": 400.0
+    },
+    "water": {
+      "min": 0.4
+    }
+  },
+  "gases": {
+    "astronautics:carbon_dioxide": 0.965,
+    "astronautics:nitrogen": 0.034,
+    "astronautics:sulfur_dioxide": 0.001
+  },
+  "hazards": [
+    "unbreathable",
+    "toxic",
+    "crushing",
+    "heat"
+  ],
+  "letter": "N",
+  "pressure": 90.0,
+  "priority": 1
+}

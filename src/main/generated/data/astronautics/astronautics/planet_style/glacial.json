@@ -1,7 +1,8 @@
 {
   "classes": [
-    "P"
+    "astronautics:p"
   ],
+  "colour": "#D3E3F0",
   "default": "astronautics:glacial_ice_sheet",
   "fluid": "minecraft:water",
   "generator": "minecraft:overworld",

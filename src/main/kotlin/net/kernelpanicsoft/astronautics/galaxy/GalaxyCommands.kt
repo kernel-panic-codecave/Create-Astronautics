@@ -8,6 +8,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.Greek
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.world.PlanetClassFiles
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
@@ -78,11 +79,11 @@ object GalaxyCommands {
 			"${system.name} ${Greek.of(companion.letter)}", companion.kind.description, companion.spectralClass.letter.toString(),
 			"%.3g".format(companion.mass), "%.0f".format(companion.temperature), "%.3g".format(companion.orbit.a))
 		for (planet in system.planets) {
-			lines += Component.translatable("commands.astronautics.galaxy.planet", planet.path, planet.name, planet.planetClass.letter.toString(),
-				planet.planetClass.name, planet.build.description, "%.3g".format(planet.orbit.a), "%.3g".format(planet.mass), "%.3g".format(planet.orbit.period),
+			lines += Component.translatable("commands.astronautics.galaxy.planet", planet.path, planet.name, planet.planetClass.letter,
+				PlanetClassFiles.name(planet.planetClass), planet.build.description, "%.3g".format(planet.orbit.a), "%.3g".format(planet.mass), "%.3g".format(planet.orbit.period),
 				planet.moons.size, if (planet.overworld) Component.translatable("commands.astronautics.galaxy.overworld") else Component.empty())
 			for (moon in planet.moons) lines += Component.translatable("commands.astronautics.galaxy.moon", moon.path, moon.name,
-				moon.planetClass.letter.toString(), moon.planetClass.name, "%.3g".format(moon.mass))
+				moon.planetClass.letter, PlanetClassFiles.name(moon.planetClass), "%.3g".format(moon.mass))
 		}
 		for (belt in system.belts) lines += Component.translatable("commands.astronautics.galaxy.belt", belt.name, "%.3g".format(belt.inner), "%.3g".format(belt.outer))
 		for (link in system.wormholes) {

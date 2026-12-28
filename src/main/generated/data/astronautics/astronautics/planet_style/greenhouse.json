@@ -1,7 +1,8 @@
 {
   "classes": [
-    "N"
+    "astronautics:n"
   ],
+  "colour": "#D8C588",
   "default": "astronautics:greenhouse_plains",
   "generator": "minecraft:overworld",
   "layers": {

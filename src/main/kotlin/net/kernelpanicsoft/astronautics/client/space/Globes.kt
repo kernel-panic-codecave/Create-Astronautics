@@ -15,7 +15,6 @@ import net.kernelpanicsoft.astronautics.space.GlobeFaces
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
-import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
@@ -615,16 +614,7 @@ object Globes {
 	private fun plain(planet: Body): Int = when {
 		planet.build == BodyBuild.ICE_GIANT -> 0x749FD7
 		planet.build.giant -> 0xCCA172
-		else -> when (planet.planetClass) {
-			PlanetClass.M, PlanetClass.O -> 0x2C5C90
-			PlanetClass.L -> 0x7C7A42
-			PlanetClass.H -> 0xC09860
-			PlanetClass.K -> 0xB4724B
-			PlanetClass.P -> 0xD3E3F0
-			PlanetClass.N -> 0xD8C588
-			PlanetClass.Y -> 0x7A2616
-			else -> 0x84807B
-		}
+		else -> SpaceAir.style(planet)?.colour ?: 0x84807B
 	}
 
 	private fun mix(a: Int, b: Int, t: Double): Int {

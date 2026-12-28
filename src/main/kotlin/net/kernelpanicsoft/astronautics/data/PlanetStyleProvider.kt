@@ -66,7 +66,7 @@ abstract class PlanetStyleProvider(
 
 	/** The DSL a style is declared in: its classes, the world it takes its generator from, rules, default biome, sea and layers. */
 	class StyleScope {
-		private val classes = mutableListOf<PlanetClass>()
+		private val classes = mutableListOf<ResourceLocation>()
 		private var world: ResourceKey<LevelStem>? = null
 		private val rules = mutableListOf<PlanetStyles.Rule>()
 		private var defaultBiome: ResourceKey<Biome>? = null
@@ -79,11 +79,13 @@ abstract class PlanetStyleProvider(
 		private var cap: PlanetNoise.Cap? = null
 		private var frozen: ResourceKey<Biome>? = null
 		private var hilly = 1.0
+		private var afar = 0x84807B
+		private var air = PlanetStyles.Air()
 		private var climate = WeatherField.Climate.NONE
 
 		/** The planet classes ([PlanetClass]) the style is for. */
 		fun forClasses(vararg classes: PlanetClass) {
-			this.classes += classes
+			this.classes += classes.map { ResourceLocation.parse(it.id) }
 		}
 
 		/**
@@ -134,6 +136,16 @@ abstract class PlanetStyleProvider(
 			hilly = much
 		}
 
+		/** Its planets' one colour from afar. */
+		fun colour(rgb: Int) {
+			afar = rgb
+		}
+
+		/** How its planets' air looks ([PlanetStyles.Air]). */
+		fun air(haze: Double? = null, colour: Int = 0xFFFFFF, dust: Double = 0.0) {
+			air = PlanetStyles.Air(haze, colour, dust)
+		}
+
 		/** Its planets' ice caps: from [latitude] (degrees) to the poles, near enough, [biome]'s if it's restyled; [only]: there's no ice or snow anywhere else. */
 		fun caps(latitude: Double, biome: ResourceKey<Biome>? = null, only: Boolean = false) {
 			cap = PlanetNoise.Cap(latitude, only)
@@ -152,7 +164,7 @@ abstract class PlanetStyleProvider(
 			require(biome != null || (rules.isEmpty() && grounds.isEmpty())) { "a style without a default biome can't restyle its generator" }
 			val missing = biome?.let { (rules.map { it.biome } + listOfNotNull(it, flooded, frozen)).filterNot { biome -> biome in grounds } }.orEmpty()
 			require(missing.isEmpty()) { "no layers for $missing" }
-			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater, flooded, rubble, climate, cap, frozen, hilly)
+			return Style(classes.toList(), world, rules.toList(), biome, sea, grounds.toMap(), shifts.toMap(), crater, flooded, rubble, climate, cap, frozen, hilly, afar, air)
 		}
 	}
 }

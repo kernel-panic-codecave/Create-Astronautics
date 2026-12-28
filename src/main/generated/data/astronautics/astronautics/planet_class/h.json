@@ -1,0 +1,24 @@
+{
+  "found": {
+    "mass": {
+      "min": 0.08
+    },
+    "temperature": "hot"
+  },
+  "gases": {
+    "astronautics:carbon_dioxide": 0.7,
+    "astronautics:nitrogen": 0.3
+  },
+  "hazards": [
+    "thin_air",
+    "unbreathable",
+    "heat"
+  ],
+  "letter": "H",
+  "pressure": 0.1,
+  "usual": {
+    "cold": 330.0,
+    "hot": 700.0,
+    "usual": 420.0
+  }
+}

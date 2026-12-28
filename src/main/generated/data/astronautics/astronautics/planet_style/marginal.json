@@ -3,8 +3,9 @@
     "latitude": 68.0
   },
   "classes": [
-    "L"
+    "astronautics:l"
   ],
+  "colour": "#7C7A42",
   "default": "astronautics:marginal_steppe",
   "fluid": "minecraft:water",
   "frozen": "astronautics:marginal_ice_cap",

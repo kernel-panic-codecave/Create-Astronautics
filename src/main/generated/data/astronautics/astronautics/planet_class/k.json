@@ -1,0 +1,45 @@
+{
+  "found": [
+    {
+      "mass": {
+        "min": 0.08
+      },
+      "temperature": {
+        "max": 265.0,
+        "min": 220.0
+      },
+      "water": {
+        "max": 0.5
+      }
+    },
+    {
+      "mass": {
+        "min": 0.08
+      },
+      "temperature": {
+        "max": 220.0,
+        "min": 150.0
+      },
+      "water": {
+        "max": 0.3
+      }
+    }
+  ],
+  "gases": {
+    "astronautics:argon": 0.02,
+    "astronautics:carbon_dioxide": 0.95,
+    "astronautics:nitrogen": 0.03
+  },
+  "hazards": [
+    "thin_air",
+    "unbreathable",
+    "cold"
+  ],
+  "letter": "K",
+  "pressure": 0.05,
+  "usual": {
+    "cold": 150.0,
+    "hot": 265.0,
+    "usual": 215.0
+  }
+}

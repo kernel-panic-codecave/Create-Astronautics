@@ -49,7 +49,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 					setOf(CreateAstronautics.MOD_ID),
 				)
 			}
-			// Planet styles (PlanetStyles' data): class M's Earth-like (gaia) worlds as the overworld is, class Y's demon
+			// The planet classes (PlanetClassFiles' data).
+			addProvider(isServer) { output, _ -> PlanetClassProvider(output, CreateAstronautics.MOD, true) }
+			// Planet styles (PlanetStyles' data): class M's (gaia) worlds as the overworld is, class Y's demon
 			// (hell) ones as the nether is; class K's rust worlds, class H's hot ones, class L's marginal ones, class P's
 			// glacial ones, class N's greenhouse ones and class D's planetoids over the overworld's ground; class O's ocean
 			// worlds the overworld sunk under its sea.
@@ -67,16 +69,21 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						val ochrum = AllPaletteStoneTypes.OCHRUM.baseBlock.get()
 						style("gaia") {
 							forClasses(PlanetClass.M)
+							colour(0x2C5C90)
 							weather(rain = 0.16, storms = 0.1, cloud = 0.55)
 							caps(72.0)
 							generator(LevelStem.OVERWORLD)
 						}
 						style("hell") {
 							forClasses(PlanetClass.Y)
+							colour(0x7A2616)
 							generator(LevelStem.NETHER)
 						}
 						style("rust") {
 							forClasses(PlanetClass.K)
+							colour(0xB4724B)
+							// (Iron's dust: rusty, and coarse.)
+							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)
 							weather(rain = 0.0, storms = 0.0, cloud = 0.08)
 							generator(LevelStem.OVERWORLD)
 							caps(76.0, RustBiomes.POLAR_CAP, only = true)
@@ -102,6 +109,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("hot") {
 							forClasses(PlanetClass.H)
+							colour(0xC09860)
+							// (Iron's dust: rusty, and coarse.)
+							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)
 							weather(rain = 0.0, storms = 0.0, cloud = 0.05)
 							generator(LevelStem.OVERWORLD)
 							rule(HotBiomes.ICE, Tags.Biomes.IS_ICY, Tags.Biomes.IS_SNOWY)
@@ -122,6 +132,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("marginal") {
 							forClasses(PlanetClass.L)
+							colour(0x7C7A42)
 							weather(rain = 0.06, storms = 0.05, cloud = 0.35)
 							caps(68.0, MarginalBiomes.ICE_CAP)
 							generator(LevelStem.OVERWORLD)
@@ -145,6 +156,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("glacial") {
 							forClasses(PlanetClass.P)
+							colour(0xD3E3F0)
 							weather(rain = 0.15, storms = 0.0, cloud = 0.5)
 							generator(LevelStem.OVERWORLD)
 							rule(GlacialBiomes.SHELF, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_BEACH)
@@ -162,6 +174,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("ocean") {
 							forClasses(PlanetClass.O)
+							colour(0x2C5C90)
 							weather(rain = 0.25, storms = 0.15, cloud = 0.7)
 							generator(LevelStem.OVERWORLD)
 							// (The overworld as it is, its continents sunk nearly all under the sea, and warmer: reefs and islands.)
@@ -190,6 +203,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("greenhouse") {
 							forClasses(PlanetClass.N)
+							colour(0xD8C588)
 							weather(rain = 0.0, storms = 0.0, cloud = 1.0)
 							generator(LevelStem.OVERWORLD)
 							rule(GreenhouseBiomes.LOWLANDS, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER,

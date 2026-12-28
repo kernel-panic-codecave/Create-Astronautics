@@ -1,0 +1,20 @@
+{
+  "found": {
+    "build": [
+      "gas_giant",
+      "ice_giant"
+    ],
+    "mass": {
+      "max": 4000.0
+    }
+  },
+  "gases": {
+    "astronautics:helium": 0.14,
+    "astronautics:hydrogen": 0.86
+  },
+  "hazards": [
+    "unbreathable",
+    "crushing"
+  ],
+  "letter": "J"
+}

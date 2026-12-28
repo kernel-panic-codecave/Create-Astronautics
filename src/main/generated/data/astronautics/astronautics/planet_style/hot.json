@@ -1,7 +1,13 @@
 {
+  "air": {
+    "colour": "#FFAD61",
+    "dust": 1.0,
+    "haze": 6.0
+  },
   "classes": [
-    "H"
+    "astronautics:h"
   ],
+  "colour": "#C09860",
   "default": "astronautics:hot_plains",
   "fluid": "minecraft:water",
   "generator": "minecraft:overworld",

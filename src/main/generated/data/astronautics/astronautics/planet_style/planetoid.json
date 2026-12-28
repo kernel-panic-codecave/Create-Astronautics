@@ -4,7 +4,7 @@
     "only": true
   },
   "classes": [
-    "D"
+    "astronautics:d"
   ],
   "craters": {},
   "default": "astronautics:planetoid_highlands",

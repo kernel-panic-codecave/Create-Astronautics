@@ -1,11 +1,17 @@
 {
+  "air": {
+    "colour": "#FFAD61",
+    "dust": 1.0,
+    "haze": 6.0
+  },
   "cap": {
     "latitude": 76.0,
     "only": true
   },
   "classes": [
-    "K"
+    "astronautics:k"
   ],
+  "colour": "#B4724B",
   "default": "astronautics:rust_plains",
   "frozen": "astronautics:rust_polar_cap",
   "generator": "minecraft:overworld",

@@ -1,7 +1,8 @@
 {
   "classes": [
-    "O"
+    "astronautics:o"
   ],
+  "colour": "#2C5C90",
   "generator": "minecraft:overworld",
   "shifts": {
     "minecraft:continentalness": -0.45,

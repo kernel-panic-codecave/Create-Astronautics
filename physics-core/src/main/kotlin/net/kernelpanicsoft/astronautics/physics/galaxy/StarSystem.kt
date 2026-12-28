@@ -24,71 +24,6 @@ class BodyBuild(val id: String, val description: String, val giant: Boolean, val
 }
 
 /**
- * A body's conditions, by letter (as the starship-era survey classes): what it's like to be there, and its air's
- * [pressure] at its sea (Earth's atmospheres; none for an airless one or a giant, which has no ground). Chosen from its
- * equilibrium temperature, mass and water ([of]).
- */
-class PlanetClass(val letter: Char, val name: String, val description: String, val habitable: Boolean, val pressure: Double = 0.0) {
-	companion object {
-		val D = PlanetClass('D', "planetoid", "airless rock or ice, too small to hold air", false)
-		val H = PlanetClass('H', "desert", "hot and dry, a thin atmosphere, little water", false, 0.1)
-		val J = PlanetClass('J', "gas giant", "a giant of gas or ice, no surface", false)
-		val K = PlanetClass('K', "adaptable", "cold, with thin air; livable in domes", false, 0.05)
-		val L = PlanetClass('L', "marginal", "cool or dry, barely livable: hardy plants, no animals", true, 0.8)
-		val M = PlanetClass('M', "Earth-like", "air to breathe, liquid water, life", true, 1.0)
-		val N = PlanetClass('N', "greenhouse", "a crushing, scalding atmosphere", false, 90.0)
-		val O = PlanetClass('O', "ocean", "almost all ocean, warm and wet", true, 1.2)
-		val P = PlanetClass('P', "glacial", "frozen over, ice to the horizon", false, 0.6)
-		val T = PlanetClass('T', "gas supergiant", "a giant near the size of a small star", false)
-		val Y = PlanetClass('Y', "demon", "toxic air, savage heat and radiation", false, 3.0)
-
-		val ALL = listOf(D, H, J, K, L, M, N, O, P, T, Y)
-
-		/**
-		 * The class of a body of [build] and [mass] (Earth masses) at [temperature] (its equilibrium temperature, K),
-		 * with [water] in [0, 1) (how wet it formed: its roll).
-		 */
-		fun of(build: BodyBuild, mass: Double, temperature: Double, water: Double): PlanetClass {
-			if (build.giant) return if (mass > 4000.0) T else J
-			// (Too small to keep air: bare, whatever the temperature.)
-			if (mass < 0.08) return D
-			val surface = surface(mass, temperature)
-			return if (surface > 700.0) { if (mass > 1.5) Y else D }
-			else if (surface > 400.0) { if (mass > 0.6 && water > 0.4) N else H }
-			else if (surface > 330.0) H
-			else if (surface > 265.0) { if (water > 0.85) O else if (water > 0.35) M else L }
-			else if (surface > 220.0) { if (water > 0.5) L else K }
-			else if (surface > 150.0) { if (water > 0.3) P else K }
-			else P
-		}
-
-		/** The temperature (K) of the ground of a world of [mass] (Earth masses) with air: its [equilibrium] one raised by its air, more for bigger worlds. */
-		private fun surface(mass: Double, equilibrium: Double): Double = equilibrium + 33.0 * minOf(mass, 4.0)
-
-		/**
-		 * How warm a world of [planetClass] and [mass] at [temperature] (its equilibrium one, K) is for its class: from −1, as
-		 * cold as they come, to 1, as hot; 0 the usual (Earth's, for class M). 0 for those whose air or lack of it has more say
-		 * in it than their star.
-		 */
-		fun warmth(planetClass: PlanetClass, mass: Double, temperature: Double): Double {
-			val (cold, usual, hot) = when (planetClass) {
-				M, O -> Triple(265.0, 311.0, 330.0)
-				L -> Triple(220.0, 280.0, 330.0)
-				K -> Triple(150.0, 215.0, 265.0)
-				P -> Triple(50.0, 150.0, 220.0)
-				H -> Triple(330.0, 420.0, 700.0)
-				else -> return 0.0
-			}
-			val surface = surface(mass, temperature)
-			return (if (surface < usual) (surface - usual) / (usual - cold) else (surface - usual) / (hot - usual)).coerceIn(-1.0, 1.0)
-		}
-
-		/** A body's equilibrium temperature (K) at [distance] AU from a star of [luminosity] suns (no albedo). */
-		fun equilibrium(luminosity: Double, distance: Double): Double = 278.0 * luminosity.pow(0.25) / sqrt(maxOf(distance, 1e-6))
-	}
-}
-
-/**
  * A planet or moon: its [path] in its system ("3" the third planet, "3.1" its first moon; a world of our own may be
  * "0"), [name], [build], [planetClass], [mass] (Earth masses), [radius] (Earth radii), its [orbit] round its parent (AU,
  * years), and its [moons].
@@ -263,9 +198,9 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val temperature = PlanetClass.equilibrium(light, a)
 				val water = random.nextDouble()
 				val radius = build.radius(mass)
-				val moons = moons(random, path, bodyName, build, mass, radius, light, a, primary)
-				val planetClass = PlanetClass.of(build, mass, temperature, water)
-				planets += Body(path, bodyName, build, planetClass, mass, radius, orbit, moons, warmth = PlanetClass.warmth(planetClass, mass, temperature))
+				val moons = moons(galaxy, star, random, path, bodyName, build, mass, radius, light, a, primary)
+				val planetClass = galaxy.classes.of(build, mass, temperature, water, Hash.of(star.seed(galaxy.seed), path.hashCode().toLong()))
+				planets += Body(path, bodyName, build, planetClass, mass, radius, orbit, moons, warmth = planetClass.warmth(mass, temperature))
 				a *= random.range(1.4, 2.1)
 			}
 			val belts = ArrayList<Belt>()
@@ -293,7 +228,7 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 		 * star's, not its planet's). Every draw's made in the same order whatever's kept, so what follows from [random]
 		 * is the same either way.
 		 */
-		private fun moons(random: SeededRandom, path: String, planetName: String, build: BodyBuild, mass: Double, radius: Double, light: Double, a: Double,
+		private fun moons(galaxy: Galaxy, star: Star, random: SeededRandom, path: String, planetName: String, build: BodyBuild, mass: Double, radius: Double, light: Double, a: Double,
 				primary: Double): List<Body> {
 			val reach = a * (mass * EARTH_MASS / primary).pow(0.4)
 			val count = minOf(random.poisson(build.meanMoons * if (mass < 0.3) 0.3 else 1.0), 12)
@@ -311,9 +246,9 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val water = random.nextDouble()
 				// (A moon's warmth: its planet's distance from the star; a giant's tides warm its inner moons a little.)
 				val temperature = PlanetClass.equilibrium(light, a) + if (build.giant && n < 2) 20.0 else 0.0
-				val planetClass = PlanetClass.of(moonBuild, moonMass, temperature, water)
+				val planetClass = galaxy.classes.of(moonBuild, moonMass, temperature, water, Hash.of(star.seed(galaxy.seed), "$path.${n + 1}".hashCode().toLong()))
 				if (distance * (1.0 + e) <= 0.5 * reach) moons += Body("$path.${moons.size + 1}", "$planetName ${roman(moons.size + 1)}", moonBuild,
-					planetClass, moonMass, moonRadius, orbit, emptyList(), warmth = PlanetClass.warmth(planetClass, moonMass, temperature))
+					planetClass, moonMass, moonRadius, orbit, emptyList(), warmth = planetClass.warmth(moonMass, temperature))
 				distance *= random.range(1.4, 2.2)
 			}
 			return moons
