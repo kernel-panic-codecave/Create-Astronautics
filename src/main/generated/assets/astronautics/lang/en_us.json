@@ -111,6 +111,7 @@
   "commands.astronautics.galaxy.overworld": "(the overworld)",
   "commands.astronautics.galaxy.planet": "  %s. %s: class %s (%s), %s; %s AU, %s Earth masses, a %s-year orbit, %s moons %s",
   "commands.astronautics.galaxy.star": "%s [%s]: %s, class %s, %s solar masses, %s suns, %s K, %s years old; at %s ly; %s planets",
+  "commands.astronautics.galaxy.the_end": "the End",
   "commands.astronautics.galaxy.wormhole": "  A natural wormhole to %s [%s], %s ly away",
   "commands.astronautics.planet.bad_name": "%s can't be a planet's name (lowercase letters, digits, _ - . /)",
   "commands.astronautics.planet.count": "%s planet(s)",

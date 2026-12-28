@@ -195,6 +195,9 @@ object StarId {
 	/** The galaxy's central black hole's id (Galaxy.core): not a star, but a cell's seed like one. */
 	const val CORE = -2L
 
+	/** No star's: the End, where the home system's own wormhole leads (Wormholes.toTheEnd). */
+	const val END = -3L
+
 	fun of(sx: Int, sy: Int, sz: Int, index: Int): Long =
 		((sx + 32768).toLong() shl 48) or ((sy + 32768).toLong() shl 32) or ((sz + 32768).toLong() shl 16) or index.toLong()
 
@@ -206,8 +209,8 @@ object StarId {
 	/** Its cell's key (the id with the index cleared). */
 	fun cell(id: Long) = id and 0xFFFF.toLong().inv()
 
-	/** Readable: "home", "core", or "x.y.z-index". */
-	fun format(id: Long): String = if (id == HOME) "home" else if (id == CORE) "core" else "${cellX(id)}.${cellY(id)}.${cellZ(id)}-${index(id)}"
+	/** Readable: "home", "core", "end", or "x.y.z-index". */
+	fun format(id: Long): String = if (id == HOME) "home" else if (id == CORE) "core" else if (id == END) "end" else "${cellX(id)}.${cellY(id)}.${cellZ(id)}-${index(id)}"
 
 	/** The id [text] names ([format]'s), or null. */
 	fun parse(text: String): Long? {

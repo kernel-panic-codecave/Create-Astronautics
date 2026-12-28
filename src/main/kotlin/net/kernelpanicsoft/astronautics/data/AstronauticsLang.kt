@@ -288,6 +288,7 @@ internal object AstronauticsLang {
 		add("commands.astronautics.galaxy.overworld", "(the overworld)")
 		add("commands.astronautics.galaxy.companion", "  %s: %s, class %s, %s solar masses, %s K; %s AU out")
 		add("commands.astronautics.galaxy.belt", "  %s: %s to %s AU")
+		add("commands.astronautics.galaxy.the_end", "the End")
 		add("commands.astronautics.galaxy.wormhole", "  A natural wormhole to %s [%s], %s ly away")
 		add("commands.astronautics.galaxy.near", "%s stars within %s ly of %s:")
 		add("commands.astronautics.galaxy.near_star", "  %s ly: %s [%s], %s, class %s, %s solar masses")

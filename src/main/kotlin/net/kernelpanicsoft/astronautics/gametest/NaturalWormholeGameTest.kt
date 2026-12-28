@@ -10,6 +10,7 @@ import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
@@ -22,6 +23,7 @@ import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
@@ -187,6 +189,65 @@ class NaturalWormholeGameTest {
 			remove(there, ship)
 			Wormholes.clear(there)
 			succeed()
+		}
+	}
+
+	/**
+	 * The home system's wormhole: a ship by its mouth past the last planet goes in and comes out over the End's void, an armour
+	 * stand on it, its frame let go; turned back at the mouth there, it's in a frame in the throat, and out by the Sun's again.
+	 */
+	@GameTest(template = SMALL, batch = "astronautics_end_wormhole", timeoutTicks = 1200)
+	fun GameTestHelper.aShipToTheEndAndBack() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val link = galaxy.wormholes.toTheEnd
+		val radius = WormholePortal.MOUTH * link.throat
+		val end = server.getLevel(Level.END)!!
+		val centre = galaxy.wormholes.endPlace.let { Vector3d(it[0], it[1], it[2]) }
+		val before = LocalFrames.ships(end).map { it.uniqueId }.toSet()
+		val there = NaturalWormholes.by(server, link, StarId.HOME)!!
+		ship(there)
+		var stage = 0
+		var tick = 0
+		var since = 0
+		var stand: UUID? = null
+		fun frames() = LocalFrames.frames(server).filter { it.passage?.link == link.id || it.mouth?.link == link.id }
+		fun held() = frames().mapNotNull { f -> server.getLevel(f.key)?.let { l -> LocalFrames.ships(l).firstOrNull()?.let { Triple(f, l, it) } } }.firstOrNull()
+		onEachTick {
+			tick++
+			assertTrue(tick - since < 500) { "stage $stage: ${held()?.let { (f, _, s) -> "at ${place(s)} going ${going(s)} in ${f.parent.location()}" }}, in the End ${LocalFrames.ships(end).map(::place)}" }
+			if (stage == 0) {
+				if (tick < 20 || Wormholes.mouths(there).isEmpty()) return@onEachTick
+				send(there, LocalFrames.ships(there).first(), Vector3d(radius + 40.0, 5.0, 0.0), Vector3d(-SPEED, 0.0, 0.0))
+				stage = 1
+				since = tick
+			} else if (stage == 1) {
+				held()?.let { (_, l, s) -> if (stand == null && place(s).x < radius + 12.0) stand = stand(l, s) }
+				val ship = LocalFrames.ships(end).firstOrNull { it.uniqueId !in before } ?: return@onEachTick
+				val rel = place(ship).sub(centre)
+				val u = going(ship)
+				CreateAstronautics.LOGGER.info("End wormhole test: in the End after {} ticks, at {} from the mouth's middle, going {}", tick - since, rel, u)
+				assertTrue(rel.length() > radius - 10.0 && rel.length() < radius + 40.0) { "out at $rel from the mouth" }
+				assertTrue(rel.dot(u) > 0.0 && u.length() > 0.85 * SPEED && u.length() < 1.05 * SPEED) { "out at $rel going $u" }
+				assertTrue(on(end, stand!!, ship)) { "the armour stand's not on it in the End" }
+				assertTrue(frames().none { it.passage != null }) { "its frame's still in the throat" }
+				assertTrue(Wormholes.mouths(end).any { it.wormhole == NaturalWormholes.idOf(link.id) }) { "no mouth in the End" }
+				// (Back the way it came.)
+				RigidBodyHandle.of(ship)!!.addLinearAndAngularVelocity(Vector3d(rel).normalize(-SPEED).sub(u), Vector3d())
+				end.getEntity(stand!!)?.discard()
+				stage = 2
+				since = tick
+			} else {
+				val (frame, l, ship) = held() ?: return@onEachTick
+				if (frame.passage != null) return@onEachTick
+				val p = place(ship)
+				CreateAstronautics.LOGGER.info("End wormhole test: back by the Sun after {} ticks, at {} going {}", tick - since, p, going(ship))
+				assertTrue(frame.parent == SystemDimensions.key(StarId.HOME) && frame.mouth == LocalFrames.Mouth(link.id, StarId.HOME)) { "out in ${frame.parent.location()} by ${frame.mouth}" }
+				assertTrue(LocalFrames.ships(end).none { it.uniqueId !in before }) { "a ship still in the End" }
+				assertTrue(p.length() > radius - 10.0 && p.length() < radius + 40.0 && p.dot(going(ship)) > 0.0) { "out at $p going ${going(ship)}" }
+				remove(l, ship)
+				succeed()
+			}
 		}
 	}
 

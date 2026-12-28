@@ -145,6 +145,54 @@ class CompactClientTest {
 		}
 	}
 
+	/** The home system's wormhole: its mouth past the last planet, the End seen in it; the End's, from the main island and nearer; and into it there, out by the Sun. */
+	@ClientGameTest
+	fun ClientGameTestContext.endWormhole() {
+		if (!ClientTestInput.selected("endWormhole")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			for ((distance, name) in listOf(1500 to "a_far", 260 to "b_near")) {
+				command("execute as @p at @p run astronautics space orbit end_wormhole $distance")
+				waitTicks(200)
+				takeScreenshot("end_$name")
+				check(computeOnClient { Lens.showing }) { "the mouth's not drawn from $distance blocks" }
+			}
+			var c = DoubleArray(3)
+			onServer { c = GalaxyWorld.of(it).wormholes.endPlace }
+			val out = sqrt(c[0] * c[0] + c[2] * c[2])
+			for ((from, name) in listOf(60.0 to "c_island", out - 260.0 to "d_void")) {
+				val (x, z) = c[0] * from / out to c[2] * from / out
+				command("execute in minecraft:the_end run tp @p $x 90 $z facing ${c[0]} ${c[1]} ${c[2]}")
+				waitTicks(200)
+				takeScreenshot("end_$name")
+				check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).isNotEmpty() }) { "no mouth in the End from $from out" }
+				check(computeOnClient { Lens.showing }) { "the End's mouth's not drawn from $from out" }
+			}
+			onServer { server ->
+				val player = server.playerList.players.first()
+				PlayerOrientation.turn(player, Quaterniond(), player.level().dimension(), Vec3(c[0], c[1], c[2]).subtract(player.position()).normalize().scale(2.0))
+			}
+			var inside = 0
+			var there = ""
+			for (i in 0 until 500) {
+				waitTicks(1)
+				val frame = computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }
+				// (Spectators slow down: kept going.)
+				if (frame == null) onServer { server ->
+					val player = server.playerList.players.first()
+					player.teleportTo(player.x + c[0] / out * 2.0, player.y - 0.05, player.z + c[2] / out * 2.0)
+				}
+				if (frame?.passage != null) { if (++inside == 12) takeScreenshot("end_e_inside") }
+				else if (inside > 0) { there = frame?.parent?.location().toString(); break }
+			}
+			CreateAstronautics.LOGGER.info("End wormhole: {} ticks in its throat, out in {}", inside, there)
+			check(inside > 0) { "never in the throat" }
+			waitTicks(60)
+			takeScreenshot("end_f_out")
+			check(there == SystemDimensions.key(StarId.HOME).location().toString()) { "out in $there" }
+		}
+	}
+
 	/** Under a shader pack (-PwithIris): the core, a hole, a neutron star and a pulsar drawn by the lens, and a natural wormhole's mouth. */
 	@ClientGameTest
 	fun ClientGameTestContext.compactPack() {

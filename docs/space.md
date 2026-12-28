@@ -720,7 +720,12 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
   mouth, turned to its star's axes. A ship goes through if it's no bigger than the mouth's sphere.
 - **Not there yet:** ships and beings by the other mouth aren't seen through it (only its sky and what's in the empty
   frame), and two frames in one throat don't see each other.
-- **`/astronautics space orbit wormhole [distance]`** puts you by the nearest.
+- **The home system's own** (`Wormholes.toTheEnd`): one always there, past the last planet (some 1.4 times as far out as it, in the
+  Kuiper belt), bigger than any other (a throat of 48 blocks, a mouth of 120), to the void in the End between the main island and the outer ones:
+  580 blocks out, 80 up, which way by the galaxy's seed. The End's a level like any other, so there's no frame at that mouth: what
+  comes out there leaves its frame for the End, which is let go, and what reaches the mouth there goes into the throat in a frame of its own.
+  In the End it's seen from the main island. A way there with no stronghold, and home from it.
+- **`/astronautics space orbit wormhole [distance]`** puts you by the nearest between stars, `end_wormhole` by the home system's.
 
 ## Stars' lives
 

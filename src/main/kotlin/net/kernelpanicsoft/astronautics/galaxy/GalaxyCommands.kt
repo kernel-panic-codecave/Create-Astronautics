@@ -92,7 +92,7 @@ object GalaxyCommands {
 		for (link in system.wormholes) {
 			val other = galaxy.star(link.other(star.id))
 			val distance = other?.let { distance(galaxy, star, it, years) } ?: 0.0
-			lines += Component.translatable("commands.astronautics.galaxy.wormhole", other?.let { galaxy.fullName(it) } ?: "?",
+			lines += Component.translatable("commands.astronautics.galaxy.wormhole", other?.let { Component.literal(galaxy.fullName(it)) } ?: Component.translatable("commands.astronautics.galaxy.the_end"),
 				StarId.format(link.other(star.id)), ly(distance))
 		}
 		lines

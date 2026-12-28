@@ -75,6 +75,9 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	 */
 	override fun isVisible(): Boolean = super.isVisible() && !(level().isClientSide && drawnByLens(this)) && !NaturalWormholes.inThroat(level())
 
+	/** Not a natural one's in the End: made again as there's something near it (NaturalWormholes). */
+	override fun shouldBeSaved(): Boolean = super.shouldBeSaved() && !(side != 0 && level().dimension() == Level.END)
+
 	override fun addAdditionalSaveData(tag: CompoundTag) {
 		super.addAdditionalSaveData(tag)
 		tag.put(TAG, CompoundTag().apply {

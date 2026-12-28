@@ -8,13 +8,13 @@ import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A natural wormhole joining stars [a] and [b] (ids); [id] names it (its link sector's key). */
-class WormholeLink(val id: Long, val a: Long, val b: Long) {
+/** A natural wormhole joining stars [a] and [b] (ids); [id] names it (its link sector's key). Its throat's radius is its own to have, or [size]. */
+class WormholeLink(val id: Long, val a: Long, val b: Long, size: Double? = null) {
 	/** The star at the other end from [star]. */
 	fun other(star: Long): Long = if (star == a) b else a
 
 	/** Its throat's radius (true blocks), and its tunnel's length. */
-	val throat: Double = SeededRandom(Hash.of(id, 0x7709L)).range(16.0, 40.0)
+	val throat: Double = size ?: SeededRandom(Hash.of(id, 0x7709L)).range(16.0, 40.0)
 	val tunnel: Double = throat * SeededRandom(Hash.of(id, 0x770AL)).range(4.0, 10.0)
 
 	/**
@@ -23,6 +23,7 @@ class WormholeLink(val id: Long, val a: Long, val b: Long) {
 	 * ever comes near it.
 	 */
 	fun orbit(play: PlaySystem, star: Long): Conic {
+		val end = b == StarId.END
 		val random = SeededRandom(Hash.of(id, 0x770BL, star))
 		val taken = play.bodies.mapNotNull { body ->
 			val o = body.orbit ?: return@mapNotNull null
@@ -37,7 +38,9 @@ class WormholeLink(val id: Long, val a: Long, val b: Long) {
 			out = maxOf(out, outer)
 		}
 		val most = 0.8 * play.boundary
-		if (out == 0.0) places += 0.4 * play.boundary else if (1.1 * out < most) places += minOf(1.3 * out, most)
+		// (The home system's: well out past its last planet.)
+		if (end) places.clear()
+		if (end && out > 0.0) places += minOf(OUTER * out, most) else if (out == 0.0) places += 0.4 * play.boundary else if (1.1 * out < most) places += minOf(1.3 * out, most)
 		// (Inside the system: a far companion star's may be past its edge.)
 		places.removeIf { it > most }
 		val r = if (places.isNotEmpty()) places[random.nextInt(places.size)] else clearest(taken, most)
@@ -52,6 +55,11 @@ class WormholeLink(val id: Long, val a: Long, val b: Long) {
 		}
 		val speed = sqrt(gm / r)
 		return Conic(turned(r * cos(round), r * sin(round)), turned(-speed * sin(round), speed * cos(round)), gm, 0.0)
+	}
+
+	private companion object {
+		/** How far out the home system's wormhole goes round, in its last planet's farthest (with its reach). */
+		const val OUTER = 1.4
 	}
 }
 
@@ -142,9 +150,19 @@ class Wormholes(private val galaxy: Galaxy) {
 		return null
 	}
 
+	/**
+	 * The home system's own, past its last planet: bigger than any other, and to no star but the End, the void between the main
+	 * island and the outer ones ([endPlace]). Always there, whatever the galaxy; not among [near]'s, which join stars.
+	 */
+	val toTheEnd = WormholeLink(Hash.of(galaxy.seed, 0x770CL), StarId.HOME, StarId.END, END_THROAT)
+
+	/** Where in the End [toTheEnd]'s mouth is (blocks): halfway over the void, which way from the main island by the galaxy. */
+	val endPlace: DoubleArray = (2.0 * PI * SeededRandom(Hash.of(galaxy.seed, 0x770DL)).nextDouble()).let { doubleArrayOf(END_OUT * cos(it), END_UP, END_OUT * sin(it)) }
+
 	/** The links with an end at [star]. */
 	fun of(star: Star): List<WormholeLink> {
-		if (star.id == StarId.HOME || star.id == StarId.CORE) return emptyList()
+		if (star.id == StarId.HOME) return listOf(toTheEnd)
+		if (star.id == StarId.CORE) return emptyList()
 		// (Its sector, by its cell: a link's star is picked from its cells, so the sector is the cell's.)
 		val cx = StarId.cellX(star.id).floorDiv(SECTOR_CELLS)
 		val cy = StarId.cellY(star.id).floorDiv(SECTOR_CELLS)
@@ -185,5 +203,10 @@ class Wormholes(private val galaxy: Galaxy) {
 		const val SECTOR_CELLS = 32
 		const val CHANCE = 0.25
 		const val REACH = 2
+
+		/** [toTheEnd]'s throat (blocks; others' are 16 to 40), and how far from the End's middle its mouth is and how high. */
+		const val END_THROAT = 48.0
+		const val END_OUT = 580.0
+		const val END_UP = 80.0
 	}
 }

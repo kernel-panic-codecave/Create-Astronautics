@@ -31,7 +31,7 @@ import kotlin.math.sqrt
  * `/astronautics space`: into space and round it (until planets lead there): `enter` (home star's cell, just outside its
  * system boundary, facing the star), `where` (the cell you're in, your place in light years, the nearest face), `face` (just inside the nearest
  * face, looking at it: for trying a crossing), `frame` (into a new local frame where you are, in a cell or a system:
- * LocalFrames), `orbit` (into a frame round the nearest black hole, neutron star, white dwarf, pulsar... ([KINDS]), or the galaxy's core,
+ * LocalFrames), `orbit` (by a natural wormhole, or into a frame round the nearest black hole, neutron star, white dwarf, pulsar... ([KINDS]), or the galaxy's core,
  * looking at it: as near as a ship's safe, or as told).
  */
 object SpaceCommands {
@@ -45,8 +45,8 @@ object SpaceCommands {
 			.then(Commands.literal("face").executes(::face))
 			.then(Commands.literal("frame").executes(::frame))
 			.then(Commands.literal("orbit").also { orbit ->
-				orbit.then(Commands.literal("wormhole").executes { wormhole(it, 600.0) }
-					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0, NaturalWormholes.JOIN)).executes { wormhole(it, DoubleArgumentType.getDouble(it, "distance")) }))
+				for ((name, end) in listOf("wormhole" to false, "end_wormhole" to true)) orbit.then(Commands.literal(name).executes { wormhole(it, 600.0, end) }
+					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0, NaturalWormholes.JOIN)).executes { wormhole(it, DoubleArgumentType.getDouble(it, "distance"), end) }))
 				for ((name, kind) in KINDS) orbit.then(Commands.literal(name).executes { orbit(it, kind, null) }
 					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0)).executes { orbit(it, kind, DoubleArgumentType.getDouble(it, "distance")) }))
 			})
@@ -165,20 +165,20 @@ object SpaceCommands {
 		return 1
 	}
 
-	/** To the nearest natural wormhole's mouth, [distance] blocks from it in its frame, looking at it. */
-	private fun wormhole(ctx: CommandContext<CommandSourceStack>, distance: Double): Int {
+	/** To the nearest natural wormhole's mouth (of those between stars; or the home system's, to the [end]), [distance] blocks from it in its frame, looking at it. */
+	private fun wormhole(ctx: CommandContext<CommandSourceStack>, distance: Double, end: Boolean): Int {
 		val player = ctx.source.playerOrException
 		val server = ctx.source.server
 		val galaxy = GalaxyWorld.of(server)
 		val from = SpaceDimensions.lyAt(galaxy, ctx.source.level, player.position()) ?: galaxy.position(galaxy.home, 0.0)
-		val (link, star) = galaxy.wormholes.near(from[0], from[1], from[2], SEARCH).firstOrNull() ?: run {
+		val (link, star) = if (end) galaxy.wormholes.toTheEnd to galaxy.home else galaxy.wormholes.near(from[0], from[1], from[2], SEARCH).firstOrNull() ?: run {
 			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.none_near", SEARCH.toInt()))
 			return 0
 		}
 		val level = NaturalWormholes.by(server, link, star.id) ?: return 0
 		player.teleportTo(level, distance, -player.eyeHeight.toDouble(), 0.0, setOf(), 90f, 0f)
 		PlayerOrientation.reset(player, level.dimension())
-		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.by_wormhole", galaxy.fullName(star), galaxy.fullName(galaxy.star(link.other(star.id))!!)) }, true)
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.by_wormhole", galaxy.fullName(star), galaxy.star(link.other(star.id))?.let { Component.literal(galaxy.fullName(it)) } ?: Component.translatable("commands.astronautics.galaxy.the_end")) }, true)
 		return 1
 	}
 

@@ -16,6 +16,8 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
 import org.joml.Vector3d
@@ -188,9 +190,12 @@ object LensCaptures {
 		capture.drawn[k] = true
 	}
 
-	/** How far off (blocks) things to draw in [level] are: the render distance; in a frame out in space, with nothing in the way, as far as a wormhole's mouth is in one. */
-	fun reach(level: ClientLevel): Double =
-		if (LocalFrames.idOf(level.dimension()) != null) NaturalWormholes.LEAVE else Minecraft.getInstance().options.renderDistance().get() * 16.0
+	/** How far off (blocks) things to draw in [level] are: the render distance; in a frame out in space, with nothing in the way, as far as a wormhole's mouth is in one; in the End, over the void from the main island at least. */
+	fun reach(level: ClientLevel): Double {
+		if (LocalFrames.idOf(level.dimension()) != null) return NaturalWormholes.LEAVE
+		val drawn = Minecraft.getInstance().options.renderDistance().get() * 16.0
+		return if (level.dimension() == Level.END) maxOf(drawn, NaturalWormholes.END_SEEN) else drawn
+	}
 
 	/** Whether Immersive Portals is drawing one of our faces now (projection: square, 90°). */
 	@JvmStatic
@@ -315,7 +320,8 @@ object LensCaptures {
 		val id = NaturalWormholes.idOf(passage.link)
 		val a = capture(endKey(id, 1))
 		val b = capture(endKey(id, 2))
-		drawEnds(a, levelA, Vec3.ZERO, b, levelB, Vec3.ZERO)
+		val galaxy = GalaxyWorld.client ?: return null
+		drawEnds(a, levelA, NaturalWormholes.middle(galaxy, passage.viewA), b, levelB, NaturalWormholes.middle(galaxy, passage.viewB))
 		val place = passage.at(SpaceClock.seconds(level, Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false))).moved(Passage.of(camera))
 		fun axis(x: Double, y: Double, z: Double) = place.axes.transform(Vector3d(x, y, z)).let { Vec3(it.x, it.y, it.z) }
 		val half = passage.throat.halfLength

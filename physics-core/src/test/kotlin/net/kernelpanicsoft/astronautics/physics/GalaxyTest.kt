@@ -249,6 +249,29 @@ class GalaxyTest {
 		}
 	}
 
+	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth clear of the End's islands. */
+	@Test
+	fun homeHasAWormholeToTheEnd() {
+		for (seed in 1L..20L) {
+			val galaxy = Galaxy(GalaxyParameters(seed, GalaxyPresets.MILKY_WAY, stars = 1e4))
+			val link = galaxy.system(galaxy.home).wormholes.single()
+			assertEquals(StarId.END, link.other(StarId.HOME))
+			val play = PlaySystem(galaxy.system(galaxy.home), PlayScale(trueLayout = true))
+			val r = DoubleArray(3)
+			val orbit = link.orbit(play, StarId.HOME)
+			val last = play.bodies.filter { it.star < 0 && it.parent === play.stars[0] }.maxOf { it.orbit!!.a * (1.0 + it.orbit!!.e) + it.reach }
+			for (k in 0 until 100) {
+				orbit.at(orbit.period * k / 100.0, r, null)
+				val d = sqrt(r.sumOf { it * it })
+				assertTrue(d > 1.1 * last && d < play.boundary, "at $d: the last planet to $last, the edge at ${play.boundary}")
+			}
+			val at = galaxy.wormholes.endPlace
+			val across = sqrt(at[0] * at[0] + at[2] * at[2])
+			val mouth = 2.5 * link.throat
+			assertTrue(across - mouth > 250.0 && across + mouth < 900.0, "at $across, $mouth across")
+		}
+	}
+
 	@Test
 	fun wormholesAreFoundFromBothEnds() {
 		val galaxy = small()

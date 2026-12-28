@@ -418,45 +418,50 @@ object LocalFrames {
 	fun ships(level: ServerLevel): List<ServerSubLevel> =
 		SubLevelContainer.getContainer(level)?.allSubLevels?.filter { !it.isRemoved }.orEmpty().map { it as ServerSubLevel }
 
-	/** [level]'s entities that move by themselves: not riding, not in a ship's plot (those go with it), not portals. */
-	fun loose(level: ServerLevel): List<Entity> = level.allEntities.filter {
-		!it.isRemoved && !it.isPassenger && it !is Portal && Sable.HELPER.getContaining(level, it.x, it.z) == null
-	}
+	/** [level]'s entities that move by themselves ([isLoose]). */
+	fun loose(level: ServerLevel): List<Entity> = level.allEntities.filter(::isLoose)
+
+	/** Whether [entity] moves by itself: not riding, not in a ship's plot (those go with it), not a portal. */
+	fun isLoose(entity: Entity): Boolean =
+		!entity.isRemoved && !entity.isPassenger && entity !is Portal && Sable.HELPER.getContaining(entity.level(), entity.x, entity.z) == null
 
 	/** How much [level] holds (its ships' mass, its players a block's each): which of two frames is kept. */
 	private fun weight(level: ServerLevel): Double =
 		ships(level).sumOf { it.massTracker.takeUnless { m -> m.isInvalid }?.mass ?: 0.0 } + level.players().size
 
 	/**
-	 * [ships] and [entities] from [from] into [to]: each where it was plus [origin], moving as it was plus [boost]
-	 * (true blocks, a second), riders and what's aboard with them; a player told the change (its client moves it).
+	 * [ships] and [entities] from [from] into [to]: each where it was, turned [turn] about [from]'s origin, plus [origin], moving
+	 * as it was, turned, plus [boost] (true blocks, a second), riders and what's aboard with them; a player told the change (its
+	 * client moves it).
 	 */
-	fun carry(from: ServerLevel, to: ServerLevel, ships: List<ServerSubLevel>, entities: List<Entity>, origin: Vec3, boost: Vec3) {
+	fun carry(from: ServerLevel, to: ServerLevel, ships: List<ServerSubLevel>, entities: List<Entity>, origin: Vec3, boost: Vec3, turn: Quaterniond = Quaterniond()) {
+		val turns = !PlayerOrientation.isUpright(turn)
 		for (ship in ships) {
 			val body = RigidBodyHandle.of(ship) ?: continue
 			val p = ship.logicalPose().position()
-			val at = origin.add(p.x(), p.y(), p.z())
-			val linear = body.getLinearVelocity(Vector3d())
+			val at = origin.add(PlayerOrientation.turn(turn, Vec3(p.x(), p.y(), p.z())))
+			val linear = turn.transform(body.getLinearVelocity(Vector3d()))
 			Throats.warm(to, at)
-			Seated.move(ship, from, to, at, null,
+			Seated.move(ship, from, to, at, turn.takeIf { turns }?.let(::Quaterniond),
 				IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z),
-					body.getAngularVelocity(Vector3d())))
+					turn.transform(body.getAngularVelocity(Vector3d()))))
 		}
 		for (entity in entities) {
 			if (entity.isRemoved) continue
 			val half = entity.bbHeight / 2.0
 			val velocity = SurfaceCrossing.motion(entity).scale(20.0)
-			send(entity, to, origin.add(entity.position()).add(0.0, half, 0.0), half, velocity.add(boost), velocity)
+			val was = PlayerOrientation.turn(turn, velocity)
+			send(entity, to, origin.add(PlayerOrientation.turn(turn, entity.position().add(0.0, half, 0.0))), half, was.add(boost), was, turn)
 		}
 	}
 
 	/**
 	 * [entity] to [centre] in [level] moving [moving] (blocks a second, that level's), from moving [was] (a second, its
-	 * own level's): a player's told the change (its client moves it), anything else set going.
+	 * own level's, turned [turn] as it is): a player's told the change (its client moves it), anything else set going.
 	 */
-	fun send(entity: Entity, level: ServerLevel, centre: Vec3, half: Double, moving: Vec3, was: Vec3) {
-		val moved = Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), entity.lookAngle)
-		if (moved is ServerPlayer) PlayerOrientation.turn(moved, Quaterniond(), level.dimension(),
+	fun send(entity: Entity, level: ServerLevel, centre: Vec3, half: Double, moving: Vec3, was: Vec3, turn: Quaterniond = Quaterniond()) {
+		val moved = Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), PlayerOrientation.turn(turn, entity.lookAngle))
+		if (moved is ServerPlayer) PlayerOrientation.turn(moved, turn, level.dimension(),
 			moving.subtract(was).scale(1.0 / 20.0))
 	}
 
