@@ -54,9 +54,11 @@ class NaturalWormholeGameTest {
 
 	private fun going(ship: ServerSubLevel): Vector3d = RigidBodyHandle.of(ship)!!.getLinearVelocity(Vector3d())
 
-	/** An armour stand on [ship], going with it. */
+	/** A small armour stand on [ship] (its middle within a block of it, or it's not aboard), going with it. */
 	private fun stand(there: ServerLevel, ship: ServerSubLevel, velocity: Vec3): UUID = place(ship).let { at ->
 		ArmorStand(there, at.x, at.y + 1.6, at.z).also {
+			it.entityData.set(ArmorStand.DATA_CLIENT_FLAGS, ArmorStand.CLIENT_FLAG_SMALL.toByte())
+			it.refreshDimensions()
 			it.deltaMovement = velocity.scale(1.0 / 20.0)
 			there.addFreshEntity(it)
 		}.uuid

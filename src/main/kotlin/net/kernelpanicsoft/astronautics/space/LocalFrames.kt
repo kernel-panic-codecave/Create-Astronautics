@@ -547,7 +547,10 @@ object LocalFrames {
 			val linear = body?.getLinearVelocity(Vector3d()) ?: Vector3d()
 			val angular = body?.getAngularVelocity(Vector3d()) ?: Vector3d()
 			val at = pose.position()
-			pipeline.teleport(ship, put(at.x(), at.y(), at.z()), Quaterniond(turn).mul(pose.orientation()).normalize())
+			val there = put(at.x(), at.y(), at.z())
+			// (Loaded there as it comes: a ship in a chunk that isn't is put away.)
+			Throats.warm(level, Vec3(there.x, there.y, there.z))
+			pipeline.teleport(ship, there, Quaterniond(turn).mul(pose.orientation()).normalize())
 			ship.updateLastPose()
 			body?.addLinearAndAngularVelocity(turn.transform(Vector3d(linear)).add(boost).sub(linear), turn.transform(Vector3d(angular)).sub(angular))
 		}
