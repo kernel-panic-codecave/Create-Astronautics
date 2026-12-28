@@ -29,6 +29,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			GalaxyWorld.Made::class,
 			DynamicDimensions.Changed::class,
 			LocalFrames.Synced::class,
+			LocalFrames.Shifted::class,
 			SpaceClock.Told::class,
 			Weather.Told::class,
 			Throats.Records::class,

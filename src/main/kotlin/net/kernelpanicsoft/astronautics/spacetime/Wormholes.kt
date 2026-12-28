@@ -7,6 +7,7 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
 import org.joml.Vector3dc
 import qouteall.imm_ptl.core.api.PortalAPI
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent
@@ -56,8 +57,11 @@ object Wormholes {
 		SpacetimeField.addProvider { level -> mouths(level).map { it.mouth().source() } }
 	}
 
-	/** [level]'s loaded wormhole mouths. */
-	fun mouths(level: Level): List<WormholePortal> = synchronized(index) { index[level]?.filter { !it.isRemoved }.orEmpty() }
+	/** [level]'s loaded wormhole mouths: none in a frame that's in a natural one's throat, whose own sleeps till it's out (NaturalWormholes). */
+	fun mouths(level: Level): List<WormholePortal> = there(level).takeUnless { it.isNotEmpty() && NaturalWormholes.inThroat(level) }.orEmpty()
+
+	/** [level]'s mouths' portals, asleep or not. */
+	fun there(level: Level): List<WormholePortal> = synchronized(index) { index[level]?.filter { !it.isRemoved }.orEmpty() }
 
 	/** Adds [wormhole] (its unset levels [level]'s): its mouths' portals, on the server; its id. */
 	fun add(level: Level, wormhole: Wormhole): UUID? {

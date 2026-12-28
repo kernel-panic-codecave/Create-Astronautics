@@ -5,6 +5,7 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
+import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
@@ -19,7 +20,6 @@ import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
-import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.block.Blocks
@@ -27,15 +27,51 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
 import java.util.UUID
 
-/** Natural wormholes (NaturalWormholes): there when something's near, and flown through. */
+/** Wormholes flown through by ships: natural ones (NaturalWormholes), and ones placed (throat.Throats). */
 @Suppress("unused")
 class NaturalWormholeGameTest {
+	/** A ship (3 x 3 x 3 of iron) at the origin of [there]. */
+	private fun ship(there: ServerLevel) {
+		there.setChunkForced(0, 0, true)
+		val blocks = ArrayList<BlockPos>()
+		for (x in 0..2) for (y in 0..2) for (z in 0..2) BlockPos(x, y, z).also { there.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), 3); blocks += it }
+		SubLevelAssemblyHelper.assembleBlocks(there, BlockPos(1, 1, 1), blocks, BoundingBox3i(blocks.first(), blocks.last()))
+	}
+
+	/** [ship] in [there] put at [at], going [velocity] (a second). */
+	private fun send(there: ServerLevel, ship: ServerSubLevel, at: Vector3d, velocity: Vector3d) {
+		for (x in -2..(at.x.toInt() shr 4) + 1) for (z in -1..1) there.setChunkForced(x, z, true)
+		(SubLevelContainer.getContainer(there) as ServerSubLevelContainer).physicsSystem().pipeline.teleport(ship, at, ship.logicalPose().orientation())
+		ship.updateLastPose()
+		val body = RigidBodyHandle.of(ship)!!
+		body.addLinearAndAngularVelocity(velocity.sub(body.getLinearVelocity(Vector3d())), Vector3d())
+	}
+
+	private fun remove(there: ServerLevel, ship: ServerSubLevel) =
+		(SubLevelContainer.getContainer(there) as ServerSubLevelContainer).removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
+
+	private fun place(ship: ServerSubLevel) = Vector3d(ship.logicalPose().position())
+
+	private fun going(ship: ServerSubLevel): Vector3d = RigidBodyHandle.of(ship)!!.getLinearVelocity(Vector3d())
+
+	/** An armour stand on [ship], going with it. */
+	private fun stand(there: ServerLevel, ship: ServerSubLevel, velocity: Vec3): UUID = place(ship).let { at ->
+		ArmorStand(there, at.x, at.y + 1.6, at.z).also {
+			it.deltaMovement = velocity.scale(1.0 / 20.0)
+			there.addFreshEntity(it)
+		}.uuid
+	}
+
+	private fun on(there: ServerLevel, stand: UUID, ship: ServerSubLevel): Boolean =
+		there.getEntity(stand)?.position()?.distanceTo(place(ship).let { Vec3(it.x, it.y, it.z) })?.let { it < 8.0 } == true
+
 	/**
-	 * A ship (3 x 3 x 3 of iron) in a frame 10,000 blocks from the nearest natural wormhole's mouth: the wormhole's made,
-	 * the ship's in the mouth's own frame, 10,000 blocks from it still. Set going at the mouth, it goes into the throat, an armour
-	 * stand on it with it, along it as fast, and out into the other end's frame, by the other star, on that mouth's far side. Taken away, the wormhole's let go.
+	 * A ship in a frame 10,000 blocks from the nearest natural wormhole's mouth: the frame's by the mouth, the mouth at its
+	 * origin, the ship where it was. Set going at the mouth, the frame goes into the throat with it, an armour stand on it,
+	 * and out by the other star, the ship on that mouth's far side as fast as it came: all in the one frame. Taken away, the
+	 * wormhole's let go.
 	 */
-	@GameTest(template = SMALL, batch = "astronautics_natural_wormhole", timeoutTicks = 600)
+	@GameTest(template = SMALL, batch = "astronautics_natural_wormhole", timeoutTicks = 700)
 	fun GameTestHelper.aShipFliesThrough() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -45,88 +81,108 @@ class NaturalWormholeGameTest {
 		val v = DoubleArray(3)
 		assertTrue(NaturalWormholes.at(galaxy, link, star.id, LocalFrames.now(server), r, v)) { "no orbit" }
 		r[0] += FAR / SphereFrames.SYSTEM_GRID
-		val (_, there) = LocalFrames.make(server, SystemDimensions.key(star.id), r, v)
-		there.setChunkForced(0, 0, true)
-		val blocks = ArrayList<BlockPos>()
-		for (x in 0..2) for (y in 0..2) for (z in 0..2) BlockPos(x, y, z).also { there.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), 3); blocks += it }
-		SubLevelAssemblyHelper.assembleBlocks(there, BlockPos(1, 1, 1), blocks, BoundingBox3i(blocks.first(), blocks.last()))
+		val (frame, there) = LocalFrames.make(server, SystemDimensions.key(star.id), r, v)
+		ship(there)
+		val radius = WormholePortal.MOUTH * link.throat
+		val other = if (star.id == link.a) link.b else link.a
 		var stage = 0
-		var ends: Pair<ServerLevel, ServerLevel>? = null
 		var tick = 0
 		var since = 0
 		var stand: UUID? = null
-		var seen = false
-		fun made(server: MinecraftServer) = NaturalWormholes.made(server).first { it.link == link.id }.wormhole
+		var seen = 0
 		onEachTick {
 			tick++
+			val ship = LocalFrames.ships(there).firstOrNull()
 			if (stage == 0) {
-				val made = NaturalWormholes.made(server).firstOrNull { it.link == link.id } ?: return@onEachTick
-				val (a, b) = LocalFrames.key(made.frameA) to LocalFrames.key(made.frameB)
-				val (near, far) = if (star.id == link.a) a to b else b to a
-				ends = server.getLevel(near)!! to server.getLevel(far)!!
-				val ship = LocalFrames.ships(ends!!.first).firstOrNull() ?: return@onEachTick
-				val p = ship.logicalPose().position()
-				CreateAstronautics.LOGGER.info("Natural wormhole test: throat {}, ship by it at {}", link.throat, p)
+				assertTrue(tick < 200) { "never by the mouth: ${frame.mouth}, ${Wormholes.there(there)}" }
+				if (ship == null || frame.mouth == null || Wormholes.mouths(there).isEmpty()) return@onEachTick
+				val p = place(ship)
+				CreateAstronautics.LOGGER.info("Natural wormhole test: throat {} by {}, ship by it at {}", link.throat, link.tunnel, p)
 				assertTrue(p.distance(FAR, 0.0, 0.0) < 100.0) { "the ship's at $p by the mouth, not $FAR off" }
-				assertTrue(Wormholes.mouths(ends!!.first).size == 1 && Wormholes.mouths(ends!!.second).size == 1) { "mouths not there" }
 				// (Nearer, and off at it, a little to one side.)
-				for (x in 0..70) for (z in -1..1) ends!!.first.setChunkForced(x, z, true)
-				ends!!.first.let { l ->
-					val pipeline = SubLevelContainer.getContainer(l) as ServerSubLevelContainer
-					pipeline.physicsSystem().pipeline.teleport(ship, Vector3d(300.0, 5.0, 0.0), ship.logicalPose().orientation())
-					ship.updateLastPose()
-				}
-				val body = RigidBodyHandle.of(ship)!!
-				body.addLinearAndAngularVelocity(Vector3d(-SPEED, 0.0, 0.0).sub(body.getLinearVelocity(Vector3d())), Vector3d())
+				send(there, ship, Vector3d(300.0, 5.0, 0.0), Vector3d(-SPEED, 0.0, 0.0))
 				stage = 1
 				since = tick
 			} else if (stage == 1) {
-				val throat = Throats.record(server, made(server))!!
-				val inside = server.getLevel(throat.key)!!
-				LocalFrames.ships(ends!!.first).firstOrNull()?.let { coming ->
-					val at = coming.logicalPose().position()
-					// (Someone on it, just before it goes in.)
-					if (stand == null && at.x() < WormholePortal.MOUTH * link.throat + 12.0) stand = ArmorStand(ends!!.first, at.x(), at.y() + 1.6, at.z()).also {
-						it.deltaMovement = Vec3(-SPEED / 20.0, 0.0, 0.0)
-						ends!!.first.addFreshEntity(it)
-					}.uuid
+				assertTrue(ship != null) { "the ship's gone from its frame" }
+				val p = place(ship!!)
+				val u = going(ship)
+				assertTrue(tick - since < 400) { "never through: at $p going $u in ${frame.parent.location()}" }
+				if (stand == null && p.x < radius + 12.0) stand = stand(there, ship, Vec3(-SPEED, 0.0, 0.0))
+				val passage = frame.passage
+				if (passage != null) {
+					val place = passage.at(LocalFrames.now(server)).moved(p)
+					val speed = place.axes.transform(Vector3d(u)).add(place.velocity).length()
+					if (seen++ % 10 == 0) CreateAstronautics.LOGGER.info("Natural wormhole test: in the throat at {} of {}, going {}, the ship at {} in its frame", place.l, passage.throat.halfLength, speed, p)
+					assertTrue(speed > 0.95 * SPEED && speed < 1.05 * SPEED) { "in the throat going $speed" }
+					assertTrue(Wormholes.mouths(there).isEmpty()) { "a mouth in the throat" }
+					assertTrue(on(there, stand!!, ship)) { "the armour stand's not on it in the throat: ${there.getEntity(stand!!)?.position()}, the ship at $p" }
+				} else if (seen > 0) {
+					CreateAstronautics.LOGGER.info("Natural wormhole test: through after {} ticks, {} of them in it, at {} going {}", tick - since, seen, p, u)
+					assertTrue(frame.parent == SystemDimensions.key(other) && frame.mouth == LocalFrames.Mouth(link.id, other)) { "out in ${frame.parent.location()} by ${frame.mouth}" }
+					assertTrue(on(there, stand!!, ship)) { "the armour stand's not on it: ${there.getEntity(stand!!)?.position()}, the ship at $p" }
+					// (In a little to one side of the middle, so round it a little and out so.)
+					assertTrue(p.x < -0.8 * radius && p.length() < radius + 40.0) { "out at $p, not by the mouth's far side" }
+					assertTrue(u.length() > 0.88 * SPEED && u.length() < 1.02 * SPEED && u.x < -0.75 * SPEED) { "out going $u" }
+					stage = 2
 				}
-				LocalFrames.ships(inside).firstOrNull()?.let { going ->
-					val at = going.logicalPose().position()
-					val along = RigidBodyHandle.of(going)!!.getLinearVelocity(Vector3d())
-					if (!seen) CreateAstronautics.LOGGER.info("Natural wormhole test: in the throat at {} of {} going {}", at, throat.space().length, along)
-					seen = true
-					// (Slower as it goes in, by √(1 - (b/R)²) at the mouth's radius: its geodesic's speed inward by the areal radius, as on foot.)
-					assertTrue(along.length() > 0.9 * SPEED && along.length() < 1.02 * SPEED) { "in the throat going $along" }
-					val on = inside.getEntity(stand!!)
-					assertTrue(on != null && on.position().distanceTo(Vec3(at.x(), at.y(), at.z())) < 8.0) { "the armour stand's not on it in the throat: ${on?.position()}, the ship at $at" }
-				}
-				val ship = LocalFrames.ships(ends!!.second).firstOrNull()
-				assertTrue(ship != null || tick - since < 300) { "never through: here ${LocalFrames.ships(ends!!.first).map { it.logicalPose().position() }}" }
-				ship ?: return@onEachTick
-				val p = Vector3d(ship.logicalPose().position())
-				val u = RigidBodyHandle.of(ship)!!.getLinearVelocity(Vector3d())
-				CreateAstronautics.LOGGER.info("Natural wormhole test: through after {} ticks, at {} going {}", tick - since, p, u)
-				assertTrue(seen) { "it was never in the throat" }
-				assertTrue(LocalFrames.ships(ends!!.first).isEmpty() && LocalFrames.ships(inside).isEmpty()) { "it's in more than one place" }
-				val on = ends!!.second.getEntity(stand!!)
-				assertTrue(on != null && on.position().distanceTo(Vec3(p.x, p.y, p.z)) < 8.0) { "the armour stand's not on it: ${on?.position()}, the ship at $p" }
-				on!!.discard()
-				// (In a little to one side of the middle, so round it a little and out so.)
-				assertTrue(p.x < -0.8 * WormholePortal.MOUTH * link.throat && p.length() < WormholePortal.MOUTH * link.throat + 40.0) { "out at $p, not by the mouth's far side" }
-				assertTrue(u.length() > 0.9 * SPEED && u.length() < 1.02 * SPEED && u.x < -0.85 * SPEED * 0.9) { "out going $u" }
-				(SubLevelContainer.getContainer(ends!!.second) as ServerSubLevelContainer)
-					.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
-				stage = 2
+			} else if (stage == 2) {
+				// (Its mouth awake at the other end, and it on its way.)
+				if (Wormholes.mouths(there).isEmpty()) return@onEachTick
+				assertTrue(place(ship!!).x < 0.0 && going(ship).x < 0.0) { "going back: at ${place(ship)}" }
+				there.getEntity(stand!!)?.discard()
+				remove(there, ship)
+				stage = 3
 				since = tick
 			} else {
 				val left = NaturalWormholes.made(server).any { it.link == link.id }
 				assertTrue(!left || tick - since < 60) { "the wormhole's still there with nothing by it" }
-				if (!left) {
-					assertTrue(LocalFrames.frames(server).none { it.key == ends!!.first.dimension() || it.key == ends!!.second.dimension() }) { "its frames are still there" }
-					succeed()
-				}
+				if (!left) succeed()
 			}
+		}
+	}
+
+	/** A ship through a wormhole placed in a frame, from one mouth to the other, 160 blocks apart: into its throat's level and out, an armour stand on it. */
+	@GameTest(template = SMALL, batch = "astronautics_placed_wormhole", timeoutTicks = 500)
+	fun GameTestHelper.aShipThroughAPlacedOne() {
+		val server = level.server
+		val star = GalaxyWorld.of(server).home
+		val (_, there) = LocalFrames.make(server, SystemDimensions.key(star.id), doubleArrayOf(3.0e5, 2.0e5, 0.0), DoubleArray(3))
+		ship(there)
+		val throat = 8.0
+		val radius = WormholePortal.MOUTH * throat
+		var tick = 0
+		var stand: UUID? = null
+		var inside: ServerLevel? = null
+		var seen = false
+		onEachTick {
+			tick++
+			val b = Vector3d(0.0, 0.0, 160.0)
+			if (tick == 5) {
+				for (x in -4..6) for (z in -2..12) there.setChunkForced(x, z, true)
+				Wormholes.add(there, Wormholes.Wormhole(Vector3d(), b, throat, 0.0, length = 24.0))
+				send(there, LocalFrames.ships(there).first(), Vector3d(70.0, 3.0, 0.0), Vector3d(-20.0, 0.0, 0.0))
+			}
+			if (tick < 6) return@onEachTick
+			if (inside == null) inside = Wormholes.mouths(there).firstOrNull()?.let { server.getLevel(Throats.key(it.wormhole)) }
+			assertTrue(tick < 480) { "never through: in the throat ${inside?.let { LocalFrames.ships(it).map(::place) }}, outside ${LocalFrames.ships(there).map(::place)}" }
+			inside?.let { LocalFrames.ships(it).firstOrNull() }?.let { ship ->
+				if (!seen) CreateAstronautics.LOGGER.info("Placed wormhole test: in the throat at {} going {}", place(ship), going(ship))
+				seen = true
+				assertTrue(on(inside!!, stand!!, ship)) { "the armour stand's not on it in the throat, the ship at ${place(ship)}" }
+			}
+			val ship = LocalFrames.ships(there).firstOrNull() ?: return@onEachTick
+			if (stand == null && place(ship).x < radius + 8.0) stand = stand(there, ship, Vec3(-20.0, 0.0, 0.0))
+			if (!seen) return@onEachTick
+			val rel = place(ship).sub(b)
+			CreateAstronautics.LOGGER.info("Placed wormhole test: out at {} from the other mouth, going {}", rel, going(ship))
+			assertTrue(rel.x < 0.0 && rel.length() < radius + 20.0) { "out at $rel from the other mouth, not by its far side" }
+			assertTrue(going(ship).let { it.x < 0.0 && it.length() > 15.0 && it.length() < 21.0 }) { "out going ${going(ship)}" }
+			assertTrue(on(there, stand!!, ship)) { "the armour stand's not on it" }
+			there.getEntity(stand!!)?.discard()
+			remove(there, ship)
+			Wormholes.clear(there)
+			succeed()
 		}
 	}
 

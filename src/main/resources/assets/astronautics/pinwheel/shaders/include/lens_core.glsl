@@ -33,8 +33,9 @@ uniform float CaptureFace;          // a face's side, texels (LensCaptures.faceS
 
 uniform int InThroat;               // 1 if the camera's in a wormhole's throat (LensCaptures.throatView)
 uniform vec4 ThroatN;               // xyz: the direction round the throat the camera's at (B's level's axes); w: l / H
-uniform vec4 ThroatEx;              // xyz: where a step +x across leads round it (unit); w: the mouths' radius R
-uniform vec4 ThroatEz;              // xyz: where a step +z across leads round it (unit); w: the throat's radius there
+uniform vec4 ThroatEx;              // xyz: where the level's +x leads there (unit, the same axes); w: the mouths' radius R
+uniform vec4 ThroatEy;              // xyz: where its +y does (in a throat's own level, along it: ThroatN)
+uniform vec4 ThroatEz;              // xyz: where its +z does; w: the throat's radius there
 uniform sampler2D ThroatA;          // what's round mouth A, and round B (six faces, 3 by 2, as the views')
 uniform sampler2D ThroatADepth;
 uniform sampler2D ThroatB;

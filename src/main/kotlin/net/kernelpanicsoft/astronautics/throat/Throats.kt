@@ -22,7 +22,6 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.SubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.space.LocalFrames
-import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.Seated
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import org.joml.Vector3d
@@ -275,14 +274,14 @@ object Throats {
 	}
 
 	/** Whether [ship] goes into a mouth [sphere] in radius: no bigger than it. */
-	private fun fits(ship: SubLevel, sphere: Double): Boolean =
+	fun fits(ship: SubLevel, sphere: Double): Boolean =
 		IPSableBridge.worldAabb(ship).let { maxOf(it.xsize, it.ysize, it.zsize) / 2.0 <= sphere }
 
 	/**
 	 * Where [ship] is for going in and out: where who's aboard sees from (their middle), so that a mouth's reached as they see
 	 * it reached; with nobody, its own middle.
 	 */
-	private fun eyes(level: ServerLevel, ship: ServerSubLevel, middle: Vec3): Vec3 {
+	fun eyes(level: ServerLevel, ship: ServerSubLevel, middle: Vec3): Vec3 {
 		val seen = level.players().filter { shipOf(it) === ship }.map { player ->
 			val eye = player.eyePosition
 			if (Sable.HELPER.getContaining(level, player.x, player.z) != null) ship.logicalPose().transformPosition(eye) else eye
@@ -469,7 +468,7 @@ object Throats {
 	}
 
 	/** Where on the path [from] → [to] comes nearest [point]. */
-	private fun closest(from: Vec3, to: Vec3, point: Vec3): Vec3 {
+	fun closest(from: Vec3, to: Vec3, point: Vec3): Vec3 {
 		val seg = to.subtract(from)
 		val len2 = seg.lengthSqr()
 		val t = if (len2 > 0.0) (point.subtract(from).dot(seg) / len2).coerceIn(0.0, 1.0) else 1.0
@@ -546,8 +545,11 @@ object Throats {
 		for (player in server.playerList.players) {
 			val here = player.level().dimension()
 			val wanted = HashSet<ChunkLoader>()
-			// (By a natural wormhole, its mouth's seen from all over its frame.)
-			if (NaturalWormholes.isMouth(server, here)) wanted += ChunkLoader(here, 0, 0, 1)
+			// (By a natural wormhole, its mouth's seen from all over its frame; in its throat, what's round both ends.)
+			LocalFrames.frame(server, here)?.let { frame ->
+				if (frame.mouth != null || frame.passage != null) wanted += ChunkLoader(here, 0, 0, 1)
+				frame.passage?.let { wanted += ChunkLoader(it.viewA, 0, 0, 1); wanted += ChunkLoader(it.viewB, 0, 0, 1) }
+			}
 			for (record in records) {
 				if (record.key == here) {
 					for ((level, at) in listOf(record.levelA to record.a, record.levelB to record.b))

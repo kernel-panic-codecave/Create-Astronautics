@@ -175,8 +175,7 @@ object SpaceCommands {
 			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.none_near", SEARCH.toInt()))
 			return 0
 		}
-		val made = NaturalWormholes.make(server, link) ?: return 0
-		val level = server.getLevel(LocalFrames.key(if (star.id == link.a) made.frameA else made.frameB)) ?: return 0
+		val level = NaturalWormholes.by(server, link, star.id) ?: return 0
 		player.teleportTo(level, distance, -player.eyeHeight.toDouble(), 0.0, setOf(), 90f, 0f)
 		PlayerOrientation.reset(player, level.dimension())
 		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.by_wormhole", galaxy.fullName(star), galaxy.fullName(galaxy.star(link.other(star.id))!!)) }, true)

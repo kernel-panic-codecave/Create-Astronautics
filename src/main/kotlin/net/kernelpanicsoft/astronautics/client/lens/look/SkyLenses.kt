@@ -48,8 +48,8 @@ object SkyLenses {
 	/** How far from the camera (blocks) one's put at the most: past all that's near, well inside how far the lens reckons light. */
 	private const val PUT = 1.0e5
 
-	/** The least ring of bent light round one (its angular radius, radians) worth drawing: a pixel or so. */
-	private const val LEAST_RING = 0.0012
+	/** The least ring of bent light round one (its angular radius, radians) worth drawing: a pixel. */
+	private const val LEAST_RING = 0.0008
 
 	/** The quickest a hole's disk is shown turning at its inner edge (radians a second): a star's own turns thousands of times a second, only a blur. */
 	private const val DISK_TURN = 1.5

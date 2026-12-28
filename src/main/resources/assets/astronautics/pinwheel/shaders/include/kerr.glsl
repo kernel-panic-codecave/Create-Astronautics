@@ -533,6 +533,8 @@ bool kerr_escapes(float a, float r, float theta, vec3 d) {
     float lambda = l / e;
     float pt = -d.y * sqrt(sigma) / e;
     float eta = pt * pt - a * a * c * c + lambda * lambda * c * c / (s * s);
+    // (Passing far wider than any hole's edge, 7 M at the most: the sums below are past a float's digits out there.)
+    if (r > 50.0 && eta + lambda * lambda > 400.0) return true;
     float bigA = a * a - eta - lambda * lambda;
     float bigB = 2.0 * (eta + (lambda - a) * (lambda - a));
     float bigC = -a * a * eta;

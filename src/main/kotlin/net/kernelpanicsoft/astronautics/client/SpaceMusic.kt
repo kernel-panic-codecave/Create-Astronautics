@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
 import net.kernelpanicsoft.astronautics.sound.AstronauticsSounds
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -97,7 +98,7 @@ object SpaceMusic {
 
 	/** The strange thing near [at] in [level], if there is one. */
 	private fun look(level: ClientLevel, at: Vec3): Anomaly? {
-		if (Throats.isThroat(level)) return Anomaly.WORMHOLE
+		if (Throats.isThroat(level) || NaturalWormholes.inThroat(level)) return Anomaly.WORMHOLE
 		for (source in SpacetimeField.sources(level)) {
 			when (val data = source.data) {
 				is BlackHole -> if (at.distanceTo(Vec3(data.x, data.y, data.z)) < maxOf(HOLE_LEAST, HOLE_REACH * data.schwarzschildRadius)) return Anomaly.BLACK_HOLE

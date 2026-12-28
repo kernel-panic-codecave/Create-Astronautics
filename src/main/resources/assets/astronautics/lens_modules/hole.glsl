@@ -21,6 +21,9 @@
 
 
 
+// How wide of a hole (M) light passes that's bent as a mass bends it.
+const float HOLE_WIDE = 200.0;
+
 // The shadow's edge (M) at angle [phi] (radians from +alpha toward +beta), between its bins.
 float hole_shadowEdge(int at, float phi) {
     float x = phi / (2.0 * PI) * float(SHADOW_BINS) - 0.5;
@@ -149,15 +152,16 @@ void hole_solve(int at, int globals, inout LensRay ray) {
     // Its light: Kerr's, exactly, from its table, if it has one (the nearest do).
     float spin = lensData(at + 14 + SHADOW_BINS + DISK_SAMPLES);
     int slot = int(lensData(at + 15 + SHADOW_BINS + DISK_SAMPLES));
-    if (slot >= 0) {
-        hole_kerr(at, globals, ray, spin, slot);
-        return;
-    }
-    // Beyond those (far off, small in view): as a mass, light bent 4M/b toward it, by the share of it picked up before
-    // the frame's met; within its shadow's edge, captured. (Its disk isn't drawn.)
     vec3 centre = lensVec3(at);
     float m = lensData(at + 3);
     float t0 = dot(centre - ray.eye, ray.dir);
+    // (Not what passes wider than HOLE_WIDE: hardly bent there, and Kerr's sums past a float's digits.)
+    if (slot >= 0 && length(ray.eye + ray.dir * t0 - centre) < HOLE_WIDE * m) {
+        hole_kerr(at, globals, ray, spin, slot);
+        return;
+    }
+    // Beyond those (far off, small in view): as a mass, light bent 4M/b toward it (and the next term, 15 pi/4 (M/b)^2),
+    // by the share of it picked up before the frame's met; within its shadow's edge, captured. (Its disk isn't drawn.)
     float tEnd = min(ray.sceneAt, 1e6);
     if (tEnd <= 0.0) return;
     vec3 off = ray.eye + ray.dir * t0 - centre;
@@ -169,7 +173,7 @@ void hole_solve(int at, int globals, inout LensRay ray) {
         if (t0 > 0.0 && tEnd > t0 - 2.0 * m) lensCapture(ray, t0);
         return;
     }
-    float bend = 4.0 * m / b * clamp(massShare(-t0, tEnd - t0, b), 0.0, 1.0);
+    float bend = 4.0 * m / b * (1.0 + 2.945 * m / b) * clamp(massShare(-t0, tEnd - t0, b), 0.0, 1.0);
     if (bend < ray.least) return;
     lensBend(ray, -off / b, bend, ray.eye + ray.dir * clamp(t0 + pivotAlong(-t0, tEnd - t0, b), 0.0, tEnd));
 }

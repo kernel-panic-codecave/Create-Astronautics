@@ -8,6 +8,7 @@ import org.joml.Vector3d
 import qouteall.imm_ptl.core.portal.Portal
 import java.util.UUID
 import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.spacetime.WormholeMouth
 
 /**
@@ -53,6 +54,9 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	/** Its pull (blocks: as a mass's, and its clocks' slowing). */
 	var redshift: Double = 0.0
 
+	/** Which mouth of a natural wormhole's it is (1 A's, 2 B's; 0: none's): what's seen through it is known by it. */
+	var side: Int = 0
+
 	/** Its mouth's radius R (blocks): where its throat's flare meets ordinary space, [MOUTH] throats. */
 	val mouthRadius: Double get() = MOUTH * throat
 
@@ -69,7 +73,7 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	 * Whether Immersive Portals draws it: not while the lens shows it from outside ([drawnByLens], client:
 	 * LensCaptures). Then the frame holds what's behind it, which the lens reads for light turned back by the throat.
 	 */
-	override fun isVisible(): Boolean = super.isVisible() && !(level().isClientSide && drawnByLens(this))
+	override fun isVisible(): Boolean = super.isVisible() && !(level().isClientSide && drawnByLens(this)) && !NaturalWormholes.inThroat(level())
 
 	override fun addAdditionalSaveData(tag: CompoundTag) {
 		super.addAdditionalSaveData(tag)
@@ -78,6 +82,7 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 			putDouble("throat", throat)
 			putDouble("tunnel", tunnel)
 			putDouble("redshift", redshift)
+			putInt("side", side)
 		})
 	}
 
@@ -89,6 +94,7 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 		throat = if (own.contains("throat")) own.getDouble("throat") else width / 2.0
 		tunnel = own.getDouble("tunnel")
 		redshift = own.getDouble("redshift")
+		side = own.getInt("side")
 	}
 
 	/** Nothing: things go through by the wormhole's own crossing (Throats.cross), not Immersive Portals' teleport. */

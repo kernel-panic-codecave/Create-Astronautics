@@ -674,8 +674,7 @@ bending of light under a pixel anywhere, so it's drawn as a star is, with a poin
   beams a steady blur (nothing flickers); about one in eight a *magnetar*, slow, violet, its field's loops seen, flaring
   every 45 s or so: within 20 million blocks a flare burns whoever has nothing between them and it. One galaxy in eight has
   a *quasar* for its core, a bright point in every sky in it. `galaxy system` and `near` name them.
-- **The core from other systems:** the lens draws it from wherever its ring's a pixel or more (within some half a light year to
-  four, by its mass: the nearest few systems), its disk a point of light, an active one's jets a tenth of a light year long
+- **The core from other systems:** the lens draws it from wherever its ring's a pixel or more (within some one to nine light years, by its mass: the nearest few systems), its disk a point of light, an active one's jets a tenth of a light year long
   seen from ten; from farther it's a point in the sky, a quiet one's a star's.
 - **Met:** a frame falls by it as by any star, its pull not felt; its tide is (CompactStars), stretching beings and tearing
   ships as a small hole's does, and what reaches the horizon, or a neutron star's surface, is gone. A creative player isn't.
@@ -689,13 +688,19 @@ Pairs of stars joined, from the seed (physics-core `Wormholes`: a chance of one 
 across), shown on the galaxy's map. Each end (NaturalWormholes) goes round its star on a circle in a gap between the planets'
 orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a half times that.
 
-- **There when it's needed:** with something within 2 million blocks of either end, each mouth's made at the origin of a frame
-  of its own on that orbit, and the two joined as any wormhole is (throats.md); with nothing within twice that of either, or in
-  its throat, they're let go, to be made again the same.
-- **Come up to:** a frame within 16,384 blocks is merged into the mouth's, which stays by it, never recentred; what's past
-  24,576 is split off again. The lens draws it from all over its frame; from farther, it's a glint in the sky.
-- **Gone through:** beings and ships by the throat, as any wormhole's (throats.md), a ship if it's no bigger than the mouth's
-  sphere.
+- **A join in the maps, no level of its own.** Out in space only frames are real, and where one is is only which map it falls
+  through. A wormhole's a map too (`wormhole/<link>`, a key): going through one, a frame goes from one star's map into the
+  throat's and out into the other's, ship and crew where they were in it, nothing carried between levels.
+- **Come up to:** a frame within 16,384 blocks of a mouth stays by it, the mouth at its origin; past 24,576 it falls on its
+  own again. What's seen through it, and round the ends from in it, is from two empty frames, one by each mouth
+  (`NaturalWormholes.Made`), there while something's within 2 million blocks of either. The lens draws it from all over a
+  frame by it; from farther, it's a glint in the sky.
+- **Gone through:** what reaches the mouth's sphere takes the frame in, with what's within the mouth's radius of it; the rest
+  stays, in another frame by the mouth. In the throat (`Passage`) the frame falls on its geodesic (physics-core `ThroatFall`),
+  worked out by both sides from where it began; thrust moves things in it as in any frame. Past either end it's by that
+  mouth, turned to its star's axes. A ship goes through if it's no bigger than the mouth's sphere.
+- **Not there yet:** ships and beings by the other mouth aren't seen through it (only its sky and what's in the empty
+  frame), and two frames in one throat don't see each other.
 - **`/astronautics space orbit wormhole [distance]`** puts you by the nearest.
 
 ## Stars' lives

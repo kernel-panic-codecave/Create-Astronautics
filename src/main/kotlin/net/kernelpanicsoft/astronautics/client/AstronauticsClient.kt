@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.astronautics.client.space.Clouds
+import net.kernelpanicsoft.astronautics.client.space.FrameShifts
 import net.kernelpanicsoft.astronautics.client.space.Giants
 import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.LodTerrain
@@ -65,6 +66,7 @@ import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
+		FrameShifts.init()
 		SeatedLook.init()
 		LocalTime.camera = { Minecraft.getInstance().gameRenderer.mainCamera.takeIf { it.isInitialized }?.position }
 		LodTerrain.init()

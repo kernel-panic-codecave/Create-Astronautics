@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.gametest
 import com.mojang.blaze3d.platform.NativeImage
 import java.nio.file.Files
 import java.nio.file.Path
+import org.joml.Quaterniond
 import kotlin.math.sqrt
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
@@ -109,6 +110,37 @@ class CompactClientTest {
 				check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).isNotEmpty() }) { "no mouth seen from $distance blocks" }
 				check(computeOnClient { Lens.showing }) { "the mouth's not drawn by the lens from $distance blocks" }
 			}
+			// (Off into it: 160 blocks at 40 a second, then along it.)
+			var from = ""
+			onServer { server ->
+				val player = server.playerList.players.first()
+				from = LocalFrames.frame(server, player.level().dimension())!!.parent.location().toString()
+				PlayerOrientation.turn(player, Quaterniond(), player.level().dimension(), player.position().normalize().scale(-2.0))
+			}
+			var inside = 0
+			var out = ""
+			for (i in 0 until 400) {
+				waitTicks(1)
+				val frame = computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }
+				if (frame?.passage != null) {
+					inside++
+					if (inside == 1) takeScreenshot("wormhole_d_in")
+					if (inside == 12) {
+						takeScreenshot("wormhole_e_inside")
+						check(computeOnClient { Lens.showing }) { "the throat's not drawn from in it" }
+					}
+				} else if (inside > 0) {
+					out = frame?.parent?.location().toString()
+					break
+				}
+			}
+			takeScreenshot("wormhole_f_out")
+			CreateAstronautics.LOGGER.info("Natural wormhole: {} ticks in its throat, from {} to {}", inside, from, out)
+			check(inside > 0) { "never in the throat" }
+			check(out != "" && out != from) { "out in $out, from $from" }
+			waitTicks(60)
+			takeScreenshot("wormhole_g_past")
+			check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).isNotEmpty() }) { "no mouth behind" }
 		}
 	}
 

@@ -22,6 +22,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.common.NeoForge
 import org.joml.Vector4f
 import net.kernelpanicsoft.astronautics.client.lens.capture.LensCaptures
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.world.phys.Vec3
 
@@ -96,7 +97,7 @@ object Lens {
 
 	private fun onClientTick() {
 		val level = Minecraft.getInstance().level
-		val wanted = level != null && enabled && (Throats.isThroat(level) || anyShown(level))
+		val wanted = level != null && enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level) || anyShown(level))
 		val post = VeilRenderSystem.renderer().postProcessingManager
 		if (wanted && !post.isActive(PIPELINE)) post.add(PIPELINE)
 		else if (!wanted && post.isActive(PIPELINE)) post.remove(PIPELINE)
@@ -145,10 +146,10 @@ object Lens {
 			(cameraView.second.x - camera.x).toFloat(), (cameraView.second.y - camera.y).toFloat(), (cameraView.second.z - camera.z).toFloat(), 1f)
 		event.context.setTexture("CameraView", GL11.GL_TEXTURE_2D, cameraView.first.atlas, 0)
 		event.context.setTexture("CameraViewDepth", GL11.GL_TEXTURE_2D, cameraView.first.depth, 0)
-		val throatView = LensCaptures.throatView(level)
+		val throatView = LensCaptures.throatView(level, camera)
 		pipeline.getUniformSafe("LensEmpty").setInt(if (LensModules.isEmpty && throatView == null) 1 else 0)
 		pipeline.getUniformSafe("LensProfile").setInt(profile)
-		uploadThroat(pipeline, throatView, camera)
+		uploadThroat(pipeline, throatView)
 		bindThroat(event, throatView)
 	}
 
@@ -174,18 +175,17 @@ object Lens {
 	}
 
 	/**
-	 * Seen from in a throat ([view]'s; none: not in one): where the camera is along it and round it (ThroatSpace.frame),
+	 * Seen from in a throat ([view]'s; none: not in one): where the camera is along it and round it, and the level's axes there,
 	 * its mouths' radius and its half length.
 	 */
-	private fun uploadThroat(pipeline: PostPipeline, view: LensCaptures.ThroatView?, camera: Vec3) {
+	private fun uploadThroat(pipeline: PostPipeline, view: LensCaptures.ThroatView?) {
 		pipeline.getUniformSafe("InThroat").setInt(if (view != null) 1 else 0)
 		if (view == null) return
-		val space = view.record.space()
-		val (n, ex, ez) = space.frame(camera)
 		fun set(name: String, v: Vec3, w: Double) = pipeline.getUniformSafe(name).setVector(v.x.toFloat(), v.y.toFloat(), v.z.toFloat(), w.toFloat())
-		set("ThroatN", n, space.along(camera) / space.throat.halfLength)
-		set("ThroatEx", ex, space.mouth)
-		set("ThroatEz", ez, space.radiusAt(camera))
+		set("ThroatN", view.n, view.l / view.throat.halfLength)
+		set("ThroatEx", view.x, view.throat.mouth)
+		set("ThroatEy", view.y, 0.0)
+		set("ThroatEz", view.z, view.throat.r(view.l))
 	}
 
 	/** A throat's two captures (A's, B's) and its light paths on their samplers; blanks where there's none. */
@@ -195,7 +195,7 @@ object Lens {
 		context.setTexture("ThroatADepth", GL11.GL_TEXTURE_2D, view?.a?.depth ?: blank, 0)
 		context.setTexture("ThroatB", GL11.GL_TEXTURE_2D, view?.b?.atlas ?: blank, 0)
 		context.setTexture("ThroatBDepth", GL11.GL_TEXTURE_2D, view?.b?.depth ?: blank, 0)
-		context.setTexture("ThroatPaths", GL11.GL_TEXTURE_2D, view?.let { LensCaptures.throatTable(it.record.space().throat) } ?: blank, 0)
+		context.setTexture("ThroatPaths", GL11.GL_TEXTURE_2D, view?.let { LensCaptures.throatTable(it.throat) } ?: blank, 0)
 	}
 
 	private val viewCentres = Array(LensCaptures.MAX_VIEWS) { Vector4f() }
