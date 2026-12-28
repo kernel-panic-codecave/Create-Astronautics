@@ -218,6 +218,8 @@ object Clouds {
 		val start = if (measured) { GL11.glFinish(); System.nanoTime() } else 0L
 		blended(a <= 0.0)
 		for (layer in farthest(height)) {
+			// (A storm hides the higher layers behind it: they're drawn after it from over them. Its depth goes with the far ground's.)
+			if (a > 0.0) RenderSystem.depthMask(layer == Layer.LOW)
 			shader.safeGetUniform("CloudLayer").set(layerOf(layer, skies))
 			shader.safeGetUniform("CloudFrom").set(from(over, at, layer))
 			SurfaceSky.cube(modelView, projection)
@@ -234,7 +236,7 @@ object Clouds {
 		skies.tops[layer.ordinal] + if (style == AstronauticsConfig.CloudStyle.VANILLA) 0f else BODIED, layer.share.toFloat())
 
 	/** How much higher than the game's flat ones a cloud of the other styles can stand (blocks). */
-	private const val BODIED = 48f
+	internal const val BODIED = 48f
 
 	/** The camera's cells of [layer]'s ([at]) from each square's middle, in cells of that square's: exact near, whatever the map's size. */
 	internal fun from(over: Over, at: DoubleArray, layer: Layer): Matrix4f {

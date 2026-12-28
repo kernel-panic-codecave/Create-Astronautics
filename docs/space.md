@@ -584,7 +584,7 @@ the weather's field on the surface, on the climb and as a shell round the globe,
   through is drawn to a picture over the sea round the camera, which the pack's sunlight is taken by, near ground and far.
 - **From space** (built: CloudShell): each layer a shell round the globe with its real bottom and top, the same cells and
   weather as its ground has. The low one's followed through cell by cell where storms stand in it; elsewhere they're all
-  thinner than a cell's wide, and met as they lie. From far off, how much cloud there is.
+  thinner than a cell's wide, and met as they lie. From far off, how much cloud there is. In the player's style, as from the ground.
 - **Three styles,** a client's choice, all drawing the same clouds: **vanilla** (the game's flat blocks, in layers, taller
   where it's thicker; the default, and cheapest), **stylized** (the same blocks, taller, their edges and corners rounded, softly lit, after the manner of
   Complementary's, our own work) and **realistic** (fine wisps, light scattered through). The last two at a reduced

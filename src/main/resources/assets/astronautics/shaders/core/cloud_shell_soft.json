@@ -1,0 +1,34 @@
+{
+	"vertex": "astronautics:sky",
+	"fragment": "astronautics:cloud_shell_soft",
+	"samplers": [
+		{ "name": "Sampler0" },
+		{ "name": "Sampler1" },
+		{ "name": "Sampler2" },
+		{ "name": "Sampler3" }
+	],
+	"uniforms": [
+		{ "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudDepth", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudGlobe", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudFrom0", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudFrom1", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudFrom2", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "CloudCell", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudMap", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudBase", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudShare", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudBlown", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudRound0", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudRound1", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudEast0", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudEast1", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudSouth0", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudSouth1", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudThere", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudSun", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudAir", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "CloudStyle", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] }
+	]
+}

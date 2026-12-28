@@ -364,6 +364,23 @@ class GlobeClientTest {
 					runOnClient { Globes.litAside = 0.0 }
 				}
 			}
+			// (And in the other styles, near enough to tell them apart.)
+			try {
+				for (style in listOf(AstronauticsConfig.CloudStyle.STYLIZED, AstronauticsConfig.CloudStyle.REALISTIC)) {
+					runOnClient { AstronauticsConfig.Client.Render.cloudStyle = style }
+					for (up in listOf(1.05 * edge, 150_000.0)) {
+						holdOver(play, earth, 0.45, 0.4, up)
+						waitTicks(20)
+						waited = 0
+						while (waited < 1200 && !(waited >= 300 && computeOnClient { CloudShell.drawn(name) })) { down(); waitTicks(20); waited += 20 }
+						check(computeOnClient { CloudShell.drawn(name) }) { "$style from $up: no clouds" }
+						takeScreenshot("clouds_space_${style.name.lowercase()}_${(up / 1000).toInt()}")
+						CreateAstronautics.LOGGER.info("Clouds from space: {} from {} up: {} fps", style, up, List(3) { waitTicks(20); computeOnClient { it.fps } })
+					}
+				}
+			} finally {
+				runOnClient { AstronauticsConfig.Client.Render.cloudStyle = AstronauticsConfig.CloudStyle.VANILLA }
+			}
 			runOnClient { Globes.litAside = null }
 		}
 	}

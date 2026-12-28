@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudDrift
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField
 import net.kernelpanicsoft.astronautics.physics.galaxy.CloudField.Layer
@@ -41,6 +42,7 @@ import kotlin.math.tan
  * height over the ground's sea to the top of its tallest cloud, the same clouds in the same weather as from under them ([Clouds], [Weather]). Drawn over
  * its globe before its air, by cloud_shell.fsh: near, out of the same squares of cells as the ground's; farther, out of a
  * picture of the whole map's; and from so far that no one cloud's to be seen, by how much cloud there is.
+ * In the player's style ([Clouds.style]).
  */
 object CloudShell {
 	/** How many cells of the map there are to a texel of the picture of it all (the last square's own cells). */
@@ -62,8 +64,12 @@ object CloudShell {
 
 	private var SHADER: ShaderInstance? = null
 
+	/** The one for the styles whose clouds have bodies to them. */
+	private var SOFT: ShaderInstance? = null
+
 	fun registerShaders(event: RegisterShadersEvent) {
 		event.registerShader(ShaderInstance(event.resourceProvider, CreateAstronautics.id("cloud_shell"), DefaultVertexFormat.POSITION)) { SHADER = it }
+		event.registerShader(ShaderInstance(event.resourceProvider, CreateAstronautics.id("cloud_shell_soft"), DefaultVertexFormat.POSITION)) { SOFT = it }
 	}
 
 	/** A picture on its way: [wide] by [high] texels. */
@@ -115,7 +121,9 @@ object CloudShell {
 	 */
 	fun over(level: ClientLevel, star: Long, body: PlayBody, name: String, chart: GlobeChart, toCamera: DoubleArray, spin: Double, light: DoubleArray,
 			modelView: Matrix4f, projection: Matrix4f, depth: Matrix4f?) {
-		val shader = SHADER ?: return
+		val style = Clouds.style
+		val bodied = style != AstronauticsConfig.CloudStyle.VANILLA
+		val shader = (if (bodied) SOFT else SHADER) ?: return
 		val mc = Minecraft.getInstance()
 		if (mc.options.cloudsType == CloudStatus.OFF || body.body?.let(GlobeMaps::mapped) != true) return
 		val air = SpaceAir.of(star, body) ?: return
@@ -191,7 +199,8 @@ object CloudShell {
 			}
 		}
 		shader.safeGetUniform("CloudThere").set(there.toFloat(), if (shell.whole != 0 && shell.winds != 0) 1f else 0f, 0f, 0f)
-		shader.safeGetUniform("CloudSun").set(along(3), along(0), -along(6), shell.stands)
+		shader.safeGetUniform("CloudSun").set(along(3), along(0), -along(6), shell.stands + if (bodied) Clouds.BODIED else 0f)
+		if (bodied) shader.safeGetUniform("CloudStyle").set(style.ordinal.toFloat(), 0f, 0f, 0f)
 		for (c in 0..2) {
 			val from = FloatArray(Clouds.LEVELS * 2)
 			for (l in there until Clouds.LEVELS) for (k in 0..1) from[2 * l + k] = ((at[2 * c + k] - shell.squares.middles[l]!![2 * c + k]) / (1L shl l)).toFloat()
