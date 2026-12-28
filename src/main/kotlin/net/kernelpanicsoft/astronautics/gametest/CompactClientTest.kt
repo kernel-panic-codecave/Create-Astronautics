@@ -158,7 +158,7 @@ class CompactClientTest {
 				"pulsar" to "e_pulsar", "white_dwarf" to "f_dwarf", "wormhole 300" to "g_wormhole")) {
 				command("execute as @p at @p run astronautics space orbit $what")
 				waitTicks(80)
-				settle()
+				waitTicks(40)
 				command("execute as @p at @p run astronautics space orbit $what")
 				waitTicks(20)
 				if (!computeOnClient { PackSeen.inUse() }) problems += "$what: no pack in use"
