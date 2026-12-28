@@ -1,5 +1,5 @@
-import net.kernelpanicsoft.archie.plugin.bundleMod
 import net.kernelpanicsoft.archie.plugin.bundleRuntimeLibrary
+import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -9,10 +9,12 @@ plugins {
     kotlin("plugin.serialization") version "2.4.20"
     // Archie's build plugin: stamps Archie's library deps as FML game libraries so the dev runtime loads them
     id("net.kernelpanicsoft.archie.archie-plugin") version "1.0.9-SNAPSHOT"
+    `maven-publish`
 }
 
 group   = property("mod_group").toString()
 version = property("mod_version").toString()
+base.archivesName = "astronautics-neoforge"
 
 val modId = property("mod_id").toString()
 val mcVersion = property("minecraft_version").toString()
@@ -224,7 +226,11 @@ dependencies {
     // Bundled (jar-in-jar, Archie's bundleMod: include + modApi): the version our patches are written against (our
     // mixins into it, compat/ip_aeronautics; tools/ipa-rapier-f64 builds its physics library from its tag). PolyForm
     // Shield 1.0.0, parts Apache-2.0: its LICENSE and NOTICE travel inside its jar.
-    bundleMod(":immersive_portals_revamped:$immersivePortalsVersion")
+    // (Not bundleMod: its modApi would put this in our published pom, where a file of ours has no group and can't be
+    // fetched. Whoever builds against us adds Immersive Portals: Aeronautics themselves.)
+    include(":immersive_portals_revamped:$immersivePortalsVersion")
+    modCompileOnly(":immersive_portals_revamped:$immersivePortalsVersion")
+    modLocalRuntime(":immersive_portals_revamped:$immersivePortalsVersion")
     // Sodium and Iris, to compile our hooks into them against (QuadSubdivision on Sodium's chunk meshing; Iris's shader
     // packs); the hooks apply only when they're loaded (CompatMixinPlugin).
     modCompileOnly("net.caffeinemc:sodium-neoforge-mod:0.8.13+mc$mcVersion") { isTransitive = false }
@@ -341,4 +347,47 @@ tasks.named<ProcessResources>("processResources") {
         eachFile { val parts = relativePath.segments; relativePath = RelativePath(true, "natives", "lmdb", parts[0], parts[1], parts.last()) }
         includeEmptyDirs = false
     }
+}
+
+// The code only: the sounds and natives are in the jar itself, and the maven holds about 1 GB in all.
+java.withSourcesJar()
+tasks.named<Jar>("sourcesJar") { exclude("assets/**", "natives/**") }
+
+// Publishing, as Archie does it: a publication for each module, and publishMaven to send them to
+// maven.kernelpanicsoft.net.
+publishing {
+    publications {
+        create<MavenPublication>("maven") {
+            artifactId = base.archivesName.get()
+            from(components["java"])
+        }
+    }
+}
+
+// (Not committed: local.properties can hold maven_repo_dir; MAVEN_REPO_DIR does as well.)
+val mavenRepoDir = Properties().apply {
+    rootDir.resolve("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}.getProperty("maven_repo_dir") ?: System.getenv("MAVEN_REPO_DIR") ?: "../maven"
+
+// The f64 physics natives aren't in git (tools/ipa-rapier-f64/build.sh --all makes them): without them the jar builds
+// all the same, and ships far out freeze. Never publish one like that.
+val checkPhysicsNatives by tasks.registering {
+    val natives = layout.projectDirectory.dir("src/main/resources/natives/ipa_rapier_f64").asFile
+    val expected = listOf("linux.so", "macos.dylib", "windows.dll").flatMap { listOf("ipa_rapier_x86_64_$it", "ipa_rapier_aarch64_$it") }
+    doLast {
+        val missing = expected.filterNot { natives.resolve(it).exists() }
+        if (missing.isNotEmpty()) throw GradleException("Not in $natives: $missing. Run tools/ipa-rapier-f64/build.sh --all first.")
+    }
+}
+
+// maven.kernelpanicsoft.net is a git repository served by GitHub Pages: its own publish.sh copies the files into a
+// checkout of it, commits and pushes.
+tasks.register<Exec>("publishMaven") {
+    group = "publishing"
+    description = "Publishes the mod and physics-core to maven.kernelpanicsoft.net, and nothing anywhere else."
+    dependsOn(checkPhysicsNatives, "publishToMavenLocal", ":physics-core:publishToMavenLocal")
+    workingDir = rootDir.resolve(mavenRepoDir)
+    environment("MAVEN_LOCAL", File(repositories.mavenLocal().url).path)
+    val groupPath = project.group.toString().replace('.', '/')
+    commandLine("./publish.sh", "--push", "$groupPath/${base.archivesName.get()}/$version", "$groupPath/physics-core/$version")
 }

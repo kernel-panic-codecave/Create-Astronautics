@@ -1,5 +1,6 @@
 plugins {
     kotlin("jvm")
+    `maven-publish`
 }
 
 group = property("mod_group").toString()
@@ -26,6 +27,17 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+java.withSourcesJar()
+
+// (For maven.kernelpanicsoft.net: publishMaven, in the root build file.)
+publishing {
+    publications {
+        create<MavenPublication>("maven") {
+            from(components["java"])
+        }
+    }
 }
 
 // Loaded as a nested library in production; GAMELIBRARY puts it in the layer mods can see.
