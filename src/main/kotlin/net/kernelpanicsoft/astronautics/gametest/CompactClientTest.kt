@@ -9,6 +9,7 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.Lens
+import net.kernelpanicsoft.astronautics.client.lens.look.RiftModule
 import net.kernelpanicsoft.astronautics.client.space.DebrisView
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
@@ -223,6 +224,8 @@ class CompactClientTest {
 				check(rel.length() < 20.0) { "out $rel from its middle, going $way" }
 				if (way == "out") check(computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }?.parent == SystemDimensions.key(StarId.HOME)) { "out in $there" }
 				else check(there == Level.END) { "back in $there" }
+				waitTicks(2)
+				check(!computeOnClient { RiftModule.isThrough }) { "still drawn as if going through, $way" }
 				waitTicks(60)
 				takeScreenshot("${name}_j_${way}_later")
 			}

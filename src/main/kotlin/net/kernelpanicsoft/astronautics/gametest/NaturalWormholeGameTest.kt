@@ -45,6 +45,7 @@ class NaturalWormholeGameTest {
 	/** [ship] in [there] put at [at], going [velocity] (a second). */
 	private fun send(there: ServerLevel, ship: ServerSubLevel, at: Vector3d, velocity: Vector3d) {
 		for (x in -2..(at.x.toInt() shr 4) + 1) for (z in -1..1) there.setChunkForced(x, z, true)
+		for (x in -3..3) for (z in -3..3) there.setChunkForced((at.x.toInt() shr 4) + x, (at.z.toInt() shr 4) + z, true)
 		(SubLevelContainer.getContainer(there) as ServerSubLevelContainer).physicsSystem().pipeline.teleport(ship, at, ship.logicalPose().orientation())
 		ship.updateLastPose()
 		val body = RigidBodyHandle.of(ship)!!

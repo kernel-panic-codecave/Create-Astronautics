@@ -24,6 +24,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClasses
 import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
+import net.kernelpanicsoft.astronautics.physics.galaxy.Rift
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.Stellar

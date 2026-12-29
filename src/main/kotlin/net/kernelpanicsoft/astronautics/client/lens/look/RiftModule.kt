@@ -14,14 +14,15 @@ import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL30
 import java.util.stream.IntStream
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * A tear in space (lens_modules/rift.glsl): a flat sheet with a jagged edge, the other side seen straight through it (what's
  * round its other end: LensCaptures' views), light along its edge. Nothing's bent by it.
  *
  * Its record: centre (from the camera), across, up, normal, reach, its view's slot (−1: not seen through), how far past it
- * a ship that's partway through sticks out on the far side from the camera ([past]), and whether the camera's gone through and
- * is still to be moved to its other end ([through]). Its shape's a texture: how far from its edge each place in its plane is.
+ * a ship that's partway through sticks out on the far side from the camera ([past]), whether the camera's gone through and
+ * is still to be moved to its other end ([through]), and where each face of its view was seen from, from its middle. Its shape's a texture: how far from its edge each place in its plane is.
  */
 object RiftModule : LensModule<RiftSource>(RiftKind) {
 	override val solver = CreateAstronautics.id("rift")
@@ -68,15 +69,21 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	private var last: Pair<ClientLevel, DoubleArray>? = null
 	private var throughSince = 0L
 
+	/** Whether it's taken to be through now (tests). */
+	val isThrough: Boolean get() = throughSince != 0L
+
 	/** How long (ms) the camera's taken to be through and about to be moved: if it isn't by then, it's not going. */
 	private const val WAIT = 1000L
+
+	/** How far (blocks) the camera goes between frames at most: farther, it's been put elsewhere (a tick has the last level's place still as another's begins). */
+	private const val JUMP = 32.0
 
 	/**
 	 * Whether the camera, now at [place] by [rift]'s axes, has crossed it and is still to be moved: the server moves what
 	 * crosses, a tick or two on, and till then what's seen is the other side already.
 	 */
 	private fun through(level: ClientLevel, rift: Rift, place: DoubleArray): Boolean {
-		val before = last?.takeIf { it.first === level }?.second
+		val before = last?.takeIf { it.first === level && sqrt((0..2).sumOf { i -> (it.second[i] - place[i]) * (it.second[i] - place[i]) }) < JUMP }?.second
 		last = level to place
 		if (before == null) throughSince = 0L
 		else if (rift.crossed(before, place) != null) throughSince = if (throughSince == 0L) System.currentTimeMillis() else 0L
@@ -110,6 +117,7 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 		out.put(at)
 		for (axis in listOf(rift.across, rift.up, rift.normal)) for (v in axis) out.put(v)
 		out.put(rift.reach).put(slot).put(past(context.level, rift, centre, side)).put(if (through(context.level, rift, place)) 1 else 0)
+		for (k in 0 until 6) out.put(context.views.getOrNull(slot)?.farCapture?.centres?.get(k) ?: Vec3.ZERO)
 		return Shown(at.length())
 	}
 }

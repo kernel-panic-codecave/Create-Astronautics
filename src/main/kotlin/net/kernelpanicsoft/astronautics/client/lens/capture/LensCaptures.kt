@@ -150,6 +150,10 @@ object LensCaptures {
 			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previous)
 		}
 		val drawn = BooleanArray(6)
+
+		/** Where each face in [atlas] was seen from, from the mouth's middle (a tear's are from by the eye: [View.refresh]); and those still to be copied in. */
+		val centres = Array(6) { Vec3.ZERO }
+		val asked = Array(6) { Vec3.ZERO }
 		var lastUsed = 0L
 
 		fun destroy() {
@@ -221,7 +225,7 @@ object LensCaptures {
 			val natural = mouth.side != 0
 			val nearCapture = capture(if (natural) endKey(mouth.wormhole, mouth.side) else mouth.uuid)
 			val farCapture = capture(if (natural) endKey(mouth.wormhole, 3 - mouth.side) else UUID(mouth.uuid.mostSignificantBits, mouth.uuid.leastSignificantBits xor 1L))
-			View(mouth, nearCapture, farCapture).also { it.refresh(level, mouth.originPos, there, mouth.destPos) }
+			View(mouth, nearCapture, farCapture).also { it.refresh(level, mouth.originPos, there, mouth.destPos, camera) }
 		}
 		// (Seen from outside, it's the lens's to draw; from inside, Immersive Portals' own.)
 		drawing.clear()
@@ -451,10 +455,27 @@ object LensCaptures {
 		return capture
 	}
 
-	/** Copies in what's drawn, and asks for this frame's faces: [PER_FRAME] of the twelve (near's then far's) in turn. */
-	private fun View.refresh(here: ClientLevel, nearCentre: Vec3, there: ClientLevel, farCentre: Vec3) {
+	/** How far from a tear's middle its captures are taken at most (blocks): short of the rocks round it, which would be in the way. */
+	private const val TEAR_REACH = 150.0
+
+	/**
+	 * Copies in what's drawn, and asks for this frame's faces: [PER_FRAME] of the twelve (near's then far's) in turn. A tear's
+	 * other side is seen straight, so it's taken from where [camera] is by it, exactly what's seen; three of its faces for
+	 * each of this side's, which is only what's seen back through it once it's gone through.
+	 */
+	private fun View.refresh(here: ClientLevel, nearCentre: Vec3, there: ClientLevel, farCentre: Vec3, camera: Vec3) {
 		copyDrawn(nearCapture)
 		copyDrawn(farCapture)
+		if (near.rift) {
+			val rel = camera.subtract(nearCentre).let { it.scale(minOf(1.0, TEAR_REACH / it.length().coerceAtLeast(1e-6))) }
+			if (mayDraw()) repeat(PER_FRAME) {
+				val n = nextFaces.merge(nearCapture, 1, Int::plus)!!
+				val (capture, k) = if (n % 4 == 3) nearCapture to n / 4 % 6 else farCapture to (n - n / 4) % 6
+				capture.asked[k] = rel
+				if (capture === nearCapture) submit(capture, k, here, nearCentre.add(rel)) else submit(capture, k, there, farCentre.add(rel))
+			}
+			return
+		}
 		if (mayDraw()) repeat(PER_FRAME) {
 			val k = nextFaces.merge(nearCapture, 1, Int::plus)!! % 12
 			if (k < 6) submit(nearCapture, k, here, nearCentre) else submit(farCapture, k - 6, there, farCentre)
@@ -478,7 +499,15 @@ object LensCaptures {
 			GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, face.frameBufferId)
 			GL30.glBlitFramebuffer(0, 0, face.width, face.height, x, y, x + side, y + side, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR)
 			GL30.glBlitFramebuffer(0, 0, face.width, face.height, x, y, x + side, y + side, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST)
+			// (Its depth wiped for the next: the game's own clearing may find it masked, and what was near last time would hide what's there now.)
+			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, face.frameBufferId)
+			val masked = !GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
+			if (masked) GL11.glDepthMask(true)
+			GL30.glClearBufferfv(GL11.GL_DEPTH, 0, floatArrayOf(1f))
+			if (masked) GL11.glDepthMask(false)
+			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, capture.framebuffer)
 			capture.drawn[k] = false
+			capture.centres[k] = capture.asked[k]
 		}
 		GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read)
 		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw)
