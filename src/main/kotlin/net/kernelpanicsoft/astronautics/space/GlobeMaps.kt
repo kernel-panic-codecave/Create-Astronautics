@@ -211,9 +211,7 @@ object GlobeMaps {
 		val side = if (body.nether) earth / NETHER_SCALE
 			else if (body.overworld) earth
 			else ((2.0 * PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
-		return PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = 8192.0 / side, halfZ = side / 4,
-			biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = body.warmth,
-			folded = true, faces = SphereFrames.faces(play))
+		return PlanetNoise.Shape(side / 2, warmth = body.warmth, faces = SphereFrames.faces(play), volcanoes = body.planetClass.volcanoes)
 	}
 
 	/** Whether any map's kept or being made (for tests). */
@@ -248,7 +246,7 @@ object GlobeMaps {
 			for (u in 0 until WIDE) {
 				GlobeFaces.out(v / GlobeFaces.SIZE, GlobeFaces.middle(u), GlobeFaces.middle(v % GlobeFaces.SIZE), out)
 				// (The planet's axes to its ground's globe's: x out through the ground's middle, y east, z north.)
-				shape.globe!!.toGround(-out[0], out[2], out[1], at)
+				shape.globe.toGround(-out[0], out[2], out[1], at)
 				val x = floor(at[0]).toInt()
 				val z = floor(at[1]).toInt()
 				val column = columns.sample(x, z, guess)

@@ -17,5 +17,26 @@
     "airless",
     "radiation"
   ],
-  "letter": "D"
+  "letter": "D",
+  "ores": {
+    "c:ores/coal": 0.0,
+    "c:ores/copper": 0.6,
+    "c:ores/diamond": 0.5,
+    "c:ores/emerald": 0.3,
+    "c:ores/gold": 1.3,
+    "c:ores/iron": 1.6,
+    "c:ores/lapis": 0.3,
+    "c:ores/nickel": 1.8,
+    "c:ores/platinum": 1.6,
+    "c:ores/redstone": 0.6,
+    "c:ores/zinc": 0.7
+  },
+  "volcanoes": {
+    "active": 0.0,
+    "arcs": 0.02,
+    "chains": 0.0,
+    "lakes": false,
+    "lone": 0.02,
+    "shields": 0.7
+  }
 }

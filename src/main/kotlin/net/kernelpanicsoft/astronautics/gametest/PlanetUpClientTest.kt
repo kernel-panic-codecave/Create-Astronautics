@@ -29,7 +29,6 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.space.Weather
-import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.client.CloudStatus
 import net.minecraft.core.BlockPos
@@ -229,8 +228,8 @@ class PlanetUpClientTest {
 				val moon = home.bodies.flatMap { b -> listOf(b) + b.moons }.first { b -> b.name == "Moon" }
 				val level = PlanetSurfaces.surface(server, GalaxyWorld.of(server).home.id, moon)!!
 				val shape = PlanetGravity.of(level)!!.shape
-				level.getChunk((shape.centreX + shape.side / 6.0).toInt() shr 4, shape.centreZ shr 4)
-				server.playerList.players.forEach { it.teleportTo(level, shape.centreX + shape.side / 6.0, level.getHeight(Heightmap.Types.WORLD_SURFACE, (shape.centreX + shape.side / 6.0).toInt(), shape.centreZ) + 12.0, shape.centreZ.toDouble(), setOf(), 90f, -12f) }
+				level.getChunk((shape.side / 6.0).toInt() shr 4, 0)
+				server.playerList.players.forEach { it.teleportTo(level, shape.side / 6.0, level.getHeight(Heightmap.Types.WORLD_SURFACE, (shape.side / 6.0).toInt(), 0) + 12.0, 0.0, setOf(), 90f, -12f) }
 			}
 			command("execute as @p at @s run time set 1500")
 			settle(900)
@@ -241,7 +240,7 @@ class PlanetUpClientTest {
 		}
 	}
 
-	/** Where on the planet you are and the two ways you face, on F3 (PlaceHud), in a screenshot; and what it says on ground that folds. */
+	/** Where on the planet you are and the two ways you face, on F3 (PlaceHud), in a screenshot. */
 	@ClientGameTest
 	fun ClientGameTestContext.placeOnF3() {
 		if (!ClientTestInput.selected("placeOnF3")) return
@@ -249,21 +248,17 @@ class PlanetUpClientTest {
 			waitTicks(60)
 			command("gamemode spectator @a")
 			val shape = computeOnClient { PlanetGravity.of(it.level!!)!!.shape }
-			// (An eighth of the way round east, half way from the equator to the north pole, looking east.)
+			// (An eighth of the ground's width east of its middle, half way to its north edge, looking east by the grid.)
 			command("tp @p ${shape.half / 4} 150 ${-shape.halfZ / 2} -90 0")
 			waitTicks(60)
 			runOnClient { it.options.hideGui = false; if (!it.debugOverlay.showDebugScreen()) it.debugOverlay.toggleOverlay() }
 			waitTicks(20)
 			takeScreenshot("place_f3")
-			fun lines(shape: PlanetNoise.Shape) = PlaceHud.lines("Earth", shape, shape.half / 4, -shape.halfZ / 2, -90.0)
-			val now = lines(shape.copy(folded = false))
-			val folded = lines(shape.copy(folded = true))
-			CreateAstronautics.LOGGER.info("On F3: {}; folded {}", now, folded)
-			check(now == listOf("Facing (true): east, 90°", "Earth: 45.000° N, 45.000° E")) { "$now" }
+			val lines = PlaceHud.lines("Earth", shape, shape.half / 4, -shape.halfZ / 2, -90.0)
 			val shown = computeOnClient { PlaceHud.shown }
-			// (As the overworld's own ground is: it folds.)
-			check(shown == lines(shape)) { "F3 shows $shown, not ${lines(shape)}" }
-			check(folded[1] != now[1] && folded[1].contains("° N, ") && folded[1].endsWith("° E")) { "$folded" }
+			CreateAstronautics.LOGGER.info("On F3: {}", shown)
+			check(shown == lines) { "F3 shows $shown, not $lines" }
+			check(shown[1].contains("° N, ") && shown[1].endsWith("° E")) { "$shown" }
 		}
 	}
 
@@ -570,10 +565,10 @@ class PlanetUpClientTest {
 				onServer { server ->
 					val level = PlanetSurfaces.surface(server, galaxy.home.id, play.bodies.first { it.name == name }.body!!)!!
 					val shape = PlanetGravity.of(level)!!.shape
-					val x = shape.centreX + shape.side / 6.0
+					val x = shape.side / 6.0
 					there = level.dimension().location().toString()
-					val top = level.chunkSource.generator.getBaseHeight(x.toInt(), shape.centreZ, Heightmap.Types.WORLD_SURFACE_WG, level, level.chunkSource.randomState())
-					server.playerList.players.forEach { it.teleportTo(level, x, top + 20.0, shape.centreZ.toDouble(), setOf(), 90f, -5f) }
+					val top = level.chunkSource.generator.getBaseHeight(x.toInt(), 0, Heightmap.Types.WORLD_SURFACE_WG, level, level.chunkSource.randomState())
+					server.playerList.players.forEach { it.teleportTo(level, x, top + 20.0, 0.0, setOf(), 90f, -5f) }
 				}
 				PackSeen.arrived(there)
 				command("execute as @p at @s run time set $time")

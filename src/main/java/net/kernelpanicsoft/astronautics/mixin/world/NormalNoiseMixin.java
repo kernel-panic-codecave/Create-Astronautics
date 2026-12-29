@@ -6,10 +6,9 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
-
 /** A noise, tagged with how its planet has it sampled (PlanetNoise.Sampled); what samples it asks (NoiseFunctionMixin). */
 @Mixin(NormalNoise.class)
-public abstract class NormalNoiseMixin implements PlanetTagged, Cloneable {
+public abstract class NormalNoiseMixin implements PlanetTagged {
 	@Unique
 	@Nullable
 	private Object astronautics$planet;
@@ -23,14 +22,5 @@ public abstract class NormalNoiseMixin implements PlanetTagged, Cloneable {
 	@Override
 	public void astronautics$setPlanet(@Nullable Object planet) {
 		astronautics$planet = planet;
-	}
-
-	@Override
-	public Object astronautics$another() {
-		try {
-			return super.clone();
-		} catch (CloneNotSupportedException e) {
-			throw new AssertionError(e);
-		}
 	}
 }

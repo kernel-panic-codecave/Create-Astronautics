@@ -128,7 +128,7 @@ object CloudShell {
 		if (mc.options.cloudsType == CloudStatus.OFF || body.body?.let(GlobeMaps::mapped) != true) return
 		val air = SpaceAir.of(star, body) ?: return
 		val shape = GlobeMaps.shapeOf(body)
-		val globe = shape.globe ?: return
+		val globe = shape.globe
 		val shell = shells[name] ?: Shell(Weather.above(level, star, body, shape, LodTiles.clientSurface(star, body.path)?.dimension) ?: return).also { shells[name] = it }
 		val field = shell.sky.clouds
 		val t = SpaceClock.seconds(level, mc.timer.getGameTimeDeltaPartialTick(false))

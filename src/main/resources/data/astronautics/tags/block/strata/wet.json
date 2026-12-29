@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "create:limestone",
+      "required": false
+    },
+    "minecraft:calcite",
+    "minecraft:dripstone_block",
+    "minecraft:tuff",
+    "minecraft:stone"
+  ]
+}

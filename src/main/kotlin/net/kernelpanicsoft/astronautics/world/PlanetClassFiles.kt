@@ -6,6 +6,7 @@ import com.mojang.serialization.DataResult
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass.Band
@@ -14,6 +15,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass.Hazard
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass.Usual
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass.Zone
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClasses
+import net.kernelpanicsoft.astronautics.physics.land.Land.Volcanism
 import net.minecraft.Util
 import net.minecraft.core.Registry
 import net.minecraft.core.RegistryAccess
@@ -32,7 +34,7 @@ import kotlin.jvm.optionals.getOrNull
  * the same name) or adds its own.
  *
  * Its JSON: [letter][PlanetClass.letter], `pressure`, `gases` (each's id and share), `hazards` (a [Hazard]'s name each),
- * `priority`, `weight`, `usual` (`cold`, `usual`, `hot`), and `found`, one or a list: each the `build` of its bodies, their
+ * `ores` (each's tag, `c:ores/iron`, and how much of it there is over the usual, 0 to 4), `priority`, `weight`, `usual` (`cold`, `usual`, `hot`), `volcanoes` (Land.Volcanism's, each if not Earth's; none without it), and `found`, one or a list: each the `build` of its bodies, their
  * `temperature` (a [Zone]'s name, or `min` and `max` in kelvins), `mass` and `water` (`min`, `max`).
  * Its name and what it's like are the language's ([name]): `planet_class.<pack>.<file>` and that with `.description`.
  */
@@ -85,6 +87,25 @@ object PlanetClassFiles {
 	private val GASES: Codec<Map<String, Double>> = Codec.unboundedMap(ResourceLocation.CODEC, Codec.doubleRange(0.0, 1.0))
 		.xmap({ gases -> gases.mapKeys { it.key.toString() } }, { gases -> gases.mapKeys { ResourceLocation.parse(it.key) } })
 
+	private val SHARE: Codec<Double> = Codec.doubleRange(0.0, 1.0)
+
+	val VOLCANOES: Codec<Volcanism> = Volcanism().let { usual ->
+		RecordCodecBuilder.create { instance ->
+			instance.group(
+				SHARE.optionalFieldOf("arcs", usual.arcs).forGetter { it.arcs },
+				SHARE.optionalFieldOf("lone", usual.lone).forGetter { it.lone },
+				SHARE.optionalFieldOf("chains", usual.chains).forGetter { it.chains },
+				SHARE.optionalFieldOf("shields", usual.shields).forGetter { it.shields },
+				Codec.doubleRange(0.25, 3.0).optionalFieldOf("size", usual.size).forGetter { it.size },
+				SHARE.optionalFieldOf("active", usual.active).forGetter { it.active },
+				Codec.BOOL.optionalFieldOf("lakes", usual.lakes).forGetter { it.lakes },
+			).apply(instance, ::Volcanism)
+		}
+	}
+
+	private val ORES: Codec<Map<String, Double>> = Codec.unboundedMap(ResourceLocation.CODEC, Codec.doubleRange(0.0, Body.RICHEST))
+		.xmap({ ores -> ores.mapKeys { it.key.toString() } }, { ores -> ores.mapKeys { ResourceLocation.parse(it.key) } })
+
 	/** (A class's id isn't in its file, but its file's name: [classes].) */
 	val CODEC: Codec<PlanetClass> = RecordCodecBuilder.create { instance ->
 		instance.group(
@@ -96,19 +117,22 @@ object PlanetClassFiles {
 			USUAL.optionalFieldOf("usual").forGetter { Optional.ofNullable(it.usual) },
 			GASES.optionalFieldOf("gases", emptyMap()).forGetter { it.gases },
 			HAZARD.listOf().optionalFieldOf("hazards", emptyList()).forGetter { it.hazards.toList() },
-		).apply(instance) { letter, pressure, found, priority, weight, usual, gases, hazards ->
-			PlanetClass("", letter, pressure, found, priority, weight, usual.getOrNull(), gases, hazards.toSet())
+			VOLCANOES.optionalFieldOf("volcanoes", Volcanism.NONE).forGetter { it.volcanoes },
+			ORES.optionalFieldOf("ores", emptyMap()).forGetter { it.ores },
+		).apply(instance) { letter, pressure, found, priority, weight, usual, gases, hazards, volcanoes, ores ->
+			PlanetClass("", letter, pressure, found, priority, weight, usual.getOrNull(), gases, hazards.toSet(), volcanoes, ores)
 		}
 	}
 
-	/** What [planetClass] is called (its letter, if the language has no name for it); over it, what it's like, its air and its hazards. */
-	fun name(planetClass: PlanetClass): Component {
+	/** What [planetClass] is called (its letter, if the language has no name for it); over it, what it's like, its air and its hazards, and [more], if there is any. */
+	fun name(planetClass: PlanetClass, more: Component? = null): Component {
 		val key = Util.makeDescriptionId("planet_class", ResourceLocation.parse(planetClass.id))
 		val about = Component.translatableWithFallback("$key.description", planetClass.letter)
 		if (planetClass.gases.isNotEmpty()) about.append("\n").append(ComponentUtils.formatList(planetClass.gases.entries.sortedByDescending { it.value }) { (gas, share) ->
 			Component.translatable("planet_class.astronautics.gas", Component.translatable(Util.makeDescriptionId("gas", ResourceLocation.parse(gas))), "%.3g".format(share * 100.0))
 		})
 		if (planetClass.hazards.isNotEmpty()) about.append("\n").append(ComponentUtils.formatList(planetClass.hazards.sorted()) { Component.translatable("planet_class.astronautics.hazard.${it.id}") })
+		if (more != null) about.append("\n").append(more)
 		return Component.translatableWithFallback(key, planetClass.letter).withStyle { it.withHoverEvent(HoverEvent(HoverEvent.Action.SHOW_TEXT, about)) }
 	}
 

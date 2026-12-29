@@ -204,7 +204,7 @@ class GlobeClientTest {
 				val map = SphereFrames.mapKey(galaxy.home.id, earth.path)
 				val grid = Grid.scale(galaxy, map)
 				val shape = GlobeMaps.shapeOf(earth)
-				val chart = GlobeChart(shape.globe).also { it.startAt((px - (shape.centreX - shape.half)) / shape.side, (3000.0 - (shape.centreZ - shape.halfZ)) / shape.sideZ) }
+				val chart = GlobeChart(shape.globe).also { it.startAt((px + shape.half) / shape.side, (3000.0 + shape.halfZ) / shape.sideZ) }
 				val f = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, earth, LocalFrames.now(server)), it) }
 				val r = SphereFrames.shell(server, galaxy.home.id, earth)!! + 300.0
 				val at = Vec3(f[0] * r, f[1] * r, f[2] * r)

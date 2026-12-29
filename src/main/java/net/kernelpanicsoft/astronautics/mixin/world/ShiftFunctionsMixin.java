@@ -17,14 +17,14 @@ public abstract class ShiftFunctionsMixin {
 	@Final
 	private DensityFunction.NoiseHolder offsetNoise;
 
-	/** (A planet's that goes round of itself, WholeNoise.) */
+	/** (A planet's, going round it: WholeNoise.) */
 	@Inject(method = "compute(Lnet/minecraft/world/level/levelgen/DensityFunction$FunctionContext;)D", at = @At("HEAD"), cancellable = true)
 	private void astronautics$whole(DensityFunction.FunctionContext context, CallbackInfoReturnable<Double> cir) {
-		if (PlanetNoise.whole(offsetNoise)) cir.setReturnValue(PlanetNoise.shift((DensityFunction) (Object) this, offsetNoise, context));
+		if (PlanetNoise.planets(offsetNoise)) cir.setReturnValue(PlanetNoise.shift((DensityFunction) (Object) this, offsetNoise, context));
 	}
 
 	@ModifyReturnValue(method = "compute(Lnet/minecraft/world/level/levelgen/DensityFunction$FunctionContext;)D", at = @At("RETURN"))
 	private double astronautics$sampled(double value, DensityFunction.FunctionContext context) {
-		return PlanetNoise.sampled((DensityFunction) (Object) this, offsetNoise, value, context, 1.0);
+		return PlanetNoise.sampled(offsetNoise, value, context, 1.0);
 	}
 }

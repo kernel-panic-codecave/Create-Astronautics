@@ -91,7 +91,8 @@ class LodGenerated(private val dimension: String) {
 	fun arrived(tile: LodTiles.Tile) {
 		val key = TileKey(tile.level, tile.tx.toInt(), tile.tz.toInt())
 		if (asked.remove(key)) inFlight.decrementAndGet()
-		tiles[key] = Gen(tile.samples(), tile)
+		// (As if used now: else, once there are [KEPT], it'd be the least lately used, and let go of before it's drawn, and asked for again without end.)
+		tiles[key] = Gen(tile.samples(), tile).also { it.used = clock }
 	}
 
 	/** Whether it's a globe seen from space: made by how coarse it looks, wherever that is ([rank]). */
@@ -196,9 +197,13 @@ class LodGenerated(private val dimension: String) {
 			val x = radius * middle[0] - up * under[0]; val y = radius * middle[1] - up * under[1]; val z = radius * middle[2] - up * under[2]
 			return maxOf(sqrt(x * x + y * y + z * z) - span / 2, camHeight, 1.0) / span
 		}
-		val move = shape?.near(mx, mz, camX, camZ) ?: MapMove.NONE
-		val ox = move.x(mx) - camX; val oz = move.z(mz) - camZ
-		val dx = maxOf(0.0, abs(ox) - span / 2); val dz = maxOf(0.0, abs(oz) - span / 2)
+		// (Where the four of them are that make up the next coarser: they're only drawn together (LodTree's children), so each as soon
+		// as the nearest. Each by itself, one behind or past the horizon would be left till last, and what's underfoot stay coarse with it.)
+		val wide = 2.0 * span
+		val fx = (key.tx.floorDiv(2) + 0.5) * wide; val fz = (key.tz.floorDiv(2) + 0.5) * wide
+		val move = shape?.near(fx, fz, camX, camZ) ?: MapMove.NONE
+		val ox = move.x(fx) - camX; val oz = move.z(fz) - camZ
+		val dx = maxOf(0.0, abs(ox) - wide / 2); val dz = maxOf(0.0, abs(oz) - wide / 2)
 		val near = sqrt((dx * dx + dz * dz + camHeight * camHeight) / span)
 		// (Under the camera, or round it: wherever it's looking.)
 		if (dx == 0.0 && dz == 0.0 && camHeight < span) return near
@@ -209,7 +214,7 @@ class LodGenerated(private val dimension: String) {
 		val cos = (x * lookX + y * lookY + z * lookZ) / sqrt(x * x + y * y + z * z).coerceAtLeast(1.0e-6)
 		val aside = 1.0 + 2.0 * sqrt(((1.0 - cos) / 2.0).coerceIn(0.0, 1.0))
 		// (Wholly past the horizon, and any mountain over it.)
-		val edge = acos((radius / (radius + camHeight)).coerceIn(-1.0, 1.0)) + acos(radius / (radius + PEAKS)) + span / radius
+		val edge = acos((radius / (radius + camHeight)).coerceIn(-1.0, 1.0)) + acos(radius / (radius + PEAKS)) + wide / radius
 		return near * aside * if (sqrt(lambda * lambda + phi * phi) > edge) UNSEEN else 1.0
 	}
 
@@ -444,7 +449,7 @@ class LodGenerated(private val dimension: String) {
 
 	companion object {
 		/** Tiles kept, and asked for at once. */
-		const val KEPT = 6000
+		val KEPT: Int = Integer.getInteger("astronautics.lod.tiles", 6000)
 		const val IN_FLIGHT = 48
 
 		/** How often (frames) those on their way are ranked again, and by how much of itself a rank's to have changed for the server to be told. */

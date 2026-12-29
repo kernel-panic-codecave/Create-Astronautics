@@ -161,7 +161,7 @@ object Clouds {
 		val shape = planet.shape
 		val over = overs[level]?.takeIf { it.field === field } ?: Over(field).also { overs.put(level, it)?.let(::drop) }
 		// (Where the camera is in each layer's cells.)
-		val at = carried(over, camera.x - shape.centreX, camera.z - shape.centreZ, t)
+		val at = carried(over, camera.x, camera.z, t)
 		take(over)
 		make(over, at, t)
 		look(level, over, camera, t)

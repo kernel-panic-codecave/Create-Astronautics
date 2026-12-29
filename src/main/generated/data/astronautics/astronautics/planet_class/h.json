@@ -15,10 +15,26 @@
     "heat"
   ],
   "letter": "H",
+  "ores": {
+    "c:ores/coal": 0.0,
+    "c:ores/copper": 1.7,
+    "c:ores/gold": 1.2,
+    "c:ores/lapis": 0.6,
+    "c:ores/redstone": 1.4,
+    "c:ores/uranium": 1.4
+  },
   "pressure": 0.1,
   "usual": {
     "cold": 330.0,
     "hot": 700.0,
     "usual": 420.0
+  },
+  "volcanoes": {
+    "active": 0.3,
+    "arcs": 0.2,
+    "chains": 0.0,
+    "lakes": false,
+    "lone": 0.04,
+    "shields": 0.5
   }
 }

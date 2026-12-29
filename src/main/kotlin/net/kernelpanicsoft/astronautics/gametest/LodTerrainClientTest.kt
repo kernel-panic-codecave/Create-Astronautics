@@ -181,7 +181,7 @@ class LodTerrainClientTest {
 		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
 			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
-			val edge = computeOnClient { mc -> PlanetGravity.of(mc.level!!)?.shape?.let { it.centreX + it.half } }
+			val edge = computeOnClient { mc -> PlanetGravity.of(mc.level!!)?.shape?.let { it.half } }
 			check(edge != null) { "the overworld's no planet here" }
 			for ((name, back, up, pitch) in listOf(EdgeShot("far", EDGE_BACK, LOW, 8), EdgeShot("low", EDGE_NEAR, LOW, 8), EdgeShot("high", EDGE_NEAR, 400, 20))) {
 				val x = edge - back
@@ -231,7 +231,7 @@ class LodTerrainClientTest {
 	}
 
 	/**
-	 * Over a fold (the overworld's ground its globe's: -Dastronautics.folded=true, else passed by): from [EDGE_NEAR]
+	 * Over a fold (the overworld's ground its globe's): from [EDGE_NEAR]
 	 * blocks short of the north or south edge, the far terrain past it is what the server's generator has there, and what's on the
 	 * map where that really is; flown over, you're there, heading the other way by the grid, and what's in sight is as
 	 * it was. Shot before the edge and after.
@@ -239,13 +239,11 @@ class LodTerrainClientTest {
 	@ClientGameTest
 	fun ClientGameTestContext.farTerrainOverFold() {
 		if (!ClientTestInput.selected("farTerrainOverFold")) return
-		if (!System.getProperty("astronautics.folded").toBoolean()) return
 		// (A seed with land along its folds: many have none.)
 		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
 			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
 			val shape = computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.shape }
-			check(shape.folded) { "the overworld doesn't fold" }
 			// (Which way it's flown over: −1 the north edge, 1 the south.)
 			var way = -1
 			// (Dry land on both sides of it, well off its corners: on any half of either edge.)
@@ -315,20 +313,18 @@ class LodTerrainClientTest {
 	}
 
 	/**
-	 * One of the four places a fold turns about (-Dastronautics.folded=true, else passed by): a floor laid round it, a red
+	 * One of the four places a fold turns about: a floor laid round it, a red
 	 * pillar south of it, a blue one west and a yellow one east, shot standing by it looking over the edge, back, and
 	 * along it. (To be looked at: each is seen again over the edge, turned half round.)
 	 */
 	@ClientGameTest
 	fun ClientGameTestContext.foldCorner() {
 		if (!ClientTestInput.selected("foldCorner")) return
-		if (!System.getProperty("astronautics.folded").toBoolean()) return
 		withTestWorld(seed = "20", ponderflat = false, sceneView = true) {
 			command("gamemode creative @a")
 			command("effect give @a minecraft:night_vision infinite 0 true")
 			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF) }
 			val shape = computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.shape }
-			check(shape.folded) { "the overworld doesn't fold" }
 			val x = shape.half / 2; val z = -shape.halfZ
 			runOnClient { it.player!!.abilities.flying = true; it.player!!.onUpdateAbilities() }
 			command("execute in minecraft:overworld run tp @p $x 90 ${z + 6} 180 10")

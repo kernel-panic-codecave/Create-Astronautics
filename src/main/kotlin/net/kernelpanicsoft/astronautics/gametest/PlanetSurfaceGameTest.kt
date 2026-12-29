@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.world.Ores
+import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext
+import net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest
+import java.util.Optional
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
@@ -26,7 +31,6 @@ import net.kernelpanicsoft.astronautics.world.PlanetSpawn
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
-import net.kernelpanicsoft.astronautics.world.WholeNoise
 import net.minecraft.core.BlockPos
 import net.minecraft.locale.Language
 import net.minecraft.core.registries.BuiltInRegistries
@@ -48,7 +52,6 @@ import net.minecraft.world.level.block.state.properties.BedPart
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings
 import net.minecraft.world.level.levelgen.NoiseRouter
 import net.minecraft.world.level.levelgen.Noises
-import net.minecraft.world.level.levelgen.synth.ImprovedNoise
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.Tags
 import net.minecraft.core.QuartPos
@@ -88,74 +91,62 @@ import kotlin.math.sqrt
 @Suppress("unused")
 class PlanetSurfaceGameTest {
 	/**
-	 * A planet [HALF] blocks either way from its centre, its edges blended over [BAND]: the last few blocks before its far
-	 * edges are (in real chunks, ground and biomes) what's a side's width back, just past its near edges, where nothing's
-	 * blended: so crossing the seam is as crossing anywhere in an unwrapped world. Along both edges and at the corner (and
-	 * its terrain isn't flat: there's something to meet).
+	 * A planet's ground goes on over its edges as it's really there: past its east edge as in from its west, and past its north
+	 * and south ones as back in, turned half round. In real chunks, made either side: its ground and water, its biomes, what its
+	 * surface is made of (and its terrain isn't flat: there's something to meet).
 	 */
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
-	fun GameTestHelper.terrainMeetsItselfAcrossTheEdges() = meets(NAME, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
-
-	/** The same, of noises that go round of themselves (PlanetNoise.Shape.whole), nothing blended. */
-	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
-	fun GameTestHelper.wholeTerrainMeetsItselfAcrossTheEdges() = meets(NAME + "_whole", PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0, split = true, whole = true))
-
-	private fun GameTestHelper.meets(name: String, shape: PlanetNoise.Shape) {
+	fun GameTestHelper.terrainMeetsItselfAcrossTheEdges() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, name, shape)
-		var failure: String? = null
-		run {
-			// The ground as made (real chunks), at the last blocks before each far edge, against the ground a side's width
-			// back, just past the near edge, where nothing's blended: an unwrapped world's continuation. Equal, the seam is
-			// as it'd be anywhere: crossing it is like crossing one of its own cells. (A step there is the ground's own,
-			// where it's steep: vanilla's cells show steep ground in steps.) Along both edges and at the corner.
-			// (Made to the noise stage: its shape and its heightmaps, none of its features: quick, and nothing queued for
-			// the level's points of interest after it's gone. The solid ground's: not the water's, which aquifers place.)
-			fun made(x: Int, z: Int): Int = planet.getChunk(x shr 4, z shr 4, ChunkStatus.NOISE).getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x and 15, z and 15) + 1
-			val side = 2 * HALF
-			val points = (-HALF + 8 until HALF - 8 step 32).flatMap { u -> (HALF - 4 until HALF).flatMap { e -> listOf(e to u, u to e) } } +
-				(HALF - 4 until HALF).map { it to it }
-			val gaps = points.map { (x, z) -> abs(made(x, z) - made(if (x >= HALF - 4) x - side else x, if (z >= HALF - 4) z - side else z)) }
-			val heights = points.map { (x, z) -> made(x, z) }
-			// (The water too (aquifers place it, from randoms by their cells, wrapped round), and what the surface is made
-			// of (its rules' noises: dirt and sand depth, badlands and iceberg pillars, clay bands, a pack's thresholds).)
-			fun wet(x: Int, z: Int): Int = planet.getChunk(x shr 4, z shr 4, ChunkStatus.NOISE).getHeight(Heightmap.Types.WORLD_SURFACE_WG, x and 15, z and 15) + 1
-			fun top(x: Int, z: Int): String {
-				val chunk = planet.getChunk(x shr 4, z shr 4, ChunkStatus.SURFACE)
-				return chunk.getBlockState(BlockPos(x, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x and 15, z and 15), z)).block.descriptionId
-			}
-			fun back(x: Int, z: Int) = (if (x >= HALF - 4) x - side else x) to (if (z >= HALF - 4) z - side else z)
-			val waterGaps = points.map { (x, z) -> val (bx, bz) = back(x, z); abs(wet(x, z) - wet(bx, bz)) }
-			// (Biomes: the same, by quart, at the last quart before each far edge against a side's width back.)
-			fun biome(x: Int, z: Int, y: Int = 64): String {
-				val source = planet.chunkSource
-				return source.generator.biomeSource.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z), source.randomState().sampler())
-					.unwrapKey().map { it.location().toString() }.orElse("?")
-			}
-			// (The surface where its biome's one all round: where two meet, the game frays the border by where it is in the
-			// world, so either side of an edge it's frayed another way, as it is from place to place anywhere.)
-			fun settled(x: Int, z: Int): Boolean {
-				val y = made(x, z)
-				return (-1..1).flatMap { i -> (-1..1).flatMap { j -> (-1..1).map { k -> biome(x + 4 * i, z + 4 * k, y + 4 * j) } } }.distinct().size == 1
-			}
-			val (within, fraying) = points.filter { (x, z) -> val (bx, bz) = back(x, z); top(x, z) != top(bx, bz) }.partition { (x, z) -> settled(x, z) }
-			val tops = within.size
-			val edge = (-HALF + 8 until HALF - 8 step 32).flatMap { u -> listOf((HALF - 2) to u, u to (HALF - 2)) }
-			val biomesDiffer = edge.count { (x, z) -> biome(x, z) != biome(if (x == HALF - 2) x - side else x, if (z == HALF - 2) z - side else z) }
-			CreateAstronautics.LOGGER.info("Planet seam ($name): the ground before the far edges against a side's width back differs by {} on average (most {}) at {} places, the water by {} (most {}); the surface's made of something else at {}, and at {} where biomes meet; ground from {} to {}; biomes differ at {} of {}",
-				"%.3f".format(gaps.average()), gaps.max(), points.size, "%.3f".format(waterGaps.average()), waterGaps.max(), tops, fraying.size, heights.min(), heights.max(), biomesDiffer, edge.size)
-			failure = when {
-				heights.max() - heights.min() <= 8 -> "the planet's flat (ground from ${heights.min()} to ${heights.max()}): nothing to test"
-				gaps.average() >= 0.25 || gaps.max() > 2 -> "the ground before the far edges isn't what's a side's width back: ${gaps.average()} on average, ${gaps.max()} at most"
-				biomesDiffer > edge.size / 20 -> "biomes before the far edges differ from a side's width back at $biomesDiffer of ${edge.size}"
-				waterGaps.average() >= 0.25 || waterGaps.max() > 2 -> "the water before the far edges isn't what's a side's width back: ${waterGaps.average()} on average, ${waterGaps.max()} at most"
-				tops > points.size / 20 -> "the surface before the far edges is made of something else than a side's width back at $tops of ${points.size}"
-				else -> null
-			}
+		val planet = PlanetSurfaces.level(server, NAME, small())
+		// (Made to the noise stage: its shape and its heightmaps, none of its features: quick, and nothing queued for
+		// the level's points of interest after it's gone. The solid ground's: not the water's, which aquifers place.)
+		fun made(x: Int, z: Int): Int = planet.getChunk(x shr 4, z shr 4, ChunkStatus.NOISE).getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x and 15, z and 15) + 1
+		fun wet(x: Int, z: Int): Int = planet.getChunk(x shr 4, z shr 4, ChunkStatus.NOISE).getHeight(Heightmap.Types.WORLD_SURFACE_WG, x and 15, z and 15) + 1
+		fun top(x: Int, z: Int): String {
+			val chunk = planet.getChunk(x shr 4, z shr 4, ChunkStatus.SURFACE)
+			return chunk.getBlockState(BlockPos(x, chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x and 15, z and 15), z)).block.descriptionId
+		}
+		fun biome(x: Int, z: Int, y: Int = 64): String {
+			val source = planet.chunkSource
+			return source.generator.biomeSource.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z), source.randomState().sampler())
+				.unwrapKey().map { it.location().toString() }.orElse("?")
+		}
+		// (Where its biome's one all round: where two meet, the game frays the border by where it is in the
+		// world, so either side of an edge it's frayed another way, as it is from place to place anywhere.)
+		fun settled(x: Int, z: Int): Boolean {
+			val y = made(x, z)
+			return (-1..1).flatMap { i -> (-1..1).flatMap { j -> (-1..1).map { k -> biome(x + 4 * i, z + 4 * k, y + 4 * j) } } }.distinct().size == 1
+		}
+		// (Each place past an edge, and where it really is. The ground's read at blocks' corners: turned half round, a
+		// corner's on a corner, not a block on a block.)
+		val edge = HALF / 2
+		val points = (0 until 4).flatMap { over ->
+			(-edge + 8 until edge - 8 step 32).map { z -> (HALF + over to z) to (-HALF + over to z) } +
+				(-HALF + 8 until HALF - 8 step 32).flatMap { x ->
+					val there = if (x > 0) HALF - x else -HALF - x
+					listOf((x to edge + over) to (there to edge - over), (x to -edge - over) to (there to -edge + over))
+				}
+		}
+		val gaps = points.map { (a, b) -> abs(made(a.first, a.second) - made(b.first, b.second)) }
+		val heights = points.map { (a, _) -> made(a.first, a.second) }
+		val waterGaps = points.map { (a, b) -> abs(wet(a.first, a.second) - wet(b.first, b.second)) }
+		val differ = points.filter { (a, b) -> top(a.first, a.second) != top(b.first, b.second) }
+		val tops = differ.count { (a, b) -> settled(a.first, a.second) && settled(b.first, b.second) }
+		val biomesDiffer = points.count { (a, b) -> biome(a.first, a.second) != biome(b.first, b.second) }
+		CreateAstronautics.LOGGER.info("Planet seam: the ground past the edges and where it really is differ by {} on average (most {}) at {} places, the water by {} (most {}); the surface's made of something else at {}, and at {} where biomes meet; ground from {} to {}; biomes differ at {}",
+			"%.3f".format(gaps.average()), gaps.max(), points.size, "%.3f".format(waterGaps.average()), waterGaps.max(), tops, differ.size - tops, heights.min(), heights.max(), biomesDiffer)
+		val failure = when {
+			heights.max() - heights.min() <= 8 -> "the planet's flat (ground from ${heights.min()} to ${heights.max()}): nothing to test"
+			gaps.average() >= 0.25 || gaps.max() > 2 -> "the ground past the edges isn't what's there: ${gaps.average()} off on average, ${gaps.max()} at most"
+			biomesDiffer > points.size / 20 -> "biomes past the edges differ from what's there at $biomesDiffer of ${points.size}"
+			waterGaps.average() >= 0.25 || waterGaps.max() > 2 -> "the water past the edges isn't what's there: ${waterGaps.average()} off on average, ${waterGaps.max()} at most"
+			tops > points.size / 20 -> "the surface past the edges is made of something else at $tops of ${points.size}"
+			else -> null
 		}
 		// (Removed a second on: anything the level queued for itself done first.)
 		runAfterDelay(20) {
-			PlanetSurfaces.remove(server, name)
+			PlanetSurfaces.remove(server, NAME)
 			assertTrue(failure == null, failure ?: "")
 			succeed()
 		}
@@ -169,16 +160,16 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 200)
 	fun GameTestHelper.structuresStayWholeInside() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, STRUCTURES, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val planet = PlanetSurfaces.level(server, STRUCTURES, small())
 		val source = planet.chunkSource
 		val temple = planet.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.JUNGLE_TEMPLE)
 		// (Where a temple would stand of itself (high enough ground: none below sea level), and whether the planet keeps it.)
 		fun raw(cx: Int, cz: Int) = temple.generate(planet.registryAccess(), source.generator, source.generator.biomeSource, source.randomState(),
 			server.structureManager, planet.seed, ChunkPos(cx, cz), 0, planet) { true }
-		val edge = HALF shr 4
-		val middle = (-edge + 4 until edge - 4).flatMap { cx -> (-edge + 4 until edge - 4).map { cz -> cx to cz } }.firstNotNullOfOrNull { (cx, cz) -> raw(cx, cz).takeIf { it.isValid } }
+		val edge = HALF shr 4; val edgeZ = edge / 2
+		val middle = (-edge + 4 until edge - 4).flatMap { cx -> (-edgeZ + 4 until edgeZ - 4).map { cz -> cx to cz } }.firstNotNullOfOrNull { (cx, cz) -> raw(cx, cz).takeIf { it.isValid } }
 		// (Along each edge's last chunks, and the corner: every temple that would stand there.)
-		val lines = (-edge + 2 until edge - 2).flatMap { u -> listOf(edge - 1 to u, -edge to u, u to edge - 1, u to -edge) } + listOf(edge - 1 to edge - 1)
+		val lines = (-edgeZ + 2 until edgeZ - 2).flatMap { u -> listOf(edge - 1 to u, -edge to u) } + (-edge + 2 until edge - 2).flatMap { u -> listOf(u to edgeZ - 1, u to -edgeZ) } + listOf(edge - 1 to edgeZ - 1)
 		val atEdges = lines.mapNotNull { (cx, cz) -> raw(cx, cz).takeIf { it.isValid }?.let { Triple(cx, cz, it) } }
 		val kept = atEdges.filter { PlanetSurfaces.fits(it.third, source.randomState()).isValid }.map { it.first to it.second }
 		val middleKept = middle?.let { PlanetSurfaces.fits(it, source.randomState()).isValid }
@@ -203,7 +194,7 @@ class PlanetSurfaceGameTest {
 	fun GameTestHelper.styledPlanetKeepsTheOverworldUnderground() {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.K)!!
-		val planet = PlanetSurfaces.level(server, STYLED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
+		val planet = PlanetSurfaces.level(server, STYLED, small(), style)
 		val source = planet.chunkSource
 		val styleBlocks = style.value().layers.values.flatMap { it.blocks }.toSet() +
 			BuiltInRegistries.BLOCK.filter { BuiltInRegistries.BLOCK.getKey(it).path.endsWith("terracotta") && "glazed" !in BuiltInRegistries.BLOCK.getKey(it).path }
@@ -263,7 +254,7 @@ class PlanetSurfaceGameTest {
 		val found = listOf(PlanetClass.D, PlanetClass.K, PlanetClass.N).map { kind ->
 			val style = PlanetStyles.of(server.registryAccess(), kind)!!
 			val name = "dry_caves_${kind.letter.lowercase()}"
-			val planet = PlanetSurfaces.level(server, name, PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, 4096, 256, climateScale = 1.0), style), style, 7L)
+			val planet = PlanetSurfaces.level(server, name, PlanetSurfaces.shaped(PlanetNoise.Shape(4096), style), style, 7L)
 			val source = planet.chunkSource.generator.biomeSource as PlanetBiomeSource
 			val sampler = planet.chunkSource.randomState().sampler()
 			val instead = HashMap<String, Int>()
@@ -309,6 +300,36 @@ class PlanetSurfaceGameTest {
 		assertTrue(bare.isEmpty()) { "no style: $bare" }
 		assertTrue(read.found == listOf(PlanetClass.Found(temperature = PlanetClass.Zone.HABITABLE.band, mass = PlanetClass.Band(above = 0.5)))) { "read as ${read.found}" }
 		assertTrue(wrong.isError) { "a zone there isn't was read" }
+		succeed()
+	}
+
+	/** Mars's ore: by [Ores], no coal, and iron as much as it's rich in it; the overworld's as the game has it. */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 6000)
+	fun GameTestHelper.oresByPlanet() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val mars = galaxy.system(galaxy.home).bodies.single { it.name == "Mars" }
+		val planet = PlanetSurfaces.surface(server, galaxy.home.id, mars)!!
+		val much = Ores.richness(planet, "c:ores/iron")
+		assertTrue(much == mars.richness(galaxy.home.id, "c:ores/iron") && Ores.richness(planet, "c:ores/coal") == 0.0 && Ores.richness(server.overworld(), "c:ores/coal") == 1.0) { "Mars's iron $much" }
+		assertTrue(Ores.ore(Blocks.DEEPSLATE_IRON_ORE) == "c:ores/iron" && Ores.ore(Blocks.GRANITE) == null) { "iron ore is ${Ores.ore(Blocks.DEEPSLATE_IRON_ORE)}, granite ${Ores.ore(Blocks.GRANITE)}" }
+		// (How often a vein's put, told by counting; then the ground itself.)
+		val config = OreConfiguration(TagMatchTest(BlockTags.STONE_ORE_REPLACEABLES), Blocks.IRON_ORE.defaultBlockState(), 8)
+		val random = RandomSource.create(5)
+		var veins = 0
+		repeat(4000) { Ores.place(FeaturePlaceContext(Optional.empty(), planet, planet.chunkSource.generator, random, BlockPos(100, 20, 100), config)) { veins++; it.origin().x shr 4 == 6 && it.origin().z shr 4 == 6 } }
+		val found = HashMap<String, Int>()
+		val at = BlockPos.MutableBlockPos()
+		for (cx in 0..2) for (cz in 0..2) {
+			val chunk = planet.getChunk(7301 + cx, -2207 + cz, ChunkStatus.FEATURES, true)!!
+			for (x in 0..15) for (z in 0..15) for (y in planet.minBuildHeight until 128) {
+				val state = chunk.getBlockState(at.set(chunk.pos.minBlockX + x, y, chunk.pos.minBlockZ + z))
+				if (!state.isAir) Ores.ore(state.block)?.let { found.merge(it, 1, Int::plus) }
+			}
+		}
+		CreateAstronautics.LOGGER.info("Ores: Mars's iron {} times the usual, {} veins for 4000; in nine chunks {}; about it: {}", much, veins, found, Ores.about(galaxy.home.id, mars)?.string)
+		assertTrue(abs(veins / 4000.0 - much) < 0.05) { "$veins veins for 4000, at $much" }
+		assertTrue("c:ores/coal" !in found && (found["c:ores/iron"] ?: 0) > 100) { "found $found" }
 		succeed()
 	}
 
@@ -378,7 +399,7 @@ class PlanetSurfaceGameTest {
 		for ((planetClass, name) in listOf(PlanetClass.L to "marginal_test", PlanetClass.P to "glacial_test", PlanetClass.N to "greenhouse_test",
 				PlanetClass.D to "planetoid_test", PlanetClass.O to "ocean_test")) {
 			val style = PlanetStyles.of(server.registryAccess(), planetClass)!!
-			val planet = PlanetSurfaces.level(server, name, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0), style)
+			val planet = PlanetSurfaces.level(server, name, small(), style)
 			val ground = (style.value().layers.values + listOfNotNull(style.value().rubble)).flatMap { it.blocks }.toSet()
 			var columns = 0; var styled = 0; var woody = 0; var openWater = 0
 			val tops = HashMap<String, Int>()
@@ -458,7 +479,7 @@ class PlanetSurfaceGameTest {
 		val settings = access.registryOrThrow(Registries.NOISE_SETTINGS)
 			.getOrThrow(NoiseGeneratorSettings.OVERWORLD)
 		val side = 8_000_000
-		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = 1.0, split = true, whole = true)
+		val shape = PlanetNoise.Shape(side / 2)
 		fun classes(router: NoiseRouter): Map<String, Int> {
 			val found = TreeMap<String, Int>()
 			router.mapAll { f -> found.merge(f.javaClass.name, 1, Int::plus); f }
@@ -539,8 +560,7 @@ class PlanetSurfaceGameTest {
 		val side = 8_000_000
 		val snowy = listOf(-1.0, 0.0, 1.0).map { warmth ->
 			val state = PlanetSurfaces.shape(RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L),
-				PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true,
-					regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = warmth), 5L)
+				PlanetNoise.Shape(side / 2, warmth = warmth), 5L)
 			// (Asked for high up: lower's caves', under high land.)
 			var snow = 0
 			var all = 0
@@ -558,38 +578,45 @@ class PlanetSurfaceGameTest {
 		succeed()
 	}
 
-	/** A ground that folds (GuyouMap) meets itself turned half round over its north and south edges, and across its east and west: its terrain and its climate. */
+	/** A planet's ground (GuyouMap) meets itself turned half round over its north and south edges, and across its east and west: all the generator asks of its noises, on one Earth's size and a small one. */
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 2400)
 	fun GameTestHelper.foldedGroundMeetsItself() {
 		val access = level.server.registryAccess()
 		val generator = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
 			.overworld().get().generator() as NoiseBasedChunkGenerator
+		val random = Random(4)
+		fun meets(shape: PlanetNoise.Shape) {
+			val side = shape.side; val half = shape.half
+			val state = PlanetSurfaces.shape(RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
+			val router = state.router()
+			val functions = listOf("continents" to router.continents(), "erosion" to router.erosion(), "ridges" to router.ridges(), "temperature" to router.temperature(),
+				"vegetation" to router.vegetation(), "depth" to router.depth(), "initial density" to router.initialDensityWithoutJaggedness(), "final density" to router.finalDensity(),
+				"floodedness" to router.fluidLevelFloodednessNoise(), "spread" to router.fluidLevelSpreadNoise(), "veins" to router.veinToggle(), "vein ridges" to router.veinRidged())
+			val worst = LinkedHashMap<String, Double>()
+			val usual = LinkedHashMap<String, Double>()
+			repeat(300) {
+				val x = random.nextInt(side) - half
+				val over = random.nextInt(minOf(4000, side / 8))
+				val z = random.nextInt(half) - half / 2
+				val y = -40 + random.nextInt(140)
+				fun at(function: DensityFunction, x: Int, z: Int) = function.compute(DensityFunction.SinglePointContext(x, y, z))
+				for ((name, function) in functions) {
+					val off = maxOf(
+						abs(at(function, x, -half / 2 - over) - at(function, half - x, -half / 2 + over)),
+						abs(at(function, x, half / 2 + over) - at(function, half - x, half / 2 - over)),
+						abs(at(function, half + over, z) - at(function, over - half, z)))
+					worst.merge(name, off, ::maxOf)
+					usual.merge(name, abs(at(function, x, z) - at(function, -x, z)), ::maxOf)
+				}
+			}
+			CreateAstronautics.LOGGER.info("Folded ground {} round: most its edges differ by {}, places by {}", side, worst, usual)
+			for ((name, off) in worst) assertTrue(off < 1e-3 * usual.getValue(name)) { "$name differs by $off over an edge (places by ${usual[name]})" }
+		}
+		meets(PlanetNoise.Shape(4096))
 		val side = 8_000_000
 		val half = side / 2
-		val shape = PlanetNoise.Shape(0, 0, half, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true,
-			regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true)
-		val state = PlanetSurfaces.shape(RandomState.create(generator.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
-		val router = state.router()
-		val functions = listOf("continents" to router.continents(), "erosion" to router.erosion(), "ridges" to router.ridges(), "temperature" to router.temperature(),
-			"vegetation" to router.vegetation(), "depth" to router.depth(), "initial density" to router.initialDensityWithoutJaggedness(), "final density" to router.finalDensity())
-		val random = Random(4)
-		val worst = LinkedHashMap<String, Double>()
-		val usual = LinkedHashMap<String, Double>()
-		repeat(300) {
-			val x = random.nextInt(side) - half
-			val over = random.nextInt(4000)
-			val z = random.nextInt(half) - half / 2
-			val y = 20 + random.nextInt(80)
-			fun at(function: DensityFunction, x: Int, z: Int) = function.compute(DensityFunction.SinglePointContext(x, y, z))
-			for ((name, function) in functions) {
-				val off = maxOf(
-					abs(at(function, x, -half / 2 - over) - at(function, half - x, -half / 2 + over)),
-					abs(at(function, x, half / 2 + over) - at(function, half - x, half / 2 - over)),
-					abs(at(function, half + over, z) - at(function, over - half, z)))
-				worst.merge(name, off, ::maxOf)
-				usual.merge(name, abs(at(function, x, z) - at(function, -x, z)), ::maxOf)
-			}
-		}
+		val shape = PlanetNoise.Shape(half)
+		meets(shape)
 		// (Craters on it, and what's random block by block, too.)
 		val craters = PlanetSurfaces.shaped(shape, PlanetStyles.of(level.server.registryAccess(), PlanetClass.D)!!).let { it.craters!!.field(it, 7L) }
 		val each = shape.wrapped(RandomSource.create(9L).forkPositional(), 1)
@@ -603,8 +630,6 @@ class PlanetSurfaceGameTest {
 			assertTrue(each.at(x, 5, half / 2 + over).nextLong() == each.at(half - 1 - x, 5, half / 2 - 1 - over).nextLong()) { "ore doesn't meet at $x" }
 		}
 		assertTrue(pits > 100) { "only $pits places by the edge in craters" }
-		CreateAstronautics.LOGGER.info("Folded ground: most its edges differ by {}, places by {}", worst, usual)
-		for ((name, off) in worst) assertTrue(off < 1e-3 * usual.getValue(name)) { "$name differs by $off over an edge (places by ${usual[name]})" }
 		// (Wherever a place is past the edges, however far, taken to the one on the map that's the same.)
 		var turns = 0
 		repeat(2000) {
@@ -629,12 +654,12 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
 	fun GameTestHelper.chunksHaveTheirLatitudesBiomes() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, LATITUDES, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val planet = PlanetSurfaces.level(server, LATITUDES, small())
 		val source = planet.chunkSource
 		var asked = 0
 		val found = HashSet<String>()
 		val differ = ArrayList<String>()
-		for (x in listOf(-HALF, 0, HALF - 16)) for (z in -HALF until HALF step HALF / 8) {
+		for (x in listOf(-HALF, 0, HALF - 16)) for (z in -HALF / 2 until HALF / 2 step HALF / 16) {
 			val chunk = planet.getChunk(x shr 4, z shr 4, ChunkStatus.BIOMES)
 			for (y in listOf(-40, 64, 120)) {
 				val at = Triple(QuartPos.fromBlock(x + 8), QuartPos.fromBlock(y), QuartPos.fromBlock(z + 8))
@@ -653,13 +678,13 @@ class PlanetSurfaceGameTest {
 	}
 
 	/**
-	 * A planet goes round (PlanetSurfaces.edges): its square's four edges are teleporting portals, and an arrow flying
+	 * A planet goes round (PlanetSurfaces.edges): its edges are teleporting portals (each half of its north and south ones its own), and an arrow flying
 	 * out over the east edge comes in at the west one, still flying east, the same height and as far north.
 	 */
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 300)
 	fun GameTestHelper.planetWrapsRound() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val planet = PlanetSurfaces.level(server, WRAP, small())
 		val portals = GlobalPortalStorage.get(planet).data.filter { it.portalTag == PlanetSurfaces.EDGE_TAG }
 		// (Both edges' chunks kept loaded, the arrow thrown once their entities are (they load after the chunk): so it
 		// ticks either side. What Immersive Portals carries into a chunk whose entities aren't loaded is lost from the
@@ -686,7 +711,7 @@ class PlanetSurfaceGameTest {
 				portals.size, portals.all { it.isTeleportable }, after?.position(), after?.deltaMovement)
 			for (c in edges) planet.setChunkForced(c.x, c.z, false)
 			PlanetSurfaces.remove(server, WRAP)
-			assertTrue(portals.size == 4 && portals.all { it.isTeleportable }) { "the planet's edges are ${portals.size} portals" }
+			assertTrue(portals.size == 6 && portals.all { it.isTeleportable }) { "the planet's edges are ${portals.size} portals" }
 			assertTrue(portals.all { it.scale == 1.0 && !it.isTeleportChangesScale }) { "the planet's edges would resize what goes through" }
 			assertTrue(after != null) { "the arrow's gone" }
 			val where = after!!.position()
@@ -704,7 +729,7 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 4000)
 	fun GameTestHelper.foldedEdgeTurnsWhatCrosses() {
 		val server = level.server
-		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0, halfZ = HALF / 2, split = true, whole = true, folded = true)
+		val shape = small()
 		val planet = PlanetSurfaces.level(server, "fold_test", shape)
 		val edge = -HALF / 2
 		val ghosts = PlanetWrapTickets.ghosts(shape, Vec3(100.0, 64.0, edge + 8.0), 48.0)
@@ -768,13 +793,13 @@ class PlanetSurfaceGameTest {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.O)!!
 		val side = 8192
-		val planet = PlanetSurfaces.level(server, "ocean_islands_test", PlanetNoise.Shape(0, 0, side / 2, 256, climateScale = 8192.0 / side), style, 12345L)
+		val planet = PlanetSurfaces.level(server, "ocean_islands_test", PlanetNoise.Shape(side / 2), style, 12345L)
 		val source = planet.chunkSource
 		var land = 0
 		var points = 0
 		for (i in 0 until 64) for (j in 0 until 64) {
 			val x = -side / 2 + i * side / 64 + 32
-			val z = -side / 2 + j * side / 64 + 32
+			val z = -side / 4 + j * side / 128 + 32
 			points++
 			if (source.generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, planet, source.randomState()) > source.generator.seaLevel) land++
 		}
@@ -791,7 +816,7 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
 	fun GameTestHelper.shipWrapsRound() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, SHIP_WRAP, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val planet = PlanetSurfaces.level(server, SHIP_WRAP, small())
 		val edges = listOf((HALF - 16) shr 4, (HALF - 1) shr 4, (-HALF) shr 4, (-HALF + 16) shr 4).distinct().map { ChunkPos(it, 0) }
 		for (c in edges) planet.setChunkForced(c.x, c.z, true)
 		fun ships() = SubLevelContainer.getContainer(planet)?.allSubLevels?.filter { !it.isRemoved }.orEmpty()
@@ -837,7 +862,7 @@ class PlanetSurfaceGameTest {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.D)!!
 		val seed = 424242L
-		val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, 4096, 256, climateScale = 1.0), style)
+		val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(4096), style)
 		val cratered = PlanetSurfaces.level(server, "crater_test", shape, style, seed)
 		val bare = PlanetSurfaces.level(server, "crater_base_test", shape.copy(craters = null), null, seed)
 		val field = shape.craters!!.field(shape, seed)
@@ -878,8 +903,7 @@ class PlanetSurfaceGameTest {
 		/** How much of the ground, by tens of degrees from the equator, is icy. */
 		fun icy(planetClass: PlanetClass, warmth: Double): List<Double> {
 			val style = PlanetStyles.of(access, planetClass)!!
-			val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
-				split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), warmth = warmth, folded = true), style)
+			val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(side / 2, warmth = warmth), style)
 			assertTrue(shape.cap != null) { "class ${planetClass.letter} has no caps" }
 			val state = PlanetSurfaces.shape(RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
 			val biomes = if (style.value().restyles) PlanetBiomeSource(overworld.biomeSource, style, access.lookupOrThrow(Registries.BIOME)) else overworld.biomeSource
@@ -914,8 +938,7 @@ class PlanetSurfaceGameTest {
 		val overworld = access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.NORMAL)
 			.overworld().get().generator() as NoiseBasedChunkGenerator
 		val side = 2_180_096
-		val moon = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
-			split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true), PlanetStyles.of(access, PlanetClass.D)).copy(craters = null)
+		val moon = PlanetSurfaces.shaped(PlanetNoise.Shape(side / 2), PlanetStyles.of(access, PlanetClass.D)).copy(craters = null)
 		/** How much the ground rises, of a block a block, over 16 blocks: usually, and at the steepest twentieth of places. */
 		fun steepness(shape: PlanetNoise.Shape): Pair<Double, Double> {
 			val state = PlanetSurfaces.shape(RandomState.create(overworld.generatorSettings().value(), access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
@@ -939,7 +962,7 @@ class PlanetSurfaceGameTest {
 
 	/**
 	 * Ground read a column at a time keeping what's the same all the way up it (ColumnNoise) is the generator's own, on a world with
-	 * craters and one without, ground that folds and ground that doesn't: as solid at every height, the same climate, as high roughly, and the same
+	 * craters and one without, a big one and a small: as solid at every height, the same climate, as high roughly, and the same
 	 * blocks put on it, whether its columns are taken to be apart or not. How long each way takes, logged.
 	 */
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 6000)
@@ -950,9 +973,8 @@ class PlanetSurfaceGameTest {
 			.overworld().get().generator() as NoiseBasedChunkGenerator
 		val settings = overworld.generatorSettings().value()
 		val side = 2_180_096
-		val folds = PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first,
-			split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side), folded = true)
-		val kinds = mapOf("a moon" to PlanetSurfaces.shaped(folds, PlanetStyles.of(access, PlanetClass.D)), "folded" to folds, "blended" to PlanetNoise.Shape(0, 0, 2048, 256, climateScale = 1.0))
+		val planet = PlanetNoise.Shape(side / 2)
+		val kinds = mapOf("a moon" to PlanetSurfaces.shaped(planet, PlanetStyles.of(access, PlanetClass.D)), "a planet" to planet, "a small one" to PlanetNoise.Shape(2048))
 		for ((kind, shape) in kinds) {
 			val state = PlanetSurfaces.shape(RandomState.create(settings, access.lookupOrThrow(Registries.NOISE), 5L), shape, 5L)
 			val sampler = ColumnSampler(overworld, state)
@@ -1013,7 +1035,7 @@ class PlanetSurfaceGameTest {
 		val server = level.server
 		val style = PlanetStyles.of(server.registryAccess(), PlanetClass.D)!!
 		val side = 2_180_096
-		val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(0, 0, side / 2, side / 64 / 16 * 16, climateScale = 8192.0 / side, halfZ = side / 4, whole = true, folded = true), style)
+		val shape = PlanetSurfaces.shaped(PlanetNoise.Shape(side / 2), style)
 		val field = shape.craters!!.field(shape, 77L)
 		val random = Random(3)
 		var lava = 0; var fresh = 0; var low = 0.0; var high = 0.0; var step = 0.0; var where = ""
@@ -1028,7 +1050,7 @@ class PlanetSurfaceGameTest {
 			val up = 2.0 * random.nextDouble() - 1.0
 			val turn = 2.0 * PI * random.nextDouble()
 			val across = sqrt(1.0 - up * up)
-			shape.globe!!.toGround(across * cos(turn), across * sin(turn), up, at)
+			shape.globe.toGround(across * cos(turn), across * sin(turn), up, at)
 			val x = floor(at[0]).toInt(); val z = floor(at[1]).toInt()
 			val h = field.height(x, z)
 			low = minOf(low, h); high = maxOf(high, h)
@@ -1088,7 +1110,7 @@ class PlanetSurfaceGameTest {
 				val up = 2.0 * random.nextDouble() - 1.0
 				val turn = 2.0 * PI * random.nextDouble()
 				val across = sqrt(1.0 - up * up)
-				shape.globe!!.toGround(across * cos(turn), across * sin(turn), up, at)
+				shape.globe.toGround(across * cos(turn), across * sin(turn), up, at)
 				if (!field.lava(floor(at[0]).toInt(), floor(at[1]).toInt())) return@repeat
 				if (across * cos(turn) > 0.0) near++ else far++
 				x += across * cos(turn); y += across * sin(turn); z += up
@@ -1105,7 +1127,7 @@ class PlanetSurfaceGameTest {
 	}
 
 	/**
-	 * A player's ticking area goes round a planet (PlanetWrapTickets): its ghosts are a side's width over across the
+	 * A player's ticking area goes round a planet (PlanetWrapTickets): its ghosts are over the
 	 * edges it's near and none in the middle; held near the east edge (its own chunks loaded there, as a player's are),
 	 * the ground just in from the west edge ticks, with nothing else loading it; and an arrow thrown over the east edge
 	 * comes in there and flies on.
@@ -1115,11 +1137,11 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 4000)
 	fun GameTestHelper.tickingAreaGoesRound() {
 		val server = level.server
-		val shape = PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0)
+		val shape = small()
 		val reach = (server.playerList.simulationDistance + 2) * 16.0
 		val middle = PlanetWrapTickets.ghosts(shape, Vec3(0.0, 64.0, 0.0), reach)
-		val corner = PlanetWrapTickets.ghosts(shape, Vec3(HALF - 8.0, 64.0, HALF - 8.0), reach)
-		assertTrue(middle.isEmpty() && corner.size == 3) { "ghosts in the middle $middle, at the corner $corner" }
+		val corner = PlanetWrapTickets.ghosts(shape, Vec3(HALF - 8.0, 64.0, HALF / 2 - 8.0), reach)
+		assertTrue(middle.isEmpty() && Vec3(-HALF - 8.0, 64.0, HALF / 2 - 8.0) in corner && Vec3(8.0, 64.0, HALF / 2 + 8.0) in corner) { "ghosts in the middle $middle, at the corner $corner" }
 		val planet = PlanetSurfaces.level(server, TICKING, shape)
 		val east = ChunkPos((HALF - 8) shr 4, 0)
 		val west = BlockPos(-HALF + 6, 300, 5)
@@ -1165,7 +1187,7 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 100)
 	fun GameTestHelper.planetHasItsOwnBorder() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, BORDER, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val planet = PlanetSurfaces.level(server, BORDER, small())
 		val border = planet.worldBorder
 		val overworld = server.overworld().worldBorder
 		val was = overworld.size
@@ -1236,7 +1258,9 @@ class PlanetSurfaceGameTest {
 		const val BORDER = "border_test"
 		const val HALF = 512
 		const val REMOVED = "gametest_removed"
-		const val BAND = 256
+
+		/** A planet [HALF] blocks either way from its middle, half that north and south. */
+		fun small() = PlanetNoise.Shape(HALF, climateScale = 4.0, biomeScale = 4.0)
 	}
 
 	/**
@@ -1246,7 +1270,7 @@ class PlanetSurfaceGameTest {
 	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 4000)
 	fun GameTestHelper.removedPlanetTakesNoMore() {
 		val server = level.server
-		val planet = PlanetSurfaces.level(server, REMOVED, PlanetNoise.Shape(0, 0, HALF, BAND, climateScale = 4.0))
+		val planet = PlanetSurfaces.level(server, REMOVED, small())
 		val key = planet.dimension()
 		PlanetSurfaces.remove(server, REMOVED)
 		var late: CompletableFuture<Void>? = null
@@ -1275,7 +1299,7 @@ class PlanetSurfaceGameTest {
 		val generator = access.registryOrThrow(Registries.WORLD_PRESET)
 			.getOrThrow(WorldPresets.NORMAL).overworld().get().generator() as NoiseBasedChunkGenerator
 		val side = 8_000_000
-		val shape = PlanetNoise.Shape(0, 0, side / 2, 125_008, climateScale = 8192.0 / side, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = true, regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side))
+		val shape = PlanetNoise.Shape(side / 2)
 		val sea = generator.seaLevel
 		val wet = ArrayList<String>()
 		var moved = 0
@@ -1294,72 +1318,6 @@ class PlanetSurfaceGameTest {
 		}
 		CreateAstronautics.LOGGER.info("Spawn: {} of 21 seeds' moved to land", moved)
 		assertTrue(wet.isEmpty()) { "spawns in the sea: $wet" }
-		succeed()
-	}
-
-	/**
-	 * Noises that go round a planet (WholeNoise): the game's own, to the last few digits, where they don't have to; where
-	 * they do, everything the generator asks of them (a pack's functions too) the same a side's width over, either way,
-	 * on Earth's shape and on a small one's; and what they cost against those blended at the edges.
-	 */
-	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 400)
-	fun GameTestHelper.noisesGoRound() {
-		val access = level.server.registryAccess()
-		val noises = access.lookupOrThrow(Registries.NOISE)
-		val settings = access.registryOrThrow(Registries.NOISE_SETTINGS)
-			.getOrThrow(NoiseGeneratorSettings.OVERWORLD)
-		val random = Random(7)
-		val plain = RandomState.create(settings, noises, 11L)
-		var off = 0.0
-		for (key in listOf(Noises.EROSION, Noises.CAVE_CHEESE, Noises.SURFACE)) {
-			val noise = plain.getOrCreateNoise(key)
-			repeat(500) {
-				val x = random.nextDouble() * 20000 - 10000; val y = random.nextDouble() * 300 - 60; val z = random.nextDouble() * 20000 - 10000
-				off = maxOf(off, abs(noise.getValue(x, y, z) - WholeNoise.value(noise, x, y, z, 0.0, 0.0, 0.0)))
-			}
-		}
-		val octave = ImprovedNoise(RandomSource.create(5L))
-		repeat(500) {
-			val x = random.nextDouble() * 2000 - 1000; val y = random.nextDouble() * 200 - 100; val z = random.nextDouble() * 2000 - 1000
-			@Suppress("DEPRECATION")
-			off = maxOf(off, abs(octave.noise(x, y, z, 0.7, y) - WholeNoise.octave(octave, x, y, z, 0.7, y, 0.0, 0.0, 0.0)))
-		}
-		val problems = ArrayList<String>()
-		for ((side, climate) in listOf(8_000_000 to 8192.0 / 8_000_000, 8192 to 1.0)) {
-			fun state(whole: Boolean) = PlanetSurfaces.shape(RandomState.create(settings, noises, 11L),
-				PlanetNoise.Shape(0, 0, side / 2, maxOf(256, side / 64 / 16 * 16), climateScale = climate, halfZ = side / 4, biomeScale = PlanetNoise.biomes(side).first, split = true, whole = whole,
-					regions = PlanetNoise.biomes(side).second, ranges = PlanetNoise.ranges(side)), 11L)
-			val round = state(true)
-			val router = round.router()
-			val functions = mapOf("temperature" to router.temperature(), "vegetation" to router.vegetation(), "continents" to router.continents(), "erosion" to router.erosion(),
-				"depth" to router.depth(), "ridges" to router.ridges(), "initial density" to router.initialDensityWithoutJaggedness(), "final density" to router.finalDensity(),
-				"floodedness" to router.fluidLevelFloodednessNoise(), "spread" to router.fluidLevelSpreadNoise(), "veins" to router.veinToggle(), "vein ridges" to router.veinRidged())
-			for ((name, function) in functions) {
-				var most = 0.0
-				repeat(60) {
-					// (On the grid of cells the game samples: near the edge, and just past it.)
-					val u = (random.nextInt(65) - 32) * 4; val w = (random.nextInt(side / 8) - side / 16) * 4; val y = random.nextInt(24) * 8 - 32
-					fun at(x: Int, z: Int) = function.compute(DensityFunction.SinglePointContext(x, y, z))
-					most = maxOf(most, abs(at(side / 2 + u, w) - at(-side / 2 + u, w)), abs(at(w, side / 4 + u) - at(w, -side / 4 + u)))
-				}
-				if (most > 1.0e-5) problems += "$name differs by $most a side's width over (of $side)"
-			}
-			fun cost(state: RandomState): Double {
-				val density = state.router().finalDensity()
-				var sum = 0.0
-				fun pass(from: Int) { for (i in 0 until 3000) sum += density.compute(DensityFunction.SinglePointContext((i + from) * 16, 48, i * 48 % 4096)) }
-				pass(0)
-				val start = System.nanoTime()
-				pass(5000)
-				return (System.nanoTime() - start) / 3000.0 / 1000.0 + sum * 0.0
-			}
-			val before = state(false)
-			cost(before); cost(round)
-			CreateAstronautics.LOGGER.info("Noises round {} blocks: a sample of the terrain {} us, blended at the edges {} us", side, "%.1f".format(cost(round)), "%.1f".format(cost(before)))
-		}
-		CreateAstronautics.LOGGER.info("Noises going round: at most {} off the game's where they needn't; {}", off, problems.ifEmpty { "every function the same a side's width over" })
-		assertTrue(off < 1.0e-9) { "not the game's noise: $off off" }
-		assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
 		succeed()
 	}
 }

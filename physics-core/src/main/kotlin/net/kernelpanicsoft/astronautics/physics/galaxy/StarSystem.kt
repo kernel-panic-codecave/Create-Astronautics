@@ -45,7 +45,23 @@ class Body(
 	val turning: Double? = null,
 	/** How warm it is for its class, −1 to 1 ([PlanetClass.warmth]): by its star's light and how far off it is. */
 	val warmth: Double = 0.0,
+	/** How wet it formed, 0 to 1: its roll. */
+	val water: Double = 0.5,
 ) {
+	/**
+	 * How much of [ore] (its tag, `c:ores/iron`; or its block's id, if it has none) it has over the usual, 0 to [RICHEST]:
+	 * what its class has of it ([PlanetClass.ores]) by its own luck, its star's [star]. That of coal has its reasons: the wetter and
+	 * warmer it is, the longer its forests grew. The overworld has the usual of all.
+	 */
+	fun richness(star: Long, ore: String): Double {
+		if (overworld) return 1.0
+		val much = planetClass.ores[ore] ?: 1.0
+		if (much <= 0.0) return 0.0
+		val luck = SeededRandom(Hash.of(star, path.hashCode().toLong(), ore.hashCode().toLong(), 0x04E5)).gaussian()
+		val grown = if (ore == COAL) 0.6 * luck + 2.4 * (water - 0.5) + 0.5 * warmth else luck
+		return (much * exp(LUCK * grown).coerceIn(1.0 / 3.0, 3.0)).coerceAtMost(RICHEST)
+	}
+
 	/**
 	 * How many times it turns for each time round its orbit, held so by its tides: once, one face kept to what it's round;
 	 * three times in two on an orbit stretched past [STRETCHED] (as Mercury); null if its turning's its own still. By how long
@@ -61,6 +77,11 @@ class Body(
 	}
 
 	companion object {
+		/** The most of an ore any world has over the usual, and how far luck goes either way. */
+		const val RICHEST = 4.0
+		private const val LUCK = 0.5
+		private const val COAL = "c:ores/coal"
+
 		/** How long (years) a body's had for its tides to take hold: under half the solar system's age (Earth's would take some 5 billion). */
 		const val AGE = 2e9
 
@@ -200,7 +221,7 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val radius = build.radius(mass)
 				val moons = moons(galaxy, star, random, path, bodyName, build, mass, radius, light, a, primary)
 				val planetClass = galaxy.classes.of(build, mass, temperature, water, Hash.of(star.seed(galaxy.seed), path.hashCode().toLong()))
-				planets += Body(path, bodyName, build, planetClass, mass, radius, orbit, moons, warmth = planetClass.warmth(mass, temperature))
+				planets += Body(path, bodyName, build, planetClass, mass, radius, orbit, moons, warmth = planetClass.warmth(mass, temperature), water = water)
 				a *= random.range(1.4, 2.1)
 			}
 			val belts = ArrayList<Belt>()
@@ -248,7 +269,7 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				val temperature = PlanetClass.equilibrium(light, a) + if (build.giant && n < 2) 20.0 else 0.0
 				val planetClass = galaxy.classes.of(moonBuild, moonMass, temperature, water, Hash.of(star.seed(galaxy.seed), "$path.${n + 1}".hashCode().toLong()))
 				if (distance * (1.0 + e) <= 0.5 * reach) moons += Body("$path.${moons.size + 1}", "$planetName ${roman(moons.size + 1)}", moonBuild,
-					planetClass, moonMass, moonRadius, orbit, emptyList(), warmth = planetClass.warmth(moonMass, temperature))
+					planetClass, moonMass, moonRadius, orbit, emptyList(), warmth = planetClass.warmth(moonMass, temperature), water = water)
 				distance *= random.range(1.4, 2.2)
 			}
 			return moons
