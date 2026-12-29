@@ -8,11 +8,13 @@ import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.network.QuaterniondSerializer
 import net.kernelpanicsoft.astronautics.network.UuidSerializer
 import net.kernelpanicsoft.astronautics.network.Vector3dSerializer
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.Util
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.ResourceKey
@@ -36,13 +38,18 @@ import java.util.WeakHashMap
 import java.util.concurrent.CompletableFuture
 
 /**
- * Ships in a frame too far off for Sable to send (its sub_level_tracking_range), told of so they're still seen
- * (client.space.FarShipView): where each is, every other tick, and its blocks, once and again when they've changed. One put away
- * with its chunk is still where it was. Rocks by wormholes' mouths ([Debris]) are drawn from their seed, not told of here.
+ * Ships too far off for Sable to send (its sub_level_tracking_range), or in another level of the same star's system (another
+ * frame, or a planet's ground), told of so they're still seen (client.space.FarShipView): where each is in its own level, every
+ * other tick, with the orbit that level's on, and its blocks, once and again when they've changed. One put away with its chunk is
+ * still where it was. Rocks by wormholes' mouths ([Debris]) are drawn from their seed, not told of here.
  */
 object FarShips {
 	/** From how far off a ship's told of: well inside Sable's range, so it's ready to be drawn by the time that ends. */
 	const val FROM = 200.0
+
+	/** How big a ship has to look (how far it reaches from its middle, over how far off it is) to be told of at all, and to have a shape. */
+	const val SEEN = 2.0e-5
+	const val SHAPE = 2.0e-4
 
 	/** How often places are sent (ticks), and the least time between two looks at one ship's blocks. */
 	const val EVERY = 2
@@ -56,7 +63,11 @@ object FarShips {
 		val at = Vector3d()
 		val turn = Quaterniond()
 		val about = Vector3d()
+		var size = 0.0
+		var place: Elsewhere.Place? = null
 		var changed = true
+		/** Whether anyone's seen its shape since it was last looked at. */
+		var wanted = true
 		var looked = -AGAIN
 		var revision = 0
 		var bytes: ByteArray? = null
@@ -87,28 +98,43 @@ object FarShips {
 
 	private fun tick(server: MinecraftServer) {
 		if (server.tickCount % EVERY != 0) return
-		val levels = LocalFrames.frames(server).mapNotNull { server.getLevel(it.key) }
+		val galaxy = GalaxyWorld.of(server)
+		val t = LocalFrames.now(server)
+		val frames = { key: ResourceKey<Level> -> LocalFrames.frame(server, key) }
+		val levels = server.allLevels.filter { LocalFrames.frame(server, it.dimension()) != null || PlanetSurfaces.bodyOf(galaxy, it.dimension()) != null }
 		val names = levels.mapTo(HashSet()) { it.dimension() }
 		for (gone in known.keys.filter { it !in names }) known.remove(gone)!!.keys.forEach { gone(server, it) }
 		val rocks = if (levels.isEmpty()) emptySet() else Debris.ships(server)
-		val sentTo = HashSet<UUID>()
 		for (level in levels) {
-			val players = level.players().ifEmpty { continue }
 			val ships = known.getOrPut(level.dimension(), ::LinkedHashMap)
 			look(server, level, ships, rocks)
-			for (player in players) {
-				val far = ships.values.filter { it.bytes != null && it.at.distance(player.x, player.eyeY, player.z) > FROM }
-				if (far.isEmpty()) continue
-				sentTo += player.uuid
-				told += player.uuid
-				give(player, far)
-				AstronauticsNetwork.toPlayer(player, Places(level.dimension().location().toString(), far.map { At(it.id, Vector3d(it.at), Quaterniond(it.turn), Vector3d(it.about)) }))
+			for (ship in ships.values) ship.place = Elsewhere.of(galaxy, frames, level.dimension(), level.seaLevel, ship.at, t)
+		}
+		val sentTo = HashSet<UUID>()
+		for (player in server.playerList.players) {
+			val from = Elsewhere.of(galaxy, frames, player.level().dimension(), player.level().seaLevel, Vector3d(player.x, player.eyeY, player.z), t)
+			val near = ArrayList<Pair<Known, Double>>()
+			val told = levels.mapNotNull { level ->
+				val here = level === player.level()
+				val far = known[level.dimension()]!!.values.filter { ship ->
+					val off = if (here) ship.at.distance(player.x, player.eyeY, player.z) else ship.place?.let { place -> from?.let(place::distance) } ?: return@filter false
+					if (here && off <= FROM || ship.size < SEEN * off) return@filter false
+					if (ship.size >= SHAPE * off) { ship.wanted = true; if (ship.bytes != null) near += ship to off }
+					true
+				}
+				if (far.isEmpty()) null else There(level.dimension().location().toString(), level.seaLevel, LocalFrames.frame(server, level.dimension())?.let(LocalFrames::sent),
+					far.map { At(it.id, Vector3d(it.at), Quaterniond(it.turn), Vector3d(it.about), it.size) })
 			}
+			if (told.isEmpty()) continue
+			sentTo += player.uuid
+			this.told += player.uuid
+			give(player, near)
+			AstronauticsNetwork.toPlayer(player, Places(told))
 		}
 		// (None any more: told so once.)
 		for (id in told.filter { it !in sentTo }) {
 			told -= id
-			server.playerList.getPlayer(id)?.let { AstronauticsNetwork.toPlayer(it, Places("", emptyList())) }
+			server.playerList.getPlayer(id)?.let { AstronauticsNetwork.toPlayer(it, Places(emptyList())) }
 		}
 	}
 
@@ -122,9 +148,11 @@ object FarShips {
 			it.at.set(ship.logicalPose().position())
 			it.turn.set(ship.logicalPose().orientation())
 			it.about.set(ship.logicalPose().rotationPoint()).sub(origin.minBlockX().toDouble(), origin.minBlockY().toDouble(), origin.minBlockZ().toDouble())
+			ship.plot.boundingBox?.let { box -> it.size = 0.5 * Vector3d(box.maxX() - box.minX() + 1.0, box.maxY() - box.minY() + 1.0, box.maxZ() - box.minZ() + 1.0).length() }
 			if (changes.remove(ship.uniqueId)) it.changed = true
-			if (it.changed && it.making == null && server.tickCount - it.looked >= AGAIN) {
+			if (it.changed && it.wanted && it.making == null && server.tickCount - it.looked >= AGAIN) {
 				it.changed = false
+				it.wanted = false
 				it.looked = server.tickCount
 				val sections = sections(ship, origin)
 				it.making = CompletableFuture.supplyAsync({ write(sections) }, Util.backgroundExecutor())
@@ -156,10 +184,10 @@ object FarShips {
 		for ((player, ships) in had) if (ships.remove(ship) != null) server.playerList.getPlayer(player)?.let { AstronauticsNetwork.toPlayer(it, Gone(ship)) }
 	}
 
-	/** The blocks of one of [far] sent to [player], if there's one they haven't got as it is. */
-	private fun give(player: ServerPlayer, far: List<Known>) {
+	/** The blocks of one of [far] (each with how far off it is) sent to [player], if there's one they haven't got as it is. */
+	private fun give(player: ServerPlayer, far: List<Pair<Known, Double>>) {
 		val has = had.getOrPut(player.uuid, ::HashMap)
-		val next = far.filter { has[it.id] != it.revision }.minByOrNull { it.at.distance(player.x, player.eyeY, player.z) } ?: return
+		val next = far.filter { (ship, _) -> has[ship.id] != ship.revision }.minByOrNull { it.second }?.first ?: return
 		has[next.id] = next.revision
 		val bytes = next.bytes!!
 		val parts = (bytes.size + PART - 1) / PART
@@ -208,14 +236,18 @@ object FarShips {
 		}
 	}
 
-	/** Where a ship is ([at], [turn]ed), about the point of its blocks' axes that's there ([about], from its [origin]). */
+	/** Where a ship is ([at], [turn]ed), about the point of its blocks' axes that's there ([about], from its [origin]); and how far it reaches from its middle ([size]). */
 	@Serializable
 	data class At(@Serializable(with = UuidSerializer::class) val id: UUID, @Serializable(with = Vector3dSerializer::class) val at: Vector3d,
-		@Serializable(with = QuaterniondSerializer::class) val turn: Quaterniond, @Serializable(with = Vector3dSerializer::class) val about: Vector3d)
+		@Serializable(with = QuaterniondSerializer::class) val turn: Quaterniond, @Serializable(with = Vector3dSerializer::class) val about: Vector3d, val size: Double)
 
-	/** To a player: every ship in [level], theirs, that's far off. */
+	/** The [ships] in one [level]: its sea's height, and, a frame, its orbit as it is with them there. */
 	@Serializable
-	data class Places(val level: String, val ships: List<At>) : ClientboundPacket {
+	data class There(val level: String, val sea: Int, val frame: LocalFrames.Sent?, val ships: List<At>)
+
+	/** To a player: every ship they can see that's far off, or in another level. */
+	@Serializable
+	data class Places(val levels: List<There>) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) = onPlaces(this)
 	}
 

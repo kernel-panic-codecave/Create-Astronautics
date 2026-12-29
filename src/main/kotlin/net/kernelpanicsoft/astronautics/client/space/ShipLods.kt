@@ -16,6 +16,9 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.LodMapper
 import net.kernelpanicsoft.astronautics.lod.ShipVoxels
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.minecraft.world.phys.Vec3
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.Direction
@@ -50,12 +53,13 @@ import kotlin.math.max
 object ShipLods {
 	/**
 	 * A ship to be drawn this frame: [key] whose it is, always the same; its [blocks], called for on another thread, once and
-	 * again when [what] is another; and the point [about] of its blocks' axes [at] its place in the level, those axes [turn]ed.
+	 * again when [what] is another; and the point [about] of its blocks' axes [at] its place in the level, those axes [turn]ed. From
+	 * the ground, one in space is [beyond] the air.
 	 */
-	class Ship(val key: Any, val what: Any, val at: Vector3d, val turn: Quaterniond, val about: Vector3d, val blocks: ((x: Int, y: Int, z: Int, state: BlockState) -> Unit) -> Unit)
+	class Ship(val key: Any, val what: Any, val at: Vector3d, val turn: Quaterniond, val about: Vector3d, val beyond: Boolean = false, val blocks: ((x: Int, y: Int, z: Int, state: BlockState) -> Unit) -> Unit)
 
-	/** What says which ships are to be drawn in a level now. */
-	val sources = ArrayList<(ClientLevel) -> List<Ship>>()
+	/** What says which ships are to be drawn in a level now, from where the camera is. */
+	val sources = ArrayList<(ClientLevel, Vector3d) -> List<Ship>>()
 
 	/** How many pixels across a voxel may be, for one half as fine to be drawn instead. */
 	private const val PIXELS = 1.5
@@ -106,13 +110,22 @@ object ShipLods {
 	private var room = A_FRAME
 
 	/** Which ships were last drawn in each level (the far side of a wormhole's drawn too, in another), and how fine (for tests). */
-	private val seen = HashMap<ResourceKey<Level>, Map<Any, Int>>()
+	private val seen = HashMap<ResourceKey<Level>, Shown>()
+
+	private class Shown(val frame: Long) {
+		val ships = HashMap<Any, Int>()
+	}
 
 	/** How many levels of ships have been put on the GPU (for tests). */
 	var made = 0
 		private set
 
-	fun seen(level: Level): Map<Any, Int> = seen[level.dimension()].orEmpty()
+	fun seen(level: Level): Map<Any, Int> = seen[level.dimension()]?.takeIf { it.frame >= frame - 1 }?.ships.orEmpty()
+
+	private fun shown(level: ClientLevel, now: List<Seen>) {
+		val here = seen[level.dimension()]?.takeIf { it.frame == frame } ?: Shown(frame).also { seen[level.dimension()] = it }
+		for (each in now) here.ships[each.key] = each.level
+	}
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<RenderFrameEvent.Pre> { frame++; room = A_FRAME; if (frame % 100 == 0L) trim() }
@@ -169,32 +182,73 @@ object ShipLods {
 		val inPortal = PortalRendering.isRendering()
 		if (lit != null && !sky) return
 		if (lit == null && sky && inPortal) return
-		if (sky || inPortal) seen.remove(level.dimension())
-		val ships = sources.flatMap { it(level) }
-		if (ships.isEmpty()) return
-		val gpu = gpu ?: LodGpu().also { it.models = LodModels(workers); gpu = it }
-		gpu.models.update(mapper.blockCount + 1, mapper::state, mapper.biomeCount, mapper::biomeName)
-		gpu.colours(mapper.blockCount + 1) { id -> if (id == 0) 0 else BlockKinds.colour(mapper.state(id)) }
-		val focal = event.projectionMatrix.m11() * mc.window.height / 2.0
+		// (Over a planet's far ground, only those over the chunks that are here: the rest are drawn among that.)
+		val ground = overGround(level)
+		if (ground && (sky || lit != null)) return
 		val clip = mc.gameRenderer.depthFar.toDouble()
-		val eye = event.camera.position.let { Vector3d(it.x, it.y, it.z) }
-		val now = ships.mapNotNull { find(gpu, it, eye, focal) }.filter { lit != null || inPortal || (it.far > clip) == sky }
+		val now = find(level, event.camera.position, event.projectionMatrix, false)
+			.filter { if (ground) it.near < chunks() else lit != null || inPortal || (it.far > clip) == sky }
 		if (now.isEmpty()) return
-		seen[level.dimension()] = seen(level) + now.associate { it.key to it.level }
 		val reach = now.maxOf { it.far }
 		val projection = if (sky) further(event.projectionMatrix, (reach * 1.1).toFloat()) else Matrix4f(event.projectionMatrix)
-		gpu.lit = lit
-		gpu.numbers(mapper.blockCount + 1, mapper::state)
 		val apart = inPortal || LensCaptures.capturing
 		// (PackFar is only there with Iris.)
 		val before = if (lit != null) PackFar.view else null
 		if (lit != null) PackFar.seen(event.modelViewMatrix, projection, event.projectionMatrix, reach, frame, PackSun.way()?.let { event.modelViewMatrix.transformDirection(Vector3f(it)) })
+		draw(now, lit, view(event.modelViewMatrix, projection), if (lit == null) null else view(event.modelViewMatrix, Matrix4f(event.projectionMatrix)), clip, apart)
+		// (Not how the frame's seen: how something in it is.)
+		if (apart && before != null) PackFar.view = before
+		// (What's near drawn over them, whatever its depth.)
+		if (sky && lit == null) RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
+	}
+
+	private fun overGround(level: ClientLevel) = VoxelLod.on && PlanetGravity.of(level) != null
+
+	/** How far off the game's own chunks are drawn (blocks). */
+	private fun chunks() = Minecraft.getInstance().options.effectiveRenderDistance * 16.0
+
+	/** Those past the chunks that are here drawn among a planet's far ground, as that is: through [projection], [reach]ing as far, into its [haze]; under a shader pack, all of them ([game]: the game's own projection). */
+	fun among(level: ClientLevel, camera: Vec3, modelView: Matrix4f, projection: Matrix4f, game: Matrix4f, reach: Double, haze: FloatArray) {
+		val lit = LodLit.now()
+		val now = find(level, camera, projection, false).filter { lit != null || it.near >= chunks() }
+		if (now.isEmpty()) return
+		val clear = if (SurfaceSky.airless(level)) LodTerrain.CLEAR.toFloat() else 1f
+		draw(now, lit, view(modelView, projection, (0.3 * reach).toFloat() * clear, reach.toFloat() * clear, haze), if (lit == null) null else view(modelView, Matrix4f(game)), chunks(), PortalRendering.isRendering())
+	}
+
+	/** Those in space as seen from the ground at [camera], before its air's drawn over them. */
+	fun beyond(level: ClientLevel, camera: Vec3, modelView: Matrix4f, projection: Matrix4f) {
+		val now = find(level, camera, projection, true)
+		if (now.isEmpty()) return
+		val way = SurfaceSky.wayToStar(level, camera, SpaceClock.seconds(level)) ?: return
+		val sun = floatArrayOf(way[0].toFloat(), way[1].toFloat(), way[2].toFloat(), SpaceLight.FAINT)
+		val far = further(projection, (now.maxOf { it.far } * 1.1).toFloat())
+		draw(now, null, LodGpu.View(Matrix4f(modelView), far, 0.0, 0.0, 0.0, 0, 0f, NEVER, 2 * NEVER, FloatArray(3), FloatArray(6), ships = LodGpu.Ships(sun, 15)), null, 0.0, false)
+		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
+	}
+
+	/** [level]'s ships ready to be drawn from [camera], those [beyond] its air or the rest. */
+	private fun find(level: ClientLevel, camera: Vec3, projection: Matrix4f, beyond: Boolean): List<Seen> {
+		val eye = Vector3d(camera.x, camera.y, camera.z)
+		val ships = sources.flatMap { it(level, eye) }.filter { it.beyond == beyond }
+		if (ships.isEmpty()) return emptyList()
+		val gpu = gpu ?: LodGpu().also { it.models = LodModels(workers); gpu = it }
+		gpu.models.update(mapper.blockCount + 1, mapper::state, mapper.biomeCount, mapper::biomeName)
+		gpu.colours(mapper.blockCount + 1) { id -> if (id == 0) 0 else BlockKinds.colour(mapper.state(id)) }
+		val focal = projection.m11() * Minecraft.getInstance().window.height / 2.0
+		return ships.mapNotNull { find(gpu, it, eye, focal) }.also { shown(level, it) }
+	}
+
+	/** [now] drawn as [view] has it, by [lit] if it's a pack's to: then those nearer than [clip] into the game's own depth too, as [near] has it; and what's clear of them, unless it's a view [apart], when the pack comes to that. */
+	private fun draw(now: List<Seen>, lit: LodLit?, view: LodGpu.View, near: LodGpu.View?, clip: Double, apart: Boolean) {
+		val gpu = gpu ?: return
+		gpu.lit = lit
+		gpu.numbers(mapper.blockCount + 1, mapper::state)
 		gpu.noMask()
 		RenderSystem.enableDepthTest()
 		RenderSystem.depthMask(true)
 		RenderSystem.disableCull()
 		RenderSystem.disableBlend()
-		val view = view(event.modelViewMatrix, projection)
 		val all = now.flatMap { it.drawn }
 		gpu.begin(view)
 		opaque(gpu, all)
@@ -206,24 +260,22 @@ object ShipLods {
 		}
 		if (lit == null) clear() else {
 			// (Those among what's near hide what's behind them of it.)
-			val near = now.filter { it.near < clip }.flatMap { it.drawn }
-			if (near.isNotEmpty()) {
-				gpu.depths(view(event.modelViewMatrix, Matrix4f(event.projectionMatrix)))
-				opaque(gpu, near)
+			val hiding = now.filter { it.near < clip }.flatMap { it.drawn }
+			if (hiding.isNotEmpty() && near != null) {
+				gpu.depths(near)
+				opaque(gpu, hiding)
 				gpu.end()
 			}
-			if (clear.isNotEmpty() && !apart) lit.later {
+			// (Asked for even with nothing clear: the far ground's water, drawn after, is hidden by what's here by then.)
+			if (!apart) lit.later {
+				if (clear.isEmpty()) return@later
 				// (Another view may have been drawn since, from elsewhere.)
 				for (each in now) gpu.ship(each.row, each.turn, each.from)
 				gpu.lit = lit
 				clear()
 			}
-			// (Not how the frame's seen: how something in it is.)
-			if (apart && before != null) PackFar.view = before
 		}
 		RenderSystem.enableCull()
-		// (What's near drawn over them, whatever its depth.)
-		if (sky && lit == null) RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
 	}
 
 	private fun opaque(gpu: LodGpu, of: List<Drawn>) = gpu.drawRuns(IntArray(of.size) { of[it].span.first + of[it].clear }, IntArray(of.size) { of[it].size - of[it].clear }, of.size)
@@ -235,13 +287,14 @@ object ShipLods {
 		it.m32(-2f * f * near / (f - near))
 	}
 
-	/** How ships are seen and lit: each along its own axes, lit as ships' blocks are (SpaceLight), or where there's no star, as the level's are. */
-	private fun view(modelView: Matrix4f, projection: Matrix4f): LodGpu.View {
+	/** How ships are seen and lit: each along its own axes, lit as ships' blocks are (SpaceLight), or where there's no star, as the level's are; hazed from [hazeStart] on. */
+	private fun view(modelView: Matrix4f, projection: Matrix4f, hazeStart: Float = NEVER, hazeEnd: Float = 2 * NEVER, haze: FloatArray = FloatArray(3)): LodGpu.View {
+		val ground = Minecraft.getInstance().level?.let(PlanetGravity::of) != null
 		val star = SpaceLight.star()
 		val way = PackSun.way()
 		val sun = if (star != null && way != null) floatArrayOf(way.x, way.y, way.z, SpaceLight.FAINT) else floatArrayOf(0f, 0f, 0f, -1f)
-		return LodGpu.View(Matrix4f(modelView), projection, 0.0, 0.0, 0.0, 0, 0f, NEVER, 2 * NEVER, FloatArray(3), FloatArray(6),
-			ships = LodGpu.Ships(sun, if (SurfaceSky.packed()) 15 else if (star != null) SpaceLight.SUN else 0))
+		return LodGpu.View(Matrix4f(modelView), projection, 0.0, 0.0, 0.0, 0, 0f, hazeStart, hazeEnd, haze, FloatArray(6),
+			ships = LodGpu.Ships(sun, if (SurfaceSky.packed() || ground) 15 else if (star != null) SpaceLight.SUN else 0))
 	}
 
 	/** [ship] as it's to be drawn from [eye], or null if nothing of it's ready yet. */

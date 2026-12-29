@@ -89,7 +89,7 @@ object Globes {
 	private const val VOXELS_FROM = 0.02
 
 	/** Smaller than this (its angular radius, radians) a planet or moon's drawn as a point of light. */
-	private const val POINT = 0.0015
+	const val POINT = 0.0015
 
 	/** How wide a black hole's shadow is, in its horizon's radii: √27 / 2. */
 	private const val SHADOW = 2.598
@@ -211,6 +211,9 @@ object Globes {
 			} else clouds(null)
 			SpaceAir.over(play.system.star.id, body, DoubleArray(3) { toCamera[it] * SphereFrames.SYSTEM_GRID / SphereFrames.trueRadius(body) }, light, modelView, projection)
 		}
+		RenderSystem.disableDepthTest()
+		FarShipView.points(level, play, cam, modelView, projection, t, SKY)
+		RenderSystem.enableDepthTest()
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.disableBlend()
 		RenderSystem.enableCull()

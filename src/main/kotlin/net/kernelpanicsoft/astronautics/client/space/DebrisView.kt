@@ -27,7 +27,7 @@ object DebrisView {
 	/** How many rocks were last drawn in [level] (for tests). */
 	fun drawn(level: Level): Int = ShipLods.seen(level).keys.count { it is Key }
 
-	private fun rocks(level: ClientLevel): List<ShipLods.Ship> {
+	private fun rocks(level: ClientLevel, eye: Vector3d): List<ShipLods.Ship> {
 		if (Debris.client.isEmpty()) return emptyList()
 		val seen = Debris.client[level.dimension().location().toString()] ?: return emptyList()
 		val galaxy = GalaxyWorld.client ?: return emptyList()

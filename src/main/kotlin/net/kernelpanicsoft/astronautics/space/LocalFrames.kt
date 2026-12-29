@@ -206,12 +206,15 @@ object LocalFrames {
 		}
 	}
 
-	private fun snapshot(server: MinecraftServer) = Synced(data(server).frames.values.map { frame ->
+	/** [frame] as it's sent. */
+	fun sent(frame: Frame): Sent {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.fall.at(frame.fall.epoch, r, v)
-		Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent())
-	})
+		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent())
+	}
+
+	private fun snapshot(server: MinecraftServer) = Synced(data(server).frames.values.map(::sent))
 
 	/** The frames kept, and the clients told, after one's changed. */
 	fun changed(server: MinecraftServer) {

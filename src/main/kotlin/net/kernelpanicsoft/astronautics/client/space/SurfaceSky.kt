@@ -219,6 +219,7 @@ object SurfaceSky {
 			black()
 			if (shine > 0.004) SpaceSky.stars(galaxy, galaxy.position(star, 0.0), turned, projection, shine.toFloat())
 			Globes.draw(level, play, cam, turned, projection, t, planet.body, passed)
+			ShipLods.beyond(level, camera.position, modelView, projection)
 		}
 		if (pack) PackSky.beyond(beyond) else beyond()
 		if (now == null) { if (pack) PackSky.draw(null, sunY, 1.0, modelView, projection, strong); return true }

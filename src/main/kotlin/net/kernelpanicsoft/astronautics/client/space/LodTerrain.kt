@@ -348,6 +348,7 @@ object LodTerrain {
 			if (SurfaceSky.packed()) PackFar.seen(modelView, far, projection, reach, frame)
 			if (across != null) VoxelLod.redraw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round, across)
 			else VoxelLod.draw(it, modelView, far, cx, height + it.seaLevel, cz, radius, (0.3 * reach).toFloat(), reach.toFloat(), haze, sun, round)
+			if (across == null) ShipLods.among(it, Vec3(cx, height + it.seaLevel, cz), modelView, far, projection, reach, haze)
 		}
 		// (The far clouds, before its depth goes: behind its mountains.)
 		Minecraft.getInstance().level?.let { Clouds.far(it, modelView, far, Vec3(across?.x(cx) ?: cx, height + PlanetGravity.of(it)!!.sea, across?.z(cz) ?: cz)) }
