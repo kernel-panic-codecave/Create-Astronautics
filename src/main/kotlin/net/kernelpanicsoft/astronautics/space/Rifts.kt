@@ -17,20 +17,31 @@ import net.neoforged.neoforge.entity.PartEntity
 import org.joml.Vector3d
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import java.util.UUID
+import kotlin.math.sqrt
 
 /**
- * Going through a tear in space (physics-core galaxy.Rift): a flat sheet, the same place at both its ends, stood the same way.
- * What crosses it inside its edge is by its other end the same tick, just where it was by this one and moving as it was: there's
- * no way through between. A ship goes as who's aboard sees it go (Throats.eyes), all that's aboard with it, if it fits;
+ * Going through a tear in space (physics-core galaxy.Rift): a solid shape, the same place at both its ends, stood the same
+ * way. What goes in at any of its faces is by its other end the same tick, just where it was by this one and moving as it was, so
+ * inside that one, and flies on out of it; one that turns round in it and comes out the way it went in is back where it was. So it's
+ * a way both ways, as a wormhole's mouth is. A ship goes as who's aboard sees it go (Throats.eyes), all that's aboard with it, if it fits;
  * one that doesn't flies on past, on this side.
  */
 object Rifts {
-	/** Where something by a tear was last: in which level, where by the tear's axes, and which side of it it's taken to be on. */
-	private class Was(val level: ResourceKey<Level>, val place: DoubleArray, val side: Boolean)
+	/**
+	 * Where something by a tear was last: in which level, where by the tear's axes, till when (its level's time) it's not to be
+	 * taken, and, come through and not out yet, which way it was going as it went in.
+	 */
+	private class Was(val level: ResourceKey<Level>, val place: DoubleArray, val left: Long, val way: DoubleArray?)
+
+	/** Something gone across: in at [at] (null: back out the way it came in), going [way]. */
+	private class Crossing(val at: DoubleArray?, val way: DoubleArray)
+
+	/** How long (ticks) what's come through isn't taken back: what followed it, a ship docked behind say, is outside yet, and goes in after it. */
+	private const val LEFT = 200L
 
 	private val was = HashMap<UUID, Was>()
 
-	/** How much of a ship's box may be past the edge where it goes through (blocks): its corners are mostly empty. */
+	/** How much of a ship's box may be outside it where it goes in (blocks): its corners are mostly empty. */
 	private const val SLACK = 3.0
 
 	/** How soon (seconds) before a thing's there its chunks at the other end are loaded. */
@@ -53,59 +64,74 @@ object Rifts {
 				RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d())?.let { near(ship, from, to, there.subtract(centre), rift, now, Vec3(it.x, it.y, it.z)) }
 				continue
 			}
-			if (!fits(ship, ::at, rift, hit, now)) continue
+			if (hit.at != null && !fits(ship, ::at, rift, hit.at, hit.way, now)) continue
 			// (What's touching it, docked say, with it.)
 			val box = IPSableBridge.worldAabb(ship).inflate(0.5)
 			val going = ships.filter { it === ship || IPSableBridge.worldAabb(it).intersects(box) }
-			return go(from, centre, to() ?: return false, there, going, loose.filter { Throats.shipOf(it) in going }, now, ::at)
+			return go(from, centre, to() ?: return false, there, going, loose.filter { Throats.shipOf(it) in going }, rift, hit, now, ::at)
 		}
 		for (entity in loose) {
 			val now = at(if (entity is ServerPlayer) entity.eyePosition else entity.position().add(0.0, entity.bbHeight / 2.0, 0.0))
-			moved(entity.uuid, from, rift, now) ?: continue
+			val hit = moved(entity.uuid, from, rift, now) ?: continue
 			// (Aboard a ship: with it, or not at all.)
 			if (Throats.shipOf(entity) != null) continue
-			return go(from, centre, to() ?: return false, there, emptyList(), listOf(entity), now, ::at)
+			return go(from, centre, to() ?: return false, there, emptyList(), listOf(entity), rift, hit, now, ::at)
 		}
 		return false
 	}
 
-	/** Where in its plane [id], now at [now] by [rift]'s axes, went through it since it was last seen; null if it hasn't. */
-	private fun moved(id: UUID, level: ServerLevel, rift: Rift, now: DoubleArray): DoubleArray? {
+	/** How [id], now at [now] by [rift]'s axes, has gone across since it was last seen; null if it hasn't. */
+	private fun moved(id: UUID, level: ServerLevel, rift: Rift, now: DoubleArray): Crossing? {
 		val before = was[id]?.takeIf { it.level == level.dimension() }
-		val side = now[2] > 0.0
-		// (Come through with something ahead of it, it's on that side already as it follows.)
-		val hit = before?.let { rift.crossed(it.place, now) }
-		was[id] = Was(level.dimension(), now, if (before != null && hit == null && before.place[2] > 0.0 == side) before.side else side)
-		return hit?.takeIf { before.side != side }
+		val inside = rift.clearance(now) >= 0.0
+		// (In it, it's followed: it may go in again once it's out.)
+		val left = if (before == null || inside) 0L else before.left
+		val held = level.gameTime < left
+		was[id] = Was(level.dimension(), now, left, before?.way?.takeIf { inside || held })
+		if (before == null) return null
+		val way = DoubleArray(3) { now[it] - before.place[it] }
+		val length = sqrt(way.sumOf { it * it })
+		if (length < 1e-9) return null
+		for (i in 0..2) way[i] /= length
+		if (before.way != null) {
+			// (Come through: only out the way it came is anything.)
+			val out = !inside && rift.clearance(before.place) >= 0.0
+			return if (out && (0..2).sumOf { way[it] * before.way[it] } < 0.0) Crossing(null, way) else null
+		}
+		if (held) return null
+		return rift.entered(before.place, now)?.let { Crossing(it, way) }
 	}
 
-	/** Whether [ship], through at [hit] in the plane with its middle at [now], is inside the edge all round there. */
-	private fun fits(ship: ServerSubLevel, at: (Vec3) -> DoubleArray, rift: Rift, hit: DoubleArray, now: DoubleArray): Boolean {
+	/** Whether [ship], in at [hit] going [way] with its middle at [now], is inside it all round where it's thickest that way. */
+	private fun fits(ship: ServerSubLevel, at: (Vec3) -> DoubleArray, rift: Rift, hit: DoubleArray, way: DoubleArray, now: DoubleArray): Boolean {
 		val box = IPSableBridge.worldAabb(ship)
+		val deep = rift.deepest(hit, way)
 		return listOf(box.minX, box.maxX).all { x -> listOf(box.minY, box.maxY).all { y -> listOf(box.minZ, box.maxZ).all { z ->
-			val corner = at(Vec3(x, y, z))
-			rift.clearance(hit[0] + corner[0] - now[0], hit[1] + corner[1] - now[1]) > -SLACK
+			val corner = at(Vec3(x, y, z)).let { c -> DoubleArray(3) { c[it] - now[it] } }
+			// (Square to the way it's going: how long it is doesn't matter.)
+			val along = (0..2).sumOf { corner[it] * way[it] }
+			rift.clearance(DoubleArray(3) { deep[it] + corner[it] - along * way[it] }) > -SLACK
 		} } }
 	}
 
-	/** Loads where [ship], at [now] going [v], will be at the other end ([shift] from here), if it's soon through. */
+	/** Loads where [ship], at [now] going [v], will be at the other end ([shift] from here), if it's soon in. */
 	private fun near(ship: ServerSubLevel, from: ServerLevel, to: () -> ServerLevel?, shift: Vec3, rift: Rift, now: DoubleArray, v: Vec3) {
 		if (from.dimension() == Level.END) return
 		val going = rift.place(v.x, v.y, v.z)
-		if (now[2] * going[2] >= 0.0 || -now[2] / going[2] > AHEAD) return
-		val s = -now[2] / going[2]
-		if (rift.clearance(now[0] + s * going[0], now[1] + s * going[1]) < 0.0) return
+		val hit = rift.entered(now, DoubleArray(3) { now[it] + going[it] * AHEAD }) ?: return
+		val s = sqrt((0..2).sumOf { (hit[it] - now[it]) * (hit[it] - now[it]) }) / v.length()
 		Throats.warmRound(to() ?: return, place(ship).add(v.scale(s)).add(shift), wait = false)
 	}
 
-	private fun go(from: ServerLevel, centre: Vec3, to: ServerLevel, there: Vec3, ships: List<ServerSubLevel>, loose: List<Entity>, now: DoubleArray, at: (Vec3) -> DoubleArray): Boolean {
-		val side = now[2] > 0.0
-		// (All of it's on the far side from here on, what's yet to cross too.)
-		for (ship in ships) was[ship.uniqueId] = Was(to.dimension(), at(place(ship)), side)
-		for (entity in loose) was[entity.uuid] = Was(to.dimension(), at(entity.position()), side)
+	private fun go(from: ServerLevel, centre: Vec3, to: ServerLevel, there: Vec3, ships: List<ServerSubLevel>, loose: List<Entity>, rift: Rift, hit: Crossing, now: DoubleArray, at: (Vec3) -> DoubleArray): Boolean {
+		// (Gone in, and what's with it goes in after it; out the way it came, or right through in a tick, it's done with it.)
+		val within = hit.at != null && rift.clearance(now) >= 0.0
+		fun was(place: DoubleArray) = Was(to.dimension(), place, if (within) to.gameTime + LEFT else 0L, if (within) hit.way else null)
+		for (ship in ships) was[ship.uniqueId] = was(at(Throats.eyes(from, ship, place(ship))))
+		for (entity in loose) was[entity.uuid] = was(at(if (entity is ServerPlayer) entity.eyePosition else entity.position().add(0.0, entity.bbHeight / 2.0, 0.0)))
 		LocalFrames.carry(from, to, ships, loose, there.subtract(centre), Vec3.ZERO)
-		CreateAstronautics.LOGGER.info("Rift: {} ships and {} others from {} into {}, {} up and {} across from its middle", ships.size, loose.size,
-			from.dimension().location(), to.dimension().location(), now[1], now[0])
+		CreateAstronautics.LOGGER.info("Rift: {} ships and {} others from {} into {}, at {}, {}, {} by its axes", ships.size, loose.size,
+			from.dimension().location(), to.dimension().location(), now[0], now[1], now[2])
 		return true
 	}
 

@@ -3,27 +3,45 @@ package net.kernelpanicsoft.astronautics.physics.galaxy
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * A tear in space, by its seed: a thin flat sheet, no throat to it, that's one place with another like it elsewhere. What crosses
- * one is at the other at once, just where it was by it and moving as it was, and the other side's seen straight through it.
+ * A tear in space, by its seed: a solid shape, no throat to it, that's a way into another place with a tear like it. What goes in at
+ * any of its faces is at the other at once, just where it was by it and moving as it was, so inside that one: ahead of it's
+ * the other place, straight on, and behind it still the one it came from, where it's back again if it comes out that way: as a
+ * wormhole's mouth is, with this shape for a sphere's. The other side's seen straight through its faces.
  *
- * Its [outline] is a jagged shape in its own plane, everything within [reach] of its middle: a trunk along [up], widest in
- * the middle and nothing at its ends, and branches off either side that narrow to nothing, some with a twig of their own. It
- * stands upright, [normal] level, so it's as easily gone through where there's a down.
+ * It's a trunk along [up], thickest in the middle and nothing at its ends, crooked, with branches every way round it that narrow to
+ * nothing, some with twigs of their own, all of it in flat facets as a crystal is, and within [reach] of its middle.
  */
 class Rift(seed: Long, val reach: Double) {
-	/** Square to its sheet; along its trunk; and across it, in the sheet. */
+	/** Its own axes: along its trunk, and two square to that, [normal] level. */
 	val normal: DoubleArray
 	val up: DoubleArray
 	val across: DoubleArray
 
-	/** Its edge, in its plane (across, up), blocks from its middle: one closed loop, never crossing itself. */
-	val outline: List<DoubleArray>
+	/** A length of it, by its axes (across, up, normal): from [a] to [b], how thick (its half) at each. */
+	class Piece(val a: DoubleArray, val b: DoubleArray, val from: Double, val to: Double) {
+		private val along = DoubleArray(3) { b[it] - a[it] }
+		private val square = along.sumOf { it * it }
+
+		/** Into [out], ([x], [y], [z]) from its middle line's nearest place; how thick it is there. */
+		fun nearest(x: Double, y: Double, z: Double, out: DoubleArray): Double {
+			val s = (((x - a[0]) * along[0] + (y - a[1]) * along[1] + (z - a[2]) * along[2]) / square).coerceIn(0.0, 1.0)
+			out[0] = x - a[0] - s * along[0]
+			out[1] = y - a[1] - s * along[1]
+			out[2] = z - a[2] - s * along[2]
+			return from + s * (to - from)
+		}
+	}
+
+	val pieces: List<Piece>
+
+	/** Which ways its facets face. */
+	private val facets: Array<DoubleArray>
 
 	init {
 		val random = SeededRandom(Hash.of(seed, 0x7712L))
@@ -32,132 +50,162 @@ class Rift(seed: Long, val reach: Double) {
 		normal = doubleArrayOf(cos(facing), 0.0, sin(facing))
 		up = doubleArrayOf(-sin(facing) * sin(lean), cos(lean), cos(facing) * sin(lean))
 		across = doubleArrayOf(-sin(facing) * cos(lean), -sin(lean), cos(facing) * cos(lean))
-		// (Shapes that cross themselves are drawn again: few do.)
-		var made = draw(random)
-		while (!simple(made)) made = draw(random)
-		val most = made.maxOf { hypot(it[0], it[1]) }
-		outline = made.map { doubleArrayOf(it[0] * reach / most, it[1] * reach / most) }
+		// (Spread evenly over a sphere, then each put a little out.)
+		facets = Array(FACETS) { k ->
+			val y = 1.0 - (2.0 * k + 1.0) / FACETS
+			val round = GOLDEN * k
+			val r = sqrt(1.0 - y * y)
+			unit(DoubleArray(3) { doubleArrayOf(r * cos(round), y, r * sin(round))[it] + random.range(-0.15, 0.15) })
+		}
+		val made = draw(random)
+		val scale = reach / made.maxOf { maxOf(length(it.a), length(it.b)) }
+		fun scaled(v: DoubleArray) = DoubleArray(3) { v[it] * scale }
+		pieces = made.map { Piece(scaled(it.a), scaled(it.b), it.from * scale, it.to * scale) }
 	}
 
-	/** ([x], [y], [z]) from its middle, in its plane (across, up), and how far off the sheet it is, which side by its sign. */
+	/** ([x], [y], [z]) from its middle, by its axes (across, up, normal). */
 	fun place(x: Double, y: Double, z: Double): DoubleArray {
 		fun along(v: DoubleArray) = x * v[0] + y * v[1] + z * v[2]
 		return doubleArrayOf(along(across), along(up), along(normal))
 	}
 
-	/** How far within its edge ([x], [y]) of its plane is (blocks); less than nothing outside it. */
-	fun clearance(x: Double, y: Double): Double {
-		var inside = false
-		var nearest = Double.MAX_VALUE
-		var a = outline.last()
-		for (b in outline) {
-			if (a[1] > y != b[1] > y && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside
-			val ex = b[0] - a[0]
-			val ey = b[1] - a[1]
-			val along = (((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey)).coerceIn(0.0, 1.0)
-			nearest = minOf(nearest, hypot(x - a[0] - along * ex, y - a[1] - along * ey))
-			a = b
+	/** How far inside it ([x], [y], [z]) by its axes is (blocks); less than nothing outside it, and then never farther than it is. */
+	fun clearance(x: Double, y: Double, z: Double): Double = clearance(x, y, z, pieces, DoubleArray(3))
+
+	/** The same, of only [among] its pieces ([around]'s, say); [q]: room to work in. */
+	fun clearance(x: Double, y: Double, z: Double, among: List<Piece>, q: DoubleArray): Double {
+		var best = -Double.MAX_VALUE
+		for (i in among.indices) {
+			val piece = among[i]
+			val thick = piece.nearest(x, y, z, q)
+			// (No facet has less than this of it: most pieces are too far off to matter.)
+			if (thick - LEAST * length(q) <= best) continue
+			var most = 0.0
+			for (n in facets) most = maxOf(most, q[0] * n[0] + q[1] * n[1] + q[2] * n[2])
+			best = maxOf(best, thick - most)
 		}
-		return if (inside) nearest else -nearest
+		return best
 	}
 
-	/** Where in its plane something going from [a] to [b] (each a [place]) crosses its sheet, inside its edge; null if it doesn't. */
-	fun crossed(a: DoubleArray, b: DoubleArray): DoubleArray? {
-		if (a[2] > 0.0 == b[2] > 0.0) return null
-		val s = a[2] / (a[2] - b[2])
-		val x = a[0] + s * (b[0] - a[0])
-		val y = a[1] + s * (b[1] - a[1])
-		return if (clearance(x, y) >= 0.0) doubleArrayOf(x, y) else null
+	fun clearance(p: DoubleArray) = clearance(p[0], p[1], p[2])
+
+	/** The pieces that say how far inside it anywhere within [round] of ([x], [y], [z]) is: the rest are all farther there. */
+	fun around(x: Double, y: Double, z: Double, round: Double): List<Piece> {
+		val q = DoubleArray(3)
+		val each = pieces.map { clearance(x, y, z, listOf(it), q) }
+		// (Each changes by no more than this over that far: a block a block, and what it narrows by.)
+		val least = each.max() - 2.0 * STEEPEST * round
+		return pieces.filterIndexed { i, _ -> each[i] >= least }
+	}
+
+	/** Where something going straight from [a] to [b] (each a [place]) goes into it; null if it doesn't, or starts inside. */
+	fun entered(a: DoubleArray, b: DoubleArray): DoubleArray? {
+		val along = DoubleArray(3) { b[it] - a[it] }
+		val length = length(along)
+		fun at(t: Double) = DoubleArray(3) { a[it] + along[it] * t }
+		var out = clearance(a)
+		if (out >= 0.0 || length == 0.0) return null
+		var before = 0.0
+		var t = 0.0
+		while (t < 1.0) {
+			t = minOf(1.0, t + maxOf(-0.6 * out, 0.05) / length)
+			out = clearance(at(t))
+			if (out >= 0.0) {
+				var past = t
+				repeat(12) { ((before + past) / 2.0).let { if (clearance(at(it)) >= 0.0) past = it else before = it } }
+				return at(past)
+			}
+			before = t
+		}
+		return null
+	}
+
+	/** Its thickest place on the way straight in at [at] going [way] (of length 1), before it's out again. */
+	fun deepest(at: DoubleArray, way: DoubleArray): DoubleArray {
+		var best = at
+		var most = clearance(at)
+		var t = 0.5
+		while (t < 2.0 * reach) {
+			val p = DoubleArray(3) { at[it] + way[it] * t }
+			val here = clearance(p)
+			if (here < 0.0) break
+			if (here > most) { most = here; best = p }
+			t += 0.5
+		}
+		return best
 	}
 
 	/** A shape, its trunk 2 long. */
-	private fun draw(random: SeededRandom): List<DoubleArray> {
-		// The trunk's places from the bottom: where its middle is, and half its width there.
+	private fun draw(random: SeededRandom): List<Piece> {
+		val out = ArrayList<Piece>()
+		var round = random.range(0.0, 2.0 * PI)
 		val spine = List(TRUNK + 1) { i ->
-			val y = 2.0 * i / TRUNK - 1.0
-			val end = i == 0 || i == TRUNK
-			val middle = i == TRUNK / 2
-			val x = if (middle) 0.0 else if (end) random.range(-0.12, 0.12) else (if (i % 2 == 0) 1 else -1) * random.range(0.02, 0.1)
-			val half = if (end) 0.0 else WIDE * (1.0 - abs(y).pow(1.4)) * (if (middle) 1.0 else random.range(0.6, 1.15))
-			doubleArrayOf(x, y, half)
+			round += GOLDEN + random.range(-0.5, 0.5)
+			val off = if (i == TRUNK / 2) 0.0 else random.range(0.04, 0.12)
+			doubleArrayOf(off * cos(round), 2.0 * i / TRUNK - 1.0, off * sin(round))
 		}
-		val right = side(spine, 1, random)
-		val left = side(spine, -1, random)
-		return listOf(doubleArrayOf(spine[0][0], spine[0][1])) + right + listOf(doubleArrayOf(spine[TRUNK][0], spine[TRUNK][1])) + left.reversed()
-	}
-
-	/** The trunk's edge on its [way] side (1 right, −1 left), its ends left out, from the bottom, with what branches off it there. */
-	private fun side(spine: List<DoubleArray>, way: Int, random: SeededRandom): List<DoubleArray> {
-		val out = ArrayList<DoubleArray>()
-		for (i in 1 until TRUNK) {
-			val at = doubleArrayOf(spine[i][0] + way * spine[i][2], spine[i][1])
-			out += at
-			// (Every other stretch on a side, the two sides' in turn; none off the last, too thin.)
-			if (i >= TRUNK - 1 || (i + (if (way > 0) 0 else 1)) % 2 != 0) continue
-			val next = doubleArrayOf(spine[i + 1][0] + way * spine[i + 1][2], spine[i + 1][1])
-			val y = (at[1] + next[1]) / 2.0
-			val steep = random.range(0.35, 0.8) * if (abs(y) < 0.1) (if (random.chance(0.5)) 1.0 else -1.0) else sign(y)
-			branch(out, at, next, way * cos(steep), sin(steep), random.range(0.45, 0.8) * (1.0 - 0.45 * abs(y)), way, true, random)
+		val thick = List(TRUNK + 1) { i ->
+			val y = 2.0 * i / TRUNK - 1.0
+			if (i == 0 || i == TRUNK) 0.0 else WIDE * (1.0 - abs(y).pow(1.4)) * (if (i == TRUNK / 2) 1.0 else random.range(0.65, 1.1))
+		}
+		for (i in 0 until TRUNK) out += Piece(spine[i], spine[i + 1], thick[i], thick[i + 1])
+		for (i in 1 until TRUNK) repeat(if (abs(i - TRUNK / 2) <= 2) 2 else 1) {
+			round += GOLDEN + random.range(-0.4, 0.4)
+			val y = spine[i][1]
+			val steep = random.range(0.2, 0.8) * if (abs(y) < 0.1) (if (random.chance(0.5)) 1.0 else -1.0) else sign(y)
+			val way = doubleArrayOf(cos(steep) * cos(round), sin(steep), cos(steep) * sin(round))
+			branch(out, spine[i], way, random.range(0.45, 0.85) * (1.0 - 0.45 * abs(y)), 0.55 * thick[i], true, random)
 		}
 		return out
 	}
 
-	/** Into [out], a branch out of the edge from [a] to [b] (both there but for it), going ([dx], [dy]), [length] long, to a point. */
-	private fun branch(out: MutableList<DoubleArray>, a: DoubleArray, b: DoubleArray, dx: Double, dy: Double, length: Double, way: Int, twig: Boolean, random: SeededRandom) {
-		fun between(s: Double) = doubleArrayOf(a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1]))
-		val from = between(random.range(0.15, 0.3))
-		val to = between(random.range(0.7, 0.85))
-		val root = hypot(to[0] - from[0], to[1] - from[1]) / 2.0
-		// (Square to the way it goes, toward the edge's further end.)
-		val square = if ((b[0] - a[0]) * -dy + (b[1] - a[1]) * dx > 0.0) 1.0 else -1.0
-		val near = ArrayList<DoubleArray>()
-		val far = ArrayList<DoubleArray>()
-		val mx = (from[0] + to[0]) / 2.0
-		val my = (from[1] + to[1]) / 2.0
-		for (k in 1 until BRANCH) {
+	/** Into [out], a branch from [root] going [way], [length] long, [thick] (its half) there, to a point. */
+	private fun branch(out: MutableList<Piece>, root: DoubleArray, way: DoubleArray, length: Double, thick: Double, twigs: Boolean, random: SeededRandom) {
+		val side = unit(cross(way, if (abs(way[1]) < 0.9) doubleArrayOf(0.0, 1.0, 0.0) else doubleArrayOf(1.0, 0.0, 0.0)))
+		val other = cross(way, side)
+		var round = random.range(0.0, 2.0 * PI)
+		var from = root
+		var was = thick
+		for (k in 1..BRANCH) {
 			val s = k.toDouble() / BRANCH
-			val off = (if (k % 2 == 0) 1 else -1) * random.range(0.02, 0.06) * length
-			val half = root * (1.0 - s) * random.range(0.45, 0.8)
-			val x = mx + dx * s * length - dy * square * off
-			val y = my + dy * s * length + dx * square * off
-			near += doubleArrayOf(x + dy * square * half, y - dx * square * half)
-			far += doubleArrayOf(x - dy * square * half, y + dx * square * half)
-		}
-		out += from
-		out += near
-		out += doubleArrayOf(mx + dx * length, my + dy * length)
-		val back = far.reversed()
-		out += back.first()
-		for (k in 0 until back.size - 1) {
-			// (A twig off its far side, halfway along.)
-			if (twig && k == back.size / 2 - 1 && random.chance(0.6)) {
-				val turn = 0.8 * square
-				branch(out, back[k], back[k + 1], dx * cos(turn) - dy * sin(turn), dx * sin(turn) + dy * cos(turn), 0.4 * length, way, false, random)
+			round += GOLDEN + random.range(-0.5, 0.5)
+			val off = if (k == BRANCH) 0.0 else random.range(0.03, 0.09) * length
+			val to = DoubleArray(3) { root[it] + way[it] * s * length + (side[it] * cos(round) + other[it] * sin(round)) * off }
+			val now = if (k == BRANCH) 0.0 else thick * (1.0 - s) * random.range(0.8, 1.1)
+			out += Piece(from, to, was, now)
+			if (twigs && k in 2 until BRANCH && random.chance(0.55)) {
+				val turn = random.range(0.6, 1.0)
+				val off2 = random.range(0.0, 2.0 * PI)
+				val going = DoubleArray(3) { way[it] * cos(turn) + (side[it] * cos(off2) + other[it] * sin(off2)) * sin(turn) }
+				branch(out, to, going, random.range(0.3, 0.5) * length, 0.75 * now, false, random)
 			}
-			out += back[k + 1]
+			from = to
+			was = now
 		}
-		out += to
 	}
 
 	private companion object {
-		/** Stretches of the trunk, and of a branch. */
+		/** Lengths of the trunk, and of a branch. */
 		const val TRUNK = 10
 		const val BRANCH = 5
 
-		/** Half the trunk's width at its middle, in half its length, and how far it leans at most (radians). */
-		const val WIDE = 0.24
+		/** Half the trunk's thickness at its middle, in half its length, and how far it leans at most (radians). */
+		const val WIDE = 0.19
 		const val LEAN = 0.3
 
-		/** Whether loop [p] never crosses or touches itself. */
-		fun simple(p: List<DoubleArray>): Boolean {
-			fun turn(a: DoubleArray, b: DoubleArray, c: DoubleArray) = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-			for (i in p.indices) for (j in i + 2 until p.size) {
-				if (i == 0 && j == p.size - 1) continue
-				val a = p[i]; val b = p[i + 1]
-				val c = p[j]; val d = p[(j + 1) % p.size]
-				if (turn(a, b, c) * turn(a, b, d) <= 0.0 && turn(c, d, a) * turn(c, d, b) <= 0.0) return false
-			}
-			return true
-		}
+		const val FACETS = 20
+
+		/** The least part of a way out that's along some facet's. */
+		const val LEAST = 0.6
+
+		/** The most any piece's depth changes a block. */
+		const val STEEPEST = 1.7
+
+		/** What spreads things evenly round (radians). */
+		const val GOLDEN = 2.399963
+
+		fun length(v: DoubleArray) = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+		fun unit(v: DoubleArray) = length(v).let { l -> DoubleArray(3) { v[it] / l } }
+		fun cross(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 	}
 }

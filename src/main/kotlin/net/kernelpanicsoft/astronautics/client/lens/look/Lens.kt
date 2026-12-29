@@ -12,6 +12,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL30
 import net.minecraft.resources.ResourceLocation
 import foundry.veil.api.client.render.shader.uniform.ShaderUniformAccess
@@ -175,7 +176,10 @@ object Lens {
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		event.context.setTexture("LensData", GL11.GL_TEXTURE_2D, data, 0)
-		for (module in LensModules.all) for ((name, texture) in module.textures) event.context.setTexture(name, GL11.GL_TEXTURE_2D, texture(), 0)
+		for (module in LensModules.all) {
+			for ((name, texture) in module.textures) event.context.setTexture(name, GL11.GL_TEXTURE_2D, texture(), 0)
+			for ((name, texture) in module.volumes) event.context.setTexture(name, GL12.GL_TEXTURE_3D, texture(), 0)
+		}
 	}
 
 	/**
@@ -207,7 +211,8 @@ object Lens {
 	/** The wormholes seen through: each near mouth's centre (light turned off the screen near it reads its capture). */
 	private fun uploadViews(pipeline: PostPipeline, camera: Vec3, views: List<LensCaptures.View>) {
 		for ((k, view) in views.withIndex()) {
-			val at = view.near.originPos.subtract(camera)
+			// (Where it was seen from: a tear's is from by the eye.)
+			val at = view.near.originPos.add(view.nearCapture.centres[0]).subtract(camera)
 			viewCentres[k].set(at.x.toFloat(), at.y.toFloat(), at.z.toFloat(), view.near.throat.toFloat())
 		}
 		pipeline.getUniformSafe("ViewCount").setInt(views.size)

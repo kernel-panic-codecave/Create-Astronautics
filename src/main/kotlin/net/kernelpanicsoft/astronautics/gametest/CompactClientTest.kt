@@ -158,7 +158,7 @@ class CompactClientTest {
 		}
 	}
 
-	/** The tear to the End: from far off, near, aslant and edge-on by the Sun's end, from the main island in the End, and gone through both ways, no tick of anything else between. */
+	/** The tear to the End: from far off, near, aslant, from its side and below by the Sun's end, from the main island in the End, and gone through both ways, no tick of anything else between. */
 	@ClientGameTest
 	fun ClientGameTestContext.endRift() {
 		if (!ClientTestInput.selected("endRift")) return
@@ -173,6 +173,8 @@ class CompactClientTest {
 			fun axis(v: DoubleArray) = Vector3d(v[0], v[1], v[2])
 			val normal = axis(rift!!.normal)
 			val across = axis(rift!!.across)
+			/** How far out along its normal its face is, on the [way] (1 or -1) side. */
+			fun face(way: Double) = rift!!.entered(doubleArrayOf(0.0, 0.0, 2.0 * way * rift!!.reach), DoubleArray(3))!![2]
 			/** The player's eyes at [at] from [middle], where they are or in the End, looking at [to] from it. */
 			fun look(at: Vector3d, to: Vector3d, middle: Vector3d, end: Boolean) = onServer { server ->
 				val player = server.playerList.players.first()
@@ -189,7 +191,7 @@ class CompactClientTest {
 				check(computeOnClient { Lens.showing }) { "the tear's not drawn from $distance blocks" }
 			}
 			val none = Vector3d()
-			for ((at, shot) in listOf(Vector3d(normal).mul(120.0).fma(170.0, across) to "c_aslant", Vector3d(across).mul(230.0).add(0.0, 20.0, 0.0) to "d_edge", Vector3d(normal).mul(18.0) to "e_close")) {
+			for ((at, shot) in listOf(Vector3d(normal).mul(120.0).fma(170.0, across) to "c_aslant", Vector3d(across).mul(230.0).add(0.0, 20.0, 0.0) to "d_side", Vector3d(0.0, -190.0, 0.0).fma(120.0, across) to "d_below", Vector3d(normal).mul(face(1.0) + 18.0) to "e_close")) {
 				look(at, none, none, false)
 				waitTicks(60)
 				takeScreenshot("${name}_$shot")
@@ -205,7 +207,7 @@ class CompactClientTest {
 			}
 			// Through it, out of the End and back, two blocks a tick; a shot just before and just after.
 			for (way in listOf("out", "back")) {
-				val start = Vector3d(normal).mul(if (way == "out") 13.0 else -13.0)
+				val start = Vector3d(normal).mul(if (way == "out") face(1.0) + 13.0 else face(-1.0) - 13.0)
 				look(start, Vector3d(start).negate(), if (way == "out") middle else none, way == "out")
 				waitTicks(60)
 				val from = computeOnClient { mc -> mc.level!!.dimension() }
@@ -221,7 +223,7 @@ class CompactClientTest {
 				val (there, at) = computeOnClient { mc -> mc.level!!.dimension() to mc.player!!.eyePosition }
 				CreateAstronautics.LOGGER.info("Rift, {}: through after {} ticks, in {} at {}", way, ticks, there.location(), at)
 				val rel = Vector3d(at.x, at.y, at.z).sub(if (way == "out") none else middle)
-				check(rel.length() < 20.0) { "out $rel from its middle, going $way" }
+				check(rift!!.clearance(rift!!.place(rel.x, rel.y, rel.z)) > -4.0) { "out $rel from its middle, going $way" }
 				if (way == "out") check(computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }?.parent == SystemDimensions.key(StarId.HOME)) { "out in $there" }
 				else check(there == Level.END) { "back in $there" }
 				waitTicks(2)
@@ -229,6 +231,28 @@ class CompactClientTest {
 				waitTicks(60)
 				takeScreenshot("${name}_j_${way}_later")
 			}
+			// Into it from the End, and back out the way it went in: in the End again.
+			look(Vector3d(normal).mul(face(1.0) + 7.0), none, middle, true)
+			waitTicks(60)
+			fun step(by: Double) = onServer { server ->
+				server.playerList.players.first().let { it.teleportTo(it.x + normal.x * by, it.y + normal.y * by, it.z + normal.z * by) }
+			}
+			fun inEnd() = computeOnClient { mc -> mc.level!!.dimension() } == Level.END
+			var steps = 0
+			while (inEnd()) { check(++steps < 40) { "never in" }; step(-1.0); waitTicks(2) }
+			repeat(4) { step(-1.0); waitTicks(2) }
+			waitTicks(40)
+			takeScreenshot("${name}_k_within_ahead")
+			command("execute as @p at @p run tp @s ~ ~ ~ ~90 ~")
+			waitTicks(10)
+			takeScreenshot("${name}_k_within_aside")
+			command("execute as @p at @p run tp @s ~ ~ ~ ~90 ~")
+			waitTicks(10)
+			takeScreenshot("${name}_k_within_behind")
+			check(!inEnd()) { "moved back while still in it" }
+			steps = 0
+			while (!inEnd()) { check(++steps < 40) { "never back out the way it came" }; step(1.0); waitTicks(2) }
+			CreateAstronautics.LOGGER.info("Rift: turned round in it, back in the End after {} steps", steps)
 		}
 	}
 

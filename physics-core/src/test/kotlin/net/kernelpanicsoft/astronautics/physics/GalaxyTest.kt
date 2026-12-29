@@ -6,6 +6,9 @@ import java.util.stream.IntStream
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.pow
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -289,17 +292,37 @@ class GalaxyTest {
 	fun riftsAreTears() {
 		for (seed in 0L until 200L) {
 			val rift = Rift(seed, 120.0)
-			assertEquals(rift.outline.map { it.toList() }, Rift(seed, 120.0).outline.map { it.toList() })
-			assertEquals(120.0, rift.outline.maxOf { sqrt(it[0] * it[0] + it[1] * it[1]) }, 1e-6)
-			assertTrue(rift.outline.size in 60..260, "${rift.outline.size} edges")
-			assertTrue(rift.clearance(0.0, 0.0) > 12.0, "only ${rift.clearance(0.0, 0.0)} from its middle to its edge, seed $seed")
-			assertTrue(rift.outline.maxOf { it[0] } > 40.0 && rift.outline.minOf { it[0] } < -40.0, "no branches off one side, seed $seed")
+			val ends = rift.pieces.flatMap { listOf(it.a, it.b) }
+			assertEquals(ends.map { it.toList() }, Rift(seed, 120.0).pieces.flatMap { listOf(it.a.toList(), it.b.toList()) })
+			assertEquals(120.0, ends.maxOf { p -> sqrt(p.sumOf { it * it }) }, 1e-6)
+			assertTrue(rift.pieces.size in 50..250, "${rift.pieces.size} pieces")
+			assertTrue(rift.clearance(0.0, 0.0, 0.0) > 12.0, "only ${rift.clearance(0.0, 0.0, 0.0)} deep in its middle, seed $seed")
+			// (Out from its trunk every way, not in one plane.)
+			for (way in 0 until 4) {
+				val x = cos(way * PI / 4.0)
+				val z = sin(way * PI / 4.0)
+				assertTrue(ends.maxOf { it[0] * x + it[2] * z } > 30.0 && ends.minOf { it[0] * x + it[2] * z } < -30.0, "no branches one way, seed $seed")
+			}
 			val axes = listOf(rift.across, rift.up, rift.normal)
 			for (a in axes) for (b in axes) assertEquals(if (a === b) 1.0 else 0.0, (0..2).sumOf { a[it] * b[it] }, 1e-12)
-			fun off(d: Double, x: Double) = (0..2).map { rift.normal[it] * d + rift.across[it] * x }.let { rift.place(it[0], it[1], it[2]) }
-			assertTrue(rift.crossed(off(1.0, 2.0), off(-2.0, 2.0)) != null, "not gone through")
-			assertTrue(rift.crossed(off(1.0, 2.0), off(0.5, 2.0)) == null, "gone through on one side of it")
-			assertTrue(rift.crossed(off(1.0, 119.0), off(-2.0, 119.0)) == null, "gone through past its edge")
+			val some = SeededRandom(seed)
+			val q = DoubleArray(3)
+			repeat(20) {
+				val at = DoubleArray(3) { some.range(-130.0, 130.0) }
+				val near = rift.around(at[0], at[1], at[2], 4.0)
+				repeat(5) {
+					val p = DoubleArray(3) { at[it] + some.range(-2.3, 2.3) }
+					assertEquals(rift.clearance(p), rift.clearance(p[0], p[1], p[2], near, q), 1e-9)
+				}
+			}
+			// (Gone into from any side, never out of.)
+			for (way in 0 until 8) {
+				val from = doubleArrayOf(300.0 * cos(way * PI / 4.0), 0.0, 300.0 * sin(way * PI / 4.0))
+				val hit = rift.entered(from, DoubleArray(3))
+				assertTrue(hit != null && rift.clearance(hit) in 0.0..0.5, "not gone into, seed $seed")
+				assertTrue(rift.entered(DoubleArray(3), from) == null, "gone into on the way out, seed $seed")
+			}
+			assertTrue(rift.entered(doubleArrayOf(125.0, 0.0, 125.0), doubleArrayOf(125.0, 0.0, -125.0)) == null, "gone into past its reach")
 		}
 	}
 

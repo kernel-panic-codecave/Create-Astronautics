@@ -271,7 +271,7 @@ class NaturalWormholeGameTest {
 
 	/**
 	 * The home system's tear to the End: a ship through it is over the End's void at once, just where it was by it and going as it
-	 * was, an armour stand on it, its frame let go; turned back, it's by the Sun's end again. One going past the tear's edge isn't taken.
+	 * was, an armour stand on it, its frame let go; turned back, it's by the Sun's end again. One going past the tear isn't taken, nor one on its way out of it.
 	 */
 	@GameTest(template = SMALL, batch = "astronautics_end_rift", timeoutTicks = 1200)
 	fun GameTestHelper.aShipThroughTheRiftAndBack() {
@@ -283,6 +283,9 @@ class NaturalWormholeGameTest {
 		val centre = galaxy.wormholes.endPlace.let { Vector3d(it[0], it[1], it[2]) }
 		fun axis(v: DoubleArray) = Vector3d(v[0], v[1], v[2])
 		val normal = axis(rift.normal)
+		// (Where it goes in, 3 up its trunk, from either side; and from how far out it's sure to be outside.)
+		val front = rift.entered(doubleArrayOf(0.0, 3.0, 2.0 * rift.reach), doubleArrayOf(0.0, 3.0, 0.0))!![2]
+		val back = rift.entered(doubleArrayOf(0.0, 3.0, -2.0 * rift.reach), doubleArrayOf(0.0, 3.0, 0.0))!![2]
 		val there = NaturalWormholes.by(server, link, StarId.HOME)!!
 		ship(there)
 		// (A ship keeps its id wherever it goes: an earlier run's may be in the End still.)
@@ -306,19 +309,19 @@ class NaturalWormholeGameTest {
 			} else if (stage == 1) {
 				val (_, l, s) = held() ?: throw GameTestAssertException("taken past the tear's edge")
 				if (place(s).dot(normal) > -20.0) return@onEachTick
-				send(l, s, Vector3d(normal).mul(60.0).fma(3.0, axis(rift.up)), Vector3d(normal).mul(-SPEED))
+				send(l, s, Vector3d(normal).mul(front + 40.0).fma(3.0, axis(rift.up)), Vector3d(normal).mul(-SPEED))
 				stage = 2
 				since = tick
 			} else if (stage == 2) {
 				held()?.let { (_, l, s) ->
-					if (stand == null && place(s).dot(normal) < 30.0) stand = stand(l, s)
+					if (stand == null && place(s).dot(normal) < front + 15.0) stand = stand(l, s)
 					before = place(s)
 				}
 				val ship = LocalFrames.ships(end).firstOrNull { it.uniqueId == id } ?: return@onEachTick
 				val rel = place(ship).sub(centre)
 				val u = going(ship)
 				CreateAstronautics.LOGGER.info("Rift test: in the End after {} ticks, from {} to {} from its middle, going {}", tick - since, before, rel, u)
-				assertTrue(rel.dot(normal) < 0.5 && rel.dot(normal) > -8.0 && rel.distance(before) < 8.0) { "out at $rel, in at $before" }
+				assertTrue(rel.dot(normal) < front + 0.5 && rel.dot(normal) > front - 8.0 && rel.distance(before) < 8.0) { "out at $rel, in at $before" }
 				assertTrue(u.distance(Vector3d(normal).mul(-SPEED)) < 0.05 * SPEED) { "out going $u" }
 				assertTrue(on(end, stand!!, ship)) { "the armour stand's not on it in the End" }
 				assertTrue(held() == null) { "it's by the Sun's end too" }
@@ -328,7 +331,7 @@ class NaturalWormholeGameTest {
 			} else if (stage == 3) {
 				// (Well through, and back the way it came.)
 				val ship = LocalFrames.ships(end).firstOrNull { it.uniqueId == id } ?: throw GameTestAssertException("gone from the End by itself")
-				if (place(ship).sub(centre).dot(normal) > -15.0) return@onEachTick
+				if (place(ship).sub(centre).dot(normal) > back - 15.0) return@onEachTick
 				RigidBodyHandle.of(ship)!!.addLinearAndAngularVelocity(Vector3d(normal).mul(SPEED).sub(going(ship)), Vector3d())
 				end.getEntity(stand!!)?.discard()
 				stage = 4
@@ -339,7 +342,7 @@ class NaturalWormholeGameTest {
 				CreateAstronautics.LOGGER.info("Rift test: back by the Sun after {} ticks, at {} going {}", tick - since, p, going(ship))
 				assertTrue(frame.parent == SystemDimensions.key(StarId.HOME) && frame.passage == null) { "out in ${frame.parent.location()}" }
 				assertTrue(LocalFrames.ships(end).none { it.uniqueId == id }) { "a ship still in the End" }
-				assertTrue(p.dot(normal) > -0.5 && p.dot(normal) < 8.0 && going(ship).dot(normal) > 0.9 * SPEED) { "out at $p going ${going(ship)}" }
+				assertTrue(p.dot(normal) > back - 0.5 && p.dot(normal) < back + 8.0 && going(ship).dot(normal) > 0.9 * SPEED) { "out at $p going ${going(ship)}" }
 				remove(l, ship)
 				LocalFrames.remove(server, frame.id)
 				succeed()
