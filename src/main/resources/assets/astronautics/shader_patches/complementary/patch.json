@@ -9,6 +9,7 @@
 		{ "file": "/shaders.properties", "find": "#if CLOUD_STYLE_DEFINE != 50", "put": "#if 50 != 50" },
 		{ "file": "/program/gbuffers_clouds.glsl", "find": "CLOUD_STYLE_DEFINE", "put": "50", "times": 8 },
 		{ "file": "/program/gbuffers_clouds.glsl", "find": "texture2D(tex, texCoord) * vec4(vec3(1.0), glColor.a);", "put": "astronauticsCloud();" },
+		{ "file": "/program/gbuffers_clouds.glsl", "find": "    #include \"/lib/colors/cloudColors.glsl\"", "put": "    #ifdef OVERWORLD\n    #include \"/lib/colors/cloudColors.glsl\"\n    #endif" },
 		{ "file": "/program/gbuffers_clouds.glsl", "find": "//Program//", "put": "@clouds.glsl", "times": 2 },
 		{ "file": "/program/gbuffers_clouds.glsl", "find": "float cloudDistance = 375.0;", "put": "float cloudDistance = 375.0; if (CloudOurs > 0.5) cloudDistance = 1.0e9;" },
 		{ "file": "/lib/atmospherics/sky.glsl", "find": "vec3 GetSky(float VdotU", "put": "vec3 GetPackSky(float VdotU" },
