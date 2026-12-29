@@ -3,11 +3,13 @@ package net.kernelpanicsoft.astronautics.physics.land
 import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -90,8 +92,9 @@ internal class Ice(private val land: Land) {
 			val edge = wide * (1.0 + 0.55 * noise.at(1.4 * a + 97.0 * berg.seed, 1.4 * b, 31.0 * berg.seed, 3))
 			if (r > edge) continue
 			val high = berg.high * (0.4 + 0.6 * near)
-			// (Flat, a little tilted; its foot worn in under the water.)
-			val top = sea + high * (1.0 + 0.25 * dx / wide)
+			// (Flat, a little tilted, each its own way, and not quite even; its foot worn in under the water.)
+			val lean = 40.0 * berg.seed
+			val top = sea + high * (1.0 + 0.22 * (dx * cos(lean) + dz * sin(lean)) / wide) + 1.6 * noise.at(gx / 38.0, gy / 38.0, gz / 38.0, 2)
 			if (top <= out.top) continue
 			out.top = top
 			out.from = max(sea - 2.5 * high * min(1.0, 0.35 + 3.0 * (1.0 - r / edge)), ground)

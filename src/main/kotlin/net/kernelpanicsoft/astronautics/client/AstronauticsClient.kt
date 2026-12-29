@@ -66,6 +66,7 @@ object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
 		SeatedLook.init()
+		VentSteam.init()
 		LocalTime.camera = { Minecraft.getInstance().gameRenderer.mainCamera.takeIf { it.isInitialized }?.position }
 		LodTerrain.init()
 		CloudShade.init()

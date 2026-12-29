@@ -65,11 +65,13 @@ class RealisticLandGameTest {
 			"sheet" to { it.range < 0.2 && it.ice!!.from == it.ground && it.height - it.ground > 30 },
 			"afloat" to { it.ice!!.from > it.ground + 4 })
 		val found = kinds.mapValues { ArrayList<ChunkPos>() }
-		var any = 0; var tries = 0
-		while (tries < 60_000 && found.values.any { it.size < 4 }) {
-			tries++
-			// (Toward a pole, mostly.)
-			val x = random.nextInt(4_000_000) - 2_000_000; val z = random.nextInt(4_000_000) - 2_000_000
+		var any = 0; var tries = 0; var x0 = 0; var z0 = 0
+		while (tries < 12_000 && found.values.any { it.size < 4 }) {
+			// (Toward a pole; and a good few looked at about each place, as ground near ground that's worked out costs far less.)
+			if (tries++ % 40 == 0) { do { x0 = random.nextInt(4_000_000) - 2_000_000; z0 = random.nextInt(4_000_000) - 2_000_000 } while (land.warmth(x0, z0) > -0.45) }
+			if (tries % 1000 == 0) CreateAstronautics.LOGGER.info("Realistic ice: {} of {} places so far; {}", any, tries, found.mapValues { it.value.size })
+			val x = x0 + random.nextInt(6000) - 3000; val z = z0 + random.nextInt(6000) - 3000
+			if (found.values.any { all -> all.any { it.x == x shr 4 && it.z == z shr 4 } }) continue
 			val column = land.column(x, z)
 			if (column.ice == null) continue
 			any++
@@ -133,7 +135,7 @@ class RealisticLandGameTest {
 				if (column.water == Land.NONE || column.fire?.spring == null) continue
 				for (y in column.top + 1 until column.water.toInt()) if (chunk.getBlockState(at.set(bx, y, bz)).let { it.`is`(Blocks.WATER) || it.`is`(Blocks.BUBBLE_COLUMN) }) wet++ else dry++
 				for ((ax, az) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) land.column(bx + ax, bz + az).let { if (it.water != column.water && it.top < column.water.toInt() - 1) leaks++ }
-				if (column.fire!!.spring!!.at < 0.4 && !SpringBiomes.any(chunk.getNoiseBiome(bx shr 2, column.water.toInt() shr 2, bz shr 2))) elsewhere++
+				if (column.fire!!.spring!!.at < 0.4 && (!SpringBiomes.any(chunk.getNoiseBiome(bx shr 2, column.water.toInt() shr 2, bz shr 2)) || !grid[z * 16 + x].biome.startsWith("astronautics:"))) elsewhere++
 			}
 		}
 		PlanetSurfaces.remove(server, own)
@@ -142,6 +144,58 @@ class RealisticLandGameTest {
 		assertTrue(leaks == 0) { "$leaks sides of springs open" }
 		assertTrue(elsewhere < 20) { "$elsewhere columns of springs in another biome" }
 		assertTrue(differ == 0) { "$differ columns other than the far terrain's" }
+		succeed()
+	}
+
+	/** Caverns as chunks are made: hollow, their lakes full and level, held in; nothing of them under a river or the sea. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticCavernsHoldTheirLakes() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_caverns"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val random = Random(14)
+		val found = ArrayList<ChunkPos>()
+		var tries = 0; var x0 = 0; var z0 = 0; var holes = 0
+		while (tries < 300_000 && found.size < 10) {
+			if (tries++ % 400 == 0) { x0 = random.nextInt(4_000_000) - 2_000_000; z0 = random.nextInt(2_000_000) - 1_000_000 }
+			if (tries % 20_000 == 0) CreateAstronautics.LOGGER.info("Realistic caverns: {} in {} places so far", found.size, tries)
+			val x = x0 + random.nextInt(2400); val z = z0 + random.nextInt(2400)
+			val cave = land.cave(x, z) ?: continue
+			val chunk = ChunkPos(x shr 4, z shr 4)
+			if (land.column(x, z).fire != null || chunk in found || found.count { abs(it.x - chunk.x) < 150 && abs(it.z - chunk.z) < 150 } > 2) continue
+			// (Lakes, mostly, and holes.)
+			if (land.column(x, z).hole) { if (holes++ < 3) found += chunk } else if (cave.floor < cave.level - 1) found += chunk
+		}
+		assertTrue(found.size == 10) { "only ${found.size} in $tries places" }
+		val at = BlockPos.MutableBlockPos()
+		var air = 0; var solid = 0; var wet = 0; var dry = 0; var leaks = 0; var unsealed = 0; var tallest = 0
+		for (p in found) {
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			for (z in 0 until 16) for (x in 0 until 16) {
+				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+				val column = land.column(bx, bz)
+				val cave = land.cave(bx, bz) ?: continue
+				val roof = minOf(cave.roof, column.ground)
+				tallest = maxOf(tallest, (roof - cave.floor).toInt())
+				if (!column.hole && column.water != Land.NONE && cave.roof > column.ground - 20) unsealed++
+				for (y in ceil(cave.floor).toInt() until ceil(roof).toInt()) {
+					val state = chunk.getBlockState(at.set(bx, y, bz))
+					if (y < cave.level) { if (state.`is`(Blocks.WATER)) wet++ else dry++ } else if (state.isAir) air++ else solid++
+					// (No water with nothing beside or under it.)
+					if (state.`is`(Blocks.WATER) && x in 1..14 && z in 1..14)
+						for ((ax, ay, az) in listOf(Triple(1, 0, 0), Triple(-1, 0, 0), Triple(0, 0, 1), Triple(0, 0, -1), Triple(0, -1, 0))) if (chunk.getBlockState(at.set(bx + ax, y + ay, bz + az)).isAir) leaks++
+				}
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic caverns: 10 chunks of them in {} places ({} holes); {} blocks open, {} not; {} of lake, {} not; {} leaks; {} columns too near water; {} at the tallest", tries, holes, air, solid, wet, dry, leaks, unsealed, tallest)
+		assertTrue(air > 5000 && solid == 0) { "$solid blocks of caverns not open, $air open" }
+		assertTrue(wet > 300 && dry == 0) { "$dry blocks of their lakes not water, $wet water" }
+		assertTrue(leaks < wet / 100) { "$leaks leaks" }
+		assertTrue(unsealed == 0) { "$unsealed columns too near water" }
 		succeed()
 	}
 
@@ -157,11 +211,13 @@ class RealisticLandGameTest {
 		val sampler = LodTiles.ground(planet).sampler
 		val random = Random(9)
 		val found = ArrayList<ChunkPos>()
-		var tries = 0
-		while (tries < 80_000 && found.size < 6) {
-			tries++
-			val x = random.nextInt(4_000_000) - 2_000_000; val z = random.nextInt(4_000_000) - 2_000_000
-			if (land.column(x, z).sand > 10) found += ChunkPos(x shr 4, z shr 4)
+		var tries = 0; var x0 = 0; var z0 = 0
+		while (tries < 12_000 && found.size < 6) {
+			// (Where it's hot; and no more than one about each place.)
+			if (tries++ % 40 == 0) do { x0 = random.nextInt(4_000_000) - 2_000_000; z0 = random.nextInt(4_000_000) - 2_000_000 } while (land.warmth(x0, z0) < 0.6)
+			if (tries % 1000 == 0) CreateAstronautics.LOGGER.info("Realistic dunes: {} in {} places so far", found.size, tries)
+			val x = x0 + random.nextInt(6000) - 3000; val z = z0 + random.nextInt(6000) - 3000
+			if (found.none { abs(it.minBlockX - x) < 20_000 && abs(it.minBlockZ - z) < 20_000 } && land.column(x, z).sand > 10) found += ChunkPos(x shr 4, z shr 4)
 		}
 		assertTrue(found.size == 6) { "only ${found.size} dunes in $tries places" }
 		val at = BlockPos.MutableBlockPos()

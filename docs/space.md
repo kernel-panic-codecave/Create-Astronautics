@@ -1151,6 +1151,24 @@ written as a plan.
     sandstones, tilted; P old granites under the ice; K rusty sandstone over basalt, near flat; N lava flows, crumpled in its
     highlands; D broken rock over basalt, no folds; Y the nether's. Bare on their steep slopes too, but for ground banded already.
   - Giants' styles (the user's; built: Their styles, under Giants drawn as thick air).
+  - Volcanoes (built: `Volcanoes`): cones, broad shields, calderas with a lake (some with a cone of their own in it) and, at sea, chains of
+    islands, each older and lower than the last, till they're reefs round a lagoon; curved arcs of cones too. Most of those on land are by a
+    range's foot, one to a plot of 6500 blocks at most, clear of rivers. An active one's crater holds lava; fresh flows are bare and dark. How many,
+    how big and how many still active are the planet class's (`volcanoes`). Their rock is `strata/volcanic`'s. No eruptions.
+  - Hot springs and sour lakes (built: `Springs`, `SpringBiomes`): fields of pools on the sides of volcanoes not long quiet, ringed in colours, on
+    white steps; some sour. Quiet cones may have a sour lake in the crater. Their water's colour is their biome's: `hot_springs`, `acid_springs`,
+    `sulfur_lake`. Thermal vents on their beds steam. The sour ones are in `#astronautics:sulfurous`: to kill by H2S (the user's), when there are
+    environmental hazards.
+  - Ice (built: `Ice`): sheets by the poles, thin at the edge and higher inland, peaks sticking out; glaciers down the rivers' valleys, crevassed
+    where they're steep, rubble at their sides, their rivers from their ends; shelves afloat ending in cliffs, flat bergs off them, fewer the
+    further. A dry world has sheets and glaciers in its caps alone.
+  - Dunes (built: `Dunes`): seas of sand in deserts' low country, and anywhere low on a dry world: ridges across the wind, gentle up their backs
+    and down a steep face, crescents where there's little sand, ripples on them; the biome's own sand.
+  - Canyons (the user's; built: `Land.ground`, `Drainage.canyon`): in low country here and there that isn't cold, a plateau some 90 blocks up, its rivers
+    left where they'd be, so deep in it: up from them in ledges, a slope of what's fallen under each cliff, at the same heights on both sides; the bigger the river the wider.
+  - Caverns (the user's; built: `Caverns`, `PlanetLand.cave`): one to four chambers 100 to 300 blocks across, some 80 high under mountains, joined by passages; one
+    water through them all, with a river between their lakes; pillars, ledges; some fallen in, a sheer hole down to them. Sealed off from rivers and the sea.
+    Lush caves where it's rainy over them, dripstone caves where it's drier. Lava tubes down the sides of volcanoes, open at their lower ends.
   - Ores by world (the user's): which, how much and how deep the planet style's, from how the world came to be. Coal only where
     there's been life enough to bury (class M); others by their making. A style that says nothing has the game's own. A
     pack's or mod's ores in the lists too, by tag; what Create needs (iron, copper, zinc) all found on the starting world.

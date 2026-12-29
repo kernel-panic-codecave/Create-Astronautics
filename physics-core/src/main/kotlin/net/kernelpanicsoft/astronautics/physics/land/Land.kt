@@ -7,6 +7,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * A planet's land as water has worn it (the Realistic world type, docs/space.md): how high the ground is at a place, and
@@ -70,7 +71,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 
 	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), what its biomes go by; how much of its country is mountains, and tableland (0 to 1), and how far (blocks) it is from a river, if near one; whether its river's a lake there; and how deep its dunes' [sand] is. */
 	class Place(val height: Double, val water: Double, val bank: Double, val inland: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Fire? = null, val ice: Sheet? = null, val sand: Double = 0.0) {
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Fire? = null, val ice: Sheet? = null, val sand: Double = 0.0, val hole: Boolean = false) {
 		internal fun with(fire: Fire, height: Double = this.height, water: Double = this.water, bank: Double = this.bank): Place =
 			Place(height, water, bank, inland, erosion, ridges, range, table, shore, water != NONE, fire, ice, sand)
 	}
@@ -78,9 +79,9 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	/** What a hot spring makes of one: whether it's [sour] (sulphur in it, and in the air over it); whether it's a crater's [lake]; and how far out in its pool it is (1: its edge; [FAR]: just of its field), or, by a lake, how high over it (blocks). */
 	class Spring(val sour: Boolean, val lake: Boolean, val at: Double)
 
-	/** What a volcano makes of a place: [lava] in it up to there ([NONE]: none), how [bare] it is of soil (0 to 1), down to where ([from]) its rock is its own, how far out it is (0 its middle, 1 its foot) and how [old] (0 to 1). */
-	class Fire(val lava: Double, val bare: Double, val from: Double, val out: Double, val old: Double, val spring: Spring? = null) {
-		internal fun with(spring: Spring): Fire = Fire(lava, bare, from, out, old, spring)
+	/** What a volcano makes of a place: [lava] in it up to there ([NONE]: none), how [bare] it is of soil (0 to 1), down to where ([from]) its rock is its own, how far out it is (0 its middle, 1 its foot) and how [old] (0 to 1); how far [aside] of a lava tube's middle it is, and how [deep] that is (blocks). */
+	class Fire(val lava: Double, val bare: Double, val from: Double, val out: Double, val old: Double, val aside: Double = FAR, val deep: Double = 0.0, val spring: Spring? = null) {
+		internal fun with(spring: Spring): Fire = Fire(lava, bare, from, out, old, FAR, 0.0, spring)
 	}
 
 	val globe = GuyouMap(side / 2.0)
@@ -91,6 +92,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	private val tables = GlobeNoise(seed xor 0x51AB21)
 	private val tops = GlobeNoise(seed xor 0x51AB22)
 	private val rough = GlobeNoise(seed xor 0x51AB23)
+	private val canyons = GlobeNoise(seed xor 0xCA2B0)
 	private val beds = GlobeNoise(seed xor 0x51AB24)
 	private val peaks = GlobeNoise(seed xor 0x51AB26)
 	private val folds = GlobeNoise(seed xor 0x51AB25)
@@ -101,8 +103,9 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	private val ice = Ice(this)
 	private val dunes = Dunes(this)
 	private val springs = Springs(this)
+	private val caverns = Caverns(this)
 
-	private class Room { val at = DoubleArray(3); val country = Country(); val query = Drainage.Query(); val sand = Dunes.Query(); val volcano = Volcanoes.Query(); val ice = Ice.Query(); val chill = DoubleArray(3) }
+	private class Room { val at = DoubleArray(3); val country = Country(); val query = Drainage.Query(); val cave = Caverns.Query(); val heat = DoubleArray(3); val sand = Dunes.Query(); val volcano = Volcanoes.Query(); val ice = Ice.Query(); val chill = DoubleArray(3) }
 	private val room = ThreadLocal.withInitial { Room() }
 
 	/** The country at ([x], [z]), into [out]. */
@@ -174,13 +177,14 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		val warm = chill[0]; val within = chill[1]; val hot = chill[2]
 		val place = sprung(x, z, cell)
 		if (warm >= 0.35 && within < -Ice.SHED) {
-			if (hot < 0.5 || place.water != NONE || place.bank != NONE || place.fire != null || !settings.worn) return place
+			if (hot < 0.5 || place.water != NONE || place.bank != NONE || place.fire != null || place.hole || !settings.worn) return place
 			globe.toGlobe(x, z, room.at)
 			val country = room.country; val sand = room.sand
 			if (!dunes.ask(room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, country, hot, place.shore, cell, sand)) return place
 			val flat = country.low + 0.3 * (country.summit - country.low)
 			return Place(min(place.height + (flat - place.height) * smooth(1.2 * sand.much) + sand.deep, HIGHEST + 6.0), NONE, NONE, place.inland, place.erosion, place.ridges, place.range, place.table, place.shore, sand = sand.deep)
 		}
+		if (place.hole) return place
 		// (None on what's lately run from a volcano.)
 		if (place.fire != null && (place.fire.bare > 0.4 || place.fire.lava != NONE || place.fire.spring != null)) return place
 		val ice = room.ice
@@ -191,9 +195,46 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	}
 
 	/** The place at ([x], [z]) under any ice; of ground looked at only every [cell] blocks, its valleys too small for that evened out. */
+	/** [place], or what's down the hole where a cavern's roof has fallen in there: sheer, what fell heaped in the middle; water, if it's low enough. */
+	private fun holed(x: Double, z: Double, place: Place, cell: Double): Place {
+		val room = room.get(); val out = room.cave
+		globe.toGlobe(x, z, room.at)
+		val any = caverns.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, out) { room.query.glacier = NONE; ground(x, z, cell) }
+		if (!any || out.hole <= 0.0) return place
+		// (Its lip first, the chamber still under that; then sheer.)
+		if (out.hole < LIP) return Place(place.height - 1.6 * out.hole, NONE, NONE, place.inland, place.erosion, place.ridges, place.range, place.table, place.shore)
+		val low = min(out.floor + 0.5 * min(out.hole - LIP, 9.0), place.height - 1.6 * LIP)
+		val water = if (out.level != NONE && low < out.level - 1.0) out.level else NONE
+		return Place(low, water, NONE, place.inland, place.erosion, place.ridges, place.range, place.table, place.shore, water != NONE, hole = true)
+	}
+
+	/** A cavern under a place: its [floor] and [roof], and its water's top ([NONE]: none). */
+	class Cave(val floor: Double, val roof: Double, val level: Double)
+
+	/**
+	 * The cavern (or lava tube) under ([x], [z]), if there is, its [ground] so high there: sealed off from the sea, and from rivers' water ([wet]: there's some over it, or
+	 * by it); [fallen] in there, or not; on a volcano, by its [fire].
+	 */
+	fun cave(x: Double, z: Double, ground: Double, wet: Boolean, fallen: Boolean, fire: Fire?): Cave? {
+		if (!settings.worn) return null
+		if (fire != null) {
+			if (fire.aside >= TUBE || wet || ground < settings.sea + 2.0) return null
+			val tall = TUBE * sqrt(1.0 - (fire.aside / TUBE) * (fire.aside / TUBE))
+			return Cave(ground - fire.deep - 0.55 * tall, ground - fire.deep + 0.75 * tall, NONE)
+		}
+		val room = room.get(); val out = room.cave
+		globe.toGlobe(x, z, room.at)
+		if (!caverns.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, out) {}) return null
+		if (fallen) return Cave(ground, Double.MAX_VALUE, out.level)
+		val sealed = if (wet || ground < settings.sea + 3.0) SEALED else COVERED
+		val roof = min(out.roof, ground - sealed)
+		return if (roof > out.floor + 2.0) Cave(out.floor, roof, out.level) else null
+	}
+
 	/** The ground, with what hot springs there are. */
 	private fun sprung(x: Double, z: Double, cell: Double): Place {
 		val place = ground(x, z, cell)
+		if (place.fire == null && cell <= HOLES && settings.worn && place.water == NONE && place.bank == NONE && place.height > settings.sea + 3.0) return holed(x, z, place, cell)
 		if (place.fire == null || !settings.volcanoes.lakes || cell > SPRINGS) return place
 		return springs.at(x, z, place, room.get().volcano) { room.get().query.glacier = NONE; ground(x, z, cell) }
 	}
@@ -222,12 +263,28 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 			return Place(height, NONE, NONE, c, erosion(country), 0.25 + 0.3 * country.odd, country.range, country.table, FAR)
 		}
 		val q = room.query
+		// (Canyon country: a plateau, its rivers deep in it. None by the sea, in ranges, or where it's cold.)
+		var much = if (country.inland < COAST + 0.15) 0.0 else smooth((canyons.at(gx / 22_000.0, gy / 22_000.0, gz / 22_000.0, 2) - 0.13) / 0.12) * (1.0 - smooth(country.range / 0.4)) * smooth((c - COAST - 0.15) / 0.2)
+		if (much > 0.0 && cold != null) { cold.at(x, z, room.heat); much *= smooth((room.heat[2] - 0.1) / 0.2) }
+		q.plateau = 0.0
+		if (much > 0.0) {
+			q.plateau = min(country.low + settings.relief * (88.0 + 30.0 * rough.at(gx / 1500.0, gy / 1500.0, gz / 1500.0, 3)), HIGHEST - 20.0)
+			// (Wider and narrower along it; bays and noses in its sides.)
+			q.jag = 26.0 * rough.at(gx / 75.0, gy / 75.0, gz / 75.0, 3) + 62.0 * rough.at(gx / 420.0, gy / 420.0, gz / 420.0, 2)
+			q.ledges = 14.0 * rough.at(gx / 700.0, gy / 700.0, gz / 700.0, 1)
+		}
 		drainage.ask(x, z, country, drainage.levels(cell), q, cell)
+		val plateau = q.plateau; q.plateau = 0.0
 		var height = q.floor
 		val left = max(min(country.summit, q.held) - q.floor, 0.0)
 		height += left * q.evened
 		if (cell < 16.0) {
 			height += rough.at(gx / 22.0, gy / 22.0, gz / 22.0, 2) * min(1.0, 0.12 * q.apart) * (0.8 + 1.8 * country.range)
+		}
+		if (much > 0.0) {
+			// (On top, still a little of the country's own ups and downs.)
+			val most = min(q.canyon, plateau) + 0.3 * (height - country.low).coerceIn(0.0, 40.0) * smooth((min(q.canyon, plateau) - plateau + 6.0) / 6.0) * smooth((q.shore - 90.0) / 200.0)
+			height += (most - height) * much
 		}
 		height = height.coerceIn(sea + min(1.0, 14.0 * (c - COAST)), HIGHEST + 6.0)
 		if (fire && q.wet == Double.MAX_VALUE && q.bank <= 0.0) {
@@ -252,7 +309,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		// (An island's as far inland as it's high.)
 		val inland = if (c < COAST) (if (top > settings.sea) COAST + 0.03 + 0.3 * smooth((top - settings.sea) / 14.0) else c) else c
 		return Place(top, volcano.lake, if (volcano.lake == NONE && volcano.lava == NONE) volcano.rim else NONE, inland, erosion + (-0.45 - erosion) * smooth((up - 0.55) / 0.4), (0.07 + 0.6 * up) * if (country.odd < 0.0) -1.0 else 1.0, country.range, country.table, FAR, volcano.lake != NONE,
-			Fire(volcano.lava, volcano.bare, min(under, top - 12.0), volcano.out, v.old))
+			Fire(volcano.lava, volcano.bare, min(under, top - 12.0), volcano.out, v.old, volcano.aside, volcano.deep))
 	}
 
 	/** The higher of the two, but rounded in where they meet. */
@@ -277,8 +334,17 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	fun springs(x: Double, z: Double): List<Pool> = if (!settings.volcanoes.lakes) emptyList() else volcanoes.of(x, z).flatMap { springs.list(it.volcano, it.x, it.z, it.turn) }
 
 	companion object {
+		/** How much ground there is over a cavern, at least; and under water. */
+		private const val COVERED = 9.0
+		/** How wide a lava tube is (from its middle, blocks). */
+		private const val TUBE = 6.5
+		private const val SEALED = 22.0
+
 		/** Ground seen every so many blocks has no springs to be seen. */
 		private const val SPRINGS = 24.0
+		private const val HOLES = 8.0
+		/** How wide the lip of a hole down to a cavern is (blocks). */
+		private const val LIP = 2.5
 
 		/** How far inland the shore is. */
 		const val COAST = -0.16

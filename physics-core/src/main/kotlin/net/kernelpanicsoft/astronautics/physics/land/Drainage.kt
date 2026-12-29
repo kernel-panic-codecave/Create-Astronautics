@@ -34,6 +34,12 @@ internal class Drainage(private val land: Land) {
 	/** What's at a place: how high its ground is ([floor]); how much of what's left to its summit the finer valleys left out come to ([evened]);
 	 * its river's top, if it's in one ([wet]), and bed, or the least its ground is as one's bank (0: it isn't); how far it is from any channel ([apart]), and from one with a river in it ([shore]); its valley's floor; the highest its rock would stand there ([held]). */
 	class Query {
+		/** How high the plateau is a canyon's cut in there (0: none is), how far its edge is jagged (blocks) and where its ledges are; and, so asked, how high the ground is in it. */
+		var plateau = 0.0
+		var jag = 0.0
+		var ledges = 0.0
+		var canyon = Double.MAX_VALUE
+
 		var floor = 0.0
 		var evened = 0.0
 		var wet = Double.MAX_VALUE
@@ -362,7 +368,7 @@ internal class Drainage(private val land: Land) {
 	}
 
 	/** Own cell [own]'s channel, as it runs: to the first other of its size it'd cross that starts lower, and into that there. */
-	private fun channel(size: Size, own: Long): Channel? = if (size.level > 2) course(size, own) else kept(size.channels, own) { course(size, own)?.let { met(size, own, it, true) } }
+	private fun channel(size: Size, own: Long): Channel? = if (size.level > 2 || !CUTS) course(size, own) else kept(size.channels, own) { course(size, own)?.let { met(size, own, it, true) } }
 
 	/** Own cell [own]'s channel [it], but ending where it first crosses another: of its size, that starts lower ([same]); or a wider one, however high (it's raised to that, if it must be). */
 	private fun met(size: Size, own: Long, it: Channel, same: Boolean): Channel {
@@ -462,7 +468,7 @@ internal class Drainage(private val land: Land) {
 	}
 
 	/** Own cell [own]'s channel, but for others of its size it'd cross. */
-	private fun course(size: Size, own: Long): Channel? = kept(size.courses, own) { alone(size, own)?.let { if (size.level in 1..2) met(size, own, it, false) else it } }
+	private fun course(size: Size, own: Long): Channel? = kept(size.courses, own) { alone(size, own)?.let { if (size.level in 1..2 && CUTS) met(size, own, it, false) else it } }
 
 	/** Own cell [own]'s channel, but for any others it'd cross. */
 	private fun alone(size: Size, own: Long): Channel? {
@@ -570,7 +576,8 @@ internal class Drainage(private val land: Land) {
 		val reach = REACH * last.cell
 		// (No side steeper than its rock holds, up from any of the wider channels: as far off as that could matter.)
 		val steep = STEEP * (1.0 + 1.2 * country.table + 0.4 * country.range)
-		val above = max(country.summit - land.settings.sea, 0.0) / steep
+		val above = max(max(country.summit - land.settings.sea, 0.0) / steep, if (q.plateau > 0.0) CANYON else 0.0)
+		q.canyon = Double.MAX_VALUE
 		var held = Double.MAX_VALUE
 		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR; q.lake = false; q.glacier = Land.NONE
 		q.valley = country.low
@@ -640,6 +647,7 @@ internal class Drainage(private val land: Land) {
 				if (dry > seen) continue
 				val level = channel.level(at)
 				if (n <= 2) held = min(held, level + 1.0 + steep * max(dry - 0.5 * (channel.wide + (channel.endWide - channel.wide) * at) - 2.0, 0.0))
+				if (n <= 2 && q.plateau > 0.0) q.canyon = min(q.canyon, canyon(level, dry - 0.5 * (channel.wide + (channel.endWide - channel.wide) * at) + q.jag * (if (n == 2) 0.45 else if (n == 1) 0.8 else 1.0), n, q))
 				if (n <= 2 && q.lowest < Double.MAX_VALUE) {
 					val long = pieces * channel.apart
 					val falls = (channel.level(max(at - 0.03, 0.0)) - channel.level(min(at + 0.03, 1.0))) / (0.06 * long)
@@ -687,6 +695,18 @@ internal class Drainage(private val land: Land) {
 		q.evened = 1.0 - left
 	}
 
+	/** How high a canyon's side stands, [off] from the edge of its river (one of size [n]) at [level]: up in ledges, each a slope of what's fallen under a cliff, the same all along it, to the plateau. */
+	private fun canyon(level: Double, off: Double, n: Int, q: Query): Double {
+		val out = off - (if (n == 2) 3.0 else 12.0)
+		if (out <= 0.0) return level + 1.0 + max(0.1 * off, 0.0)
+		// (Even at first; then what's within each ledge's height, most of it at its back.)
+		val high = level + 1.0 + out * if (n == 2) 1.5 else if (n == 1) 0.95 else 0.7
+		if (high >= q.plateau) return q.plateau
+		val at = (high - q.ledges) / LEDGE; val up = at - floor(at)
+		val stood = q.ledges + LEDGE * (floor(at) + if (up < 0.8) 0.35 * up / 0.8 else 0.35 + 0.65 * (up - 0.8) / 0.2)
+		return max(stood, level + 1.0)
+	}
+
 	/** How high the ground is by [q]'s channels: the least any of them has it, each climbing from its own height toward [summit], a [level]'s share of the way a cell from it. */
 	private fun climb(country: Land.Country, summit: Double, level: Int, cell: Double, q: Query): Double {
 		// (The least of them deeper cut in some country than other.)
@@ -719,6 +739,10 @@ internal class Drainage(private val land: Land) {
 	}
 
 	private companion object {
+		/** The furthest from its river a canyon's edge is; and how high each of its ledges is (blocks). */
+		private const val CANYON = 260.0
+		private const val LEDGE = 19.0
+
 		/** The great rivers' cells (blocks), and how many sizes there are, each a quarter the last. */
 		const val WIDEST = 8192.0
 		const val SIZES = 5
@@ -775,6 +799,7 @@ internal class Drainage(private val land: Land) {
 
 		/** The least width of a channel with a river in it. */
 		const val RIVER = 1.7
+		val CUTS = System.getProperty("cuts", "true").toBoolean()
 		const val BLOCK = 2
 
 		/** The steepest a great river runs. */

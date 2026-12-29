@@ -459,7 +459,7 @@ object PlanetSurfaces {
 	/** [shape] with [style]'s climate shifts, craters, ice caps and relief (PlanetStyles.Style.shifts, craters, cap, relief), if it has a style. */
 	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape {
 		val value = style?.value() ?: return shape
-		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief, geology = value.strata, dry = value.fluid.isAir)
+		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief, geology = value.strata, dry = value.restyles && value.fluid.isAir)
 	}
 
 	/** How far past a planet's edges (blocks: two chunks) its world border stands. */

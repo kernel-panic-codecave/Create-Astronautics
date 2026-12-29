@@ -41,11 +41,21 @@ public final class RiverAquifer implements Aquifer {
 		// (The sea under ice afloat.)
 		Land.Sheet ice = column.getIce();
 		if (ice != null && y >= ice.getGround()) return y < ice.getFrom() && y < sea ? fluid : null;
+		// (A cavern's own water, level all through it; and none of it out through what's under its lakes, nor any in from what else is hollow by it.)
+		Land.Cave cave = land.cave(context.blockX(), context.blockZ());
+		boolean by = false;
+		if (cave != null) {
+			if (y >= cave.getFloor() && y < cave.getRoof()) return y < cave.getLevel() ? fluid : Blocks.AIR.defaultBlockState();
+			by = y >= cave.getFloor() - SHELL && y < cave.getRoof() + SHELL;
+			if (by && y < cave.getFloor() && cave.getFloor() < cave.getLevel()) return null;
+		}
 		if (lava || column.getWater() != Land.NONE) {
 			if (y >= column.getHeight() - SHELL) return null;
 		} else if (column.getBank() != Land.NONE && y <= column.getBank() && y >= column.getBank() - 2 * SHELL) return null;
 		ours = false;
-		return inner.computeSubstance(context, substance);
+		BlockState other = inner.computeSubstance(context, substance);
+		if (by && other != null && !other.getFluidState().isEmpty()) { ours = true; return null; }
+		return other;
 	}
 
 	@Override

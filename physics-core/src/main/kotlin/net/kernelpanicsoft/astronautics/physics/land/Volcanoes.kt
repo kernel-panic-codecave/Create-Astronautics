@@ -47,6 +47,8 @@ internal class Volcanoes(private val land: Land) {
 		var volcano: Volcano? = null
 		/** How far from its middle, as its region has it: [turn]ed round (−1), or not (1). */
 		var dx = 0.0; var dz = 0.0; var turn = 1.0
+		/** How far aside of a lava tube's middle it is (blocks), and how deep that is under it; no nearer than [Land.FAR], none. */
+		var aside = Land.FAR; var deep = 0.0
 	}
 
 	private val much = land.settings.volcanoes
@@ -249,10 +251,27 @@ internal class Volcanoes(private val land: Land) {
 		}
 		// (Within its rim its floor's its own, whatever stands round it.)
 		out.within = out.within || r < open && v.kind != Kind.REEF
-		if (high > out.high) { out.high = high; out.out = t; out.bare = bare; out.volcano = v; out.dx = dx; out.dz = dz; out.turn = turn }
+		if (high > out.high) { out.high = high; out.out = t; out.bare = bare; out.volcano = v; out.dx = dx; out.dz = dz; out.turn = turn; tube(v, r, t, wx, wz, out) }
+	}
+
+	/** What lava ran down through, roofed over since, of [v]: some down each, the way its flows went, out at the ground well down it. */
+	private fun tube(v: Volcano, r: Double, t: Double, wx: Double, wz: Double, out: Query) {
+		out.aside = Land.FAR
+		if (v.kind == Kind.REEF || v.kind == Kind.CALDERA || v.lake != Land.NONE || t > TUBE || t < 0.12) return
+		val count = if (v.kind == Kind.SHIELD) 1 + (3.0 * unit(v.seed, 60)).toInt() else (1.6 * unit(v.seed, 60)).toInt()
+		val long = sqrt(wx * wx + wz * wz)
+		for (k in 0 until count) {
+			val on = 2.0 * PI * unit(v.seed, 61 + k)
+			if (wx * cos(on) + wz * sin(on) <= 0.0) continue
+			val aside = abs(wz * cos(on) - wx * sin(on)) / long * r
+			if (aside < out.aside) { out.aside = aside; out.deep = 4.0 + 13.0 * Land.smooth((TUBE - t) / 0.1) }
+		}
 	}
 
 	companion object {
+		/** How far down a volcano its lava tubes come out (of the way to its foot). */
+		private const val TUBE = 0.8
+
 		/** How far apart those on land are looked for (blocks), and chains at sea. */
 		private const val PLOT = 6_500.0
 		private const val REGION = 26_000.0

@@ -7,6 +7,7 @@ import net.kernelpanicsoft.astronautics.client.space.VoxelLod
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.land.Land
+import net.kernelpanicsoft.astronautics.space.ColumnSampler
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
@@ -15,6 +16,7 @@ import net.minecraft.client.CloudStatus
 import net.minecraft.world.level.levelgen.DensityFunction
 import java.util.Random
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -22,7 +24,7 @@ import kotlin.math.sin
 @Suppress("unused")
 class RealisticLandClientTest {
 	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]; [pole]: toward one, where it's cold; or a [volcano], seen from its foot. */
-	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val spring: ((Land.Pool) -> Boolean)? = null, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
+	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val spring: ((Land.Pool) -> Boolean)? = null, val cave: ((PlanetLand, Int, Int, Land.Cave) -> Boolean)? = null, val lowest: Boolean = false, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
 
 	private companion object {
 		fun round(land: PlanetLand, x: Int, z: Int, far: Int): List<PlanetLand.Column> = (0 until 8).map { land.column(x + (far * cos(it * PI / 4)).toInt(), z + (far * sin(it * PI / 4)).toInt()) }
@@ -51,6 +53,14 @@ class RealisticLandClientTest {
 			View("hot_springs", 22, 32, 0..320, -1.0..1.0, spring = { !it.sour && it.wide > 17 }),
 			View("acid_springs", 22, 32, 0..320, -1.0..1.0, spring = { it.sour && it.wide > 15 }),
 			View("sulfur_lake", 230, 42, 0..320, -1.0..1.0, volcano = { it.sour && it.high > 110 }),
+			View("cavern_lake", 12, 0, 0..320, -1.0..1.0, cave = { land, x, z, c -> c.level > c.floor + 1 && c.roof - c.floor > 34 && !land.column(x, z).hole }),
+			View("cavern_lush", 14, 0, 0..320, -1.0..1.0, cave = { land, x, z, c -> c.roof - c.floor > 34 && land.humidity(x, z) > 0.3 && !land.column(x, z).hole }),
+			View("cavern_dripstone", 14, 0, 0..320, -1.0..1.0, cave = { land, x, z, c -> c.roof - c.floor > 34 && land.humidity(x, z) in -0.3..0.1 && !land.column(x, z).hole }),
+			View("lava_tube", 3, 0, 0..320, -1.0..1.0, cave = { land, x, z, c -> land.column(x, z).fire.let { it != null && it.aside < 0.8 && it.deep > 15 } }),
+			View("sinkhole", 26, 48, 66..200, -0.4..1.0, lowest = true) { land, x, z -> !land.column(x, z).hole && round(land, x, z, 24).any { it.hole } },
+			View("canyon", 22, 18, 110..240, 0.2..1.0, lowest = true) { land, x, z -> land.column(x, z).let { c -> c.water == Land.NONE && c.range < 0.1 && round(land, x, z, 150).count { it.height < c.height - 45 } >= 2 && round(land, x, z, 30).any { it.height < c.height - 14 } } },
+			View("canyon_river", 14, 0, 64..130, 0.2..1.0) { land, x, z -> land.column(x, z).let { c -> c.water != Land.NONE && c.range < 0.1 && round(land, x, z, 170).count { it.height > c.water + 60 } >= 5 } },
+			View("canyon_from_high", 260, 35, 110..220, 0.2..1.0) { land, x, z -> land.column(x, z).let { c -> c.range < 0.1 && c.water == Land.NONE && round(land, x, z, 300).count { it.height < c.height - 50 } >= 3 } },
 			View("dunes", 30, 6, 64..220, 0.6..1.0) { land, x, z -> land.column(x, z).sand > 14 && round(land, x, z, 120).all { it.sand > 1 } },
 			View("dunes_from_high", 220, 25, 64..220, 0.6..1.0) { land, x, z -> land.column(x, z).sand > 14 && round(land, x, z, 300).count { it.sand > 1 } in 5..7 },
 			View("glacier", 45, 8, 100..260, -0.8..-0.2) { land, x, z -> land.column(x, z).let { c -> c.ice != null && c.range > 0.7 && c.height - c.ground > 20 && round(land, x, z, 260).count { it.ice == null && it.height > c.height + 40 } >= 4 } },
@@ -103,7 +113,24 @@ class RealisticLandClientTest {
 						at = intArrayOf((found.x + sin(a) * away).toInt(), found.level.toInt() + view.up, (found.z - cos(a) * away).toInt(), Math.toDegrees(a).toInt())
 						CreateAstronautics.LOGGER.info("Realistic land: {} at {}, {}: {} high, {} wide", view.name, found.x, found.z, found.level, found.wide)
 					}
-					for (tried in 0 until if (view.volcano != null || view.spring != null) 0 else 60_000) {
+					view.cave?.let { which ->
+						for (tried in 0 until 60_000) {
+							if (tried % 400 == 0) {
+								x0 = random.nextInt(2_400_000) - 1_200_000; z0 = random.nextInt(1_600_000) - 800_000
+								// (A tube's in some volcano's side.)
+								if (view.name == "lava_tube") generateSequence { land.volcanoes(random.nextInt(2_400_000) - 1_200_000, random.nextInt(1_600_000) - 800_000) }.take(2000).flatten().firstOrNull { it.kind == "shield" && it.high > 100 }?.let { x0 = it.x.toInt() - 1200; z0 = it.z.toInt() - 1200 }
+							}
+							val x = x0 + random.nextInt(2400); val z = z0 + random.nextInt(2400)
+							val cave = land.cave(x, z) ?: continue
+							if (!which(land, x, z, cave)) continue
+							// (The way it's open furthest.)
+							fun open(t: Int): Int = (1..30).takeWhile { n -> land.cave(x - (sin(t * PI / 18) * 6 * n).toInt(), z + (cos(t * PI / 18) * 6 * n).toInt()).let { it != null && it.floor < cave.floor + view.up && it.roof > cave.floor + view.up + 1 } }.size
+							at = intArrayOf(x, maxOf(cave.floor, cave.level).toInt() + view.up, z, (0 until 36).maxBy(::open) * 10)
+							CreateAstronautics.LOGGER.info("Realistic land: {} at {}, {}: floor {}, roof {}, water {}", view.name, x, z, cave.floor, cave.roof, cave.level)
+							break
+						}
+					}
+					for (tried in 0 until if (view.volcano != null || view.spring != null || view.cave != null) 0 else 60_000) {
 						if (tried % 600 == 0) {
 							// (Its climate told first, which costs least; none so warm and so high in a while, and any climate will do.)
 							var looked = 0
@@ -115,6 +142,7 @@ class RealisticLandClientTest {
 						// (Along the river, the way most of it goes; else to the highest ground.)
 						val turn = (0 until 36).maxBy { t ->
 							val a = t * PI / 18
+							if (view.lowest) return@maxBy -(1..24).minOf { land.column(x - (sin(a) * 6 * it).toInt(), z + (cos(a) * 6 * it).toInt()).height }
 							val seen = (1..12).map { land.column(x - (sin(a) * 14 * it).toInt(), z + (cos(a) * 14 * it).toInt()) }
 							if (land.column(x, z).water != Land.NONE) seen.count { it.water != Land.NONE }.toDouble() else seen.maxOf { it.height }
 						}
@@ -125,6 +153,7 @@ class RealisticLandClientTest {
 					}
 				}
 				val (x, y, z, yaw) = at ?: run { CreateAstronautics.LOGGER.warn("Realistic land: no {}", view.name); continue }
+				if (view.cave != null) command("effect give @p minecraft:night_vision infinite 0 true")
 				command("execute in minecraft:overworld run tp @p $x.5 $y $z.5 $yaw ${view.down}")
 				var waited = 0; var still = 0; var quiet = 0; var last = Triple(0, 0, 0)
 				// (High up there's more to come.)
@@ -143,6 +172,24 @@ class RealisticLandClientTest {
 				}
 				CreateAstronautics.LOGGER.info("Realistic land: {} {} after {} ticks", view.name, if (still >= 3) "settled" else "still coming", waited)
 				takeScreenshot("realistic_${view.name}")
+				// (What's really there, by what far terrain takes it for: at a crater's lake; and any straight step across ice.)
+				if (view.name == "sulfur_lake" || view.name == "ice_shelf") {
+					val a = yaw * PI / 180
+					val ahead = (0..40).map { intArrayOf(x - (sin(a) * 10 * it).toInt(), z + (cos(a) * 10 * it).toInt()) }
+					onServer { server ->
+						val overworld = server.overworld()
+						val state = overworld.chunkSource.randomState()
+						val land = PlanetSurfaces.land(state)!!
+						if (view.name == "sulfur_lake") {
+							val sampler = ColumnSampler(overworld.chunkSource.generator, state)
+							for ((px, pz) in ahead) land.column(px, pz).let { c -> if (c.water != Land.NONE) sampler.sample(px, pz, IntArray(1)).let { CreateAstronautics.LOGGER.info("Realistic look: lake at {}, {}: bed {}, water {}, {}; sampled {}", px, pz, c.height, c.water, c.fire?.spring, it.biome) } }
+						} else for (side in 0..1) for (i in -120..120) {
+							val steps = (-15..15).map { j -> val px = x + if (side == 0) i else j * 8; val pz = z + if (side == 0) j * 8 else i; land.column(px + 1 - side, pz + side).let { b -> land.column(px, pz).let { c -> if (b.ice != null && c.ice != null) b.height - c.height else 0.0 } } }
+							if (steps.count { abs(it) > 0.8 } >= 5) CreateAstronautics.LOGGER.info("Realistic look: straight step at {} {}: {}", if (side == 0) "x" else "z", if (side == 0) x + i else z + i, steps.map { "%.1f".format(it) })
+						}
+					}
+					if (view.name == "sulfur_lake") computeOnClient { mc -> for ((px, pz) in ahead.filterIndexed { n, _ -> n % 4 == 0 }) CreateAstronautics.LOGGER.info("Realistic look: far terrain at {}, {}: {}", px, pz, VoxelLod.columnAt(mc.level!!, px, pz)); 0 }
+				}
 			}
 		}
 	}

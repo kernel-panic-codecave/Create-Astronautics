@@ -30,7 +30,9 @@ class ColumnNoise(state: RandomState) : DensityFunction.Visitor {
 	/** Its climate, as [state]'s own sampler has it. */
 	val climate: Climate.Sampler = state.sampler().let { own ->
 		fun kept(function: DensityFunction): DensityFunction = function.mapAll(this).let { if (it is Kept || !level(it)) it else Kept(it) }
-		Climate.Sampler(kept(router.temperature()), kept(router.vegetation()), kept(router.continents()), kept(router.erosion()), router.depth().mapAll(this),
+		Climate.Sampler(kept(router.temperature()), kept(router.vegetation()), kept(router.continents()), kept(router.erosion()),
+			// (As the sampler has it: the router's is still in its registry's holder, and what looks for a land or craters in it wouldn't see them.)
+			own.depth().mapAll(this),
 			kept(router.ridges()), own.spawnTarget()).also { (it as Any as PlanetTagged).`astronautics$setPlanet`((own as Any as PlanetTagged).`astronautics$planet`()) }
 	}
 
