@@ -39,9 +39,15 @@ vec3 rift_seenFrom(int at, vec3 dir) {
     return lensVec3(at + 16 + 3 * face);
 }
 
-// The light met over [far] blocks of a way, its depth in it going evenly from [a] to [b] (outside: less than nothing), falling off
-// by [glow]: just how much, so how it's stepped along isn't seen.
+// The light met over [far] blocks of a way, its depth in it going evenly from [a] to [b] (outside: less than nothing; what's inside
+// has none), falling off by [glow]: just how much, so how it's stepped along isn't seen.
 float rift_light(float a, float b, float glow, float far) {
+    if (a > 0.0 && b > 0.0) return 0.0;
+    if (a > 0.0 || b > 0.0) {
+        far *= -min(a, b) / abs(b - a);
+        a = min(a, 0.0);
+        b = min(b, 0.0);
+    }
     float x = (b - a) / glow;
     if (abs(x) < 0.01) return exp(0.5 * (a + b) / glow) * far;
     return (exp(b / glow) - exp(a / glow)) / x * far;
@@ -53,9 +59,17 @@ vec3 rift_walls(vec3 p, vec3 d, float reach, float end) {
     float t = 0.0;
     vec4 field = rift_at(p, reach);
     for (int i = 0; i < lensLoops(60); i++) {
-        if (field.x <= 0.05 || t >= end) break;
-        t += max(0.8 * field.x, 0.25);
+        if (field.x <= 0.0 || t >= end) break;
+        float before = field.x;
+        float on = max(0.8 * before, 0.25);
+        t += on;
         field = rift_at(p + d * t, reach);
+        // (Back to just where it's met.)
+        if (field.x < 0.0) {
+            t += on * field.x / (before - field.x);
+            field = rift_at(p + d * t, reach);
+            break;
+        }
     }
     if (t >= end || field.x > 0.5) return vec3(0.0);
     vec3 on = p + d * t;
@@ -111,7 +125,6 @@ float rift_body(int at, inout LensRay ray) {
     float light = 0.0;
     float was = 1.0;
     float stride = 0.0;
-    vec3 inward = vec3(0.0);
     bool inside = false;
     bool met = false;
     // (Its pull falls off as a mass's from this far under its faces, to nothing at [far].)
@@ -135,13 +148,13 @@ float rift_body(int at, inout LensRay ray) {
         }
         vec4 field = rift_at(x, reach);
         float within = field.x;
-        if (!inside && was <= 0.0) light += rift_light(was, min(within, 0.0), glow, stride);
-        was = within;
+        if (i > 0) light += rift_light(was, within, glow, stride);
         if (within > 0.0 && !inside) {
             hit = gone;
-            inward = field.yzw;
+            if (i > 0 && was < 0.0) hit -= stride * within / (within - was);
             break;
         }
+        was = within;
         before = x;
         if (within > 0.0) {
             stride = max(0.7 * within, 0.5);
@@ -174,6 +187,7 @@ float rift_body(int at, inout LensRay ray) {
             if (rift_within(middle, reach) > 0.0) x = middle;
             else before = middle;
         }
+        vec3 inward = rift_at(x, reach).yzw;
         if (ray.sceneAt - hit > past) {
             vec3 on = across * v.x + up * v.y + normal * v.z;
             vec3 from = across * x.x + up * x.y + normal * x.z;

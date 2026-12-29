@@ -52,9 +52,9 @@ object Rifts {
 	/** What's crossed [rift], its middle at [centre] in [from], in the tick past: put by its other end, at [there] in [to]. Whether anything has. */
 	fun cross(from: ServerLevel, centre: Vec3, to: () -> ServerLevel?, there: Vec3, rift: Rift): Boolean {
 		val ships = LocalFrames.ships(from).filter { place(it).distanceTo(centre) < 2.0 * rift.reach }
-		val loose = from.getEntities(null as Entity?, AABB.ofSize(centre, 4.0 * rift.reach, 4.0 * rift.reach, 4.0 * rift.reach)) {
-			LocalFrames.isLoose(it) && it !is EnderDragon && it !is PartEntity<*>
-		}
+		// (All its entities, not those of loaded sections only: what's aboard a fast ship may be in one still loading.)
+		val by = AABB.ofSize(centre, 4.0 * rift.reach, 4.0 * rift.reach, 4.0 * rift.reach)
+		val loose = from.allEntities.filter { by.contains(it.position()) && it !is EnderDragon && it !is PartEntity<*> && LocalFrames.isLoose(it) }
 		if (ships.isEmpty() && loose.isEmpty()) return false
 		fun at(p: Vec3) = rift.place(p.x - centre.x, p.y - centre.y, p.z - centre.z)
 		for (ship in ships) {

@@ -177,6 +177,7 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 		was = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
 		drawing = pass
 		pass.target.bind()
+		own(if (translucent) wholeDepth else opaqueDepth)
 		pass.program.use()
 		custom!!.push(pass.program)
 		val id = pass.program.programId
@@ -187,6 +188,17 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 		GL20.glUniform2f(GL20.glGetUniformLocation(id, "GameFar"), seen.game.m22(), -seen.game.m32())
 		RenderSystem.enableDepthTest()
 		return id
+	}
+
+	/**
+	 * [depth] the bound framebuffer's: Iris puts the game's on every framebuffer it's made whenever that's another (as views
+	 * drawn within a frame have it), and what's far, by a projection of its own, would be drawn into that.
+	 */
+	private fun own(depth: Int) {
+		if (GL30.glGetFramebufferAttachmentParameteri(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) == depth) return
+		// (Its stencil with it, off first: a depth and a stencil that are two textures won't do together.)
+		GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_DEPTH_STENCIL_ATTACHMENT, GL11.GL_TEXTURE_2D, 0, 0)
+		GL30.glFramebufferTexture2D(GL30.GL_DRAW_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, depth, 0)
 	}
 
 	override fun end() {
