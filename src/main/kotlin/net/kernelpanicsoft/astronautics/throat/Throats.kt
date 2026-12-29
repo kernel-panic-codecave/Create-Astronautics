@@ -62,6 +62,7 @@ import qouteall.imm_ptl.core.portal.Portal
 import qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage
 import org.joml.Quaterniond
 import java.util.UUID
+import java.util.concurrent.locks.LockSupport
 
 /**
  * Wormholes' throats as dimensions: each wormhole's its own (`astronautics:throat/<its id>`, of
@@ -370,6 +371,8 @@ object Throats {
 			turn: Quaterniond, own: Quaterniond, v: Vec3): ServerSubLevel? {
 		val aboard = aboard(from, ship, p)
 		warmRound(to, at)
+		// (Where the ship's move puts them, and where they go from there.)
+		settle(to, aboard.flatMap { listOf(at.add(it.rel), at.add(PlayerOrientation.turn(turn, it.rel))) } + at)
 		val velocity = PlayerOrientation.turn(turn, v)
 		val spin = body.getAngularVelocity(Vector3d()).also { turn.transform(it) }
 		val moved = Seated.move(ship, from, to, at, turn, IPSableBridge.Velocity(Vector3d(velocity.x, velocity.y, velocity.z), spin))?.sub()
@@ -462,6 +465,21 @@ object Throats {
 	/** [warm], and the chunks round it: for a ship, what's aboard or adrift in it being in those (one not yet loaded would hold it there while the ship went on). */
 	fun warmRound(level: ServerLevel, at: Vec3, wait: Boolean = true) {
 		for (x in -1..1) for (z in -1..1) warm(level, at.add(16.0 * x, 0.0, 16.0 * z), wait)
+	}
+
+	/** How long at most (ns) [settle] waits. */
+	private const val SETTLE = 2_000_000_000L
+
+	/**
+	 * Waits till what's put at [places] in [level] moves there: a chunk just loaded holds its things, not even found by
+	 * their ids, till those round it are too. At once if they're loaded already, as they are if it was warmed well ahead.
+	 */
+	fun settle(level: ServerLevel, places: Collection<Vec3>) {
+		val chunks = places.map { BlockPos.containing(it) }.distinctBy { ChunkPos(it) }.filterNot(level::isPositionEntityTicking)
+		if (chunks.isEmpty()) return
+		for (at in chunks) warm(level, Vec3.atCenterOf(at))
+		val until = System.nanoTime() + SETTLE
+		while (!chunks.all(level::isPositionEntityTicking) && System.nanoTime() < until) if (!level.chunkSource.pollTask()) LockSupport.parkNanos(100_000L)
 	}
 
 	/** Lets go of the chunks [warm] forced that nothing's asked for lately. */

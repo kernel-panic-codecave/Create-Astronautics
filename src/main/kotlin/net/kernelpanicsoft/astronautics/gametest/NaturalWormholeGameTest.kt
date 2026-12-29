@@ -206,9 +206,10 @@ class NaturalWormholeGameTest {
 		val radius = WormholePortal.MOUTH * link.throat
 		val end = server.getLevel(Level.END)!!
 		val centre = galaxy.wormholes.endPlace.let { Vector3d(it[0], it[1], it[2]) }
-		val before = LocalFrames.ships(end).map { it.uniqueId }.toSet()
 		val there = NaturalWormholes.by(server, link, StarId.HOME)!!
 		ship(there)
+		// (A ship keeps its id wherever it goes: an earlier run's may be in the End still.)
+		val id = LocalFrames.ships(there).first().uniqueId
 		var stage = 0
 		var tick = 0
 		var since = 0
@@ -225,7 +226,7 @@ class NaturalWormholeGameTest {
 				since = tick
 			} else if (stage == 1) {
 				held()?.let { (_, l, s) -> if (stand == null && place(s).x < radius + 12.0) stand = stand(l, s) }
-				val ship = LocalFrames.ships(end).firstOrNull { it.uniqueId !in before } ?: return@onEachTick
+				val ship = LocalFrames.ships(end).firstOrNull { it.uniqueId == id } ?: return@onEachTick
 				val rel = place(ship).sub(centre)
 				val u = going(ship)
 				CreateAstronautics.LOGGER.info("End wormhole test: in the End after {} ticks, at {} from the mouth's middle, going {}", tick - since, rel, u)
@@ -241,11 +242,12 @@ class NaturalWormholeGameTest {
 				since = tick
 			} else {
 				val (frame, l, ship) = held() ?: return@onEachTick
-				if (frame.passage != null) return@onEachTick
 				val p = place(ship)
+				// (Moved by the mouth as the next tick's physics has it.)
+				if (frame.passage != null || p.length() < 1.0) return@onEachTick
 				CreateAstronautics.LOGGER.info("End wormhole test: back by the Sun after {} ticks, at {} going {}", tick - since, p, going(ship))
 				assertTrue(frame.parent == SystemDimensions.key(StarId.HOME) && frame.mouth == LocalFrames.Mouth(link.id, StarId.HOME)) { "out in ${frame.parent.location()} by ${frame.mouth}" }
-				assertTrue(LocalFrames.ships(end).none { it.uniqueId !in before }) { "a ship still in the End" }
+				assertTrue(LocalFrames.ships(end).none { it.uniqueId == id }) { "a ship still in the End" }
 				assertTrue(p.length() > radius - 10.0 && p.length() < radius + 40.0 && p.dot(going(ship)) > 0.0) { "out at $p going ${going(ship)}" }
 				remove(l, ship)
 				succeed()

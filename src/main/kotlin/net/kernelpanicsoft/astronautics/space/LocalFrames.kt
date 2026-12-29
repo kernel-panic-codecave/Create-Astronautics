@@ -436,22 +436,23 @@ object LocalFrames {
 	 */
 	fun carry(from: ServerLevel, to: ServerLevel, ships: List<ServerSubLevel>, entities: List<Entity>, origin: Vec3, boost: Vec3, turn: Quaterniond = Quaterniond()) {
 		val turns = !PlayerOrientation.isUpright(turn)
+		// (As they were: what's by a ship is moved with it, unturned, or made anew there, to be found and put right.)
+		val were = entities.filterNot { it.isRemoved }.map { Triple(it, it.position().add(0.0, it.bbHeight / 2.0, 0.0), SurfaceCrossing.motion(it).scale(20.0)) }
+		Throats.settle(to, entities.map { origin.add(PlayerOrientation.turn(turn, it.position())) })
 		for (ship in ships) {
 			val body = RigidBodyHandle.of(ship) ?: continue
 			val p = ship.logicalPose().position()
 			val at = origin.add(PlayerOrientation.turn(turn, Vec3(p.x(), p.y(), p.z())))
 			val linear = turn.transform(body.getLinearVelocity(Vector3d()))
-			Throats.warm(to, at)
+			Throats.settle(to, listOf(at))
 			Seated.move(ship, from, to, at, turn.takeIf { turns }?.let(::Quaterniond),
 				IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z),
 					turn.transform(body.getAngularVelocity(Vector3d()))))
 		}
-		for (entity in entities) {
-			if (entity.isRemoved) continue
-			val half = entity.bbHeight / 2.0
-			val velocity = SurfaceCrossing.motion(entity).scale(20.0)
+		for ((left, middle, velocity) in were) {
+			val entity = if (left.isRemoved) to.getEntity(left.uuid) ?: continue else left
 			val was = PlayerOrientation.turn(turn, velocity)
-			send(entity, to, origin.add(PlayerOrientation.turn(turn, entity.position().add(0.0, half, 0.0))), half, was.add(boost), was, turn)
+			send(entity, to, origin.add(PlayerOrientation.turn(turn, middle)), entity.bbHeight / 2.0, was.add(boost), was, turn)
 		}
 	}
 
@@ -553,8 +554,8 @@ object LocalFrames {
 			val angular = body?.getAngularVelocity(Vector3d()) ?: Vector3d()
 			val at = pose.position()
 			val there = put(at.x(), at.y(), at.z())
-			// (Loaded there as it comes: a ship in a chunk that isn't is put away.)
-			Throats.warm(level, Vec3(there.x, there.y, there.z))
+			// (Loaded there as it comes: a ship in a chunk that isn't, all round, is put away.)
+			Throats.settle(level, listOf(Vec3(there.x, there.y, there.z)))
 			pipeline.teleport(ship, there, Quaterniond(turn).mul(pose.orientation()).normalize())
 			ship.updateLastPose()
 			body?.addLinearAndAngularVelocity(turn.transform(Vector3d(linear)).add(boost).sub(linear), turn.transform(Vector3d(angular)).sub(angular))
