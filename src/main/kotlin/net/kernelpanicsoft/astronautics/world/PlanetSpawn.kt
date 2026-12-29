@@ -41,6 +41,20 @@ object PlanetSpawn {
 	/** No nearer a pole than this share of the way from the equator (50°): past it, it's cold all year. */
 	private const val TEMPERATE = 5.0 / 9.0
 
+	/** On the ground in [level] near ([x], [z]): on the first dry ground found going out in rings (16 blocks apart, up to 128 out), else there anyway. */
+	fun dryNear(level: ServerLevel, x: Int, z: Int): BlockPos {
+		fun top(px: Int, pz: Int): BlockPos {
+			// (Loaded, or made: the height of a chunk that isn't is the level's floor.)
+			level.getChunk(px shr 4, pz shr 4)
+			return BlockPos(px, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, px, pz), pz)
+		}
+		for (r in 0..128 step 16) for (k in 0 until if (r == 0) 1 else 8) {
+			val at = top(x + (r * cos(k * PI / 4)).toInt(), z + (r * sin(k * PI / 4)).toInt())
+			if (level.getFluidState(at.below()).isEmpty) return at
+		}
+		return top(x, z)
+	}
+
 	/** The game's [found] for [level]'s spawn, or if that's in the sea of a planet (or on a small island), the nearest land to it. */
 	@JvmStatic
 	fun onLand(level: ServerLevel, found: BlockPos): BlockPos {

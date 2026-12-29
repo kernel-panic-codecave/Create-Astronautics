@@ -28,6 +28,12 @@ class RealisticLandClientTest {
 	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val spring: ((Land.Pool) -> Boolean)? = null, val cave: ((PlanetLand, Int, Int, Land.Cave) -> Boolean)? = null, val lowest: Boolean = false, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
 
 	private companion object {
+		/** What's looked at when nothing else is asked for (`-Dastronautics.views=cliff_desert,range`, `-Dastronautics.looks=K,D`; `all`, which takes hours). */
+		const val FEW_VIEWS = "mountain_river,cavern_lake,volcano_cone"
+		const val FEW_LOOKS = "K"
+
+		fun asked(what: String, few: String, name: String): Boolean = (System.getProperty("astronautics.$what") ?: few).split(',').let { name in it || "all" in it }
+
 		fun round(land: PlanetLand, x: Int, z: Int, far: Int): List<PlanetLand.Column> = (0 until 8).map { land.column(x + (far * cos(it * PI / 4)).toInt(), z + (far * sin(it * PI / 4)).toInt()) }
 
 		private fun volcano(name: String, up: Int, down: Int, which: (Land.Volcano) -> Boolean) = View("volcano_$name", up, down, 0..320, -1.0..1.0, volcano = which)
@@ -86,8 +92,7 @@ class RealisticLandClientTest {
 			command("gamemode spectator @a")
 			command("time set noon")
 			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF); it.options.renderDistance().set(12) }
-			// (Only some: `-Dastronautics.views=cliff_desert,range`.)
-			for (view in VIEWS.filter { view -> System.getProperty("astronautics.views")?.let { view.name in it.split(',') } != false }) {
+			for (view in VIEWS.filter { asked("views", FEW_VIEWS, it.name) }) {
 				var at: IntArray? = null
 				onServer { server ->
 					val land = PlanetSurfaces.land(server.overworld().chunkSource.randomState()) ?: error("no realistic land")
@@ -210,8 +215,7 @@ class RealisticLandClientTest {
 			command("gamemode spectator @a")
 			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF); it.options.renderDistance().set(12) }
 			for ((kind, name) in listOf(PlanetClass.K to "Mars", PlanetClass.D to "Moon", PlanetClass.N to "Venus", PlanetClass.P to "Ganymede", PlanetClass.H to null, PlanetClass.L to null, PlanetClass.O to null)
-				// (Only some classes': `-Dastronautics.looks=K,D`.)
-				.filter { (kind, _) -> System.getProperty("astronautics.looks")?.let { kind.letter in it.split(',') } != false }) {
+				.filter { (kind, _) -> asked("looks", FEW_LOOKS, kind.letter) }) {
 				var at: IntArray? = null; var key = ""
 				onServer { server ->
 					val galaxy = GalaxyWorld.of(server)

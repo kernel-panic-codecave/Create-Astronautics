@@ -14,12 +14,15 @@ import kotlin.test.assertTrue
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.ComponentKinds
 import net.kernelpanicsoft.astronautics.physics.galaxy.DesignComponent
+import net.kernelpanicsoft.astronautics.physics.galaxy.DebrisField
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyDesign
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyPresets
 import net.kernelpanicsoft.astronautics.physics.galaxy.KeplerOrbit
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClasses
 import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
@@ -217,6 +220,91 @@ class GalaxyTest {
 		// (The same system again: generated the same.)
 		val again = Galaxy(galaxy.parameters).system(stars.first())
 		assertEquals(systems.first().bodies.map { it.name to it.mass }, again.bodies.map { it.name to it.mass })
+	}
+
+	/** Each end of a wormhole's on an orbit inside its system, clear of every planet's reach for ten of the longest's years. */
+	@Test
+	fun wormholesMouthsKeepClearOfPlanets() {
+		val galaxy = Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = 1e6))
+		val home = galaxy.position(galaxy.home, 0.0)
+		val ends = galaxy.wormholes.near(home[0], home[1], home[2], 300.0).take(40)
+		assertTrue(ends.size > 5, "only ${ends.size} ends within 300 ly")
+		val scale = PlayScale(trueLayout = true)
+		val m = DoubleArray(3)
+		val p = DoubleArray(3)
+		for ((link, star) in ends) {
+			val play = PlaySystem(galaxy.system(star), scale)
+			val orbit = link.orbit(play, star.id)
+			val span = 10.0 * play.bodies.mapNotNull { it.orbit?.period }.ifEmpty { listOf(orbit.period) }.max()
+			for (k in 0 until 400) {
+				val t = span * k / 400.0
+				orbit.at(t, m, null)
+				val r = sqrt(m.sumOf { it * it })
+				assertTrue(r < play.boundary, "a mouth at $r, past ${play.boundary}")
+				for (body in play.bodies) {
+					if (body.star >= 0 || body.parent !== play.stars[0]) continue
+					play.position(body, t, p)
+					val d = sqrt((0..2).sumOf { (p[it] - m[it]) * (p[it] - m[it]) })
+					assertTrue(d > body.reach, "${galaxy.fullName(star)}: a mouth $d from ${body.name}, its reach ${body.reach}")
+				}
+			}
+		}
+	}
+
+	/** Rocks round a mouth: the same again from its seed, clear of the mouth and of one another; each one piece, within its reach. */
+	@Test
+	fun wormholesMouthsHaveDebris() {
+		val galaxy = Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = 1e6))
+		val home = galaxy.position(galaxy.home, 0.0)
+		val ends = galaxy.wormholes.near(home[0], home[1], home[2], 300.0).take(6)
+		val scale = PlayScale(trueLayout = true)
+		fun fields() = ends.map { (link, star) -> link.debris(PlaySystem(galaxy.system(star), scale), star, 2.5 * link.throat) to 2.5 * link.throat } +
+			(galaxy.wormholes.toTheEnd.debris(PlaySystem(galaxy.system(galaxy.home), scale), galaxy.home, 120.0) to 120.0) + (galaxy.wormholes.debrisInTheEnd(120.0) to 120.0)
+		val fields = fields()
+		assertEquals(fields.flatMap { it.first.rocks.map { rock -> rock.seed to rock.at.toList() } }, fields().flatMap { it.first.rocks.map { rock -> rock.seed to rock.at.toList() } })
+		assertTrue(fields[fields.size - 2].first.icy, "no ice past Neptune")
+		for ((field, mouth) in fields) {
+			assertTrue(field.rocks.size in 40..400, "${field.rocks.size} rocks")
+			var biggest = 0
+			for (rock in field.rocks) {
+				val out = sqrt(rock.at.sumOf { it * it })
+				assertTrue(out - rock.reach > 1.2 * mouth, "a rock $out from the middle of a mouth of $mouth")
+				for (other in field.rocks) if (other !== rock)
+					assertTrue(sqrt((0..2).sumOf { (rock.at[it] - other.at[it]).let { d -> d * d } }) > rock.radius + other.radius, "two rocks in one")
+				var count = 0
+				rock.blocks { x, y, z, material ->
+					count++
+					assertTrue(maxOf(abs(x), abs(y), abs(z)) <= rock.reach, "a block past its reach")
+					assertTrue(material != DebrisField.NONE)
+				}
+				assertTrue(count > 0)
+				biggest = maxOf(biggest, count)
+			}
+			println("debris round a mouth of $mouth: ${field.rocks.size} rocks, the biggest of $biggest blocks, icy ${field.icy}")
+		}
+	}
+
+	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth clear of the End's islands. */
+	@Test
+	fun homeHasAWormholeToTheEnd() {
+		for (seed in 1L..20L) {
+			val galaxy = Galaxy(GalaxyParameters(seed, GalaxyPresets.MILKY_WAY, stars = 1e4))
+			val link = galaxy.system(galaxy.home).wormholes.single()
+			assertEquals(StarId.END, link.other(StarId.HOME))
+			val play = PlaySystem(galaxy.system(galaxy.home), PlayScale(trueLayout = true))
+			val r = DoubleArray(3)
+			val orbit = link.orbit(play, StarId.HOME)
+			val last = play.bodies.filter { it.star < 0 && it.parent === play.stars[0] }.maxOf { it.orbit!!.a * (1.0 + it.orbit!!.e) + it.reach }
+			for (k in 0 until 100) {
+				orbit.at(orbit.period * k / 100.0, r, null)
+				val d = sqrt(r.sumOf { it * it })
+				assertTrue(d > 1.1 * last && d < play.boundary, "at $d: the last planet to $last, the edge at ${play.boundary}")
+			}
+			val at = galaxy.wormholes.endPlace
+			val across = sqrt(at[0] * at[0] + at[2] * at[2])
+			val mouth = 2.5 * link.throat
+			assertTrue(across - mouth > 250.0 && across + mouth < 900.0, "at $across, $mouth across")
+		}
 	}
 
 	@Test

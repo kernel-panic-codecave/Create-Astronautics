@@ -1,9 +1,18 @@
 package net.kernelpanicsoft.astronautics.space
 
+import com.mojang.brigadier.arguments.DoubleArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.RemnantSort
+import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
@@ -13,12 +22,17 @@ import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.cbrt
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * `/astronautics space`: into space and round it (until planets lead there): `enter` (home star's cell, just outside its
  * system boundary, facing the star), `where` (the cell you're in, your place in light years, the nearest face), `face` (just inside the nearest
  * face, looking at it: for trying a crossing), `frame` (into a new local frame where you are, in a cell or a system:
- * LocalFrames).
+ * LocalFrames), `orbit` (by a natural wormhole, or into a frame round the nearest black hole, neutron star, white dwarf, pulsar... ([KINDS]), or the galaxy's core,
+ * looking at it: as near as a ship's safe, or as told).
  */
 object SpaceCommands {
 	/** How far outside home's system boundary `enter` puts you (blocks). */
@@ -30,6 +44,12 @@ object SpaceCommands {
 			.then(Commands.literal("where").executes(::where))
 			.then(Commands.literal("face").executes(::face))
 			.then(Commands.literal("frame").executes(::frame))
+			.then(Commands.literal("orbit").also { orbit ->
+				for ((name, end) in listOf("wormhole" to false, "end_wormhole" to true)) orbit.then(Commands.literal(name).executes { wormhole(it, 600.0, end) }
+					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0, NaturalWormholes.JOIN)).executes { wormhole(it, DoubleArgumentType.getDouble(it, "distance"), end) }))
+				for ((name, kind) in KINDS) orbit.then(Commands.literal(name).executes { orbit(it, kind, null) }
+					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0)).executes { orbit(it, kind, DoubleArgumentType.getDouble(it, "distance")) }))
+			})
 
 	private fun enter(ctx: CommandContext<CommandSourceStack>): Int {
 		val player = ctx.source.playerOrException
@@ -101,6 +121,76 @@ object SpaceCommands {
 		player.changeDimension(DimensionTransition(inside, Vec3.ZERO, Vec3.ZERO, player.yRot, player.xRot, DimensionTransition.DO_NOTHING))
 		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.framed", frame.id) }, false)
 		return 1
+	}
+
+	/** What `orbit` goes to (null: the galaxy's core). */
+	private val KINDS: Map<String, ((Galaxy, Star) -> Boolean)?> = mapOf("core" to null) +
+		listOf("black_hole" to StellarKind.BLACK_HOLE, "neutron_star" to StellarKind.NEUTRON_STAR, "white_dwarf" to StellarKind.WHITE_DWARF)
+			.associate { (name, kind) -> name to { _: Galaxy, star: Star -> star.kind === kind } } +
+		listOf(RemnantSort.MICROQUASAR, RemnantSort.PULSAR, RemnantSort.MILLISECOND, RemnantSort.MAGNETAR).associate { sort ->
+			sort.id to { galaxy: Galaxy, star: Star -> star.kind.remnant && CompactBody.of(galaxy, star).sort === sort }
+		}
+
+	/** How long a ship `orbit` keeps whole (blocks), and how many times farther than it must it stays. */
+	private const val SHIP = 20.0
+	private const val CLEAR = 3.0
+
+	/** How far over its system's plane `orbit` puts you (radians): a disk's seen from a little above. */
+	private const val ABOVE = 0.15
+
+	/** How far `orbit` looks for one (light years). */
+	private const val SEARCH = 200.0
+
+	/** How far (true blocks) from [body]'s middle an orbit's clear of its tides and its light: out of a ship's danger, ten of a black hole's horizons, three of a white dwarf's radii. */
+	fun clear(body: PlayBody): Double = maxOf(CLEAR * cbrt(2.0 * SphereFrames.gm(body) * SHIP / AstronauticsConfig.Server.BlackHoles.shipTidalStrength),
+		(if (body.kind === StellarKind.BLACK_HOLE) 10.0 else 3.0) * CompactStars.radius(body))
+
+	private fun orbit(ctx: CommandContext<CommandSourceStack>, kind: ((Galaxy, Star) -> Boolean)?, distance: Double?): Int {
+		val player = ctx.source.playerOrException
+		val server = ctx.source.server
+		val galaxy = GalaxyWorld.of(server)
+		val star = if (kind == null) galaxy.coreStar else nearest(galaxy, SpaceDimensions.lyAt(galaxy, ctx.source.level, player.position()) ?: galaxy.position(galaxy.home, 0.0), kind)
+		if (star == null) {
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.none_near", SEARCH.toInt()))
+			return 0
+		}
+		val body = SystemDimensions.play(galaxy.system(star)).stars[0]
+		val r = maxOf(distance ?: clear(body), 1.01 * CompactStars.radius(body))
+		val k = r / SphereFrames.SYSTEM_GRID
+		val speed = sqrt(SphereFrames.gm(body) / r) / SphereFrames.SYSTEM_GRID
+		val (_, level) = LocalFrames.make(server, SystemDimensions.key(star.id), doubleArrayOf(k * cos(ABOVE), k * sin(ABOVE), 0.0), doubleArrayOf(0.0, 0.0, -speed))
+		player.teleportTo(level, 0.0, 0.0, 0.0, setOf(), 90f, toDegrees(ABOVE).toFloat())
+		PlayerOrientation.reset(player, level.dimension())
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.orbiting", galaxy.fullName(star), "%,.0f".format(r)) }, true)
+		return 1
+	}
+
+	/** To the nearest natural wormhole's mouth (of those between stars; or the home system's, to the [end]), [distance] blocks from it in its frame, looking at it. */
+	private fun wormhole(ctx: CommandContext<CommandSourceStack>, distance: Double, end: Boolean): Int {
+		val player = ctx.source.playerOrException
+		val server = ctx.source.server
+		val galaxy = GalaxyWorld.of(server)
+		val from = SpaceDimensions.lyAt(galaxy, ctx.source.level, player.position()) ?: galaxy.position(galaxy.home, 0.0)
+		val (link, star) = if (end) galaxy.wormholes.toTheEnd to galaxy.home else galaxy.wormholes.near(from[0], from[1], from[2], SEARCH).firstOrNull() ?: run {
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.none_near", SEARCH.toInt()))
+			return 0
+		}
+		val level = NaturalWormholes.by(server, link, star.id) ?: return 0
+		player.teleportTo(level, distance, -player.eyeHeight.toDouble(), 0.0, setOf(), 90f, 0f)
+		PlayerOrientation.reset(player, level.dimension())
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.by_wormhole", galaxy.fullName(star), galaxy.star(link.other(star.id))?.let { Component.literal(galaxy.fullName(it)) } ?: Component.translatable("commands.astronautics.galaxy.the_end")) }, true)
+		return 1
+	}
+
+	/** The nearest star of [kind] to [at] (light years), looked for farther and farther out to [SEARCH]. */
+	private fun nearest(galaxy: Galaxy, at: DoubleArray, kind: (Galaxy, Star) -> Boolean): Star? {
+		var range = 12.5
+		while (range <= SEARCH) {
+			galaxy.near(at[0], at[1], at[2], range).filter { kind(galaxy, it) }
+				.minByOrNull { star -> galaxy.position(star, 0.0).let { p -> (0..2).sumOf { (p[it] - at[it]) * (p[it] - at[it]) } } }?.let { return it }
+			range *= 2.0
+		}
+		return null
 	}
 
 	private fun yaw(d: Vec3) = toDegrees(atan2(-d.x, d.z)).toFloat()

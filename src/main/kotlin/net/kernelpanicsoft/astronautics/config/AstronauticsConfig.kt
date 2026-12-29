@@ -118,6 +118,15 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 			)
 		}
 
+		object End : CategorySpec(Component.translatable("config.astronautics.end"), "end") {
+			val portals by enumSelector(
+				title = Component.translatable("config.astronautics.end.portals"),
+				comment = Component.translatable("config.astronautics.end.portals.comment"),
+				kclass = EndPortalMode::class,
+				default = EndPortalMode.STAR_SYSTEM,
+			)
+		}
+
 		object Time : CategorySpec(Component.translatable("config.astronautics.time"), "time") {
 			val dilateTicks by boolean(
 				title = Component.translatable("config.astronautics.time.dilate_ticks"),
@@ -261,6 +270,9 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 			)
 		}
 	}
+
+	/** Where strongholds' End portals lead (EndPortals): onto a world of some star's, nowhere (they never open), or to the End as the game has it. */
+	enum class EndPortalMode { STAR_SYSTEM, OFF, END }
 
 	/** How a planet's clouds look, the same clouds in each: [VANILLA] the game's flat blocks; [STYLIZED] its blocks, taller, round at their edges and
 	 * softly lit; [REALISTIC] no blocks, but smooth and soft, domed over. */

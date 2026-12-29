@@ -19,11 +19,11 @@ class GlobeChartTest {
 			for (k in 0..2) assertEquals(way[k], axis[k], 1e-9)
 	}
 
-	/** Past the ground's north edge it's back in over it, turned half round: the same place on the globe, its axes the other way. */
+	/** Past the ground's north edge it's back in over it, turned half round about a corner (0.3 of the way across meets 0.2): the same place on the globe, its axes the other way. */
 	@Test
 	fun pastTheEdge() {
 		val past = GlobeChart(GuyouMap(1000.0)).also { it.startAt(0.3, -0.1) }
-		val home = GlobeChart(GuyouMap(1000.0)).also { it.startAt(0.7, 0.1) }
+		val home = GlobeChart(GuyouMap(1000.0)).also { it.startAt(0.2, 0.1) }
 		assertEquals(home.u, past.u, 1e-9)
 		assertEquals(home.v, past.v, 1e-9)
 		for (k in 0..2) {

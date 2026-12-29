@@ -1,0 +1,17 @@
+{
+	"vertex": "astronautics:debris",
+	"fragment": "astronautics:debris",
+	"samplers": [
+		{ "name": "Sampler0" },
+		{ "name": "Sampler2" }
+	],
+	"uniforms": [
+		{ "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "StarWay", "type": "float", "count": 3, "values": [ 0.0, 1.0, 0.0 ] },
+		{ "name": "StarLight", "type": "float", "count": 3, "values": [ 1.0, 1.0, 1.0 ] },
+		{ "name": "Faint", "type": "float", "count": 1, "values": [ 0.07 ] },
+		{ "name": "Turned", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "Plain", "type": "float", "count": 1, "values": [ 0.0 ] }
+	]
+}

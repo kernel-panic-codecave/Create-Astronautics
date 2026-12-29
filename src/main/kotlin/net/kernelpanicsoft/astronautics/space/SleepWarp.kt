@@ -153,6 +153,8 @@ object SleepWarp {
 		for (frame in LocalFrames.frames(server)) {
 			val level = server.getLevel(frame.key) ?: continue
 			if (LocalFrames.ships(level).isEmpty() && LocalFrames.loose(level).isEmpty() && level.players().isEmpty()) continue
+			// (Not while something's in a wormhole: its way through's felt out a tick at a time.)
+			if (frame.passage != null) return false
 			val grid = Grid.scale(galaxy, frame.parent)
 			val round = SphereFrames.body(galaxy, frame.parent)?.second
 			val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: continue

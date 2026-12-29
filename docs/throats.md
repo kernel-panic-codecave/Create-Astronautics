@@ -33,6 +33,19 @@ in a throat, what's round both mouths. Chunks ahead of a thing nearing a mouth o
 what arrives lands in a loaded chunk; what arrives in one whose entities are still loading is lost. In a throat
 nothing falls, and things' moves are warped (`EntityThroatMixin`); players move round the throat itself (below).
 
+## Ships
+
+A ship goes through as anything else does (`Throats.crossShips`): into the throat, along it, out of the other mouth.
+
+- It goes in and out when who's aboard gets there (the middle of its players' eyes; with nobody aboard, its own middle),
+  so the crossing's where they see it.
+- It's turned as a player's frame is: by the slab's chart where it goes in, a half turn at A. What's on it or adrift in
+  it goes with it, turned with it; those in seats stay in them.
+- In the throat it coasts (no gravity, no air, no drag). Its motion across goes round the throat: each tick
+  (`goRound`) its step across is a great circle's over r(l), and it's turned and put on the slab to match.
+- Those aboard have their axes held where the ship is (`PlayerOrientation.anchor`), so its decks are flat to them.
+- One bigger than the mouth's sphere isn't taken.
+
 ## Players: their own orientation
 
 Going through a wormhole turns you: a straight pass, a half turn about the way you go (one mouth's directions round

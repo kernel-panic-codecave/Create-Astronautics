@@ -16,25 +16,25 @@
 in vec2 texCoord;
 out vec4 fragColor;
 
-// What's seen along [dir] from in a throat (the slab's axes: y along it toward B, x and z round it): the light's
+// What's seen along [sight] from in a throat (the level's axes: ThroatEx, Ey and Ez say where they lead there): the light's
 // way along the throat, toward B or A as [dir] heads, at sin a = its part across; where it ends (ThroatPaths, turned
 // end for end for light toward A), swept round from where the camera is toward where [dir] leads across; and out of
 // that mouth along the swept direction (out of A turned end for end, as ThroatSpace.leave has it), its line passing
 // the mouth's centre at h = r(l) sin a, behind it as it goes: that mouth's capture ([capture]), from [from] (from its
 // centre) along [dir].
 void throatLook(vec3 sight, out int capture, out vec3 from, out vec3 dir) {
-    dir = sight;
-    vec2 across = vec2(dir.x, dir.z);
-    float s = clamp(length(across), 0.0, 1.0);
+    vec3 n = ThroatN.xyz;
+    vec3 way3 = ThroatEx.xyz * sight.x + ThroatEy.xyz * sight.y + ThroatEz.xyz * sight.z;
+    float along = dot(way3, n);
+    vec3 round = way3 - n * along;
+    float s = clamp(length(round), 0.0, 1.0);
     float l = ThroatN.w;
-    bool towardB = dir.y >= 0.0;
+    bool towardB = along >= 0.0;
     if (!towardB) l = -l;
     vec2 size = vec2(textureSize(ThroatPaths, 0));
     vec2 at = (vec2(s, 0.5 * (l + 1.0)) * (size - 1.0) + 0.5) / size;
     vec2 path = texture(ThroatPaths, at).rg;
-    vec3 round = ThroatEx.xyz * across.x + ThroatEz.xyz * across.y;
-    vec3 n = ThroatN.xyz;
-    vec3 t = round - n * dot(round, n);
+    vec3 t = round;
     if (dot(t, t) < 1e-12) t = vec3(0.0);
     else t = normalize(t);
     vec3 out_ = normalize(n * cos(path.r) + t * sin(path.r));

@@ -23,6 +23,9 @@ import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
 import net.kernelpanicsoft.astronautics.sound.AstronauticsSounds
+import net.kernelpanicsoft.astronautics.space.CompactStars
+import net.kernelpanicsoft.astronautics.space.Debris
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SleepWarp
 import net.kernelpanicsoft.astronautics.space.SpaceClock
@@ -52,6 +55,7 @@ import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.kernelpanicsoft.astronautics.world.Craters
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+import net.kernelpanicsoft.astronautics.world.EndPortals
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
 import net.kernelpanicsoft.astronautics.world.PlanetBiomeSource
@@ -136,6 +140,10 @@ object CreateAstronautics {
 		SystemBodies.init()
 		SurfaceCrossing.init()
 		FrameCrossing.init()
+		CompactStars.init()
+		NaturalWormholes.init()
+		Debris.init()
+		EndPortals.init()
 		GlobeMaps.init()
 		LodTiles.init()
 		Throats.init()

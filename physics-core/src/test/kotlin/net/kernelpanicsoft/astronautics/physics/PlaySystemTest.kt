@@ -8,6 +8,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.OrbitState
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayOrbit
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
+import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -250,5 +252,36 @@ class PlaySystemTest {
 		// (Past escape: unbound round Earth, off till the time's out; west, the other way being into the Sun just then.)
 		val escaping = from(-2.0 * sqrt(2.0 * earth.gm / height))
 		assertTrue(escaping.state.e > 1.0 && escaping.ends == OrbitPrediction.End.TIME)
+	}
+
+	/** Neutron stars and black holes laid out true: their horizons' size by their pull, and the galaxy's core a system of its own round one. */
+	@Test
+	fun compactBodiesAreTheirTrueSize() {
+		val true_ = PlayScale(blocksPerAu = 23_481.0, earthGlobe = 1.0, surfaceGravity = 1.0, helio = 3.8, trueLayout = true, c = 85_000.0)
+		var holes = 0
+		var neutron = 0
+		var dwarfs = 0
+		for (star in galaxy.near(0.0, 0.0, 0.0, 0.15 * galaxy.radius)) {
+			val play = PlaySystem(galaxy.system(star), true_)
+			for (body in play.stars) {
+				val horizon = 2.0 * body.gm / (true_.c * true_.c)
+				when (body.kind) {
+					StellarKind.BLACK_HOLE -> { holes++; assertEquals(1.0, body.radius / horizon, 1e-9) }
+					StellarKind.NEUTRON_STAR -> { neutron++; assertTrue(body.radius / horizon in 2.0..3.0, "a neutron star ${body.radius / horizon} horizons across") }
+					// (A white dwarf's about Earth's size.)
+					StellarKind.WHITE_DWARF -> { dwarfs++; assertTrue(body.radius in 0.5..3.0, "a white dwarf of ${body.radius} Earths") }
+					else -> {}
+				}
+			}
+		}
+		println("$holes black holes, $neutron neutron stars, $dwarfs white dwarfs")
+		assertTrue(holes > 0 && neutron > 0 && dwarfs > 0)
+		val star = galaxy.star(StarId.CORE)!!
+		val core = PlaySystem(galaxy.system(star), true_)
+		assertEquals(StellarKind.BLACK_HOLE, core.stars.single().kind)
+		assertEquals(1.0, core.stars.single().gm / (true_.sunPull * galaxy.core.mass), 1e-9)
+		assertTrue(core.boundary > 1000.0 * core.stars.single().radius)
+		assertEquals(StarId.CORE, galaxy.lookup("core")?.id)
+		assertEquals(0.0, galaxy.position(star, 1e6).sumOf { abs(it) }, 1e-9)
 	}
 }

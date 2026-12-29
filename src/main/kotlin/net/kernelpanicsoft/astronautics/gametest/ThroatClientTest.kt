@@ -196,6 +196,8 @@ class ThroatClientTest {
 			var worst = 0.0
 			var lastUp: Vector3f? = null
 			var outAt = -1
+			val ticks = ArrayList<String>()
+			var drawnAt = 0L
 			// (How fast it drew meanwhile: up's read as last drawn, so slow frames show as bigger turns a tick.)
 			var framesAt = 0L
 			var passesAt = 0L
@@ -211,7 +213,13 @@ class ThroatClientTest {
 					up = Vector3f(camera.upVector)
 				}
 				if (!here) { outAt = i; break }
-				lastUp?.let { worst = maxOf(worst, toDegrees(it.angle(up!!).toDouble())) }
+				val drawn = FrameClock.frames
+				lastUp?.let {
+					val by = toDegrees(it.angle(up!!).toDouble())
+					ticks += "%.1f°/%d".format(by, drawn - drawnAt)
+					worst = maxOf(worst, by)
+				}
+				drawnAt = drawn
 				lastUp = up
 			}
 			stop()
@@ -221,6 +229,7 @@ class ThroatClientTest {
 				CreateAstronautics.LOGGER.info("Seamless crossing: through the throat {} frames, {} ms mean, {} ms p95, the lens {} ms on the GPU",
 					clock.frames - framesAt, "%.2f".format(mean), "%.2f".format(p95), "%.2f".format(clock.passSince(passesAt)))
 			}
+			CreateAstronautics.LOGGER.info("Seamless crossing: turned/frames drawn, each tick: {}", ticks)
 			check(outAt >= 0) { "never came out" }
 			waitTicks(5)
 			var upright = 0.0

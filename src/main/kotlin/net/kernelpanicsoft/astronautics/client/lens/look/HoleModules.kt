@@ -25,6 +25,9 @@ import kotlin.math.roundToInt
 /** How far (blocks, besides the render distance) a source's bending can show: its strength's this many r_s. */
 internal const val SEEN_RS = 4000.0
 
+/** How far off (its r_s) a hole's light's still worked out exactly. */
+private const val TABLED_RS = 5000.0
+
 /**
  * A black hole (lens_modules/hole.glsl): its shadow (Kerr's, KerrShadow, as seen from the camera), light bent round
  * it, its photon ring, and its accretion disk if it's feeding (from its ISCO out to [DISK_SPAN] times that, and at
@@ -34,7 +37,9 @@ internal const val SEEN_RS = 4000.0
  * Its record: centre (from the camera), M; α (across the spin axis as seen, −: the side turning toward the camera), β
  * (along it); its disk (brightness, inner and outer radius, sense: 0 brightness for none); its shadow's edge
  * ([SHADOW_BINS] radii, M, in equal angles from α toward β); its disk's temperatures ([DISK_SAMPLES], of its hottest,
- * log-spaced inner to outer); its spin (a/M, signed) and its table's slot ([table]; −1: none). Its globals: the disk scheme, the gas's clock (seconds × c), the scheme's 8 colours.
+ * log-spaced inner to outer); its spin (a/M, signed), its table's slot ([table]; −1: none), its gas's clock
+ * (seconds × c) its jets (brightness, 0 for none, and length)
+ * and its glare from afar (brightness, 0 for none, and width, radians). Its globals: the disk scheme, the scheme's 8 colours.
  */
 object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	const val SHADOW_BINS = 32
@@ -45,7 +50,8 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 	private const val DISK_REACH = 15.0
 
 	override val solver = CreateAstronautics.id("hole")
-	override val globals = 2 + 8 * 3
+	override val common = CreateAstronautics.id("beam")
+	override val globals = 1 + 8 * 3
 	override val most = 8
 
 	override val prelude: String = "#define SHADOW_BINS $SHADOW_BINS\n#define DISK_SAMPLES $DISK_SAMPLES\n"
@@ -70,17 +76,15 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 
 	override fun packGlobals(context: LensContext, out: LensPacker) {
 		out.put(AstronauticsConfig.Client.Render.diskScheme.ordinal)
-		val c = AstronauticsConfig.speedOfLight(context.level.dimension())
-		val minecraft = Minecraft.getInstance()
-		val seconds = (context.level.gameTime % 72000L + minecraft.timer.getGameTimeDeltaPartialTick(false)) / 20.0
-		out.put(seconds * c)
 		for (colour in diskGradient()) out.put(colour)
 	}
 
 	override fun pack(data: BlackHole, context: LensContext, out: LensPacker): Shown? {
 		val at = context.relative(Vector3d(data.x, data.y, data.z))
 		val distance = at.length()
-		if (distance > context.reach + SEEN_RS * data.schwarzschildRadius) return null
+		// (A star's, out in space, however far: SkyLenses has seen to it.)
+		val sky = context.sky[data.id]
+		if (sky == null && distance > context.reach + SEEN_RS * data.schwarzschildRadius) return null
 		// (Seen from its very centre, no way's toward the camera: nothing to show.)
 		if (distance < 1e-6) return null
 		// (Toward the camera from the hole; the spin axis game up.)
@@ -109,8 +113,12 @@ object HoleModule : LensModule<BlackHole>(BlackHoleKind) {
 		// limit but divide by a, and 0.01 shifts its shadow by about 0.02 M, nothing seen.)
 		out.put(if (abs(data.spin) < MIN_SPIN) (if (data.spin < 0.0) -MIN_SPIN else MIN_SPIN) else data.spin)
 		out.put(-1f)
+		val seconds = (context.level.gameTime % 72000L + Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)) / 20.0
+		out.put(seconds * (sky?.clock ?: AstronauticsConfig.speedOfLight(context.level.dimension())))
+		out.put(sky?.jets ?: 0.0).put(sky?.reach ?: 0.0).put(sky?.glare ?: 0.0).put(sky?.wide ?: 1.0)
 		// (What's round it, for light bent off the screen near it: from its centre; LensCaptures lifts it out of the ground.)
-		return Shown(distance, if (distance < context.reach) at else null, tabled = true)
+		// (From very far its light's only turned a little: no table's needed, nor would its sums hold.)
+		return Shown(distance, if (sky == null && distance < context.reach) at else null, tabled = distance < TABLED_RS * data.schwarzschildRadius)
 	}
 
 	private fun shadow(spin: Double, inclination: Double): FloatArray {
@@ -159,6 +167,26 @@ object MassModule : LensModule<Mass>(MassKind) {
 		val at = context.relative(data.center)
 		if (at.length() > context.reach + SEEN_RS * 2.0 * abs(data.mass)) return null
 		out.put(at).put(data.mass).put(data.softening)
+		return Shown(at.length())
+	}
+}
+
+/**
+ * A neutron star out in space (lens_modules/compact.glsl): its surface, hotter at its magnetic poles, seen part way round its
+ * far side; its glare; light bent round it. Its record: centre, M, radius, colour, the pole's way, its glare's brightness and width,
+ * its beams' (brightness, length, spread) and its field's loops' (brightness, reach).
+ */
+object CompactModule : LensModule<CompactStar>(CompactStarKind) {
+	override val solver = CreateAstronautics.id("compact")
+	override val common = CreateAstronautics.id("beam")
+	override val most = 4
+
+	override fun pack(data: CompactStar, context: LensContext, out: LensPacker): Shown {
+		val at = context.relative(data.center)
+		out.put(at).put(data.mass).put(data.radius)
+		for (shift in intArrayOf(16, 8, 0)) out.put(((data.rgb shr shift) and 0xFF) / 255f)
+		out.put(data.pole).put(data.glare).put(data.wide)
+		out.put(data.beams).put(data.beamReach).put(data.beamSpread).put(data.loops).put(data.loopReach)
 		return Shown(at.length())
 	}
 }

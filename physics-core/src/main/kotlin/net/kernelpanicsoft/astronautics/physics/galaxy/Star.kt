@@ -108,6 +108,9 @@ object Stellar {
 	/** How old the oldest stars are, in years. */
 	const val GALAXY_AGE = 1.2e10
 
+	/** A black hole's horizon, 2GM/c², in solar radii a solar mass. */
+	const val HORIZON_PER_SUN = 4.24e-6
+
 	/** An initial mass (solar masses) from Kroupa's mass function: dN/dM ∝ M^-1.3 below half a sun, M^-2.3 above. */
 	fun initialMass(random: SeededRandom): Double {
 		// (The two segments' shares of the stars: ∫ of each power law, joined continuously at 0.5.)
@@ -162,7 +165,7 @@ object Stellar {
 		if (initialMass < 25.0) return Evolved(StellarKind.NEUTRON_STAR, 1.4, 1e-6, 1.6e-5, 600_000.0 * (1.0 + since / 1e6).pow(-0.25))
 		val m = maxOf(3.0, 0.3 * initialMass)
 		// (A black hole: no light of its own; its radius the horizon's, 2GM/c² ≈ 4.2e-6 solar radii a solar mass.)
-		return Evolved(StellarKind.BLACK_HOLE, m, 0.0, 4.24e-6 * m, 0.0)
+		return Evolved(StellarKind.BLACK_HOLE, m, 0.0, HORIZON_PER_SUN * m, 0.0)
 	}
 
 	class Evolved(val kind: StellarKind, val mass: Double, val luminosity: Double, val radius: Double, val temperature: Double)
@@ -192,6 +195,9 @@ object StarId {
 	/** The galaxy's central black hole's id (Galaxy.core): not a star, but a cell's seed like one. */
 	const val CORE = -2L
 
+	/** No star's: the End, where the home system's own wormhole leads (Wormholes.toTheEnd). */
+	const val END = -3L
+
 	fun of(sx: Int, sy: Int, sz: Int, index: Int): Long =
 		((sx + 32768).toLong() shl 48) or ((sy + 32768).toLong() shl 32) or ((sz + 32768).toLong() shl 16) or index.toLong()
 
@@ -203,12 +209,13 @@ object StarId {
 	/** Its cell's key (the id with the index cleared). */
 	fun cell(id: Long) = id and 0xFFFF.toLong().inv()
 
-	/** Readable: "home", or "x.y.z-index". */
-	fun format(id: Long): String = if (id == HOME) "home" else "${cellX(id)}.${cellY(id)}.${cellZ(id)}-${index(id)}"
+	/** Readable: "home", "core", "end", or "x.y.z-index". */
+	fun format(id: Long): String = if (id == HOME) "home" else if (id == CORE) "core" else if (id == END) "end" else "${cellX(id)}.${cellY(id)}.${cellZ(id)}-${index(id)}"
 
 	/** The id [text] names ([format]'s), or null. */
 	fun parse(text: String): Long? {
 		if (text == "home") return HOME
+		if (text == "core") return CORE
 		val dash = text.lastIndexOf('-')
 		if (dash <= 0) return null
 		val parts = text.substring(0, dash).split('.')

@@ -10,7 +10,10 @@ import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.client.pack.PackSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.client.lens.look.SkyLenses
+import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
+import net.kernelpanicsoft.astronautics.physics.galaxy.RemnantSort
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.CreateAstronautics
@@ -55,12 +58,18 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 
 	private class Made(val galaxy: Galaxy, val at: DoubleArray, val vertices: FloatArray)
 
-	private var buffer: VertexBuffer? = null
-	private var shown: Made? = null
+	/** A sky as it's drawn: from [at] in [galaxy]. */
+	private class Kept(val galaxy: Galaxy, val at: DoubleArray, val buffer: VertexBuffer)
+
+	/** How many skies are kept: here's, and those seen through wormholes. */
+	private const val KEPT = 4
+
+	/** The skies made, the last drawn last. */
+	private val kept = ArrayList<Kept>()
 	private var making: CompletableFuture<Made>? = null
 
 	/** Whether the sky's made for where you are (tests). */
-	val ready: Boolean get() = shown != null && making == null
+	val ready: Boolean get() = kept.isNotEmpty() && making == null
 
 	override fun getBrightnessDependentFogColor(color: Vec3, brightness: Float): Vec3 = Vec3.ZERO
 
@@ -97,7 +106,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 				RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX)
 			}
 			val hidden = air?.let { 2.0 * it.colour.max() * it.about } ?: 0.0
-			stars(galaxy, at, modelViewMatrix, projectionMatrix, (1.0 - hidden).coerceIn(0.0, 1.0).toFloat())
+			stars(galaxy, at, modelViewMatrix, projectionMatrix, (1.0 - hidden).coerceIn(0.0, 1.0).toFloat(), SkyLenses.drawsCore(galaxy, at))
 			// (In a star system: its bodies, in front of the stars.)
 			Globes.render(level, camera, modelViewMatrix, projectionMatrix, partialTick)
 		}
@@ -109,16 +118,18 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		return true
 	}
 
-	/** The stars and the galaxy's glow from [at] (light years), [shine] as bright as they are, round the camera ([modelView] its turn from the galaxy's axes). */
-	fun stars(galaxy: Galaxy, at: DoubleArray, modelView: Matrix4f, projection: Matrix4f, shine: Float) {
+	/** The stars and the galaxy's glow from [at] (light years), [shine] as bright as they are, round the camera ([modelView] its turn from the galaxy's axes); the galaxy's core a point of light, unless it's the lens's to draw ([lensed]). */
+	fun stars(galaxy: Galaxy, at: DoubleArray, modelView: Matrix4f, projection: Matrix4f, shine: Float, lensed: Boolean = false) {
 		making?.takeIf { it.isDone }?.let { future ->
 			making = null
 			future.getNow(null)?.let(::upload)
 		}
-		val current = shown
-		val stale = current == null || current.galaxy !== galaxy || distance(current.at, at) > MOVE
-		if (stale && making == null) making = GalaxyWorld.async { build(galaxy, at) }
-		val vb = buffer ?: return
+		// (The nearest made, till its own is.)
+		val current = kept.filter { it.galaxy === galaxy }.minByOrNull { distance(it.at, at) }
+		if ((current == null || distance(current.at, at) > MOVE) && making == null) making = GalaxyWorld.async { build(galaxy, at) }
+		val vb = (current ?: return).buffer
+		kept.remove(current)
+		kept.add(current)
 		RenderSystem.depthMask(false)
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
@@ -129,10 +140,33 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		vb.drawWithShader(modelView, projection, GameRenderer.getPositionTexColorShader()!!)
 		VertexBuffer.unbind()
 		RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+		if (!lensed) core(galaxy, at, modelView, projection, shine)
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.disableBlend()
 		RenderSystem.enableCull()
 		RenderSystem.depthMask(true)
+	}
+
+	/** The galaxy's core's light from [at]: an active one's outshines all its stars, from anywhere in it; a quiet one's is a bright star's. */
+	private fun core(galaxy: Galaxy, at: DoubleArray, modelView: Matrix4f, projection: Matrix4f, shine: Float) {
+		val away = sqrt(at.sumOf { it * it })
+		if (away < BY_CORE) return
+		val active = CompactBody.of(galaxy, galaxy.coreStar).sort === RemnantSort.QUASAR
+		val (size, light) = coreLight(galaxy, away) ?: return
+		val centre = DoubleArray(3) { -at[it] / away * DOME }
+		val alpha = minOf(1f, light.toFloat()) * shine
+		if (active) Globes.halo(centre, 2.5 * size * DOME, 0x9DB8FF, 0.35f * alpha, modelView, projection)
+		Globes.halo(centre, size * DOME, 0xE4ECFF, alpha, modelView, projection)
+	}
+
+	/** How wide (radians) and how bright (1 a star's the brightest, more near it) the core's light is seen from [away] light years; null if it isn't. */
+	fun coreLight(galaxy: Galaxy, away: Double): Pair<Double, Double>? {
+		val active = CompactBody.of(galaxy, galaxy.coreStar).sort === RemnantSort.QUASAR
+		val bright = log10(EDDINGTON * galaxy.core.mass * (if (active) 1.0 else QUIET) / (away * away))
+		if (bright < -4.0) return null
+		// (From stars by it, unlike any other light in the sky: wider the faster the nearer.)
+		val near = (bright + 3.0).coerceIn(0.0, 10.0)
+		return 0.006 * (1.0 + 0.5 * near + 0.12 * near * near) to (0.7 + 0.2 * near).coerceAtMost(2.5)
 	}
 
 	/** The sky seen from [at] (light years): a quad per star and per glow sample, round the dome. */
@@ -171,13 +205,16 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		}
 		// (The stars round you: brightness their light over distance², as its log their size and opacity.)
 		for (star in galaxy.near(at[0], at[1], at[2], NEAR)) {
+			// (A black hole alone: nothing to see. With company, its brightest companion's colour.)
+			if (star.totalLuminosity <= 0.0) continue
+			val colour = if (star.luminosity > 0.0) star.colour else star.companions.maxBy { it.luminosity }.colour
 			val p = galaxy.position(star, 0.0)
 			val dx = p[0] - at[0]; val dy = p[1] - at[1]; val dz = p[2] - at[2]
 			val d2 = (dx * dx + dy * dy + dz * dz).coerceAtLeast(1e-12)
 			val bright = log10((star.totalLuminosity / d2).coerceAtLeast(1e-9))
 			val size = (0.006 * (1.0 + 0.5 * (bright + 3.0).coerceIn(0.0, 8.0))).coerceAtMost(0.06)
 			val alpha = (0.5 + 0.2 * (bright + 4.0)).coerceIn(0.35, 1.0)
-			quad(dx, dy, dz, size, if (star.temperature <= 0.0) 0x9040E0 else star.colour, alpha)
+			quad(dx, dy, dz, size, colour, alpha)
 		}
 		CreateAstronautics.LOGGER.debug("Space sky: {} quads in {} ms", out.size / 36, (System.nanoTime() - start) / 1_000_000)
 		return Made(galaxy, at, out.toFloatArray())
@@ -193,34 +230,53 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			i += 9
 		}
 		val mesh = builder.build()
-		val vb = buffer ?: VertexBuffer(VertexBuffer.Usage.STATIC).also { buffer = it }
+		// (In place of another galaxy's, one it's moved on from, or the longest not drawn.)
+		val old = kept.firstOrNull { it.galaxy !== made.galaxy } ?: kept.firstOrNull { distance(it.at, made.at) < 4.0 * MOVE } ?: kept.firstOrNull()?.takeIf { kept.size >= KEPT }
+		if (old != null) kept.remove(old)
+		val vb = old?.buffer ?: VertexBuffer(VertexBuffer.Usage.STATIC)
 		if (mesh != null) {
 			vb.bind()
 			vb.upload(mesh)
 			VertexBuffer.unbind()
 		}
-		shown = made
+		kept.add(Kept(made.galaxy, made.at, vb))
 	}
 
-	private val SPRITE = CreateAstronautics.id("space/star")
-	private var spriteMade = false
+	/** The most light a black hole's disk gives out for each of its suns' mass (Eddington's), in the Sun's. */
+	private const val EDDINGTON = 3.2e4
 
-	/** A soft round point (a gaussian, a brighter core): each star's and glow sample's look (and a star globe's halo). */
-	fun spriteTexture(): ResourceLocation {
-		if (!spriteMade) {
-			val n = 32
+	/** How much of that a quiet core gives out. */
+	private const val QUIET = 1e-8
+
+	/** How near the galaxy's core (light years) its light's no longer a point in the sky. */
+	private const val BY_CORE = 0.1
+
+	private val SPRITE = CreateAstronautics.id("space/star")
+	private val HALO = CreateAstronautics.id("space/glow")
+	private var spritesMade = false
+
+	/** A soft round point (a gaussian, a brighter core), white by its alpha: each star's and glow sample's look. */
+	fun spriteTexture(): ResourceLocation = sprites().let { SPRITE }
+
+	/** The same by its colour, opaque: added on, a globe's halo (Globes.halo). */
+	fun glowTexture(): ResourceLocation = sprites().let { HALO }
+
+	private fun sprites() {
+		if (spritesMade) return
+		fun make(id: ResourceLocation, n: Int, pixel: (Int) -> Int) {
 			val image = NativeImage(n, n, false)
 			for (y in 0 until n) for (x in 0 until n) {
 				val dx = (x + 0.5) / n * 2.0 - 1.0
 				val dy = (y + 0.5) / n * 2.0 - 1.0
 				val r2 = dx * dx + dy * dy
 				val a = (exp(-r2 * 6.0) + 0.6 * exp(-r2 * 40.0)).coerceAtMost(1.0)
-				image.setPixelRGBA(x, y, ((a * 255).toInt() shl 24) or 0xFFFFFF)
+				image.setPixelRGBA(x, y, pixel((a * 255).toInt()))
 			}
-			Minecraft.getInstance().textureManager.register(SPRITE, DynamicTexture(image).also { it.setFilter(true, false) })
-			spriteMade = true
+			Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.setFilter(true, false) })
 		}
-		return SPRITE
+		make(SPRITE, 32) { (it shl 24) or 0xFFFFFF }
+		make(HALO, 64) { (0xFF shl 24) or it * 0x10101 }
+		spritesMade = true
 	}
 
 	private fun distance(a: DoubleArray, b: DoubleArray) = sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))

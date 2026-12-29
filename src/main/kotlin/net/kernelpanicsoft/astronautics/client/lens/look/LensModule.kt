@@ -77,10 +77,10 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
  */
 class LensTable(val source: ResourceLocation, val cols: Int, val rows: Int, val most: Int, val slotAt: Int)
 
-/** What a module packs with: the camera, its level, the wormholes seen through this frame. */
-class LensContext(val camera: Vec3, val level: ClientLevel, val views: List<LensCaptures.View>) {
+/** What a module packs with: the camera, its level, the wormholes seen through this frame, and what's known of holes out in space (SkyLenses), by their ids. */
+class LensContext(val camera: Vec3, val level: ClientLevel, val views: List<LensCaptures.View>, val sky: Map<String, SkyLenses.Hole> = emptyMap()) {
 	/** The render distance (blocks). */
-	val reach: Double = Minecraft.getInstance().options.renderDistance().get() * 16.0
+	val reach: Double = LensCaptures.reach(level)
 
 	/** [position] from the camera. */
 	fun relative(position: Vector3dc): Vec3 = Vec3(position.x() - camera.x, position.y() - camera.y, position.z() - camera.z)

@@ -97,11 +97,18 @@ class SpaceCellsTest {
 	}
 
 	@Test
-	fun theCentralBlackHoleScalesAndHasItsCell() {
+	fun theCentralBlackHoleHasItsMassAndItsCell() {
 		val big = Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = GalaxyPresets.MILKY_WAY_STARS))
 		assertEquals(4.3e6, big.core.mass, 0.01 * 4.3e6)
-		println("Central black hole: ${"%.3g".format(galaxy.core.mass)} suns at 1e6 stars, r_s ${"%.3g".format(galaxy.core.schwarzschildRadius)} ly")
-		assertTrue(galaxy.core.mass in 5e4..1e5, "a million-star Milky Way's hole: ${galaxy.core.mass}")
+		// (Heavier the bigger its galaxy, and supermassive in the smallest; a 20-block ship whole at its horizon, its tide c²/r_s² a block.)
+		val sizes = listOf(1.0, 1e4, 1e6, 1e8, GalaxyPresets.MILKY_WAY_STARS).map { Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = it)).core.mass }
+		println("Central black holes, in suns, from the smallest galaxy up: ${sizes.map { "%.3g".format(it) }}")
+		assertTrue(sizes.zipWithNext().all { (a, b) -> b > a }, "not heavier with size: $sizes")
+		for (preset in GalaxyPresets.ALL) {
+			val mass = Galaxy(GalaxyParameters(11L, preset, stars = 1e4)).core.mass
+			assertTrue(mass >= 1e6, "a small ${preset.id}'s hole: $mass")
+			assertTrue(20.0 * (3e8 / (119.8 * mass)).pow(2) < 200.0, "a ship's torn at a small ${preset.id}'s horizon")
+		}
 		val elliptical = Galaxy(GalaxyParameters(11L, GalaxyPresets.ELLIPTICAL, stars = 1e6))
 		assertTrue(elliptical.core.mass > 3.0 * galaxy.core.mass, "an elliptical's hole isn't bigger: ${elliptical.core.mass}")
 		assertEquals(StarId.CORE, cells.cellAt(1e-3, 0.0, -1e-3))

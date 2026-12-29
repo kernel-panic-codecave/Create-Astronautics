@@ -11,12 +11,14 @@ import kotlin.math.pow
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.archie.serialization.serializers.SResourceLocation
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.network.QuaterniondSerializer
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
-import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
@@ -42,6 +44,8 @@ import org.joml.Quaterniond
 import org.joml.Vector3d
 import java.lang.Long.parseUnsignedLong
 import java.lang.Long.toHexString
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.sqrt
 
 /**
@@ -58,7 +62,8 @@ import kotlin.math.sqrt
  * star. And ships near each other share a frame (docs/space.md: frames): two frames in one map whose origins come
  * within [mergeDistance] are merged ([merge]), and a frame whose ships and players have drifted into groups more than
  * [splitDistance] apart is split ([split]), each group but the heaviest given its own; the gap between the two keeps a
- * pair from going back and forth.
+ * pair from going back and forth. A frame come up to a natural wormhole's mouth (NaturalWormholes) stays by it, the mouth at its
+ * origin ([Frame.mouth]): never recentred; and one gone in falls through its throat ([Frame.passage]), not on a [Conic].
  */
 object LocalFrames {
 	/** How far from its frame's origin its ships' centre may wander (blocks) before it's recentred on them. */
@@ -85,9 +90,19 @@ object LocalFrames {
 	var recentres = 0
 		private set
 
+	/** The mouth of natural wormhole [link] by [star]: at the origin of a frame that stays by it. */
+	@Serializable
+	data class Mouth(val link: Long, val star: Long)
+
 	/** A frame: its [id], the dimension it falls through ([parent]), and how ([fall]: its origin's, in the parent's blocks). */
 	class Frame(val id: Long, var parent: ResourceKey<Level>, var fall: Conic) {
 		val key: ResourceKey<Level> get() = key(id)
+
+		/** The natural wormhole's mouth it stays by, at its origin; null for most. */
+		var mouth: Mouth? = null
+
+		/** Where it is in a natural wormhole's throat, if it's in one: [parent]'s that throat's map, and [fall] nothing. */
+		var passage: Passage? = null
 
 		/** Its origin's place and velocity in its parent at play time [t] (either may be null). */
 		fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = fall.at(t, r, v)
@@ -113,6 +128,8 @@ object LocalFrames {
 					}
 					putDouble("Pull", fall.gm)
 					putDouble("Epoch", fall.epoch)
+					frame.mouth?.let { putLong("MouthLink", it.link); putLong("MouthStar", it.star) }
+					frame.passage?.let { put("Passage", it.sent().save()) }
 				}
 			}
 			tag.put("Frames", list)
@@ -130,7 +147,10 @@ object LocalFrames {
 					val v = DoubleArray(3) { f.getDouble("V$it") }
 					val parent = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(f.getString("Parent")))
 					val id = f.getLong("Id")
-					data.frames[id] = Frame(id, parent, Conic(r, v, f.getDouble("Pull"), f.getDouble("Epoch")))
+					data.frames[id] = Frame(id, parent, Conic(r, v, f.getDouble("Pull"), f.getDouble("Epoch"))).apply {
+						if (f.contains("MouthLink")) mouth = Mouth(f.getLong("MouthLink"), f.getLong("MouthStar"))
+						if (f.contains("Passage")) passage = Passage.Sent.load(f.getCompound("Passage")).passage()
+					}
 				}
 				return data
 			}
@@ -156,9 +176,27 @@ object LocalFrames {
 
 	/** A frame as sent: its id, parent dimension, and its origin's place and velocity at [epoch] round a pull of [gm]. */
 	@Serializable
-	data class Sent(val id: Long, val parent: String, val r: List<Double>, val v: List<Double>, val gm: Double, val epoch: Double) {
-		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch))
+	data class Sent(val id: Long, val parent: String, val r: List<Double>, val v: List<Double>, val gm: Double, val epoch: Double,
+			val mouth: Mouth? = null, val passage: Passage.Sent? = null) {
+		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch)).also {
+			it.mouth = mouth
+			it.passage = passage?.passage()
+		}
 	}
+
+	/**
+	 * To the clients: everything in frame [level] put elsewhere in it at once ([shift]: what was at [about] is at [to], turned
+	 * [turn]): its ships, whose places they've still to show, are theirs in the frame as it was.
+	 */
+	@Serializable
+	data class Shifted(val level: SResourceLocation, val about: List<Double>, val to: List<Double>,
+			@Serializable(with = QuaterniondSerializer::class) val turn: Quaterniond) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) = onShifted(this)
+	}
+
+	/** On the client: what to do with a [Shifted] (FrameShifts). */
+	@JvmField
+	var onShifted: (Shifted) -> Unit = {}
 
 	/** To the clients: every frame (they're few), whenever one's made, removed, crosses or is recentred. */
 	@Serializable
@@ -172,10 +210,11 @@ object LocalFrames {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.fall.at(frame.fall.epoch, r, v)
-		Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch)
+		Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent())
 	})
 
-	private fun changed(server: MinecraftServer) {
+	/** The frames kept, and the clients told, after one's changed. */
+	fun changed(server: MinecraftServer) {
 		data(server).setDirty()
 		AstronauticsNetwork.toPlayers(server.playerList.players, snapshot(server))
 	}
@@ -262,7 +301,8 @@ object LocalFrames {
 			if (cross(server, frame, t)) moved = true
 			val level = server.getLevel(frame.key) ?: continue
 			if (GiantAir.tick(level, frame, t)) moved = true
-			if (recentre(level, frame, t)) moved = true
+			// (One by a mouth stays by it; one in a throat's kept there: NaturalWormholes.)
+			if (frame.mouth == null && frame.passage == null && recentre(level, frame, t)) moved = true
 		}
 		if (merge(server, t) || split(server, t)) moved = true
 		if (moved) changed(server)
@@ -275,7 +315,8 @@ object LocalFrames {
 	 */
 	private fun merge(server: MinecraftServer, t: Double): Boolean {
 		val galaxy = GalaxyWorld.of(server)
-		val frames = data(server).frames.values.toList()
+		// (Not those a mouth's seen from: nothing's ever in them. Nor in a throat, each on its own way through.)
+		val frames = data(server).frames.values.filter { it.passage == null && !NaturalWormholes.isView(server, it.id) }
 		val ri = DoubleArray(3)
 		val vi = DoubleArray(3)
 		val rj = DoubleArray(3)
@@ -288,7 +329,7 @@ object LocalFrames {
 			if (sqrt((0..2).sumOf { (ri[it] - rj[it]) * (ri[it] - rj[it]) }) * grid >= mergeDistance) continue
 			val la = server.getLevel(a.key) ?: continue
 			val lb = server.getLevel(b.key) ?: continue
-			val (keep, gone, from) = if (weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
+			val (keep, gone, from) = if (a.mouth != null || b.mouth == null && weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
 			val to = if (keep === a) la else lb
 			val (rk, vk, rg, vg) = if (keep === a) listOf(ri, vi, rj, vj) else listOf(rj, vj, ri, vi)
 			val origin = Vec3((rg[0] - rk[0]) * grid, (rg[1] - rk[1]) * grid, (rg[2] - rk[2]) * grid)
@@ -303,7 +344,7 @@ object LocalFrames {
 	}
 
 	/** Something in a frame that groups: a ship (its mass), or a player not aboard one (a block's mass, so ships lead). */
-	private class Member(val at: Vector3d, val velocity: Vector3d, val mass: Double, val ship: ServerSubLevel?, val entity: Entity?)
+	class Member(val at: Vector3d, val velocity: Vector3d, val mass: Double, val ship: ServerSubLevel?, val entity: Entity?)
 
 	/**
 	 * Splits the first frame found whose ships and players fall into groups (each within [splitDistance] of another in
@@ -313,18 +354,14 @@ object LocalFrames {
 	private fun split(server: MinecraftServer, t: Double): Boolean {
 		val galaxy = GalaxyWorld.of(server)
 		for (frame in data(server).frames.values.toList()) {
+			if (frame.passage != null) continue
 			val level = server.getLevel(frame.key) ?: continue
-			val members = ArrayList<Member>()
-			for (ship in ships(level)) {
-				val m = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: continue
-				members += Member(Vector3d(ship.logicalPose().position()), RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: Vector3d(), m, ship, null)
-			}
 			val loose = loose(level)
-			for (player in loose.filterIsInstance<ServerPlayer>()) {
-				val v = SurfaceCrossing.motion(player).scale(20.0)
-				members += Member(Vector3d(player.x, player.y, player.z), Vector3d(v.x, v.y, v.z), 1.0, null, player)
-			}
-			val groups = groups(members)
+			val members = members(level, loose)
+			// (A wormhole's mouth keeps its frame: a member at the origin outweighing all, and holding things farther off.)
+			val mouth = frame.mouth != null
+			if (mouth) members += Member(Vector3d(), Vector3d(), Double.MAX_VALUE, null, null)
+			val groups = groups(members, if (mouth) NaturalWormholes.LEAVE else splitDistance)
 			if (groups.size < 2) continue
 			val heaviest = groups.maxBy { g -> g.sumOf { it.mass } }
 			val r = DoubleArray(3)
@@ -353,11 +390,25 @@ object LocalFrames {
 		return false
 	}
 
-	/** [members] in groups: each within [splitDistance] of another in its group (single linkage). */
-	private fun groups(members: List<Member>): List<List<Member>> {
+	/** What there is in [level] that groups: its ships, and its players among [loose]. */
+	fun members(level: ServerLevel, loose: List<Entity> = loose(level)): ArrayList<Member> {
+		val members = ArrayList<Member>()
+		for (ship in ships(level)) {
+			val m = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: continue
+			members += Member(Vector3d(ship.logicalPose().position()), RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: Vector3d(), m, ship, null)
+		}
+		for (player in loose.filterIsInstance<ServerPlayer>()) {
+			val v = SurfaceCrossing.motion(player).scale(20.0)
+			members += Member(Vector3d(player.x, player.y, player.z), Vector3d(v.x, v.y, v.z), 1.0, null, player)
+		}
+		return members
+	}
+
+	/** [members] in groups: each within [distance] of another in its group (single linkage). */
+	fun groups(members: List<Member>, distance: Double): List<List<Member>> {
 		val parent = IntArray(members.size) { it }
 		fun find(i: Int): Int { var x = i; while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x] }; return x }
-		val d2 = splitDistance * splitDistance
+		val d2 = distance * distance
 		for (i in members.indices) for (j in i + 1 until members.size)
 			if (members[i].at.distanceSquared(members[j].at) <= d2) parent[find(i)] = find(j)
 		return members.indices.groupBy { find(it) }.values.map { g -> g.map { members[it] } }
@@ -367,45 +418,51 @@ object LocalFrames {
 	fun ships(level: ServerLevel): List<ServerSubLevel> =
 		SubLevelContainer.getContainer(level)?.allSubLevels?.filter { !it.isRemoved }.orEmpty().map { it as ServerSubLevel }
 
-	/** [level]'s entities that move by themselves: not riding, not in a ship's plot (those go with it), not portals. */
-	fun loose(level: ServerLevel): List<Entity> = level.allEntities.filter {
-		!it.isRemoved && !it.isPassenger && it !is Portal && Sable.HELPER.getContaining(level, it.x, it.z) == null
-	}
+	/** [level]'s entities that move by themselves ([isLoose]). */
+	fun loose(level: ServerLevel): List<Entity> = level.allEntities.filter(::isLoose)
+
+	/** Whether [entity] moves by itself: not riding, not in a ship's plot (those go with it), not a portal. */
+	fun isLoose(entity: Entity): Boolean =
+		!entity.isRemoved && !entity.isPassenger && entity !is Portal && Sable.HELPER.getContaining(entity.level(), entity.x, entity.z) == null
 
 	/** How much [level] holds (its ships' mass, its players a block's each): which of two frames is kept. */
 	private fun weight(level: ServerLevel): Double =
 		ships(level).sumOf { it.massTracker.takeUnless { m -> m.isInvalid }?.mass ?: 0.0 } + level.players().size
 
 	/**
-	 * [ships] and [entities] from [from] into [to]: each where it was plus [origin], moving as it was plus [boost]
-	 * (true blocks, a second), riders and what's aboard with them; a player told the change (its client moves it).
+	 * [ships] and [entities] from [from] into [to]: each where it was, turned [turn] about [from]'s origin, plus [origin], moving
+	 * as it was, turned, plus [boost] (true blocks, a second), riders and what's aboard with them; a player told the change (its
+	 * client moves it).
 	 */
-	fun carry(from: ServerLevel, to: ServerLevel, ships: List<ServerSubLevel>, entities: List<Entity>, origin: Vec3, boost: Vec3) {
+	fun carry(from: ServerLevel, to: ServerLevel, ships: List<ServerSubLevel>, entities: List<Entity>, origin: Vec3, boost: Vec3, turn: Quaterniond = Quaterniond()) {
+		val turns = !PlayerOrientation.isUpright(turn)
+		// (As they were: what's by a ship is moved with it, unturned, or made anew there, to be found and put right.)
+		val were = entities.filterNot { it.isRemoved }.map { Triple(it, it.position().add(0.0, it.bbHeight / 2.0, 0.0), SurfaceCrossing.motion(it).scale(20.0)) }
+		Throats.settle(to, entities.map { origin.add(PlayerOrientation.turn(turn, it.position())) })
 		for (ship in ships) {
 			val body = RigidBodyHandle.of(ship) ?: continue
 			val p = ship.logicalPose().position()
-			val at = origin.add(p.x(), p.y(), p.z())
-			val linear = body.getLinearVelocity(Vector3d())
-			Throats.warm(to, at)
-			Seated.move(ship, from, to, at, null,
+			val at = origin.add(PlayerOrientation.turn(turn, Vec3(p.x(), p.y(), p.z())))
+			val linear = turn.transform(body.getLinearVelocity(Vector3d()))
+			Throats.settle(to, listOf(at))
+			Seated.move(ship, from, to, at, turn.takeIf { turns }?.let(::Quaterniond),
 				IPSableBridge.Velocity(Vector3d(linear.x + boost.x, linear.y + boost.y, linear.z + boost.z),
-					body.getAngularVelocity(Vector3d())))
+					turn.transform(body.getAngularVelocity(Vector3d()))))
 		}
-		for (entity in entities) {
-			if (entity.isRemoved) continue
-			val half = entity.bbHeight / 2.0
-			val velocity = SurfaceCrossing.motion(entity).scale(20.0)
-			send(entity, to, origin.add(entity.position()).add(0.0, half, 0.0), half, velocity.add(boost), velocity)
+		for ((left, middle, velocity) in were) {
+			val entity = if (left.isRemoved) to.getEntity(left.uuid) ?: continue else left
+			val was = PlayerOrientation.turn(turn, velocity)
+			send(entity, to, origin.add(PlayerOrientation.turn(turn, middle)), entity.bbHeight / 2.0, was.add(boost), was, turn)
 		}
 	}
 
 	/**
 	 * [entity] to [centre] in [level] moving [moving] (blocks a second, that level's), from moving [was] (a second, its
-	 * own level's): a player's told the change (its client moves it), anything else set going.
+	 * own level's, turned [turn] as it is): a player's told the change (its client moves it), anything else set going.
 	 */
-	fun send(entity: Entity, level: ServerLevel, centre: Vec3, half: Double, moving: Vec3, was: Vec3) {
-		val moved = Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), entity.lookAngle)
-		if (moved is ServerPlayer) PlayerOrientation.turn(moved, Quaterniond(), level.dimension(),
+	fun send(entity: Entity, level: ServerLevel, centre: Vec3, half: Double, moving: Vec3, was: Vec3, turn: Quaterniond = Quaterniond()) {
+		val moved = Throats.send(entity, level, centre, half, moving.scale(1.0 / 20.0), PlayerOrientation.turn(turn, entity.lookAngle))
+		if (moved is ServerPlayer) PlayerOrientation.turn(moved, turn, level.dimension(),
 			moving.subtract(was).scale(1.0 / 20.0))
 	}
 
@@ -419,7 +476,7 @@ object LocalFrames {
 		// origin.)
 		val distance = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) * Grid.scale(galaxy, frame.parent)
 		val into: ResourceKey<Level> = SpaceDimensions.cellOf(frame.parent)?.let { id ->
-			if (id == StarId.CORE || galaxy.spaceCells.isInterstellar(id)) return false
+			if (galaxy.spaceCells.isInterstellar(id)) return false
 			val star = galaxy.star(id) ?: return false
 			if (distance >= SystemDimensions.boundary(galaxy.system(star)) * Grid.scale(galaxy, SystemDimensions.key(id))) return false
 			SystemDimensions.key(id)
@@ -443,8 +500,7 @@ object LocalFrames {
 	 * both. Whether it did.
 	 */
 	private fun recentre(level: ServerLevel, frame: Frame, t: Double): Boolean {
-		val container = SubLevelContainer.getContainer(level) as? ServerSubLevelContainer ?: return false
-		val ships = container.allSubLevels.filter { !it.isRemoved }.map { it as ServerSubLevel }
+		val ships = ships(level)
 		val centre = Vector3d()
 		val velocity = Vector3d()
 		val each = Vector3d()
@@ -466,7 +522,7 @@ object LocalFrames {
 		centre.div(mass)
 		velocity.div(mass)
 		if (centre.length() <= recentreDistance) return false
-		shift(level, container, ships, centre, velocity)
+		shift(level, centre, Vector3d(), Quaterniond(), Vector3d(velocity).negate())
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.at(t, r, v)
@@ -481,33 +537,47 @@ object LocalFrames {
 	}
 
 	/**
-	 * Shifts everything in [level] by −[by] and its velocity by −[boost]: [ships] teleported (their last poses with them,
-	 * so Sable sees no move: it'd carry what stands on them along, and take the jump for a velocity), every entity not
-	 * in a ship's plot moved (players by a teleport, so their clients follow).
+	 * Puts everything in [level] elsewhere in it at once: what was at [about] is at [to], all of it turned [turn] about that,
+	 * its velocity turned and [boost] added (blocks a second). Ships teleported (their last poses with them, so Sable sees no
+	 * move: it'd carry what stands on them along, and take the jump for a velocity), every entity not in a ship's plot
+	 * moved (players by a teleport, so their clients follow; their own frames turned), the clients told ([Shifted]).
 	 */
-	private fun shift(level: ServerLevel, container: ServerSubLevelContainer, ships: List<ServerSubLevel>, by: Vector3d, boost: Vector3d) {
+	fun shift(level: ServerLevel, about: Vector3d, to: Vector3d, turn: Quaterniond, boost: Vector3d) {
+		val container = SubLevelContainer.getContainer(level) as? ServerSubLevelContainer ?: return
 		val pipeline = container.physicsSystem().pipeline
-		val minus = Vector3d(boost).negate()
-		val none = Vector3d()
-		for (ship in ships) {
+		val turns = !PlayerOrientation.isUpright(turn)
+		fun put(x: Double, y: Double, z: Double) = turn.transform(Vector3d(x, y, z).sub(about)).add(to)
+		for (ship in ships(level)) {
 			val pose = ship.logicalPose()
-			pipeline.teleport(ship, Vector3d(pose.position()).sub(by), pose.orientation())
+			val body = RigidBodyHandle.of(ship)
+			val linear = body?.getLinearVelocity(Vector3d()) ?: Vector3d()
+			val angular = body?.getAngularVelocity(Vector3d()) ?: Vector3d()
+			val at = pose.position()
+			val there = put(at.x(), at.y(), at.z())
+			// (Loaded there as it comes: a ship in a chunk that isn't, all round, is put away.)
+			Throats.settle(level, listOf(Vec3(there.x, there.y, there.z)))
+			pipeline.teleport(ship, there, Quaterniond(turn).mul(pose.orientation()).normalize())
 			ship.updateLastPose()
-			RigidBodyHandle.of(ship)?.addLinearAndAngularVelocity(minus, none)
+			body?.addLinearAndAngularVelocity(turn.transform(Vector3d(linear)).add(boost).sub(linear), turn.transform(Vector3d(angular)).sub(angular))
 		}
-		for (entity in level.allEntities.toList()) {
-			if (entity.isPassenger || Sable.HELPER.getContaining(level, entity.x, entity.z) != null) continue
-			val x = entity.x - by.x
-			val y = entity.y - by.y
-			val z = entity.z - by.z
-			entity.deltaMovement = entity.deltaMovement.subtract(Vec3(boost.x, boost.y, boost.z).scale(1.0 / 20.0))
+		for (entity in loose(level)) {
+			val half = entity.bbHeight / 2.0
+			val centre = put(entity.x, entity.y + half, entity.z)
 			if (entity is ServerPlayer) {
-				entity.teleportTo(level, x, y, z, entity.yRot, entity.xRot)
-				// (Its client moves it: told its velocity's down by what the frame's taken.)
-				if (boost.lengthSquared() > 0.0) PlayerOrientation.turn(entity, Quaterniond(), level.dimension(),
-					Vec3(-boost.x, -boost.y, -boost.z).scale(1.0 / 20.0))
-			} else entity.teleportTo(x, y, z)
+				entity.teleportTo(level, centre.x, centre.y - half, centre.z, entity.yRot, entity.xRot)
+				// (Its client moves it: told how its velocity's changed, by what the frame's taken.)
+				if (turns || boost.lengthSquared() > 0.0) PlayerOrientation.turn(entity, turn, level.dimension(), Vec3(boost.x, boost.y, boost.z).scale(1.0 / 20.0))
+			} else {
+				entity.deltaMovement = PlayerOrientation.turn(turn, entity.deltaMovement).add(Vec3(boost.x, boost.y, boost.z).scale(1.0 / 20.0))
+				if (turns) {
+					val look = PlayerOrientation.turn(turn, entity.lookAngle).normalize()
+					entity.yRot = toDegrees(atan2(-look.x, look.z)).toFloat()
+					entity.xRot = toDegrees(-asin(look.y.coerceIn(-1.0, 1.0))).toFloat()
+				}
+				entity.teleportTo(centre.x, centre.y - half, centre.z)
+			}
 			entity.hurtMarked = true
 		}
+		AstronauticsNetwork.toPlayers(level.players(), Shifted(level.dimension().location(), listOf(about.x, about.y, about.z), listOf(to.x, to.y, to.z), turn))
 	}
 }

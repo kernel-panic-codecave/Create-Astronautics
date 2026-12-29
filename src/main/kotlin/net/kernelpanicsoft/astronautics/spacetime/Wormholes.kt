@@ -7,6 +7,7 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
 import org.joml.Vector3dc
 import qouteall.imm_ptl.core.api.PortalAPI
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent
@@ -56,12 +57,15 @@ object Wormholes {
 		SpacetimeField.addProvider { level -> mouths(level).map { it.mouth().source() } }
 	}
 
-	/** [level]'s loaded wormhole mouths. */
-	fun mouths(level: Level): List<WormholePortal> = synchronized(index) { index[level]?.filter { !it.isRemoved }.orEmpty() }
+	/** [level]'s loaded wormhole mouths: none in a frame that's in a natural one's throat, whose own sleeps till it's out (NaturalWormholes). */
+	fun mouths(level: Level): List<WormholePortal> = there(level).takeUnless { it.isNotEmpty() && NaturalWormholes.inThroat(level) }.orEmpty()
 
-	/** Adds [wormhole] (its unset levels [level]'s): its mouths' portals, on the server. */
-	fun add(level: Level, wormhole: Wormhole) {
-		val server = (level as? ServerLevel)?.server ?: return
+	/** [level]'s mouths' portals, asleep or not. */
+	fun there(level: Level): List<WormholePortal> = synchronized(index) { index[level]?.filter { !it.isRemoved }.orEmpty() }
+
+	/** Adds [wormhole] (its unset levels [level]'s): its mouths' portals, on the server; its id. */
+	fun add(level: Level, wormhole: Wormhole): UUID? {
+		val server = (level as? ServerLevel)?.server ?: return null
 		val levelA = wormhole.levelA ?: level.dimension()
 		val levelB = wormhole.levelB ?: level.dimension()
 		val id = UUID.randomUUID()
@@ -84,6 +88,7 @@ object Wormholes {
 			id, levelA, Vec3(wormhole.a.x(), wormhole.a.y(), wormhole.a.z()), levelB, Vec3(wormhole.b.x(), wormhole.b.y(), wormhole.b.z()),
 			wormhole.throat, wormhole.length,
 		))
+		return id
 	}
 
 	/** The wormholes with a loaded mouth in [level] (each once, from here). */

@@ -8,6 +8,7 @@ import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovWarpControl
 import net.kernelpanicsoft.astronautics.content.krasnikov.WarpTrainSync
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.LodTiles
@@ -29,6 +30,8 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			GalaxyWorld.Made::class,
 			DynamicDimensions.Changed::class,
 			LocalFrames.Synced::class,
+			LocalFrames.Shifted::class,
+			Debris.Told::class,
 			SpaceClock.Told::class,
 			Weather.Told::class,
 			Throats.Records::class,

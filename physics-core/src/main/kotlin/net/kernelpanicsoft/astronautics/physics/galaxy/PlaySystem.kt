@@ -23,7 +23,8 @@ import kotlin.math.sqrt
  * - Planets: globes in proportion to their true radii (Earth's [earthGlobe]), surface gravity in proportion to the true
  *   (Earth's [surfaceGravity]), so GM = g R², in proportion to the true mass.
  * - Stars: a sun's pull such that an orbit at 1 AU goes twice as fast as low orbit round Earth (4 g R per AU); globes
- *   well outside their horizons (20 r_s at a light speed of [c]).
+ *   well outside their horizons (20 r_s at a light speed of [c]). Laid out true, neutron stars and black holes are as many
+ *   of their Schwarzschild radii across as they are (CompactBody.size).
  *
  * Kepler holds throughout at the play scale: every orbit here is one a ship can fly; the periods follow from it.
  */
@@ -107,6 +108,8 @@ class PlayBody(
 	val orbit: PlayOrbit?,
 	val parent: PlayBody?,
 	val reach: Double,
+	/** What it is, if it's a star. */
+	val kind: StellarKind? = null,
 ) {
 	override fun toString(): String = name
 }
@@ -131,12 +134,14 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 
 	init {
 		val star = system.star
-		val farthest = maxOf(system.extentAu, 1.0)
+		// (A black hole's at least out to where it pulls as the Sun does at 1 AU.)
+		val farthest = maxOf(system.extentAu, if (star.kind === StellarKind.BLACK_HOLE) sqrt(star.mass) else 1.0, 1.0)
 		compression = if (farthest <= 1.0 || scale.room == Double.MAX_VALUE) 1.0
 			else minOf(1.0, ln(scale.room / (PlayScale.MARGIN * scale.blocksPerAu)) / ln(farthest)).coerceAtLeast(0.2)
 		boundary = PlayScale.MARGIN * distance(farthest)
 		val list = ArrayList<PlayBody>()
 		val starMasses = listOf(star.mass) + star.companions.map { it.mass }
+		val starKinds = listOf(star.kind) + star.companions.map { it.kind }
 		val starRadii = listOf(star.radius) + star.companions.map { it.radius }
 		val innermost = system.planets.minOfOrNull { distance(it.orbit.a) * (1.0 - it.orbit.e) } ?: Double.MAX_VALUE
 		val primary = maxOf(if (star.companions.firstOrNull()?.orbit?.let { it.a < 2.0 } == true) star.totalMass else star.mass, 0.05)
@@ -145,11 +150,12 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			val gm = scale.sunPull * mass
 			// (Its true size at this scale, or well outside its horizon if that's bigger; inside its innermost orbit.)
 			val horizon = 2.0 * gm / (scale.c * scale.c)
-			val globe = minOf(maxOf(starRadii[k] * SOLAR_RADIUS_AU * scale.blocksPerAu, PlayScale.STAR_COMPACTNESS * horizon), 0.3 * innermost)
+			val small = scale.trueLayout && CompactBody.near(starKinds[k])
+			val globe = if (small) CompactBody.size(mass, starRadii[k]) * horizon else minOf(maxOf(starRadii[k] * SOLAR_RADIUS_AU * scale.blocksPerAu, PlayScale.STAR_COMPACTNESS * horizon), 0.3 * innermost)
 			val orbit = if (k == 0) null else star.companions[k - 1].orbit.let {
 				PlayOrbit(distance(it.a), it.e, it.i, it.node, it.periapsis, it.meanAnomaly, scale.sunPull * (before + mass))
 			}
-			list += PlayBody("", system.starNames[k], null, k, maxOf(globe, 1.0), gm, orbit, null, Double.MAX_VALUE)
+			list += PlayBody("", system.starNames[k], null, k, if (small) globe else maxOf(globe, 1.0), gm, orbit, null, Double.MAX_VALUE, starKinds[k])
 			before += mass
 		}
 		stars = list.toList()

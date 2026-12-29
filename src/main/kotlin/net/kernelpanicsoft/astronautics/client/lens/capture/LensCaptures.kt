@@ -6,14 +6,21 @@ import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.NaturalWormholes
+import net.kernelpanicsoft.astronautics.space.Passage
+import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
+import org.joml.Vector3d
 import org.joml.Vector3f
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
@@ -183,6 +190,13 @@ object LensCaptures {
 		capture.drawn[k] = true
 	}
 
+	/** How far off (blocks) things to draw in [level] are: the render distance; in a frame out in space, with nothing in the way, as far as a wormhole's mouth is in one; in the End, over the void from the main island at least. */
+	fun reach(level: ClientLevel): Double {
+		if (LocalFrames.idOf(level.dimension()) != null) return NaturalWormholes.LEAVE
+		val drawn = Minecraft.getInstance().options.renderDistance().get() * 16.0
+		return if (level.dimension() == Level.END) maxOf(drawn, NaturalWormholes.END_SEEN) else drawn
+	}
+
 	/** Whether Immersive Portals is drawing one of our faces now (projection: square, 90°). */
 	@JvmStatic
 	val capturing: Boolean get() = GuiPortalRendering.isRendering() && GuiPortalRendering.getRenderingFrameBuffer() in targets
@@ -196,14 +210,16 @@ object LensCaptures {
 		frame++
 		askedBefore = maxOf(askedNow, 1)
 		askedNow = 0
-		val reach = Minecraft.getInstance().options.renderDistance().get() * 16.0
+		val reach = reach(level)
 		val near = Wormholes.mouths(level).filter { it.originPos.distanceTo(camera) < reach + it.mouthRadius }
 			.sortedBy { it.originPos.distanceToSqr(camera) }.take(MAX_VIEWS)
 		val views = near.mapNotNull { mouth ->
 			val there = ClientWorldLoader.getOptionalWorld(mouth.dimensionTo) ?: return@mapNotNull null
-			val nearCapture = capture(mouth.uuid)
-			// (The twin's capture keyed by this mouth's id and its far side: it's drawn from here.)
-			val farCapture = capture(UUID(mouth.uuid.mostSignificantBits, mouth.uuid.leastSignificantBits xor 1L))
+			// (The twin's capture keyed by this mouth's id and its far side: it's drawn from here. A natural wormhole's by its two
+			// ends, the same in its throat: what's round each is there already as they're gone between.)
+			val natural = mouth.side != 0
+			val nearCapture = capture(if (natural) endKey(mouth.wormhole, mouth.side) else mouth.uuid)
+			val farCapture = capture(if (natural) endKey(mouth.wormhole, 3 - mouth.side) else UUID(mouth.uuid.mostSignificantBits, mouth.uuid.leastSignificantBits xor 1L))
 			View(mouth, nearCapture, farCapture).also { it.refresh(level, mouth.originPos, there, mouth.destPos) }
 		}
 		// (Seen from outside, it's the lens's to draw; from inside, Immersive Portals' own.)
@@ -270,28 +286,56 @@ object LensCaptures {
 
 	private const val CLEAR_UP = 8
 
-	/** What's round a throat's mouths, seen from in it: its [record], A's capture and B's. */
-	class ThroatView(val record: Throats.Record, val a: Capture, val b: Capture)
+	/** What's round natural wormhole [id]'s mouth A (1) or B (2). */
+	private fun endKey(id: UUID, side: Int) = UUID(id.mostSignificantBits xor (side.toLong() shl 60), id.leastSignificantBits)
+
+	/**
+	 * What's round a throat's mouths, seen from in it: its shape ([throat]), A's capture and B's; and where the camera is: how
+	 * far along ([l]), which way round ([n]), and where the level's own axes lead there ([x], [y], [z]), by B's level's.
+	 */
+	class ThroatView(val throat: Throat, val a: Capture, val b: Capture, val l: Double, val n: Vec3, val x: Vec3, val y: Vec3, val z: Vec3)
 
 	/**
 	 * For a player in a throat ([level] its dimension): what's round its two mouths (in their own levels, kept loaded
 	 * for them by the server: Throats), [PER_FRAME] of their twelve faces a frame; null if [level] isn't a throat or a
-	 * mouth's level isn't here yet.
+	 * mouth's level isn't here yet. A frame in a natural wormhole's ([Passage]) likewise, its ends seen from their views.
 	 */
-	fun throatView(level: ClientLevel): ThroatView? {
+	fun throatView(level: ClientLevel, camera: Vec3): ThroatView? {
+		Passage.client(level)?.let { return passageView(level, it, camera) }
 		val record = Throats.record(level) ?: return null
 		val levelA = ClientWorldLoader.getOptionalWorld(record.levelA) ?: return null
 		val levelB = ClientWorldLoader.getOptionalWorld(record.levelB) ?: return null
 		val id = record.wormhole
 		val a = capture(UUID(id.mostSignificantBits, id.leastSignificantBits xor 2L))
 		val b = capture(UUID(id.mostSignificantBits, id.leastSignificantBits xor 3L))
+		drawEnds(a, levelA, record.a, b, levelB, record.b)
+		val space = record.space()
+		val (n, ex, ez) = space.frame(camera)
+		return ThroatView(space.throat, a, b, space.along(camera), n, ex, n, ez)
+	}
+
+	private fun passageView(level: ClientLevel, passage: Passage, camera: Vec3): ThroatView? {
+		val levelA = ClientWorldLoader.getOptionalWorld(passage.viewA) ?: return null
+		val levelB = ClientWorldLoader.getOptionalWorld(passage.viewB) ?: return null
+		val id = NaturalWormholes.idOf(passage.link)
+		val a = capture(endKey(id, 1))
+		val b = capture(endKey(id, 2))
+		val galaxy = GalaxyWorld.client ?: return null
+		drawEnds(a, levelA, NaturalWormholes.middle(galaxy, passage.viewA), b, levelB, NaturalWormholes.middle(galaxy, passage.viewB))
+		val place = passage.at(SpaceClock.seconds(level, Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false))).moved(Passage.of(camera))
+		fun axis(x: Double, y: Double, z: Double) = place.axes.transform(Vector3d(x, y, z)).let { Vec3(it.x, it.y, it.z) }
+		val half = passage.throat.halfLength
+		return ThroatView(passage.throat, a, b, place.l.coerceIn(-half, half), Vec3(place.n.x, place.n.y, place.n.z), axis(1.0, 0.0, 0.0), axis(0.0, 1.0, 0.0), axis(0.0, 0.0, 1.0))
+	}
+
+	/** What's round a throat's two ends, [PER_FRAME] of their twelve faces drawn. */
+	private fun drawEnds(a: Capture, levelA: ClientLevel, atA: Vec3, b: Capture, levelB: ClientLevel, atB: Vec3) {
 		copyDrawn(a)
 		copyDrawn(b)
 		if (mayDraw()) repeat(PER_FRAME) {
 			val k = nextFaces.merge(a, 1, Int::plus)!! % 12
-			if (k < 6) submit(a, k, levelA, record.a) else submit(b, k - 6, levelB, record.b)
+			if (k < 6) submit(a, k, levelA, atA) else submit(b, k - 6, levelB, atB)
 		}
-		return ThroatView(record, a, b)
 	}
 
 	/** A throat's light-path table's size: [THROAT_DEPTHS] depths along it by [THROAT_ANGLES] angles. */
