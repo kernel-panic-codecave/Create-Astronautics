@@ -23,6 +23,8 @@ import org.lwjgl.opengl.GL46
 import org.lwjgl.opengl.ARBIndirectParameters
 import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
+import org.joml.Quaterniondc
+import org.joml.Vector3dc
 import java.util.TreeMap
 import kotlin.math.abs
 import kotlin.math.cos
@@ -70,6 +72,8 @@ class LodGpu : AutoCloseable {
 	private val freeSlots = ArrayDeque<Int>()
 	var slotCount = 0
 		private set
+	/** Where ships are, one a row: how it's turned (a quaternion), then where its blocks' axes' origin is from the camera ([ship]). */
+	private val ships = GpuTable(8, GL30.GL_RGBA32F)
 	private var coloursKnown = 0
 	/** The numbers a shader pack knows blocks by ([LodLit.number]), whose they are, and how many are known. */
 	private val numbers = GpuTable(1, GL30.GL_R32I)
@@ -166,6 +170,15 @@ class LodGpu : AutoCloseable {
 		return s
 	}
 
+	/** A slot for a section of the ship in [row] of [ships]. */
+	fun shipSlot(x: Int, y: Int, z: Int, level: Int, row: Int): Int = slot(x, y, z, level).also { sections[it, 3] = level or (row shl 8) or Int.MIN_VALUE }
+
+	/** The ship in [row]: how it's turned ([turn]), and where its blocks' axes' origin is from the camera, along the level's axes. */
+	fun ship(row: Int, turn: Quaterniondc, from: Vector3dc) {
+		val values = doubleArrayOf(turn.x(), turn.y(), turn.z(), turn.w(), from.x(), from.y(), from.z(), 0.0)
+		for ((column, value) in values.withIndex()) ships[row, column] = value.toFloat().toRawBits()
+	}
+
 	/** Slot [s]'s mesh: from [first], its buckets' sizes [counts]. */
 	fun mesh(s: Int, first: Int, counts: IntArray) {
 		meshes[s, 0] = first
@@ -192,7 +205,7 @@ class LodGpu : AutoCloseable {
 
 	fun releaseSlot(s: Int) {
 		mesh(s, 0, IntArray(8))
-		val lie = sections[s, 3] ushr 8
+		val lie = if (sections[s, 3] < 0) 0 else sections[s, 3] ushr 8
 		if (lie != 0) { freeLies.addLast(lie - 1); sections[s, 3] = sections[s, 3] and 0xFF }
 		freeSlots.addLast(s)
 	}
@@ -253,18 +266,20 @@ class LodGpu : AutoCloseable {
 	/**
 	 * Where the camera is, how it's seen, and the planet it's on. [sun]: the star's way there (east, up, south) and how
 	 * much of the light's by it (voxels.fsh). [round]: seen as a sphere, from high up or from space (null: as nearly flat).
-	 * [radius] 0: it's no planet's, laid flat (a ship's). [globe]: from space, its ground a map of its globe (null: laid round the camera at its own scale).
+	 * [ships]: they're what's drawn, not ground. [globe]: from space, its ground a map of its globe (null: laid round the camera at its own scale).
 	 */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
 		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray,
 		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null,
 		val sky: SurfaceSky.Seen? = null, val globe: OnGlobe? = null, val turned: Boolean = false,
-		/** Which way each face (LodMesher's) looks in the level, for a shader pack: something turned's nearest (a ship). */
-		val faces: IntArray = FACES) {
+		val ships: Ships? = null) {
 		val bx = floor(cx).toInt()
 		val by = floor(cy).toInt()
 		val bz = floor(cz).toInt()
 	}
+
+	/** How ships are lit: [sun], the star's way in the level and the least light there is (under 0: there's no star, they're shaded as the level's blocks are); [sky], the lightmap's row for them. */
+	class Ships(val sun: FloatArray, val sky: Int)
 
 	/** How a planet's seen as a sphere: how far round from under the camera its ground shows ([horizon], radians), and the lowest and highest it is ([bottom], [top]). */
 	class Round(val horizon: Double, val bottom: Int, val top: Int)
@@ -317,7 +332,7 @@ class LodGpu : AutoCloseable {
 
 	/** What's changed onto the GPU. */
 	fun flush() {
-		owners.flush(); sections.flush(); meshes.flush(); colours.flush(); numbers.flush()
+		owners.flush(); sections.flush(); meshes.flush(); colours.flush(); numbers.flush(); ships.flush()
 	}
 
 	/**
@@ -346,12 +361,15 @@ class LodGpu : AutoCloseable {
 	/** The opaque pass's shader bound and set for [view], our texture buffers bound, our index buffer's vertex array: for draws. */
 	fun begin(view: LodGpu.View) = begin(view, opaqueProgram)
 
-	private fun begin(view: LodGpu.View, with: Program) {
+	/** As [begin], but only its depth drawn, into the game's own, by what's drawing in place of our programs ([lit]). */
+	fun depths(view: LodGpu.View) = begin(view, opaqueProgram, true)
+
+	private fun begin(view: LodGpu.View, with: Program, depths: Boolean = false) {
 		flush()
 		val lit = lit
 		if (lit != null) {
 			// (Its program, with our samplers where they always are.)
-			val id = lit.begin(with === translucentProgram)
+			val id = if (depths) lit.depths() else lit.begin(with === translucentProgram)
 			program = litPrograms.getOrPut(id) { Program(id).also { p -> for ((i, name) in (SAMPLERS + "Numbers").withIndex()) GL20.glUniform1i(p.at(name), UNIT + i) } }
 			for (i in PLAIN) { GlStateManager._activeTexture(GL20.GL_TEXTURE0 + i); had[i - PLAIN.first] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) }
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + SAMPLERS.size)
@@ -375,7 +393,7 @@ class LodGpu : AutoCloseable {
 		GL20.glUniform1f(u("HazeStart"), view.hazeStart)
 		GL20.glUniform1f(u("HazeEnd"), view.hazeEnd)
 		GL20.glUniform1fv(u("Shade"), view.shade)
-		GL20.glUniform1iv(u("Faces"), view.faces)
+		view.ships?.let { GL20.glUniform4fv(u("ShipSun"), it.sun); GL20.glUniform1i(u("ShipSky"), it.sky) }
 		GL20.glUniform4f(u("Sun"), view.sun[0], view.sun[1], view.sun[2], view.sun[3])
 		for ((i, t) in intArrayOf(quadTexture, owners.texture, sections.texture, colours.texture, models.table.texture, models.lut.texture, shadeTexture).withIndex()) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
@@ -383,6 +401,8 @@ class LodGpu : AutoCloseable {
 		}
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 11)
 		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, lieTexture)
+		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 12)
+		GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, ships.texture)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 7)
 		GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, models.atlas)
 		GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + 8)
@@ -432,7 +452,7 @@ class LodGpu : AutoCloseable {
 	/** GL's state put back as the game had it. */
 	fun end() {
 		GL30.glBindVertexArray(0)
-		for (i in (0 until 7) + 11) {
+		for (i in (0 until 7) + 11 + 12) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
 			GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0)
 		}
@@ -508,7 +528,7 @@ class LodGpu : AutoCloseable {
 		RenderSystem.assertOnRenderThread()
 		GL15.glDeleteBuffers(intArrayOf(quadBuffer, shadeBuffer, lieBuffer, indexBuffer))
 		GL11.glDeleteTextures(intArrayOf(quadTexture, shadeTexture, lieTexture, maskTexture))
-		listOf(owners, sections, meshes, colours, numbers).forEach { it.close() }
+		listOf(owners, sections, meshes, colours, numbers, ships).forEach { it.close() }
 		if (::models.isInitialized) models.close()
 		GL30.glDeleteVertexArrays(vao)
 		GL20.glDeleteProgram(opaqueProgram.id)
@@ -528,10 +548,9 @@ class LodGpu : AutoCloseable {
 		/** The first texture unit ours are bound to (past those the game uses). */
 		private const val UNIT = 8
 		private val NO_SKY = FloatArray(4)
-		private val FACES = IntArray(6) { it }
 
 		/** Our shader's samplers, bound from [UNIT] on. */
-		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable", "Lies")
+		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable", "Lies", "Ships")
 
 		/** Those of our units that have plain textures, and all of them (a pack's own go elsewhere). */
 		private val PLAIN = UNIT + 8..UNIT + 10

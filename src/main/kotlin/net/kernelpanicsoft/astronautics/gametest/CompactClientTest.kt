@@ -10,6 +10,7 @@ import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 import net.kernelpanicsoft.astronautics.client.space.DebrisView
+import net.kernelpanicsoft.astronautics.client.space.ShipLods
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
@@ -247,11 +248,11 @@ class CompactClientTest {
 				look(Vector3d(at).mul(1.0 + (rock.radius + 26.0) / at.length()).add(Vector3d(axis).mul(rock.radius + 6.0)), at)
 				waitTicks(200)
 				takeScreenshot("${name}_${kind}_by")
-				// (Every frame of a while: all of them there, each as one thing or the other, and no ring's mesh made again.)
-				val made = computeOnClient { DebrisView.made }
+				// (Every frame of a while: all of them there, each as one thing or the other, and nothing made again.)
+				val made = computeOnClient { ShipLods.made }
 				val counts = HashSet<Int>()
 				repeat(40) { waitTicks(1); counts += computeOnClient { mc -> DebrisView.drawn(mc.level!!) } }
-				check(counts.size == 1 && computeOnClient { DebrisView.made } == made) { "flickering: $counts drawn, ${computeOnClient { DebrisView.made } - made} meshes made" }
+				check(counts.size == 1 && computeOnClient { ShipLods.made } == made) { "flickering: $counts drawn, ${computeOnClient { ShipLods.made } - made} made again" }
 				var live = 0
 				onServer { server ->
 					val mouth = LocalFrames.frame(server, server.playerList.players.first().level().dimension())!!.mouth!!

@@ -24,6 +24,7 @@
 		{ "file": "/lib/atmospherics/auroraBorealis.glsl", "find": "vec3 GetAuroraBorealis(vec3 viewPos, float VdotU, float dither) {", "put": "vec3 GetAuroraBorealis(vec3 viewPos, float VdotU, float dither) { if (astroSky.w > 1.5) return vec3(0.0);" },
 		{ "file": "/lib/atmospherics/nightNebula.glsl", "find": "vec3 GetNightNebula(vec3 viewPos, float VdotU, float VdotS) {", "put": "vec3 GetNightNebula(vec3 viewPos, float VdotU, float VdotS) { if (astroSky.w > 0.5) return vec3(0.0);" },
 		{ "file": "/lib/atmospherics/volumetricLight/volumetricLight.glsl", "find": "    float vlMult = 1.0 - maxBlindnessDarkness;", "put": "    float vlMult = (1.0 - maxBlindnessDarkness) * astroAir;" },
+		{ "file": "/lib/atmospherics/volumetricLight/volumetricLight.glsl", "find": "texture2D(colortex13, texCoord)", "put": "texture2D(colortex13, gl_FragCoord.xy / vec2(viewWidth, viewHeight))" },
 		{ "file": "/lib/atmospherics/fog/caveFactor.glsl", "find": "float GetCaveFactor() {", "put": "float GetCaveFactor() {\n    if (astroSky.w > 1.5) return 0.0;" },
 		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "        fog *= altitudeFactor;", "put": "        fog *= altitudeFactor;\n#if defined INCLUDE_SKY && defined OVERWORLD\n        fog = AstroThick(fog, playerPos, lViewPos);\n#endif" },
 		{ "file": "/lib/atmospherics/fog/mainFog.glsl", "find": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);", "put": "vec3 fogColorM = GetAtmFogColor(altitudeFactorRaw, VdotS);\n#ifdef INCLUDE_SKY\n                fogColorM = AstroHaze(fogColorM, VdotS);\n#endif" },

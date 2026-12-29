@@ -63,10 +63,21 @@ flat out float steeper;
 // (A shader pack's, PackFar: which way its face looks and the number the pack knows its block by; and packOffset, how far it
 // has every frame shifted.)
 uniform isamplerBuffer Numbers;
-uniform int Faces[6];
 flat out int facing;
 flat out int number;
+// (How it's turned: a ship. Read by PackFar's way round what the pack has of it.)
+flat out vec4 astronauticsTurned;
 #endif
+
+// (Ships: how each is turned, and where its blocks' axes' origin is from the camera; its star's way and the least light there is,
+// under 0 where there's no star; and the lightmap's row they're lit by.)
+uniform samplerBuffer Ships;
+uniform vec4 ShipSun;
+uniform int ShipSky;
+
+vec3 turnedBy(vec4 by, vec3 v) {
+	return v + 2.0 * cross(by.xyz, cross(by.xyz, v) + by.w * v);
+}
 
 void main() {
 	int q = gl_VertexID >> 2;
@@ -75,6 +86,10 @@ void main() {
 	int slot = texelFetch(Owners, q >> 7).x;
 	ivec4 s = texelFetch(Sections, slot);
 	int level = s.w & 255;
+	// (A ship's, not the ground's: along its own axes.)
+	bool ship = s.w < 0;
+	int row = (s.w >> 8) & 0x7FFFFF;
+	vec4 turned = ship ? texelFetch(Ships, row * 2) : vec4(0.0, 0.0, 0.0, 1.0);
 	int face = int(d.x & 7u);
 	int w = int((d.x >> 3) & 15u) + 1;
 	int h = int((d.x >> 7) & 15u) + 1;
@@ -122,7 +137,7 @@ void main() {
 	// fluid's from near: blended, it'd show twice there. From high up the specks, the sea's dark floor, are the
 	// worse: a tenth of a pixel, that hides most of them and shows twice at few.)
 	vec3 p = vec3(v);
-	float wider = face != 1 || (fluid && CameraHeight < 4096.0) ? 0.0 : (fluid ? 0.0001 : 0.0005) * length(vec3(origin) / float(1 << level) + p);
+	float wider = face != 1 || (fluid && CameraHeight < 4096.0) ? 0.0 : (fluid ? 0.0001 : 0.0005) * (ship ? length(texelFetch(Ships, row * 2 + 1).xyz) / float(1 << level) : length(vec3(origin) / float(1 << level) + p));
 	float pa = ua + ((corner == 1 || corner == 2) ? wider : -wider);
 	float pb = vb + (corner >= 2 ? wider : -wider);
 	if (axis == 0) { p.y += along; p.x += pa; p.z += pb; }
@@ -131,7 +146,7 @@ void main() {
 	// (A side face short of its voxel's top: its picture's top part, so its top edge is the picture's.)
 	tileUv = vec2(ua, vb + (1.0 - upTo));
 	// (Its corner's shading: 0 to 3 voxels hiding its light, each a fifth darker.)
-	bool sloped = level >= SLOPED && face == 1 && !fluid;
+	bool sloped = !ship && level >= SLOPED && face == 1 && !fluid;
 	int occluders = fluid || sloped ? 0 : int((extra >> uint(corner * 2)) & 3u);
 	occlusion = 1.0 - 0.2 * float(occluders);
 
@@ -139,18 +154,20 @@ void main() {
 	vec3 rel = vec3(origin) + p * float(1 << level) - CamFrac;
 	// (Its place on the map from the chunk mask's corner, in blocks: which chunk it's over, for the fragment.)
 	maskPlace = vec2(origin.xz - MaskOrigin) + p.xz * float(1 << level);
-	// (On the sphere: globe.glsl. Or, a ship's, on none: Radius 0. One so big it's flat won't do, the GPU's sines being too coarse for it.)
+	// (On the sphere: globe.glsl. A ship's on none; and not on one so big it's flat, the GPU's sines being too coarse for it.)
 	vec3 off = vec3(0.0);
-	vec3 at = rel;
+	vec3 at = vec3(0.0);
 	beyond = -1.0;
-	if (Radius > 0.0) {
+	if (ship) at = turnedBy(turned, vec3(s.xyz << (5 + level)) + p * float(1 << level)) + texelFetch(Ships, row * 2 + 1).xyz;
+	else {
 		off = laid(rel.xz, Radius, beyond);
 		at = (Radius + CameraHeight + rel.y) * off + vec3(0.0, rel.y, 0.0);
 	}
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
 #ifdef PACKED
 	gl_Position.xy += packOffset() * gl_Position.w;
-	facing = Faces[face];
+	facing = face;
+	astronauticsTurned = turned;
 	number = texelFetch(Numbers, block).x;
 #endif
 	vertexDistance = length(at);
@@ -185,4 +202,13 @@ void main() {
 	light = ivec2(lightByte >> 4, lightByte & 15);
 	// (A plant's as bright whichever way it looks: a top's.)
 	shade = Shade[(flags & 64) != 0 ? 1 : face];
+	if (ship) {
+		light.y = ShipSky;
+		vec3 n = vec3(0.0);
+		n[axis == 0 ? 1 : (axis == 1 ? 2 : 0)] = side == 1 ? 1.0 : -1.0;
+		n = turnedBy(turned, n);
+		// (With no star, as the level's blocks are shaded, by the way each faces.)
+		if (ShipSun.w >= 0.0) shade = max(dot(n, ShipSun.xyz), ShipSun.w);
+		else shade = n.x * n.x * 0.6 + n.z * n.z * 0.8 + n.y * n.y * (n.y < 0.0 ? 0.5 : 1.0);
+	}
 }

@@ -10,6 +10,9 @@ interface LodLit {
 	/** Its program for a pass, in use, drawing where it's to: its GL id. */
 	fun begin(translucent: Boolean): Int
 
+	/** Its opaque pass's program, in use, drawing only depth, into the game's own: for what's among what the game draws. */
+	fun depths(): Int
+
 	/** Drawing where the game was again. */
 	fun end()
 

@@ -60,7 +60,7 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 	private var opaque: Pass? = null
 	private var translucent: Pass? = null
 	private var custom: CustomUniforms? = null
-	private var waiting: (() -> Unit)? = null
+	private val waiting = ArrayList<() -> Unit>()
 	private var drawing: Pass? = null
 	private var was = 0
 
@@ -78,7 +78,11 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 			val asks = Asks(plain(files.asks!!))
 			sized()
 			opaque = pass("voxy_opaque", files.opaque, asks, asks.opaque, false, programs)
-			translucent = files.translucent?.let { pass("voxy_translucent", it, asks, asks.translucent, true, programs) }
+			// (What's opaque drawn all the same, if only its code for what's translucent won't do.)
+			translucent = try { files.translucent?.let { pass("voxy_translucent", it, asks, asks.translucent, true, programs) } } catch (e: RuntimeException) {
+				LOGGER.error("The shader pack's code for far water and glass can't be used: they're left out", e)
+				null
+			}
 			LOGGER.info("Far ground drawn by the shader pack's own code for it, into {}, {}", asks.opaque, asks.translucent)
 		} catch (e: RuntimeException) {
 			opaque = null
@@ -123,8 +127,10 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 		val ours = LodGpu.source("voxels.fsh").substringAfter('\n')
 		val own = OWN.findAll(ours).map { it.groupValues[1] }.filter { it != "main" }.toSet()
 		val apart = Regex("\\b(${own.joinToString("|")})\\b")
+		// (Its faces' ways, that it has by how the camera looks along the level's axes, along a ship's own.)
+		val turns = given.any { it.first == "vxModelView" }
 		val fragment = "#version 460 core\n" + defines.joinToString("") { "#define $it\n" } + given.joinToString("") { it.second } +
-			asks.samplers.entries.joinToString("") { "uniform ${it.value} ${it.key};\n" } + PARAMETERS + code + "\n" + apart.replace(ours) { "astronautics_${it.value}" }
+			asks.samplers.entries.joinToString("") { "uniform ${it.value} ${it.key};\n" } + PARAMETERS + (if (turns) TURNED else "") + (if (turns) WAYS.replace(code, "astronauticsLooks") else code) + "\n" + apart.replace(ours) { "astronautics_${it.value}" }
 		val outs = Regex("(?m)^(?:flat |invariant )?out \\w+ (\\w+);").findAll(vertex).map { it.groupValues[1] }.filter { it in own }.toSet()
 		val matched = Regex("\\b(${outs.joinToString("|")})\\b").replace(vertex) { "astronautics_${it.value}" }
 
@@ -144,7 +150,7 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 
 	/** A frame begun: nothing far drawn yet. */
 	fun clear() {
-		waiting = null
+		waiting.clear()
 		sized()
 		val before = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING)
 		val at = GL30.glGenFramebuffers()
@@ -191,6 +197,18 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 		return id
 	}
 
+	override fun depths(): Int {
+		val id = begin(false)
+		val target = nearer ?: targets.createDHFramebuffer(ImmutableSet.of(), intArrayOf(0)).also { nearer = it }
+		target.addDepthAttachment(targets.depthTexture)
+		target.bind()
+		GL11.glDrawBuffer(GL11.GL_NONE)
+		return id
+	}
+
+	/** Only the game's own depth. */
+	private var nearer: GlFramebuffer? = null
+
 	override fun end() {
 		drawing = null
 		GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, was)
@@ -217,18 +235,18 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 	override fun later(draw: () -> Unit) {
 		// (What's opaque's is all there is yet, for the passes between.)
 		copy()
-		waiting = draw
+		waiting += draw
 	}
 
 	/** The pack's passes over what's opaque done: what's translucent, over it. */
 	fun translucents() {
-		val draw = waiting ?: return
-		waiting = null
+		val draws = waiting.toList().ifEmpty { return }
+		waiting.clear()
 		if (translucent == null) return
 		// (Seen from both sides, as what's opaque of it was drawn: its quads don't all turn the way the game's do.)
 		val culled = GL11.glIsEnabled(GL11.GL_CULL_FACE)
 		RenderSystem.disableCull()
-		draw()
+		for (draw in draws) draw()
 		if (culled) RenderSystem.enableCull()
 	}
 
@@ -253,7 +271,7 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 	override val numbers: Any? get() = WorldRenderingSettings.INSTANCE.blockStateIds
 
 	fun close() {
-		waiting = null
+		waiting.clear()
 		opaque?.program?.destroy(); translucent?.program?.destroy()
 		opaque = null; translucent = null
 		if (opaqueDepth != 0) { GlStateManager._deleteTexture(opaqueDepth); GlStateManager._deleteTexture(wholeDepth) }
@@ -287,10 +305,21 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 		/** What's declared at the top of our fragment shader but its uniforms: what goes in, what it works out, its numbers. */
 		private val OWN = Regex("(?m)^(?:(?:flat )?in |const )?(?:void|bool|int|float|vec[234]|ivec[234]) (\\w+)(?=;| =|\\()")
 
+		/** Where a pack has a face's way by [vxModelView]: a column of it, or only its turn. */
+		private val WAYS = Regex("\\bvxModelView(?=\\s*[\\[)])")
+
+		/** How the camera looks along the axes of what's drawn (a ship's own, or the level's). */
+		private val TURNED = """
+			flat in vec4 astronauticsTurned;
+			vec3 astronauticsAlong(vec3 v) { return v + 2.0 * cross(astronauticsTurned.xyz, cross(astronauticsTurned.xyz, v) + astronauticsTurned.w * v); }
+			mat4 astronauticsLooks = vxModelView * mat4(mat3(astronauticsAlong(vec3(1.0, 0.0, 0.0)), astronauticsAlong(vec3(0.0, 1.0, 0.0)), astronauticsAlong(vec3(0.0, 0.0, 1.0))));
+		""".trimIndent() + "\n"
+
 		/** What the hook gives a pack's code of a pixel: its texel (not tinted), where in its block and its quad it is, its face (down, up, north, south, west, east), block, light and tint. */
 		private const val PARAMETERS = "struct VoxyFragmentParameters {\n\tvec4 sampledColour;\n\tvec2 tile;\n\tvec2 uv;\n\tuint face;\n\tuint modelId;\n\tvec2 lightMap;\n\tvec4 tinting;\n\tuint customId;\n};\n"
 
-		private var view = Seen(Matrix4f(), Matrix4f(), Matrix4f(), 0.0)
+		/** How it's seen now (put back as it was, by who draws something seen another way within a frame). */
+		var view = Seen(Matrix4f(), Matrix4f(), Matrix4f(), 0.0)
 		private var before = view
 		private var frame = -1L
 
