@@ -19,8 +19,11 @@ import kotlin.math.min
  * it worn ([Country.summit]), and where the climbs from two meet there's a crest. So valleys branch, crests run between them, and
  * nothing's a pit: what rain does, without the rain.
  */
-class Land(val seed: Long, val side: Int, val settings: Settings, private val aridity: Dry = Dry { _, _ -> false }, val inland: Inland) {
+class Land(val seed: Long, val side: Int, val settings: Settings, private val aridity: Dry = Dry { _, _ -> false }, private val cold: Cold? = null, val inland: Inland) {
 	fun interface Inland { fun at(x: Double, z: Double): Double }
+
+	/** How cold it is at a place, into [out]: its temperature as ice has it (the game's, −1 to 1; 1: none lies there), how far (blocks) within an ice sheet it is (less than 0: outside), and its temperature. */
+	fun interface Cold { fun at(x: Double, z: Double, out: DoubleArray) }
 
 	/** Whether so little rain falls at a place that a river might never leave it. */
 	fun interface Dry { fun at(x: Double, z: Double): Boolean }
@@ -28,7 +31,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	internal fun dry(x: Double, z: Double): Boolean = aridity.at(x, z)
 
 	/** [relief]: how high its land stands, of Earth's; whether it's [worn] by water at all; the top of its seas. */
-	data class Settings(val relief: Double = 1.0, val worn: Boolean = true, val sea: Double = 63.0, val beds: Beds = Beds(), val volcanoes: Volcanism = Volcanism())
+	data class Settings(val relief: Double = 1.0, val worn: Boolean = true, val sea: Double = 63.0, val beds: Beds = Beds(), val volcanoes: Volcanism = Volcanism(), val wet: Boolean = true)
 
 	/**
 	 * How many volcanoes it has: of the places there could be one, along its ranges ([arcs]) and elsewhere ([lone]); of its regions of sea, those with a chain of
@@ -65,12 +68,20 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		var odd = 0.0
 	}
 
-	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), what its biomes go by; how much of its country is mountains, and tableland (0 to 1), and how far (blocks) it is from a river, if near one; and whether its river's a lake there. */
+	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), what its biomes go by; how much of its country is mountains, and tableland (0 to 1), and how far (blocks) it is from a river, if near one; whether its river's a lake there; and how deep its dunes' [sand] is. */
 	class Place(val height: Double, val water: Double, val bank: Double, val inland: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Fire? = null)
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Fire? = null, val ice: Sheet? = null, val sand: Double = 0.0) {
+		internal fun with(fire: Fire, height: Double = this.height, water: Double = this.water, bank: Double = this.bank): Place =
+			Place(height, water, bank, inland, erosion, ridges, range, table, shore, water != NONE, fire, ice, sand)
+	}
+
+	/** What a hot spring makes of one: whether it's [sour] (sulphur in it, and in the air over it); whether it's a crater's [lake]; and how far out in its pool it is (1: its edge; [FAR]: just of its field), or, by a lake, how high over it (blocks). */
+	class Spring(val sour: Boolean, val lake: Boolean, val at: Double)
 
 	/** What a volcano makes of a place: [lava] in it up to there ([NONE]: none), how [bare] it is of soil (0 to 1), down to where ([from]) its rock is its own, how far out it is (0 its middle, 1 its foot) and how [old] (0 to 1). */
-	class Fire(val lava: Double, val bare: Double, val from: Double, val out: Double, val old: Double)
+	class Fire(val lava: Double, val bare: Double, val from: Double, val out: Double, val old: Double, val spring: Spring? = null) {
+		internal fun with(spring: Spring): Fire = Fire(lava, bare, from, out, old, spring)
+	}
 
 	val globe = GuyouMap(side / 2.0)
 	private val radius = side / (2.0 * PI)
@@ -87,8 +98,11 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	internal val drainage = Drainage(this)
 
 	private val volcanoes = Volcanoes(this)
+	private val ice = Ice(this)
+	private val dunes = Dunes(this)
+	private val springs = Springs(this)
 
-	private class Room { val at = DoubleArray(3); val country = Country(); val query = Drainage.Query(); val volcano = Volcanoes.Query() }
+	private class Room { val at = DoubleArray(3); val country = Country(); val query = Drainage.Query(); val sand = Dunes.Query(); val volcano = Volcanoes.Query(); val ice = Ice.Query(); val chill = DoubleArray(3) }
 	private val room = ThreadLocal.withInitial { Room() }
 
 	/** The country at ([x], [z]), into [out]. */
@@ -145,8 +159,46 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		return (2.0 * radius / 500.0).let { 46.0 + 24.0 * beds.at(at[0] * it, at[1] * it, at[2] * it, 2) }
 	}
 
-	/** The place at ([x], [z]); of ground looked at only every [cell] blocks, its valleys too small for that evened out. */
+	/** Ice over a place's ground: from [from] (its ground, or, afloat, some way down in the sea) up to the place's height; whether it's a glacier's edge, under what that's brought down ([rubble]); how high the ground under it is. */
+	class Sheet(val from: Double, val ground: Double, val rubble: Boolean)
+
+	/** The place at ([x], [z]), what ice there is on it and all; of ground looked at only every [cell] blocks, its valleys too small for that evened out. */
 	fun at(x: Double, z: Double, cell: Double = 1.0): Place {
+		val room = room.get()
+		val chill = room.chill
+		val q = room.query
+		q.lowest = Double.MAX_VALUE; q.glacier = NONE
+		if (cold == null) return sprung(x, z, cell)
+		cold.at(x, z, chill)
+		if (chill[0] < 0.35) q.lowest = Ice.lowest(chill[0])
+		val warm = chill[0]; val within = chill[1]; val hot = chill[2]
+		val place = sprung(x, z, cell)
+		if (warm >= 0.35 && within < -Ice.SHED) {
+			if (hot < 0.5 || place.water != NONE || place.bank != NONE || place.fire != null || !settings.worn) return place
+			globe.toGlobe(x, z, room.at)
+			val country = room.country; val sand = room.sand
+			if (!dunes.ask(room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, country, hot, place.shore, cell, sand)) return place
+			val flat = country.low + 0.3 * (country.summit - country.low)
+			return Place(min(place.height + (flat - place.height) * smooth(1.2 * sand.much) + sand.deep, HIGHEST + 6.0), NONE, NONE, place.inland, place.erosion, place.ridges, place.range, place.table, place.shore, sand = sand.deep)
+		}
+		// (None on what's lately run from a volcano.)
+		if (place.fire != null && (place.fire.bare > 0.4 || place.fire.lava != NONE || place.fire.spring != null)) return place
+		val ice = room.ice
+		globe.toGlobe(x, z, room.at)
+		this.ice.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, room.country, place.height, place.water, q.glacier, within, cell, ice)
+		if (ice.top == NONE) return place
+		return Place(min(ice.top, HIGHEST + 8.0), NONE, NONE, place.inland, place.erosion, place.ridges, place.range, place.table, place.shore, false, place.fire, Sheet(ice.from, place.height, ice.rubble))
+	}
+
+	/** The place at ([x], [z]) under any ice; of ground looked at only every [cell] blocks, its valleys too small for that evened out. */
+	/** The ground, with what hot springs there are. */
+	private fun sprung(x: Double, z: Double, cell: Double): Place {
+		val place = ground(x, z, cell)
+		if (place.fire == null || !settings.volcanoes.lakes || cell > SPRINGS) return place
+		return springs.at(x, z, place, room.get().volcano) { room.get().query.glacier = NONE; ground(x, z, cell) }
+	}
+
+	internal fun ground(x: Double, z: Double, cell: Double): Place {
 		val room = room.get()
 		val country = room.country
 		country(x, z, room.at, country)
@@ -212,13 +264,22 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	/** The game's erosion as [country]'s biomes go by it: under −0.375 its peaks, over 0.05 its plains (as at its shores, low whatever stands inland: sand, not bare stone). */
 	private fun erosion(country: Country): Double = 0.36 - 0.32 * country.hills * (1.0 - country.range) - 0.3 * country.table - 1.15 * country.range * country.risen
 
-	/** A volcano, for looking for them: where; which ("cone", "shield", "caldera", "reef"); how high and wide, how old, whether it's active, and its lake's top. */
-	class Volcano(val x: Double, val z: Double, val kind: String, val high: Double, val wide: Double, val old: Double, val active: Boolean, val lake: Double)
+	/** A volcano, for looking for them: where; which ("cone", "shield", "caldera", "reef"); how high and wide, how old, whether it's active, its lake's top, and whether that's sour. */
+	class Volcano(val x: Double, val z: Double, val kind: String, val high: Double, val wide: Double, val old: Double, val active: Boolean, val lake: Double, val sour: Boolean)
+
+	/** A hot spring's pool, for looking for them: where, its water's top, about how [wide] (its radius), whether it's [sour]. */
+	class Pool(val x: Double, val z: Double, val level: Double, val wide: Double, val sour: Boolean)
 
 	/** The volcanoes about ([x], [z]): its plot's and its sea's. */
-	fun volcanoes(x: Double, z: Double): List<Volcano> = volcanoes.of(x, z).map { (vx, vz, v) -> Volcano(vx, vz, v.kind.name.lowercase(), v.high, v.wide, v.old, v.active, v.lake) }
+	fun volcanoes(x: Double, z: Double): List<Volcano> = volcanoes.of(x, z).map { (vx, vz, v) -> Volcano(vx, vz, v.kind.name.lowercase(), v.high, v.wide, v.old, v.active, v.lake, v.sour) }
+
+	/** The biggest pool of each field of hot springs of [volcanoes]' about ([x], [z]). */
+	fun springs(x: Double, z: Double): List<Pool> = if (!settings.volcanoes.lakes) emptyList() else volcanoes.of(x, z).flatMap { springs.list(it.volcano, it.x, it.z, it.turn) }
 
 	companion object {
+		/** Ground seen every so many blocks has no springs to be seen. */
+		private const val SPRINGS = 24.0
+
 		/** How far inland the shore is. */
 		const val COAST = -0.16
 

@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * A planet's ground in the Realistic world type (docs/space.md): [Land], a function of the place alone, for a planet of
@@ -37,18 +38,22 @@ import kotlin.math.max
  * water ever wore it). Its columns are worked out whole ([column]), each thread keeping those it last asked for.
  */
 class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val rain: DensityFunction, private val warm: DensityFunction, private val craters: Craters.Field?) {
-	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null, beds = (shape.geology ?: Geology.EARTH).lie, volcanoes = shape.volcanoes), { x, z -> at(rain, x, z) < DRY }) { x, z -> at(continents, x, z) }
+	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null, beds = (shape.geology ?: Geology.EARTH).lie, volcanoes = shape.volcanoes, wet = !shape.dry), { x, z -> at(rain, x, z) < DRY },
+		if (craters != null) null else Land.Cold { x, z, out -> PlanetNoise.cold(shape, at(warm, x, z), floor(x).toInt(), floor(z).toInt(), out) }) { x, z -> at(continents, x, z) }
 
 	private fun at(function: DensityFunction, x: Double, z: Double): Double = function.compute(DensityFunction.SinglePointContext(floor(x).toInt(), 0, floor(z).toInt()))
 
 	/**
 	 * A column: solid below [height]; its river's water up to [water] (a block's height: the first over it; [Land.NONE] for
-	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place); whether that water's a [lake]'s; what a volcano's made of it ([fire]); and how far [inland] it is, if that's not as its seas have it ([SAME]).
+	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place); whether that water's a [lake]'s; what a volcano's made of it ([fire]); and how far [inland] it is, if that's not as its seas have it ([SAME]); and what [ice] is on it, or afloat over it; and how deep its dunes' [sand] is.
 	 */
 	class Column(val height: Double, val water: Double, val bank: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Land.Fire? = null, val inland: Double = SAME) {
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Land.Fire? = null, val inland: Double = SAME, val ice: Land.Sheet? = null, val sand: Double = 0.0) {
 		/** Its highest solid block. */
 		val top: Int get() = ceil(height).toInt() - 1
+
+		/** How high its ground is, under any ice, and dunes. */
+		val ground: Double get() = ice?.ground ?: (height - sand)
 	}
 
 	/** The columns a thread last asked for, seen every [cell] blocks. */
@@ -71,16 +76,22 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		if (recent.keys[slot] == key) return recent.columns[slot]!!
 		val place = land.at(x + 0.5, z + 0.5, cell)
 		val raised = craters?.height(x, z) ?: 0.0
-		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake, place.fire, if (place.fire != null) place.inland else SAME).also { recent.keys[slot] = key; recent.columns[slot] = it }
+		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake, place.fire, if (place.fire != null) place.inland else SAME, place.ice, place.sand).also { recent.keys[slot] = key; recent.columns[slot] = it }
 	}
 
 	/** How its rock's layers lie at block [x], [z] ([Land.lie]); how low they go there ([Land.cover]; plain stone from [Strata.LEAST] down, whatever's over it); and which they are. */
 	fun lie(x: Int, z: Int): Double = land.lie(x + 0.5, z + 0.5, column(x, z).range)
-	fun plain(x: Int, z: Int): Double = max(column(x, z).height - land.cover(x + 0.5, z + 0.5), Strata.LEAST)
+	fun plain(x: Int, z: Int): Double = max(column(x, z).ground - land.cover(x + 0.5, z + 0.5), Strata.LEAST)
+	/** Whether it has no seas. */
+	val dry: Boolean get() = shape.dry
+
 	val strata: Strata by lazy { Strata(land.seed, shape.geology ?: Geology.EARTH) }
 
 	/** The volcanoes about block [x], [z] (Land.volcanoes). */
 	fun volcanoes(x: Int, z: Int): List<Land.Volcano> = land.volcanoes(x + 0.5, z + 0.5)
+
+	/** The hot springs of those (Land.springs). */
+	fun springs(x: Int, z: Int): List<Land.Pool> = land.springs(x + 0.5, z + 0.5)
 
 	/** The rock at block [x], [z]: how its layers lie, and which climate's they are. */
 	fun bed(x: Int, z: Int): Strata.Bed {
@@ -101,6 +112,8 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			GROUND("ground", -1.0, 1.0),
 			/** How deep in the ground a place is as its caves go by it (the game's sloped cheese), never air of itself. */
 			CAVES("caves", 0.2, 64.0),
+			/** Where there are dunes, and just under them. */
+			SAND("sand", NOWHERE, 1.0),
 			/** Roughly the ground, under it (the game's initial density). */
 			ROUGH("rough", -8.0, 8.0),
 			DEPTH("depth", -4.0, 4.0),
@@ -116,8 +129,11 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			val column = land?.column(context.blockX(), context.blockZ()) ?: LEVEL
 			val deep = column.height - context.blockY()
 			return when (part) {
-				Part.GROUND -> (deep - 1e-6) / 48.0
-				Part.CAVES -> CAVE * deep
+				// (Under ice afloat, the sea.)
+				Part.GROUND -> if (column.ice.let { it != null && context.blockY() < it.from - 0.5 && context.blockY() >= it.ground }) -1.0 / 48.0 else (deep - 1e-6) / 48.0
+				// (In ice, and dunes, near the top of it: only the game's cave mouths come up through that; and through no dunes, whose sand would hang over them.)
+				Part.CAVES -> max(CAVE * (column.ground - context.blockY()), min(CAVE * deep, 1.5))
+				Part.SAND -> if (column.sand > 0.0 && context.blockY() > column.ground - 8.0) 1.0 else NOWHERE
 				Part.ROUGH -> ROUGHLY + (deep - UNDER) / 48.0
 				Part.DEPTH -> deep / 128.0
 				Part.EROSION -> column.erosion
@@ -149,6 +165,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 
 		/** How fast the caves' measure rises going down (the game's, on the whole). */
 		private const val CAVE = 0.156
+		private const val NOWHERE = -1000000.0
 
 		/** What the game's rough density is at its rough surface, and how far under the ground that's put (its slopes are steeper than the 16 blocks it's read every). */
 		private const val ROUGHLY = 0.390625
@@ -205,7 +222,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 				DensityFunctions.add(caves("spaghetti_2d"), caves("spaghetti_roughness_function")))
 			val pillars = caves("pillars")
 			val underground = DensityFunctions.max(open, DensityFunctions.rangeChoice(pillars, -1000000.0, 0.03, number(-1000000.0), pillars))
-			val inside = DensityFunctions.rangeChoice(deep, -1000000.0, 1.5625, DensityFunctions.min(deep, DensityFunctions.mul(number(5.0), entrances)), underground)
+			val inside = DensityFunctions.rangeChoice(deep, -1000000.0, 1.5625, DensityFunctions.min(deep, DensityFunctions.max(DensityFunctions.mul(number(5.0), entrances), part(Function.Part.SAND))), underground)
 			// (Solid at the bottom of the world, as the game's.)
 			val slid = DensityFunctions.add(number(0.1171875), DensityFunctions.mul(DensityFunctions.yClampedGradient(-64, -40, 0.0, 1.0), DensityFunctions.add(number(-0.1171875), inside)))
 			val hollow = DensityFunctions.min(DensityFunctions.mul(number(0.64), DensityFunctions.interpolated(slid)).squeeze(), caves("noodle"))

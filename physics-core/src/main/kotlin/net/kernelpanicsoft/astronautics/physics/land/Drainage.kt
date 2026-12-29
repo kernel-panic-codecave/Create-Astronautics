@@ -41,6 +41,9 @@ internal class Drainage(private val land: Land) {
 		var bank = 0.0
 		var apart = 0.0
 		var shore = 0.0
+		/** The lowest a glacier comes to there (as asked; [Double.MAX_VALUE]: none does), and how high the one there is stands. */
+		var lowest = Double.MAX_VALUE
+		var glacier = Land.NONE
 		var valley = 0.0
 		var held = 0.0
 		/** Whether that river's a lake there. */
@@ -569,7 +572,7 @@ internal class Drainage(private val land: Land) {
 		val steep = STEEP * (1.0 + 1.2 * country.table + 0.4 * country.range)
 		val above = max(country.summit - land.settings.sea, 0.0) / steep
 		var held = Double.MAX_VALUE
-		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR; q.lake = false
+		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR; q.lake = false; q.glacier = Land.NONE
 		q.valley = country.low
 		var bank = 0.0
 		var lowest = Double.MAX_VALUE
@@ -637,6 +640,11 @@ internal class Drainage(private val land: Land) {
 				if (dry > seen) continue
 				val level = channel.level(at)
 				if (n <= 2) held = min(held, level + 1.0 + steep * max(dry - 0.5 * (channel.wide + (channel.endWide - channel.wide) * at) - 2.0, 0.0))
+				if (n <= 2 && q.lowest < Double.MAX_VALUE) {
+					val long = pieces * channel.apart
+					val falls = (channel.level(max(at - 0.03, 0.0)) - channel.level(min(at + 0.03, 1.0))) / (0.06 * long)
+					q.glacier = max(q.glacier, Ice.glacier(n, level, q.lowest, d, at * long, falls, country.summit - level))
+				}
 				if (dry > reach) continue
 				val wide = (0.5 * (channel.wide + (channel.endWide - channel.wide) * at)).let { max(it, min(0.5 * every, 3.0 * it)) }
 				if (n <= 1 && dry < near) { near = dry; q.valley = level }

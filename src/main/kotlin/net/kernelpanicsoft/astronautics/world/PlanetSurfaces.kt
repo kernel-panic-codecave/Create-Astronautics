@@ -92,6 +92,7 @@ object PlanetSurfaces {
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				putDouble("Relief", shape.relief)
 				putBoolean("Faces", shape.faces)
+				putBoolean("Dry", shape.dry)
 				shape.geology?.let { g -> Geology.CODEC.encodeStart(NbtOps.INSTANCE, g).result().ifPresent { put("Geology", it) } }
 				PlanetClassFiles.VOLCANOES.encodeStart(NbtOps.INSTANCE, shape.volcanoes).result().ifPresent { put("Volcanoes", it) }
 				shape.cap?.let { c -> PlanetNoise.Cap.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Cap", it) } }
@@ -118,7 +119,8 @@ object PlanetSurfaces {
 							cap = planet.get("Cap")?.let { PlanetNoise.Cap.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
 							faces = planet.getBoolean("Faces"),
 							geology = planet.get("Geology")?.let { Geology.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
-							volcanoes = planet.get("Volcanoes")?.let { PlanetClassFiles.VOLCANOES.parse(NbtOps.INSTANCE, it).result().orElse(null) } ?: Volcanism.NONE)
+							volcanoes = planet.get("Volcanoes")?.let { PlanetClassFiles.VOLCANOES.parse(NbtOps.INSTANCE, it).result().orElse(null) } ?: Volcanism.NONE,
+							dry = planet.getBoolean("Dry"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -457,7 +459,7 @@ object PlanetSurfaces {
 	/** [shape] with [style]'s climate shifts, craters, ice caps and relief (PlanetStyles.Style.shifts, craters, cap, relief), if it has a style. */
 	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape {
 		val value = style?.value() ?: return shape
-		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief, geology = value.strata)
+		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief, geology = value.strata, dry = value.fluid.isAir)
 	}
 
 	/** How far past a planet's edges (blocks: two chunks) its world border stands. */

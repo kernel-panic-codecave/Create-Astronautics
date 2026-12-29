@@ -14,6 +14,7 @@ import net.kernelpanicsoft.astronautics.world.Geology
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.SpringBiomes
 import net.kernelpanicsoft.astronautics.world.Strata
 import net.kernelpanicsoft.astronautics.world.Wear
 import net.minecraft.core.BlockPos
@@ -35,6 +36,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest
 import java.util.Random
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.abs
 
 /** The Realistic world type's ground (PlanetLand) as its chunks are made: its rivers full to their own heights, and its far terrain the same. */
@@ -45,6 +47,139 @@ class RealisticLandGameTest {
 	private fun GameTestHelper.body(name: String): PlayBody {
 		val galaxy = GalaxyWorld.of(level.server)
 		return SystemDimensions.play(galaxy.system(galaxy.home)).bodies.first { it.name == name }
+	}
+
+	/** Ice as chunks are made: glaciers and sheets on their ground, shelves and bergs with the sea under them; the far terrain the same. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticIceLies() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_ice"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val sampler = LodTiles.ground(planet).sampler
+		val random = Random(8)
+		val kinds = mapOf<String, (PlanetLand.Column) -> Boolean>(
+			"glacier" to { it.range > 0.6 && it.height - it.ground > 15 },
+			"sheet" to { it.range < 0.2 && it.ice!!.from == it.ground && it.height - it.ground > 30 },
+			"afloat" to { it.ice!!.from > it.ground + 4 })
+		val found = kinds.mapValues { ArrayList<ChunkPos>() }
+		var any = 0; var tries = 0
+		while (tries < 60_000 && found.values.any { it.size < 4 }) {
+			tries++
+			// (Toward a pole, mostly.)
+			val x = random.nextInt(4_000_000) - 2_000_000; val z = random.nextInt(4_000_000) - 2_000_000
+			val column = land.column(x, z)
+			if (column.ice == null) continue
+			any++
+			for ((kind, fits) in kinds) if (found.getValue(kind).size < 4 && fits(column)) { found.getValue(kind) += ChunkPos(x shr 4, z shr 4); break }
+		}
+		CreateAstronautics.LOGGER.info("Realistic ice: {} of {} places; {}", any, tries, found.mapValues { it.value.size })
+		assertTrue(found.values.all { it.size == 4 }) { "only ${found.mapValues { it.value.size }}" }
+		val at = BlockPos.MutableBlockPos()
+		var ice = 0; var other = 0; var sea = 0; var dry = 0; var differ = 0; var columns = 0
+		val icy = setOf(Blocks.SNOW_BLOCK, Blocks.PACKED_ICE, Blocks.BLUE_ICE, Blocks.GRAVEL, Blocks.COBBLESTONE, Blocks.STONE)
+		for (p in found.values.flatten()) {
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16)!!
+			for (z in 0 until 16) for (x in 0 until 16) {
+				val column = land.column(p.minBlockX + x, p.minBlockZ + z)
+				if (grid[z * 16 + x].top != column.top) differ++
+				val sheet = column.ice ?: continue
+				columns++
+				for (y in ceil(sheet.from).toInt() + 1..column.top) if (chunk.getBlockState(at.set(p.minBlockX + x, y, p.minBlockZ + z)).block in icy) ice++ else other++
+				if (sheet.from > sheet.ground + 3) for (y in ceil(sheet.ground).toInt() + 1..minOf(sheet.from.toInt() - 1, 62)) if (chunk.getBlockState(at.set(p.minBlockX + x, y, p.minBlockZ + z)).`is`(Blocks.WATER)) sea++ else dry++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic ice: {} columns: {} blocks of ice, {} not; {} of sea under it, {} not; {} other than far terrain's", columns, ice, other, sea, dry, differ)
+		// (Caves open into it here and there.)
+		assertTrue(ice > 10_000 && other < ice / 20) { "$other blocks of ice's something else, $ice ice" }
+		assertTrue(sea > 500 && dry < sea / 50) { "$dry blocks not sea under ice afloat, $sea sea" }
+		assertTrue(differ == 0) { "$differ columns other than the far terrain's" }
+		succeed()
+	}
+
+	/** Hot springs and sour lakes as chunks are made: full of water, held in all round, in their own biomes; the far terrain the same. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticSpringsHoldTheirWater() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_springs"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val sampler = LodTiles.ground(planet).sampler
+		val random = Random(12)
+		val hot = ArrayList<ChunkPos>(); val sour = ArrayList<ChunkPos>(); val lakes = ArrayList<ChunkPos>()
+		fun chunk(x: Double, z: Double) = ChunkPos(floor(x).toInt() shr 4, floor(z).toInt() shr 4)
+		var tries = 0
+		while (tries++ < 30_000 && (hot.size < 4 || sour.size < 3 || lakes.size < 3)) {
+			val x = random.nextInt(4_000_000) - 2_000_000; val z = random.nextInt(2_000_000) - 1_000_000
+			for (p in land.springs(x, z)) (if (p.sour) sour else hot).let { if (it.size < 4) it += chunk(p.x, p.z) }
+			for (v in land.volcanoes(x, z)) if (v.sour && lakes.size < 3) lakes += chunk(v.x, v.z)
+		}
+		assertTrue(hot.size >= 4 && sour.size >= 3 && lakes.size >= 3) { "only ${hot.size}, ${sour.size}, ${lakes.size}" }
+		val at = BlockPos.MutableBlockPos()
+		var wet = 0; var dry = 0; var leaks = 0; var differ = 0; var elsewhere = 0
+		for (p in hot + sour + lakes) {
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16)!!
+			for (z in 0 until 16) for (x in 0 until 16) {
+				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+				val column = land.column(bx, bz)
+				if (grid[z * 16 + x].top != column.top) differ++
+				if (column.water == Land.NONE || column.fire?.spring == null) continue
+				for (y in column.top + 1 until column.water.toInt()) if (chunk.getBlockState(at.set(bx, y, bz)).let { it.`is`(Blocks.WATER) || it.`is`(Blocks.BUBBLE_COLUMN) }) wet++ else dry++
+				for ((ax, az) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) land.column(bx + ax, bz + az).let { if (it.water != column.water && it.top < column.water.toInt() - 1) leaks++ }
+				if (column.fire!!.spring!!.at < 0.4 && !SpringBiomes.any(chunk.getNoiseBiome(bx shr 2, column.water.toInt() shr 2, bz shr 2))) elsewhere++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic springs: in {} places; {} blocks of water, {} not; {} sides open; {} columns in another biome; {} other than far terrain's", tries, wet, dry, leaks, elsewhere, differ)
+		assertTrue(wet > 500 && dry == 0) { "$dry blocks of springs not water, $wet water" }
+		assertTrue(leaks == 0) { "$leaks sides of springs open" }
+		assertTrue(elsewhere < 20) { "$elsewhere columns of springs in another biome" }
+		assertTrue(differ == 0) { "$differ columns other than the far terrain's" }
+		succeed()
+	}
+
+	/** Dunes as chunks are made: sand down through them, the far terrain the same. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 6000)
+	fun GameTestHelper.realisticDunesAreSand() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_dunes"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val sampler = LodTiles.ground(planet).sampler
+		val random = Random(9)
+		val found = ArrayList<ChunkPos>()
+		var tries = 0
+		while (tries < 80_000 && found.size < 6) {
+			tries++
+			val x = random.nextInt(4_000_000) - 2_000_000; val z = random.nextInt(4_000_000) - 2_000_000
+			if (land.column(x, z).sand > 10) found += ChunkPos(x shr 4, z shr 4)
+		}
+		assertTrue(found.size == 6) { "only ${found.size} dunes in $tries places" }
+		val at = BlockPos.MutableBlockPos()
+		var sand = 0; var other = 0; var differ = 0
+		for (p in found) {
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
+			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16)!!
+			for (z in 0 until 16) for (x in 0 until 16) {
+				val column = land.column(p.minBlockX + x, p.minBlockZ + z)
+				if (grid[z * 16 + x].top != column.top) differ++
+				for (y in ceil(column.ground).toInt() + 1..column.top) if (chunk.getBlockState(at.set(p.minBlockX + x, y, p.minBlockZ + z)).let { it.`is`(Blocks.SAND) || it.`is`(Blocks.RED_SAND) }) sand++ else other++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic dunes: 6 in {} places; {} blocks of sand, {} not; {} columns other than far terrain's", tries, sand, other, differ)
+		assertTrue(sand > 3000 && other < sand / 50) { "$other blocks of dunes not sand, $sand sand" }
+		assertTrue(differ == 0) { "$differ columns other than the far terrain's" }
+		succeed()
 	}
 
 	/** Volcanoes' craters as chunks are made: lava, or a lake, up to where it's held; their rock their own, their islands' biomes land's. */

@@ -6,6 +6,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.cos
 import kotlin.math.roundToLong
 import kotlin.math.sin
@@ -14,6 +15,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import com.mojang.serialization.Codec
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
+import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.physics.land.Land.Volcanism
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
@@ -60,7 +62,7 @@ object PlanetNoise {
 	 * ([warmth]: by its star, PlanetClass.warmth; its temperature's, [Latitude]); and its ice
 	 * caps, if it has them ([cap]: its style's); and how hilly its land is ([relief]: its style's; 1 as the overworld's, 0 one plain, [Sampled.calm]);
 	 * and whether it's a moon that keeps its ground's middle to its planet ([faces]), its seas of lava then on that side (Craters);
-	 * and what rock it's of, if its style says ([geology]); and its [volcanoes], as its class has them.
+	 * and what rock it's of, if its style says ([geology]); and its [volcanoes], as its class has them; and whether it has no seas ([dry]).
 	 */
 	data class Shape(
 		val half: Int,
@@ -77,6 +79,7 @@ object PlanetNoise {
 		val faces: Boolean = false,
 		val geology: Geology? = null,
 		val volcanoes: Volcanism = Volcanism.NONE,
+		val dry: Boolean = false,
 	) {
 		/** Its ground as its globe's. */
 		val globe: GuyouMap = GuyouMap(half.toDouble())
@@ -455,6 +458,27 @@ object PlanetNoise {
 		return if (cap == null) own else own.coerceAtLeast(if (cap.only) Cap.MILD else Cap.COLDEST)
 	}
 
+	/**
+	 * How cold it is at block [x], [z] of a planet of [shape] for ice to lie ([value]: its temperature's noise), into [out] (Land.Cold): its temperature; and how far
+	 * within an ice sheet it is (its caps', or, if its style has none, what's as near its poles and freezing. None on a dry world but its caps, and by them); and how hot, for dunes.
+	 */
+	fun cold(shape: Shape, value: Double, x: Int, z: Int, out: DoubleArray) {
+		out[0] = temperature(shape, value, x, z)
+		// (Sand blows about a dry world, however cold.)
+		out[2] = if (shape.dry) 1.0 else out[0]
+		if (shape.dry && shape.cap == null) { out[0] = 1.0; out[1] = -Land.FAR; return }
+		val degree = shape.side / 360.0
+		val within = (shape.cap ?: POLAR).within(latitude(shape, x.toDouble(), z.toDouble()), value, shape.warmth) * degree
+		out[1] = if (shape.cap != null) within else min(within, (FREEZING - out[0]) * THAWS)
+		if (shape.dry && within > -3.0 * degree) out[2] = 0.0
+		if (shape.cap?.only == true && within < -3.0 * degree) out[0] = 1.0
+	}
+
+	/** Where sheets of ice lie on a planet whose style says nothing of it; the warmest it is under one, and how far (blocks) it is from that to a degree of the game's temperature warmer. */
+	private val POLAR = Cap(72.0)
+	private const val FREEZING = -0.5
+	private const val THAWS = 200_000.0
+
 	/** Whether the ground at block [x], [z] is in the ice cap of the planet [sampler]'s for, if that has one. */
 	fun capped(sampler: Climate.Sampler, x: Int, z: Int): Boolean {
 		val shape = (sampler as PlanetTagged).`astronautics$planet`() as? Shape ?: return false
@@ -469,6 +493,9 @@ object PlanetNoise {
 	 * then, it's never cold enough for snow, however its noise falls (a dry world, its frost all at its poles).
 	 */
 	data class Cap(val latitude: Double, val only: Boolean = false) {
+		/** How far (degrees) within them [at] (radians) is, its temperature's noise [value] there; less than 0, outside. */
+		fun within(at: Double, value: Double, warmth: Double): Double = toDegrees(abs(at)) - edge(warmth) - WANDER * value.coerceIn(-1.0, 1.0)
+
 		private fun edge(warmth: Double) = latitude + BY_WARMTH * warmth
 
 		/** Whether they could be at [at] (radians), wherever their edge wanders. */

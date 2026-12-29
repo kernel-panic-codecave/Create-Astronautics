@@ -28,6 +28,9 @@ internal class Volcanoes(private val land: Land) {
 		val old: Double, val active: Boolean, val lake: Double, val seed: Long) {
 		/** How high its rim stands. */
 		val rim: Double = base + high * profile(kind, open / wide)
+
+		/** Whether its lake's sour: with what still comes up into it, where it's not long quiet. */
+		var sour = false
 	}
 
 	/** What a volcano makes of a place: how [high] its ground is, how far it is from its middle (1: its foot), what's in it to what height ([lake]; [lava]), how [bare] it is of soil and which it is. */
@@ -42,6 +45,8 @@ internal class Volcanoes(private val land: Land) {
 		var within = false
 		var bare = 0.0
 		var volcano: Volcano? = null
+		/** How far from its middle, as its region has it: [turn]ed round (−1), or not (1). */
+		var dx = 0.0; var dz = 0.0; var turn = 1.0
 	}
 
 	private val much = land.settings.volcanoes
@@ -132,7 +137,7 @@ internal class Volcanoes(private val land: Land) {
 			Kind.CONE -> {
 				val high = min((sea - base).coerceAtLeast(0.0) + (120.0 + 95.0 * size) * big * (1.0 - 0.25 * old), most)
 				val wide = min(high * (3.4 + 1.2 * unit(s, 41)), max(room, 480.0))
-				Volcano(x, z, kind, base, high, wide, 26.0 + 34.0 * unit(s, 42), 22.0 + 26.0 * unit(s, 43), old, active, Land.NONE, s)
+				soured(s, old, active, 26.0 + 34.0 * unit(s, 42), 22.0 + 26.0 * unit(s, 43)) { open, deep, lake -> Volcano(x, z, kind, base, high, wide, open, deep, old, active, lake(base + high * profile(kind, open / wide)), s) }
 			}
 			Kind.SHIELD -> {
 				val high = min((sea - base).coerceAtLeast(0.0) + (75.0 + 85.0 * size) * big * much.size * (1.0 - 0.3 * old), most)
@@ -148,6 +153,12 @@ internal class Volcanoes(private val land: Land) {
 			}
 			Kind.REEF -> Volcano(x, z, kind, base, sea - base + 1.0 - 60.0 * max(old - 0.86, 0.0), 420.0 + 500.0 * size, 0.0, 0.0, old, false, Land.NONE, s)
 		}
+	}
+
+	/** A cone ([made] with how open and deep its crater is, and its lake's top, by its rim's), with a sour lake in it if it's one of those. */
+	private inline fun soured(s: Long, old: Double, active: Boolean, open: Double, deep: Double, made: (Double, Double, (Double) -> Double) -> Volcano): Volcano {
+		val sour = !active && much.lakes && old < 0.7 && unit(s, 49) < SOURED
+		return made(if (sour) 1.5 * open else open, if (sour) deep + 8.0 else deep) { rim -> if (sour) floor(rim - 0.5 * (deep + 8.0)) else Land.NONE }.also { it.sour = sour }
 	}
 
 	/** What volcano there is at ([x], [z]) (at [gx], [gy], [gz] on the globe, blocks), into [out]; the ground seen every [cell] blocks. Whether there's any. */
@@ -171,19 +182,21 @@ internal class Volcanoes(private val land: Land) {
 			for (v in lattice.of(own)) {
 				val dx = rx - v.x; val dz = rz - v.z
 				val far = v.wide * WIDER
-				if (dx * dx + dz * dz < far * far) one(v, dx, dz, gx, gy, gz, cell, out)
+				if (dx * dx + dz * dz < far * far) one(v, dx, dz, if (turned) -1.0 else 1.0, gx, gy, gz, cell, out)
 			}
 		}
 	}
 
+	data class Placed(val x: Double, val z: Double, val volcano: Volcano, val turn: Double)
+
 	/** Those of the plot and the region ([x], [z]) is in (for tests). */
-	fun of(x: Double, z: Double): List<Triple<Double, Double, Volcano>> = listOf(ashore, atSea).flatMap { lattice ->
+	fun of(x: Double, z: Double): List<Placed> = listOf(ashore, atSea).flatMap { lattice ->
 		val i = floor(x / lattice.cell).toInt(); val j = floor(z / lattice.cell).toInt(); val own = lattice.own(i, j)
 		fun place(n: Int, at: Double) = n * lattice.cell + if (own and 1L != 0L) lattice.cell - at else at
-		lattice.of(own).map { Triple(place(i, it.x), place(j, it.z), it) }
+		lattice.of(own).map { Placed(place(i, it.x), place(j, it.z), it, if (own and 1L != 0L) -1.0 else 1.0) }
 	}
 
-	private fun one(v: Volcano, dx: Double, dz: Double, gx: Double, gy: Double, gz: Double, cell: Double, out: Query) {
+	private fun one(v: Volcano, dx: Double, dz: Double, turn: Double, gx: Double, gy: Double, gz: Double, cell: Double, out: Query) {
 		val r = sqrt(dx * dx + dz * dz)
 		val ax = if (r > 0.0) dx / r else 1.0; val az = if (r > 0.0) dz / r else 0.0
 		val odd = (v.seed and 0xffff) * 0.013
@@ -236,7 +249,7 @@ internal class Volcanoes(private val land: Land) {
 		}
 		// (Within its rim its floor's its own, whatever stands round it.)
 		out.within = out.within || r < open && v.kind != Kind.REEF
-		if (high > out.high) { out.high = high; out.out = t; out.bare = bare; out.volcano = v }
+		if (high > out.high) { out.high = high; out.out = t; out.bare = bare; out.volcano = v; out.dx = dx; out.dz = dz; out.turn = turn }
 	}
 
 	companion object {
@@ -251,6 +264,9 @@ internal class Volcanoes(private val land: Land) {
 
 		/** Ground seen every so many blocks has none to be seen. */
 		private const val COARSE = 3_000.0
+
+		/** How many cones not long quiet have a sour lake. */
+		private const val SOURED = 0.6
 
 		private val NONE = emptyArray<Volcano>()
 

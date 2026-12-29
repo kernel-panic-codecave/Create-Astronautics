@@ -3,11 +3,13 @@ package net.kernelpanicsoft.astronautics.world
 import com.mojang.serialization.MapCodec
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.tags.BlockTags
 import net.minecraft.tags.TagKey
 import net.minecraft.util.KeyDispatchDataCodec
 import net.minecraft.world.level.block.Block
@@ -146,18 +148,25 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 			val land = PlanetSurfaces.land(context.randomState) ?: return rule
 			// (Asked down a column, block after block: how its layers lie worked out once for it.)
 			var x = Int.MIN_VALUE; var z = Int.MIN_VALUE; var bed = Bed(0.0); var least = 0.0
-			var fire: Land.Fire? = null; var height = 0.0; var bare = false
+			var fire: Land.Fire? = null; var height = 0.0; var bare = false; var ice: Land.Sheet? = null; var sand = 0.0; var dune: BlockState? = null
 			return SurfaceRules.SurfaceRule { bx, by, bz ->
 				val block = rule.tryApply(bx, by, bz)
 				val other = block != null && block !== STONE
 				if (bx != x || bz != z) {
 					x = bx; z = bz; bed = land.bed(bx, bz); least = land.plain(bx, bz)
 					val column = land.column(bx, bz)
-					fire = column.fire; height = column.height
+					fire = column.fire; height = column.height; ice = column.ice; sand = column.sand; dune = null
 					// (Its edges ragged.)
 					bare = fire.let { it != null && it.bare > 0.3 + 0.4 * unit(Hash.mix(Hash.mix(bx.toLong() * 31 + 5) + bz)) }
 				}
-				fire?.let { if (by >= it.from && by >= LEAST && (!other || bare)) return@SurfaceRule land.strata.volcanic(bx, by, bz, height, it.lava, bare) }
+				ice?.let { if (by >= it.from - 0.5 && by >= it.ground) return@SurfaceRule iced(bx, by, bz, height, it) }
+				// (Dunes: the biome's own sand, all the way down them.)
+				if (sand > 0.0 && by >= height - sand - 0.5) {
+					if (dune == null) dune = if (other && (land.dry || block!!.`is`(Blocks.SAND) || block.`is`(Blocks.RED_SAND))) block else (if (other && block!!.`is`(BlockTags.TERRACOTTA)) Blocks.RED_SAND else Blocks.SAND).defaultBlockState()
+					return@SurfaceRule dune
+				}
+				fire?.spring?.let { spring -> sprung(bx, by, bz, height, spring)?.let { return@SurfaceRule it } }
+				fire?.let { if (by >= it.from && by >= LEAST && (!other || bare || block!!.`is`(Blocks.CALCITE))) return@SurfaceRule land.strata.volcanic(bx, by, bz, height, it.lava, bare) }
 				if (other) return@SurfaceRule block
 				if (by < least) block else land.strata.at(bx, by, bz, bed)
 			}
@@ -190,6 +199,44 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 		}
 
 		private const val TUFF = 0x6C6D66
+
+		/** The block at [x], [y], [z] of ice [height] high: snow, then packed ice, blue in bands down where it's pressed; at a glacier's edge what it's brought down. */
+		private fun iced(x: Int, y: Int, z: Int, height: Double, sheet: Land.Sheet): BlockState {
+			val any = unit(Hash.mix(Hash.mix(x.toLong() * 31 + y) + z + 78))
+			val deep = height - y
+			if (sheet.rubble && deep <= 2.0) return (if (any < 0.45) Blocks.GRAVEL else if (any < 0.7) Blocks.COBBLESTONE else if (any < 0.85) Blocks.STONE else Blocks.PACKED_ICE).defaultBlockState()
+			if (deep <= SNOW + any) return Blocks.SNOW_BLOCK.defaultBlockState()
+			return (if (deep > BLUE + 4.0 * any && (y + (2.0 * any).toInt()).mod(9) < 5) Blocks.BLUE_ICE else Blocks.PACKED_ICE).defaultBlockState()
+		}
+
+		/** The block at [x], [y], [z] of ground [height] high by a [spring]: what its water leaves, coloured by what lives in it, bluest where it's hottest; sulphur where it's sour. None: its own. */
+		private fun sprung(x: Int, y: Int, z: Int, height: Double, spring: Land.Spring): BlockState? {
+			val deep = height - y
+			if (deep > CRUST) return null
+			val any = unit(Hash.mix(Hash.mix(x.toLong() * 31 + y) + z + 79))
+			val at = spring.at + 0.12 * (any - 0.5)
+			val block = when {
+				spring.lake -> if (at < -3.0 && any > 0.985 && deep <= 1.0) AstronauticsBlocks.THERMAL_VENT.get() else if (at < -1.0 || any < 0.3) Blocks.CALCITE else if (any < 0.65) Blocks.YELLOW_TERRACOTTA else Blocks.YELLOW_CONCRETE_POWDER
+				spring.at >= Land.FAR -> if (deep <= 1.0 && any < 0.12) (if (any < 0.06) Blocks.CALCITE else Blocks.GRAVEL) else return null
+				spring.at > 1.25 -> if (any < 0.62) Blocks.CALCITE else if (any < 0.86) Blocks.DIORITE else if (spring.sour) Blocks.YELLOW_CONCRETE_POWDER else Blocks.DRIPSTONE_BLOCK
+				// (Boiling up, and steaming.)
+				at < 0.55 && any > 0.92 && deep <= 1.0 -> AstronauticsBlocks.THERMAL_VENT.get()
+				at < 0.3 && any < 0.05 && deep <= 1.0 -> Blocks.MAGMA_BLOCK
+				spring.sour -> if (at < 0.6) Blocks.CALCITE else if (at < 0.85) Blocks.LIME_TERRACOTTA else Blocks.YELLOW_TERRACOTTA
+				at < 0.5 -> Blocks.PRISMARINE
+				at < 0.7 -> Blocks.LIME_TERRACOTTA
+				at < 0.92 -> Blocks.YELLOW_TERRACOTTA
+				else -> Blocks.ORANGE_TERRACOTTA
+			}
+			return block.defaultBlockState()
+		}
+
+		/** How deep what springs leave is (blocks). */
+		private const val CRUST = 3.0
+
+		/** How deep ice's snow is, and how far down it's blue. */
+		private const val SNOW = 1.5
+		private const val BLUE = 9.0
 
 		private val STONE = Blocks.STONE.defaultBlockState()
 		private val CODEC: MapCodec<Rule> = SurfaceRules.RuleSource.CODEC.fieldOf("under").xmap(::Rule, Rule::under)

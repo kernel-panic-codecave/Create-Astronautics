@@ -97,6 +97,12 @@ object AstronauticsBlocks {
 	}
 	val DRY_CLAY_ITEM = ITEMS.register("dry_clay") { -> BlockItem(DRY_CLAY.get(), Item.Properties()) }
 
+	/** A thermal vent ([ThermalVentBlock]), on the beds of hot springs and sulfur lakes. */
+	val THERMAL_VENT: DeferredBlock<ThermalVentBlock> = BLOCKS.register("thermal_vent") { ->
+		ThermalVentBlock(BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_GRAY).strength(1.0f, 3.0f).requiresCorrectToolForDrops().sound(SoundType.TUFF).lightLevel { 3 })
+	}
+	val THERMAL_VENT_ITEM = ITEMS.register("thermal_vent") { -> BlockItem(THERMAL_VENT.get(), Item.Properties()) }
+
 	/**
 	 * Regolith: rock broken to dust by ages of impacts, on worlds with little or no air. Grey on an airless world's highlands, dark
 	 * over its old lava, pale where a crater's fresh, red on a rusted world. It packs under its own weight, so it doesn't fall.
@@ -194,6 +200,7 @@ object AstronauticsBlocks {
 				output.accept(MAGLEV_TRACK_ITEM.get())
 				output.accept(KRASNIKOV_TRACK_ITEM.get())
 				output.accept(DRY_CLAY_ITEM.get())
+				output.accept(THERMAL_VENT_ITEM.get())
 				REGOLITH_ITEMS.forEach { output.accept(it.get()) }
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())

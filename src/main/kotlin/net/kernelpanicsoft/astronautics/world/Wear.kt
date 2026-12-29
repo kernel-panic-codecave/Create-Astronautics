@@ -105,7 +105,7 @@ class Wear(val left: Left) : SurfaceRules.ConditionSource {
 		/** What's left at block [x], [z] of [land], as steep as it's [told]; else as its columns are. */
 		fun of(land: PlanetLand, noise: NormalNoise, x: Int, z: Int, told: Sloped?): Left {
 			val column = land.column(x, z)
-			if (column.water != Land.NONE || column.height < SEA) return Left.NOTHING
+			if (column.water != Land.NONE || column.height < SEA || column.sand > 0.0 || column.ice != null) return Left.NOTHING
 			// (Patches, some −2 to 2.)
 			val patch = PlanetSurfaces.surfaceNoise(noise, x.toDouble(), 0.0, z.toDouble(), 1.0) { nx, nz -> noise.getValue(nx, 0.0, nz) } / PlanetStyles.Mix.SPREAD
 			if (told != null && told.span > BLIND) {
