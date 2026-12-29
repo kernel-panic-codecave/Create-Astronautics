@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.pipeline.TextureTarget
 import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
 import net.kernelpanicsoft.astronautics.space.LocalFrames
@@ -211,7 +212,7 @@ object LensCaptures {
 		askedBefore = maxOf(askedNow, 1)
 		askedNow = 0
 		val reach = reach(level)
-		val near = Wormholes.mouths(level).filter { it.originPos.distanceTo(camera) < reach + it.mouthRadius }
+		val near = Wormholes.mouths(level).filter { (Lens.enabled || it.rift) && it.originPos.distanceTo(camera) < reach + it.mouthRadius }
 			.sortedBy { it.originPos.distanceToSqr(camera) }.take(MAX_VIEWS)
 		val views = near.mapNotNull { mouth ->
 			val there = ClientWorldLoader.getOptionalWorld(mouth.dimensionTo) ?: return@mapNotNull null

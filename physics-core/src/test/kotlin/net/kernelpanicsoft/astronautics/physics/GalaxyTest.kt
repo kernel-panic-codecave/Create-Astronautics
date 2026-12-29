@@ -283,6 +283,25 @@ class GalaxyTest {
 		}
 	}
 
+	/** Tears by many seeds: within their reach, wide enough in the middle for a ship, its branches out both sides, crossed inside the edge alone. */
+	@Test
+	fun riftsAreTears() {
+		for (seed in 0L until 200L) {
+			val rift = Rift(seed, 120.0)
+			assertEquals(rift.outline.map { it.toList() }, Rift(seed, 120.0).outline.map { it.toList() })
+			assertEquals(120.0, rift.outline.maxOf { sqrt(it[0] * it[0] + it[1] * it[1]) }, 1e-6)
+			assertTrue(rift.outline.size in 60..260, "${rift.outline.size} edges")
+			assertTrue(rift.clearance(0.0, 0.0) > 12.0, "only ${rift.clearance(0.0, 0.0)} from its middle to its edge, seed $seed")
+			assertTrue(rift.outline.maxOf { it[0] } > 40.0 && rift.outline.minOf { it[0] } < -40.0, "no branches off one side, seed $seed")
+			val axes = listOf(rift.across, rift.up, rift.normal)
+			for (a in axes) for (b in axes) assertEquals(if (a === b) 1.0 else 0.0, (0..2).sumOf { a[it] * b[it] }, 1e-12)
+			fun off(d: Double, x: Double) = (0..2).map { rift.normal[it] * d + rift.across[it] * x }.let { rift.place(it[0], it[1], it[2]) }
+			assertTrue(rift.crossed(off(1.0, 2.0), off(-2.0, 2.0)) != null, "not gone through")
+			assertTrue(rift.crossed(off(1.0, 2.0), off(0.5, 2.0)) == null, "gone through on one side of it")
+			assertTrue(rift.crossed(off(1.0, 119.0), off(-2.0, 119.0)) == null, "gone through past its edge")
+		}
+	}
+
 	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth clear of the End's islands. */
 	@Test
 	fun homeHasAWormholeToTheEnd() {

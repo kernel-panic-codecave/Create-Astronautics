@@ -727,10 +727,12 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
 - **Not there yet:** ships and beings by the other mouth aren't seen through it (only its sky and what's in the empty
   frame), and two frames in one throat don't see each other.
 - **The home system's own** (`Wormholes.toTheEnd`): one always there, past the last planet (some 1.4 times as far out as it, in the
-  Kuiper belt), bigger than any other (a throat of 48 blocks, a mouth of 120), to the void in the End between the main island and the outer ones:
-  580 blocks out, 80 up, which way by the galaxy's seed. The End's a level like any other, so there's no frame at that mouth: what
-  comes out there leaves its frame for the End, which is let go, and what reaches the mouth there goes into the throat in a frame of its own.
-  In the End it's seen from the main island. A way there with no stronghold, and home from it.
+  Kuiper belt), to the void in the End between the main island and the outer ones. **A tear, not a wormhole** (`Rift`, `space/Rifts`):
+  a flat jagged sheet 240 blocks tall, branching, with no throat. What crosses it inside its edge is by its other end the same tick,
+  just where it was by it and moving as it was; it's the same place from both sides, stood the same way at both ends. A ship goes
+  with all aboard it as they see it go, if it fits; one that doesn't flies on by. Seen through it, the other side goes straight on (the
+  lens's `rift` module); it bends nothing and pulls nothing. In the End it's seen from the main island. A way there with no
+  stronghold, and home from it.
 - **Strongholds' portals** (`EndPortals`; the config's End Portals) don't lead to the End then, but onto a world of some star's, by the
   portal: one that can be lived on if that star has any, on dry ground, one way. Or they never open, or lead to the End as the game has it.
 - **`/astronautics space orbit wormhole [distance]`** puts you by the nearest between stars, `end_wormhole` by the home system's.
@@ -1095,12 +1097,8 @@ written as a plan.
   - **The lore behind the End's wormhole** (the user's): endermen are something like an invasion between dimensions, and like
     cockroaches they can live nearly anywhere. The wormhole past Neptune to the End is a result of that invasion: one of
     many it could be, and a small one beside the others.
-  - **The End's are rifts, not wormholes** (decided with the user; to build next, after the rocks): real tears that can be gone through,
-    branching as Thaumcraft 6's flux rifts do; wormholes between stars stay as they are. The join in the maps holds.
-    - A thin jagged sheet with no throat: what crosses it is in the other place at once, moving as it was, no way through between (no
-      `Passage`). Seen in it, the other side straight, by the same views the mouth has now, cut to its shape. A trunk, widest in the
-      middle, and branches off it that narrow to nothing: a ship goes through where it fits, tested against that shape, not a ball's.
-    - Its rocks: the ring as it is, its inner edge out past the tear's ends.
+  - **The End's are rifts, not wormholes** (decided with the user; the home system's built, see its wormhole): real tears that can be
+    gone through, branching as Thaumcraft 6's flux rifts do; wormholes between stars stay as they are.
   - **Anomalies are its scars** (agreed with the user): where the End is tearing through; a cosmic string's a crack that hasn't opened
     into a wormhole yet.
   - **How invaded a system is can be read from space** (agreed): the Sun's has one small wormhole and a few endermen; a badly hit one

@@ -576,9 +576,9 @@ object Throats {
 			// (By a natural wormhole, its mouth's seen from all over its frame; in its throat, what's round both ends.)
 			LocalFrames.frame(server, here)?.let { frame ->
 				if (frame.mouth != null || frame.passage != null) wanted += ChunkLoader(here, 0, 0, 1)
-				frame.passage?.let { wanted += ChunkLoader(it.viewA, 0, 0, 1); if (it.viewB != Level.END) wanted += ChunkLoader(it.viewB, 0, 0, 1) }
+				frame.passage?.let { wanted += ChunkLoader(it.viewA, 0, 0, 1); wanted += ChunkLoader(it.viewB, 0, 0, 1) }
 			}
-			// (The home system's other mouth, in the End: seen there from the main island, and what's round it from by the one here and between.)
+			// (The tear's other end, in the End: seen there from the main island, and what's round it from by the one here.)
 			NaturalWormholes.endSeen(server, player)?.let { (at, radius) ->
 				wanted += ChunkLoader(Level.END, SectionPos.blockToSectionCoord(at.x), SectionPos.blockToSectionCoord(at.z), radius)
 			}

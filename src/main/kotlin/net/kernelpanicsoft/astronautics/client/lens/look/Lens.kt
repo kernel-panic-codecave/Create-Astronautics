@@ -6,6 +6,7 @@ import foundry.veil.api.client.render.post.PostPipeline
 import foundry.veil.forge.event.ForgeVeilPostProcessingEvent
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.spacetime.RiftKind
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -53,6 +54,7 @@ object Lens {
 		LensModules.register(MassModule)
 		LensModules.register(CompactModule)
 		LensModules.register(MouthModule)
+		LensModules.register(RiftModule)
 		LensModules.register(BubbleModule)
 		LensModules.register(WarpTubeModule)
 		LensModules.register(KrasnikovModule)
@@ -81,6 +83,8 @@ object Lens {
 
 	/** The level's own sources and those out in space, packed. */
 	private fun pack(level: ClientLevel, camera: Vec3, views: List<LensCaptures.View>) {
+		// (Off, it bends nothing: only a tear's still drawn, what's through it with it.)
+		if (!enabled) return LensModules.pack(SpacetimeField.sources(level).filter { it.kind === RiftKind }, LensContext(camera, level, views), packer)
 		val sky = SkyLenses.seen(level, camera)
 		LensModules.pack(SpacetimeField.sources(level) + sky.sources, LensContext(camera, level, views, sky.holes), packer)
 	}
@@ -97,7 +101,7 @@ object Lens {
 
 	private fun onClientTick() {
 		val level = Minecraft.getInstance().level
-		val wanted = level != null && enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level) || anyShown(level))
+		val wanted = level != null && (enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level)) || anyShown(level))
 		val post = VeilRenderSystem.renderer().postProcessingManager
 		if (wanted && !post.isActive(PIPELINE)) post.add(PIPELINE)
 		else if (!wanted && post.isActive(PIPELINE)) post.remove(PIPELINE)
