@@ -195,6 +195,7 @@
   ],
   "strata": {
     "base": "#astronautics:strata/rust_base",
+    "clear": true,
     "crumple": 0.1,
     "fold": 0.1,
     "rocks": "#astronautics:strata/rust",

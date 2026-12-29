@@ -44,7 +44,7 @@ class PlanetGravityGameTest {
 		val high = DimensionPhysicsData.getGravity(overworld, Vector3d(0.0, top, 0.0), Vector3d())
 		val r = planet.radius + (top - sea)
 		// (The equator: the map's middle row.)
-		val z = planet.shape.centreZ.toDouble()
+		val z = 0.0
 		val ground = 2.0 * PI / planet.day * r
 		val orbital = sqrt(planet.gm / r)
 		val lift = PlanetOrbitForces.lift(planet, Vector3d(0.0, top, z), Vector3d(orbital - ground, 0.0, 0.0))

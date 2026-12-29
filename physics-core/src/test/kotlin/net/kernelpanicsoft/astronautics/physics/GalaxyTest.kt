@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.ComponentKinds
 import net.kernelpanicsoft.astronautics.physics.galaxy.DesignComponent
 import net.kernelpanicsoft.astronautics.physics.galaxy.DebrisField
@@ -477,5 +478,21 @@ class GalaxyTest {
 				Count(slices.sumOf { it.all }, slices.sumOf { it.inner })
 			}
 		}
+	}
+
+	/** What ores a world has: its class's by its own luck, the same each time asked; one no class knows of has luck alone; the overworld the usual. Wetter class M worlds have more coal, class K ones none. */
+	@Test
+	fun oresByClassAndLuck() {
+		val galaxy = small()
+		val earth = galaxy.system(galaxy.home).bodies.single { it.overworld }
+		assertTrue(listOf("c:ores/coal", "c:ores/iron", "pack:odd_ore").all { earth.richness(galaxy.home.id, it) == 1.0 })
+		fun world(planetClass: PlanetClass, n: Int, water: Double = 0.5) = Body("$n", "", BodyBuild.ROCKY, planetClass, 1.0, 1.0, earth.orbit, emptyList(), water = water)
+		fun all(planetClass: PlanetClass, ore: String, water: Double = 0.5) = (1..4000).map { world(planetClass, it, water).richness(7L, ore) }
+		assertTrue(all(PlanetClass.K, "c:ores/coal").all { it == 0.0 })
+		val odd = all(PlanetClass.K, "pack:odd_ore").sorted(); val iron = all(PlanetClass.K, "c:ores/iron").sorted()
+		assertTrue(abs(odd[2000] - 1.0) < 0.05 && odd[400] < 0.6 && odd[3600] > 1.7 && abs(iron[2000] - 2.0) < 0.1 && iron.last() <= Body.RICHEST, "unknown: ${odd[400]}, ${odd[2000]}, ${odd[3600]}; class K's iron ${iron[2000]}")
+		val dry = all(PlanetClass.M, "c:ores/coal", 0.4).average(); val wet = all(PlanetClass.M, "c:ores/coal", 0.8).average()
+		assertTrue(wet > 1.3 * dry, "coal on dry worlds $dry, on wet $wet")
+		assertTrue(world(PlanetClass.K, 3).richness(7L, "c:ores/iron") == world(PlanetClass.K, 3).richness(7L, "c:ores/iron"))
 	}
 }

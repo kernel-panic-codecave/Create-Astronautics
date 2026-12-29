@@ -46,7 +46,7 @@ class FarGroundGameTest {
 		val at = BlockPos.MutableBlockPos()
 		val off = List(10) {
 			val p = ChunkPos(random.nextInt(60_000) - 30_000, random.nextInt(24_000) - 12_000)
-			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16, Long::toInt, Long::toInt)!!
+			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16)!!
 			val far = IntArray(256) { n -> grid[n].top }
 			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
 			val real = IntArray(256) { n ->

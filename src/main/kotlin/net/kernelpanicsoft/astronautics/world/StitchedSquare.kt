@@ -11,10 +11,9 @@ import kotlin.math.sign
 /**
  * A rectangle of a level, [half] east and west of its centre ([centreX], [centreZ]) and [halfZ] north and south (a
  * square, the same: a fold's must be), its edges stitched so what goes out over
- * one comes back in ([stitch]): [Stitch.WRAP] through the opposite edge, shifted across (a torus: a planet's level, its
- * borders joined), or [Stitch.FOLD] through the same edge, mirrored about its middle and turned half round about the
+ * one comes back in ([stitch]): [Stitch.FOLD] through the same edge, mirrored about its middle and turned half round about the
  * upright line through it (the pillowcase sphere: a wormhole's throat); or [Stitch.GLOBE], twice as wide as high, its
- * east and west edges as a wrap's and each half of its north and south ones as a fold's (GuyouMap: a planet's ground).
+ * east and west edges each through the other, shifted across, and each half of its north and south ones as a fold's (GuyouMap: a planet's ground).
  * Whichever, upright stays upright.
  *
  * Things are brought back by whoever moves them ([bringBack], on their own crossing path), or by the edges' portals
@@ -22,7 +21,7 @@ import kotlin.math.sign
  * teleport, carry across what goes through them, as a planet's do).
  */
 class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double, val stitch: Stitch, val halfZ: Double = half) {
-	enum class Stitch { WRAP, FOLD, GLOBE }
+	enum class Stitch { FOLD, GLOBE }
 
 	init {
 		require(stitch != Stitch.FOLD || halfZ == half) { "a fold's stitched square must be square" }
@@ -49,7 +48,6 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 		repeat(2) {
 			if (abs(z) > halfZ) {
 				when (stitch) {
-					Stitch.WRAP -> z -= sign(z) * sideZ
 					Stitch.FOLD -> { x = -x; z = sign(z) * side - z; v = Vec3(-v.x, v.y, -v.z); turn += 180f }
 					// (About the middle of the half of the edge it's gone over.)
 					Stitch.GLOBE -> { x = (if (x < 0.0) -half else half) - x; z = sign(z) * sideZ - z; v = Vec3(-v.x, v.y, -v.z); turn += 180f }
@@ -57,7 +55,7 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 			}
 			if (abs(x) > half) {
 				when (stitch) {
-					Stitch.WRAP, Stitch.GLOBE -> x -= sign(x) * side
+					Stitch.GLOBE -> x -= sign(x) * side
 					Stitch.FOLD -> { x = sign(x) * side - x; z = -z; v = Vec3(-v.x, v.y, -v.z); turn += 180f }
 				}
 			}
@@ -81,7 +79,7 @@ class StitchedSquare(val centreX: Double, val centreZ: Double, val half: Double,
 		) + listOf(1.0, -1.0).flatMap { way ->
 			// (A globe's ground's, a half at a time, each turning about its own middle.)
 			val middles = if (stitch == Stitch.GLOBE) listOf(centreX - half / 2.0, centreX + half / 2.0) else listOf(centreX)
-			middles.map { Edge(Vec3(it, middle, centreZ + way * halfZ), Vec3(0.0, 0.0, -way), side / middles.size, sideZ, turned || stitch == Stitch.GLOBE) }
+			middles.map { Edge(Vec3(it, middle, centreZ + way * halfZ), Vec3(0.0, 0.0, -way), side / middles.size, sideZ, true) }
 		}
 		val up = Vec3(0.0, 1.0, 0.0)
 		return edges.mapNotNull { (at, inward, length, across, turned) ->

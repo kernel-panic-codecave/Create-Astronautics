@@ -14,6 +14,7 @@ import net.kernelpanicsoft.astronautics.client.space.DebrisView
 import net.kernelpanicsoft.astronautics.client.space.FarShipView
 import net.kernelpanicsoft.astronautics.client.space.ShipLods
 import net.kernelpanicsoft.astronautics.client.space.Clouds
+import net.kernelpanicsoft.astronautics.client.space.CutGround
 import net.kernelpanicsoft.astronautics.client.space.FrameShifts
 import net.kernelpanicsoft.astronautics.client.space.Giants
 import net.kernelpanicsoft.astronautics.client.space.Globes
@@ -71,6 +72,7 @@ object AstronauticsClient {
 		PlayerOrientationClient.init()
 		FrameShifts.init()
 		SeatedLook.init()
+		VentSteam.init()
 		LocalTime.camera = { Minecraft.getInstance().gameRenderer.mainCamera.takeIf { it.isInitialized }?.position }
 		LodTerrain.init()
 		CloudShade.init()
@@ -87,7 +89,6 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> {
 			GlobeMaps.forgetClient()
 			LodTiles.forgetClient()
-			SurfaceCrossing.told = null
 		}
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)
@@ -127,6 +128,7 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SpaceSky::fogColour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.RenderFog::class.java, Giants::fog)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SurfaceSky::fogColour)
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, CutGround::colour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)

@@ -89,8 +89,7 @@ object EndPortals {
 		val server = level.server
 		val (star, body) = world(server, Hash.of(level.dimension().location().toString().hashCode().toLong(), corner.asLong())) ?: return null
 		val there = PlanetSurfaces.surface(server, star.id, body) ?: return null
-		val shape = PlanetSurfaces.plan(server, star.id, body)?.shape ?: return null
-		val land = PlanetSpawn.onLand(there, BlockPos(shape.centreX, there.seaLevel, shape.centreZ))
+		val land = PlanetSpawn.onLand(there, BlockPos(0, there.seaLevel, 0))
 		CreateAstronautics.LOGGER.info("End portal at {} in {}: to {}, class {}, of {}", corner.toShortString(), level.dimension().location(), body.name, body.planetClass.letter, StarId.format(star.id))
 		(there to PlanetSpawn.dryNear(there, land.x, land.z)).also { found[level.dimension() to corner] = it }
 	}

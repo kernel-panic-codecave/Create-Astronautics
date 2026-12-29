@@ -28,10 +28,25 @@
     "cold"
   ],
   "letter": "P",
+  "ores": {
+    "c:ores/coal": 0.0,
+    "c:ores/diamond": 1.6,
+    "c:ores/emerald": 1.4,
+    "c:ores/iron": 0.8,
+    "c:ores/lapis": 1.4,
+    "c:ores/redstone": 0.7,
+    "c:ores/uranium": 1.4
+  },
   "pressure": 0.6,
   "usual": {
     "cold": 50.0,
     "hot": 220.0,
     "usual": 150.0
+  },
+  "volcanoes": {
+    "active": 0.2,
+    "arcs": 0.12,
+    "chains": 0.1,
+    "lone": 0.01
   }
 }

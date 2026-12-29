@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.world
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.physics.land.Land.Volcanism
 import net.kernelpanicsoft.astronautics.mixin.world.RandomStateAccessor
 import net.kernelpanicsoft.astronautics.mixin.world.SurfaceSystemAccessor
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
@@ -81,24 +82,19 @@ object PlanetSurfaces {
 			val list = CompoundTag()
 			for ((name, planet) in planets) list.put(name, CompoundTag().apply {
 				val (shape, seed) = planet
-				putInt("CentreX", shape.centreX)
-				putInt("CentreZ", shape.centreZ)
 				putInt("Half", shape.half)
-				putInt("HalfZ", shape.halfZ)
-				putInt("Band", shape.band)
 				putDouble("ClimateScale", shape.climateScale)
 				putDouble("BiomeScale", shape.biomeScale)
-				putBoolean("Split", shape.split)
-				putBoolean("Whole", shape.whole)
 				putDouble("Regions", shape.regions)
 				putDouble("Ranges", shape.ranges)
 				putDouble("Warmth", shape.warmth)
-				putBoolean("Folded", shape.folded)
 				put("ClimateNoises", ListTag().apply { shape.climateNoises.forEach { add(StringTag.valueOf(it.toString())) } })
 				put("Shifts", CompoundTag().apply { shape.shifts.forEach { (noise, by) -> putDouble(noise.toString(), by) } })
 				putDouble("Relief", shape.relief)
 				putBoolean("Faces", shape.faces)
+				putBoolean("Dry", shape.dry)
 				shape.geology?.let { g -> Geology.CODEC.encodeStart(NbtOps.INSTANCE, g).result().ifPresent { put("Geology", it) } }
+				PlanetClassFiles.VOLCANOES.encodeStart(NbtOps.INSTANCE, shape.volcanoes).result().ifPresent { put("Volcanoes", it) }
 				shape.cap?.let { c -> PlanetNoise.Cap.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Cap", it) } }
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
 				putLong("Seed", seed)
@@ -116,18 +112,15 @@ object PlanetSurfaces {
 					val noises = planet.getList("ClimateNoises", Tag.TAG_STRING.toInt()).mapNotNull { ResourceLocation.tryParse(it.asString) }.toSet()
 					val shifts = planet.getCompound("Shifts").let { t -> t.allKeys.mapNotNull { k -> ResourceLocation.tryParse(k)?.let { it to t.getDouble(k) } }.toMap() }
 					val shape = runCatching {
-						PlanetNoise.Shape(planet.getInt("CentreX"), planet.getInt("CentreZ"), planet.getInt("Half"), planet.getInt("Band"),
-							planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE }, shifts,
+						PlanetNoise.Shape(planet.getInt("Half"), planet.getDouble("ClimateScale"), noises.ifEmpty { PlanetNoise.VANILLA_CLIMATE }, shifts,
 							planet.get("Craters")?.let { Craters.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
-							// (Square, as a planet made before they were twice as wide as high was.)
-							halfZ = if (planet.contains("HalfZ")) planet.getInt("HalfZ") else planet.getInt("Half"),
-							// (As it was made: one before continents were split, its climate all at one scale.)
-							biomeScale = planet.getDouble(if (planet.contains("BiomeScale")) "BiomeScale" else "ClimateScale"),
-							split = planet.getBoolean("Split"), whole = planet.getBoolean("Whole"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"), warmth = planet.getDouble("Warmth"), folded = planet.getBoolean("Folded"),
+							biomeScale = planet.getDouble("BiomeScale"), regions = planet.getDouble("Regions"), ranges = planet.getDouble("Ranges"), warmth = planet.getDouble("Warmth"),
 							relief = if (planet.contains("Relief")) planet.getDouble("Relief") else 1.0,
 							cap = planet.get("Cap")?.let { PlanetNoise.Cap.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
 							faces = planet.getBoolean("Faces"),
-							geology = planet.get("Geology")?.let { Geology.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) })
+							geology = planet.get("Geology")?.let { Geology.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
+							volcanoes = planet.get("Volcanoes")?.let { PlanetClassFiles.VOLCANOES.parse(NbtOps.INSTANCE, it).result().orElse(null) } ?: Volcanism.NONE,
+							dry = planet.getBoolean("Dry"))
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}
@@ -224,43 +217,28 @@ object PlanetSurfaces {
 	}
 
 	/** Whether this world's own levels go round, as decided once (by [ownWraps]) and kept. */
-	private val ownWrapsKept = ConcurrentHashMap<MinecraftServer, Own>()
+	private val ownWrapsKept = ConcurrentHashMap<MinecraftServer, Boolean>()
 
 	/**
 	 * Whether the world's own levels (the overworld and the nether) go round as planets do: decided the first time it's
 	 * asked and kept with the world (`data/astronautics_wraps.txt`): yes for a world new then (no overworld region file
-	 * yet), no for one made before (its ground's generated as it was, and new chunks must meet it).
+	 * yet), no for one made before (without the mod: its ground's the game's, and new chunks must meet it).
 	 */
-	fun ownWraps(server: MinecraftServer): Boolean = own(server) != Own.FLAT
-
-	/** Whether they go round by noises that do ([PlanetNoise.Shape.whole]), not ones blended at the edges: a world made since they have. */
-	fun ownWhole(server: MinecraftServer): Boolean = own(server) == Own.WHOLE || ownRegions(server)
-
-	/** Whether their biomes are in broad climates, wider than the game's ([PlanetNoise.biomes]): a world made since planets' are. */
-	fun ownRegions(server: MinecraftServer): Boolean = own(server) == Own.REGIONS || ownRanges(server)
-
-	/** Whether their land is the game's size in ranges and plains ([PlanetNoise.ranges]): a world made since planets' is. */
-	fun ownRanges(server: MinecraftServer): Boolean = own(server) == Own.RANGES
+	fun ownWraps(server: MinecraftServer): Boolean = ownWrapsKept.computeIfAbsent(server) {
+		val root = server.getWorldPath(LevelResource.ROOT)
+		val file = root.resolve("data").resolve("astronautics_wraps.txt")
+		runCatching { Files.readString(file).trim() != "false" }.getOrNull() ?: run {
+			val region = root.resolve("region")
+			val wraps = !(Files.isDirectory(region) && Files.list(region).use { s -> s.anyMatch { it.fileName.toString().endsWith(".mca") } })
+			runCatching { Files.createDirectories(file.parent); Files.writeString(file, wraps.toString()) }
+				.onFailure { CreateAstronautics.LOGGER.warn("Planets: whether the world goes round not kept", it) }
+			CreateAstronautics.LOGGER.info("Planets: the overworld and nether {}", if (wraps) "go round (a new world)" else "don't go round (a world made without them)")
+			wraps
+		}
+	}
 
 	/** Whether [level]'s biomes are a planet's in broad climates, wider and further apart than the game's. */
 	fun wideBiomes(level: ServerLevel): Boolean = (shapes[level.dimension()]?.regions ?: 0.0) > 0.0
-
-	/** How the world's own levels are: not going round, blended across the edges, of noises that go round, those with their biomes in broad climates, or those with ranges too; [kept] as it's written. */
-	private enum class Own(val kept: String) { FLAT("false"), BLENDED("true"), WHOLE("whole"), REGIONS("regions"), RANGES("ranges") }
-
-	private fun own(server: MinecraftServer): Own = ownWrapsKept.computeIfAbsent(server) {
-		val root = server.getWorldPath(LevelResource.ROOT)
-		val file = root.resolve("data").resolve("astronautics_wraps.txt")
-		runCatching { Files.readString(file).trim().let { kept -> Own.entries.firstOrNull { it.kept == kept } } }.getOrNull() ?: run {
-			val region = root.resolve("region")
-			val made = Files.isDirectory(region) && Files.list(region).use { s -> s.anyMatch { it.fileName.toString().endsWith(".mca") } }
-			val own = if (made) Own.FLAT else Own.RANGES
-			runCatching { Files.createDirectories(file.parent); Files.writeString(file, own.kept) }
-				.onFailure { CreateAstronautics.LOGGER.warn("Planets: whether the world goes round not kept", it) }
-			CreateAstronautics.LOGGER.info("Planets: the overworld and nether {}", if (own != Own.FLAT) "go round (a new world)" else "don't go round (a world made before they did)")
-			own
-		}
-	}
 
 	/** Each planet's noise state, its shape (structure placement only gets the noise state). */
 	private val shaped: MutableMap<RandomState, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
@@ -328,15 +306,12 @@ object PlanetSurfaces {
 
 	/**
 	 * [noise] sampled at [x], [y], [z] (noise coordinates: [scale] times a block's) by [sample] (at noise x and z): on a
-	 * planet, seamless across its wrapping edges (PlanetNoise.Shape.blend); else as it is.
+	 * planet, going round it (WholeNoise; on its globe, what's the same at every height); else as it is.
 	 */
 	@JvmStatic
 	fun surfaceNoise(noise: NormalNoise, x: Double, y: Double, z: Double, scale: Double, sample: DoubleBinaryOperator): Double {
 		val shape = noiseShapes[noise] ?: return sample.applyAsDouble(x, z)
-		if (shape.folded && y == 0.0) return PlanetNoise.onGlobe(shape, noise, x, y, z, scale)
-		if (shape.folded) return WholeNoise.folded(noise, x, y, z, shape.side * scale, 0, false)
-		if (shape.whole) return WholeNoise.value(noise, x, y, z, shape.side * scale, 0.0, shape.sideZ * scale)
-		return shape.blend(x, z, scale) { nx, nz -> sample.applyAsDouble(nx, nz) }
+		return if (y == 0.0) PlanetNoise.onGlobe(shape, noise, x, y, z, scale) else WholeNoise.folded(noise, x, y, z, shape.side * scale, 0, false)
 	}
 
 	/**
@@ -409,15 +384,7 @@ object PlanetSurfaces {
 		val name = if (star == home) "home_${body.path}" else "${star.toULong().toString(16)}_${body.path}"
 		val galaxy = GalaxyWorld.of(server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null)).body(body.path) ?: return null
-		// (One made already keeps its continents and scale: its new chunks must meet its old.)
-		val made = data(server).planets[name]?.first
-		val shape = shaped(GlobeMaps.shapeOf(play), style).let { if (made == null) it else it.copy(climateScale = made.climateScale, biomeScale = made.biomeScale, split = made.split, whole = made.whole, regions = made.regions, ranges = made.ranges, warmth = made.warmth, folded = made.folded) }
-			// (The world's own levels, as they were when it was new.)
-			.let {
-				if (!(body.overworld || body.nether) || ownRanges(server)) it
-				else if (ownRegions(server)) it.copy(ranges = 0.0)
-				else it.copy(whole = ownWhole(server), biomeScale = maxOf(1.0, 8192.0 / it.side), regions = 0.0, ranges = 0.0)
-			}
+		val shape = shaped(GlobeMaps.shapeOf(play), style)
 		return Plan(name, shape, style, seedOf(server, star, body.path, body.overworld || body.nether))
 	}
 
@@ -492,7 +459,7 @@ object PlanetSurfaces {
 	/** [shape] with [style]'s climate shifts, craters, ice caps and relief (PlanetStyles.Style.shifts, craters, cap, relief), if it has a style. */
 	fun shaped(shape: PlanetNoise.Shape, style: Holder<PlanetStyles.Style>?): PlanetNoise.Shape {
 		val value = style?.value() ?: return shape
-		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief, geology = value.strata)
+		return shape.copy(shifts = value.shifts.ifEmpty { shape.shifts }, craters = value.craters ?: shape.craters, cap = value.cap ?: shape.cap, relief = value.relief, geology = value.strata, dry = value.restyles && value.fluid.isAir)
 	}
 
 	/** How far past a planet's edges (blocks: two chunks) its world border stands. */
@@ -504,8 +471,8 @@ object PlanetSurfaces {
 	 * square: its longer side's; past its shorter edges, its portals alone.)
 	 */
 	fun border(level: ServerLevel, shape: PlanetNoise.Shape) {
-		level.worldBorder.setCenter(shape.centreX.toDouble(), shape.centreZ.toDouble())
-		level.worldBorder.size = (maxOf(shape.side, shape.sideZ) + 2 * BORDER_MARGIN).toDouble()
+		level.worldBorder.setCenter(0.0, 0.0)
+		level.worldBorder.size = (shape.side + 2 * BORDER_MARGIN).toDouble()
 	}
 
 	/**
@@ -518,14 +485,14 @@ object PlanetSurfaces {
 	const val EDGE_TAG = "astronautics:planet_edge"
 
 	/**
-	 * [level]'s edges joined for its [shape]: the rectangle's four edges Immersive Portals portals (StitchedSquare, WRAP)
+	 * [level]'s edges joined for its [shape]: the rectangle's four edges Immersive Portals portals (StitchedSquare, GLOBE)
 	 * from the bottom of the level up to its top plane (SurfaceCrossing.top: the sky above its build height wraps too,
 	 * up to where space is), each showing the far edge and carrying what goes through it there, so
 	 * the planet goes round both ways. Made afresh (any it had let go); kept with the level's portals after that.
 	 */
 	fun edges(level: ServerLevel, shape: PlanetNoise.Shape) {
 		GlobalPortalStorage.get(level).removePortals { it.portalTag == EDGE_TAG }
-		StitchedSquare(shape.centreX.toDouble(), shape.centreZ.toDouble(), shape.half.toDouble(), if (shape.folded) StitchedSquare.Stitch.GLOBE else StitchedSquare.Stitch.WRAP, shape.halfZ.toDouble())
+		StitchedSquare(0.0, 0.0, shape.half.toDouble(), StitchedSquare.Stitch.GLOBE, shape.halfZ.toDouble())
 			.portals(level, level.minBuildHeight.toDouble(), SurfaceCrossing.top(level).toDouble(), EDGE_TAG, teleport = true)
 		LocalTime.forget(level)
 	}
@@ -541,7 +508,7 @@ object PlanetSurfaces {
 	private fun strayPastEdge(entity: Entity, level: ServerLevel): Boolean {
 		val shape = shapes[level.dimension()] ?: return false
 		if (entity is Player || entity is Portal) return false
-		val past = maxOf(abs(entity.x - shape.centreX) - shape.half, abs(entity.z - shape.centreZ) - shape.halfZ)
+		val past = maxOf(abs(entity.x) - shape.half, abs(entity.z) - shape.halfZ)
 		return past > 0.0 && past < PAST_EDGE && !level.isPositionEntityTicking(entity.blockPosition())
 	}
 

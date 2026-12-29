@@ -240,7 +240,7 @@ object LodTiles {
 		// (Asked for before its edges were joined, made again once they are.)
 		grounds[name]?.let { if (it.level === surface && it.shape == shape) return it }
 		val sampler = ColumnSampler(surface.chunkSource.generator, surface.chunkSource.randomState())
-		return Ground(name, surface, sampler, shape, FarFeatures.of(surface, sampler, shape), surface.minBuildHeight, surface.maxBuildHeight).also { grounds[name] = it }
+		return Ground(name, surface, sampler, shape, FarFeatures.of(surface, sampler), surface.minBuildHeight, surface.maxBuildHeight).also { grounds[name] = it }
 	}
 
 	/**
@@ -262,7 +262,7 @@ object LodTiles {
 			server.registryAccess().lookupOrThrow(Registries.NOISE), plan.seed), plan.shape, plan.seed)
 		val sampler = ColumnSampler(generator, state)
 		val type = PlanetSurfaces.world(server, plan.style.value().generator).type().value()
-		return Ground(name, null, sampler, plan.shape, FarFeatures.of(server.overworld(), sampler, plan.shape), type.minY(), type.minY() + type.height()).also { grounds[name] = it }
+		return Ground(name, null, sampler, plan.shape, FarFeatures.of(server.overworld(), sampler), type.minY(), type.minY() + type.height()).also { grounds[name] = it }
 	}
 
 	/**
@@ -358,17 +358,12 @@ object LodTiles {
 		val cell = cell(level)
 		val x0 = tx * span(level)
 		val z0 = tz * span(level)
-		// (Round the planet, where its level goes round: its surface wraps both ways. One that folds goes on past its edges
-		// of itself, as its chunks there do.)
-		val shape = ground.shape?.takeIf { !it.folded }
-		fun wrapX(x: Long): Int = shape?.let { ((x - (it.centreX - it.half)).mod(it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
-		fun wrapZ(z: Long): Int = shape?.let { ((z - (it.centreZ - it.halfZ)).mod(it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 		val guess = intArrayOf(sampler.generator.seaLevel + 32)
 		// (Fine tiles (cells within worldgen's lattice) from its lattice, as worldgen makes them; coarser, column by column.)
 		val said = arrayOfNulls<SurfaceProbe.Layers>(n)
-		val grid = if (cell <= 4) sampler.sampleGrid(x0, z0, cell.toInt(), SAMPLES, ::wrapX, ::wrapZ) else null
+		val grid = if (cell <= 4) sampler.sampleGrid(x0, z0, cell.toInt(), SAMPLES) else null
 		for (j in 0 until SAMPLES) for (i in 0 until SAMPLES) {
-			val column = grid?.get(j * SAMPLES + i) ?: sampler.sample(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), guess)
+			val column = grid?.get(j * SAMPLES + i) ?: sampler.sample((x0 + i * cell).toInt(), (z0 + j * cell).toInt(), guess)
 			val k = j * SAMPLES + i
 			heights[k] = column.top.toShort()
 			said[k] = column.layers
@@ -398,7 +393,7 @@ object LodTiles {
 				val south = heights[minOf(j + 1, SAMPLES - 1) * SAMPLES + i] - heights[maxOf(j - 1, 0) * SAMPLES + i]
 				val span = 2.0 * cell
 				val layers = runCatching {
-					probe.layers(wrapX(x0 + i * cell), wrapZ(z0 + j * cell), heights[k].toInt(), fluids[k] != 0.toByte(), tops[k].toInt(), east / span, south / span, cell.toDouble())
+					probe.layers((x0 + i * cell).toInt(), (z0 + j * cell).toInt(), heights[k].toInt(), fluids[k] != 0.toByte(), tops[k].toInt(), east / span, south / span, cell.toDouble())
 				}.getOrNull() ?: continue
 				lay(k, layers)
 			}
@@ -417,15 +412,15 @@ object LodTiles {
 				val places = names.indices.map { ArrayList<Pair<Int, Int>>() }
 				// (Features are tried a whole chunk at a time: its columns aren't apart.)
 				val standing = if (apart) SurfaceProbe.of(sampler, biomeRegistry) ?: probe else probe
-				for (k in 0 until n) places[biomes[k].toInt() and 0xFF] += wrapX(x0 + (k % SAMPLES) * cell) to wrapZ(z0 + (k / SAMPLES) * cell)
+				for (k in 0 until n) places[biomes[k].toInt() and 0xFF] += (x0 + (k % SAMPLES) * cell).toInt() to (z0 + (k / SAMPLES) * cell).toInt()
 				for ((b, at) in places.withIndex()) features.prepare(names[b], at, standing)
 				val snow = Blocks.SNOW_BLOCK.defaultBlockState()
 				for (k in 0 until n) {
-					val x = wrapX(x0 + (k % SAMPLES) * cell); val z = wrapZ(z0 + (k / SAMPLES) * cell)
+					val x = (x0 + (k % SAMPLES) * cell).toInt(); val z = (z0 + (k / SAMPLES) * cell).toInt()
 					val biome = names[biomes[k].toInt() and 0xFF]
 					val wet = fluids[k] != 0.toByte()
 					val top = if (wet) maxOf(tops[k], heights[k]).toInt() else heights[k].toInt()
-					features.canopy(biome, x, z)?.let { c ->
+					features.canopy(biome, x, z, wet)?.let { c ->
 						val at = block(c.state)
 						if (at < 255) { canopyHeights[k] = c.height.toByte(); canopy[k] = (at + 1).toByte() }
 					}

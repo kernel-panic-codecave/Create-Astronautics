@@ -38,7 +38,6 @@ import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
-import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.neoforged.neoforge.common.Tags
 import net.minecraft.resources.ResourceLocation
@@ -132,12 +131,6 @@ object Globes {
 	 * system's axes): all but [under], the one it's on the ground of; its stars' light as much as comes [through] the air.
 	 */
 	fun draw(level: ClientLevel, play: PlaySystem, cam: DoubleArray, modelView: Matrix4f, projection: Matrix4f, t: Double, under: PlayBody? = null, through: DoubleArray? = null) {
-		// (A new level, new charts: each started at the true place under the camera there, as the server's are under what
-		// arrives (SurfaceCrossing), so the two agree.)
-		if (level.dimension() != chartsIn) {
-			charts.clear()
-			chartsIn = level.dimension()
-		}
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }
@@ -189,10 +182,10 @@ object Globes {
 			// (Finer the bigger it looks: its edge round.)
 			val across = body.radius / d
 			val voxels = VoxelLod.on
-			val chart = charts.getOrPut(name) { GlobeChart(body.body?.let { GlobeMaps.shapeOf(body).globe }) }
+			val chart = GlobeChart(GlobeMaps.shapeOf(body).globe)
 			val toCamera = DoubleArray(3) { cam[it] - at[it] }
 			chart.follow(toCamera, spin)
-			val globe = if (voxels && across > VOXELS_FROM) voxels(level, play, body, name, toCamera, spin, light, modelView, projection) else null
+			val globe = if (voxels && across > VOXELS_FROM) voxels(play, body, chart, toCamera, spin, light, modelView, projection) else null
 			// (Under its voxels, painted, as big as it is, its air lying on it: seen where they're still to come, and never over them (it writes no depth). All there, only coarsely: just after
 			// a jump the GPU's choice of them is a moment behind, and the stars would show through.)
 			run {
@@ -202,7 +195,7 @@ object Globes {
 				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
 				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, bands / 2, slopes)
 			}
-			fun clouds(depth: Matrix4f?) = CloudShell.over(level, play.system.star.id, body, name, charts.getValue(name), toCamera, spin, light, modelView, projection, depth)
+			fun clouds(depth: Matrix4f?) = CloudShell.over(level, play.system.star.id, body, name, chart, toCamera, spin, light, modelView, projection, depth)
 			if (globe != null) {
 				RenderSystem.enableDepthTest()
 				RenderSystem.depthFunc(GL11.GL_LEQUAL)
@@ -226,20 +219,13 @@ object Globes {
 
 	/**
 	 * [body]'s globe as its surface's voxels, the camera [toCamera] from its middle (its system's blocks, the level's axes),
-	 * charted there; null if it has no surface (or it isn't known yet), or its voxels are still to come.
+	 * over the place [chart] has; null if it has no surface (or it isn't known yet), or its voxels are still to come.
 	 */
-	private fun voxels(level: ClientLevel, play: PlaySystem, body: PlayBody, name: String, toCamera: DoubleArray, spin: Double, light: DoubleArray,
+	private fun voxels(play: PlaySystem, body: PlayBody, chart: GlobeChart, toCamera: DoubleArray, spin: Double, light: DoubleArray,
 			modelView: Matrix4f, projection: Matrix4f): VoxelLod.Globe? {
 		if (body.body?.let(GlobeMaps::mapped) != true) return null
 		val star = play.system.star.id
 		val surface = LodTiles.clientSurface(star, body.path) ?: return null
-		// (Its chart as the server has it, which it's carried down by: ours put right if it's not the same.)
-		SurfaceCrossing.told?.takeIf { charts.getValue(name).globe == null && it !== heard && it.star == star && it.path == body.path && it.level == level.dimension().location().toString() }?.let { told ->
-			heard = told
-			val theirs = told.chart().also { it.follow(toCamera, spin, PI) }
-			if (theirs.apart(charts.getValue(name)) > SAME) charts[name] = theirs
-		}
-		val chart = charts.getValue(name)
 		val shape = GlobeMaps.shapeOf(body)
 		val radius = SphereFrames.trueRadius(body)
 		val height = sqrt(toCamera[0] * toCamera[0] + toCamera[1] * toCamera[1] + toCamera[2] * toCamera[2]) * SphereFrames.SYSTEM_GRID - radius
@@ -251,7 +237,7 @@ object Globes {
 			f[0].toFloat(), f[1].toFloat(), f[2].toFloat(), 0f,
 			-f[6].toFloat(), -f[7].toFloat(), -f[8].toFloat(), 0f,
 			0f, 0f, 0f, 1f))
-		return VoxelLod.globe(surface, shape, turned, projection, shape.centreX - shape.half + chart.u * shape.side, shape.centreZ - shape.halfZ + chart.v * shape.sideZ,
+		return VoxelLod.globe(surface, shape, turned, projection, (chart.u - 0.5) * shape.side, (chart.v - 0.5) * shape.sideZ,
 			height, radius, along(f, light, 1f))
 	}
 
@@ -269,7 +255,7 @@ object Globes {
 		val at = DoubleArray(3).also { play.position(planet.body, t, it) }
 		val sun = DoubleArray(3).also { play.position(play.bodies[0], t, it) }
 		val light = DoubleArray(3) { sun[it] - at[it] }.also { normalise(it) }
-		val chart = GlobeChart(planet.shape.globe).also { it.startAt((x - (planet.shape.centreX - planet.shape.half)) / planet.shape.side, (z - (planet.shape.centreZ - planet.shape.halfZ)) / planet.shape.sideZ) }
+		val chart = GlobeChart(planet.shape.globe).also { it.startAt((x + planet.shape.half) / planet.shape.side, (z + planet.shape.halfZ) / planet.shape.sideZ) }
 		return along(DoubleArray(9).also { chart.frame(SphereFrames.spin(play, planet.body, t), it) }, light, much)
 	}
 
@@ -284,12 +270,6 @@ object Globes {
 		val c = cos(toRadians(by)); val s = sin(toRadians(by))
 		return DoubleArray(3) { out[it] * c + side[it] * s }
 	}
-
-	/** The chart last heard from the server. */
-	private var heard: SurfaceCrossing.Chart? = null
-
-	/** How near alike two charts are the same (radians: some two blocks round Earth). */
-	private const val SAME = 2e-6
 
 	/** The depth all the view over put back to the farthest: over the view alone (in a portal's, its stencil), not cleared. */
 	private fun farthest() {
@@ -445,10 +425,6 @@ object Globes {
 		}
 		if (drawn > 0) upload(builder, projection) else builder.build()?.close()
 	}
-
-	/** Each mapped world's chart, by name (star and path), and the level they were made in. */
-	private val charts = HashMap<String, GlobeChart>()
-	private var chartsIn: ResourceKey<Level>? = null
 
 	/**
 	 * Which way a globe's ground is up at each texel of its map's faces (their edges with them), along the globe's own axes, as a

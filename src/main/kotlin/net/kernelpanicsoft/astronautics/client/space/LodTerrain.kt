@@ -154,8 +154,10 @@ object LodTerrain {
 		if (PlanetGravity.of(level) == null) return
 		// (No air, no haze.)
 		val clear = if (SurfaceSky.airless(level)) CLEAR else 1.0
-		event.nearPlaneDistance = (0.3 * reach * clear).toFloat()
-		event.farPlaneDistance = (reach * clear).toFloat()
+		// (Deep in a cave, dark before the last chunk.)
+		val far = CutGround.far(reach * clear)
+		event.nearPlaneDistance = (0.3 * far).toFloat()
+		event.farPlaneDistance = far.toFloat()
 		event.isCanceled = true
 	}
 
@@ -255,7 +257,6 @@ object LodTerrain {
 		val looks = event.modelViewMatrix
 		val turned = looks.m00() * mainLooks.m00() + looks.m01() * mainLooks.m01() + looks.m02() * mainLooks.m02() +
 			looks.m20() * mainLooks.m20() + looks.m21() * mainLooks.m21() + looks.m22() * mainLooks.m22() < 0f
-		if (turned && !shape.folded) return
 		val across = shape.near(main.x, main.z, camera.x, camera.z, turned)
 		if (across == MapMove.NONE || abs(across.x(main.x) - camera.x) > 0.5 || abs(across.z(main.z) - camera.z) > 0.5 || abs(camera.y - main.y) > 0.5) return
 		draw(emptyList(), event.modelViewMatrix, event.projectionMatrix, main.x, main.y - planet.sea, main.z, planet.radius, reachLast, 0.0, across)
@@ -326,7 +327,7 @@ object LodTerrain {
 		shader.safeGetUniform("Radius").set(radius.toFloat())
 		shader.safeGetUniform("CameraHeight").set(height.toFloat())
 		shader.safeGetUniform("Hole").set(hole.toFloat())
-		val fog = RenderSystem.getShaderFogColor()
+		val fog = CutGround.open ?: RenderSystem.getShaderFogColor()
 		shader.safeGetUniform("HazeColor").set(fog[0], fog[1], fog[2], 1f)
 		shader.safeGetUniform("HazeStart").set((0.3 * reach).toFloat())
 		shader.safeGetUniform("HazeEnd").set(reach.toFloat())
@@ -353,6 +354,7 @@ object LodTerrain {
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
+		if (across == null) Minecraft.getInstance().level?.let { CutGround.draw(it, modelView, Vec3(cx, height + PlanetGravity.of(it)!!.sea, cz)) }
 	}
 
 	/**

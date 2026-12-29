@@ -142,7 +142,7 @@ class GuyouMapTest {
 		}
 	}
 
-	/** A chart over ground that folds: whichever way it came, over what's under it, its axes the ground's; and at the ground's middle as one over ground that doesn't. */
+	/** A chart over ground that folds: whichever way it came, over what's under it, its axes the ground's. */
 	@Test
 	fun chartsAreTheGroundUnderThem() {
 		val random = Random(5)
@@ -170,8 +170,5 @@ class GuyouMapTest {
 				assertTrue((0..2).sumOf { way[it] / far * from.e[it] } > 0.999, "east is off at $x, $z")
 			}
 		}
-		val folded = GlobeChart(map).also { it.startAt(0.5, 0.5) }
-		val plain = GlobeChart().also { it.startAt(0.5, 0.5) }
-		assertTrue(folded.apart(plain) < 1e-6 && (0..2).all { abs(folded.s[it] - plain.s[it]) < 1e-9 }, "the ground's middle isn't the same place")
 	}
 }

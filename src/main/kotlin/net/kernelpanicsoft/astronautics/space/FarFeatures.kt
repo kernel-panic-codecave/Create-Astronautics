@@ -4,7 +4,6 @@ import it.unimi.dsi.fastutil.ints.IntArrayList
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.mixin.world.ChunkGeneratorFeaturesAccessor
-import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.registries.Registries
@@ -51,8 +50,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Nothing's done to the real level: the stand-in ([Region]) keeps what's placed to itself (no blocks, block entities,
  * entities or points of interest). Structures are not among them. Used from the far terrain's own threads.
  */
-class FarFeatures private constructor(private val level: ServerLevel, private val sampler: ColumnSampler, private val steps: List<FeatureSorter.StepFeatureData>,
-		private val shape: PlanetNoise.Shape?) {
+class FarFeatures private constructor(private val level: ServerLevel, private val sampler: ColumnSampler, private val steps: List<FeatureSorter.StepFeatureData>) {
 	private val generator = sampler.generator
 	private val biomes = level.registryAccess().registryOrThrow(Registries.BIOME)
 	private val holders = ConcurrentHashMap<String, Holder<Biome>>()
@@ -76,32 +74,22 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 	private val grounds = kept<Ground>(6000)
 	private val decorations = kept<Decoration>(3000)
 
-	/** A biome's columns, of its chunks tried so far: what stood on each (null, nothing). */
-	private class Pool { val chunks = HashSet<Long>(); @Volatile var columns: Array<Canopy?> = emptyArray() }
+	/** A biome's columns, of its chunks tried so far: what stood on each (null, nothing), those on land and those under a fluid apart (a forest's lake has no trees in it). */
+	private class Pool { val chunks = HashSet<Long>(); @Volatile var dry: Array<Canopy?> = emptyArray(); @Volatile var wet: Array<Canopy?> = emptyArray() }
 	private val pools = ConcurrentHashMap<String, Pool>()
 
 	fun holder(name: String): Holder<Biome> = holders.computeIfAbsent(name) { biomes.getHolderOrThrow(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(it))) }
 
-	// (A ground that folds goes on past its edges of itself: no shape, for it.)
-	/** Chunk coordinate [c] round the planet, where its map ([side] blocks from [origin]) is whole chunks. */
-	private fun wrap(c: Int, origin: Int, side: Int): Int =
-		if (side % 16 != 0 || origin % 16 != 0) c else (c - (origin shr 4)).mod(side shr 4) + (origin shr 4)
-	private fun wrapX(cx: Int) = shape?.let { wrap(cx, it.centreX - it.half, it.side) } ?: cx
-	private fun wrapZ(cz: Int) = shape?.let { wrap(cz, it.centreZ - it.halfZ, it.sideZ) } ?: cz
-
 	private fun ground(cx: Int, cz: Int): Ground = grounds.get(ChunkPos.asLong(cx, cz)) {
-		val columns = sampler.sampleGrid(cx * 16L, cz * 16L, 1, 16, { wrapBlockX(it) }, { wrapBlockZ(it) })!!
+		val columns = sampler.sampleGrid(cx * 16L, cz * 16L, 1, 16)!!
 		Ground(IntArray(256) { columns[it].top }, Array(256) { columns[it].fluid }, IntArray(256) { columns[it].fluidTop }, Array(256) { holder(columns[it].biome) })
 	}
-	private fun wrapBlockX(x: Long): Int = shape?.let { ((x - (it.centreX - it.half)).mod(it.side.toLong()) + (it.centreX - it.half)).toInt() } ?: x.toInt()
-	private fun wrapBlockZ(z: Long): Int = shape?.let { ((z - (it.centreZ - it.halfZ)).mod(it.sideZ.toLong()) + (it.centreZ - it.halfZ)).toInt() } ?: z.toInt()
 
 	/** What chunk ([cx], [cz])'s features put down ([probe] the asking thread's own). */
 	fun decoration(cx: Int, cz: Int, probe: SurfaceProbe): Decoration {
-		val x = wrapX(cx); val z = wrapZ(cz)
-		return decorations.get(ChunkPos.asLong(x, z)) {
+		return decorations.get(ChunkPos.asLong(cx, cz)) {
 			val start = System.nanoTime()
-			decorate(x, z, probe).also {
+			decorate(cx, cz, probe).also {
 				val n = made.incrementAndGet(); val total = took.addAndGet(System.nanoTime() - start)
 				if (n % 1000 == 0L) CreateAstronautics.LOGGER.info("Far terrain: {} chunks' features placed, {} us each", n, total / n / 1000)
 			}
@@ -110,7 +98,7 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 
 	private fun decorate(cx: Int, cz: Int, probe: SurfaceProbe): Decoration {
 		val stands = HashMap<Long, Stand>()
-		fun stand(x: Int, z: Int) = stands.getOrPut(ChunkPos.asLong(x, z)) { Stand(ChunkPos(x, z), ground(wrapX(x), wrapZ(z)), probe) }
+		fun stand(x: Int, z: Int) = stands.getOrPut(ChunkPos.asLong(x, z)) { Stand(ChunkPos(x, z), ground(x, z), probe) }
 		val centre = stand(cx, cz)
 		val region = Region(level, centre, ::stand)
 		val here = centre.ground.biome.toSet()
@@ -184,14 +172,15 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 					val h = yOf(d.at[n]) - g.surface(k)
 					if (h > 0 && h > (top[k]?.height ?: 0)) top[k] = Canopy(minOf(h, 255), Block.stateById(d.state[n]))
 				}
-				pool.columns = pool.columns + top.filterIndexed { k, _ -> g.biome[k] == holder }
+				pool.dry += top.filterIndexed { k, _ -> g.biome[k] == holder && g.fluid[k] == null }
+				pool.wet += top.filterIndexed { k, _ -> g.biome[k] == holder && g.fluid[k] != null }
 			}
 		}
 	}
 
-	/** What stands on a cell of [biome] at ([x], [z]): one of its columns ([prepare]), by the place; null for nothing. */
-	fun canopy(biome: String, x: Int, z: Int): Canopy? {
-		val columns = pools[biome]?.columns ?: return null
+	/** What stands on a cell of [biome] at ([x], [z]), under a fluid or not ([wet]): one of its columns ([prepare]), by the place; null for nothing. */
+	fun canopy(biome: String, x: Int, z: Int, wet: Boolean): Canopy? {
+		val columns = pools[biome]?.let { if (wet) it.wet else it.dry } ?: return null
 		if (columns.isEmpty()) return null
 		val h = Mth.getSeed(x, 0, z)
 		return columns[((h xor (h ushr 21)) * -7046029254386353131L ushr 24).mod(columns.size.toLong()).toInt()]
@@ -219,7 +208,7 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 				val x = k and 15; val z = k shr 4
 				val east = (ground.top[z * 16 + minOf(x + 1, 15)] - ground.top[z * 16 + maxOf(x - 1, 0)]) / 2.0
 				val south = (ground.top[minOf(z + 1, 15) * 16 + x] - ground.top[maxOf(z - 1, 0) * 16 + x]) / 2.0
-				probe.layers(wrapX(at.x) * 16 + x, wrapZ(at.z) * 16 + z, top, ground.fluid[k] != null, ground.fluidTop[k], east, south).also { ground.layers[k] = it }
+				probe.layers(at.x * 16 + x, at.z * 16 + z, top, ground.fluid[k] != null, ground.fluidTop[k], east, south).also { ground.layers[k] = it }
 			}
 			return when (top - y) { 0 -> l.top; in 1..3 -> l.under; else -> l.deep }
 		}
@@ -308,9 +297,9 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 		 * [sampler]'s generator's, if its ground can be read by the block (its density), its surface level [level] (or, while
 		 * that isn't made, any of the world's: of the same seed and registries, all that's asked of it); on the server's thread.
 		 */
-		fun of(level: ServerLevel, sampler: ColumnSampler, shape: PlanetNoise.Shape?): FarFeatures? {
+		fun of(level: ServerLevel, sampler: ColumnSampler): FarFeatures? {
 			if (sampler.generator !is NoiseBasedChunkGenerator) return null
-			return runCatching { FarFeatures(level, sampler, (sampler.generator as ChunkGeneratorFeaturesAccessor).`astronautics$featuresPerStep`().get(), shape?.takeIf { !it.folded }) }
+			return runCatching { FarFeatures(level, sampler, (sampler.generator as ChunkGeneratorFeaturesAccessor).`astronautics$featuresPerStep`().get()) }
 				.onFailure { CreateAstronautics.LOGGER.warn("Far terrain: no features for {}", level.dimension().location(), it) }.getOrNull()
 		}
 	}

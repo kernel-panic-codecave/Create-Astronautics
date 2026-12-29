@@ -84,7 +84,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						style("rust") {
 							forClasses(PlanetClass.K)
 							// (No plates to fold them: laid down by its old water and wind, on its lava.)
-							strata("rust", seams = true, base = true, thick = 1.5, tilt = 0.15, fold = 0.1)
+							strata("rust", seams = true, base = true, thick = 1.5, tilt = 0.15, fold = 0.1, clear = true)
 							colour(0xB4724B)
 							// (Iron's dust: rusty, and coarse.)
 							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)
@@ -113,7 +113,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 						}
 						style("hot") {
 							forClasses(PlanetClass.H)
-							strata("hot", seams = true, thick = 2.0, fold = 0.15)
+							strata("hot", seams = true, thick = 2.0, fold = 0.15, clear = true)
 							colour(0xC09860)
 							// (Iron's dust: rusty, and coarse.)
 							air(haze = 6.0, colour = 0xFFAD61, dust = 1.0)

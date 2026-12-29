@@ -54,7 +54,7 @@ data class Craters(
 	/**
 	 * What the craters make of each column of a planet's ground.
 	 *
-	 * The three biggest sizes are placed one by one on the globe of a ground that folds ([Big]), so they're round on it
+	 * The three biggest sizes are placed one by one on the globe ([Big]), so they're round on it
 	 * wherever they are, corners and folds with them. The rest are in cells on the ground, a crater to a cell at most, which
 	 * wrap with it; by a corner, laid on the globe there ([round]).
 	 */
@@ -62,20 +62,18 @@ data class Craters(
 		/** The world's radius, in blocks of its ground: of a globe with as much of it. */
 		private val radius = sqrt(shape.side.toDouble() * shape.sideZ / (4.0 * PI))
 
-		/** Each size in cells: its cells east-west and north-south across the rectangle (whole numbers of them, so they wrap), and its biggest radius. */
-		private class Size(val cells: Int, val cellsZ: Int, val biggest: Double)
+		/** Each size in cells: how many go round the ground (a whole number, so they wrap), and its biggest radius. */
+		private class Size(val cells: Int, val biggest: Double)
 
-		private val sizes = generateSequence(radius * if (shape.folded) BIGGEST / 27.0 else BIGGEST) { it / 3.0 }.takeWhile { it >= craters.smallest }.map { biggest ->
+		private val sizes = generateSequence(radius * BIGGEST / 27.0) { it / 3.0 }.takeWhile { it >= craters.smallest }.map { biggest ->
 			val spacing = biggest * APART
-			// (On a ground that folds, a whole number to half of it, and the same as far round north to south: its lattice
-			// then on itself turned half round about a corner.)
-			val folded = 2 * max(1, (shape.half / spacing).roundToInt())
-			if (shape.folded) Size(folded, folded, biggest)
-			else Size(max(1, (shape.side / spacing).roundToInt()), max(1, (shape.sideZ / spacing).roundToInt()), biggest)
+			// (A whole number to half of the ground, and the same as far round north to south: its lattice then on itself
+			// turned half round about a corner.)
+			Size(2 * max(1, (shape.half / spacing).roundToInt()), biggest)
 		}.toList()
 
-		/** Those placed on the globe, the biggest first; none on a ground that doesn't fold. */
-		private val bigs: List<Big> = shape.globe?.let { place() } ?: emptyList()
+		/** Those placed on the globe, the biggest first. */
+		private val bigs: List<Big> = place()
 
 		/** Which of [bigs] reach each part of the ground ([BINS] by half that), as they're first asked for. */
 		private val bins = AtomicReferenceArray<IntArray>(BINS * BINS / 2)
@@ -128,40 +126,37 @@ data class Craters(
 		private fun compute(x: Int, z: Int, least: Double, at: DoubleArray, sum: Sum) {
 			sum.clear()
 			val side = shape.side
-			val folded = shape.folded
 			if (bigs.isNotEmpty()) big(x, z, least, at, sum)
-			val sideZ = if (folded) side else shape.sideZ
-			val u = (if (folded) x else x - (shape.centreX - shape.half)).mod(side).toDouble()
-			val v = (if (folded) z else z - (shape.centreZ - shape.halfZ)).mod(sideZ).toDouble()
-			// (By a corner a folding ground turns about: those with their middles near it laid on the globe round it, round there.)
-			val by = if (folded) WholeNoise.Corner.by(x.toDouble(), z.toDouble(), side.toDouble()) else null
+			val u = x.mod(side).toDouble()
+			val v = z.mod(side).toDouble()
+			// (By a corner the ground turns about: those with their middles near it laid on the globe round it, round there.)
+			val by = WholeNoise.Corner.by(x.toDouble(), z.toDouble(), side.toDouble())
 			for ((octave, size) in sizes.withIndex()) {
 				if (size.biggest < least) break
 				if (by != null) round(by, octave, size, least, sum)
 				val cell = side.toDouble() / size.cells
-				val cellZ = sideZ.toDouble() / size.cellsZ
 				val ci = (u / cell).toInt()
-				val cj = (v / cellZ).toInt()
+				val cj = (v / cell).toInt()
 				for (di in -1..1) for (dj in -1..1) {
 					val i = (ci + di).mod(size.cells)
-					val j = (cj + dj).mod(size.cellsZ)
+					val j = (cj + dj).mod(size.cells)
 					// (Each cell and the one it's turned onto are one: its crater the first's, turned round in the second.)
 					val i2 = (size.cells / 2 - 1 - i).mod(size.cells)
-					val j2 = (size.cellsZ / 2 - 1 - j).mod(size.cellsZ)
-					if (folded && i == i2 && j == j2) continue
-					val turned = folded && (j2 < j || j2 == j && i2 < i)
+					val j2 = (size.cells / 2 - 1 - j).mod(size.cells)
+					if (i == i2 && j == j2) continue
+					val turned = j2 < j || j2 == j && i2 < i
 					val r = if (turned) random(octave, i2, j2) else random(octave, i, j)
 					if (unit(r, 0) >= craters.chance) continue
 					val radius = radius(size.biggest, r)
 					if (radius < least) continue
 					// (Its centre in its cell; the way to it the short way round the square.)
 					val cx = (i + if (turned) 1.0 - unit(r, 2) else unit(r, 2)) * cell
-					val cz = (j + if (turned) 1.0 - unit(r, 3) else unit(r, 3)) * cellZ
+					val cz = (j + if (turned) 1.0 - unit(r, 3) else unit(r, 3)) * cell
 					val dx = wrap(u - cx, side.toDouble())
-					val dz = wrap(v - cz, sideZ.toDouble())
+					val dz = wrap(v - cz, side.toDouble())
 					if (dx * dx + dz * dz >= REACH * REACH * radius * radius) continue
 					if (by != null && (WholeNoise.Corner.by(cx, cz, side.toDouble())?.out(side.toDouble()) ?: 1.0) < OWN) continue
-					if (turned) add(sum, r, radius, -dx, -dz, floods(r, radius)) else add(sum, r, radius, dx, dz, floods(r, radius))
+					if (turned) add(sum, r, radius, -dx, -dz) else add(sum, r, radius, dx, dz)
 				}
 			}
 			// (However many are one in another, there's still ground under the lowest.)
@@ -181,22 +176,18 @@ data class Craters(
 				val cz = (j + unit(r, 3)) * cell
 				if (cx * cx + cz * cz >= within * within) continue
 				val radius = radius(size.biggest, r)
-				if (radius >= least) add(sum, r, radius, by.x - cx, by.z - cz, floods(r, radius))
+				if (radius >= least) add(sum, r, radius, by.x - cx, by.z - cz)
 			}
 		}
 
 		private fun radius(biggest: Double, r: Long) = biggest * (0.35 + 0.65 * unit(r, 1))
-
-		/** Whether a crater in a cell is flooded: on a ground that doesn't fold, which has no [bigs], some of its biggest; else those do for it. */
-		private fun floods(r: Long, radius: Double): Boolean =
-			shape.globe == null && unit(r, 4) < FLOODED * Mth.clamp((radius / this.radius - 0.02) / 0.1, 0.0, 1.0)
 
 		/**
 		 * Adds to [sum] what the crater of [r] (its random number), [radius] blocks wide from its middle to its rim, does
 		 * ([dx], [dz]) blocks from its middle: after all those bigger than it. A [basin]'s flooded with lava, its shore [ragged] (of its
 		 * radius, farther out or in) there.
 		 */
-		private inline fun add(sum: Sum, r: Long, radius: Double, dx: Double, dz: Double, basin: Boolean, ragged: () -> Double = { 0.0 }) {
+		private inline fun add(sum: Sum, r: Long, radius: Double, dx: Double, dz: Double, basin: Boolean = false, ragged: () -> Double = { 0.0 }) {
 			val off = sqrt(dx * dx + dz * dz)
 			val d = off / radius
 			if (d >= REACH) return
@@ -372,7 +363,7 @@ data class Craters(
 
 		/** Adds the [bigs] to [sum] at column ([x], [z]) ([at]: room for its place on the globe). */
 		private fun big(x: Int, z: Int, least: Double, at: DoubleArray, sum: Sum) {
-			val globe = shape.globe!!
+			val globe = shape.globe
 			globe.home(x.toDouble(), z.toDouble(), at)
 			val i = ((at[0] / shape.side + 0.5) * BINS).toInt().coerceIn(0, BINS - 1)
 			val j = ((at[1] / shape.sideZ + 0.5) * BINS / 2).toInt().coerceIn(0, BINS / 2 - 1)
@@ -402,7 +393,7 @@ data class Craters(
 
 		/** Which of the [bigs] reach part ([i], [j]) of the ground. */
 		private fun near(i: Int, j: Int): IntArray {
-			val globe = shape.globe!!
+			val globe = shape.globe
 			val wide = shape.side.toDouble() / BINS
 			fun at(u: Double, v: Double) = DoubleArray(3).also { globe.toGlobe(-shape.half + (i + u) * wide, -shape.halfZ + (j + v) * wide, it) }
 			fun off(a: DoubleArray, x: Double, y: Double, z: Double) = sqrt((a[0] - x) * (a[0] - x) + (a[1] - y) * (a[1] - y) + (a[2] - z) * (a[2] - z)) * radius
@@ -484,8 +475,7 @@ data class Craters(
 		private const val REACH = 2.4
 		private const val EDGE = 1.0 / (REACH * REACH * REACH)
 
-		/** How many of the biggest are flooded with lava, and how full; how many craters are younger than it, and how many fresh; and how many of the big fresh have rays. */
-		private const val FLOODED = 0.8
+		/** How full of lava the basins are; how many craters are younger than it, and how many fresh; and how many of the big fresh have rays. */
 		private const val FILL = 0.4
 		private const val YOUNG = 0.35
 		private const val FRESH = 0.025

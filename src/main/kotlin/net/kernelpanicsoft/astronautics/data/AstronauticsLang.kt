@@ -65,6 +65,9 @@ internal object AstronauticsLang {
 		add("planet_class.astronautics.hazard.cold", "Cold")
 		add("planet_class.astronautics.hazard.radiation", "Radiation")
 		add("planet_class.astronautics.gas", "%s %s%%")
+		add("planet_class.astronautics.ores.rich", "Rich in: %s")
+		add("planet_class.astronautics.ores.scarce", "Little: %s")
+		add("planet_class.astronautics.ores.none", "None: %s")
 		add("gas.astronautics.nitrogen", "Nitrogen")
 		add("gas.astronautics.oxygen", "Oxygen")
 		add("gas.astronautics.argon", "Argon")
@@ -78,6 +81,9 @@ internal object AstronauticsLang {
 
 	/** Planets' own biomes (PlanetStyles). */
 	private fun ALanguageProvider.biomes() {
+		add("biome.astronautics.hot_springs", "Hot Springs")
+		add("biome.astronautics.acid_springs", "Acid Springs")
+		add("biome.astronautics.sulfur_lake", "Sulfur Lake")
 		add("biome.astronautics.rust_plains", "Rust Plains")
 		add("biome.astronautics.rust_seabed", "Ancient Seabed")
 		add("biome.astronautics.rust_salt_flats", "Salt Flats")
@@ -428,6 +434,7 @@ internal object AstronauticsLang {
 		add(AstronauticsBlocks.WARP_CORE.get(), "Warp Core")
 		add(AstronauticsBlocks.WARP_COIL.get(), "Warp Coil")
 		add(AstronauticsBlocks.DRY_CLAY.get(), "Dry Clay")
+		add(AstronauticsBlocks.THERMAL_VENT.get(), "Thermal Vent")
 		add(AstronauticsBlocks.REGOLITH.get(), "Regolith")
 		add(AstronauticsBlocks.DARK_REGOLITH.get(), "Dark Regolith")
 		add(AstronauticsBlocks.PALE_REGOLITH.get(), "Pale Regolith")

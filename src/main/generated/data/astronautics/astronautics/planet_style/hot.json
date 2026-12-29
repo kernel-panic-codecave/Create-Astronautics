@@ -147,6 +147,7 @@
     }
   ],
   "strata": {
+    "clear": true,
     "crumple": 0.15,
     "fold": 0.15,
     "rocks": "#astronautics:strata/hot",

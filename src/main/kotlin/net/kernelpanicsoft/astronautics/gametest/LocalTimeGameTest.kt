@@ -81,8 +81,8 @@ class LocalTimeGameTest {
 	fun GameTestHelper.oppositeSidesHaveOppositeHours() {
 		val mars = mars()
 		val shape = PlanetGravity.of(mars)!!.shape
-		val x = shape.centreX + 1234.0
-		val z = shape.centreZ.toDouble()
+		val x = 1234.0
+		val z = 0.0
 		assertTrue(LocalTime.has(mars), "Mars goes by its places' time")
 		LocalTime.set(mars, x, z, 6000L)
 		val noon = LocalTime.at(mars, x, z)!!
@@ -125,7 +125,7 @@ class LocalTimeGameTest {
 			return (0 until 24).maxOf { n ->
 				val t = b.orbit!!.period * n / 24.0
 				val r = DoubleArray(3).also { b.orbit!!.position(t, it) }
-				val face = DoubleArray(3).also { GlobeChart.wayAt(0.5, 0.5, SphereFrames.spin(play, b, t), it) }
+				val face = DoubleArray(3).also { GlobeChart.toLevel(doubleArrayOf(-1.0, 0.0, 0.0), SphereFrames.spin(play, b, t), it) }
 				toDegrees(acos((-(0..2).sumOf { r[it] * face[it] } / sqrt(r.sumOf { it * it })).coerceIn(-1.0, 1.0)))
 			}
 		}
@@ -147,9 +147,9 @@ class LocalTimeGameTest {
 	fun GameTestHelper.sleepRunsToTheFirstMorning() {
 		val mars = mars()
 		val shape = PlanetGravity.of(mars)!!.shape
-		val z = shape.centreZ.toDouble()
-		val one = Vec3(shape.centreX.toDouble(), 64.0, z)
-		val other = Vec3(shape.centreX.toDouble() + shape.half, 64.0, z)
+		val z = 0.0
+		val one = Vec3(0.0, 64.0, z)
+		val other = Vec3(shape.half.toDouble(), 64.0, z)
 		LocalTime.set(mars, one.x, z, 14000L)
 		var sleeping = one
 		var ticks = 0
@@ -184,7 +184,7 @@ class LocalTimeGameTest {
 	fun GameTestHelper.sleepByDayRunsToNightfall() {
 		val mars = mars()
 		val shape = PlanetGravity.of(mars)!!.shape
-		val at = Vec3(shape.centreX.toDouble(), 64.0, shape.centreZ.toDouble())
+		val at = Vec3(0.0, 64.0, 0.0)
 		LocalTime.set(mars, at.x, at.z, 1000L)
 		var ticks = 0
 		onEachTick {

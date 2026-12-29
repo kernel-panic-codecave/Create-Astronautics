@@ -45,6 +45,7 @@ class PlanetBiomeSource(val inner: BiomeSource, val style: Holder<PlanetStyles.S
 
 	override fun getNoiseBiome(x: Int, y: Int, z: Int, sampler: Climate.Sampler): Holder<Biome> {
 		val biome = inner.getNoiseBiome(x, y, z, sampler)
+		if (SpringBiomes.any(biome)) return biome
 		val depth = sampler.depth().compute(DensityFunction.SinglePointContext(QuartPos.toBlock(x), QuartPos.toBlock(y), QuartPos.toBlock(z)))
 		if (depth > UNDERGROUND) return if (style.value().fluid.isAir && biome.`is`(WET)) dry(x, y, z, sampler) ?: biome else biome
 		// (Its basins' old lava, over whatever climate they're in.)
