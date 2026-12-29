@@ -186,9 +186,15 @@ class CompactClientTest {
 			}
 			for ((distance, shot) in listOf(1500 to "a_far", 260 to "b_near")) {
 				command("execute as @p at @p run astronautics space orbit end_wormhole $distance")
+				// (However long the world's own making keeps it.)
+				var waited = 0
+				while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
+					check(waited < 2400) { "the tear's not drawn from $distance blocks" }
+					waitTicks(20)
+					waited += 20
+				}
 				waitTicks(200)
 				takeScreenshot("${name}_$shot")
-				check(computeOnClient { Lens.showing }) { "the tear's not drawn from $distance blocks" }
 			}
 			val none = Vector3d()
 			for ((at, shot) in listOf(Vector3d(normal).mul(120.0).fma(170.0, across) to "c_aslant", Vector3d(across).mul(230.0).add(0.0, 20.0, 0.0) to "d_side", Vector3d(0.0, -190.0, 0.0).fma(120.0, across) to "d_below", Vector3d(normal).mul(face(1.0) + 18.0) to "e_close")) {

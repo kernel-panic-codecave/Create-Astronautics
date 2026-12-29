@@ -102,6 +102,7 @@ object Lens {
 
 	private fun onClientTick() {
 		val level = Minecraft.getInstance().level
+		if (level != null) RiftModule.prepare()
 		val wanted = level != null && (enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level)) || anyShown(level))
 		val post = VeilRenderSystem.renderer().postProcessingManager
 		if (wanted && !post.isActive(PIPELINE)) post.add(PIPELINE)

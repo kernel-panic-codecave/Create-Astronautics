@@ -3,11 +3,11 @@ package net.kernelpanicsoft.astronautics.client.lens.look
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Rift
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.astronautics.spacetime.RiftKind
 import net.kernelpanicsoft.astronautics.spacetime.RiftSource
-import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.world.phys.Vec3
@@ -101,13 +101,18 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	private var texture = 0
 	private var drawn: Rift? = null
 
-	/** The shape being worked out, off the game's thread: some five million places. */
+	/** The shape being worked out, off the game's thread (and not among the chunks' work, which may be minutes long): some five million places. */
 	private var making: Pair<Rift, CompletableFuture<FloatBuffer>>? = null
+
+	/** Begins on the galaxy's tear once it's known, before it's anywhere near. */
+	fun prepare() {
+		GalaxyWorld.client?.let { ready(it.wormholes.endRift) }
+	}
 
 	/** Whether [rift]'s shape is there to draw; begins on it if not. */
 	private fun ready(rift: Rift): Boolean {
 		if (drawn === rift) return true
-		val made = making?.takeIf { it.first === rift } ?: (rift to CompletableFuture.supplyAsync({ volume(rift) }, Util.backgroundExecutor())).also { making = it }
+		val made = making?.takeIf { it.first === rift } ?: (rift to CompletableFuture.supplyAsync { volume(rift) }).also { making = it }
 		if (!made.second.isDone) return false
 		val shape = made.second.join()
 		upload(SIDE, shape)

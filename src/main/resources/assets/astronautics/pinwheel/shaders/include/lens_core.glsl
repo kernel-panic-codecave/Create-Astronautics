@@ -307,7 +307,7 @@ float frameGap(vec3 p, vec3 eye, out vec2 at) {
 // Where light from [origin] (from the camera) along [dir] meets what the frame shows: marched along it (from near,
 // in steps growing from [t]'s quarter, as screen-space reflections are) until it's gone past what's drawn, then
 // halved in on where it crossed; xy: where on the screen, z: 1 if it's there, 0 if not (off the screen, nothing
-// met). Sky's met along [dir] itself, if that's sky too.
+// met). Nothing met on the way, it's the sky along [dir] itself, if that's sky.
 vec3 frameTrace(vec3 origin, vec3 dir, float t) {
     // (Round the eye: the frame's depth is how far from it.)
     vec3 eye = eyeOffset();
@@ -321,16 +321,8 @@ vec3 frameTrace(vec3 origin, vec3 dir, float t) {
     for (int i = 0; i < lensLoops(24); i++) {
         now = before + step;
         float gap = frameGap(origin + dir * now, eye, at);
-        if (gap > 1e29) {
-            // (Off the screen, or open sky that way: the sky along dir, if that's sky too.)
-            if (gap < 1e30) {
-                vec3 sky = screenOf(dir);
-                if (sky.z < 0.5 || sky.x < 0.0 || sky.x > 1.0 || sky.y < 0.0 || sky.y > 1.0) return vec3(0.0);
-                if (sceneDistance(sky.xy, dir) < 1e29) return vec3(0.0);
-                return vec3(sky.xy, 1.0);
-            }
-            return vec3(0.0);
-        }
+        // (Off the screen. Over open sky it goes on: there may be something past it yet.)
+        if (gap >= 1e30) return vec3(0.0);
         if (gap < 0.0) {
             crossed = true;
             break;
@@ -339,7 +331,13 @@ vec3 frameTrace(vec3 origin, vec3 dir, float t) {
         gapBefore = gap;
         step *= 1.4;
     }
-    if (!crossed) return vec3(0.0);
+    if (!crossed) {
+        // (Nothing met: the sky along dir, if that's on the screen and sky there.)
+        vec3 sky = screenOf(dir);
+        if (sky.z < 0.5 || sky.x < 0.0 || sky.x > 1.0 || sky.y < 0.0 || sky.y > 1.0) return vec3(0.0);
+        if (sceneDistance(sky.xy, dir) < 1e29) return vec3(0.0);
+        return vec3(sky.xy, 1.0);
+    }
     float lo = before;
     float hi = now;
     for (int i = 0; i < lensLoops(12); i++) {
