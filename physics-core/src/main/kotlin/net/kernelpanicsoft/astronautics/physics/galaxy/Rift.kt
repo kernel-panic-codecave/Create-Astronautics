@@ -15,7 +15,8 @@ import kotlin.math.sqrt
  * wormhole's mouth is, with this shape for a sphere's. The other side's seen straight through its faces.
  *
  * It's a trunk along [up], thickest in the middle and nothing at its ends, crooked, with branches every way round it that narrow to
- * nothing, some with twigs of their own, all of it in flat facets as a crystal is, and within [reach] of its middle.
+ * nothing, some with twigs of their own, all of it in flat facets as a crystal is, and within [reach] of its middle. No two are
+ * alike: how tall and thick its trunk is, how crooked it all is, how many its branches are and how long, are its seed's too.
  */
 class Rift(seed: Long, val reach: Double) {
 	/** Its own axes: along its trunk, and two square to that, [normal] level. */
@@ -51,8 +52,9 @@ class Rift(seed: Long, val reach: Double) {
 		up = doubleArrayOf(-sin(facing) * sin(lean), cos(lean), cos(facing) * sin(lean))
 		across = doubleArrayOf(-sin(facing) * cos(lean), -sin(lean), cos(facing) * cos(lean))
 		// (Spread evenly over a sphere, then each put a little out.)
-		facets = Array(FACETS) { k ->
-			val y = 1.0 - (2.0 * k + 1.0) / FACETS
+		val count = random.nextInt(MOST_FACETS - LEAST_FACETS + 1) + LEAST_FACETS
+		facets = Array(count) { k ->
+			val y = 1.0 - (2.0 * k + 1.0) / count
 			val round = GOLDEN * k
 			val r = sqrt(1.0 - y * y)
 			unit(DoubleArray(3) { doubleArrayOf(r * cos(round), y, r * sin(round))[it] + random.range(-0.15, 0.15) })
@@ -137,30 +139,37 @@ class Rift(seed: Long, val reach: Double) {
 
 	/** A shape, its trunk 2 long. */
 	private fun draw(random: SeededRandom): List<Piece> {
+		val tall = random.range(0.5, 1.0)
+		val wide = random.range(0.15, 0.25)
+		val crooked = random.range(0.6, 1.7)
+		val many = random.range(0.8, 2.3)
+		val long = random.range(0.7, 1.15)
+		val twigs = random.range(0.3, 0.8)
+		val lengths = random.nextInt(5) + 7
 		val out = ArrayList<Piece>()
 		var round = random.range(0.0, 2.0 * PI)
-		val spine = List(TRUNK + 1) { i ->
+		val spine = List(lengths + 1) { i ->
 			round += GOLDEN + random.range(-0.5, 0.5)
-			val off = if (i == TRUNK / 2) 0.0 else random.range(0.04, 0.12)
-			doubleArrayOf(off * cos(round), 2.0 * i / TRUNK - 1.0, off * sin(round))
+			val off = if (i == lengths / 2) 0.0 else random.range(0.05, 0.14) * crooked
+			doubleArrayOf(off * cos(round), tall * (2.0 * i / lengths - 1.0), off * sin(round))
 		}
-		val thick = List(TRUNK + 1) { i ->
-			val y = 2.0 * i / TRUNK - 1.0
-			if (i == 0 || i == TRUNK) 0.0 else WIDE * (1.0 - abs(y).pow(1.4)) * (if (i == TRUNK / 2) 1.0 else random.range(0.65, 1.1))
+		val thick = List(lengths + 1) { i ->
+			val y = 2.0 * i / lengths - 1.0
+			if (i == 0 || i == lengths) 0.0 else wide * (1.0 - abs(y).pow(1.4)) * (if (i == lengths / 2) 1.0 else random.range(0.65, 1.1))
 		}
-		for (i in 0 until TRUNK) out += Piece(spine[i], spine[i + 1], thick[i], thick[i + 1])
-		for (i in 1 until TRUNK) repeat(if (abs(i - TRUNK / 2) <= 2) 2 else 1) {
+		for (i in 0 until lengths) out += Piece(spine[i], spine[i + 1], thick[i], thick[i + 1])
+		for (i in 1 until lengths) repeat((i * many).toInt() - ((i - 1) * many).toInt()) {
 			round += GOLDEN + random.range(-0.4, 0.4)
-			val y = spine[i][1]
+			val y = spine[i][1] / tall
 			val steep = random.range(0.2, 0.8) * if (abs(y) < 0.1) (if (random.chance(0.5)) 1.0 else -1.0) else sign(y)
 			val way = doubleArrayOf(cos(steep) * cos(round), sin(steep), cos(steep) * sin(round))
-			branch(out, spine[i], way, random.range(0.45, 0.85) * (1.0 - 0.45 * abs(y)), 0.55 * thick[i], true, random)
+			branch(out, spine[i], way, random.range(0.6, 1.0) * long * (1.0 - 0.45 * abs(y)), maxOf(0.36 * thick[i], 0.02), crooked, twigs, random)
 		}
 		return out
 	}
 
-	/** Into [out], a branch from [root] going [way], [length] long, [thick] (its half) there, to a point. */
-	private fun branch(out: MutableList<Piece>, root: DoubleArray, way: DoubleArray, length: Double, thick: Double, twigs: Boolean, random: SeededRandom) {
+	/** Into [out], a branch from [root] going [way], [length] long, [thick] (its half) there, to a point, as [crooked] as the rest; [twigs]: how likely one is at each of its places. */
+	private fun branch(out: MutableList<Piece>, root: DoubleArray, way: DoubleArray, length: Double, thick: Double, crooked: Double, twigs: Double, random: SeededRandom) {
 		val side = unit(cross(way, if (abs(way[1]) < 0.9) doubleArrayOf(0.0, 1.0, 0.0) else doubleArrayOf(1.0, 0.0, 0.0)))
 		val other = cross(way, side)
 		var round = random.range(0.0, 2.0 * PI)
@@ -169,15 +178,15 @@ class Rift(seed: Long, val reach: Double) {
 		for (k in 1..BRANCH) {
 			val s = k.toDouble() / BRANCH
 			round += GOLDEN + random.range(-0.5, 0.5)
-			val off = if (k == BRANCH) 0.0 else random.range(0.03, 0.09) * length
+			val off = if (k == BRANCH) 0.0 else random.range(0.05, 0.11) * length * crooked
 			val to = DoubleArray(3) { root[it] + way[it] * s * length + (side[it] * cos(round) + other[it] * sin(round)) * off }
 			val now = if (k == BRANCH) 0.0 else thick * (1.0 - s) * random.range(0.8, 1.1)
 			out += Piece(from, to, was, now)
-			if (twigs && k in 2 until BRANCH && random.chance(0.55)) {
+			if (k in 2 until BRANCH && random.chance(twigs)) {
 				val turn = random.range(0.6, 1.0)
 				val off2 = random.range(0.0, 2.0 * PI)
 				val going = DoubleArray(3) { way[it] * cos(turn) + (side[it] * cos(off2) + other[it] * sin(off2)) * sin(turn) }
-				branch(out, to, going, random.range(0.3, 0.5) * length, 0.75 * now, false, random)
+				branch(out, to, going, random.range(0.3, 0.5) * length, 0.75 * now, crooked, 0.0, random)
 			}
 			from = to
 			was = now
@@ -185,15 +194,14 @@ class Rift(seed: Long, val reach: Double) {
 	}
 
 	private companion object {
-		/** Lengths of the trunk, and of a branch. */
-		const val TRUNK = 10
+		/** Lengths of a branch. */
 		const val BRANCH = 5
 
-		/** Half the trunk's thickness at its middle, in half its length, and how far it leans at most (radians). */
-		const val WIDE = 0.19
+		/** How far it leans at most (radians). */
 		const val LEAN = 0.3
 
-		const val FACETS = 20
+		const val LEAST_FACETS = 14
+		const val MOST_FACETS = 24
 
 		/** The least part of a way out that's along some facet's. */
 		const val LEAST = 0.6

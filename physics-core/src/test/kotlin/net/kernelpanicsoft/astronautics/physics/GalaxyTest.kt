@@ -296,8 +296,8 @@ class GalaxyTest {
 			val ends = rift.pieces.flatMap { listOf(it.a, it.b) }
 			assertEquals(ends.map { it.toList() }, Rift(seed, 120.0).pieces.flatMap { listOf(it.a.toList(), it.b.toList()) })
 			assertEquals(120.0, ends.maxOf { p -> sqrt(p.sumOf { it * it }) }, 1e-6)
-			assertTrue(rift.pieces.size in 50..250, "${rift.pieces.size} pieces")
-			assertTrue(rift.clearance(0.0, 0.0, 0.0) > 12.0, "only ${rift.clearance(0.0, 0.0, 0.0)} deep in its middle, seed $seed")
+			assertTrue(rift.pieces.size in 30..400, "${rift.pieces.size} pieces")
+			assertTrue(rift.clearance(0.0, 0.0, 0.0) > 10.0, "only ${rift.clearance(0.0, 0.0, 0.0)} deep in its middle, seed $seed")
 			// (Out from its trunk every way, not in one plane.)
 			for (way in 0 until 4) {
 				val x = cos(way * PI / 4.0)

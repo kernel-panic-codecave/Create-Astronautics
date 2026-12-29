@@ -1,8 +1,8 @@
 // A tear in space (RiftModule): a solid, branching, faceted shape (RiftShape: how far inside it each place round it is, by its
 // own axes, in blocks). A line of sight into any of its faces goes straight on from the same place by its other end, in what's
 // round that (its view's far capture). Come through, and in it still, the way it went is the place it's come to, and back the way it
-// came the one it's from. Light hangs round it, thick where it's seen along
-// its faces, and runs along the edges between them. Light going by it is drawn in to its nearest face, step by step along its way,
+// came the one it's from. Light runs along its outline, as it's seen from wherever the eye is, and nowhere else: from any side it's a
+// crack, another one from each. Light going by it is drawn in to its nearest face, step by step along its way,
 // harder the nearer it goes, as by a mass spread all through it: what's straight behind it is seen all round it, in a ring along
 // its own outline (an Einstein ring, not round, as it isn't), and inside that the sky over again, the other way round.
 //
@@ -39,48 +39,57 @@ vec3 rift_seenFrom(int at, vec3 dir) {
     return lensVec3(at + 16 + 3 * face);
 }
 
-// The light met over [far] blocks of a way, its depth in it going evenly from [a] to [b] (outside: less than nothing; what's inside
-// has none), falling off by [glow]: just how much, so how it's stepped along isn't seen.
-float rift_light(float a, float b, float glow, float far) {
-    if (a > 0.0 && b > 0.0) return 0.0;
-    if (a > 0.0 || b > 0.0) {
-        far *= -min(a, b) / abs(b - a);
-        a = min(a, 0.0);
-        b = min(b, 0.0);
+// Light going by it, bent: from [p] along [d] (by its axes), [gone] on already, step by step till it's out of the [ball] round it. One
+// drawn right down onto a face runs along it, and off its edge: what's seen by its outline is what's come furthest round.
+void rift_bend(inout LensRay ray, vec3 centre, vec3 across, vec3 up, vec3 normal, vec3 p, vec3 d, float gone, float ball, float reach, float bends) {
+    // (Its pull falls off as a mass's from this far under its faces, to nothing at [far].)
+    float under = 0.035 * reach;
+    float far = 0.3 * reach;
+    float none = 1.0 / ((far + under) * (far + under));
+    if (gone <= 0.0) {
+        // (Not from close by it: going in, what's all round is to stay as it was.)
+        float here = rift_within(p, reach);
+        if (here > 0.0) return;
+        bends *= smoothstep(0.0, 24.0, -here);
     }
-    float x = (b - a) / glow;
-    if (abs(x) < 0.01) return exp(0.5 * (a + b) / glow) * far;
-    return (exp(b / glow) - exp(a / glow)) / x * far;
-}
-
-// Its walls as seen from in it, at [p] by its axes, along [d], as far as [end]: see-through, brighter aslant, with veins along the
-// edges between its facets and ripples of light running out from the middle.
-vec3 rift_walls(vec3 p, vec3 d, float reach, float end) {
-    float t = 0.0;
-    vec4 field = rift_at(p, reach);
-    for (int i = 0; i < lensLoops(60); i++) {
-        if (field.x <= 0.0 || t >= end) break;
-        float before = field.x;
-        float on = max(0.8 * before, 0.25);
-        t += on;
-        field = rift_at(p + d * t, reach);
-        // (Back to just where it's met.)
-        if (field.x < 0.0) {
-            t += on * field.x / (before - field.x);
-            field = rift_at(p + d * t, reach);
-            break;
+    vec3 x = p + d * gone;
+    vec3 v = d;
+    vec3 bentAt = vec3(0.0);
+    float bent = 0.0;
+    for (int i = 0; i < lensLoops(150); i++) {
+        if (dot(x, x) > ball * ball * 1.001 && dot(x, v) > 0.0) break;
+        if (gone >= ray.sceneAt) return;
+        vec4 field = rift_at(x, reach);
+        float away = max(-field.x, 0.0);
+        float stride = max(0.7 * away, 0.004 * reach);
+        if (away < far) {
+            stride = min(stride, 0.4 * (under + away));
+            if (bent < 3.0) {
+                float much = bends * (1.0 / ((under + away) * (under + away)) - none) * stride;
+                v = normalize(v + field.yzw * much);
+                bentAt += x * much;
+                bent += much;
+            }
+            float len = length(field.yzw);
+            if (away < 0.5 && len > 1e-3) {
+                vec3 inward = field.yzw / len;
+                x -= inward * (0.5 + field.x);
+                v = normalize(v - inward * max(dot(v, inward), 0.0) + 1e-5 * d);
+            }
         }
+        stride = min(stride, ray.sceneAt - gone + 1e-3);
+        x += v * stride;
+        gone += stride;
     }
-    if (t >= end || field.x > 0.5) return vec3(0.0);
-    vec3 on = p + d * t;
-    float len = max(length(field.yzw), 1e-3);
-    float rim = 1.0 - clamp(-dot(field.yzw, d) / len, 0.0, 1.0);
-    float edge = smoothstep(0.03, 0.3, 1.0 - len);
-    float ripple = 0.65 + 0.35 * sin(0.35 * length(on) - 2.0 * LensTime + 2.0 * sin(0.11 * on.y));
-    return vec3(0.42, 0.16, 0.85) * (0.06 + 0.4 * rim * rim * ripple + 0.7 * edge * ripple) + vec3(0.4, 0.38, 0.3) * edge * edge * ripple;
+    if (bent <= 0.0) return;
+    // (Which way it's going in the end, and from where on its way as if turned there at once.)
+    vec3 aside = v - d * dot(v, d);
+    float turn = atan(length(aside), dot(v, d));
+    vec3 pivot = x + v * dot(bentAt / bent - x, v);
+    if (turn >= ray.least) lensBend(ray, across * aside.x + up * aside.y + normal * aside.z, turn, centre + across * pivot.x + up * pivot.y + normal * pivot.z);
 }
 
-// The tear itself, all but its tendrils: how far along [ray] it's seen past, to its face (1e30: all the way).
+// The tear itself, all but its tendrils: how far along [ray] its face is (1e30: it's not gone into).
 float rift_body(int at, inout LensRay ray) {
     vec3 centre = lensVec3(at);
     vec3 across = lensVec3(at + 3);
@@ -93,7 +102,7 @@ float rift_body(int at, inout LensRay ray) {
     vec3 rel = ray.eye - centre;
     vec3 dir = ray.dir;
     if (through > 0.5) {
-        // In it, or as good as: the other end's all round, or ahead, or behind (but for the ship it's in), light where they meet.
+        // In it, or as good as: the other end's all round, or ahead, or behind (but for the ship it's in), light just where they meet.
         vec3 went = lensVec3(at + 36);
         float ahead = dot(vec3(dot(dir, across), dot(dir, up), dot(dir, normal)), went);
         bool other = true;
@@ -102,8 +111,7 @@ float rift_body(int at, inout LensRay ray) {
         if (other && slot >= 0 && ray.sceneAt > max(past, 64.0)) lensLook(ray, 0.0, LOOK_CAPTURE, CAPTURE_FAR + slot, rel - rift_seenFrom(at, dir), dir);
         if (through < 2.5 && ray.sceneAt > max(past, 64.0)) {
             vec3 in_it = vec3(dot(rel, across), dot(rel, up), dot(rel, normal));
-            vec3 walls = rift_walls(in_it, vec3(dot(dir, across), dot(dir, up), dot(dir, normal)), reach, ray.sceneAt);
-            lensGlow(ray, (walls + vec3(0.42, 0.16, 0.85) * exp(-abs(ahead) / 0.03)) * smoothstep(0.0, 6.0, rift_within(in_it, reach)));
+            lensGlow(ray, vec3(0.42, 0.16, 0.85) * exp(-abs(ahead) / 0.03) * smoothstep(0.0, 6.0, rift_within(in_it, reach)));
         }
         if (other || through < 1.5) return 0.0;
     }
@@ -116,102 +124,78 @@ float rift_body(int at, inout LensRay ray) {
     if (t0 + chord <= 0.0) return 1e30;
     vec3 p = vec3(dot(rel, across), dot(rel, up), dot(rel, normal));
     vec3 d = vec3(dot(dir, across), dot(dir, up), dot(dir, normal));
-    // Walked along its way, bent as it goes, as far each time as there's sure to be none of it, the light by it added up.
     float gone = max(t0 - chord, 0.0);
-    vec3 x = p + d * gone;
-    vec3 v = d;
-    vec3 before = x;
+    float end = min(t0 + chord, ray.sceneAt);
+    // Straight on first, as far each time as there's sure to be no face: where it's gone into, and the deepest in it the line of
+    // sight gets, all the way past (outside: the nearest it comes), so how near its outline, as seen from here, that is.
+    vec4 field = rift_at(p + d * gone, reach);
+    bool within = field.x > 0.0;
+    bool started = within;
+    bool outside = !started;
     float hit = -1.0;
-    float light = 0.0;
-    float was = 1.0;
-    float stride = 0.0;
-    bool inside = false;
-    bool met = false;
-    // (Its pull falls off as a mass's from this far under its faces, to nothing at [far].)
-    float bends = lensData(at + 34);
-    float under = 0.035 * reach;
-    float far = 0.3 * reach;
-    float none = 1.0 / ((far + under) * (far + under));
-    if (gone <= 0.0) {
-        // (Not from close by it: going in, what's all round is to stay as it was.)
-        float here = rift_within(p, reach);
-        inside = here > 0.0;
-        bends *= smoothstep(0.0, 24.0, -here);
-    }
-    vec3 bentAt = vec3(0.0);
-    float bent = 0.0;
-    for (int i = 0; i < lensLoops(150); i++) {
-        if (dot(x, x) > ball * ball * 1.001 && dot(x, v) > 0.0) break;
-        if (gone >= ray.sceneAt) {
-            met = true;
-            break;
-        }
-        vec4 field = rift_at(x, reach);
-        float within = field.x;
-        if (i > 0) light += rift_light(was, within, glow, stride);
-        if (within > 0.0 && !inside) {
+    float most = -1e30;
+    float mostAt = gone;
+    if (!started) most = field.x;
+    for (int i = 0; i < lensLoops(140); i++) {
+        if (gone >= end || most > 5.0 * glow) break;
+        float stride = min(max(0.7 * abs(field.x), 0.3 * glow), end - gone + 1e-3);
+        float next = gone + stride;
+        vec4 there = rift_at(p + d * next, reach);
+        if (outside && there.x > 0.0) {
             hit = gone;
-            if (i > 0 && was < 0.0) hit -= stride * within / (within - was);
-            break;
-        }
-        was = within;
-        before = x;
-        if (within > 0.0) {
-            stride = max(0.7 * within, 0.5);
-        } else {
-            inside = false;
-            stride = max(-0.7 * within, 0.3 * glow);
-            if (bends > 0.0 && -within < far) {
-                stride = min(stride, 0.4 * (under - within));
-                float much = bends * (1.0 / ((under - within) * (under - within)) - none) * stride;
-                v = normalize(v + field.yzw * much);
-                bentAt += x * much;
-                bent += much;
+            float past_it = next;
+            for (int k = 0; k < lensLoops(6); k++) {
+                float middle = 0.5 * (hit + past_it);
+                if (rift_within(p + d * middle, reach) > 0.0) past_it = middle;
+                else hit = middle;
             }
+            hit = past_it;
         }
-        stride = min(stride, ray.sceneAt - gone + 1e-3);
-        x += v * stride;
-        gone += stride;
-    }
-    vec3 lines = vec3(0.0);
-    if (hit < 0.0 && !met && bent > 0.0) {
-        // (Which way it's going in the end, and from where on its way as if turned there at once.)
-        vec3 aside = v - d * dot(v, d);
-        float turn = atan(length(aside), dot(v, d));
-        vec3 pivot = x + v * dot(bentAt / bent - x, v);
-        if (turn >= ray.least) lensBend(ray, across * aside.x + up * aside.y + normal * aside.z, turn, centre + across * pivot.x + up * pivot.y + normal * pivot.z);
-    }
-    if (hit >= 0.0) {
-        for (int i = 0; i < lensLoops(6); i++) {
-            vec3 middle = 0.5 * (before + x);
-            if (rift_within(middle, reach) > 0.0) x = middle;
-            else before = middle;
+        if (there.x <= 0.0) outside = true;
+        else outside = false;
+        if (hit >= 0.0) outside = false;
+        // (In it from the start: only what's past its way out is anything.)
+        if (started && there.x <= 0.0) started = false;
+        else if (!started) {
+            if (dot(field.yzw, d) > 0.0 && dot(there.yzw, d) < 0.0 && max(field.x, there.x) > -8.0 * glow) {
+                // (Deepest somewhere between.)
+                float lo = gone;
+                float hi = next;
+                for (int k = 0; k < lensLoops(6); k++) {
+                    float middle = 0.5 * (lo + hi);
+                    if (dot(rift_at(p + d * middle, reach).yzw, d) > 0.0) lo = middle;
+                    else hi = middle;
+                }
+                float deep = rift_within(p + d * lo, reach);
+                if (deep > most) { most = deep; mostAt = lo; }
+            }
+            // (From in it, its face on the way out isn't its outline: only where a way comes near it again.)
+            if (!within && there.x > most) { most = there.x; mostAt = next; }
         }
-        vec3 inward = rift_at(x, reach).yzw;
-        if (ray.sceneAt - hit > past) {
-            vec3 on = across * v.x + up * v.y + normal * v.z;
-            vec3 from = across * x.x + up * x.y + normal * x.z;
-            if (slot >= 0) lensLook(ray, hit, LOOK_CAPTURE, CAPTURE_FAR + slot, from - rift_seenFrom(at, on), on);
-            else lensView(ray, vec3(0.05, 0.03, 0.08), hit);
-            // Its faces told apart: brighter aslant, and along their edges. (None of it close by, so going in is seen to change nothing.)
-            float len = max(length(inward), 1e-3);
-            float rim = 1.0 - clamp(dot(inward, v) / len, 0.0, 1.0);
-            float edge = smoothstep(0.04, 0.3, 1.0 - len);
-            float near = smoothstep(2.0, 16.0, hit);
-            lines = (vec3(0.42, 0.16, 0.85) * (0.05 + 0.3 * rim * rim + 0.3 * edge) + vec3(0.3, 0.32, 0.15) * edge * edge * 0.4) * near;
-        }
+        gone = next;
+        field = there;
     }
-    // (Seen square on, there's always this much of it before a face: taken off, so what's through it is clear.)
-    light = max(light / (2.0 * glow) - 0.5, 0.0);
-    if (hit >= 0.0) light *= 0.6;
+    if (hit >= 0.0 && ray.sceneAt - hit > past) {
+        vec3 x = p + d * hit;
+        vec3 from = across * x.x + up * x.y + normal * x.z;
+        if (slot >= 0) lensLook(ray, hit, LOOK_CAPTURE, CAPTURE_FAR + slot, from - rift_seenFrom(at, dir), dir);
+        else lensView(ray, vec3(0.05, 0.03, 0.08), hit);
+    }
+    // Light along its outline and nowhere else, whichever way it's seen from. (None from right by it, so going in is seen to change
+    // nothing; from far off no thinner than a pixel, only fainter.)
+    float wide = max(glow, 1.5 * pixelAngle() * mostAt);
+    float off = abs(most) / wide;
+    float light = exp(-off) * sqrt(1.0 + 1.57 * off) * sqrt(glow / wide) * smoothstep(2.0, 16.0, mostAt);
     if (LensStylized > 0) {
-        vec3 near = p + d * clamp(t0, 0.0, 1e6);
+        vec3 near = p + d * mostAt;
         light *= 0.85 + 0.15 * sin(1.7 * LensTime + 0.09 * near.y + 0.13 * near.x);
     }
     light = 1.0 - exp(-1.3 * light);
-    lensGlow(ray, vec3(0.42, 0.16, 0.85) * light + vec3(0.55, 0.6, 0.25) * light * light * light + lines);
-    if (hit < 0.0) return 1e30;
-    return hit;
+    if (light > 0.004) lensGlow(ray, vec3(0.42, 0.16, 0.85) * light + vec3(0.55, 0.6, 0.25) * light * light * light);
+    if (hit >= 0.0) return hit;
+    float bends = lensData(at + 34);
+    if (bends > 0.0) rift_bend(ray, centre, across, up, normal, p, d, max(t0 - chord, 0.0), ball, reach, bends);
+    return 1e30;
 }
 
 // The light of its tendrils along [ray], as far as [end]: each a string of straight lengths as fine as can't be told, brightest
@@ -262,7 +246,10 @@ vec3 rift_tendrils(int at, LensRay ray, float end) {
 }
 
 void rift_solve(int at, int globals, inout LensRay ray) {
-    float seen = min(rift_body(at, ray), ray.sceneAt);
+    // (Its tendrils only by it, out from its outline: none across what's seen through it.)
+    float face = rift_body(at, ray);
+    if (face < 1e29) return;
+    float seen = ray.sceneAt;
     float bright = lensData(at + 35);
     if (bright <= 0.0 || seen <= 0.0) return;
     lensGlow(ray, rift_tendrils(at, ray, seen) * bright);
