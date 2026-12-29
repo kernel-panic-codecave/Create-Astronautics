@@ -57,7 +57,26 @@ class WormholeLink(val id: Long, val a: Long, val b: Long, size: Double? = null)
 		return Conic(turned(r * cos(round), r * sin(round)), turned(-speed * sin(round), speed * cos(round)), gm, 0.0)
 	}
 
+	/**
+	 * The rocks round its mouth by [star], a mouth [mouth] blocks in radius: ice past where the star lets it last, by its orbit in
+	 * [play]. The way in's clear of them, and from above and below the ring's plane there's nothing in it.
+	 */
+	fun debris(play: PlaySystem, star: Star, mouth: Double): DebrisField {
+		val r = DoubleArray(3)
+		orbit(play, star.id).at(0.0, r, DoubleArray(3))
+		val random = SeededRandom(Hash.of(id, 0x770EL, star.id))
+		val icy = sqrt(r.sumOf { it * it }) > play.distance(SNOW * sqrt(star.luminosity))
+		return DebrisField(Hash.of(id, 0x770FL, star.id), DEBRIS_IN * mouth, DEBRIS_OUT * mouth, random.range(0.05, 0.5), random.range(0.0, 2.0 * PI), icy)
+	}
+
 	private companion object {
+		/** Where a mouth's debris begins and ends, in the mouth's radii. */
+		const val DEBRIS_IN = 1.6
+		const val DEBRIS_OUT = 6.0
+
+		/** How far from a star as bright as the Sun ice lasts (AU). */
+		const val SNOW = 2.7
+
 		/** How far out the home system's wormhole goes round, in its last planet's farthest (with its reach). */
 		const val OUTER = 1.4
 	}
@@ -158,6 +177,11 @@ class Wormholes(private val galaxy: Galaxy) {
 
 	/** Where in the End [toTheEnd]'s mouth is (blocks): halfway over the void, which way from the main island by the galaxy. */
 	val endPlace: DoubleArray = (2.0 * PI * SeededRandom(Hash.of(galaxy.seed, 0x770DL)).nextDouble()).let { doubleArrayOf(END_OUT * cos(it), END_UP, END_OUT * sin(it)) }
+
+	/** The rocks round [toTheEnd]'s mouth in the End, [mouth] blocks in radius: nearer in than others', clear of the islands, and nearly level. */
+	fun debrisInTheEnd(mouth: Double): DebrisField = SeededRandom(Hash.of(galaxy.seed, 0x7710L)).let {
+		DebrisField(Hash.of(galaxy.seed, 0x7711L), 1.6 * mouth, 2.5 * mouth, it.range(0.03, 0.12), it.range(0.0, 2.0 * PI), false, 2200.0)
+	}
 
 	/** The links with an end at [star]. */
 	fun of(star: Star): List<WormholeLink> {

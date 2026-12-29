@@ -12,6 +12,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
+import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -72,6 +73,77 @@ class NaturalWormholeGameTest {
 	private fun on(there: ServerLevel, stand: UUID, ship: ServerSubLevel): Boolean =
 		// (All its entities, not those of loaded sections only: what's just arrived may be in one still loading.)
 		there.allEntities.firstOrNull { it.uuid == stand }?.position()?.distanceTo(place(ship).let { Vec3(it.x, it.y, it.z) })?.let { it < 8.0 } == true
+
+	/**
+	 * Rocks round a mouth: with a ship going by one, it's a ship itself, kept to its rail; one a block's dug out of is off it for good, a
+	 * ship like any other; and with nobody by, the rest are let go.
+	 */
+	@GameTest(template = SMALL, batch = "astronautics_debris", timeoutTicks = 700)
+	fun GameTestHelper.rocksByAMouthAreShips() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val home = galaxy.position(galaxy.home, 0.0)
+		val (link, star) = galaxy.wormholes.near(home[0], home[1], home[2], 200.0).first()
+		val mouth = LocalFrames.Mouth(link.id, star.id)
+		val field = Debris.of(galaxy, mouth)!!
+		val there = NaturalWormholes.by(server, link, star.id)!!
+		val rock = field.rocks.filter { it.radius < 6.0 }.maxBy { it.radius }
+		val at = Debris.turned(field, there.gameTime.toDouble()).transform(Vector3d(rock.at[0], rock.at[1], rock.at[2]))
+		for (x in -4..4) for (z in -4..4) there.setChunkForced((at.x.toInt() shr 4) + x, (at.z.toInt() shr 4) + z, true)
+		ship(there)
+		val visitor = LocalFrames.ships(there).first().uniqueId
+		var stage = 0
+		var since = 0
+		var tick = 0
+		var worst = 0.0
+		var dug: UUID? = null
+		onEachTick {
+			tick++
+			val kept = Debris.kept(server, mouth)
+			val ship = LocalFrames.ships(there).firstOrNull { it.uniqueId == visitor }
+			assertTrue(ship != null) { "the visitor's gone, at stage $stage" }
+			if (stage == 0) {
+				if (tick < 20) return@onEachTick
+				// (Above it, off the ring's plane, and slowly on.)
+				send(there, ship!!, Vector3d(at.x, at.y + rock.radius + 25.0, at.z), Vector3d(0.0, 1.2, 0.0))
+				stage = 1
+				since = tick
+			} else if (stage == 1) {
+				val live = kept?.live?.get(rock.index)
+				assertTrue(tick - since < 200) { "never a ship: ${kept?.live?.keys}" }
+				if (live == null) { since = maxOf(since, tick - 199); return@onEachTick }
+				stage = 2
+				since = tick
+			} else if (stage == 2) {
+				val strayed = Debris.strayed(server, mouth, rock.index)
+				assertTrue(strayed != null && kept!!.live[rock.index]?.loose == false) { "off its rail by itself: $strayed" }
+				worst = maxOf(worst, strayed!!)
+				if (tick - since < 80) return@onEachTick
+				CreateAstronautics.LOGGER.info("Debris test: {} rocks, {} of them ships, at most {} off its rail in 80 ticks", field.rocks.size, kept!!.live.size, worst)
+				assertTrue(worst < 0.1) { "$worst off its rail" }
+				dug = kept.live[rock.index]!!.ship
+				val body = LocalFrames.ships(there).first { it.uniqueId == dug }
+				there.setBlock(body.plot.centerBlock, Blocks.AIR.defaultBlockState(), 3)
+				stage = 3
+				since = tick
+			} else if (stage == 3) {
+				if (tick - since < 5) return@onEachTick
+				assertTrue(rock.index in kept!!.away && rock.index !in kept.live) { "still the ring's, dug into" }
+				assertTrue(LocalFrames.ships(there).any { it.uniqueId == dug }) { "gone, dug into" }
+				remove(there, LocalFrames.ships(there).first { it.uniqueId == dug })
+				send(there, ship!!, Vector3d(0.0, 900.0, 0.0), Vector3d())
+				stage = 4
+				since = tick
+			} else {
+				assertTrue(tick - since < 100) { "never let go: ${kept!!.live.keys}" }
+				if (kept!!.live.isNotEmpty()) return@onEachTick
+				assertTrue(LocalFrames.ships(there).all { it.uniqueId == visitor }) { "rocks left" }
+				remove(there, ship!!)
+				LocalFrames.idOf(there.dimension())?.let { LocalFrames.remove(server, it) }
+				succeed()
+			}
+		}
+	}
 
 	/**
 	 * A ship in a frame 10,000 blocks from the nearest natural wormhole's mouth: the frame's by the mouth, the mouth at its

@@ -10,6 +10,7 @@ import net.kernelpanicsoft.astronautics.client.flight.CockpitRenderer
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
+import net.kernelpanicsoft.astronautics.client.space.DebrisView
 import net.kernelpanicsoft.astronautics.client.space.Clouds
 import net.kernelpanicsoft.astronautics.client.space.FrameShifts
 import net.kernelpanicsoft.astronautics.client.space.Giants
@@ -71,6 +72,7 @@ object AstronauticsClient {
 		LocalTime.camera = { Minecraft.getInstance().gameRenderer.mainCamera.takeIf { it.isInitialized }?.position }
 		LodTerrain.init()
 		CloudShade.init()
+		DebrisView.init()
 		VoxelLod.init()
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
@@ -108,6 +110,7 @@ object AstronauticsClient {
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SurfaceSky::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, DebrisView::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Giants::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Clouds::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, CloudShade::registerShaders)

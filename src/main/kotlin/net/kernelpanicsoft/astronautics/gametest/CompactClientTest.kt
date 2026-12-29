@@ -3,27 +3,32 @@ package net.kernelpanicsoft.astronautics.gametest
 import com.mojang.blaze3d.platform.NativeImage
 import java.nio.file.Files
 import java.nio.file.Path
-import net.neoforged.fml.ModList
-import org.joml.Quaterniond
 import kotlin.math.sqrt
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.Lens
+import net.kernelpanicsoft.astronautics.client.space.DebrisView
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.DebrisField
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
+import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.space.Grid
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.spacetime.Wormholes
+import net.minecraft.world.level.Level
 import net.minecraft.commands.arguments.EntityAnchorArgument
 import net.minecraft.world.phys.Vec3
+import net.neoforged.fml.ModList
+import org.joml.Quaterniond
+import org.joml.Vector3d
 
 /** Dead stars' remnants from space (SkyLenses, Globes): a picture of each, far and near. */
 @Suppress("unused")
@@ -196,6 +201,96 @@ class CompactClientTest {
 			waitTicks(60)
 			takeScreenshot("end_f_out")
 			check(there == SystemDimensions.key(StarId.HOME).location().toString()) { "out in $there" }
+		}
+	}
+
+	/** The rocks round a natural wormhole's mouth: from above its ring, from in it with some of them ships, looking past them at the mouth; and round the End's. */
+	@ClientGameTest
+	fun ClientGameTestContext.debris() {
+		if (!ClientTestInput.selected("debris")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			// (Under a pack too, with one: -PwithIris.)
+			val pack = ModList.get().isLoaded("iris")
+			val name = if (pack) "pack_debris" else "debris"
+			if (pack) { PackSeen.reload(); waitTicks(60) }
+			for (kind in listOf("wormhole", "end_wormhole")) {
+				command("execute as @p at @p run astronautics space orbit $kind 600")
+				waitTicks(200)
+				var field: DebrisField? = null
+				/** Puts the player at [at] in the ring's own axes (as it's now), looking at the ring's [to]. */
+				fun look(at: Vector3d, to: Vector3d) {
+					onServer { server ->
+						val player = server.playerList.players.first()
+						val mouth = LocalFrames.frame(server, player.level().dimension())!!.mouth!!
+						field = Debris.of(GalaxyWorld.of(server), mouth)!!
+						val turned = Debris.turned(field!!, player.level().gameTime.toDouble())
+						val eye = turned.transform(Vector3d(at)).sub(0.0, player.eyeHeight.toDouble(), 0.0)
+						val there = turned.transform(Vector3d(to))
+						server.commands.performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+							"execute in ${player.level().dimension().location()} run tp ${player.scoreboardName} ${eye.x} ${eye.y} ${eye.z} facing ${there.x} ${there.y} ${there.z}")
+					}
+				}
+				onServer { server ->
+					field = Debris.of(GalaxyWorld.of(server), LocalFrames.frame(server, server.playerList.players.first().level().dimension())!!.mouth!!)
+				}
+				val ring = field!!
+				val axis = Vector3d(ring.axis)
+				val side = Vector3d(axis).cross(0.0, 0.0, 1.0).normalize()
+				look(Vector3d(axis).mul(0.7 * ring.outer).add(Vector3d(side).mul(0.9 * ring.outer)), Vector3d())
+				waitTicks(100)
+				takeScreenshot("${name}_${kind}_above")
+				check(computeOnClient { mc -> DebrisView.drawn(mc.level!!) > 0 }) { "no rocks drawn" }
+				// (By its biggest rock, from outside, the mouth past it.)
+				val rock = ring.rocks.maxBy { it.radius }
+				val at = Vector3d(rock.at)
+				look(Vector3d(at).mul(1.0 + (rock.radius + 26.0) / at.length()).add(Vector3d(axis).mul(rock.radius + 6.0)), at)
+				waitTicks(200)
+				takeScreenshot("${name}_${kind}_by")
+				// (Every frame of a while: all of them there, each as one thing or the other, and no ring's mesh made again.)
+				val made = computeOnClient { DebrisView.made }
+				val counts = HashSet<Int>()
+				repeat(40) { waitTicks(1); counts += computeOnClient { mc -> DebrisView.drawn(mc.level!!) } }
+				check(counts.size == 1 && computeOnClient { DebrisView.made } == made) { "flickering: $counts drawn, ${computeOnClient { DebrisView.made } - made} meshes made" }
+				var live = 0
+				onServer { server ->
+					val mouth = LocalFrames.frame(server, server.playerList.players.first().level().dimension())!!.mouth!!
+					live = Debris.kept(server, mouth)?.live?.size ?: 0
+				}
+				CreateAstronautics.LOGGER.info("Debris by a {}: {} rocks, {} of them ships, {} drawn", kind, ring.rocks.size, live, computeOnClient { mc -> DebrisView.drawn(mc.level!!) })
+				check(live > 0) { "none of them ships from beside one" }
+				check(computeOnClient { mc -> DebrisView.drawn(mc.level!!) } == ring.rocks.size - live) { "the ones that are ships still drawn" }
+			}
+			var c = DoubleArray(3)
+			onServer { c = GalaxyWorld.of(it).wormholes.endPlace }
+			val out = sqrt(c[0] * c[0] + c[2] * c[2])
+			command("execute in minecraft:the_end run tp @p ${c[0] * (out - 330.0) / out} 150 ${c[2] * (out - 330.0) / out} facing ${c[0]} ${c[1]} ${c[2]}")
+			waitTicks(300)
+			takeScreenshot("${name}_the_end")
+			check(computeOnClient { mc -> DebrisView.drawn(mc.level!!) > 0 }) { "no rocks drawn in the End" }
+			// (By its biggest rock, from outside and above.)
+			var live = 0
+			onServer { server ->
+				val field = GalaxyWorld.of(server).wormholes.toTheEnd.let { Debris.of(GalaxyWorld.of(server), LocalFrames.Mouth(it.id, StarId.END)) }!!
+				val end = server.getLevel(Level.END)!!
+				val rock = field.rocks.maxBy { it.radius }
+				val at = Debris.turned(field, end.gameTime.toDouble()).transform(Vector3d(rock.at))
+				val eye = Vector3d(at).mul(1.0 + (rock.radius + 26.0) / at.length()).add(c[0], c[1] + rock.radius + 6.0, c[2])
+				at.add(c[0], c[1], c[2])
+				server.commands.performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "execute in minecraft:the_end run tp @a ${eye.x} ${eye.y} ${eye.z} facing ${at.x} ${at.y} ${at.z}")
+			}
+			waitTicks(300)
+			takeScreenshot("${name}_the_end_by")
+			onServer { server ->
+				val mouth = LocalFrames.Mouth(GalaxyWorld.of(server).wormholes.toTheEnd.id, StarId.END)
+				val kept = Debris.kept(server, mouth)
+				live = kept?.live?.size ?: 0
+				val off = kept?.live?.keys?.maxOfOrNull { Debris.strayed(server, mouth, it) ?: 0.0 }
+				CreateAstronautics.LOGGER.info("Debris in the End: {} of them ships, {} off its rail by itself, at most {} blocks off", live, kept?.live?.values?.count { it.loose }, off)
+				check(kept?.live?.values?.none { it.loose } == true && kept.away.isEmpty()) { "rocks off their rails in the End" }
+				check(off == null || off < 0.2) { "$off off its rail in the End" }
+			}
+			check(live > 0) { "none of them ships in the End" }
 		}
 	}
 

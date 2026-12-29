@@ -13,6 +13,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import net.kernelpanicsoft.astronautics.physics.galaxy.ComponentKinds
 import net.kernelpanicsoft.astronautics.physics.galaxy.DesignComponent
+import net.kernelpanicsoft.astronautics.physics.galaxy.DebrisField
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyDesign
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyParameters
@@ -246,6 +247,39 @@ class GalaxyTest {
 					assertTrue(d > body.reach, "${galaxy.fullName(star)}: a mouth $d from ${body.name}, its reach ${body.reach}")
 				}
 			}
+		}
+	}
+
+	/** Rocks round a mouth: the same again from its seed, clear of the mouth and of one another; each one piece, within its reach. */
+	@Test
+	fun wormholesMouthsHaveDebris() {
+		val galaxy = Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = 1e6))
+		val home = galaxy.position(galaxy.home, 0.0)
+		val ends = galaxy.wormholes.near(home[0], home[1], home[2], 300.0).take(6)
+		val scale = PlayScale(trueLayout = true)
+		fun fields() = ends.map { (link, star) -> link.debris(PlaySystem(galaxy.system(star), scale), star, 2.5 * link.throat) to 2.5 * link.throat } +
+			(galaxy.wormholes.toTheEnd.debris(PlaySystem(galaxy.system(galaxy.home), scale), galaxy.home, 120.0) to 120.0) + (galaxy.wormholes.debrisInTheEnd(120.0) to 120.0)
+		val fields = fields()
+		assertEquals(fields.flatMap { it.first.rocks.map { rock -> rock.seed to rock.at.toList() } }, fields().flatMap { it.first.rocks.map { rock -> rock.seed to rock.at.toList() } })
+		assertTrue(fields[fields.size - 2].first.icy, "no ice past Neptune")
+		for ((field, mouth) in fields) {
+			assertTrue(field.rocks.size in 40..400, "${field.rocks.size} rocks")
+			var biggest = 0
+			for (rock in field.rocks) {
+				val out = sqrt(rock.at.sumOf { it * it })
+				assertTrue(out - rock.reach > 1.2 * mouth, "a rock $out from the middle of a mouth of $mouth")
+				for (other in field.rocks) if (other !== rock)
+					assertTrue(sqrt((0..2).sumOf { (rock.at[it] - other.at[it]).let { d -> d * d } }) > rock.radius + other.radius, "two rocks in one")
+				var count = 0
+				rock.blocks { x, y, z, material ->
+					count++
+					assertTrue(maxOf(abs(x), abs(y), abs(z)) <= rock.reach, "a block past its reach")
+					assertTrue(material != DebrisField.NONE)
+				}
+				assertTrue(count > 0)
+				biggest = maxOf(biggest, count)
+			}
+			println("debris round a mouth of $mouth: ${field.rocks.size} rocks, the biggest of $biggest blocks, icy ${field.icy}")
 		}
 	}
 

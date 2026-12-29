@@ -306,6 +306,8 @@ as you cross the boundary):
 - **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its
   own little voxel world: its blocks in sections, mipped by distance, meshed and lit as the terrain's, drawn at its
   pose (from its frame's orbit) through the same shaders (a pack's too); taken again as it changes.
+  Rocks too (the user's): an asteroid's a ship, its stand-in made from its seed instead of taken from its blocks. Till then those by
+  wormholes' mouths have a mesh of their own (DebrisView), not mipped, and behind a pack's far plane not drawn.
 - **With Voxy installed, Voxy's:** we defer to it and reuse it where it is: its near sections (from loaded chunks) and
   its own Iris hookup stand in for ours; ours (or handed to it, if its internals allow) where it has nothing (never
   seen, past its reach), with the planet's curve and the boundary's hand-over ours.
@@ -668,7 +670,7 @@ ships near it. A belt's thousands are mostly numbers:
 - **Made from a seed:** a belt's its seed and its orbits' spread; an asteroid's orbit, size and shape from the seed and
   its index, nothing kept till something changes it.
 - **Bodies only near players:** within a player's reach an asteroid's a Sable body (landed on, mined, struck); beyond,
-  a point on its rails (drawn far off as a speck, or by LOD).
+  a point on its rails (drawn by ships' stand-ins, above, as any ship far off is).
 - **Changed, kept:** one mined, pushed or built on is saved as a ship on its own orbit, out of the seed's set.
 
 ## Compact bodies
@@ -718,6 +720,10 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
   stays, in another frame by the mouth. In the throat (`Passage`) the frame falls on its geodesic (physics-core `ThroatFall`),
   worked out by both sides from where it began; thrust moves things in it as in any frame. Past either end it's by that
   mouth, turned to its star's axes. A ship goes through if it's no bigger than the mouth's sphere.
+- **Rocks round each mouth** (built: physics-core `DebrisField`, `Debris`, `DebrisView`): a flat ring from 1.6 to 6 of the mouth's radii,
+  rock near a star and ice far out, turning slowly as one. Each a Sable ship on a rail, as asteroids are to be (Asteroids, above): from the
+  seed and only drawn, till someone's within 80 blocks; let go past 120. Hit hard it leaves its rail; mined, built on or 8 blocks
+  from it, it's a ship of its own for good. In the End they're of its stone, which floats there (Sable's floating materials).
 - **Not there yet:** ships and beings by the other mouth aren't seen through it (only its sky and what's in the empty
   frame), and two frames in one throat don't see each other.
 - **The home system's own** (`Wormholes.toTheEnd`): one always there, past the last planet (some 1.4 times as far out as it, in the
@@ -910,6 +916,9 @@ push that way. For KSP's flight, by roles:
     vacuum alike, thrust to weight 2 to 3 for a small ship on a surface. No top speed is set (decided with the user): what
     it takes is special relativity's, (γ − 1)mc², and as much again to stop, so 80 to 90% of light is about where it's no longer worth it: 0.67 mc² at 0.8, 1.29
     at 0.9, 2.2 at 0.95, 6.1 at 0.99.
+    **What's seen at such speeds** (the user's, for the plan): light shifted blue ahead and red behind, and lengths contracted along
+    the way you go (planets, rings and other ships flattened, distances ahead shorter). *Proposed with them:* aberration, the
+    stars crowding toward where you're going, without which the rest wouldn't look right: it all comes of the one boost.
   - **The antigravity unit:** the hull's own gravity generator (Ship gravity): it cancels the planet's pull on its
     ship (its power by the ship's mass), so a shuttle hovers with nothing firing.
   - **Dampeners over the ground:** with antigravity carrying the weight, the RCS dampeners hold it still over a pad;
@@ -1079,6 +1088,46 @@ written as a plan.
     by their faces, Mach effects and sound; planets' surfaces.
 
 **To do besides:**
+- **Space-time anomalies** (the user's idea, 2026-12-28; not designed yet): cosmic strings and the like, met with out in space, with the
+  look of Thaumcraft 6's flux rifts, jagged tears of light. A place to start: a real string pulls on nothing by itself, but takes a wedge
+  out of the space round it, so what's behind is seen twice, side by side, and things passing either side of it are drawn together
+  behind it; one that vibrates throws out bursts. The lens and the frames' maps would have it as another kind of source.
+  - **The lore behind the End's wormhole** (the user's): endermen are something like an invasion between dimensions, and like
+    cockroaches they can live nearly anywhere. The wormhole past Neptune to the End is a result of that invasion: one of
+    many it could be, and a small one beside the others.
+  - **The End's are rifts, not wormholes** (decided with the user; to build next, after the rocks): real tears that can be gone through,
+    branching as Thaumcraft 6's flux rifts do; wormholes between stars stay as they are. The join in the maps holds.
+    - A thin jagged sheet with no throat: what crosses it is in the other place at once, moving as it was, no way through between (no
+      `Passage`). Seen in it, the other side straight, by the same views the mouth has now, cut to its shape. A trunk, widest in the
+      middle, and branches off it that narrow to nothing: a ship goes through where it fits, tested against that shape, not a ball's.
+    - Its rocks: the ring as it is, its inner edge out past the tear's ends.
+  - **Anomalies are its scars** (agreed with the user): where the End is tearing through; a cosmic string's a crack that hasn't opened
+    into a wormhole yet.
+  - **How invaded a system is can be read from space** (agreed): the Sun's has one small wormhole and a few endermen; a badly hit one
+    huge wormholes, tears across its sky, and endermen on airless moons where nothing else lives.
+  - **Worlds lost to it** (the user's): whole planets turned to end stone and broken into fragments. Those could be rocks as wormholes'
+    mouths have (end stone floats: Sable's), from the ships' size up; the biggest pieces would need ground of their own.
+  - **Sculk, a second invasion** (the user's), against the End's: it'd behave in essence as Thaumcraft 4's taint, spreading over the land and
+    turning what it reaches, biome and creatures, to itself.
+    It goes from planet to planet by **panspermia** (the user's).
+    - *A proposal for how:* impacts on badly infested worlds throw infected rocks into space (Asteroids', on rails), which can come down
+      on others as meteorites; and a player's ship can carry it. Rare, with a setting for servers.
+    Particularly bad infestations have it on the surface too, and vast networks of **nodes and hearts** (the user's).
+    Players can cleanse a planet of it (the user's; how is left to us).
+    - *A proposal for how, told to the user:* sculk lives on vibrations, so a **resonator** driven by Create's rotation shakes it
+      apart, farther out the faster it's turned, and the ground goes back to what the planet's style has there. The noise draws
+      wardens, so it's to be defended. Each infested region has a **heart** deep down, and till that's destroyed cleared land is
+      infested again; with every heart gone, the planet's clean. A resonator on a ship clears from the air.
+    - *A proposal for the networks:* nodes link the hearts and carry the spread, so cutting those round a heart leaves it alone and weaker.
+    Clearing it gives useful materials, for **subspace communications** and **long-range sensors** (the user's).
+    - *A proposal for which:* experience from what's cleared, echo shards from nodes, and from each heart a rare core.
+    - *A proposal for subspace:* ordinary radio goes at the speed of light, minutes across a system and years between stars; subspace doesn't wait.
+  - **Battlegrounds** (the user's): infected mobs and endermen are enemies, so some systems are fought over by both.
+    - *A proposal for how:* the front shows on the ground, end stone against sculk; the dead feed the sculk, so a long fight goes its way;
+      and both sides' materials are to be had there.
+  - To settle: where other End wormholes come out in the End (now `Wormholes.toTheEnd` is the only one), how invaded each system is
+    by the seed, and whether an anomaly gives something (exotic matter, for warp) or is only a sight and a hazard;
+    and how fast sculk spreads.
 - **A world's warmth by its star** (built: PlanetClass.warmth, PlanetNoise.Latitude): its class comes of its star's light and
   how far off it is, and where in its class's range it is moves its temperature noise (Earth's not at all): near the inner
   edge forest to the poles and little ice; near the outer one, snow to the middle latitudes. Kept with the planet, so ones
