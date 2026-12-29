@@ -974,6 +974,8 @@ bubble is driven by its strongest drive alone (compact drives don't add up to a 
 behind it, besides what else relativity does there. *Proposed for how:*
 - The cone narrows with speed as sound's does, the sine of its half angle light's speed over the ship's; the lens could draw it.
 - A ship it sweeps over is shaken; long-range sensors (Space-time anomalies) pick it up.
+- Cherenkov light (the user asked after it): a blue glow along the cone, bright in gas and dust, faint in empty space. A licence: it
+  takes a charge outrunning light where it is, and a ship in its bubble is at rest in the space round it.
 - What's gathered at the bubble's front comes out as a burst ahead as the ship drops out of warp.
 
 ## Ship gravity
