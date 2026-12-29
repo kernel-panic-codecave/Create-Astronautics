@@ -970,6 +970,12 @@ small ships, carries a small bubble at modest warp (maybe for a while, then rech
 barely at all: so a shuttle can cross between stars, slowly, which makes it inadvisable but for short hops. A ship's
 bubble is driven by its strongest drive alone (compact drives don't add up to a full one).
 
+**A wake in spacetime** (the user's, for the plan): at warp a ship drags something like a wake, or a Mach cone, through spacetime
+behind it, besides what else relativity does there. *Proposed for how:*
+- The cone narrows with speed as sound's does, the sine of its half angle light's speed over the ship's; the lens could draw it.
+- A ship it sweeps over is shaken; long-range sensors (Space-time anomalies) pick it up.
+- What's gathered at the bubble's front comes out as a burst ahead as the ship drops out of warp.
+
 ## Ship gravity
 
 Nothing pulls aboard a ship in space, so a **gravity generator** (a block, any ship's: Space Engineers') makes a down
