@@ -190,6 +190,7 @@ class NaturalWormholeGameTest {
 			there.getEntity(stand!!)?.discard()
 			remove(there, ship)
 			Wormholes.clear(there)
+			LocalFrames.remove(server, LocalFrames.idOf(there.dimension())!!)
 			succeed()
 		}
 	}
@@ -250,6 +251,7 @@ class NaturalWormholeGameTest {
 				assertTrue(LocalFrames.ships(end).none { it.uniqueId == id }) { "a ship still in the End" }
 				assertTrue(p.length() > radius - 10.0 && p.length() < radius + 40.0 && p.dot(going(ship)) > 0.0) { "out at $p going ${going(ship)}" }
 				remove(l, ship)
+				LocalFrames.remove(server, frame.id)
 				succeed()
 			}
 		}
