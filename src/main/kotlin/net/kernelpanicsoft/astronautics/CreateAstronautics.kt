@@ -25,6 +25,7 @@ import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
 import net.kernelpanicsoft.astronautics.sound.AstronauticsSounds
 import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.space.Debris
+import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SleepWarp
@@ -141,6 +142,7 @@ object CreateAstronautics {
 		CompactStars.init()
 		NaturalWormholes.init()
 		Debris.init()
+		FarShips.init()
 		EndPortals.init()
 		GlobeMaps.init()
 		LodTiles.init()

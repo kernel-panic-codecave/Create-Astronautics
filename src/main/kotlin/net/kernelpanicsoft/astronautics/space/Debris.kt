@@ -137,6 +137,9 @@ object Debris {
 	/** What there is of [mouth]'s rocks besides its seed; null if nothing yet. */
 	fun kept(server: MinecraftServer, mouth: LocalFrames.Mouth): Field? = data(server).fields[mouth]
 
+	/** Every rock that's a ship now. */
+	fun ships(server: MinecraftServer): Set<UUID> = data(server).fields.values.flatMapTo(HashSet()) { field -> field.live.values.map { it.ship } }
+
 	/** By galaxy too: the server's and the client's are two, in one game, and each keeps its own. */
 	private val fields = ConcurrentHashMap<Pair<Galaxy, LocalFrames.Mouth>, DebrisField>()
 

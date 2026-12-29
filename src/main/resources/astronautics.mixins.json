@@ -59,6 +59,7 @@
   },
   "mixins": [
     "HighShipChunksMixin",
+    "PlotChangeMixin",
     "world.HighPlayerChunksMixin",
     "world.StuckChunkSaveMixin",
     "world.SpawnOnLandMixin",

@@ -29,6 +29,7 @@ object FrameShifts {
 			pose.orientation().premul(shift.turn).normalize()
 		}
 		fun put(pose: Pose3dc): Pose3d = Pose3d(pose).also { put(it) }
+		FarShipView.shifted(about, to, shift.turn)
 		for (ship in SubLevelContainer.getContainer(level)?.allSubLevels.orEmpty()) {
 			if (ship !is ClientSubLevel || ship.isRemoved) continue
 			val buffer = ship.interpolator.buffer

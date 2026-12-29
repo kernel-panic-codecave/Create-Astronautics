@@ -28,6 +28,7 @@ import net.kernelpanicsoft.astronautics.client.lod.LodLit
 import net.minecraft.world.level.block.state.BlockState
 import net.neoforged.fml.loading.LoadingModList
 import org.joml.Matrix4f
+import org.joml.Vector3f
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL14
 import org.lwjgl.opengl.GL20
@@ -185,6 +186,7 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 		GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(id, "vxModelView"), false, seen.modelView.get(FloatArray(16)))
 		GL20.glUniformMatrix4fv(GL20.glGetUniformLocation(id, "vxProj"), false, seen.projection.get(FloatArray(16)))
 		GL20.glUniform2f(GL20.glGetUniformLocation(id, "GameFar"), seen.game.m22(), -seen.game.m32())
+		GL20.glUniform4f(GL20.glGetUniformLocation(id, "astroStar"), seen.star?.x ?: 0f, seen.star?.y ?: 0f, seen.star?.z ?: 0f, if (seen.star == null) 0f else 1f)
 		RenderSystem.enableDepthTest()
 		return id
 	}
@@ -265,8 +267,8 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 	interface Has { fun `astronautics$far`(): PackFar }
 	interface HasFiles { fun `astronautics$files`(): Files }
 
-	/** How the far ground's seen: from the camera, put on the screen, and as far as [reach] blocks; the [game]'s own projection. */
-	class Seen(val modelView: Matrix4f, val projection: Matrix4f, val game: Matrix4f, val reach: Double)
+	/** How the far ground's seen: from the camera, put on the screen, and as far as [reach] blocks; the [game]'s own projection; and which way its [star] is, as the camera sees it (null: where the pack has the Sun by the time of day). */
+	class Seen(val modelView: Matrix4f, val projection: Matrix4f, val game: Matrix4f, val reach: Double, val star: Vector3f? = null)
 
 	companion object {
 		private val LOGGER = LoggerFactory.getLogger("Astronautics shader packs")
@@ -293,9 +295,9 @@ class PackFar(private val pipeline: IrisRenderingPipeline, private val targets: 
 		private var frame = -1L
 
 		/** The far ground about to be drawn so, in frame [n]. */
-		fun seen(modelView: Matrix4f, projection: Matrix4f, game: Matrix4f, reach: Double, n: Long) {
+		fun seen(modelView: Matrix4f, projection: Matrix4f, game: Matrix4f, reach: Double, n: Long, star: Vector3f? = null) {
 			if (n != frame) { frame = n; before = view }
-			view = Seen(Matrix4f(modelView), Matrix4f(projection), Matrix4f(game), reach)
+			view = Seen(Matrix4f(modelView), Matrix4f(projection), Matrix4f(game), reach, star)
 		}
 
 		/** Whether it's ours to be: not if Voxy's here to do it. (Asked before there are mods.) */

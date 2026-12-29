@@ -253,12 +253,14 @@ class LodGpu : AutoCloseable {
 	/**
 	 * Where the camera is, how it's seen, and the planet it's on. [sun]: the star's way there (east, up, south) and how
 	 * much of the light's by it (voxels.fsh). [round]: seen as a sphere, from high up or from space (null: as nearly flat).
-	 * [globe]: from space, its ground a map of its globe (null: laid round the camera at its own scale).
+	 * [radius] 0: it's no planet's, laid flat (a ship's). [globe]: from space, its ground a map of its globe (null: laid round the camera at its own scale).
 	 */
 	class View(val modelView: Matrix4f, val projection: Matrix4f, val cx: Double, val cy: Double, val cz: Double, val sea: Int,
 		val radius: Float, val hazeStart: Float, val hazeEnd: Float, val haze: FloatArray, val shade: FloatArray,
 		val sun: FloatArray = floatArrayOf(0f, 1f, 0f, 0f), val round: Round? = null,
-		val sky: SurfaceSky.Seen? = null, val globe: OnGlobe? = null, val turned: Boolean = false) {
+		val sky: SurfaceSky.Seen? = null, val globe: OnGlobe? = null, val turned: Boolean = false,
+		/** Which way each face (LodMesher's) looks in the level, for a shader pack: something turned's nearest (a ship). */
+		val faces: IntArray = FACES) {
 		val bx = floor(cx).toInt()
 		val by = floor(cy).toInt()
 		val bz = floor(cz).toInt()
@@ -373,6 +375,7 @@ class LodGpu : AutoCloseable {
 		GL20.glUniform1f(u("HazeStart"), view.hazeStart)
 		GL20.glUniform1f(u("HazeEnd"), view.hazeEnd)
 		GL20.glUniform1fv(u("Shade"), view.shade)
+		GL20.glUniform1iv(u("Faces"), view.faces)
 		GL20.glUniform4f(u("Sun"), view.sun[0], view.sun[1], view.sun[2], view.sun[3])
 		for ((i, t) in intArrayOf(quadTexture, owners.texture, sections.texture, colours.texture, models.table.texture, models.lut.texture, shadeTexture).withIndex()) {
 			GlStateManager._activeTexture(GL20.GL_TEXTURE0 + UNIT + i)
@@ -525,6 +528,7 @@ class LodGpu : AutoCloseable {
 		/** The first texture unit ours are bound to (past those the game uses). */
 		private const val UNIT = 8
 		private val NO_SKY = FloatArray(4)
+		private val FACES = IntArray(6) { it }
 
 		/** Our shader's samplers, bound from [UNIT] on. */
 		private val SAMPLERS = listOf("Quads", "Owners", "Sections", "Colours", "Models", "Lut", "Shades", "Atlas", "Lightmap", "ChunkMask", "SkyTable", "Lies")

@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.astronautics.client.space.DebrisView
+import net.kernelpanicsoft.astronautics.client.space.FarShipView
 import net.kernelpanicsoft.astronautics.client.space.Clouds
 import net.kernelpanicsoft.astronautics.client.space.FrameShifts
 import net.kernelpanicsoft.astronautics.client.space.Giants
@@ -73,6 +74,7 @@ object AstronauticsClient {
 		LodTerrain.init()
 		CloudShade.init()
 		DebrisView.init()
+		FarShipView.init()
 		VoxelLod.init()
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)

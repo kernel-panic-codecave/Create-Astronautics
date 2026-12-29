@@ -137,20 +137,10 @@ object DebrisView {
 			val id = UUID.fromString(name)
 			val ship = container.getSubLevel(id) as? ClientSubLevel
 			if (ship == null) { here.remove(id); ready.remove(id); continue }
-			if (id !in ready && (compiled(ship) || level.gameTime - here.getOrPut(id) { level.gameTime } >= OVERLAP)) ready += id
+			if (id !in ready && (FarShipView.compiled(ship) || level.gameTime - here.getOrPut(id) { level.gameTime } >= OVERLAP)) ready += id
 			if (id in ready) hidden += index
 		}
 		return hidden
-	}
-
-	/** Whether all of [ship]'s blocks have been made ready to draw. */
-	private fun compiled(ship: ClientSubLevel): Boolean {
-		if (!ship.isFinalized) return false
-		val bounds = ship.plot.boundingBox ?: return false
-		val data = ship.renderData ?: return false
-		for (x in (bounds.minX() shr 4)..(bounds.maxX() shr 4)) for (y in (bounds.minY() shr 4)..(bounds.maxY() shr 4)) for (z in (bounds.minZ() shr 4)..(bounds.maxZ() shr 4))
-			if (!data.isSectionCompiled(x, y, z)) return false
-		return true
 	}
 
 	private fun draw(mesh: Mesh, hidden: Set<Int>, view: Matrix4f, projection: Matrix4f, turned: Quaterniond): Int {

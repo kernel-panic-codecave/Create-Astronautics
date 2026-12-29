@@ -3,6 +3,11 @@
 	uniform vec3 sunPosition;
 	#undef GetSunVector
 	#define GetSunVector() normalize(sunPosition)
+#elif defined OVERWORLD
+	// (What's far off is lit so too where it's told: ships in space, PackFar.Seen's star, as the camera sees it; its w 0, not.)
+	uniform vec4 astroStar;
+	#undef GetSunVector
+	#define GetSunVector() (astroStar.w > 0.5 ? astroStar.xyz : normalize((gbufferModelView * vec4(vec3(-sin(overworldAngle), cos(overworldAngle) * SUN_ROTATION_DATA) * 2000.0, 1.0)).xyz))
 #endif
 
 // Our sky (PackSky): the star's height, the horizon's, how bright it's taken, and whose it is (0 the pack's, 1 ours, 2 ours

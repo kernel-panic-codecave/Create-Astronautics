@@ -238,12 +238,12 @@ object Giants {
 		SurfaceSky.drawn(quad, Matrix4f(), Matrix4f())
 	}
 
-	/** In a giant's air, things fade into it as far off as it's seen through. */
+	/** In a giant's air, things fade into it as far off as it's seen through; elsewhere in space there's nothing to fade into (a ship past the render distance would be black). */
 	fun fog(event: ViewportEvent.RenderFog) {
-		val air = within ?: return
+		val air = within
 		if (event.mode != FogRenderer.FogMode.FOG_TERRAIN || event.camera.fluidInCamera != FogType.NONE || !SpaceDimensions.isSpace(Minecraft.getInstance().level ?: return)) return
-		event.nearPlaneDistance = 0f
-		event.farPlaneDistance = air.sight.coerceAtMost(1.0e6).toFloat()
+		event.nearPlaneDistance = if (air == null) 0.9e6f else 0f
+		event.farPlaneDistance = (air?.sight ?: 1.0e6).coerceAtMost(1.0e6).toFloat()
 		event.isCanceled = true
 	}
 

@@ -63,6 +63,7 @@ flat out float steeper;
 // (A shader pack's, PackFar: which way its face looks and the number the pack knows its block by; and packOffset, how far it
 // has every frame shifted.)
 uniform isamplerBuffer Numbers;
+uniform int Faces[6];
 flat out int facing;
 flat out int number;
 #endif
@@ -138,13 +139,18 @@ void main() {
 	vec3 rel = vec3(origin) + p * float(1 << level) - CamFrac;
 	// (Its place on the map from the chunk mask's corner, in blocks: which chunk it's over, for the fragment.)
 	maskPlace = vec2(origin.xz - MaskOrigin) + p.xz * float(1 << level);
-	// (On the sphere: globe.glsl.)
-	vec3 off = laid(rel.xz, Radius, beyond);
-	vec3 at = (Radius + CameraHeight + rel.y) * off + vec3(0.0, rel.y, 0.0);
+	// (On the sphere: globe.glsl. Or, a ship's, on none: Radius 0. One so big it's flat won't do, the GPU's sines being too coarse for it.)
+	vec3 off = vec3(0.0);
+	vec3 at = rel;
+	beyond = -1.0;
+	if (Radius > 0.0) {
+		off = laid(rel.xz, Radius, beyond);
+		at = (Radius + CameraHeight + rel.y) * off + vec3(0.0, rel.y, 0.0);
+	}
 	gl_Position = ProjMat * ModelViewMat * vec4(at, 1.0);
 #ifdef PACKED
 	gl_Position.xy += packOffset() * gl_Position.w;
-	facing = face;
+	facing = Faces[face];
 	number = texelFetch(Numbers, block).x;
 #endif
 	vertexDistance = length(at);

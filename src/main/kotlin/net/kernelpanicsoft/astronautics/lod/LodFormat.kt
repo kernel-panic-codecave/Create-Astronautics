@@ -192,6 +192,9 @@ object LodFormat {
 		return out.copyOf(ZstdDecompressor().decompress(stored, 0, stored.size, out, 0, out.size))
 	}
 
+	/** A zstd frame of [size] bytes, back. */
+	fun decompress(stored: ByteArray, size: Int): ByteArray = ByteArray(size).also { ZstdDecompressor().decompress(stored, 0, stored.size, it, 0, size) }
+
 	/** A section's header's length: magic, version and spare, name, child mask, table's length. */
 	private const val HEADER = 4 + 4 + 8 + 4 + 4
 
