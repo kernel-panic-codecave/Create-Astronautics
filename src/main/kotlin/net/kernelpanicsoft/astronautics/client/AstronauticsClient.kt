@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.astronautics.client.space.Clouds
+import net.kernelpanicsoft.astronautics.client.space.CutGround
 import net.kernelpanicsoft.astronautics.client.space.Giants
 import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.LodTerrain
@@ -119,6 +120,7 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SpaceSky::fogColour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.RenderFog::class.java, Giants::fog)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, SurfaceSky::fogColour)
+		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, CutGround::colour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)

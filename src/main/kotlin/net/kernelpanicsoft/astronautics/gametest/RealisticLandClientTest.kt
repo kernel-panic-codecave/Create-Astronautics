@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.gametest
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.space.CutGround
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
@@ -172,6 +173,7 @@ class RealisticLandClientTest {
 				}
 				CreateAstronautics.LOGGER.info("Realistic land: {} {} after {} ticks", view.name, if (still >= 3) "settled" else "still coming", waited)
 				takeScreenshot("realistic_${view.name}")
+				if (view.cave != null) CreateAstronautics.LOGGER.info("Realistic land: {}: {} faces of ground cut off, {} dark", view.name, computeOnClient { _ -> CutGround.drawn }, computeOnClient { _ -> CutGround.dark })
 				// (What's really there, by what far terrain takes it for: at a crater's lake; and any straight step across ice.)
 				if (view.name == "sulfur_lake" || view.name == "ice_shelf") {
 					val a = yaw * PI / 180

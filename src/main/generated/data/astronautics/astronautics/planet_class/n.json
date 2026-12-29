@@ -23,6 +23,16 @@
     "heat"
   ],
   "letter": "N",
+  "ores": {
+    "c:ores/coal": 0.0,
+    "c:ores/copper": 1.4,
+    "c:ores/diamond": 1.8,
+    "c:ores/gold": 1.3,
+    "c:ores/lapis": 0.5,
+    "c:ores/lead": 1.5,
+    "c:ores/redstone": 1.5,
+    "c:ores/zinc": 1.4
+  },
   "pressure": 90.0,
   "priority": 1,
   "volcanoes": {

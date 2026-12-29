@@ -1169,16 +1169,15 @@ written as a plan.
   - Caverns (the user's; built: `Caverns`, `PlanetLand.cave`): one to four chambers 100 to 300 blocks across, some 80 high under mountains, joined by passages; one
     water through them all, with a river between their lakes; pillars, ledges; some fallen in, a sheer hole down to them. Sealed off from rivers and the sea.
     Lush caves where it's rainy over them, dripstone caves where it's drier. Lava tubes down the sides of volcanoes, open at their lower ends.
-  - Ores by world (the user's): which, how much and how deep the planet style's, from how the world came to be. Coal only where
-    there's been life enough to bury (class M); others by their making. A style that says nothing has the game's own. A
-    pack's or mod's ores in the lists too, by tag; what Create needs (iron, copper, zinc) all found on the starting world.
-    (Not only Realistic's: any world type's planets can.)
-    How much of an ore a planet has is two things multiplied (the user's): its type's weight, for the ores we know (the game's,
-    Create's and common mods', by tag), and its own luck, from its seed, for every ore. One we don't know has no weight, only
-    the luck, so a mod's ore is rich on one world and scarce on the next all the same. The luck has its reasons where it can:
-    one class M had a longer Carboniferous than another, and so more coal (its age, water and warmth). No luck takes an ore
-    from the starting world, or leaves it scarce there.
-    Whatever's placed as the game's ores are (an ore feature, whose blocks say which ore) can be scaled so, known or not.
+  - Ores by world (the user's; `Ores`, `Body.richness`): how much of each ore a planet has is its class's weight for it
+    (`PlanetClass.ores`, data driven, by the ore's tag) times its own luck, from its seed. An ore no class speaks of has only
+    the luck, so a mod's is rich on one world and scarce on the next all the same. Coal only where there's been life enough
+    to bury. The overworld's and the nether's are as the game has them. That many times as many veins, wherever the game or
+    a mod would put them (an ore feature, whose blocks say which ore it is).
+    Not yet: Create's layered ores, ancient debris and large veins, which aren't placed that way; how deep each lies.
+  - Seen from in a cave (`CutGround`): the far terrain is only a surface, so where the loaded chunks end the ground's closed
+    off by a dark face, from the world's bottom to just under its surface; else a cave going on past there
+    looks out through the ground. Deep in the ground a fog as dark is thick before then, so the edge isn't seen (the user's). The caves past there aren't drawn.
   - Surfaces by slope and wear (built: `Wear`): bare rock where it's too steep for soil, scree under it, silt by rivers, asked before the
     game's own surface rules; biomes whose ground is their own rock, ice or bands left as they are. Far terrain asks the same,
     a slope seen over many blocks made up for looking gentler; from very far off, as much is bare as is on the whole.

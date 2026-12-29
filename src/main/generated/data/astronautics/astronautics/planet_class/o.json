@@ -14,6 +14,13 @@
     "astronautics:oxygen": 0.24
   },
   "letter": "O",
+  "ores": {
+    "c:ores/coal": 0.4,
+    "c:ores/copper": 1.4,
+    "c:ores/gold": 1.2,
+    "c:ores/lapis": 1.4,
+    "c:ores/zinc": 1.4
+  },
   "pressure": 1.2,
   "usual": {
     "cold": 265.0,

@@ -16,6 +16,16 @@
     "radiation"
   ],
   "letter": "Y",
+  "ores": {
+    "c:ores/coal": 0.0,
+    "c:ores/copper": 1.6,
+    "c:ores/emerald": 0.3,
+    "c:ores/gold": 1.5,
+    "c:ores/lapis": 0.0,
+    "c:ores/lead": 1.4,
+    "c:ores/platinum": 1.4,
+    "c:ores/redstone": 1.6
+  },
   "pressure": 3.0,
   "volcanoes": {
     "active": 0.9,

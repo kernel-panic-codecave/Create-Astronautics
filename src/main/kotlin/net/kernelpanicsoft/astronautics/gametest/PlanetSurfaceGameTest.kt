@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.world.Ores
+import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext
+import net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest
+import java.util.Optional
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
@@ -295,6 +300,36 @@ class PlanetSurfaceGameTest {
 		assertTrue(bare.isEmpty()) { "no style: $bare" }
 		assertTrue(read.found == listOf(PlanetClass.Found(temperature = PlanetClass.Zone.HABITABLE.band, mass = PlanetClass.Band(above = 0.5)))) { "read as ${read.found}" }
 		assertTrue(wrong.isError) { "a zone there isn't was read" }
+		succeed()
+	}
+
+	/** Mars's ore: by [Ores], no coal, and iron as much as it's rich in it; the overworld's as the game has it. */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 6000)
+	fun GameTestHelper.oresByPlanet() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val mars = galaxy.system(galaxy.home).bodies.single { it.name == "Mars" }
+		val planet = PlanetSurfaces.surface(server, galaxy.home.id, mars)!!
+		val much = Ores.richness(planet, "c:ores/iron")
+		assertTrue(much == mars.richness(galaxy.home.id, "c:ores/iron") && Ores.richness(planet, "c:ores/coal") == 0.0 && Ores.richness(server.overworld(), "c:ores/coal") == 1.0) { "Mars's iron $much" }
+		assertTrue(Ores.ore(Blocks.DEEPSLATE_IRON_ORE) == "c:ores/iron" && Ores.ore(Blocks.GRANITE) == null) { "iron ore is ${Ores.ore(Blocks.DEEPSLATE_IRON_ORE)}, granite ${Ores.ore(Blocks.GRANITE)}" }
+		// (How often a vein's put, told by counting; then the ground itself.)
+		val config = OreConfiguration(TagMatchTest(BlockTags.STONE_ORE_REPLACEABLES), Blocks.IRON_ORE.defaultBlockState(), 8)
+		val random = RandomSource.create(5)
+		var veins = 0
+		repeat(4000) { Ores.place(FeaturePlaceContext(Optional.empty(), planet, planet.chunkSource.generator, random, BlockPos(100, 20, 100), config)) { veins++; it.origin().x shr 4 == 6 && it.origin().z shr 4 == 6 } }
+		val found = HashMap<String, Int>()
+		val at = BlockPos.MutableBlockPos()
+		for (cx in 0..2) for (cz in 0..2) {
+			val chunk = planet.getChunk(7301 + cx, -2207 + cz, ChunkStatus.FEATURES, true)!!
+			for (x in 0..15) for (z in 0..15) for (y in planet.minBuildHeight until 128) {
+				val state = chunk.getBlockState(at.set(chunk.pos.minBlockX + x, y, chunk.pos.minBlockZ + z))
+				if (!state.isAir) Ores.ore(state.block)?.let { found.merge(it, 1, Int::plus) }
+			}
+		}
+		CreateAstronautics.LOGGER.info("Ores: Mars's iron {} times the usual, {} veins for 4000; in nine chunks {}; about it: {}", much, veins, found, Ores.about(galaxy.home.id, mars)?.string)
+		assertTrue(abs(veins / 4000.0 - much) < 0.05) { "$veins veins for 4000, at $much" }
+		assertTrue("c:ores/coal" !in found && (found["c:ores/iron"] ?: 0) > 100) { "found $found" }
 		succeed()
 	}
 

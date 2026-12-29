@@ -59,6 +59,7 @@ import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.Strata
 import net.kernelpanicsoft.astronautics.world.Wear
 import net.kernelpanicsoft.astronautics.world.GiantStyleFiles
+import net.kernelpanicsoft.astronautics.world.Ores
 import net.kernelpanicsoft.astronautics.world.PlanetClassFiles
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PonderflatGenerator
@@ -85,6 +86,7 @@ object CreateAstronautics {
 		AstronauticsConfig.init()
 		PlanetClassFiles.init()
 		GiantStyleFiles.init()
+		Ores.init()
 		PlanetStyles.init()
 		AstronauticsRegistries.init()
 		AstronauticsFieldTypes.init()

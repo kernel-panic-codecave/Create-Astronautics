@@ -154,8 +154,10 @@ object LodTerrain {
 		if (PlanetGravity.of(level) == null) return
 		// (No air, no haze.)
 		val clear = if (SurfaceSky.airless(level)) CLEAR else 1.0
-		event.nearPlaneDistance = (0.3 * reach * clear).toFloat()
-		event.farPlaneDistance = (reach * clear).toFloat()
+		// (Deep in a cave, dark before the last chunk.)
+		val far = CutGround.far(reach * clear)
+		event.nearPlaneDistance = (0.3 * far).toFloat()
+		event.farPlaneDistance = far.toFloat()
 		event.isCanceled = true
 	}
 
@@ -325,7 +327,7 @@ object LodTerrain {
 		shader.safeGetUniform("Radius").set(radius.toFloat())
 		shader.safeGetUniform("CameraHeight").set(height.toFloat())
 		shader.safeGetUniform("Hole").set(hole.toFloat())
-		val fog = RenderSystem.getShaderFogColor()
+		val fog = CutGround.open ?: RenderSystem.getShaderFogColor()
 		shader.safeGetUniform("HazeColor").set(fog[0], fog[1], fog[2], 1f)
 		shader.safeGetUniform("HazeStart").set((0.3 * reach).toFloat())
 		shader.safeGetUniform("HazeEnd").set(reach.toFloat())
@@ -352,6 +354,7 @@ object LodTerrain {
 		RenderSystem.enableCull()
 		// (The real chunks drawn over it, whatever its depth.)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
+		if (across == null) Minecraft.getInstance().level?.let { CutGround.draw(it, modelView, Vec3(cx, height + PlanetGravity.of(it)!!.sea, cz)) }
 	}
 
 	/**
