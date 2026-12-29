@@ -923,7 +923,7 @@ push that way. For KSP's flight, by roles:
   carried, small by then); under the plane, over the place it aimed for, a block for a block; antigravity on,
   dampeners on, down. Up, the same backwards. (Arriving slow keeps terrain's chunks loading ahead of it.)
 
-**Fuels, and what opens what** (decided with the user; none of it built; to be started after the black holes):
+**Fuels, and what opens what** (decided with the user; none of it built; only planned for now):
 - **Degenerate matter** fuels impulse engines. A **synchrotron** makes it, from what the Overworld and its system have.
 - **Exotic matter** and degenerate matter both are needed for warp. A larger **particle accelerator** makes the two of them; building it
   takes materials from the End.
