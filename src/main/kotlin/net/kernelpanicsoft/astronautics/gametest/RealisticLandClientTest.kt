@@ -173,6 +173,12 @@ class RealisticLandClientTest {
 				}
 				CreateAstronautics.LOGGER.info("Realistic land: {} {} after {} ticks", view.name, if (still >= 3) "settled" else "still coming", waited)
 				takeScreenshot("realistic_${view.name}")
+				// (What far terrain has ahead, where something's still to come of it.)
+				if (still < 3) for (off in listOf(250, 600, 1500, 4000)) {
+					val ax = x - (sin(yaw * PI / 180) * off).toInt(); val az = z + (cos(yaw * PI / 180) * off).toInt()
+					CreateAstronautics.LOGGER.info("Realistic land: {} at {} ahead: tree {}", view.name, off, computeOnClient { mc -> VoxelLod.describe(mc.level!!, ax, 100, az) })
+					CreateAstronautics.LOGGER.info("Realistic land: {} at {} ahead: tiles {}", view.name, off, computeOnClient { mc -> VoxelLod.tilesOver(mc.level!!, ax, az) })
+				}
 				if (view.cave != null) CreateAstronautics.LOGGER.info("Realistic land: {}: {} faces of ground cut off, {} dark", view.name, computeOnClient { _ -> CutGround.drawn }, computeOnClient { _ -> CutGround.dark })
 				// (What's really there, by what far terrain takes it for: at a crater's lake; and any straight step across ice.)
 				if (view.name == "sulfur_lake" || view.name == "ice_shelf") {

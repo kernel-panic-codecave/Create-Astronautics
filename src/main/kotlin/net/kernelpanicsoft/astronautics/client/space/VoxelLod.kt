@@ -340,6 +340,12 @@ object VoxelLod {
 	/** What the LOD's tree has over block ([x], [y], [z]) of [level], level by level (for tests). */
 	fun describe(level: ClientLevel, x: Int, y: Int, z: Int): String = drawings[level.dimension().location().toString()]?.tree?.describe(x, y, z) ?: "no tree"
 
+	/** The tiles block column ([x], [z]) of [level] is made from at every level from [top] down, and whether each is here (for tests). */
+	fun tilesOver(level: ClientLevel, x: Int, z: Int, top: Int = LodTree.TOP): String {
+		val name = level.dimension().location().toString()
+		return (top downTo 0).joinToString("; ") { l -> "$l: ${generatedOf(name).state(Key(name, l, x shr (5 + l), 0, z shr (5 + l)))}" }
+	}
+
 	/** Whether a level's store's open (for tests): its folder. */
 	fun storeOf(level: ClientLevel): Path? = places[level.dimension().location().toString()]?.store?.dir
 

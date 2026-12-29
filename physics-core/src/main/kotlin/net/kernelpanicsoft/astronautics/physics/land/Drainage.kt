@@ -47,9 +47,11 @@ internal class Drainage(private val land: Land) {
 		var bank = 0.0
 		var apart = 0.0
 		var shore = 0.0
-		/** The lowest a glacier comes to there (as asked; [Double.MAX_VALUE]: none does), and how high the one there is stands. */
+		/** The lowest a glacier comes to there (as asked; [Double.MAX_VALUE]: none does), and how many there are, how high each stands, and the river it's in place of ([rivers]). */
 		var lowest = Double.MAX_VALUE
-		var glacier = Land.NONE
+		var glaciers = 0
+		val ices = DoubleArray(12)
+		val rivers = DoubleArray(12)
 		var valley = 0.0
 		var held = 0.0
 		/** Whether that river's a lake there. */
@@ -579,7 +581,7 @@ internal class Drainage(private val land: Land) {
 		val above = max(max(country.summit - land.settings.sea, 0.0) / steep, if (q.plateau > 0.0) CANYON else 0.0)
 		q.canyon = Double.MAX_VALUE
 		var held = Double.MAX_VALUE
-		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR; q.lake = false; q.glacier = Land.NONE
+		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR; q.lake = false; q.glaciers = 0
 		q.valley = country.low
 		var bank = 0.0
 		var lowest = Double.MAX_VALUE
@@ -651,7 +653,8 @@ internal class Drainage(private val land: Land) {
 				if (n <= 2 && q.lowest < Double.MAX_VALUE) {
 					val long = pieces * channel.apart
 					val falls = (channel.level(max(at - 0.03, 0.0)) - channel.level(min(at + 0.03, 1.0))) / (0.06 * long)
-					q.glacier = max(q.glacier, Ice.glacier(n, level, q.lowest, d, at * long, falls, country.summit - level))
+					val ice = Ice.glacier(n, level, q.lowest, d, at * long, falls, country.summit - level)
+					if (ice != Land.NONE && q.glaciers < q.ices.size) { q.ices[q.glaciers] = ice; q.rivers[q.glaciers++] = level }
 				}
 				if (dry > reach) continue
 				val wide = (0.5 * (channel.wide + (channel.endWide - channel.wide) * at)).let { max(it, min(0.5 * every, 3.0 * it)) }

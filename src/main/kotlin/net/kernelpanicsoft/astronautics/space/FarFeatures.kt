@@ -74,8 +74,8 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 	private val grounds = kept<Ground>(6000)
 	private val decorations = kept<Decoration>(3000)
 
-	/** A biome's columns, of its chunks tried so far: what stood on each (null, nothing). */
-	private class Pool { val chunks = HashSet<Long>(); @Volatile var columns: Array<Canopy?> = emptyArray() }
+	/** A biome's columns, of its chunks tried so far: what stood on each (null, nothing), those on land and those under a fluid apart (a forest's lake has no trees in it). */
+	private class Pool { val chunks = HashSet<Long>(); @Volatile var dry: Array<Canopy?> = emptyArray(); @Volatile var wet: Array<Canopy?> = emptyArray() }
 	private val pools = ConcurrentHashMap<String, Pool>()
 
 	fun holder(name: String): Holder<Biome> = holders.computeIfAbsent(name) { biomes.getHolderOrThrow(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(it))) }
@@ -172,14 +172,15 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 					val h = yOf(d.at[n]) - g.surface(k)
 					if (h > 0 && h > (top[k]?.height ?: 0)) top[k] = Canopy(minOf(h, 255), Block.stateById(d.state[n]))
 				}
-				pool.columns = pool.columns + top.filterIndexed { k, _ -> g.biome[k] == holder }
+				pool.dry += top.filterIndexed { k, _ -> g.biome[k] == holder && g.fluid[k] == null }
+				pool.wet += top.filterIndexed { k, _ -> g.biome[k] == holder && g.fluid[k] != null }
 			}
 		}
 	}
 
-	/** What stands on a cell of [biome] at ([x], [z]): one of its columns ([prepare]), by the place; null for nothing. */
-	fun canopy(biome: String, x: Int, z: Int): Canopy? {
-		val columns = pools[biome]?.columns ?: return null
+	/** What stands on a cell of [biome] at ([x], [z]), under a fluid or not ([wet]): one of its columns ([prepare]), by the place; null for nothing. */
+	fun canopy(biome: String, x: Int, z: Int, wet: Boolean): Canopy? {
+		val columns = pools[biome]?.let { if (wet) it.wet else it.dry } ?: return null
 		if (columns.isEmpty()) return null
 		val h = Mth.getSeed(x, 0, z)
 		return columns[((h xor (h ushr 21)) * -7046029254386353131L ushr 24).mod(columns.size.toLong()).toInt()]

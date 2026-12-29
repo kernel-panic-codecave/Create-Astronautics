@@ -420,7 +420,7 @@ object LodTiles {
 					val biome = names[biomes[k].toInt() and 0xFF]
 					val wet = fluids[k] != 0.toByte()
 					val top = if (wet) maxOf(tops[k], heights[k]).toInt() else heights[k].toInt()
-					features.canopy(biome, x, z)?.let { c ->
+					features.canopy(biome, x, z, wet)?.let { c ->
 						val at = block(c.state)
 						if (at < 255) { canopyHeights[k] = c.height.toByte(); canopy[k] = (at + 1).toByte() }
 					}

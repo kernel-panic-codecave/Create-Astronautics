@@ -202,6 +202,20 @@ class LandTest {
 	}
 
 	@Test
+	fun `a side valley's glacier ends where a greater one has cut its ground away`() {
+		val land = Land(20L, 8_000_000, Land.Settings(1.0, true, 63.0, Land.Beds(1.0, 1.0, 1.0, 0.0), Land.Volcanism(0.3, 0.015, 0.3, 0.2, 1.0, 0.4, true), true), { _, _ -> false },
+			{ _, _, out -> out[0] = -0.6; out[1] = -1.0e9; out[2] = 0.0 }) { _, _ -> 0.3 }
+		// (Where they stood on as towers, 70 blocks and more over the ground.)
+		for ((x, z) in listOf(1774399.0 to 243445.0, -2449875.0 to -24522.0, 2314278.0 to -1476111.0, -1896786.0 to 59364.0, 1899299.0 to -633647.0)) {
+			val deep = (-15..15).flatMap { j -> (-15..15).map { i -> land.at(x + i * 8, z + j * 8).let { p -> p.ice?.let { p.height - it.ground } ?: 0.0 } } }
+			assertTrue(deep.any { it > 5.0 }, "no ice by $x, $z")
+			assertTrue(deep.all { it < 60.0 }, "ice ${deep.max()} thick by $x, $z")
+		}
+		// (And the greater one goes on under it.)
+		assertTrue(land.at(1774399.0, 243445.0).ice != null)
+	}
+
+	@Test
 	fun `from far off it is as high as from near`() {
 		var sum = 0.0; var square = 0.0; val places = inland(150, 5)
 		for ((x, z) in places) {

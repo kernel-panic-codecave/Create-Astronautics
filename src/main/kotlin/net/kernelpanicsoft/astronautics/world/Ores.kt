@@ -71,10 +71,13 @@ object Ores {
 		return placed
 	}
 
+	/** Ancient debris: not a vein (ScatteredOreFeature), so as the game has it everywhere, and not spoken of. */
+	private const val SCATTERED = "ores/netherite_scrap"
+
 	/** What [body] of star [star] is rich in, short of and without, of all the ores there are; null if nothing's out of the usual. */
 	fun about(star: Long, body: Body): Component? {
 		if (body.build.giant || body.overworld || body.nether) return null
-		val known = BuiltInRegistries.BLOCK.tagNames.map { it.location() }.filter { it.namespace == "c" && it.path.startsWith("ores/") }.toList()
+		val known = BuiltInRegistries.BLOCK.tagNames.map { it.location() }.filter { it.namespace == "c" && it.path.startsWith("ores/") && it.path != SCATTERED }.toList()
 			.filter { id -> BuiltInRegistries.BLOCK.getTagOrEmpty(TagKey.create(Registries.BLOCK, id)).any() }
 			.sortedBy { it.path }.associateWith { body.richness(star, it.toString()) }
 		fun line(key: String, of: Map<ResourceLocation, Double>): Component? =

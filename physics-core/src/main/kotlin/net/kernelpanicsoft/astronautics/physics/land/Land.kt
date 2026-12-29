@@ -170,7 +170,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		val room = room.get()
 		val chill = room.chill
 		val q = room.query
-		q.lowest = Double.MAX_VALUE; q.glacier = NONE
+		q.lowest = Double.MAX_VALUE; q.glaciers = 0
 		if (cold == null) return sprung(x, z, cell)
 		cold.at(x, z, chill)
 		if (chill[0] < 0.35) q.lowest = Ice.lowest(chill[0])
@@ -189,7 +189,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		if (place.fire != null && (place.fire.bare > 0.4 || place.fire.lava != NONE || place.fire.spring != null)) return place
 		val ice = room.ice
 		globe.toGlobe(x, z, room.at)
-		this.ice.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, room.country, place.height, place.water, q.glacier, within, cell, ice)
+		this.ice.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, room.country, place.height, place.water, q, within, cell, ice)
 		if (ice.top == NONE) return place
 		return Place(min(ice.top, HIGHEST + 8.0), NONE, NONE, place.inland, place.erosion, place.ridges, place.range, place.table, place.shore, false, place.fire, Sheet(ice.from, place.height, ice.rubble))
 	}
@@ -199,7 +199,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	private fun holed(x: Double, z: Double, place: Place, cell: Double): Place {
 		val room = room.get(); val out = room.cave
 		globe.toGlobe(x, z, room.at)
-		val any = caverns.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, out) { room.query.glacier = NONE; ground(x, z, cell) }
+		val any = caverns.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, out) { room.query.glaciers = 0; ground(x, z, cell) }
 		if (!any || out.hole <= 0.0) return place
 		// (Its lip first, the chamber still under that; then sheer.)
 		if (out.hole < LIP) return Place(place.height - 1.6 * out.hole, NONE, NONE, place.inland, place.erosion, place.ridges, place.range, place.table, place.shore)
@@ -236,7 +236,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		val place = ground(x, z, cell)
 		if (place.fire == null && cell <= HOLES && settings.worn && place.water == NONE && place.bank == NONE && place.height > settings.sea + 3.0) return holed(x, z, place, cell)
 		if (place.fire == null || !settings.volcanoes.lakes || cell > SPRINGS) return place
-		return springs.at(x, z, place, room.get().volcano) { room.get().query.glacier = NONE; ground(x, z, cell) }
+		return springs.at(x, z, place, room.get().volcano) { room.get().query.glaciers = 0; ground(x, z, cell) }
 	}
 
 	internal fun ground(x: Double, z: Double, cell: Double): Place {

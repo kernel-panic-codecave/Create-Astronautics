@@ -32,15 +32,17 @@ internal class Ice(private val land: Land) {
 	private val lattice = Lattice(land.side.toDouble(), 2 * max(2, (land.side / 2.0 / APART).roundToInt()))
 	private val bergs = AtomicReferenceArray<Kept>(KEPT)
 
-	/** What there is at ([x], [z]) (at [gx], [gy], [gz] on the globe, blocks), of [country], its ground [ground] high and water up to [water], a glacier in its valley up to [glacier]; how far [within] a sheet it is (blocks; less than 0: outside); seen every [cell] blocks. */
-	fun ask(x: Double, z: Double, gx: Double, gy: Double, gz: Double, country: Land.Country, ground: Double, water: Double, glacier: Double, within: Double, cell: Double, out: Query) {
+	/** What there is at ([x], [z]) (at [gx], [gy], [gz] on the globe, blocks), of [country], its ground [ground] high and water up to [water], any glaciers in its valleys as [valleys] has them; how far [within] a sheet it is (blocks; less than 0: outside); seen every [cell] blocks. */
+	fun ask(x: Double, z: Double, gx: Double, gy: Double, gz: Double, country: Land.Country, ground: Double, water: Double, valleys: Drainage.Query, within: Double, cell: Double, out: Query) {
 		out.top = Land.NONE; out.from = Land.NONE; out.rubble = false
 		val sea = land.settings.sea
 		val inland = country.inland - Land.COAST
 		if (within > -SHED && land.settings.wet && inland < 0.0 && ground < sea) { afloat(x, z, gx, gy, gz, inland, ground, within, cell, out); return }
 		// (Its edge in lobes.)
 		val inside = if (within > -3.0 * LOBES) within + LOBES * noise.at(gx / 9000.0, gy / 9000.0, gz / 9000.0, 4) else -1.0
-		var top = glacier
+		// (Where a greater valley's cut away the ground it'd lie on, it ends, breaking off over the edge: not a tower as high as it was.)
+		var top = Land.NONE
+		for (k in 0 until valleys.glaciers) top = max(top, valleys.ices[k] - BREAKS * max(valleys.rivers[k] - ground - HANGS, 0.0))
 		if (inside > 0.0) {
 			val swell = 5.0 * noise.at(gx / 900.0, gy / 900.0, gz / 900.0, 2)
 			val base = if (inland < 0.0) (if (land.settings.wet) max(ground, sea) else ground) else country.low + 0.12 * (country.summit - country.low)
@@ -142,6 +144,9 @@ internal class Ice(private val land: Land) {
 		}
 
 		private const val NARROW = 7.0
+		/** How far (blocks) the ground may be under a glacier's river before it breaks off, and how fast it's gone past that. */
+		private const val HANGS = 8.0
+		private const val BREAKS = 3.0
 		private val WIDE = doubleArrayOf(210.0, 135.0, 60.0)
 		private val DEEP = doubleArrayOf(52.0, 38.0, 17.0)
 	}
