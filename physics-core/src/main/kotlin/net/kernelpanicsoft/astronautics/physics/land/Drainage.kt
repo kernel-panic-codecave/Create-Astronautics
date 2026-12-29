@@ -14,6 +14,7 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 /**
  * Where [land]'s water runs: channels in five sizes. Each size is a lattice over the ground, a spring somewhere in each of
@@ -169,21 +170,13 @@ internal class Drainage(private val land: Land) {
 		found.toTypedArray()
 	}
 
-	private inner class Size(val level: Int, val cells: Int) {
-		val cell = land.side.toDouble() / cells
+	private inner class Size(val level: Int, cells: Int) : Lattice(land.side.toDouble(), cells) {
 		val springs = AtomicReferenceArray<Kept<Spring>>(KEPT)
 		val channels = AtomicReferenceArray<Kept<Channel?>>(KEPT)
+		val courses = AtomicReferenceArray<Kept<Channel?>>(KEPT)
 		val joins = AtomicReferenceArray<Kept<IntArray>>(KEPT)
 		val flows = AtomicReferenceArray<Kept<Int>>(KEPT)
 		val longs = AtomicReferenceArray<Kept<Array<Afar>>>(KEPT)
-
-		/** Cell ([i], [j])'s own on the map (as a number), and whether it's that turned half round. */
-		fun own(i: Int, j: Int): Long {
-			val a = i.mod(cells); val b = j.mod(cells)
-			val a2 = (cells / 2 - 1 - a).mod(cells); val b2 = (cells / 2 - 1 - b).mod(cells)
-			val turned = b2 < b || b2 == b && a2 < a
-			return if (turned) (a2.toLong() shl 32) or (b2.toLong() shl 1) or 1L else (a.toLong() shl 32) or (b.toLong() shl 1)
-		}
 	}
 
 	private class Kept<T>(val key: Long, val value: T)
@@ -365,15 +358,119 @@ internal class Drainage(private val land: Land) {
 		return doubleArrayOf(0.0, 0.0)
 	}
 
-	private fun channel(size: Size, own: Long): Channel? = kept(size.channels, own) {
+	/** Own cell [own]'s channel, as it runs: to the first other of its size it'd cross that starts lower, and into that there. */
+	private fun channel(size: Size, own: Long): Channel? = if (size.level > 2) course(size, own) else kept(size.channels, own) { course(size, own)?.let { met(size, own, it, true) } }
+
+	/** Own cell [own]'s channel [it], but ending where it first crosses another: of its size, that starts lower ([same]); or a wider one, however high (it's raised to that, if it must be). */
+	private fun met(size: Size, own: Long, it: Channel, same: Boolean): Channel {
+		val pieces = it.xs.size - 1
+		var at = 1.0 - ENDS / max(pieces.toDouble(), ENDS + 1.0)
+		if (it.lake != null) at = min(at, it.lake.from)
+		var into: Channel? = null; var on = 0.0
+		crossed(size, own, it, if (same) size.level..size.level else 0 until size.level) { by, x, z, sign, cell ->
+			if (same && !(by.top < it.top || by.top == it.top && by.down < it.down)) return@crossed
+			val first = crossing(it, by, x, z, sign, at) ?: return@crossed
+			// (If that itself runs so far, and not into another before.)
+			val whole = if (same) channel(size, cell) ?: return@crossed else by
+			val there = if (whole === by) first else crossing(it, whole, x, z, sign, at) ?: return@crossed
+			at = there[0]; on = there[1]; into = whole
+		}
+		val to = into ?: return it
+		val k = min((at * pieces).toInt(), pieces - 1); val f = at * pieces - k
+		val xs = it.xs.copyOf(k + 2); val zs = it.zs.copyOf(k + 2)
+		xs[k + 1] = it.xs[k] + (it.xs[k + 1] - it.xs[k]) * f; zs[k + 1] = it.zs[k] + (it.zs[k + 1] - it.zs[k]) * f
+		val end = to.level(on); val endDown = to.down + (to.endDown - to.down) * on
+		var long = 0.0
+		for (n in 0..k) long += sqrt((xs[n + 1] - xs[n]) * (xs[n + 1] - xs[n]) + (zs[n + 1] - zs[n]) * (zs[n + 1] - zs[n]))
+		return Channel(xs, zs, max(it.top, end), end, max(it.down, endDown + ALONG * long), endDown, it.wide, it.wide + (it.endWide - it.wide) * at, it.head, null)
+	}
+
+	/** The channels (as they'd run but for those they cross) that may come across [it], own cell [own]'s, of [levels] (its own, or wider): where each's spring is from its own, and which way round. */
+	private fun crossed(size: Size, own: Long, it: Channel, levels: IntRange, each: (by: Channel, x: Double, z: Double, sign: Double, cell: Long) -> Unit) {
 		val here = spring(size, own)
-		if (here.sea) return@kept null
+		for (n in levels) {
+			val by = sizes[n]; val same = n == size.level
+			val i0 = floor((here.x + it.x0) / by.cell).toInt(); val i1 = floor((here.x + it.x1) / by.cell).toInt()
+			val j0 = floor((here.z + it.z0) / by.cell).toInt(); val j1 = floor((here.z + it.z1) / by.cell).toInt()
+			fun near(ci: Int, cj: Int) {
+				val o = by.own(ci, cj); val cell = o and 1L.inv()
+				if (same && cell == own) return
+				val other = (if (same) course(by, cell) else channel(by, cell)) ?: return
+				val from = spring(by, cell)
+				val sign = if (o and 1L != 0L) -1.0 else 1.0
+				val x = there(by, ci, cj, from.x, o, true) - here.x; val z = there(by, ci, cj, from.z, o, false) - here.z
+				val ax = x + sign * other.x0; val bx = x + sign * other.x1; val az = z + sign * other.z0; val bz = z + sign * other.z1
+				if (max(ax, bx) < it.x0 || min(ax, bx) > it.x1 || max(az, bz) < it.z0 || min(az, bz) > it.z1) return
+				each(other, x, z, sign, cell)
+			}
+			for (cj in j0 - 1..j1 + 1) for (ci in i0 - 1..i1 + 1) near(ci, cj)
+			if (n > 0) for (bj in (j0 - AFAR shr BLOCK)..(j1 + AFAR shr BLOCK)) for (bi in (i0 - AFAR shr BLOCK)..(i1 + AFAR shr BLOCK)) for (far in longs(by, bi, bj))
+				if (far.i !in i0 - 1..i1 + 1 || far.j !in j0 - 1..j1 + 1) near(far.i, far.j)
+		}
+	}
+
+	/** Where [it] first crosses [by] (its spring at [x], [z] from its, turned if [sign]'s −1), if before [most] of its way: how much of its, and of the other's. */
+	private fun crossing(it: Channel, by: Channel, x: Double, z: Double, sign: Double, most: Double): DoubleArray? {
+		val n = it.xs.size - 1; val m = by.xs.size - 1
+		var k = 0
+		while (k < n && k < most * n) {
+			val ax = it.xs[k]; val az = it.zs[k]; val dx = it.xs[k + 1] - ax; val dz = it.zs[k + 1] - az
+			var best = Double.MAX_VALUE; var on = 0.0; var nearest = Double.MAX_VALUE
+			var o = 0
+			while (o < m) {
+				val bx = x + sign * by.xs[o]; val bz = z + sign * by.zs[o]
+				val far = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az))
+				nearest = min(nearest, far)
+				// (None of the next few could reach it.)
+				val skip = ((far - it.apart) / by.apart).toInt() - 1
+				if (skip > 0) { o += skip; continue }
+				val ex = sign * (by.xs[o + 1] - by.xs[o]); val ez = sign * (by.zs[o + 1] - by.zs[o])
+				val turn = dx * ez - dz * ex
+				if (turn != 0.0) {
+					val f = ((bx - ax) * ez - (bz - az) * ex) / turn; val g = ((bx - ax) * dz - (bz - az) * dx) / turn
+					if (f in 0.0..1.0 && g in 0.0..1.0 && f < best) { best = f; on = (o + g) / m }
+				}
+				o++
+			}
+			if (best <= 1.0) { val at = (k + best) / n; return if (at < most) doubleArrayOf(at, on) else null }
+			// (All of it so far off: nor could its next few.)
+			k += max(((nearest - by.apart) / it.apart).toInt() - 1, 1)
+		}
+		return null
+	}
+
+	/** Of [n] rivers whose channels are of size [level], any there are, how many cross another, not run into it (for tests). */
+	fun crossings(level: Int, n: Int, seed: Int): Int {
+		val size = sizes[level]; val random = Random(seed)
+		var rivers = 0; var crossed = 0
+		while (rivers < n) {
+			val own = size.own(random.nextInt(size.cells), random.nextInt(size.cells)) and 1L.inv()
+			val it = channel(size, own) ?: continue
+			if (max(it.wide, it.endWide) < RIVER) continue
+			rivers++
+			var hit = false
+			for (k in 0..level) crossed(size, own, it, k..k) { by, x, z, sign, cell ->
+				val other = if (k == level) channel(size, cell) else by
+				if (other != null && max(other.wide, other.endWide) >= RIVER) crossing(it, other, x, z, sign, 1.0 - ENDS / (it.xs.size - 1.0))?.let { (_, on) -> if (on in 0.01..0.99) hit = true }
+			}
+			if (hit) crossed++
+		}
+		return crossed
+	}
+
+	/** Own cell [own]'s channel, but for others of its size it'd cross. */
+	private fun course(size: Size, own: Long): Channel? = kept(size.courses, own) { alone(size, own)?.let { if (size.level in 1..2) met(size, own, it, false) else it } }
+
+	/** Own cell [own]'s channel, but for any others it'd cross. */
+	private fun alone(size: Size, own: Long): Channel? {
+		val here = spring(size, own)
+		if (here.sea) return null
 		val i = (own shr 32).toInt(); val j = ((own and 0xffffffffL) shr 1).toInt()
 		if (size.level == 0) {
 			val g = great
 			val k = g.index(own)
 			val o = g.next[k]
-			if (o < 0) return@kept null
+			if (o < 0) return null
 			for (dj in -1..1) for (di in -1..1) {
 				val by = size.own(i + di, j + dj)
 				if (g.index(by) != o || di == 0 && dj == 0) continue
@@ -381,7 +478,7 @@ internal class Drainage(private val land: Land) {
 				// (Into the next one the way that runs.)
 				val way = toNext(o)
 				val sign = if (by and 1L != 0L) -1.0 else 1.0
-				return@kept bends(size, own, x, z, way[0] * sign, way[1] * sign, 2 * g.flow[k] > g.flow[o] - 1, g.top[k], g.top[o], g.down[k], g.down[o],
+				return bends(size, own, x, z, way[0] * sign, way[1] * sign, 2 * g.flow[k] > g.flow[o] - 1, g.top[k], g.top[o], g.down[k], g.down[o],
 					wide(0, g.flow[k]), wide(0, if (g.sea[o] || g.sink[o]) g.flow[k] + 1 else g.flow[o]), 0.0,
 					// (One lake to a meeting of rivers, up the greatest of them; all that end in the same one, in all of it.)
 					when {
@@ -391,7 +488,7 @@ internal class Drainage(private val land: Land) {
 						else -> null
 					})
 			}
-			return@kept null
+			return null
 		}
 		val flow = if (size.level <= 2) flow(size, own) else 1
 		val wide = wide(size.level, flow)
@@ -403,25 +500,25 @@ internal class Drainage(private val land: Land) {
 		val to = join(size, own)
 		if (to[0] == 0 && to[1] == 0) {
 			// (Or it's in a lake.)
-			if (here.off == Double.MAX_VALUE || here.off <= 0.0) return@kept null
+			if (here.off == Double.MAX_VALUE || here.off <= 0.0) return null
 			// (The least, always dry, just aren't if they'd run farther than they're looked for.)
-			if (size.level > 2 && here.off > 1.7 * size.cell) return@kept null
+			if (size.level > 2 && here.off > 1.7 * size.cell) return null
 			val long = here.off
-			return@kept bends(size, own, here.toX - here.x, here.toZ - here.z, here.runX, here.runZ, false, max(high, here.toLevel), here.toLevel, here.toDown + ALONG * long, here.toDown, from, wide, head, null)
+			return bends(size, own, here.toX - here.x, here.toZ - here.z, here.runX, here.runZ, false, max(high, here.toLevel), here.toLevel, here.toDown + ALONG * long, here.toDown, from, wide, head, null)
 		}
 		val by = size.own(i + to[0], j + to[1])
 		val next = by and 1L.inv()
 		val there = spring(size, next)
 		val x = there(size, i + to[0], j + to[1], there.x, by, true) - here.x
 		val z = there(size, i + to[0], j + to[1], there.z, by, false) - here.z
-		val on = if (there.sea) null else channel(size, next)
+		val on = if (there.sea) null else course(size, next)
 		val end = if (there.sea) land.settings.sea else on?.top ?: there.floor
 		val down = if (there.sea) 0.0 else on?.down ?: there.way
 		val endWide = if (there.sea || size.level > 2) wide else wide(size.level, flow(size, next))
 		val sign = if (by and 1L != 0L) -1.0 else 1.0
 		val runs = if (on == null) doubleArrayOf(0.0, 0.0) else doubleArrayOf(on.xs[1] * sign, on.zs[1] * sign)
 		val main = !there.sea && size.level <= 2 && 2 * flow > flow(size, next) - 1
-		bends(size, own, x, z, runs[0], runs[1], main, max(high, end), end, down + ALONG * sqrt(x * x + z * z), down, from, endWide, head,
+		return bends(size, own, x, z, runs[0], runs[1], main, max(high, end), end, down + ALONG * sqrt(x * x + z * z), down, from, endWide, head,
 			if (size.level == 1 && main && on != null) lake(size, own, sqrt(x * x + z * z), false) else null)
 	}
 
@@ -665,6 +762,11 @@ internal class Drainage(private val land: Land) {
 
 		/** How many cells off a channel's spring may be that comes by here: as far as one runs to a wider one ([REACH] of its cells, four of these), and winds; and the blocks of cells those are kept by (4 a side). */
 		const val AFAR = 7
+		/** How many of its last pieces a channel may meet another in: that's where it runs into it. */
+		const val ENDS = 1.5
+
+		/** The least width of a channel with a river in it. */
+		const val RIVER = 1.7
 		const val BLOCK = 2
 
 		/** The steepest a great river runs. */

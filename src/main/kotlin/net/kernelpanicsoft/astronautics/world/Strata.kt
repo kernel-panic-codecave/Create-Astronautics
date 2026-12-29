@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.galaxy.Hash
+import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.server.level.ServerLevel
@@ -51,9 +52,10 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 	private val wet = geology.wet?.let { beds.of(it, geology.seams, geology.clear, 2) } ?: plain
 	private val cold = geology.cold?.let { beds.of(it, geology.seams, geology.clear, 3) } ?: plain
 	private val base = geology.base?.let { beds.of(it, null, geology.clear, 4) }
+	private val fire = beds.of(geology.volcanic, null, false, 5)
 	private val clear = geology.clear
 
-	private val blocks: Set<Block> = listOfNotNull(plain, dry, wet, cold, base).flatMap { rocks -> rocks.map { it.block } }.toSet()
+	private val blocks: Set<Block> = listOfNotNull(plain, dry, wet, cold, base, fire).flatMap { rocks -> rocks.map { it.block } }.toSet()
 
 	/** The rock at block [x], [y], [z], its layers there as [bed] has them. */
 	fun at(x: Int, y: Int, z: Int, bed: Bed): BlockState {
@@ -69,6 +71,17 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 			turn < bed.dry + bed.wet + bed.cold -> cold
 			else -> plain
 		}[layer]
+	}
+
+	/**
+	 * The rock at block [x], [y], [z] of a volcano, its ground there [height] high: in flows that lie as its sides do, one on another; what's run
+	 * down it last, [bare] still, dark, and by its lava ([lava]'s top) glassy and hot yet.
+	 */
+	fun volcanic(x: Int, y: Int, z: Int, height: Double, lava: Double, bare: Boolean): BlockState {
+		val any = unit(Hash.mix(Hash.mix(x.toLong() * 31 + y) + z + 77))
+		if (lava != Land.NONE && y < lava + 2 && y > height - 4) return (if (any < 0.35) Blocks.MAGMA_BLOCK else if (any < 0.6) Blocks.OBSIDIAN else Blocks.BLACKSTONE).defaultBlockState()
+		if (bare && y > height - 4) return (if (any < 0.45) Blocks.BASALT else if (any < 0.8) Blocks.BLACKSTONE else if (any < 0.97) Blocks.SMOOTH_BASALT else Blocks.OBSIDIAN).defaultBlockState()
+		return fire[beds.at[floor(y - 0.8 * height + RAGGED * (2.0 * any - 1.0)).toInt().mod(DEEP)]]
 	}
 
 	/** Whether [state] is a rock of its layers. */
@@ -133,10 +146,19 @@ class Strata(seed: Long, geology: Geology = Geology.EARTH) {
 			val land = PlanetSurfaces.land(context.randomState) ?: return rule
 			// (Asked down a column, block after block: how its layers lie worked out once for it.)
 			var x = Int.MIN_VALUE; var z = Int.MIN_VALUE; var bed = Bed(0.0); var least = 0.0
+			var fire: Land.Fire? = null; var height = 0.0; var bare = false
 			return SurfaceRules.SurfaceRule { bx, by, bz ->
 				val block = rule.tryApply(bx, by, bz)
-				if (block != null && block !== STONE) return@SurfaceRule block
-				if (bx != x || bz != z) { x = bx; z = bz; bed = land.bed(bx, bz); least = land.plain(bx, bz) }
+				val other = block != null && block !== STONE
+				if (bx != x || bz != z) {
+					x = bx; z = bz; bed = land.bed(bx, bz); least = land.plain(bx, bz)
+					val column = land.column(bx, bz)
+					fire = column.fire; height = column.height
+					// (Its edges ragged.)
+					bare = fire.let { it != null && it.bare > 0.3 + 0.4 * unit(Hash.mix(Hash.mix(bx.toLong() * 31 + 5) + bz)) }
+				}
+				fire?.let { if (by >= it.from && by >= LEAST && (!other || bare)) return@SurfaceRule land.strata.volcanic(bx, by, bz, height, it.lava, bare) }
+				if (other) return@SurfaceRule block
 				if (by < least) block else land.strata.at(bx, by, bz, bed)
 			}
 		}

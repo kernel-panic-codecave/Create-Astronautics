@@ -14,6 +14,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import com.mojang.serialization.Codec
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
+import net.kernelpanicsoft.astronautics.physics.land.Land.Volcanism
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.tags.TagKey
@@ -59,7 +60,7 @@ object PlanetNoise {
 	 * ([warmth]: by its star, PlanetClass.warmth; its temperature's, [Latitude]); and its ice
 	 * caps, if it has them ([cap]: its style's); and how hilly its land is ([relief]: its style's; 1 as the overworld's, 0 one plain, [Sampled.calm]);
 	 * and whether it's a moon that keeps its ground's middle to its planet ([faces]), its seas of lava then on that side (Craters);
-	 * and what rock it's of, if its style says ([geology]).
+	 * and what rock it's of, if its style says ([geology]); and its [volcanoes], as its class has them.
 	 */
 	data class Shape(
 		val half: Int,
@@ -75,6 +76,7 @@ object PlanetNoise {
 		val relief: Double = 1.0,
 		val faces: Boolean = false,
 		val geology: Geology? = null,
+		val volcanoes: Volcanism = Volcanism.NONE,
 	) {
 		/** Its ground as its globe's. */
 		val globe: GuyouMap = GuyouMap(half.toDouble())

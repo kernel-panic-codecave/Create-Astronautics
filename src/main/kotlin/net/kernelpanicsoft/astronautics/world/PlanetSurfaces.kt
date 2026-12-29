@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.world
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.physics.land.Land.Volcanism
 import net.kernelpanicsoft.astronautics.mixin.world.RandomStateAccessor
 import net.kernelpanicsoft.astronautics.mixin.world.SurfaceSystemAccessor
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
@@ -92,6 +93,7 @@ object PlanetSurfaces {
 				putDouble("Relief", shape.relief)
 				putBoolean("Faces", shape.faces)
 				shape.geology?.let { g -> Geology.CODEC.encodeStart(NbtOps.INSTANCE, g).result().ifPresent { put("Geology", it) } }
+				PlanetClassFiles.VOLCANOES.encodeStart(NbtOps.INSTANCE, shape.volcanoes).result().ifPresent { put("Volcanoes", it) }
 				shape.cap?.let { c -> PlanetNoise.Cap.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Cap", it) } }
 				shape.craters?.let { c -> Craters.CODEC.encodeStart(NbtOps.INSTANCE, c).result().ifPresent { put("Craters", it) } }
 				putLong("Seed", seed)
@@ -115,7 +117,8 @@ object PlanetSurfaces {
 							relief = if (planet.contains("Relief")) planet.getDouble("Relief") else 1.0,
 							cap = planet.get("Cap")?.let { PlanetNoise.Cap.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
 							faces = planet.getBoolean("Faces"),
-							geology = planet.get("Geology")?.let { Geology.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) })
+							geology = planet.get("Geology")?.let { Geology.CODEC.parse(NbtOps.INSTANCE, it).result().orElse(null) },
+							volcanoes = planet.get("Volcanoes")?.let { PlanetClassFiles.VOLCANOES.parse(NbtOps.INSTANCE, it).result().orElse(null) } ?: Volcanism.NONE)
 					}.getOrElse { CreateAstronautics.LOGGER.warn("Planet {}: {}", name, it.message); continue }
 					data.planets[name] = shape to planet.getLong("Seed")
 				}

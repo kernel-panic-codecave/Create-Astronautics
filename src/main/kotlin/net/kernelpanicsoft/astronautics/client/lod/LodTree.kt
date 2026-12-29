@@ -74,6 +74,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		/** Whether any of it's been seen (split at [SPLIT]; one only made from the generator at [SPLIT_MADE]). */
 		var known = false
 		var seen = 0L
+		/** Whether it's been let go of (what's being made for it isn't wanted). */
+		@Volatile var gone = false
 	}
 
 	/** A section meshed: its quads (null if there's no section) and child mask; or not yet ([waiting]). */
@@ -119,6 +121,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 	val size: Int get() = nodes.size
 	private val asking = AtomicInteger()
 	val asksOut: Int get() = asking.get()
+	/** Quads on the GPU (for tests). */
+	val quads: Int get() = gpu.used
 	/** Nodes waiting on what they're made of (their tiles), to be asked again. */
 	val waiting: Int get() = retryMesh.size + retryChildren.size
 
@@ -383,7 +387,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		node.stale = false
 		val key = node.key
 		asking.incrementAndGet()
-		workers.execute { meshesIn += build(key); asking.decrementAndGet() }
+		// (Not if it's been let go of since: from where the camera was, there may be thousands before what's by it now.)
+		workers.execute { try { if (!node.gone) meshesIn += build(key) } finally { asking.decrementAndGet() } }
 	}
 
 	/** [node]'s children made, off the thread, to come in together. */
@@ -397,9 +402,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val left = AtomicInteger(slots.size)
 		asking.addAndGet(slots.size)
 		for ((i, slot) in slots.withIndex()) workers.execute {
-			results[i] = build(key.child(slot))
-			asking.decrementAndGet()
-			if (left.decrementAndGet() == 0) childrenIn += key to results.map { it!! }
+			try { if (!node.gone) results[i] = build(key.child(slot)) } finally { asking.decrementAndGet() }
+			if (left.decrementAndGet() == 0 && results.all { it != null }) childrenIn += key to results.map { it!! }
 		}
 	}
 
@@ -574,6 +578,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 
 	/** [node] and all under it let go (its own id the caller's to free). */
 	private fun drop(node: Node) {
+		node.gone = true
 		node.mesh?.let { release(it) }
 		node.mesh = null
 		nodes.remove(node.key)

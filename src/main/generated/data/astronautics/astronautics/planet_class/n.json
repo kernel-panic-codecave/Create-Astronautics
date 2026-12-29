@@ -24,5 +24,14 @@
   ],
   "letter": "N",
   "pressure": 90.0,
-  "priority": 1
+  "priority": 1,
+  "volcanoes": {
+    "active": 0.6,
+    "arcs": 0.15,
+    "chains": 0.0,
+    "lakes": false,
+    "lone": 0.1,
+    "shields": 0.85,
+    "size": 1.6
+  }
 }

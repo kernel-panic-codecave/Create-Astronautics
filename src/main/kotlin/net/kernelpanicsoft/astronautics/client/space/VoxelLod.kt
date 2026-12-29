@@ -305,6 +305,13 @@ object VoxelLod {
 		return Triple(tree?.drawn ?: 0, (tree?.asksOut ?: 0) + (tree?.waiting ?: 0) + (gen?.pending ?: 0), gen?.count ?: 0)
 	}
 
+	/** What of [level]'s is still to come, each kind by itself (for tests). */
+	fun toCome(level: ClientLevel): String {
+		val name = level.dimension().location().toString()
+		val tree = drawings[name]?.tree; val gen = generated[name]
+		return "${tree?.size} nodes of ${tree?.quads} quads, ${tree?.drawn} drawn; ${tree?.asksOut} to mesh, ${tree?.waiting} waiting on tiles; tiles ${gen?.count} here, ${gen?.pending} to come; ${workers.queue.size} jobs before a new one"
+	}
+
 	/**
 	 * What's in the sections over block ([x], [y], [z]) of [level] at levels 0 to 4 (for tests): voxels that are
 	 * something in what's been seen and in what's made, and how many of its columns the seen's taken over.

@@ -24,7 +24,14 @@
       "xz_scale": 1.0,
       "y_scale": 0.5
     },
-    "continents": "minecraft:overworld/continents",
+    "continents": {
+      "type": "minecraft:max",
+      "argument1": "minecraft:overworld/continents",
+      "argument2": {
+        "type": "astronautics:land",
+        "part": "isles"
+      }
+    },
     "depth": {
       "type": "astronautics:land",
       "part": "depth"

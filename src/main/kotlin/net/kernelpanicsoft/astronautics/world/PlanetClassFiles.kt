@@ -14,6 +14,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass.Hazard
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass.Usual
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass.Zone
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClasses
+import net.kernelpanicsoft.astronautics.physics.land.Land.Volcanism
 import net.minecraft.Util
 import net.minecraft.core.Registry
 import net.minecraft.core.RegistryAccess
@@ -32,7 +33,7 @@ import kotlin.jvm.optionals.getOrNull
  * the same name) or adds its own.
  *
  * Its JSON: [letter][PlanetClass.letter], `pressure`, `gases` (each's id and share), `hazards` (a [Hazard]'s name each),
- * `priority`, `weight`, `usual` (`cold`, `usual`, `hot`), and `found`, one or a list: each the `build` of its bodies, their
+ * `priority`, `weight`, `usual` (`cold`, `usual`, `hot`), `volcanoes` (Land.Volcanism's, each if not Earth's; none without it), and `found`, one or a list: each the `build` of its bodies, their
  * `temperature` (a [Zone]'s name, or `min` and `max` in kelvins), `mass` and `water` (`min`, `max`).
  * Its name and what it's like are the language's ([name]): `planet_class.<pack>.<file>` and that with `.description`.
  */
@@ -85,6 +86,22 @@ object PlanetClassFiles {
 	private val GASES: Codec<Map<String, Double>> = Codec.unboundedMap(ResourceLocation.CODEC, Codec.doubleRange(0.0, 1.0))
 		.xmap({ gases -> gases.mapKeys { it.key.toString() } }, { gases -> gases.mapKeys { ResourceLocation.parse(it.key) } })
 
+	private val SHARE: Codec<Double> = Codec.doubleRange(0.0, 1.0)
+
+	val VOLCANOES: Codec<Volcanism> = Volcanism().let { usual ->
+		RecordCodecBuilder.create { instance ->
+			instance.group(
+				SHARE.optionalFieldOf("arcs", usual.arcs).forGetter { it.arcs },
+				SHARE.optionalFieldOf("lone", usual.lone).forGetter { it.lone },
+				SHARE.optionalFieldOf("chains", usual.chains).forGetter { it.chains },
+				SHARE.optionalFieldOf("shields", usual.shields).forGetter { it.shields },
+				Codec.doubleRange(0.25, 3.0).optionalFieldOf("size", usual.size).forGetter { it.size },
+				SHARE.optionalFieldOf("active", usual.active).forGetter { it.active },
+				Codec.BOOL.optionalFieldOf("lakes", usual.lakes).forGetter { it.lakes },
+			).apply(instance, ::Volcanism)
+		}
+	}
+
 	/** (A class's id isn't in its file, but its file's name: [classes].) */
 	val CODEC: Codec<PlanetClass> = RecordCodecBuilder.create { instance ->
 		instance.group(
@@ -96,8 +113,9 @@ object PlanetClassFiles {
 			USUAL.optionalFieldOf("usual").forGetter { Optional.ofNullable(it.usual) },
 			GASES.optionalFieldOf("gases", emptyMap()).forGetter { it.gases },
 			HAZARD.listOf().optionalFieldOf("hazards", emptyList()).forGetter { it.hazards.toList() },
-		).apply(instance) { letter, pressure, found, priority, weight, usual, gases, hazards ->
-			PlanetClass("", letter, pressure, found, priority, weight, usual.getOrNull(), gases, hazards.toSet())
+			VOLCANOES.optionalFieldOf("volcanoes", Volcanism.NONE).forGetter { it.volcanoes },
+		).apply(instance) { letter, pressure, found, priority, weight, usual, gases, hazards, volcanoes ->
+			PlanetClass("", letter, pressure, found, priority, weight, usual.getOrNull(), gases, hazards.toSet(), volcanoes)
 		}
 	}
 

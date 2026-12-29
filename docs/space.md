@@ -1127,6 +1127,8 @@ written as a plan.
     with no way out.
   - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
     strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
+  - Rivers never cross (built: `Drainage`): where two channels would, the one that starts higher ends there and runs into the
+    other; a small one over a wider, always (raised to that's water, if it must be).
   - Ranges (the user's: big ones would look epic; the same height of world): summits along crests, highest where those come to
     a peak and lower between, held back softly under the top, not cut off flat at it; their sides hollowed, so crests are sharp;
     valleys of every size cut right up to them, as the ground far from a river no longer climbs all the way to its summit

@@ -37,16 +37,16 @@ import kotlin.math.max
  * water ever wore it). Its columns are worked out whole ([column]), each thread keeping those it last asked for.
  */
 class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed: Long, private val continents: DensityFunction, private val rain: DensityFunction, private val warm: DensityFunction, private val craters: Craters.Field?) {
-	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null, beds = (shape.geology ?: Geology.EARTH).lie), { x, z -> at(rain, x, z) < DRY }) { x, z -> at(continents, x, z) }
+	private val land = Land(seed, shape.side, Land.Settings(relief = shape.relief, worn = craters == null, beds = (shape.geology ?: Geology.EARTH).lie, volcanoes = shape.volcanoes), { x, z -> at(rain, x, z) < DRY }) { x, z -> at(continents, x, z) }
 
 	private fun at(function: DensityFunction, x: Double, z: Double): Double = function.compute(DensityFunction.SinglePointContext(floor(x).toInt(), 0, floor(z).toInt()))
 
 	/**
 	 * A column: solid below [height]; its river's water up to [water] (a block's height: the first over it; [Land.NONE] for
-	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place); and whether that water's a [lake]'s.
+	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place); whether that water's a [lake]'s; what a volcano's made of it ([fire]); and how far [inland] it is, if that's not as its seas have it ([SAME]).
 	 */
 	class Column(val height: Double, val water: Double, val bank: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false) {
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Land.Fire? = null, val inland: Double = SAME) {
 		/** Its highest solid block. */
 		val top: Int get() = ceil(height).toInt() - 1
 	}
@@ -71,13 +71,16 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		if (recent.keys[slot] == key) return recent.columns[slot]!!
 		val place = land.at(x + 0.5, z + 0.5, cell)
 		val raised = craters?.height(x, z) ?: 0.0
-		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake).also { recent.keys[slot] = key; recent.columns[slot] = it }
+		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake, place.fire, if (place.fire != null) place.inland else SAME).also { recent.keys[slot] = key; recent.columns[slot] = it }
 	}
 
 	/** How its rock's layers lie at block [x], [z] ([Land.lie]); how low they go there ([Land.cover]; plain stone from [Strata.LEAST] down, whatever's over it); and which they are. */
 	fun lie(x: Int, z: Int): Double = land.lie(x + 0.5, z + 0.5, column(x, z).range)
 	fun plain(x: Int, z: Int): Double = max(column(x, z).height - land.cover(x + 0.5, z + 0.5), Strata.LEAST)
 	val strata: Strata by lazy { Strata(land.seed, shape.geology ?: Geology.EARTH) }
+
+	/** The volcanoes about block [x], [z] (Land.volcanoes). */
+	fun volcanoes(x: Int, z: Int): List<Land.Volcano> = land.volcanoes(x + 0.5, z + 0.5)
 
 	/** The rock at block [x], [z]: how its layers lie, and which climate's they are. */
 	fun bed(x: Int, z: Int): Strata.Bed {
@@ -102,7 +105,9 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			ROUGH("rough", -8.0, 8.0),
 			DEPTH("depth", -4.0, 4.0),
 			EROSION("erosion", -1.5, 1.0),
-			RIDGES("ridges", -1.0, 1.0);
+			RIDGES("ridges", -1.0, 1.0),
+			/** How far inland its volcanoes' islands are, which the seas' own continents don't know of; nothing anywhere else. */
+			ISLES("isles", -10.0, 1.0);
 
 			override fun getSerializedName(): String = id
 		}
@@ -117,6 +122,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 				Part.DEPTH -> deep / 128.0
 				Part.EROSION -> column.erosion
 				Part.RIDGES -> column.ridges
+				Part.ISLES -> column.inland
 			}.coerceIn(part.least, part.most)
 		}
 
@@ -134,6 +140,9 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 	companion object {
 		/** A thread keeps this many columns each way: a chunk's, and those round it, or a far tile's. */
 		private const val KEPT = 64
+
+		/** As far inland as its seas have it. */
+		const val SAME = -10.0
 
 		/** Less humid than this is dry: the game's driest climates, deserts and savannas and the cold ones like them. */
 		private const val DRY = -0.35
@@ -201,7 +210,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 			val slid = DensityFunctions.add(number(0.1171875), DensityFunctions.mul(DensityFunctions.yClampedGradient(-64, -40, 0.0, 1.0), DensityFunctions.add(number(-0.1171875), inside)))
 			val hollow = DensityFunctions.min(DensityFunctions.mul(number(0.64), DensityFunctions.interpolated(slid)).squeeze(), caves("noodle"))
 			val router = NoiseRouter(r.barrierNoise(), r.fluidLevelFloodednessNoise(), r.fluidLevelSpreadNoise(), r.lavaNoise(), r.temperature(), r.vegetation(),
-				r.continents(), part(Function.Part.EROSION), part(Function.Part.DEPTH), part(Function.Part.RIDGES), part(Function.Part.ROUGH),
+				DensityFunctions.max(r.continents(), part(Function.Part.ISLES)), part(Function.Part.EROSION), part(Function.Part.DEPTH), part(Function.Part.RIDGES), part(Function.Part.ROUGH),
 				DensityFunctions.min(part(Function.Part.GROUND), hollow), r.veinToggle(), r.veinRidged(), r.veinGap())
 			context.register(SETTINGS, NoiseGeneratorSettings(own.noiseSettings(), own.defaultBlock(), own.defaultFluid(), router, Strata.Rule(SurfaceRules.sequence(Wear.rule(), own.surfaceRule())), own.spawnTarget(),
 				own.seaLevel(), own.disableMobGeneration(), own.aquifersEnabled(), own.oreVeinsEnabled(), own.useLegacyRandomSource()))

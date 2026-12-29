@@ -10,6 +10,7 @@ import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SurfaceProbe
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.Craters
+import net.kernelpanicsoft.astronautics.world.Geology
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
@@ -44,6 +45,54 @@ class RealisticLandGameTest {
 	private fun GameTestHelper.body(name: String): PlayBody {
 		val galaxy = GalaxyWorld.of(level.server)
 		return SystemDimensions.play(galaxy.system(galaxy.home)).bodies.first { it.name == name }
+	}
+
+	/** Volcanoes' craters as chunks are made: lava, or a lake, up to where it's held; their rock their own, their islands' biomes land's. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticVolcanoesHoldTheirLakes() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_volcanoes"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val sampler = LodTiles.ground(planet).sampler
+		val random = Random(6)
+		val all = generateSequence { land.volcanoes(random.nextInt(3_000_000) - 1_500_000, random.nextInt(2_000_000) - 1_000_000) }.take(6000).flatten().distinctBy { it.x.toInt() to it.z.toInt() }.toList()
+		CreateAstronautics.LOGGER.info("Realistic volcanoes: {}", all.groupingBy { it.kind + if (it.active) " active" else "" }.eachCount())
+		val hot = all.filter { it.kind == "cone" && it.active }.take(4); val wet = all.filter { it.kind == "caldera" && it.lake != Land.NONE }.take(4)
+		assertTrue(hot.size == 4 && wet.size == 4) { "only ${hot.size} active cones and ${wet.size} calderas with lakes" }
+		val at = BlockPos.MutableBlockPos()
+		var lava = 0; var water = 0; var wrong = 0; var leaks = 0; var differ = 0; var rock = 0; var other = 0; var sea = 0
+		val rocks = TagMatchTest(Geology.tag("strata/volcanic"))
+		// (Its middle, and where its lake meets its shore.)
+		for (p in hot.map { ChunkPos(it.x.toInt() shr 4, it.z.toInt() shr 4) } + wet.map { v -> ChunkPos(generateSequence(v.x.toInt() + 40) { it + 2 }.first { !land.column(it, v.z.toInt()).lake } shr 4, v.z.toInt() shr 4) }) {
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.CARVERS, true)!!
+			val grid = sampler.sampleGrid(p.minBlockX.toLong(), p.minBlockZ.toLong(), 1, 16)!!
+			fun block(x: Int, y: Int, z: Int) = chunk.getBlockState(at.set(p.minBlockX + x, y, p.minBlockZ + z))
+			for (z in 0 until 16) for (x in 0 until 16) {
+				val column = land.column(p.minBlockX + x, p.minBlockZ + z)
+				val far = grid[z * 16 + x]
+				if (far.top != column.top) differ++
+				val hold = column.fire?.lava?.takeIf { it != Land.NONE } ?: column.water
+				if (column.top > 64 && planet.chunkSource.generator.biomeSource.getNoiseBiome((p.minBlockX + x) shr 2, column.top shr 2, (p.minBlockZ + z) shr 2, planet.chunkSource.randomState().sampler()).`is`(BiomeTags.IS_OCEAN)) sea++
+				if (column.fire != null) for (y in column.top - 10..column.top - 5) if (y > column.fire!!.from + 1 && !block(x, y, z).isAir) { if (rocks.test(block(x, y, z), RandomSource.create(1L))) rock++ else other++ }
+				if (hold == Land.NONE) continue
+				val fluid = if (hold == column.water) Blocks.WATER else Blocks.LAVA
+				val surface = hold.toInt() - 1
+				if (block(x, surface, z).`is`(fluid) && block(x, surface + 1, z).isAir) { if (fluid === Blocks.LAVA) lava++ else water++ } else wrong++
+				if (far.fluidTop != surface || far.fluid?.`is`(fluid) != true) differ++
+				for (y in column.top - 3..surface) for ((dx, dz) in SIDES) if (x + dx in 0..15 && z + dz in 0..15 && block(x + dx, y, z + dz).isAir) leaks++
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic volcanoes: {} columns of lava, {} of lake, {} wrong; {} leaks; {} blocks of their rock, {} not; {} other than far terrain's; {} of a sea's biome", lava, water, wrong, leaks, rock, other, differ, sea)
+		assertTrue(lava > 50 && water > 50 && wrong == 0) { "$lava of lava, $water of lake, $wrong wrong" }
+		assertTrue(leaks == 0) { "$leaks leaks" }
+		assertTrue(differ == 0) { "$differ columns other than the far terrain's" }
+		assertTrue(other < rock / 50) { "$other blocks not of their rock, $rock of it" }
+		assertTrue(sea == 0) { "$sea columns of an island in a sea's biome" }
+		succeed()
 	}
 
 	/** Chunks with a river in them, at a lake's shore, and others, made up to their caves and ravines: against [PlanetLand] and the far terrain. */
@@ -329,11 +378,13 @@ class RealisticLandGameTest {
 			val at = BlockPos.MutableBlockPos()
 			var layered = 0; var other = 0
 			val rocks = HashMap<String, Int>(); val soils = HashMap<String, Int>()
-			for ((px, pz) in generateSequence { random.nextInt(2_000_000) - 1_000_000 to random.nextInt(1_600_000) - 800_000 }.filter { (x, z) -> land.column(x, z).height > 66 }.take(3)) {
+			for ((px, pz) in generateSequence { random.nextInt(2_000_000) - 1_000_000 to random.nextInt(1_600_000) - 800_000 }.filter { (x, z) -> land.column(x, z).let { it.height > 66 && it.fire == null } }.take(3)) {
+				// (A volcano's is its own: realisticVolcanoesHoldTheirLakes.)
 				val p = ChunkPos(px shr 4, pz shr 4)
 				val chunk = planet.getChunk(p.x, p.z, ChunkStatus.SURFACE, true)!!
 				for (z in 0 until 16 step 4) for (x in 0 until 16 step 4) {
 					val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+					if (land.column(bx, bz).fire != null) continue
 					val bed = land.bed(bx, bz)
 					for (y in land.column(bx, bz).top - 12 downTo ceil(land.plain(bx, bz)).toInt()) {
 						val block = chunk.getBlockState(at.set(bx, y, bz))

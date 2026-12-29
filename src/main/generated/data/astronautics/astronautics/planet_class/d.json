@@ -17,5 +17,13 @@
     "airless",
     "radiation"
   ],
-  "letter": "D"
+  "letter": "D",
+  "volcanoes": {
+    "active": 0.0,
+    "arcs": 0.02,
+    "chains": 0.0,
+    "lakes": false,
+    "lone": 0.02,
+    "shields": 0.7
+  }
 }

@@ -121,6 +121,15 @@ class LandTest {
 	}
 
 	@Test
+	fun `rivers run into one another, not across`() {
+		for ((size, n) in listOf(100, 300).withIndex()) {
+			val crossed = land.drainage.crossings(size, n, 4)
+			println("LAND rivers of size $size that cross another: $crossed of $n")
+			assertTrue(crossed <= n / 50, "$crossed of $n cross another")
+		}
+	}
+
+	@Test
 	fun `lakes lie level, held in their shores, and where it is dry a few rivers end in one`() {
 		for (dry in listOf(false, true)) {
 			val land = land(dry = dry)

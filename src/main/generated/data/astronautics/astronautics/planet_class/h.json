@@ -20,5 +20,13 @@
     "cold": 330.0,
     "hot": 700.0,
     "usual": 420.0
+  },
+  "volcanoes": {
+    "active": 0.3,
+    "arcs": 0.2,
+    "chains": 0.0,
+    "lakes": false,
+    "lone": 0.04,
+    "shields": 0.5
   }
 }

@@ -33,5 +33,11 @@
     "cold": 50.0,
     "hot": 220.0,
     "usual": 150.0
+  },
+  "volcanoes": {
+    "active": 0.2,
+    "arcs": 0.12,
+    "chains": 0.1,
+    "lone": 0.01
   }
 }

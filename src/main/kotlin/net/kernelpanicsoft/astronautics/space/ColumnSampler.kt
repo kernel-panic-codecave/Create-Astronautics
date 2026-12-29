@@ -90,7 +90,8 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 		val column = land.column(x, z)
 		val top = column.top.coerceIn(minY, maxY)
 		val wet = settings!!.defaultFluid().takeIf { column.water != Land.NONE && !it.isAir }
-		val fluid = if (wet != null) wet to column.water.toInt() - 1 else fluidOver(top)
+		val lava = column.fire?.lava?.takeIf { it != Land.NONE }
+		val fluid = if (lava != null) Blocks.LAVA.defaultBlockState() to lava.toInt() - 1 else if (wet != null) wet to column.water.toInt() - 1 else fluidOver(top)
 		return Column(top, fluid?.first, fluid?.second ?: 0, biomeAt(x, top, z))
 	}
 

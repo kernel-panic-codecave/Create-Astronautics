@@ -40,14 +40,14 @@ public class NoiseChunkPlanetMixin {
 		return router;
 	}
 
-	/** The Realistic land's rivers' water, and the rock that holds it. */
+	/** The Realistic land's rivers' water and volcanoes' lava, and the rock that holds it. */
 	@WrapOperation(method = "<init>", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/world/level/levelgen/Aquifer;create(Lnet/minecraft/world/level/levelgen/NoiseChunk;Lnet/minecraft/world/level/ChunkPos;Lnet/minecraft/world/level/levelgen/NoiseRouter;Lnet/minecraft/world/level/levelgen/PositionalRandomFactory;IILnet/minecraft/world/level/levelgen/Aquifer$FluidPicker;)Lnet/minecraft/world/level/levelgen/Aquifer;"))
 	private Aquifer astronautics$rivers(NoiseChunk chunk, ChunkPos pos, NoiseRouter router, PositionalRandomFactory random, int minY, int height, Aquifer.FluidPicker picker,
 			Operation<Aquifer> original, @Local(argsOnly = true) RandomState state, @Local(argsOnly = true) NoiseGeneratorSettings settings) {
 		Aquifer inner = original.call(chunk, pos, router, random, minY, height, picker);
 		PlanetLand land = PlanetSurfaces.land(state);
-		return land == null || settings.defaultFluid().isAir() ? inner : new RiverAquifer(inner, land, settings.defaultFluid(), settings.seaLevel());
+		return land == null ? inner : new RiverAquifer(inner, land, settings.defaultFluid(), settings.seaLevel());
 	}
 
 	@ModifyReturnValue(method = "cachedClimateSampler", at = @At("RETURN"))

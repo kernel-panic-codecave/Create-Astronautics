@@ -8,7 +8,7 @@ import net.minecraft.world.level.levelgen.DensityFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The Realistic land's rivers ([PlanetLand]): their water ([fluid]), each at its own height, from its bed up; and round
+ * The Realistic land's rivers ([PlanetLand]): their water ([fluid]), each at its own height, from its bed up, and its volcanoes' lava; and round
  * it a shell of rock no cave or ravine opens (they ask here too), so none drains. The rest is [inner]'s.
  */
 public final class RiverAquifer implements Aquifer {
@@ -34,9 +34,11 @@ public final class RiverAquifer implements Aquifer {
 		if (substance > 0.0) return null;
 		PlanetLand.Column column = land.column(context.blockX(), context.blockZ());
 		int y = context.blockY();
+		Land.Fire fire = column.getFire();
+		boolean lava = fire != null && fire.getLava() != Land.NONE;
 		// (Out of the ground: the river, the sea, or air. The game's own, not told how deep a valley is, might put a cave's pool there.)
-		if (y >= column.getHeight()) return y < column.getWater() || y < sea ? fluid : Blocks.AIR.defaultBlockState();
-		if (column.getWater() != Land.NONE) {
+		if (y >= column.getHeight()) return lava && y < fire.getLava() ? Blocks.LAVA.defaultBlockState() : y < column.getWater() || y < sea ? fluid : Blocks.AIR.defaultBlockState();
+		if (lava || column.getWater() != Land.NONE) {
 			if (y >= column.getHeight() - SHELL) return null;
 		} else if (column.getBank() != Land.NONE && y <= column.getBank() && y >= column.getBank() - 2 * SHELL) return null;
 		ours = false;

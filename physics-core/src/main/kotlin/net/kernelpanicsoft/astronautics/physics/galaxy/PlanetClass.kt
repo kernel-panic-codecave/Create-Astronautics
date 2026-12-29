@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
+import net.kernelpanicsoft.astronautics.physics.land.Land.Volcanism
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -8,7 +9,7 @@ import kotlin.math.sqrt
  * [pressure] at its sea (Earth's atmospheres; none for an airless one or a giant, which has no ground), and which bodies
  * are it: any [found] fits. Of several classes that fit, the highest [priority]'s, and of those as high, one by [weight]
  * ([PlanetClasses.of]). [usual] is what warmth is usual for it ([warmth]); [gases] what its air's made of, each gas's id and
- * its share; [hazards] what's against anyone in it. How its worlds look, their ground, air and all, is their style's
+ * its share; [hazards] what's against anyone in it; [volcanoes] how many it has, and of what kind. How its worlds look, their ground, air and all, is their style's
  * (the mod's PlanetStyles), not this.
  *
  * Its [id] is its file's (`astronautics:m`), which what it's called goes by too (the language's); two of the same id are the same class.
@@ -23,9 +24,10 @@ class PlanetClass(
 	val usual: Usual? = null,
 	val gases: Map<String, Double> = emptyMap(),
 	val hazards: Set<Hazard> = emptySet(),
+	val volcanoes: Volcanism = Volcanism.NONE,
 ) {
 	/** The same class under the id [id]. */
-	fun called(id: String) = PlanetClass(id, letter, pressure, found, priority, weight, usual, gases, hazards)
+	fun called(id: String) = PlanetClass(id, letter, pressure, found, priority, weight, usual, gases, hazards, volcanoes)
 
 	override fun equals(other: Any?): Boolean = other is PlanetClass && other.id == id
 	override fun hashCode(): Int = id.hashCode()
@@ -95,39 +97,48 @@ class PlanetClass(
 		// The game's own. Their files are generated from these; a galaxy made with no others uses them as they are.
 		val D = PlanetClass(own('D'), "D",
 			found = listOf(Found(mass = Band(upTo = AIRLESS)), Found(temperature = Zone.SCORCHING.band, mass = Band(AIRLESS, 1.5))),
-			hazards = setOf(Hazard.AIRLESS, Hazard.RADIATION))
+			hazards = setOf(Hazard.AIRLESS, Hazard.RADIATION),
+			volcanoes = Volcanism(arcs = 0.02, lone = 0.02, chains = 0.0, shields = 0.7, active = 0.0, lakes = false))
 		val H = PlanetClass(own('H'), "H", 0.1,
 			listOf(Found(temperature = Zone.HOT.band, mass = AIRY)), usual = Usual(330.0, 420.0, 700.0),
-			gases = air("carbon_dioxide" to 0.7, "nitrogen" to 0.3), hazards = setOf(Hazard.THIN_AIR, Hazard.UNBREATHABLE, Hazard.HEAT))
+			gases = air("carbon_dioxide" to 0.7, "nitrogen" to 0.3), hazards = setOf(Hazard.THIN_AIR, Hazard.UNBREATHABLE, Hazard.HEAT),
+			volcanoes = Volcanism(arcs = 0.2, lone = 0.04, chains = 0.0, shields = 0.5, active = 0.3, lakes = false))
 		val J = PlanetClass(own('J'), "J", found = listOf(Found(GIANT, mass = Band(upTo = 4000.0))),
 			gases = GIANT_AIR, hazards = setOf(Hazard.UNBREATHABLE, Hazard.CRUSHING))
 		val K = PlanetClass(own('K'), "K", 0.05,
 			listOf(Found(temperature = Band(220.0, 265.0), mass = AIRY, water = Band(upTo = 0.5)), Found(temperature = Band(150.0, 220.0), mass = AIRY, water = Band(upTo = 0.3))),
 			usual = Usual(150.0, 215.0, 265.0),
-			gases = air("carbon_dioxide" to 0.95, "nitrogen" to 0.03, "argon" to 0.02), hazards = setOf(Hazard.THIN_AIR, Hazard.UNBREATHABLE, Hazard.COLD))
+			gases = air("carbon_dioxide" to 0.95, "nitrogen" to 0.03, "argon" to 0.02), hazards = setOf(Hazard.THIN_AIR, Hazard.UNBREATHABLE, Hazard.COLD),
+			volcanoes = Volcanism(arcs = 0.06, lone = 0.03, chains = 0.0, shields = 0.9, size = 1.7, active = 0.0, lakes = false))
 		val L = PlanetClass(own('L'), "L", 0.8,
 			listOf(Found(temperature = Zone.HABITABLE.band, mass = AIRY, water = Band(upTo = 0.35)), Found(temperature = Band(220.0, 265.0), mass = AIRY, water = Band(above = 0.5))),
 			usual = Usual(220.0, 280.0, 330.0),
-			gases = air("nitrogen" to 0.83, "oxygen" to 0.16, "argon" to 0.01))
+			gases = air("nitrogen" to 0.83, "oxygen" to 0.16, "argon" to 0.01),
+			volcanoes = Volcanism(arcs = 0.2, chains = 0.15, active = 0.25))
 		val M = PlanetClass(own('M'), "M", 1.0,
 			listOf(Found(temperature = Zone.HABITABLE.band, mass = AIRY, water = Band(0.35, 0.85))), usual = Usual(265.0, 311.0, 330.0),
-			gases = air("nitrogen" to 0.78, "oxygen" to 0.21, "argon" to 0.01))
+			gases = air("nitrogen" to 0.78, "oxygen" to 0.21, "argon" to 0.01),
+			volcanoes = Volcanism())
 		// (Ahead of H, whose heat it shares: the bigger and wetter of them.)
 		val N = PlanetClass(own('N'), "N", 90.0,
 			listOf(Found(temperature = Band(400.0, 700.0), mass = Band(above = 0.6), water = Band(above = 0.4))), priority = 1,
-			gases = air("carbon_dioxide" to 0.965, "nitrogen" to 0.034, "sulfur_dioxide" to 0.001), hazards = setOf(Hazard.UNBREATHABLE, Hazard.TOXIC, Hazard.CRUSHING, Hazard.HEAT))
+			gases = air("carbon_dioxide" to 0.965, "nitrogen" to 0.034, "sulfur_dioxide" to 0.001), hazards = setOf(Hazard.UNBREATHABLE, Hazard.TOXIC, Hazard.CRUSHING, Hazard.HEAT),
+			volcanoes = Volcanism(arcs = 0.15, lone = 0.1, chains = 0.0, shields = 0.85, size = 1.6, active = 0.6, lakes = false))
 		val O = PlanetClass(own('O'), "O", 1.2,
 			listOf(Found(temperature = Zone.HABITABLE.band, mass = AIRY, water = Band(above = 0.85))), usual = Usual(265.0, 311.0, 330.0),
-			gases = air("nitrogen" to 0.75, "oxygen" to 0.24, "argon" to 0.01))
+			gases = air("nitrogen" to 0.75, "oxygen" to 0.24, "argon" to 0.01),
+			volcanoes = Volcanism(lone = 0.03, chains = 0.8, shields = 0.3, active = 0.5))
 		val P = PlanetClass(own('P'), "P", 0.6,
 			listOf(Found(temperature = Band(150.0, 220.0), mass = AIRY, water = Band(above = 0.3)), Found(temperature = Zone.FROZEN.band, mass = AIRY)),
 			usual = Usual(50.0, 150.0, 220.0),
-			gases = air("nitrogen" to 0.98, "methane" to 0.02), hazards = setOf(Hazard.UNBREATHABLE, Hazard.COLD))
+			gases = air("nitrogen" to 0.98, "methane" to 0.02), hazards = setOf(Hazard.UNBREATHABLE, Hazard.COLD),
+			volcanoes = Volcanism(arcs = 0.12, lone = 0.01, chains = 0.1, active = 0.2))
 		val T = PlanetClass(own('T'), "T", found = listOf(Found(GIANT, mass = Band(above = 4000.0))),
 			gases = GIANT_AIR, hazards = setOf(Hazard.UNBREATHABLE, Hazard.CRUSHING, Hazard.RADIATION))
 		val Y = PlanetClass(own('Y'), "Y", 3.0,
 			listOf(Found(temperature = Zone.SCORCHING.band, mass = Band(above = 1.5))),
-			gases = air("carbon_dioxide" to 0.6, "sulfur_dioxide" to 0.4), hazards = setOf(Hazard.UNBREATHABLE, Hazard.TOXIC, Hazard.HEAT, Hazard.RADIATION))
+			gases = air("carbon_dioxide" to 0.6, "sulfur_dioxide" to 0.4), hazards = setOf(Hazard.UNBREATHABLE, Hazard.TOXIC, Hazard.HEAT, Hazard.RADIATION),
+			volcanoes = Volcanism(arcs = 0.45, lone = 0.12, chains = 0.0, shields = 0.5, size = 1.4, active = 0.9, lakes = false))
 
 		/** The game's own classes. */
 		val ALL = listOf(D, H, J, K, L, M, N, O, P, T, Y)

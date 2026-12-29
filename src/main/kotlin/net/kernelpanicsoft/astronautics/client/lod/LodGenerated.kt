@@ -91,7 +91,8 @@ class LodGenerated(private val dimension: String) {
 	fun arrived(tile: LodTiles.Tile) {
 		val key = TileKey(tile.level, tile.tx.toInt(), tile.tz.toInt())
 		if (asked.remove(key)) inFlight.decrementAndGet()
-		tiles[key] = Gen(tile.samples(), tile)
+		// (As if used now: else, once there are [KEPT], it'd be the least lately used, and let go of before it's drawn, and asked for again without end.)
+		tiles[key] = Gen(tile.samples(), tile).also { it.used = clock }
 	}
 
 	/** Whether it's a globe seen from space: made by how coarse it looks, wherever that is ([rank]). */
@@ -444,7 +445,7 @@ class LodGenerated(private val dimension: String) {
 
 	companion object {
 		/** Tiles kept, and asked for at once. */
-		const val KEPT = 6000
+		val KEPT: Int = Integer.getInteger("astronautics.lod.tiles", 6000)
 		const val IN_FLIGHT = 48
 
 		/** How often (frames) those on their way are ranked again, and by how much of itself a rank's to have changed for the server to be told. */

@@ -211,7 +211,7 @@ object GlobeMaps {
 		val side = if (body.nether) earth / NETHER_SCALE
 			else if (body.overworld) earth
 			else ((2.0 * PI * play.radius * SphereFrames.SYSTEM_GRID / 64.0).roundToInt() * 64).coerceAtLeast(1024)
-		return PlanetNoise.Shape(side / 2, warmth = body.warmth, faces = SphereFrames.faces(play))
+		return PlanetNoise.Shape(side / 2, warmth = body.warmth, faces = SphereFrames.faces(play), volcanoes = body.planetClass.volcanoes)
 	}
 
 	/** Whether any map's kept or being made (for tests). */

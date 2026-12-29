@@ -21,11 +21,13 @@ import kotlin.math.sin
 /** The Realistic world type seen: a world of it made as from the world screen, shot by its rivers and over its ranges. */
 @Suppress("unused")
 class RealisticLandClientTest {
-	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]; [pole]: toward one, where it's cold. */
-	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val fits: (PlanetLand, Int, Int) -> Boolean)
+	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]; [pole]: toward one, where it's cold; or a [volcano], seen from its foot. */
+	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
 
 	private companion object {
 		fun round(land: PlanetLand, x: Int, z: Int, far: Int): List<PlanetLand.Column> = (0 until 8).map { land.column(x + (far * cos(it * PI / 4)).toInt(), z + (far * sin(it * PI / 4)).toInt()) }
+
+		private fun volcano(name: String, up: Int, down: Int, which: (Land.Volcano) -> Boolean) = View("volcano_$name", up, down, 0..320, -1.0..1.0, volcano = which)
 
 		/** Whether there's a cliff over ([x], [z]) and open ground before it. */
 		fun cliff(land: PlanetLand, x: Int, z: Int): Boolean = land.column(x, z).height.let { h -> round(land, x, z, 80).count { it.height > h + 40 } >= 2 && round(land, x, z, 50).count { it.height < h + 8 } >= 3 }
@@ -46,6 +48,12 @@ class RealisticLandClientTest {
 			View("great_river", 45, 14, 66..110, 0.0..0.4) { land, x, z -> land.column(x, z).water > 64 && round(land, x, z, 14).all { it.water != Land.NONE } },
 			View("hills", 40, 10, 85..130, -0.1..0.3) { land, x, z -> land.column(x, z).let { c -> c.water > 66 && round(land, x, z, 150).let { r -> r.count { it.height > c.water + 25 } >= 4 && r.none { it.height > c.water + 60 } } } },
 			View("coast", 60, 14, 50..66, 0.0..0.4) { land, x, z -> land.column(x, z).height < 62 && round(land, x, z, 120).count { it.height > 66 } in 3..5 },
+			volcano("cone", 40, 0) { it.kind == "cone" && it.active && it.lake == Land.NONE && it.high in 120.0..190.0 },
+			volcano("crater", 260, 28) { it.kind == "cone" && it.active && it.high in 120.0..190.0 },
+			volcano("caldera", 280, 24) { it.kind == "caldera" && it.lake > 80.0 && it.high < 235.0 },
+			volcano("island", 170, 10) { it.kind == "shield" && it.active && it.high > 160.0 },
+			volcano("reef", 160, 30) { it.kind == "reef" && it.old < 0.84 },
+			volcano("chain", 1900, 35) { it.kind == "shield" && it.active && it.old < 0.1 && it.high > 160.0 },
 		)
 	}
 
@@ -67,7 +75,16 @@ class RealisticLandClientTest {
 					val random = Random(view.name.hashCode().toLong())
 					// (Somewhere roughly right, then all about it: ground worked out near ground that is costs far less.)
 					var x0 = 0; var z0 = 0
-					for (tried in 0 until 60_000) {
+					view.volcano?.let { which ->
+						val found = generateSequence { land.volcanoes(random.nextInt(2_400_000) - 1_200_000, random.nextInt(1_600_000) - 800_000) }.take(60_000).flatten().firstOrNull(which) ?: return@let
+						// (From past its foot; over it if it's its crater that's looked into.)
+						val away = if (view.up in 200..1000) 0.45 * found.wide + 60 else 1.05 * found.wide + 60
+						val a = random.nextDouble() * 2 * PI
+						val x = (found.x + sin(a) * away).toInt(); val z = (found.z - cos(a) * away).toInt()
+						at = intArrayOf(x, 63 + maxOf(0, land.column(x, z).height.toInt() - 63) + if (view.up in 200..1000) maxOf(20, (away * 0.5).toInt()) + 40 else view.up, z, Math.toDegrees(a).toInt())
+						CreateAstronautics.LOGGER.info("Realistic land: {} at {}, {}: {} high, {} wide, {} old, lake {}", view.name, found.x, found.z, found.high, found.wide, found.old, found.lake)
+					}
+					for (tried in 0 until if (view.volcano != null) 0 else 60_000) {
 						if (tried % 600 == 0) {
 							// (Its climate told first, which costs least; none so warm and so high in a while, and any climate will do.)
 							var looked = 0
@@ -99,6 +116,7 @@ class RealisticLandClientTest {
 						VoxelLod.progress(mc.level!!).second == 0 && mc.levelRenderer.hasRenderedAllSections() && (view.up > 300 || (-10..10).all { dx -> (-10..10).all { dz -> mc.level!!.hasChunk((p.x shr 4) + dx, (p.z shr 4) + dz) } })
 					}
 					still = if (ready) still + 1 else 0
+					if (waited % 400 == 0) CreateAstronautics.LOGGER.info("Realistic land: {} after {}: {}", view.name, waited, computeOnClient { mc -> VoxelLod.toCome(mc.level!!) })
 				}
 				CreateAstronautics.LOGGER.info("Realistic land: {} {} after {} ticks", view.name, if (still >= 3) "settled" else "still coming", waited)
 				takeScreenshot("realistic_${view.name}")
