@@ -32,7 +32,7 @@ class RealisticLandClientTest {
 
 		val VIEWS = listOf(
 			View("cliff_desert", 28, 2, 66..160, 0.6..1.0, fits = ::cliff),
-			View("cliff_tropical", 28, 2, 66..160, 0.25..0.5, fits = ::cliff),
+			View("cliff_tropical", 28, 2, 66..160, 0.25..0.5) { land, x, z -> land.bed(x, z).wet > 0.8 && cliff(land, x, z) },
 			View("cliff_temperate", 28, 2, 66..160, -0.1..0.15, fits = ::cliff),
 			View("cliff_snowy", 28, 2, 66..160, -0.9..-0.5, pole = true, fits = ::cliff),
 			View("table_cliffs", 26, 2, 66..150, -0.2..0.6) { land, x, z -> land.column(x, z).let { c -> c.table > 0.5 && round(land, x, z, 80).count { it.height > c.height + 28 } >= 2 && round(land, x, z, 50).count { it.height < c.height + 8 } >= 3 } },
@@ -92,7 +92,7 @@ class RealisticLandClientTest {
 				command("execute in minecraft:overworld run tp @p $x.5 $y $z.5 $yaw ${view.down}")
 				var waited = 0; var still = 0
 				// (High up there's more to come.)
-				while ((if (view.up > 80) 2000 else 700) > waited && still < 3) {
+				while ((if (view.up > 80) 5000 else 2000) > waited && still < 3) {
 					waitTicks(20); waited += 20
 					val ready = computeOnClient { mc ->
 						val p = mc.player!!.blockPosition()

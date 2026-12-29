@@ -153,11 +153,12 @@ internal class Drainage(private val land: Land) {
 
 	/** Those of a block ([bi], [bj]) of cells. */
 	private fun longs(size: Size, bi: Int, bj: Int): Array<Afar> = kept(size.longs, (bi.toLong() shl 32) or (bj.toLong() and 0xffffffffL)) {
+		// (Shorter, and it's hardly out of the cells by its own.)
 		val found = ArrayList<Afar>(0)
 		for (cj in (bj shl BLOCK) until (bj + 1 shl BLOCK)) for (ci in (bi shl BLOCK) until (bi + 1 shl BLOCK)) {
 			val own = size.own(ci, cj)
 			val spring = spring(size, own and 1L.inv())
-			if (spring.sea || spring.off == Double.MAX_VALUE || spring.off < 0.9 * size.cell || join(size, own and 1L.inv()) !== STAY) continue
+			if (spring.sea || spring.off == Double.MAX_VALUE || spring.off < 1.4 * size.cell || join(size, own and 1L.inv()) !== STAY) continue
 			// (Straight there, but for its windings.)
 			val sign = if (own and 1L != 0L) -1.0 else 1.0
 			val x = there(size, ci, cj, spring.x, own, true) / size.cell; val z = there(size, ci, cj, spring.z, own, false) / size.cell
@@ -577,16 +578,17 @@ internal class Drainage(private val land: Land) {
 		q.bank = bank
 		// (The sizes left out: what the ground comes to in them, on the whole.)
 		var left = 1.0
-		for (n in levels until SIZES) left *= 1.0 - MEAN * SHARE[n]
+		for (n in levels until SIZES) left *= 1.0 - MEAN * (SHARE[n] + (RANGE_SHARE[n] - SHARE[n]) * country.range)
 		q.evened = 1.0 - left
 	}
 
 	/** How high the ground is by [q]'s channels: the least any of them has it, each climbing from its own height toward [summit], a [level]'s share of the way a cell from it. */
 	private fun climb(country: Land.Country, summit: Double, level: Int, cell: Double, q: Query): Double {
 		// (The least of them deeper cut in some country than other.)
-		val share = SHARE[level] * if (level >= 3) 0.55 + 0.9 * country.soft else 1.0
+		val share = (SHARE[level] + (RANGE_SHARE[level] - SHARE[level]) * country.range) * if (level >= 3) 0.55 + 0.9 * country.soft else 1.0
 		val table = country.table
-		val wide = WIDE * cell
+		val wide = (WIDE + (RANGE_WIDE - WIDE) * country.range) * cell
+		val end = 0.95 * (REACH * cell / wide - 1.0)
 		// (Farther from any than that, up to its summit: soon, or in a range late, so there's height left for its lesser valleys to be cut in; but always by where it's looked for no more ([REACH]).)
 		val open = 1.0 - 0.93 * min(1.7 * country.range + 0.75 * country.hills * (1.0 - country.table), 1.0)
 		var least = Double.MAX_VALUE
@@ -600,11 +602,11 @@ internal class Drainage(private val land: Land) {
 			val round = c * c * (3.0 - 2.0 * c)
 			val steep = 1.0 - (1.0 - c) * (1.0 - c) * (1.0 - c)
 			val shape = (country.range * c * (0.45 + 0.55 * c) + (1.0 - country.range) * round).let { it + (steep - it) * table }
-			val up = top + left * share * shape + max(t - 1.0, 0.0).let { far -> (2.0 + left) * (open * far + (1.0 - open) * (far / FAR) * (far / FAR) * (far / FAR)) }
+			val up = top + left * share * shape + max(t - 1.0, 0.0).let { far -> (2.0 + left) * (open * far + (1.0 - open) * (far / end) * (far / end) * (far / end)) }
 			// (Level with another, as over a flat: whichever's the less way to the sea.)
 			if (up < least || up == least && q.runs[0][k] + q.runs[1][k] < q.runs[0][from] + q.runs[1][from]) { least = up; from = k }
 		}
-		least = min(least, max(summit, q.tops[from]))
+		least = min(least, max(country.low + (summit - country.low) * (1.0 + (RANGE_MOST[level] - 1.0) * country.range), q.tops[from]))
 		q.level = q.tops[from]
 		q.off = q.runs[0][from]; q.down = q.runs[1][from]; q.x = q.runs[2][from]; q.z = q.runs[3][from]; q.runX = q.runs[4][from]; q.runZ = q.runs[5][from]
 		q.way = q.off + q.down
@@ -619,6 +621,10 @@ internal class Drainage(private val land: Land) {
 		/** How much of what's left to its summit the ground climbs from each size's channels, and how much of that it comes to on the whole. */
 		val SHARE = doubleArrayOf(0.12, 0.3, 0.62, 0.5, 0.22)
 		const val MEAN = 0.5
+
+		/** The same in a range, where most of the height is cut by its middling valleys; and how much of the way up to its summit the ground's left to come there, far from each size's: so there's height for the lesser to be cut in, not a flat upland. */
+		val RANGE_SHARE = doubleArrayOf(0.1, 0.2, 0.7, 0.7, 0.3)
+		val RANGE_MOST = doubleArrayOf(0.12, 0.25, 0.75, 0.95, 1.0)
 
 		/** How many points each size's bends are made of, and in how many sizes they wind. */
 		val POINTS = intArrayOf(224, 72, 28, 10, 6)
@@ -643,10 +649,10 @@ internal class Drainage(private val land: Land) {
 		const val SINK_INLAND = 0.25
 		const val SINKS = 0.09
 
-		/** How far (cells) a place looks for channels; from how far off one's climbed all the way from; and from how near a spring runs straight to a wider one. */
+		/** How far (cells) a place looks for channels; from how far off one's climbed all the way from, and in a range; and from how near a spring runs straight to a wider one. */
 		const val REACH = 1.6
 		const val WIDE = 0.6
-		const val FAR = 0.95 * (REACH / WIDE - 1.0)
+		const val RANGE_WIDE = 0.47
 		const val NEAR = 0.9
 
 		/** How much less it is to go along a channel than to one: tributaries slant into it, the way it runs. */
@@ -657,9 +663,9 @@ internal class Drainage(private val land: Land) {
 		const val ROUND = 64
 		const val MOST = ROUND * SIZES
 
-		/** How many cells off a channel's spring may be that comes by here: as far as one runs to a wider one ([REACH] of its cells, four of these), and winds; and the blocks of cells those are kept by (8 a side). */
-		const val AFAR = 9
-		const val BLOCK = 3
+		/** How many cells off a channel's spring may be that comes by here: as far as one runs to a wider one ([REACH] of its cells, four of these), and winds; and the blocks of cells those are kept by (4 a side). */
+		const val AFAR = 7
+		const val BLOCK = 2
 
 		/** The steepest a great river runs. */
 		const val STEEPEST = 0.004
