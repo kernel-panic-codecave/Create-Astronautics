@@ -425,6 +425,9 @@ object NaturalWormholes {
 	/** [frame], in a throat: out of it once what's in it is past either end; kept round what's in it; what's gone far apart in it, apart. */
 	private fun through(server: MinecraftServer, galaxy: Galaxy, frame: LocalFrames.Frame, level: ServerLevel, t: Double) {
 		val passage = frame.passage!!
+		// (Kept loaded, nobody aboard or not: a ship across a chunk that isn't is put away, and wouldn't be there to come out.)
+		Throats.warmRound(level, Vec3.ZERO, wait = false)
+		for (ship in LocalFrames.ships(level)) Throats.warmRound(level, place(ship), wait = false)
 		val loose = LocalFrames.loose(level)
 		val members = LocalFrames.members(level, loose)
 		if (server.tickCount % EVERY == 0) {

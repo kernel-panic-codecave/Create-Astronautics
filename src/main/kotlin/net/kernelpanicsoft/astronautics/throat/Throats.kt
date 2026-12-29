@@ -436,6 +436,9 @@ object Throats {
 		ship.updateLastPose()
 		body.addLinearAndAngularVelocity(turn.transform(Vector3d(velocity)).sub(velocity), turn.transform(Vector3d(spin)).sub(spin))
 		for ((each, entity) in carried) each.put(entity, level, to, turn)
+		// (Where what's aboard goes next, ready for it: gone into a chunk that isn't, it'd stay there.)
+		val next = PlayerOrientation.turn(turn, Vec3(velocity.x, velocity.y, velocity.z)).scale(2.0 / 20.0)
+		if (carried.isNotEmpty()) settle(level, carried.flatMap { (each, _) -> to.add(PlayerOrientation.turn(turn, each.rel)).let { listOf(it, it.add(next)) } })
 		stepped[ship.uniqueId] = to
 	}
 
