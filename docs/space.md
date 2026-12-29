@@ -917,8 +917,8 @@ push that way. For KSP's flight, by roles:
     it takes is special relativity's, (γ − 1)mc², and as much again to stop, so 80 to 90% of light is about where it's no longer worth it: 0.67 mc² at 0.8, 1.29
     at 0.9, 2.2 at 0.95, 6.1 at 0.99.
     **What's seen at such speeds** (the user's, for the plan): light shifted blue ahead and red behind, and lengths contracted along
-    the way you go (planets, rings and other ships flattened, distances ahead shorter). *Proposed with them:* aberration, the
-    stars crowding toward where you're going, without which the rest wouldn't look right: it all comes of the one boost.
+    the way you go (planets, rings and other ships flattened, distances ahead shorter), and
+    aberration (agreed): the stars crowding toward where you're going. All of it comes of the one boost.
   - **The antigravity unit:** the hull's own gravity generator (Ship gravity): it cancels the planet's pull on its
     ship (its power by the ship's mass), so a shuttle hovers with nothing firing.
   - **Dampeners over the ground:** with antigravity carrying the weight, the RCS dampeners hold it still over a pad;
