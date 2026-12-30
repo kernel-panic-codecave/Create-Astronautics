@@ -240,6 +240,11 @@ as you cross the boundary):
   kept on the client in the same store. Past level 4 (a voxel 16 blocks, a section 512) more levels up as the reach
   needs (a voxel 32, 64, … blocks), named the same way (the level's four bits allow 15). The heightfield tiles stand in
   only till the voxels have come.
+- **What's hollow under it** (built: FarCaves): the mouths of caves, ravines, sinkholes and caverns, in the top 48 blocks of
+  ground at the two finest levels (blocks and 2 blocks a cell); solid past those. Worked out without making a chunk, from the
+  generator's own density at its lattice's corners, its carvers run through nothing, and the land's caverns: the same
+  as chunks have (its test: none missed, about 1% more). Only what's open to the air or to a tile beside it is sent, lit by the sky straight down and
+  a level less for each block aside. None under water, and no water in them.
 - **What stands on it** (built: FarFeatures): trees, boulders, reefs, icebergs, as the generator's own features (any
   pack's) make them. The two finest levels have each where it'll be: a chunk's features run by their own code, in the
   game's order and from its seeds, over a stand-in of the ground (no caves, no neighbours' features, nothing done to the
@@ -1295,9 +1300,9 @@ written as a plan.
     to bury. The overworld's and the nether's are as the game has them. That many times as many veins, wherever the game or
     a mod would put them (an ore feature, whose blocks say which ore it is).
     Not yet: Create's layered ores, ancient debris and large veins, which aren't placed that way; how deep each lies.
-  - Seen from in a cave (`CutGround`): the far terrain is only a surface, so where the loaded chunks end the ground's closed
+  - Seen from in a cave (`CutGround`): the far terrain has only the top of what's hollow (`FarCaves`), so where the loaded chunks end the ground's closed
     off by a dark face, from the world's bottom to just under its surface; else a cave going on past there
-    looks out through the ground. Deep in the ground a fog as dark is thick before then, so the edge isn't seen (the user's). The caves past there aren't drawn.
+    looks out through the ground. Deep in the ground a fog as dark is thick before then, so the edge isn't seen (the user's).
   - Surfaces by slope and wear (built: `Wear`): bare rock where it's too steep for soil, scree under it, silt by rivers, asked before the
     game's own surface rules; biomes whose ground is their own rock, ice or bands left as they are. Far terrain asks the same,
     a slope seen over many blocks made up for looking gentler; from very far off, as much is bare as is on the whole.

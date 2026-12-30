@@ -413,7 +413,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val voxels = got.voxels ?: return Built(key, null, 0)
 		// (Each neighbour's slice against it; one that isn't there, its own edge's (nothing's walled off where it's not
 		// known). Round its sides, a skirt besides: where its edge's voxel is its column's top (air over it), its side's face
-		// made whatever's past it, so where a neighbour's drawn finer or coarser (its ground lower or higher) there's no
+		// made whatever's past it (lit as the air over it, dark in a cave), so where a neighbour's drawn finer or coarser (its ground lower or higher) there's no
 		// gap between them, and nothing's walled off below the ground. The same for a sea's floor (seen through it), lit as
 		// it is under there, and some voxels further down ([FLOOR_SKIRT]): it's steeper than land, and nothing's past it but sky. Not a clear fluid's: its surface is at one height at every level, and its side would be seen
 		// through the water beside it.)
@@ -433,7 +433,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 					val over = LodFormat.block(edge[i + n])
 					if (LodFormat.block(edge[i]) == 0) continue
 					val kind = source.kind(dimension, LodFormat.block(edge[i]))
-					if (over == 0) { if (kind != LodMesher.Kind.CLEAR_FLUID) past[i] = LodFormat.OPEN_AIR }
+					if (over == 0) { if (kind != LodMesher.Kind.CLEAR_FLUID && LodFormat.block(past[i]) != 0) past[i] = edge[i + n] }
 					else if ((kind == LodMesher.Kind.OPAQUE || kind == LodMesher.Kind.LEAVES) && source.kind(dimension, over) == LodMesher.Kind.CLEAR_FLUID)
 						for (d in 0 until minOf(FLOOR_SKIRT, b + 1)) past[i - d * n] = edge[i + n]
 				}
