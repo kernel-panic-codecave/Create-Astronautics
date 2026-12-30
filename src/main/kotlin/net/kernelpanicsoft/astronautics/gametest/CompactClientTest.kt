@@ -203,6 +203,7 @@ class CompactClientTest {
 			for ((at, shot) in listOf(Vector3d(normal).mul(120.0).fma(170.0, across) to "c_aslant", Vector3d(across).mul(230.0).add(0.0, 20.0, 0.0) to "d_side", Vector3d(0.0, -190.0, 0.0).fma(120.0, across) to "d_below", Vector3d(normal).mul(face(1.0) + 18.0) to "e_close")) {
 				look(at, none, none, false)
 				waitTicks(60)
+				CreateAstronautics.LOGGER.info("Rift, {}: {} frames a second", shot, computeOnClient { mc -> mc.fps })
 				takeScreenshot("${name}_$shot")
 			}
 			val middle = axis(c)
@@ -254,7 +255,7 @@ class CompactClientTest {
 				ticks = 0
 				while (passage() != null) {
 					check(++ticks < 600) { "never out, going $shot: $places" }
-					if (ticks % 5 == 0) places.append(" %.2f".format(along()))
+					if (ticks % 5 == 0) places.append(" %.2f (%d fps)".format(along(), computeOnClient { mc -> mc.fps }))
 					if (ticks == 8 || ticks == 25) takeScreenshot("${name}_i_${shot}_inside_$ticks")
 					waitTicks(1)
 				}
