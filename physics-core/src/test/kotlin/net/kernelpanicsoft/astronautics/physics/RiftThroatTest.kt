@@ -28,7 +28,7 @@ class RiftThroatTest {
 		val out = ArrayList<In>()
 		while (out.size < many) {
 			val from = DoubleArray(3) { some.gaussian() }.let { v -> DoubleArray(3) { v[it] / length(v) * 200.0 } }
-			val to = DoubleArray(3) { some.range(-6.0, 6.0) }
+			val to = DoubleArray(3) { some.range(-20.0, 20.0) }
 			val hit = rift.entered(from, to) ?: continue
 			val d = DoubleArray(3) { to[it] - from[it] }
 			out += In(throat, hit, DoubleArray(3) { d[it] / length(d) * 60.0 })
@@ -67,7 +67,7 @@ class RiftThroatTest {
 					most = maxOf(most, deep)
 				}
 				assertTrue(most > 0.05 * reach, "pinched to $most at $w, seed $seed")
-				assertTrue(size * 125.0 > 4000.0, "only ${size * 125} blocks round at $w, seed $seed")
+				assertTrue(size * 125.0 > 60_000.0, "only ${size * 125} blocks round at $w, seed $seed")
 			}
 		}
 	}
@@ -106,18 +106,23 @@ class RiftThroatTest {
 	/** In at a face and straight back out of it: by where it was, going back; at either end. */
 	@Test
 	fun comesBackOutWhereItWent() {
+		val far = ArrayList<Double>()
 		for (seed in 0L until 20L) for (each in ways(seed, 5)) for (atB in listOf(false, true)) {
 			val spot = each.throat.enter(each.hit, atB, flat)
 			val out = each.throat.leave(spot)
 			assertEquals(atB, out.atB)
-			assertTrue(apart(out.y, each.hit) < 20.0, "out ${apart(out.y, each.hit)} from where it went in")
+			far += apart(out.y, each.hit)
 			// (As it was turned; but for what of it faces another of its facets.)
 			val same = out.ways.indices.sumOf { dot(out.ways[it], flat[it]) }
 			if (apart(out.y, each.hit) < 0.3) assertTrue(same > 2.8, "turned: $same")
 		}
+		// (Its throat's shape is its own blurred: in by the side of a branch, that's some way off.)
+		far.sort()
+		println("Rift throat: back out ${far[far.size / 2]} from where it went in, ${far[far.size * 9 / 10]} for one in ten, ${far.last()} at most")
+		assertTrue(far[far.size / 2] < 5.0 && far.last() < 30.0, "out as far as ${far.last()} from where it went in, half of them ${far[far.size / 2]}")
 	}
 
-	/** Most of what goes in at its middle comes out of its other end, never turned inside out; and little's caught in it long. */
+	/** Most of what goes in, not only at its middle, comes out of its other end, never turned inside out; and little's caught in it long. */
 	@Test
 	fun leadsThrough() {
 		var through = 0

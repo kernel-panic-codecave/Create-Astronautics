@@ -87,7 +87,7 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 
 	private var tendrils: Pair<Rift, List<Tendril>>? = null
 
-	/** [rift]'s tendrils: out of its trunk and thicker branches, every way. */
+	/** [rift]'s tendrils: out of its ball and thicker branches, every way. */
 	private fun tendrils(rift: Rift): List<Tendril> {
 		tendrils?.let { if (it.first === rift) return it.second }
 		val random = SeededRandom(rift.normal[0].toRawBits())

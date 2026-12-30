@@ -374,23 +374,30 @@ class GalaxyTest {
 		println("lanes slide by at $slide blocks a second, going ${rocks.rate(out) * out}")
 	}
 
-	/** Tears by many seeds: within their reach, wide enough in the middle for a ship, its branches out both sides, crossed inside the edge alone. */
+	/** Tears by many seeds: within their reach, as wide one way as another and wide enough for a big ship, their branches out every way, crossed inside the edge alone. */
 	@Test
 	fun riftsAreTears() {
-		val narrow = (0L until 2000L).associateWith { Rift(it, 120.0).clearance(0.0, 0.0, 0.0) }.filterValues { it < 12.0 - 1e-9 }
+		val narrow = (0L until 2000L).associateWith { Rift(it, 120.0).clearance(0.0, 0.0, 0.0) }.filterValues { it < 36.0 - 1e-9 }
 		assertTrue(narrow.isEmpty(), "too narrow in their middles: $narrow")
 		for (seed in 0L until 200L) {
 			val rift = Rift(seed, 120.0)
 			val ends = rift.pieces.flatMap { listOf(it.a, it.b) }
 			assertEquals(ends.map { it.toList() }, Rift(seed, 120.0).pieces.flatMap { listOf(it.a.toList(), it.b.toList()) })
 			assertEquals(120.0, ends.maxOf { p -> sqrt(p.sumOf { it * it }) }, 1e-6)
-			assertTrue(rift.pieces.size in 30..400, "${rift.pieces.size} pieces")
-			// (Out from its trunk every way, not in one plane.)
+			assertTrue(rift.pieces.size in 60..520, "${rift.pieces.size} pieces")
+			// (Out every way, not in one plane.)
 			for (way in 0 until 4) {
 				val x = cos(way * PI / 4.0)
 				val z = sin(way * PI / 4.0)
 				assertTrue(ends.maxOf { it[0] * x + it[2] * z } > 30.0 && ends.minOf { it[0] * x + it[2] * z } < -30.0, "no branches one way, seed $seed")
 			}
+			// (Its ball, on the way out from its middle: past a face for good, or into a branch.)
+			val round = SeededRandom(seed + 5L)
+			val out = List(60) {
+				val way = DoubleArray(3) { round.gaussian() }.let { v -> sqrt(v.sumOf { it * it }).let { l -> DoubleArray(3) { v[it] / l } } }
+				generateSequence(30.0) { it + 1.0 }.first { rift.clearance(DoubleArray(3) { k -> way[k] * it }) < 0.0 }
+			}.sorted()
+			assertTrue(out.first() > 30.0 && out.first() > 0.6 * out[30], "${out.first()} to its face one way, ${out[30]} most, seed $seed")
 			val axes = listOf(rift.across, rift.up, rift.normal)
 			for (a in axes) for (b in axes) assertEquals(if (a === b) 1.0 else 0.0, (0..2).sumOf { a[it] * b[it] }, 1e-12)
 			val some = SeededRandom(seed)

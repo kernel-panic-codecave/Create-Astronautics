@@ -56,7 +56,7 @@ class RiftThroat(val rift: Rift, seed: Long) {
 		}
 	}
 
-	/** Its shape, blurred, and thickened to be as deep where it's deepest as it was (or a thin one would be pinched shut on the way): at each of [SIDE] places a side ([at]), across fastest, then up, then along the normal: how deep, and how fast it gets deeper each way. */
+	/** Its shape, blurred, and thickened till its faces are where they were, all in all (what's gone in is put on it, not far off): at each of [SIDE] places a side ([at]), across fastest, then up, then along the normal: how deep, and how fast it gets deeper each way. */
 	val soft: FloatArray by lazy(::blurred)
 
 	/** Where place [k] of [SIDE] is, along any of its axes. */
@@ -75,7 +75,7 @@ class RiftThroat(val rift: Rift, seed: Long) {
 					from[(k * SIDE + j) * SIDE + i] = rift.clearance(at(i), at(j), at(k), near, q)
 			}
 		}
-		val deepest = from.max()
+		val hard = from
 		val wide = BLUR * rift.reach / apart
 		val round = (3.0 * wide).toInt() + 1
 		val part = DoubleArray(2 * round + 1) { exp(-0.5 * (it - round) * (it - round) / (wide * wide)) }.let { p -> p.sum().let { s -> DoubleArray(p.size) { p[it] / s } } }
@@ -92,7 +92,9 @@ class RiftThroat(val rift: Rift, seed: Long) {
 			}
 			from = to
 		}
-		val more = deepest - from.max()
+		// (What's by its faces, by them still, half out and half in.)
+		val by = hard.indices.filter { abs(hard[it]) < apart }
+		val more = -by.sumOf { from[it] } / by.size
 		for (n in from.indices) from[n] += more
 		val out = FloatArray(4 * from.size)
 		for (n in from.indices) {
@@ -255,7 +257,7 @@ class RiftThroat(val rift: Rift, seed: Long) {
 		private const val BULGE = 0.175
 
 		/** How far along each shape's own lasts, before it goes in deep. */
-		private const val TURN = 0.55
+		private const val TURN = 0.7
 
 		/** How far a step along it is (blocks). */
 		private const val STEP = 0.5
