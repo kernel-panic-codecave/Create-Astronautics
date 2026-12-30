@@ -9,7 +9,8 @@
 // and finds what the turned light meets: on the frame's own depth (frameTrace), or where it leaves the screen, in a
 // capture of what's round the source (LensCaptures; atlasTrace); then its light in front, nearest last. Light a source
 // sends back out (a mouth it went round) is followed on from there, every source having its say again (LENS_SEGMENTS). From in a
-// wormhole's throat, what's past what's in it is the light from round its mouths (throatLook).
+// wormhole's throat, what's past what's in it is the light from round its mouths (throatLook). A source whose light takes long following (a tear)
+// is solved in a stage of its own before this, and only its answer read here (LensModule.apart, lens_apart.fsh).
 
 #include astronautics:lens_modules
 
@@ -76,13 +77,6 @@ void main() {
     if (InThroat == 1 && sceneAt > 1e29) {
         lookKind = LOOK_CAPTURE;
         throatLook(dir, lookCapture, lookFrom, lookDir);
-    } else if (InThroat == 2 && sceneAt > lensData(RIFT_GLOBALS + 22)) {
-        // (A tear's, jagged: followed through it, lens_modules/rift.glsl.)
-        lookKind = LOOK_CAPTURE;
-        if (!rift_inside(dir, lookCapture, lookFrom, lookDir)) {
-            lookKind = -1;
-            colour = vec3(0.02, 0.01, 0.03);
-        }
     } else {
         // Followed on, a segment at a time: from the eye, then from wherever a source sends it on (lensOnward). Each
         // segment's light in front is laid over what's behind it, nearest first: [front] what's in front so far,

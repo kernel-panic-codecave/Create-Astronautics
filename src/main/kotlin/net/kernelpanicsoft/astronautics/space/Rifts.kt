@@ -45,6 +45,11 @@ object Rifts {
 		out.clear()
 	}
 
+	/** [entity]'s been put somewhere else (a command, a pearl): it's not come there past what's between, and through no face there. */
+	fun jumped(entity: Entity) {
+		was.remove(entity.uuid)
+	}
+
 	/** [ship]'s come out of a tear in [level]: its way on's kept loaded a while, or it'd be put away as it left what was loaded for it, whoever's aboard's own chunks still to come. */
 	fun left(level: ServerLevel, ship: ServerSubLevel) {
 		out[ship.uniqueId] = level.gameTime + KEPT

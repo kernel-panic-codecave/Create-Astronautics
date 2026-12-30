@@ -82,6 +82,10 @@ object Lens {
 	@JvmStatic
 	fun modules(): String = LensModules.include(::readGlsl)
 
+	/** The GLSL of the modules solved ahead of the pass (Veil's astronautics:lens_apart: VeilGeneratedIncludeMixin). */
+	@JvmStatic
+	fun apart(): String = LensModules.apartInclude(::readGlsl)
+
 	private val packer = LensPacker()
 
 	/** The level's own sources and those out in space, packed. */
@@ -121,7 +125,7 @@ object Lens {
 			PortalRendering.isRendering() || WorldRenderInfo.isRendering() || bypass) {
 			if (level != null) LensModules.pack(emptyList(), LensContext(camera, level, emptyList()), packer)
 			else packer.clear()
-			bindData(event)
+			bindData(event, pipeline)
 			pipeline.getUniformSafe("ViewCount").setInt(0)
 			pipeline.getUniformSafe("HoleViewCount").setInt(0)
 			pipeline.getUniformSafe("InThroat").setInt(0)
@@ -140,7 +144,7 @@ object Lens {
 		val riftView = LensCaptures.riftView(level, camera, views)
 		RiftModule.inside = riftView?.inside
 		pack(level, camera, views)
-		bindData(event)
+		bindData(event, pipeline)
 		uploadViews(pipeline, camera, views)
 		pipeline.getUniformSafe("LensStylized").setInt(if (AstronauticsConfig.Client.Render.lensMode == AstronauticsConfig.LensMode.STYLIZED) 1 else 0)
 		pipeline.getUniformSafe("LensTime").setFloat(((level.gameTime % 72000L + Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)) / 20.0).toFloat())
@@ -170,7 +174,7 @@ object Lens {
 	private const val DATA_WIDTH = 1024
 
 	/** The packed data into its texture, on its sampler. */
-	private fun bindData(event: ForgeVeilPostProcessingEvent.Pre) {
+	private fun bindData(event: ForgeVeilPostProcessingEvent.Pre, pipeline: PostPipeline) {
 		if (data == 0) data = GL11.glGenTextures()
 		val rows = maxOf(1, (packer.size + DATA_WIDTH - 1) / DATA_WIDTH)
 		val buffer = BufferUtils.createFloatBuffer(rows * DATA_WIDTH)
@@ -185,6 +189,7 @@ object Lens {
 		for (module in LensModules.all) {
 			for ((name, texture) in module.textures) event.context.setTexture(name, GL11.GL_TEXTURE_2D, texture(), 0)
 			for ((name, texture) in module.volumes) event.context.setTexture(name, GL12.GL_TEXTURE_3D, texture(), 0)
+			for ((name, values) in module.vectors) pipeline.getUniformSafe(name).setVec4s(values())
 		}
 	}
 

@@ -14,6 +14,12 @@
 // (blocks), 17 how bright its tendrils are, then each tendril: 0 the middle of a sphere round
 // it (from the tear's), 3 its radius, 4 its joints, RIFT_JOINTS of them, root first.
 
+// How far off its faces it bends light, in its reach.
+const float RIFT_BENT = 0.3;
+
+// Steps through its throat, its reach long, light's followed in.
+const float RIFT_STEPS = 36.0;
+
 // How far inside it (blocks; less than nothing: outside) [p], by its axes, is.
 float rift_within(vec3 p, float reach) {
     return textureLod(RiftShape, 0.5 * p / (reach * RIFT_MARGIN) + 0.5, 0.0).r;
@@ -24,37 +30,57 @@ vec4 rift_at(vec3 p, float reach) {
     return textureLod(RiftShape, 0.5 * p / (reach * RIFT_MARGIN) + 0.5, 0.0);
 }
 
+// The same, [away] from its nearest face or so: the farther, the coarser it's read (near enough, and far sooner).
+vec4 rift_far(vec3 p, float reach, float away) {
+    float coarse = floor(log2(max(away / (1.5 * RIFT_PLACE * reach), 1.0)));
+    return textureLod(RiftShape, 0.5 * p / (reach * RIFT_MARGIN) + 0.5, min(coarse, 4.0));
+}
+
 // Its shape as it is in its throat, blurred (RiftSoft), at [y] by its axes: how deep, and how fast it gets deeper each way.
 vec4 rift_soft(vec3 y, float reach) {
     return textureLod(RiftSoft, 0.5 * y / (reach * RIFT_MARGIN) + 0.5, 0.0);
 }
 
-// How far inside the throat's sheet [x] is, and [n] how fast that grows each way (RiftThroat.slope). (RiftKnots: along it, how deep it's in A's shape and in
-// B's, how much narrower, how far aside; and how fast each changes.)
+// How far inside the throat's sheet [x] is, and [n] how fast that grows each way (RiftThroat.slope). (RiftKnots: for each stretch from a knot to the
+// next, where it is along it, how deep it's in A's shape and in B's, how much narrower; how far aside, how fast the first of those changes; how
+// fast it goes aside, how fast the second changes; how fast it narrows.)
 float rift_slope(vec4 x, float len, float reach, out vec4 n) {
-    float at = (clamp(x.w / len, 0.0, 1.0) * float(RIFT_ALONG - 1) + 0.5) / float(RIFT_ALONG);
-    vec4 k0 = textureLod(RiftKnots, vec2(at, 0.5 / 3.0), 0.0);
-    vec4 k1 = textureLod(RiftKnots, vec2(at, 1.5 / 3.0), 0.0);
-    vec4 k2 = textureLod(RiftKnots, vec2(at, 2.5 / 3.0), 0.0);
+    float w = clamp(x.w, 0.0, len);
+    // (They're spread evenly, but for a little: it's this one or the one beside it.)
+    int i = clamp(int(w / len * float(RIFT_STRETCHES)), 0, RIFT_STRETCHES - 1);
+    float next = len;
+    if (i < RIFT_STRETCHES - 1) next = RiftKnots[4 * i + 4].x;
+    if (w < RiftKnots[4 * i].x) {
+        i -= 1;
+    } else if (w >= next && i < RIFT_STRETCHES - 1) {
+        i += 1;
+    }
+    vec4 k0 = RiftKnots[4 * i];
+    vec4 k1 = RiftKnots[4 * i + 1];
+    vec4 k2 = RiftKnots[4 * i + 2];
+    float wider = RiftKnots[4 * i + 3].x;
+    w -= k0.x;
+    vec3 q = x.xyz - k1.xyz - w * k2.xyz;
+    float a = k0.y + w * k1.w;
+    float b = k0.z + w * k2.w;
+    float bulge = k0.w + w * wider;
     if (x.w < 0.0 || x.w > len) {
-        k1.zw = vec2(0.0);
+        k1.w = 0.0;
         k2 = vec4(0.0);
+        wider = 0.0;
     }
-    vec3 q = x.xyz - vec3(k0.w, k1.xy);
-    vec4 a = rift_soft(q, reach);
-    vec4 b = rift_soft(-q, reach);
-    float inA = a.x - k0.x;
-    float inB = b.x - k0.y;
-    vec3 grows = a.yzw;
-    float deep = inA;
-    float deeper = k1.z;
-    if (inB > inA) {
-        grows = -b.yzw;
-        deep = inB;
-        deeper = k1.w;
+    vec4 inA = rift_soft(q, reach);
+    vec4 inB = rift_soft(-q, reach);
+    vec3 grows = inA.yzw;
+    float deep = inA.x - a;
+    float deeper = k1.w;
+    if (inB.x - b > deep) {
+        grows = -inB.yzw;
+        deep = inB.x - b;
+        deeper = k2.w;
     }
-    n = vec4(grows, k2.x - deeper - dot(grows, k2.yzw));
-    return deep + k0.z;
+    n = vec4(grows, wider - deeper - dot(grows, k2.xyz));
+    return deep + bulge;
 }
 
 // [v], along a sheet square to [n], tipped over with it till it's square to [to].
@@ -87,19 +113,31 @@ void rift_enter(vec3 y, vec3 d, bool atB, float len, float reach, out vec4 x, ou
     u = rift_tip(u, vec4(s * m, 0.0), n);
 }
 
-// On from [x] along [u] to whichever end it comes to; false if it's round and round in there still.
+// On from [x] along [u] to whichever end it comes to; false if it's round and round in there still. (A step straight on's off the sheet if it's bent since: over
+// a fold it's been over since some way back, so what's past that's gone the way it goes past it: right however long the step, for one fold in it.)
 bool rift_follow(inout vec4 x, inout vec4 u, inout vec4 n, float len, float reach) {
-    float stride = reach / 60.0;
-    float most = 0.0125 * reach;
-    for (int i = 0; i < lensLoops(200); i++) {
+    float stride = reach / RIFT_STEPS;
+    for (int i = 0; i < lensLoops(140); i++) {
         x += u * stride;
         vec4 now;
         float deep = rift_slope(x, len, reach, now);
-        x -= now * clamp(deep / max(dot(now, now), 0.05), -most, most);
-        now /= max(length(now), 1e-4);
-        u = rift_tip(u, n, now);
+        float size = max(length(now), 0.05);
+        now /= size;
+        deep /= size;
+        float off = dot(u, now);
+        float past = 0.5 * stride;
+        if (abs(off) > 1e-3) past = clamp(deep / off, 0.0, stride);
+        vec4 next = rift_tip(u, n, now);
+        x += past * (next - u) - now * clamp(deep - past * off, -0.75 * stride, 0.75 * stride);
+        u = next;
         n = now;
-        if (x.w <= 0.0 || x.w >= len) return true;
+        if (x.w <= 0.0 || x.w >= len) {
+            // (Back to where it went over the end.)
+            float over = x.w;
+            if (x.w > 0.0) over = x.w - len;
+            if (abs(u.w) > 1e-3) x -= u * clamp(over / u.w, 0.0, stride);
+            return true;
+        }
     }
     return false;
 }
@@ -142,12 +180,12 @@ bool rift_inside(vec3 sight, out int capture, out vec3 from, out vec3 dir) {
     return out_;
 }
 
-// Light going by it, bent: from [p] along [d] (by its axes), [gone] on already, step by step till it's out of the [ball] round it. One
+// Light going by it, bent: from [p] along [d] (by its axes), [gone] on already (to where it's first near it), step by step till it's off away from it, or it's out of the [ball] round it. One
 // drawn right down onto a face runs along it, and off its edge: what's seen by its outline is what's come furthest round.
 void rift_bend(inout LensRay ray, vec3 centre, vec3 across, vec3 up, vec3 normal, vec3 p, vec3 d, float gone, float ball, float reach, float bends) {
     // (Its pull falls off as a mass's from this far under its faces, to nothing at [far].)
     float under = 0.035 * reach;
-    float far = 0.3 * reach;
+    float far = RIFT_BENT * reach;
     float none = 1.0 / ((far + under) * (far + under));
     if (gone <= 0.0) {
         // (Not from close by it: going in, what's all round is to stay as it was.)
@@ -159,14 +197,16 @@ void rift_bend(inout LensRay ray, vec3 centre, vec3 across, vec3 up, vec3 normal
     vec3 v = d;
     vec3 bentAt = vec3(0.0);
     float bent = 0.0;
+    float away = 0.0;
     for (int i = 0; i < lensLoops(150); i++) {
         if (dot(x, x) > ball * ball * 1.001 && dot(x, v) > 0.0) break;
         if (gone >= ray.sceneAt) return;
-        vec4 field = rift_at(x, reach);
-        float away = max(-field.x, 0.0);
-        float stride = max(0.7 * away, 0.004 * reach);
+        vec4 field = rift_far(x, reach, 0.3 * away);
+        away = max(-field.x, 0.0);
+        if (away > 1.2 * far && dot(field.yzw, v) < 0.0 && dot(x, v) > 0.0) break;
+        float stride = max(0.7 * away, 0.006 * reach);
         if (away < far) {
-            stride = min(stride, 0.4 * (under + away));
+            stride = min(stride, 0.5 * (under + away));
             if (bent < 3.0) {
                 float much = bends * (1.0 / ((under + away) * (under + away)) - none) * stride;
                 v = normalize(v + field.yzw * much);
@@ -224,12 +264,14 @@ float rift_body(int at, int globals, inout LensRay ray) {
     float hit = -1.0;
     float most = -1e30;
     float mostAt = gone;
+    // (From where on it's near enough to bend it.)
+    float nearAt = -1.0;
     if (!started) most = field.x;
     for (int i = 0; i < lensLoops(140); i++) {
         if (gone >= end || most > 5.0 * glow) break;
         float stride = min(max(0.7 * abs(field.x), 0.3 * glow), end - gone + 1e-3);
         float next = gone + stride;
-        vec4 there = rift_at(p + d * next, reach);
+        vec4 there = rift_far(p + d * next, reach, abs(field.x) - stride);
         if (outside && there.x > 0.0) {
             hit = gone;
             float past_it = next;
@@ -261,6 +303,7 @@ float rift_body(int at, int globals, inout LensRay ray) {
             // (From in it, its face on the way out isn't its outline: only where a way comes near it again.)
             if (!within && there.x > most) { most = there.x; mostAt = next; }
         }
+        if (nearAt < 0.0 && there.x > -RIFT_BENT * reach - stride) nearAt = gone;
         gone = next;
         field = there;
     }
@@ -295,7 +338,7 @@ float rift_body(int at, int globals, inout LensRay ray) {
     if (light > 0.004) lensGlow(ray, vec3(0.42, 0.16, 0.85) * light + vec3(0.55, 0.6, 0.25) * light * light * light);
     if (hit >= 0.0) return hit;
     float bends = lensData(at + 16);
-    if (bends > 0.0) rift_bend(ray, centre, across, up, normal, p, d, max(t0 - chord, 0.0), ball, reach, bends);
+    if (bends > 0.0 && nearAt >= 0.0) rift_bend(ray, centre, across, up, normal, p, d, nearAt, ball, reach, bends);
     return 1e30;
 }
 

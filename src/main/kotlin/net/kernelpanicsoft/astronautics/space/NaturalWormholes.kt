@@ -30,6 +30,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import org.joml.Quaterniond
@@ -128,6 +129,7 @@ object NaturalWormholes {
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { near.clear(); Rifts.clear() }
+		NeoForge.EVENT_BUS.addListener<EntityTeleportEvent> { Rifts.jumped(it.entity) }
 	}
 
 	/** Those there's something near. */

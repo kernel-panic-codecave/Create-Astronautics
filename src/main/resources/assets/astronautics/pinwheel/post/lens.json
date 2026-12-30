@@ -15,6 +15,16 @@
       ],
       "depth": false
     },
+    "lens_apart": {
+      "width": "q.screen_width",
+      "height": "q.screen_height",
+      "color_buffers": [
+        { "format": "RGBA32F" },
+        { "format": "RGBA16F" },
+        { "format": "RGBA16F" }
+      ],
+      "depth": false
+    },
     "lens_out": {
       "width": "q.screen_width",
       "height": "q.screen_height",
@@ -28,7 +38,10 @@
     "LensTable2": { "type": "framebuffer", "name": "lens_tables", "sampler": 2 },
     "LensTable3": { "type": "framebuffer", "name": "lens_tables", "sampler": 3 },
     "LensTable4": { "type": "framebuffer", "name": "lens_tables", "sampler": 4 },
-    "LensTable5": { "type": "framebuffer", "name": "lens_tables", "sampler": 5 }
+    "LensTable5": { "type": "framebuffer", "name": "lens_tables", "sampler": 5 },
+    "LensApart0": { "type": "framebuffer", "name": "lens_apart", "sampler": 0 },
+    "LensApart1": { "type": "framebuffer", "name": "lens_apart", "sampler": 1 },
+    "LensApart2": { "type": "framebuffer", "name": "lens_apart", "sampler": 2 }
   },
   "stages": [
     {
@@ -36,6 +49,12 @@
       "shader": "astronautics:lens_tables",
       "in": "minecraft:main",
       "out": "lens_tables"
+    },
+    {
+      "type": "veil:blit",
+      "shader": "astronautics:lens_apart",
+      "in": "minecraft:main",
+      "out": "lens_apart"
     },
     {
       "type": "veil:blit",

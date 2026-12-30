@@ -28,6 +28,7 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.spacetime.Wormholes
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
 import net.minecraft.commands.arguments.EntityAnchorArgument
 import net.minecraft.world.phys.Vec3
@@ -234,8 +235,8 @@ class CompactClientTest {
 			}
 			fun passage() = computeOnClient { mc -> Passage.client(mc.level!!) as? RiftPassage }
 			fun along(): Double = computeOnClient { mc -> (Passage.client(mc.level!!) as? RiftPassage)?.at(SpaceClock.seconds(mc.level!!, 0f))?.moved(Passage.of(mc.player!!.eyePosition))?.along ?: -1.0 }
-			/** Up to its face from 13 blocks out and in, then as it goes; how long it's in it, and the shots on the way. */
-			fun go(from: Boolean, way: Pair<Vector3d, Vector3d>, shot: String): Int {
+			/** Up to its face from 13 blocks out and in, then as it goes, with shots on the way; the level it comes out in (a while later it may have fallen in at another of its cracks). */
+			fun go(from: Boolean, way: Pair<Vector3d, Vector3d>, shot: String): ResourceKey<Level> {
 				val middle = if (from) middle else none
 				// (Upright first: turned about by the last way through, flying's own drag on up and down would bend its way in.)
 				onServer { server -> server.playerList.players.first().let { PlayerOrientation.reset(it, it.level().dimension()) } }
@@ -243,6 +244,7 @@ class CompactClientTest {
 				look(Vector3d(way.first).fma(-13.0, way.second), Vector3d(way.first).fma(50.0, way.second), middle, from)
 				waitTicks(100)
 				takeScreenshot("${name}_h_${shot}_before")
+				check(passage() == null) { "taken in by being put by it, $shot" }
 				onServer { server ->
 					val player = server.playerList.players.first()
 					PlayerOrientation.turn(player, Quaterniond(), player.level().dimension(), Vec3(way.second.x, way.second.y, way.second.z).scale(3.0))
@@ -265,13 +267,11 @@ class CompactClientTest {
 				check(!computeOnClient { RiftModule.isThrough }) { "drawn as if just gone in, $shot" }
 				waitTicks(100)
 				takeScreenshot("${name}_k_${shot}_later")
-				return ticks
+				return there
 			}
-			fun inEnd() = computeOnClient { mc -> mc.level!!.dimension() } == Level.END
-			go(true, way(true, true), "out")
-			check(computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }?.parent == SystemDimensions.key(StarId.HOME)) { "not out by the Sun" }
-			go(false, way(false, true), "back")
-			check(inEnd()) { "not back in the End" }
+			val sun = go(true, way(true, true), "out")
+			check(computeOnClient { LocalFrames.clientFrame(sun) }?.parent == SystemDimensions.key(StarId.HOME)) { "not out by the Sun" }
+			check(go(false, way(false, true), "back") == Level.END) { "not back in the End" }
 		}
 	}
 

@@ -8,6 +8,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3dc
+import org.joml.Vector4fc
 
 /**
  * One kind's part of the lens (Lens): how a source of its kind ([kind]) bends, captures, shows or
@@ -21,6 +22,14 @@ import org.joml.Vector3dc
 abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 	/** Its solver's file (assets/<namespace>/lens_modules/<path>.glsl): kinds alike may share one. */
 	abstract val solver: ResourceLocation
+
+	/**
+	 * Whether it's solved in a stage of its own, ahead of the pass (lens_apart.fsh), which only takes up its answer (lens_core's lensApart): for one that
+	 * follows light a long way. In among all the others, every step of it costs over ten times what it does alone (a shader that big keeps what it's
+	 * working on in memory, not registers). What it may answer: a bend, a view, a look, glow; not light in front (lensEmit), nor light sent
+	 * on; and it's asked only of light from the eye, not of what another source has sent on.
+	 */
+	open val apart: Boolean = false
 
 	/** How many floats of the frame's it packs ([packGlobals]), ahead of its sources. */
 	open val globals: Int = 0
@@ -45,6 +54,9 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 
 	/** The same, for those that are solid (GL_TEXTURE_3D). */
 	open val volumes: Map<String, () -> Int> = emptyMap()
+
+	/** Uniforms of its own, arrays of float4s, by name (read in a loop far sooner than any texture); its [prelude] declares them. */
+	open val vectors: Map<String, () -> Array<out Vector4fc>> = emptyMap()
 
 	/**
 	 * Its table, if it has one ([LensTable]): worked out once a frame for each of its nearest sources that ask
@@ -245,6 +257,7 @@ object LensModules {
 		val solvers = LinkedHashMap<ResourceLocation, String>()
 		val commons = LinkedHashMap<ResourceLocation, String>()
 		for (module in modules.values) {
+			if (module.apart) continue
 			if (module.prelude.isNotBlank()) preludes += module.prelude
 			module.common?.let { c -> commons.getOrPut(c) { read(under("lens_common", c)) } }
 			solvers.getOrPut(module.solver) { read(under("lens_modules", module.solver)) }
@@ -254,7 +267,9 @@ object LensModules {
 		solvers.values.forEach { text.append(it).append('\n') }
 		val globals = globalsAt()
 		text.append("void lensSolveAll(inout LensRay ray) {\n")
+		if (modules.values.any { it.apart }) text.append("    lensApart(ray);\n")
 		for ((i, module) in modules.values.withIndex()) {
+			if (module.apart) continue
 			val name = module.solver.path.substringAfterLast('/')
 			// (Each module's own names: Veil's printer flattens bare blocks.)
 			text.append("    int table$i = int(lensData(${HEADER * i}));\n")
@@ -267,6 +282,28 @@ object LensModules {
 		}
 		text.append("}\n")
 		text.toString().also { include = it }
+	}
+
+	private var apartInclude: String? = null
+
+	/**
+	 * The GLSL of the modules solved ahead of the pass ([LensModule.apart]; Veil's `astronautics:lens_apart`, for lens_apart.fsh): the core, their preludes and
+	 * solvers, and `lensApartAll`, which has every source of theirs answer for the line of sight.
+	 */
+	fun apartInclude(read: (ResourceLocation) -> String): String = apartInclude ?: run {
+		val text = StringBuilder("#include astronautics:lens_core\n")
+		text.append(tableDefines())
+		val ones = modules.values.withIndex().filter { it.value.apart }
+		for ((_, module) in ones) text.append(module.prelude).append('\n').append(read(under("lens_modules", module.solver))).append('\n')
+		val globals = globalsAt()
+		text.append("void lensApartAll(inout LensRay ray) {\n")
+		for ((i, module) in ones) {
+			text.append("    int table$i = int(lensData(${HEADER * i}));\n")
+			text.append("    int count$i = int(lensData(${HEADER * i + 1}));\n")
+			text.append("    for (int k = 0; k < count$i; k++) ${name(module)}_solve(int(lensData(table$i + k)), ${globals[i]}, ray);\n")
+		}
+		text.append("}\n")
+		text.toString().also { apartInclude = it }
 	}
 
 	/** Whether any module has a table (the tables stage has anything to do). */

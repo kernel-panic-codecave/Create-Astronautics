@@ -31,6 +31,7 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
+import org.joml.Quaterniond
 import org.joml.Vector3d
 import java.util.UUID
 
@@ -45,11 +46,11 @@ class NaturalWormholeGameTest {
 		SubLevelAssemblyHelper.assembleBlocks(there, BlockPos(1, 1, 1), blocks, BoundingBox3i(blocks.first(), blocks.last()))
 	}
 
-	/** [ship] in [there] put at [at], going [velocity] (a second). */
+	/** [ship] in [there] put at [at], upright (out of a throat it's turned any way: what's stood on it then would be half in it), going [velocity] (a second). */
 	private fun send(there: ServerLevel, ship: ServerSubLevel, at: Vector3d, velocity: Vector3d) {
 		for (x in -2..(at.x.toInt() shr 4) + 1) for (z in -1..1) there.setChunkForced(x, z, true)
 		for (x in -3..3) for (z in -3..3) there.setChunkForced((at.x.toInt() shr 4) + x, (at.z.toInt() shr 4) + z, true)
-		(SubLevelContainer.getContainer(there) as ServerSubLevelContainer).physicsSystem().pipeline.teleport(ship, at, ship.logicalPose().orientation())
+		(SubLevelContainer.getContainer(there) as ServerSubLevelContainer).physicsSystem().pipeline.teleport(ship, at, Quaterniond())
 		ship.updateLastPose()
 		val body = RigidBodyHandle.of(ship)!!
 		body.addLinearAndAngularVelocity(Vector3d(velocity).sub(body.getLinearVelocity(Vector3d())), Vector3d())
@@ -290,11 +291,16 @@ class NaturalWormholeGameTest {
 		fun level(p: DoubleArray) = Vector3d().fma(p[0], axis(rift.across)).fma(p[1], axis(rift.up)).fma(p[2], normal)
 		/** A way straight in along its normal, near its middle, at A or B ([atB]), that leads out of the other end: where it goes in, which way, and where out. */
 		fun way(atB: Boolean): Triple<Vector3d, Vector3d, Passage.Out> {
-			for (side in listOf(1.0, -1.0)) for (y in -6..6) for (x in -3..3) {
-				val hit = rift.entered(doubleArrayOf(2.0 * x, 2.0 * y, side * 2.0 * rift.reach), doubleArrayOf(2.0 * x, 2.0 * y, 0.0)) ?: continue
-				val v = Vector3d(normal).mul(-side * SPEED)
-				val out = RiftPassage.into(link.id, throat, hit, atB, Vec3(v.x, v.y, v.z), Level.END, Level.END, 0.0).ahead(6.0) ?: continue
-				if (out.atB != atB) return Triple(level(hit), v, out)
+			fun out(x: Double, y: Double, side: Double, sunk: Double = 0.0): Triple<Vector3d, Vector3d, Passage.Out>? {
+				val hit = rift.entered(doubleArrayOf(x, y, side * 2.0 * rift.reach), doubleArrayOf(x, y, 0.0)) ?: return null
+				val v = Vector3d(normal).mul(-side * SPEED).sub(0.0, sunk, 0.0)
+				return RiftPassage.into(link.id, throat, hit, atB, Vec3(v.x, v.y, v.z), Level.END, Level.END, 0.0).ahead(6.0)?.let { Triple(level(hit), v, it) }
+			}
+			// (One that those beside it lead the same way as, all round, sinking a little too, as the End's pull has it: it's not gone in at to a hair.)
+			for (side in listOf(1.0, -1.0)) for (y in -6..6) for (x in -6..6) {
+				fun through(dx: Double, dy: Double, sunk: Double) = out(2.0 * x + dx, 2.0 * y + dy, side, sunk)?.takeIf { it.third.atB != atB }
+				val it = through(0.0, 0.0, 0.0) ?: continue
+				if (listOf(0.0 to 0.0, 1.0 to 0.0, -1.0 to 0.0, 0.0 to 1.0, 0.0 to -1.0).all { (dx, dy) -> listOf(0.0, 2.0, 4.0).all { sunk -> through(dx, dy, sunk) != null } }) return it
 			}
 			throw GameTestAssertException("no way through it from ${if (atB) "the End" else "the Sun"}")
 		}
@@ -396,7 +402,7 @@ class NaturalWormholeGameTest {
 					if (inside == 0) {
 						fast = (frame.passage as RiftPassage).at(LocalFrames.now(server)).velocity.length()
 						due = (frame.passage as RiftPassage).ahead(6.0)
-						assertTrue(fast > 0.85 * SPEED && due?.atB == false) { "in from the End going $fast, to be out ${due?.rel}, by the End ${due?.atB}" }
+						assertTrue(fast > 0.85 * SPEED && due?.atB == false) { "in from the End going $fast at ${(frame.passage as RiftPassage).at(LocalFrames.now(server)).at.x.toList()}, meant to go in at ${back.first} going ${back.second}, to be out ${due?.rel}, by the End ${due?.atB}" }
 					}
 					return@onEachTick within(frame, l, ship)
 				}

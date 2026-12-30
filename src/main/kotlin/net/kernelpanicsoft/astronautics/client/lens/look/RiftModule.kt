@@ -16,6 +16,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
+import org.joml.Vector4f
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
@@ -43,13 +44,15 @@ import kotlin.math.sqrt
 object RiftModule : LensModule<RiftSource>(RiftKind) {
 	override val solver = CreateAstronautics.id("rift")
 
+	override val apart = true
+
 	override val most = 2
 
-	override val prelude = "uniform sampler3D RiftShape;\nuniform sampler3D RiftSoft;\nuniform sampler2D RiftKnots;\nconst int RIFT_ALONG = $ALONG;\nconst float RIFT_MARGIN = $MARGIN;\nconst int RIFT_TENDRILS = $TENDRILS;\nconst int RIFT_JOINTS = $JOINTS;\n"
+	override val prelude = "uniform sampler3D RiftShape;\nuniform sampler3D RiftSoft;\nuniform vec4 RiftKnots[${KNOT * STRETCHES}];\nconst int RIFT_STRETCHES = $STRETCHES;\nconst float RIFT_PLACE = ${2f * MARGIN / SIDE};\nconst float RIFT_MARGIN = $MARGIN;\nconst int RIFT_TENDRILS = $TENDRILS;\nconst int RIFT_JOINTS = $JOINTS;\n"
 
 	override val volumes = mapOf("RiftShape" to { shape.id() }, "RiftSoft" to { soft.id() })
 
-	override val textures = mapOf("RiftKnots" to ::laid)
+	override val vectors = mapOf("RiftKnots" to { knots })
 
 	/** Its throat's length and reach, then the camera in it ([inside]): where, square to the sheet, where the level's axes lead; from how far off what's drawn isn't what's by it; the tear's axes; the captures round its ends. */
 	override val globals = 34
@@ -117,12 +120,14 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 			return id
 		}
 
-		fun upload(side: Int, buffer: FloatBuffer) {
+		/** [far]: smaller and smaller ones of it too, for what's far off. */
+		fun upload(side: Int, buffer: FloatBuffer, far: Boolean = false) {
 			if (id == 0) id = GL11.glGenTextures()
 			GL11.glBindTexture(GL12.GL_TEXTURE_3D, id)
 			for (store in listOf(GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS)) GL11.glPixelStorei(store, 0)
 			GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL30.GL_RGBA16F, side, side, side, 0, GL11.GL_RGBA, GL11.GL_FLOAT, buffer)
-			GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
+			if (far) GL30.glGenerateMipmap(GL12.GL_TEXTURE_3D)
+			GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, if (far) GL11.GL_LINEAR_MIPMAP_NEAREST else GL11.GL_LINEAR)
 			GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
 			for (wrap in listOf(GL11.GL_TEXTURE_WRAP_S, GL11.GL_TEXTURE_WRAP_T, GL12.GL_TEXTURE_WRAP_R)) GL11.glTexParameteri(GL12.GL_TEXTURE_3D, wrap, GL12.GL_CLAMP_TO_EDGE)
 			GL11.glBindTexture(GL12.GL_TEXTURE_3D, 0)
@@ -133,41 +138,24 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	private val soft = Solid()
 	private var drawn: Rift? = null
 
-	/** Places along the throat its knots are worked out at. */
-	private const val ALONG = 512
-	private var knots = 0
+	/** Its throat's knots, a stretch between two of them at a time ([KNOT] float4s each: rift.glsl's rift_slope). */
+	private const val KNOT = 4
+	private const val STRETCHES = RiftThroat.KNOTS - 1
+	private var knots = Array(KNOT * STRETCHES) { Vector4f() }
 
-	/** What [throat]'s knots make of it, all along it: how deep in A's shape and in B's, how much narrower, how far aside, and how fast each changes. */
+	/** What [throat]'s knots make of it, along each stretch: from where, how deep in A's shape and in B's, how much narrower, how far aside there; and how fast each changes. */
 	private fun lay(throat: RiftThroat) {
-		val out = BufferUtils.createFloatBuffer(3 * 4 * ALONG)
-		for (i in 0 until ALONG) {
-			val w = throat.length * i / (ALONG - 1.0)
-			val k = throat.knots.indexOfFirst { it.w >= w }.coerceIn(1, throat.knots.size - 1)
-			val a = throat.knots[k - 1]
-			val b = throat.knots[k]
-			fun put(row: Int, vararg each: Pair<Double, Boolean>) = each.forEachIndexed { c, (v, _) -> out.put(4 * (row * ALONG + i) + c, v.toFloat()) }
-			fun at(p: Double, q: Double) = (p + (q - p) * (w - a.w) / (b.w - a.w)) to true
-			fun by(p: Double, q: Double) = (q - p) / (b.w - a.w) to false
-			put(0, at(a.a, b.a), at(a.b, b.b), at(a.bulge, b.bulge), at(a.aside[0], b.aside[0]))
-			put(1, at(a.aside[1], b.aside[1]), at(a.aside[2], b.aside[2]), by(a.a, b.a), by(a.b, b.b))
-			put(2, by(a.bulge, b.bulge), by(a.aside[0], b.aside[0]), by(a.aside[1], b.aside[1]), by(a.aside[2], b.aside[2]))
+		knots = Array(knots.size) { n ->
+			val a = throat.knots[n / KNOT]
+			val b = throat.knots[n / KNOT + 1]
+			fun by(p: Double, q: Double) = ((q - p) / (b.w - a.w)).toFloat()
+			when (n % KNOT) {
+				0 -> Vector4f(a.w.toFloat(), a.a.toFloat(), a.b.toFloat(), a.bulge.toFloat())
+				1 -> Vector4f(a.aside[0].toFloat(), a.aside[1].toFloat(), a.aside[2].toFloat(), by(a.a, b.a))
+				2 -> Vector4f(by(a.aside[0], b.aside[0]), by(a.aside[1], b.aside[1]), by(a.aside[2], b.aside[2]), by(a.b, b.b))
+				else -> Vector4f(by(a.bulge, b.bulge), 0f, 0f, 0f)
+			}
 		}
-		GL11.glBindTexture(GL11.GL_TEXTURE_2D, laid())
-		for (store in listOf(GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS)) GL11.glPixelStorei(store, 0)
-		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, ALONG, 3, 0, GL11.GL_RGBA, GL11.GL_FLOAT, out)
-		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
-	}
-
-	private fun laid(): Int {
-		if (knots == 0) {
-			knots = GL11.glGenTextures()
-			GL11.glBindTexture(GL11.GL_TEXTURE_2D, knots)
-			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, BufferUtils.createFloatBuffer(4))
-			for (filter in listOf(GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_TEXTURE_MAG_FILTER)) GL11.glTexParameteri(GL11.GL_TEXTURE_2D, filter, GL11.GL_LINEAR)
-			for (wrap in listOf(GL11.GL_TEXTURE_WRAP_S, GL11.GL_TEXTURE_WRAP_T)) GL11.glTexParameteri(GL11.GL_TEXTURE_2D, wrap, GL12.GL_CLAMP_TO_EDGE)
-			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
-		}
-		return knots
 	}
 
 	/** The shape being worked out, off the game's thread (and not among the chunks' work, which may be minutes long): some five million places; and its throat's. */
@@ -186,7 +174,7 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 			?: (rift to CompletableFuture.supplyAsync { volume(rift) to MemoryUtil.memAllocFloat(throat.soft.size).put(0, throat.soft) }).also { making = it }
 		if (!made.second.isDone) return false
 		val (sharp, blurred) = made.second.join()
-		shape.upload(SIDE, sharp)
+		shape.upload(SIDE, sharp, far = true)
 		soft.upload(RiftThroat.SIDE, blurred)
 		lay(throat)
 		MemoryUtil.memFree(sharp)
@@ -267,6 +255,10 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	/** How long ago (ms) the camera may have last been seen to have gone in since. */
 	private const val LAPSE = 500L
 
+	/** Moved this far (blocks) since the last frame, and faster than this (a second), it's been put there (a command), not come past what's between. */
+	private const val JUMP = 8.0
+	private const val JUMPING = 400.0
+
 	/** Nothing's gone in: it's in the throat, as the server has it, or nowhere near. */
 	fun settle() {
 		last = null
@@ -284,6 +276,7 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 		val place = throat.rift.place(rel.x, rel.y, rel.z)
 		val now = System.currentTimeMillis()
 		val before = last?.takeIf { it.level === level && now - it.at < LAPSE }
+			?.takeIf { sqrt((0..2).sumOf { k -> (place[k] - it.place[k]) * (place[k] - it.place[k]) }) < maxOf(JUMP, JUMPING * (now - it.at) / 1000.0) }
 		last = Seen(level, place, now)
 		crossing?.let { if (it.level !== level || now - it.since > WAIT || throat.rift.clearance(place) < 0.0) crossing = null }
 		if (crossing == null && before != null) throat.rift.entered(before.place, place)?.let { hit ->
