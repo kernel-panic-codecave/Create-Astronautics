@@ -302,11 +302,17 @@ as you cross the boundary):
     and beings shaded from the star's side). Nothing throws a shadow but planets and moons, so the star's light gets inside ships.
   - Star's colour and strength the same way, by patch; without one, the pack's own daylight, from the right side.
   - Each view its own: a portal's other side has another Sun, so it's asked for by the level being drawn, not once a frame.
-- **Ships' stand-ins the same way** (to build): a ship far off (in another frame, seen from the ground, in orbit) its
-  own little voxel world: its blocks in sections, mipped by distance, meshed and lit as the terrain's, drawn at its
-  pose (from its frame's orbit) through the same shaders (a pack's too); taken again as it changes.
-  Rocks too (the user's): an asteroid's a ship, its stand-in made from its seed instead of taken from its blocks. Till then those by
-  wormholes' mouths have a mesh of their own (DebrisView), not mipped, and behind a pack's far plane not drawn.
+- **Ships' stand-ins the same way** (built: ShipLods, FarShips, FarShipView): a ship too far off for Sable to send (320 blocks), or in
+  another level of the same star's system (another frame, a planet's ground), its own little voxel world: its blocks in sections, five
+  levels coarser and coarser by its size on the screen, meshed and lit as the terrain's, through the same shaders (a pack's too); taken
+  again as it changes. Coarsened alike from every side (ShipVoxels), not as the ground is, which is seen from above.
+  - **Where it is** (Elsewhere): its place in its own level, carried out by the rails to the star's system and into yours. The server
+    sends each level's ships with the orbit that level's on, so a frame put elsewhere makes none of them jump.
+  - Too small for a shape, it's a point of its star's light; behind a planet, or from the ground in its shadow, not there.
+  - The list's kept with the world, blocks and all, so they're seen after a restart without their chunks being loaded.
+  - Rocks too (the user's): an asteroid's a ship, its stand-in made from its seed instead of taken from its blocks. Those by wormholes'
+    mouths are (DebrisView).
+  - Not shown: what's drawn by code of its own (moving Create parts, chests). Where a ship is, not where its light left it.
 - **With Voxy installed, Voxy's:** we defer to it and reuse it where it is: its near sections (from loaded chunks) and
   its own Iris hookup stand in for ours; ours (or handed to it, if its internals allow) where it has nothing (never
   seen, past its reach), with the planet's curve and the boundary's hand-over ours.
@@ -1079,6 +1085,8 @@ written as a plan.
     by their faces, Mach effects and sound; planets' surfaces.
 
 **To do besides:**
+- **A patch for Bliss:** it paints its own cloudy sky and fog over all of space, so ships and rocks far off are drawn (without errors) but
+  hidden. Among the packs that are to have patches, above.
 - **Space-time anomalies** (the user's idea, 2026-12-28; not designed yet): cosmic strings and the like, met with out in space, with the
   look of Thaumcraft 6's flux rifts, jagged tears of light. A place to start: a real string pulls on nothing by itself, but takes a wedge
   out of the space round it, so what's behind is seen twice, side by side, and things passing either side of it are drawn together

@@ -197,6 +197,19 @@ class FarShipClientTest {
 			CreateAstronautics.LOGGER.info("Far ship elsewhere, how far off: {}", offs.map { "%.3f".format(it) })
 			if (offs.isEmpty() || offs.zipWithNext { a, b -> abs(b - a) }.max() > 0.5) problems += "a ship in another frame jumps: $offs"
 
+			// (Too far off on that orbit to have a shape: a point.)
+			onServer { server ->
+				val mine = LocalFrames.frame(server, server.playerList.players.first().level().dimension())!!
+				val r = DoubleArray(3); val v = DoubleArray(3)
+				mine.at(LocalFrames.now(server), r, v)
+				val a = -200_000.0 / (Vector3d(r[0], r[1], r[2]).length() * Grid.scale(GalaxyWorld.of(server), mine.parent))
+				fun on(p: DoubleArray) = Vector3d(p[0], p[1], p[2]).rotateY(a).let { doubleArrayOf(it.x, it.y, it.z) }
+				id = build(LocalFrames.make(server, mine.parent, on(r), on(v)).second, BlockPos(0, 0, 0))
+			}
+			waitTicks(200)
+			look("point", false)
+			if (computeOnClient { FarShipView.points } != 1) problems += "a ship too far off for a shape is no point"
+
 			// (Over the ground, going up as it goes round with it, from just under where the ground's level ends.)
 			val galaxy = computeOnClient { GalaxyWorld.client!! }
 			onServer { server ->

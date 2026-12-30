@@ -5,6 +5,14 @@ import net.kernelpanicsoft.astronautics.client.lod.LodMesher
 import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.ShipVoxels
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
+import dev.ryanhcode.sable.companion.math.BoundingBox3i
+import net.kernelpanicsoft.astronautics.space.FarShips
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.minecraft.core.BlockPos
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.core.SectionPos
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
@@ -48,5 +56,25 @@ class FarShipGameTest {
 			assertTrue(there == 4) { "a wall across axis $axis is $there voxels of 16 blocks, not 4" }
 		}
 		succeed()
+	}
+
+	/** A ship known of is still, with its blocks, once the world's been saved and read again. */
+	@GameTest(template = SMALL, batch = "far_ship_kept", timeoutTicks = 300)
+	fun GameTestHelper.farShipsAreKept() {
+		val at = absolutePos(BlockPos(3, 3, 3))
+		val blocks = (0..2).map { at.offset(it, 0, 0) }
+		for ((n, pos) in blocks.withIndex()) level.setBlock(pos, if (n == 0) Blocks.RED_CONCRETE.defaultBlockState() else Blocks.STONE.defaultBlockState(), 2)
+		val before = LocalFrames.ships(level).mapTo(HashSet()) { it.uniqueId }
+		SubLevelAssemblyHelper.assembleBlocks(level, at, blocks, BoundingBox3i(at, at.offset(2, 0, 0)))
+		val ship = LocalFrames.ships(level).single { it.uniqueId !in before }
+		succeedWhen {
+			val known = FarShips.data(level.server).known[level.dimension()]?.by?.get(ship.uniqueId)
+			assertTrue(known?.bytes != null) { "its blocks aren't known yet" }
+			val again = FarShips.Data.load(FarShips.data(level.server).save(CompoundTag(), level.registryAccess()), level.registryAccess()).known[level.dimension()]?.by?.get(ship.uniqueId)
+			assertTrue(again != null && again.at == known!!.at && again.turn == known.turn && again.about == known.about && again.size == known.size) { "kept as $again" }
+			val names = ArrayList<Block>()
+			FarShips.read(again!!.bytes!!) { _, _, _, states -> states.mapNotNullTo(names) { state -> state.block.takeIf { !state.isAir } } }
+			assertTrue(names.count { it == Blocks.RED_CONCRETE } == 1 && names.count { it == Blocks.STONE } == 2) { "its blocks kept as $names" }
+		}
 	}
 }

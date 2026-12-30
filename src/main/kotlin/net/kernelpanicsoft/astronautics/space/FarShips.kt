@@ -16,6 +16,16 @@ import net.kernelpanicsoft.astronautics.network.UuidSerializer
 import net.kernelpanicsoft.astronautics.network.Vector3dSerializer
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.Util
+import net.minecraft.core.BlockPos
+import net.minecraft.core.HolderLookup
+import net.minecraft.core.registries.Registries
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.DoubleTag
+import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.NbtUtils
+import net.minecraft.nbt.Tag
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
@@ -41,7 +51,7 @@ import java.util.concurrent.CompletableFuture
  * Ships too far off for Sable to send (its sub_level_tracking_range), or in another level of the same star's system (another
  * frame, or a planet's ground), told of so they're still seen (client.space.FarShipView): where each is in its own level, every
  * other tick, with the orbit that level's on, and its blocks, once and again when they've changed. One put away with its chunk is
- * still where it was. Rocks by wormholes' mouths ([Debris]) are drawn from their seed, not told of here.
+ * still where it was, and so are those of a level that isn't loaded, over a restart too ([Data]). Rocks by wormholes' mouths ([Debris]) are drawn from their seed, not told of here.
  */
 object FarShips {
 	/** From how far off a ship's told of: well inside Sable's range, so it's ready to be drawn by the time that ends. */
@@ -59,7 +69,7 @@ object FarShips {
 	private const val PART = 800_000
 
 	/** A ship as last seen: where it is, and its blocks as they're sent ([bytes], the [revision]th of them). */
-	private class Known(val id: UUID) {
+	class Known(val id: UUID) {
 		val at = Vector3d()
 		val turn = Quaterniond()
 		val about = Vector3d()
@@ -72,9 +82,72 @@ object FarShips {
 		var revision = 0
 		var bytes: ByteArray? = null
 		var making: CompletableFuture<ByteArray>? = null
+		/** How long it hasn't been where it was, with that loaded (ticks). */
+		var missing = 0
 	}
 
-	private val known = HashMap<ResourceKey<Level>, LinkedHashMap<UUID, Known>>()
+	/** A level's ships, and how high its sea is. */
+	class Ships(val sea: Int) { val by = LinkedHashMap<UUID, Known>() }
+
+	/** How long a ship may not be where it was before it's taken to be no more (ticks). */
+	private const val MISSING = 100
+
+	/** Every ship as last seen, kept with the world. */
+	class Data : SavedData() {
+		val known = HashMap<ResourceKey<Level>, Ships>()
+
+		// (They're always on the move.)
+		override fun isDirty(): Boolean = super.isDirty() || known.values.any { it.by.isNotEmpty() }
+
+		override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
+			tag.put("Levels", ListTag().apply {
+				for ((key, ships) in known) if (ships.by.isNotEmpty()) add(CompoundTag().apply {
+					putString("Level", key.location().toString())
+					putInt("Sea", ships.sea)
+					put("Ships", ListTag().apply {
+						for (ship in ships.by.values) add(CompoundTag().apply {
+							putUUID("Id", ship.id)
+							putDouble("Size", ship.size)
+							put("Place", ListTag().apply { for (n in doubleArrayOf(ship.at.x, ship.at.y, ship.at.z, ship.turn.x, ship.turn.y, ship.turn.z, ship.turn.w, ship.about.x, ship.about.y, ship.about.z)) add(DoubleTag.valueOf(n)) })
+							// (The states' ids are only this run's: their names beside them.)
+							ship.bytes?.let { bytes ->
+								putByteArray("Blocks", bytes)
+								put("States", ListTag().apply { for (id in palette(bytes)) add(NbtUtils.writeBlockState(Block.stateById(id))) })
+							}
+						})
+					})
+				})
+			})
+			return tag
+		}
+
+		companion object {
+			fun load(tag: CompoundTag, registries: HolderLookup.Provider) = Data().apply {
+				val blocks = registries.lookupOrThrow(Registries.BLOCK)
+				for (entry in tag.getList("Levels", Tag.TAG_COMPOUND.toInt())) (entry as CompoundTag).let { level ->
+					val ships = Ships(level.getInt("Sea"))
+					known[ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(level.getString("Level")))] = ships
+					for (each in level.getList("Ships", Tag.TAG_COMPOUND.toInt())) (each as CompoundTag).let {
+						val ship = Known(it.getUUID("Id")).also { ship -> ships.by[ship.id] = ship }
+						val n = it.getList("Place", Tag.TAG_DOUBLE.toInt())
+						ship.at.set(n.getDouble(0), n.getDouble(1), n.getDouble(2))
+						ship.turn.set(n.getDouble(3), n.getDouble(4), n.getDouble(5), n.getDouble(6))
+						ship.about.set(n.getDouble(7), n.getDouble(8), n.getDouble(9))
+						ship.size = it.getDouble("Size")
+						if (it.contains("Blocks")) {
+							val states = it.getList("States", Tag.TAG_COMPOUND.toInt())
+							ship.bytes = repaletted(it.getByteArray("Blocks"), IntArray(states.size) { i -> Block.getId(NbtUtils.readBlockState(blocks, states.getCompound(i))) })
+							ship.revision = 1
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private val FACTORY = SavedData.Factory(::Data, Data::load, null)
+
+	fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(FACTORY, "astronautics_far_ships")
 
 	/** Which revision of each ship's blocks each player has, and who's been told of ships somewhere. */
 	private val had = HashMap<UUID, HashMap<UUID, Int>>()
@@ -87,7 +160,7 @@ object FarShips {
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { had.remove(it.entity.uuid); told.remove(it.entity.uuid) }
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { known.clear(); had.clear(); told.clear(); changes.clear(); watched.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { had.clear(); told.clear(); changes.clear(); watched.clear() }
 	}
 
 	/** A block of [ship]'s has changed (PlotChangeMixin). */
@@ -101,28 +174,28 @@ object FarShips {
 		val galaxy = GalaxyWorld.of(server)
 		val t = LocalFrames.now(server)
 		val frames = { key: ResourceKey<Level> -> LocalFrames.frame(server, key) }
-		val levels = server.allLevels.filter { LocalFrames.frame(server, it.dimension()) != null || PlanetSurfaces.bodyOf(galaxy, it.dimension()) != null }
-		val names = levels.mapTo(HashSet()) { it.dimension() }
-		for (gone in known.keys.filter { it !in names }) known.remove(gone)!!.keys.forEach { gone(server, it) }
-		val rocks = if (levels.isEmpty()) emptySet() else Debris.ships(server)
-		for (level in levels) {
-			val ships = known.getOrPut(level.dimension(), ::LinkedHashMap)
-			look(server, level, ships, rocks)
-			for (ship in ships.values) ship.place = Elsewhere.of(galaxy, frames, level.dimension(), level.seaLevel, ship.at, t)
+		val known = data(server).known
+		// (A frame let go of, with whatever's in it. A level only not loaded still has its ships.)
+		for (gone in known.keys.filter { LocalFrames.frame(server, it) == null && PlanetSurfaces.bodyOf(galaxy, it) == null }) known.remove(gone)!!.by.keys.forEach { gone(server, it) }
+		val rocks = Debris.ships(server)
+		for (level in server.allLevels) {
+			val key = level.dimension()
+			if (LocalFrames.frame(server, key) != null || PlanetSurfaces.bodyOf(galaxy, key) != null) look(server, level, known.getOrPut(key) { Ships(level.seaLevel) }.by, rocks)
 		}
+		for ((key, ships) in known) for (ship in ships.by.values) ship.place = Elsewhere.of(galaxy, frames, key, ships.sea, ship.at, t)
 		val sentTo = HashSet<UUID>()
 		for (player in server.playerList.players) {
 			val from = Elsewhere.of(galaxy, frames, player.level().dimension(), player.level().seaLevel, Vector3d(player.x, player.eyeY, player.z), t)
 			val near = ArrayList<Pair<Known, Double>>()
-			val told = levels.mapNotNull { level ->
-				val here = level === player.level()
-				val far = known[level.dimension()]!!.values.filter { ship ->
+			val told = known.mapNotNull { (key, ships) ->
+				val here = key == player.level().dimension()
+				val far = ships.by.values.filter { ship ->
 					val off = if (here) ship.at.distance(player.x, player.eyeY, player.z) else ship.place?.let { place -> from?.let(place::distance) } ?: return@filter false
 					if (here && off <= FROM || ship.size < SEEN * off) return@filter false
 					if (ship.size >= SHAPE * off) { ship.wanted = true; if (ship.bytes != null) near += ship to off }
 					true
 				}
-				if (far.isEmpty()) null else There(level.dimension().location().toString(), level.seaLevel, LocalFrames.frame(server, level.dimension())?.let(LocalFrames::sent),
+				if (far.isEmpty()) null else There(key.location().toString(), ships.sea, LocalFrames.frame(server, key)?.let(LocalFrames::sent),
 					far.map { At(it.id, Vector3d(it.at), Quaterniond(it.turn), Vector3d(it.about), it.size) })
 			}
 			if (told.isEmpty()) continue
@@ -145,6 +218,7 @@ object FarShips {
 			if (ship.uniqueId in rocks) { ships.remove(ship.uniqueId); continue }
 			val it = ships.getOrPut(ship.uniqueId) { Known(ship.uniqueId) }
 			val origin = origin(ship)
+			it.missing = 0
 			it.at.set(ship.logicalPose().position())
 			it.turn.set(ship.logicalPose().orientation())
 			it.about.set(ship.logicalPose().rotationPoint()).sub(origin.minBlockX().toDouble(), origin.minBlockY().toDouble(), origin.minBlockZ().toDouble())
@@ -158,7 +232,10 @@ object FarShips {
 				it.making = CompletableFuture.supplyAsync({ write(sections) }, Util.backgroundExecutor())
 			}
 		}
-		for (each in ships.values) {
+		for (each in ships.values.toList()) {
+			// (Not there, where it's loaded: gone while no one was told.)
+			each.missing = if (level.isPositionEntityTicking(BlockPos.containing(each.at.x, each.at.y, each.at.z))) each.missing + EVERY else 0
+			if (each.missing > MISSING) { ships.remove(each.id); gone(server, each.id); continue }
 			val made = each.making?.takeIf { it.isDone } ?: continue
 			each.making = null
 			val bytes = made.join()
@@ -175,7 +252,7 @@ object FarShips {
 		val key = level.dimension()
 		container.addObserver(object : SubLevelObserver {
 			override fun onSubLevelRemoved(subLevel: SubLevel, reason: SubLevelRemovalReason) {
-				if (reason == SubLevelRemovalReason.REMOVED && known[key]?.remove(subLevel.uniqueId) != null) gone(server, subLevel.uniqueId)
+				if (reason == SubLevelRemovalReason.REMOVED && data(server).known[key]?.by?.remove(subLevel.uniqueId) != null) gone(server, subLevel.uniqueId)
 			}
 		})
 	}
@@ -223,6 +300,23 @@ object FarShips {
 		}
 		val packed = LodFormat.compress(out.array())
 		return ByteBuffer.allocate(4 + packed.size).putInt(out.capacity()).put(packed).array()
+	}
+
+	/** The block states' ids in what [write] wrote. */
+	private fun palette(bytes: ByteArray): IntArray {
+		val b = ByteBuffer.wrap(LodFormat.decompress(bytes.copyOfRange(4, bytes.size), ByteBuffer.wrap(bytes).getInt()))
+		return IntArray(b.getInt()) { b.getInt() }
+	}
+
+	/** What [write] wrote, its states' ids [to] these instead. */
+	private fun repaletted(bytes: ByteArray, to: IntArray): ByteArray {
+		if (palette(bytes).contentEquals(to)) return bytes
+		val size = ByteBuffer.wrap(bytes).getInt()
+		val all = LodFormat.decompress(bytes.copyOfRange(4, bytes.size), size)
+		val b = ByteBuffer.wrap(all).putInt(to.size)
+		for (id in to) b.putInt(id)
+		val packed = LodFormat.compress(all)
+		return ByteBuffer.allocate(4 + packed.size).putInt(size).put(packed).array()
 	}
 
 	/** What [write] wrote, read back: [each] called with a section's place and its blocks. */
