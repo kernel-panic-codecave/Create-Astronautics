@@ -393,23 +393,23 @@ object VoxelLod {
 	}
 
 	/**
-	 * Where this game's stores are, a folder a level under it: its world's `data/astronautics/lod/`, or for a server's,
+	 * Where this game's stores (or its [kind]) are, a folder a level under it: its world's `data/astronautics/lod/`, or for a server's,
 	 * `.astronautics/lod/<server>/` in the game's folder (its address's colons underscores).
 	 */
-	private fun storeBase(): Path {
+	internal fun storeBase(kind: String = "lod"): Path {
 		val mc = Minecraft.getInstance()
-		mc.singleplayerServer?.let { return it.getWorldPath(LevelResource.ROOT).resolve("data").resolve("astronautics").resolve("lod").normalize().toAbsolutePath() }
+		mc.singleplayerServer?.let { return it.getWorldPath(LevelResource.ROOT).resolve("data").resolve("astronautics").resolve(kind).normalize().toAbsolutePath() }
 		val server = mc.currentServer
 		val name = when {
 			server == null -> "UNKNOWN"
 			server.isRealm -> "realms"
 			else -> server.ip.replace(':', '_')
 		}
-		return mc.gameDirectory.toPath().resolve(".astronautics").resolve("lod").resolve(name).normalize().toAbsolutePath()
+		return mc.gameDirectory.toPath().resolve(".astronautics").resolve(kind).resolve(name).normalize().toAbsolutePath()
 	}
 
 	/** The (hashed) seed [level]'s biomes are zoomed with, as the server sent it: which world a store's of. */
-	private fun biomeSeed(level: ClientLevel): Long =
+	internal fun biomeSeed(level: ClientLevel): Long =
 		BiomeManager::class.java.getDeclaredField("biomeZoomSeed").apply { isAccessible = true }.getLong(level.biomeManager)
 
 	/** [chunk]'s blocks, biomes and light into level 0's sections (copies, read off the thread), and up. */
