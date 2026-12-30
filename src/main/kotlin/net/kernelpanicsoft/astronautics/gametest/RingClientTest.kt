@@ -62,6 +62,7 @@ class RingClientTest {
 			from("over", "6", 1.9, 0.15, 0.6, Vector3d(1.2, 0.0, -0.8))
 			from("uranus", "7", 3.0, 1.5, 2.0)
 			from("jupiter", "5", -3.5, 0.6, 1.0)
+			from("neptune", "8", 3.0, 1.5, 2.0)
 
 			// (In among them, going round with them.)
 			command("execute as @p at @p run astronautics space orbit rings 6")
