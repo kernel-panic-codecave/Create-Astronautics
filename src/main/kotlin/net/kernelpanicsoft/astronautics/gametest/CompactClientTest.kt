@@ -189,7 +189,7 @@ class CompactClientTest {
 					"execute in $level run tp ${player.scoreboardName} ${eye.x} ${eye.y} ${eye.z} facing ${there.x} ${there.y} ${there.z}")
 			}
 			for ((distance, shot) in listOf(1500 to "a_far", 260 to "b_near")) {
-				command("execute as @p at @p run astronautics space orbit end_wormhole $distance")
+				command("execute as @p at @p run astronautics space orbit rift $distance")
 				// (However long the world's own making keeps it.)
 				var waited = 0
 				while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
@@ -281,7 +281,7 @@ class CompactClientTest {
 		if (!ClientTestInput.selected("riftSeeds")) return
 		for (seed in 1..4) withTestWorld(seed = "$seed", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
-			command("execute as @p at @p run astronautics space orbit end_wormhole 280")
+			command("execute as @p at @p run astronautics space orbit rift 280")
 			var waited = 0
 			while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
 				check(waited < 2400) { "the tear's not drawn, seed $seed" }
@@ -311,7 +311,7 @@ class CompactClientTest {
 			val pack = ModList.get().isLoaded("iris")
 			val name = if (pack) "pack_debris" else "debris"
 			if (pack) { PackSeen.reload(); waitTicks(60) }
-			for (kind in listOf("wormhole", "end_wormhole")) {
+			for (kind in listOf("wormhole", "rift")) {
 				command("execute as @p at @p run astronautics space orbit $kind 600")
 				waitTicks(200)
 				var field: DebrisField? = null

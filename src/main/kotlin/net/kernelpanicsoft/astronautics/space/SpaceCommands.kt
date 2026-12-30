@@ -49,7 +49,7 @@ object SpaceCommands {
 			.then(Commands.literal("face").executes(::face))
 			.then(Commands.literal("frame").executes(::frame))
 			.then(Commands.literal("orbit").also { orbit ->
-				for ((name, end) in listOf("wormhole" to false, "end_wormhole" to true)) orbit.then(Commands.literal(name).executes { wormhole(it, 600.0, end) }
+				for ((name, end) in listOf("wormhole" to false, "rift" to true)) orbit.then(Commands.literal(name).executes { wormhole(it, 600.0, end) }
 					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0, NaturalWormholes.JOIN)).executes { wormhole(it, DoubleArgumentType.getDouble(it, "distance"), end) }))
 				orbit.then(Commands.literal("belt").executes { belt(it, 1, 600.0) }
 					.then(Commands.argument("which", IntegerArgumentType.integer(1)).executes { belt(it, IntegerArgumentType.getInteger(it, "which"), 600.0) }
