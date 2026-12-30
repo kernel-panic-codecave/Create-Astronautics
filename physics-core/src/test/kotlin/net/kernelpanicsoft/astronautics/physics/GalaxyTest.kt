@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.physics
 
+import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyVolume
+import net.kernelpanicsoft.astronautics.physics.galaxy.SpiralArms
 import java.util.concurrent.Callable
 import java.util.concurrent.ForkJoinPool
 import java.util.stream.IntStream
@@ -567,6 +569,55 @@ class GalaxyTest {
 			assertTrue(galaxy.density(0.0, 0.0, 0.0) > 0.0 || preset.id == "ring", preset.id)
 			galaxy.near(galaxy.radius * 0.5, 0.0, 0.0, 5.0)
 		}
+	}
+
+	/** The light an eye gets used to ([GalaxyVolume.light]): much more by the core than half way out, less with thicker dust, none far off. */
+	@Test
+	fun lightAllRound() {
+		val shape = GalaxyPresets.MILKY_WAY.shape(42L)
+		val core = GalaxyVolume.light(shape, doubleArrayOf(0.001, 0.0, 0.0), 0.25)
+		val out = GalaxyVolume.light(shape, doubleArrayOf(0.5, 0.0, 0.0), 0.25)
+		assertTrue(core > 5.0 * out && out > 0.0, "$core by the core, $out half way out")
+		assertTrue(GalaxyVolume.light(shape, doubleArrayOf(0.5, 0.0, 0.0), 2.0) < out)
+		assertTrue(GalaxyVolume.light(shape, doubleArrayOf(0.0, 50.0, 0.0), 0.25) < 1e-6)
+	}
+
+	/** Gas is where galaxies have it: in spirals' disks, thinner than their stars, down their arms' inner edges; none in ellipticals. Their picture for shaders (GalaxyVolume) has it where it is. */
+	@Test
+	fun gasLiesInLanes() {
+		val milkyWay = GalaxyPresets.MILKY_WAY.shape(42L)
+		val elliptical = GalaxyPresets.ELLIPTICAL.shape(42L)
+		val random = SeededRandom(3L)
+		var plane = 0.0; var above = 0.0; var stars = 0.0; var starsAbove = 0.0
+		repeat(4000) {
+			val rho = random.range(0.25, 0.8); val a = random.range(0.0, 2.0 * PI)
+			val x = rho * cos(a); val z = rho * sin(a)
+			assertEquals(0.0, elliptical.gas(x, 0.0, z))
+			plane += milkyWay.gas(x, 0.0, z); above += milkyWay.gas(x, 0.01, z)
+			stars += milkyWay.density(x, 0.0, z); starsAbove += milkyWay.density(x, 0.01, z)
+			assertTrue(milkyWay.gas(x, 0.0, z) >= 0.0 && milkyWay.births(x, 0.0, z) in 0.0..1.0)
+		}
+		assertTrue(plane > 0.0 && above / plane < 0.5 * starsAbove / stars, "gas ${above / plane} as thick up there, stars ${starsAbove / stars}")
+		// (Even arms: the lane's thickest inside the crest, where the arm's turn has yet to come round to.)
+		val arms = SpiralArms(2, 0.28, 0.24, 0.8)
+		for (rho in listOf(0.3, 0.45, 0.6)) {
+			val around = (0 until 3600).map { it * PI / 3600 }
+			val crest = around.maxBy { arms.modulation(rho, it) }
+			val lane = around.maxBy { arms.lanes(rho, it) }
+			assertTrue((lane - crest).mod(PI) in 0.1..0.4, "at $rho the lane's ${(lane - crest).mod(PI)} round from the crest")
+		}
+		// (The picture, at a texel in a lane.)
+		val picture = GalaxyVolume.of(milkyWay)
+		val k = GalaxyVolume.DEEP / 2
+		val y = GalaxyVolume.height((k + 0.5) / GalaxyVolume.DEEP * 2.0 - 1.0)
+		for ((i, j) in listOf(60 to 128, 170 to 90, 128 to 200)) {
+			val x = GalaxyVolume.place((i + 0.5) / GalaxyVolume.WIDE * 2.0 - 1.0); val z = GalaxyVolume.place((j + 0.5) / GalaxyVolume.WIDE * 2.0 - 1.0)
+			val at = ((k / GalaxyVolume.ACROSS * GalaxyVolume.WIDE + j) * GalaxyVolume.WIDTH + k % GalaxyVolume.ACROSS * GalaxyVolume.WIDE + i) * 4
+			assertEquals(milkyWay.density(x, y, z), (picture[at] + picture[at + 1]).toDouble(), 1e-4 * milkyWay.density(x, y, z))
+			assertEquals(milkyWay.gas(x, y, z), picture[at + 2].toDouble(), 1e-5 + 1e-4 * milkyWay.gas(x, y, z))
+		}
+		assertTrue(picture.all { it.isFinite() && it >= 0f })
+		assertTrue(GalaxyVolume.grain().all { it in 0f..1f })
 	}
 
 	@Test

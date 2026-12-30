@@ -754,6 +754,24 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
   portal: one that can be lived on if that star has any, on dry ground, one way. Or they never open, or lead to the End as the game has it.
 - **`/astronautics space orbit wormhole [distance]`** puts you by the nearest between stars, `end_wormhole` by the home system's.
 
+## Gas and dust
+
+A galaxy's gas and the dust in it (built: physics-core `GalaxyShape.gas` and `births`, `GalaxyVolume`; `GalaxyGas`, galaxy.glsl). All
+of it from the galaxy's design and seed, so a galaxy's own, and the same on every client.
+- **Where it is:** in disks, a sheet thinner than their stars', reaching farther out; thickest in dark lanes down the arms' inner
+  edges, with feathers off them where the arms' spurs leave; little between the arms. A ring's and an irregular's clumps have their own; disks
+  without arms little, bulges, bars and ellipticals none. The model's smooth; its clouds (billows, sheets and threads) are drawn from noise.
+- **Dust dims and reddens** what's behind it: dark rifts through the galaxy's band, its core mostly hidden (an active one's own light too), black lanes on the map: as in real
+  photos of the Milky Way (the user's). None's drawn right by the eye. The single stars within 30 light years aren't dimmed.
+  Where there's much light all round, by the core, the whole sky's shown darker, as to an eye used to it (`GalaxyVolume.light`).
+- **Gas is lit where stars are born** (the arms' knots): hydrogen's red, green-blue where it's hottest, blue where it's dust
+  lit by them. Each is some hundredth of the galaxy's radius across, so a few light years in a small galaxy.
+- **One look at it for all:** a shader goes along each line of sight through a picture of the galaxy's shape (made once, off thread, in
+  some seconds). The sky's a picture of six faces, made a piece a frame, again as you move, each new one faded in over the last; the faint
+  countless stars are points in it, so dust hides them too. It's in every sky there is: space's, a planet's by night, through wormholes,
+  under a shader pack. The map's the same from outside, or from in it close to.
+- **To come:** a warp's wake glowing in it (Capital ships); supernovas' remnants and dying stars' shells, with stars' lives.
+
 ## Stars' lives
 
 A star's initial mass and age (from generation) fix its future along an evolution track: main sequence, giant,
@@ -1155,7 +1173,7 @@ written as a plan.
       (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles (built); ores by world (built).
 5. Black holes in systems and cells; compact bodies' lensing (built; relativistic orbits and clocks near the core to do).
 6. The system screen (The map, above: its own order).
-7. Gas and dust (galaxy model, map, sky).
+7. Gas and dust (galaxy model, map, sky; built).
 8. Stars' lives and supernovae.
 9. The flight computer, and with it the controls' rework: modular control panels based on Loconautics' (Ships: engines, RCS
    and reaction wheels; Dampeners and orbital mechanics).

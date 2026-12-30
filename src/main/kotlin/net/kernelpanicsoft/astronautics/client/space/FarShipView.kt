@@ -157,7 +157,8 @@ object FarShipView {
 					if (from == null || play == null || Elsewhere.hidden(play, t, from.at, place.at)) return@mapNotNull null
 					// (From the ground, against the sky, one in the dark isn't there to be seen.)
 					if (planet != null && Elsewhere.hidden(play, t, place.at, sun(play, t))) return@mapNotNull null
-					at.set(place.from(from)!!).add(eye)
+					// (In another star's system, as past a wormhole you've gone through: not seen.)
+					at.set(place.from(from) ?: return@mapNotNull null).add(eye)
 					turn.premul(place.axes).premul(Quaterniond(from.axes).conjugate())
 				}
 				ShipLods.Ship(id, bytes, at, turn, each.to.about, beyond = !here && planet != null) { block ->

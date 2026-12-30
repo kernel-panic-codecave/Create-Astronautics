@@ -114,6 +114,51 @@ class SpiralArms(
 		return (0.2 + 0.4 * out[0] + 0.8 * out[1]).coerceIn(0.0, 1.0)
 	}
 
+	/** How far stars are being born at (ρ, φ): the arms' knots. */
+	fun births(rho: Double, phi: Double): Double {
+		val out = DoubleArray(2)
+		evaluate(rho, phi, out, knots = true)
+		return out[1]
+	}
+
+	/**
+	 * The gas's factor at (ρ, φ), about 1 on average: a dark lane down each arm's inner edge, where gas falling into
+	 * the arm piles up, more about its crest, and feathers off the lane across the arm, where its spurs leave it. The
+	 * arms' own strength and wandering, so the lanes break off and bend as they do. Swept nearly clear inside a
+	 * [hollow] start.
+	 */
+	fun lanes(rho: Double, phi: Double): Double {
+		if (count <= 0 || contrast <= 0.0 || rho <= 1e-9) return 1.0
+		val fade = onset(rho)
+		val t = ln(rho)
+		val along = ln(rho / inner) / tanPitch
+		var sum = 0.0
+		if (fade > 0.0) for (k in 0 until count) {
+			val strength = (1.0 + r.patchiness * noise(k, 1, t / 0.18)).coerceAtLeast(0.0)
+			val w = width * (1.0 + 0.35 * r.patchiness * noise(k, 2, t / 0.25))
+			var d = phi - phase - along - 2.0 * PI * k / count - r.waviness * noise(k, 3, t / 0.3)
+			d -= 2.0 * PI * floor((d + PI) / (2.0 * PI))
+			val lane = (d - LANE_AT * w) / (LANE_WIDTH * w)
+			val crest = d / (1.3 * w)
+			sum += (0.35 + 0.65 * strength) * (LANE * exp(-0.5 * lane * lane) + 0.5 * exp(-0.5 * crest * crest))
+			if (r.spurChance > 0.0) {
+				val last = floor(t / r.spurSpacing).toLong()
+				val first = floor((t - r.spurLength) / r.spurSpacing).toLong()
+				for (j in first..last) {
+					val h = Hash.of(r.seed, k.toLong(), 11L, j)
+					if (unit(h) >= r.spurChance) continue
+					val tj = (j + unit(Hash.mix(h))) * r.spurSpacing
+					val u = (t - tj) / (r.spurLength * (0.5 + unit(Hash.mix(h + 1))))
+					if (u < 0.0 || u > 1.0) continue
+					val offset = (d - LANE_AT * w - (t - tj) * spurSlope) / (LANE_WIDTH * w)
+					sum += FEATHER * strength * (1.0 - u) * exp(-0.5 * offset * offset)
+				}
+			}
+		}
+		val between = BETWEEN * (1.0 - hollow * (1.0 - fade))
+		return between + contrast * fade * sum
+	}
+
 	/** The factor; and, into [parts] if given, how much of a crest (0..1) and of a knot (0..1) it is there. */
 	private fun evaluate(rho: Double, phi: Double, parts: DoubleArray?, knots: Boolean): Double {
 		if (count <= 0 || contrast <= 0.0 || rho <= 1e-9) return ringMean(rho)
@@ -241,6 +286,15 @@ class SpiralArms(
 	private companion object {
 		/** The largest a knot may be, in ρ's (near the middle, where a fixed size would cover the arms). */
 		const val MOST_KNOT = 0.05
+
+		/** Where an arm's dark lane lies off its crest, how wide it is (both in the arm's widths), how thick beside the gas about the crest, and its feathers beside that. */
+		const val LANE_AT = 0.85
+		const val LANE_WIDTH = 0.26
+		const val LANE = 5.0
+		const val FEATHER = 3.0
+
+		/** How much gas is between the arms. */
+		const val BETWEEN = 0.12
 	}
 
 	private fun unit(h: Long): Double = (h ushr 11) * (1.0 / (1L shl 53))

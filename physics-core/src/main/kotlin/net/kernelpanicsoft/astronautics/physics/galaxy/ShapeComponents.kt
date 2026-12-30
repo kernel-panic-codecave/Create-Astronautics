@@ -82,6 +82,15 @@ class Ring(val radius: Double, val width: Double, val height: Double) : ShapeCom
 
 	override fun youth(x: Double, y: Double, z: Double): Double = 0.85
 
+	/** Its gas: a thinner ring, on its stars' inner side. */
+	override fun gas(x: Double, y: Double, z: Double): Double {
+		val d = (sqrt(x * x + z * z) - radius + 0.5 * width) / (0.9 * width)
+		val c = cosh(y / (0.45 * height))
+		return 1.2 * exp(-0.5 * d * d) / (c * c)
+	}
+
+	override fun births(x: Double, y: Double, z: Double): Double = 0.55 * density(x, 2.0 * y, z)
+
 	override val mass: Double = 2.0 * PI * radius * width * sqrt(2.0 * PI) * 2.0 * height
 	override val peak: Double = 1.0
 }
@@ -101,6 +110,11 @@ class Clump(val x0: Double, val y0: Double, val z0: Double, val size: Double, va
 	}
 
 	override fun youth(x: Double, y: Double, z: Double): Double = 0.75
+
+	/** Its gas: spread wider than its stars. */
+	override fun gas(x: Double, y: Double, z: Double): Double = 0.7 * density(x0 + (x - x0) / 1.3, y, z0 + (z - z0) / 1.3)
+
+	override fun births(x: Double, y: Double, z: Double): Double = density(x, y, z).let { 0.7 * it * it }
 
 	override val mass: Double = (2.0 * PI).pow(1.5) * size * size * size * flattening
 	override val peak: Double = 1.0
