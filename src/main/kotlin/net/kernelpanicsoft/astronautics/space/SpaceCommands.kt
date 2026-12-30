@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.space
 
 import com.mojang.brigadier.arguments.DoubleArgumentType
 import com.mojang.brigadier.arguments.IntegerArgumentType
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
@@ -21,6 +22,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.level.portal.DimensionTransition
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -53,6 +55,8 @@ object SpaceCommands {
 					.then(Commands.argument("which", IntegerArgumentType.integer(1)).executes { belt(it, IntegerArgumentType.getInteger(it, "which"), 600.0) }
 						.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0, NaturalWormholes.JOIN))
 							.executes { belt(it, IntegerArgumentType.getInteger(it, "which"), DoubleArgumentType.getDouble(it, "distance")) })))
+				orbit.then(Commands.literal("rings").executes { rings(it, null) }
+					.then(Commands.argument("planet", StringArgumentType.word()).executes { rings(it, StringArgumentType.getString(it, "planet")) }))
 				for ((name, kind) in KINDS) orbit.then(Commands.literal(name).executes { orbit(it, kind, null) }
 					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0)).executes { orbit(it, kind, DoubleArgumentType.getDouble(it, "distance")) }))
 			})
@@ -204,6 +208,37 @@ object SpaceCommands {
 		player.teleportTo(level, distance, -player.eyeHeight.toDouble(), 0.0, setOf(), 90f, 0f)
 		PlayerOrientation.reset(player, level.dimension())
 		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.in_belt", fields.belt.name) }, true)
+		return 1
+	}
+
+	/** In among the rocks of the rings of the giant at [path] in the star's system you're in (or home's); or of the first there with bright ones. */
+	private fun rings(ctx: CommandContext<CommandSourceStack>, path: String?): Int {
+		val player = ctx.source.playerOrException
+		val server = ctx.source.server
+		val galaxy = GalaxyWorld.of(server)
+		val star = Elsewhere.of(galaxy, { LocalFrames.frame(server, it) }, ctx.source.level.dimension(), ctx.source.level.seaLevel, Vector3d(player.x, player.y, player.z), LocalFrames.now(server))?.star ?: galaxy.home.id
+		val play = SystemDimensions.play(galaxy.system(galaxy.star(star)!!))
+		val body = if (path != null) play.body(path) else play.bodies.firstOrNull { it.star < 0 && PlanetRings.of(play, it)?.bright == true }
+		val rocks = body?.let { PlanetRings.rocks(play, it) } ?: run {
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.no_rings"))
+			return 0
+		}
+		// (The middle of where they're deepest, going round as they do; a while past their noon, out of the giant's shadow.)
+		val depths = rocks.rings.profile()
+		val deep = depths.indices.filter { depths[it] > 0.7f * depths.max() }.let { it[it.size / 2] }
+		val out = (rocks.rings.inner + (deep + 0.5) / depths.size * (rocks.rings.outer - rocks.rings.inner)) * rocks.radius
+		val key = SphereFrames.mapKey(star, body.path)
+		val k = 1.0 / Grid.scale(galaxy, key)
+		val speed = rocks.rate(out) * out
+		val middle = DoubleArray(3).also { play.position(body, LocalFrames.now(server), it) }
+		val noon = (0 until 64).map { it * PI / 32.0 }.minBy { round -> rocks.at(1.0, round, 0.0).let { way -> (0..2).sumOf { way[it] * middle[it] } } }
+		val at = rocks.at(out, noon + 1.0, 0.0)
+		val way = rocks.at(1.0, noon + 1.0 + 0.5 * PI, 0.0)
+		val (_, level) = LocalFrames.make(server, key, DoubleArray(3) { at[it] * k }, DoubleArray(3) { way[it] * speed * k })
+		val up = Vector3d(rocks.rings.pole).mul(60.0)
+		player.teleportTo(level, up.x, up.y - player.eyeHeight, up.z, setOf(), 90f, 0f)
+		PlayerOrientation.reset(player, level.dimension())
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.in_rings", body.name) }, true)
 		return 1
 	}
 

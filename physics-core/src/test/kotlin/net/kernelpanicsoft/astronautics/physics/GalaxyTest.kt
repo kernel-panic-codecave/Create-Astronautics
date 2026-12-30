@@ -24,6 +24,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.KeplerOrbit
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayScale
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
+import net.kernelpanicsoft.astronautics.physics.galaxy.RingRocks
+import net.kernelpanicsoft.astronautics.physics.galaxy.Rings
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClasses
 import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
@@ -324,6 +326,48 @@ class GalaxyTest {
 		var blocks = 0
 		big.blocks { _, _, _, _ -> blocks++ }
 		println("a field ${field.outer} out: ${field.rocks.size} rocks, the biggest $blocks blocks, ${big.reach} reach; ${field.rocks.count { sqrt(it.at.sumOf { c -> c * c }) < 300.0 }} within 300 of its middle")
+	}
+
+	/** Rings: Saturn's bright, the other giants' faint, about one in three elsewhere bright; and their rocks, found near a place as looking at them all finds them, none ever meeting another. */
+	@Test
+	fun giantsHaveRings() {
+		val galaxy = Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = 1e6))
+		val home = galaxy.system(galaxy.home)
+		for (path in listOf("5", "6", "7", "8")) {
+			val rings = Rings.of(galaxy.home, home.body(path)!!)!!
+			assertEquals(path == "6", rings.bright)
+			assertTrue(abs(rings.pole.sumOf { it * it } - 1.0) < 1e-9)
+			val v = doubleArrayOf(0.3, -0.5, 0.8)
+			for (k in 0..2) assertEquals(v[k], rings.back(rings.own(v))[k], 1e-12)
+		}
+		assertTrue(home.bodies.filter { !it.build.giant }.all { Rings.of(galaxy.home, it) == null })
+		val at = galaxy.position(galaxy.home, 0.0)
+		val giants = galaxy.near(at[0], at[1], at[2], 60.0).filter { it.id != galaxy.home.id }.flatMap { star -> galaxy.system(star).planets.filter { it.build.giant }.map { star to it } }
+		val bright = giants.count { (star, body) -> Rings.of(star, body)?.bright == true }
+		println("rings: $bright bright of ${giants.size} giants, ${giants.count { (star, body) -> Rings.of(star, body) != null }} with any")
+		assertTrue(bright.toDouble() / giants.size in 0.2..0.47)
+
+		val rings = Rings.of(galaxy.home, home.body("6")!!)!!
+		assertEquals(0.0, rings.depth(2.214))
+		val radius = 1.18e7
+		val rocks = RingRocks(rings, radius, 9.81 * 1.25e6 * 1.25e6 * 95.2)
+		val out = 1.75 * radius
+		for (t in listOf(0.0, 1234.5, 2.0e6)) {
+			val near = rocks.near(out, 1.0, 0.0, 600.0, t)
+			val places = near.associate { it.index to rocks.at(it, t) }
+			val here = rocks.at(out, 1.0, 0.0)
+			fun apart(a: DoubleArray, b: DoubleArray) = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
+			println("rings at $t: ${near.size} rocks within 600, ${near.maxOf { it.rock.radius }} the biggest")
+			assertTrue(near.size in 60..400, "${near.size} rocks")
+			// (Nearer, found from there and from farther alike.)
+			assertEquals(places.filter { apart(it.value, here) < 300.0 }.keys, rocks.near(out, 1.0, 0.0, 300.0, t).filter { apart(rocks.at(it, t), here) < 300.0 }.map { it.index }.toSet())
+			for (a in near) {
+				assertTrue(rocks.rock(a.index)!!.rock.seed == a.rock.seed)
+				for (b in near) if (a.index < b.index) assertTrue(apart(places[a.index]!!, places[b.index]!!) > a.rock.radius + b.rock.radius, "two rocks in one")
+			}
+		}
+		val slide = rocks.rate(out) * out - rocks.rate(out + RingRocks.LANE) * (out + RingRocks.LANE)
+		println("lanes slide by at $slide blocks a second, going ${rocks.rate(out) * out}")
 	}
 
 	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth clear of the End's islands. */

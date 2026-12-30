@@ -13,6 +13,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GiantStyles
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.space.GiantAir
+import net.kernelpanicsoft.astronautics.space.PlanetRings
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.world.GiantStyleFiles
@@ -150,11 +151,19 @@ object Giants {
 
 		val radius = SphereFrames.trueRadius(body)
 		val scale = GiantAir.scale(body)
+		val rings = PlanetRings.of(system, body)
+		// (From inside its air, they're past that: under it. From outside, over it, but where it's before them.)
+		val inside = (sqrt(from.sumOf { it * it }) - 1.0) * radius < GiantAir.HEIGHTS * scale
+		if (inside) RingView.draw(system, body, from, sun, modelView, projection)
 		val c = cos(spin); val s = sin(spin)
 		// (Along the giant's own axes, turned back as it's turned.)
-		fun own(v: DoubleArray) = doubleArrayOf(v[0] * c - v[2] * s, v[1], v[2] * c + v[0] * s)
+		fun own(way: DoubleArray): DoubleArray {
+			// (Tipped with its rings, if it has any.)
+			val v = rings?.own(way) ?: way
+			return doubleArrayOf(v[0] * c - v[2] * s, v[1], v[2] * c + v[0] * s)
+		}
 		val eye = own(from); val star = own(sun)
-		val turned = Matrix4f(modelView).mul(Matrix4f(
+		val turned = (rings?.let { RingView.turned(modelView, it) } ?: Matrix4f(modelView)).mul(Matrix4f(
 			c.toFloat(), 0f, -s.toFloat(), 0f,
 			0f, 1f, 0f, 0f,
 			s.toFloat(), 0f, c.toFloat(), 0f,
@@ -188,7 +197,10 @@ object Giants {
 			set("Storm$k", doubleArrayOf(storm?.let { (it.longitude + it.rate * t).mod(2.0 * PI) } ?: 0.0, storm?.latitude ?: 0.0, storm?.wide ?: 0.0), storm?.high ?: 0.0)
 			set("Tint$k", storm?.tint ?: DoubleArray(3), storm?.winds ?: 0.0)
 		}
+		shader.safeGetUniform("GiantRing").set((rings?.inner ?: 0.0).toFloat(), (rings?.outer ?: 0.0).toFloat())
+		val shade = rings?.let(RingView::profile) ?: plain
 		RenderSystem.setShader { shader }
+		RenderSystem.setShaderTexture(3, shade)
 		RenderSystem.setShaderTexture(0, if (look.curls != 0) look.curls else plain)
 		RenderSystem.setShaderTexture(1, look.bands)
 		RenderSystem.setShaderTexture(2, noise)
@@ -202,6 +214,7 @@ object Giants {
 		if (low) laid(port) else if (top / far > BIG) SurfaceSky.cube(turned, projection) else SpaceAir.square(eye, far, tan(asin(top / far)) * 1.02, turned, projection)
 		RenderSystem.defaultBlendFunc()
 
+		if (!inside) RingView.draw(system, body, from, sun, modelView, projection)
 		if (height < GiantAir.HEIGHTS) {
 			val m = (0..2).sumOf { eye[it] * star[it] } / far
 			within = Within(height, giant.about(height, m, EXPOSURE), 3.0 * scale / giant.thickness(height), giant.straight(height, m))
@@ -248,7 +261,7 @@ object Giants {
 	}
 
 	/** [values], four to a texel, as a [wide] by [high] texture, smooth, with its smaller sizes; [round] and [over]: what's past its sides, and its top and bottom. */
-	private fun texture(values: FloatArray, wide: Int, high: Int, round: Int, over: Int = GL12.GL_CLAMP_TO_EDGE): Int {
+	internal fun texture(values: FloatArray, wide: Int, high: Int, round: Int, over: Int = GL12.GL_CLAMP_TO_EDGE): Int {
 		val texture = GL11.glGenTextures()
 		val buffer = BufferUtils.createFloatBuffer(values.size).put(values).flip()
 		RenderSystem.bindTexture(texture)

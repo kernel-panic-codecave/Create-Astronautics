@@ -101,6 +101,10 @@ object LocalFrames {
 	@Serializable
 	data class Field(override val star: Long, val belt: Int, val id: Long) : Beside
 
+	/** The rings of [star]'s system's body at [path] ([PlanetRings]): too wide for a frame to stay by, so none does; it falls round with them. */
+	@Serializable
+	data class Rings(override val star: Long, val path: String) : Beside
+
 	/** A frame: its [id], the dimension it falls through ([parent]), and how ([fall]: its origin's, in the parent's blocks). */
 	class Frame(val id: Long, var parent: ResourceKey<Level>, var fall: Conic) {
 		val key: ResourceKey<Level> get() = key(id)
@@ -412,7 +416,7 @@ object LocalFrames {
 	/** What there is in [level] that groups: its ships, and its players among [loose]. */
 	fun members(level: ServerLevel, loose: List<Entity> = loose(level)): ArrayList<Member> {
 		val members = ArrayList<Member>()
-		for (ship in ships(level)) {
+		for (ship in own(level)) {
 			val m = ship.massTracker.takeUnless { it.isInvalid }?.mass ?: continue
 			members += Member(Vector3d(ship.logicalPose().position()), RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: Vector3d(), m, ship, null)
 		}
@@ -433,6 +437,9 @@ object LocalFrames {
 		return members.indices.groupBy { find(it) }.values.map { g -> g.map { members[it] } }
 	}
 
+	/** [level]'s ships but for the rocks on rails there ([Debris]), which are no one's: a frame's not round them, nor in halves for them. */
+	private fun own(level: ServerLevel): List<ServerSubLevel> = Debris.ships(level.server).let { rocks -> ships(level).filter { it.uniqueId !in rocks } }
+
 	/** [level]'s ships, not removed. */
 	fun ships(level: ServerLevel): List<ServerSubLevel> =
 		SubLevelContainer.getContainer(level)?.allSubLevels?.filter { !it.isRemoved }.orEmpty().map { it as ServerSubLevel }
@@ -446,7 +453,7 @@ object LocalFrames {
 
 	/** How much [level] holds (its ships' mass, its players a block's each): which of two frames is kept. */
 	private fun weight(level: ServerLevel): Double =
-		ships(level).sumOf { it.massTracker.takeUnless { m -> m.isInvalid }?.mass ?: 0.0 } + level.players().size
+		own(level).sumOf { it.massTracker.takeUnless { m -> m.isInvalid }?.mass ?: 0.0 } + level.players().size
 
 	/**
 	 * [ships] and [entities] from [from] into [to]: each where it was, turned [turn] about [from]'s origin, plus [origin], moving
@@ -519,7 +526,7 @@ object LocalFrames {
 	 * both. Whether it did.
 	 */
 	private fun recentre(level: ServerLevel, frame: Frame, t: Double): Boolean {
-		val ships = ships(level)
+		val ships = own(level)
 		val centre = Vector3d()
 		val velocity = Vector3d()
 		val each = Vector3d()
@@ -597,6 +604,7 @@ object LocalFrames {
 			}
 			entity.hurtMarked = true
 		}
+		Debris.shifted(level, turn, boost)
 		AstronauticsNetwork.toPlayers(level.players(), Shifted(level.dimension().location(), listOf(about.x, about.y, about.z), listOf(to.x, to.y, to.z), turn))
 	}
 }

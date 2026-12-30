@@ -394,6 +394,8 @@ internal object AstronauticsLang {
 		add("commands.astronautics.space.at_face", "At the nearest face, looking through it")
 		add("commands.astronautics.space.framed", "In local frame %s, falling where you were")
 		add("commands.astronautics.space.in_belt", "By a field of rocks in the %s")
+		add("commands.astronautics.space.in_rings", "In the rings of %s")
+		add("commands.astronautics.space.no_rings", "There are no such rings here")
 		add("commands.astronautics.space.no_belt", "There's no such belt here")
 		add("commands.astronautics.space.by_wormhole", "By a wormhole at %s; it leads to %s")
 		add("commands.astronautics.space.none_near", "None within %s light years")

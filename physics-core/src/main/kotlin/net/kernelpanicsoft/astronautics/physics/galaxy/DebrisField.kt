@@ -28,7 +28,7 @@ class DebrisField private constructor(val seed: Long, val inner: Double, val out
 	 * A lump of rock, its [index] in its field: its middle [at] from the field's, some [radius] blocks across half of it,
 	 * its blocks' axes turned by [turn] (a quaternion: x, y, z, w). What it's made of is by its [seed] ([material]).
 	 */
-	class Rock(val index: Int, val at: DoubleArray, val radius: Double, val turn: DoubleArray, val seed: Long) {
+	class Rock(val index: Long, val at: DoubleArray, val radius: Double, val turn: DoubleArray, val seed: Long) {
 		private val axes: DoubleArray
 		private val waves: Array<DoubleArray>
 		private val ored: Boolean
@@ -137,7 +137,7 @@ class DebrisField private constructor(val seed: Long, val inner: Double, val out
 		)
 
 		/** A rock's radius: many small, few big, a power law's between the two. */
-		private fun size(random: SeededRandom): Double {
+		fun size(random: SeededRandom): Double {
 			val small = SMALLEST.pow(1.0 - STEEP)
 			return (small + random.nextDouble() * (BIGGEST.pow(1.0 - STEEP) - small)).pow(1.0 / (1.0 - STEEP))
 		}
@@ -147,7 +147,7 @@ class DebrisField private constructor(val seed: Long, val inner: Double, val out
 			for (attempt in 0 until TRIES) {
 				val at = place()
 				if (rocks.any { other -> apart(at, other.at) < 1.3 * (radius + other.radius) + GAP }) continue
-				rocks += Rock(rocks.size, at, radius, turn(random), random.nextLong())
+				rocks += Rock(rocks.size.toLong(), at, radius, turn(random), random.nextLong())
 				return
 			}
 		}
@@ -155,7 +155,7 @@ class DebrisField private constructor(val seed: Long, val inner: Double, val out
 		private fun apart(a: DoubleArray, b: DoubleArray): Double = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
 
 		/** Any way round, evenly (a quaternion: x, y, z, w). */
-		private fun turn(random: SeededRandom): DoubleArray {
+		fun turn(random: SeededRandom): DoubleArray {
 			val a = random.nextDouble()
 			val b = random.range(0.0, 2.0 * PI)
 			val c = random.range(0.0, 2.0 * PI)

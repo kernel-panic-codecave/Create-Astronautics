@@ -10,6 +10,9 @@ uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
 // Random values, 256 square, each with that of the layer over it (37 and 239 on).
 uniform sampler2D Sampler2;
+// Its rings, from their inner edge to their outer, how deep they are last; and where those are.
+uniform sampler2D Sampler3;
+uniform vec2 GiantRing;
 // The camera, and its air's scale height.
 uniform vec4 GiantFrom;
 // The star's way, and how bright it's taken.
@@ -145,6 +148,15 @@ vec3 over(float h, vec3 decks, float lift) {
 	return GiantGas.rgb * exp(-h) + GiantGas.w * exp(-h / HAZE) * (1.35 - 0.35 * GiantHaze.rgb) + dot(decks, above(h, lift)) + 0.5 * GiantHaze.w * exp(-2.0 * h);
 }
 
+// How much of the star's light its rings let through to [p].
+float shaded(vec3 p) {
+	if (GiantRing.y <= 0.0 || p.y * GiantSun.y >= 0.0) return 1.0;
+	vec3 at = p - GiantSun.xyz * (p.y / GiantSun.y);
+	float across = (length(at.xz) - GiantRing.x) / (GiantRing.y - GiantRing.x);
+	if (across <= 0.0 || across >= 1.0) return 1.0;
+	return exp(-textureLod(Sampler3, vec2(across, 0.5), 2.0).a / max(abs(GiantSun.y), 0.04));
+}
+
 void main() {
 	vec3 d = normalize(way);
 	float eps = GiantFrom.w;
@@ -210,9 +222,10 @@ void main() {
 		vec3 colour2 = mix(GiantBelt.rgb * (1.25 - 0.5 * c.stain), GiantZone.rgb, 0.18 * (1.0 - c.stain));
 		vec3 colour3 = GiantDeep.rgb;
 		vec3 bodies = cloud.x * colour1 + cloud.y * colour2 + cloud.z * colour3;
-		vec3 once = exp(-sunward);
+		float ringed = shaded(p);
+		vec3 once = exp(-sunward) * ringed;
 		// (And what's been scattered over and over, which gets farther.)
-		vec3 again = (exp(-0.35 * sunward) + 1.2 * exp(-0.1 * sunward)) * even;
+		vec3 again = (exp(-0.35 * sunward) + 1.2 * exp(-0.1 * sunward)) * even * (0.25 + 0.75 * ringed);
 		vec3 give = once * (0.5 * gas * rayleigh + haze * GiantHaze.rgb * onward + bodies * onward * 1.6)
 			+ again * (0.35 * gas + haze * GiantHaze.rgb + bodies + murk * mix(colour3, colour2, 0.4))
 			+ GiantGlow.rgb * (cloud.y * 0.3 + cloud.z + murk);
