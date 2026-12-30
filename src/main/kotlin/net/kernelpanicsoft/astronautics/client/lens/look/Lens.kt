@@ -25,6 +25,8 @@ import net.neoforged.neoforge.common.NeoForge
 import org.joml.Vector4f
 import net.kernelpanicsoft.astronautics.client.lens.capture.LensCaptures
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
+import net.kernelpanicsoft.astronautics.space.Passage
+import net.kernelpanicsoft.astronautics.space.RiftPassage
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.world.phys.Vec3
 
@@ -80,6 +82,10 @@ object Lens {
 	@JvmStatic
 	fun modules(): String = LensModules.include(::readGlsl)
 
+	/** The GLSL of the modules solved ahead of the pass (Veil's astronautics:lens_apart: VeilGeneratedIncludeMixin). */
+	@JvmStatic
+	fun apart(): String = LensModules.apartInclude(::readGlsl)
+
 	private val packer = LensPacker()
 
 	/** The level's own sources and those out in space, packed. */
@@ -103,7 +109,7 @@ object Lens {
 	private fun onClientTick() {
 		val level = Minecraft.getInstance().level
 		if (level != null) RiftModule.prepare()
-		val wanted = level != null && (enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level)) || anyShown(level))
+		val wanted = level != null && (enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level)) || Passage.client(level) is RiftPassage || anyShown(level))
 		val post = VeilRenderSystem.renderer().postProcessingManager
 		if (wanted && !post.isActive(PIPELINE)) post.add(PIPELINE)
 		else if (!wanted && post.isActive(PIPELINE)) post.remove(PIPELINE)
@@ -119,7 +125,7 @@ object Lens {
 			PortalRendering.isRendering() || WorldRenderInfo.isRendering() || bypass) {
 			if (level != null) LensModules.pack(emptyList(), LensContext(camera, level, emptyList()), packer)
 			else packer.clear()
-			bindData(event)
+			bindData(event, pipeline)
 			pipeline.getUniformSafe("ViewCount").setInt(0)
 			pipeline.getUniformSafe("HoleViewCount").setInt(0)
 			pipeline.getUniformSafe("InThroat").setInt(0)
@@ -135,8 +141,10 @@ object Lens {
 			return
 		}
 		val views = LensCaptures.views(level, camera)
+		val riftView = LensCaptures.riftView(level, camera, views)
+		RiftModule.inside = riftView?.inside
 		pack(level, camera, views)
-		bindData(event)
+		bindData(event, pipeline)
 		uploadViews(pipeline, camera, views)
 		pipeline.getUniformSafe("LensStylized").setInt(if (AstronauticsConfig.Client.Render.lensMode == AstronauticsConfig.LensMode.STYLIZED) 1 else 0)
 		pipeline.getUniformSafe("LensTime").setFloat(((level.gameTime % 72000L + Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false)) / 20.0).toFloat())
@@ -152,11 +160,12 @@ object Lens {
 			(cameraView.second.x - camera.x).toFloat(), (cameraView.second.y - camera.y).toFloat(), (cameraView.second.z - camera.z).toFloat(), 1f)
 		event.context.setTexture("CameraView", GL11.GL_TEXTURE_2D, cameraView.first.atlas, 0)
 		event.context.setTexture("CameraViewDepth", GL11.GL_TEXTURE_2D, cameraView.first.depth, 0)
-		val throatView = LensCaptures.throatView(level, camera)
-		pipeline.getUniformSafe("LensEmpty").setInt(if (LensModules.isEmpty && throatView == null) 1 else 0)
+		val throatView = if (riftView == null) LensCaptures.throatView(level, camera) else null
+		pipeline.getUniformSafe("LensEmpty").setInt(if (LensModules.isEmpty && throatView == null && riftView == null) 1 else 0)
 		pipeline.getUniformSafe("LensProfile").setInt(profile)
 		uploadThroat(pipeline, throatView)
-		bindThroat(event, throatView)
+		if (riftView != null) pipeline.getUniformSafe("InThroat").setInt(2)
+		bindThroat(event, throatView, riftView)
 	}
 
 	/** The modules' data texture (R32F, a float a texel, [DATA_WIDTH] a row). */
@@ -165,7 +174,7 @@ object Lens {
 	private const val DATA_WIDTH = 1024
 
 	/** The packed data into its texture, on its sampler. */
-	private fun bindData(event: ForgeVeilPostProcessingEvent.Pre) {
+	private fun bindData(event: ForgeVeilPostProcessingEvent.Pre, pipeline: PostPipeline) {
 		if (data == 0) data = GL11.glGenTextures()
 		val rows = maxOf(1, (packer.size + DATA_WIDTH - 1) / DATA_WIDTH)
 		val buffer = BufferUtils.createFloatBuffer(rows * DATA_WIDTH)
@@ -180,6 +189,7 @@ object Lens {
 		for (module in LensModules.all) {
 			for ((name, texture) in module.textures) event.context.setTexture(name, GL11.GL_TEXTURE_2D, texture(), 0)
 			for ((name, texture) in module.volumes) event.context.setTexture(name, GL12.GL_TEXTURE_3D, texture(), 0)
+			for ((name, values) in module.vectors) pipeline.getUniformSafe(name).setVec4s(values())
 		}
 	}
 
@@ -198,12 +208,12 @@ object Lens {
 	}
 
 	/** A throat's two captures (A's, B's) and its light paths on their samplers; blanks where there's none. */
-	private fun bindThroat(event: ForgeVeilPostProcessingEvent.Pre, view: LensCaptures.ThroatView?) {
+	private fun bindThroat(event: ForgeVeilPostProcessingEvent.Pre, view: LensCaptures.ThroatView?, rift: LensCaptures.RiftView? = null) {
 		val context = event.context
-		context.setTexture("ThroatA", GL11.GL_TEXTURE_2D, view?.a?.atlas ?: blank, 0)
-		context.setTexture("ThroatADepth", GL11.GL_TEXTURE_2D, view?.a?.depth ?: blank, 0)
-		context.setTexture("ThroatB", GL11.GL_TEXTURE_2D, view?.b?.atlas ?: blank, 0)
-		context.setTexture("ThroatBDepth", GL11.GL_TEXTURE_2D, view?.b?.depth ?: blank, 0)
+		context.setTexture("ThroatA", GL11.GL_TEXTURE_2D, (view?.a ?: rift?.a)?.atlas ?: blank, 0)
+		context.setTexture("ThroatADepth", GL11.GL_TEXTURE_2D, (view?.a ?: rift?.a)?.depth ?: blank, 0)
+		context.setTexture("ThroatB", GL11.GL_TEXTURE_2D, (view?.b ?: rift?.b)?.atlas ?: blank, 0)
+		context.setTexture("ThroatBDepth", GL11.GL_TEXTURE_2D, (view?.b ?: rift?.b)?.depth ?: blank, 0)
 		context.setTexture("ThroatPaths", GL11.GL_TEXTURE_2D, view?.let { LensCaptures.throatTable(it.throat) } ?: blank, 0)
 	}
 
@@ -212,8 +222,7 @@ object Lens {
 	/** The wormholes seen through: each near mouth's centre (light turned off the screen near it reads its capture). */
 	private fun uploadViews(pipeline: PostPipeline, camera: Vec3, views: List<LensCaptures.View>) {
 		for ((k, view) in views.withIndex()) {
-			// (Where it was seen from: a tear's is from by the eye.)
-			val at = view.near.originPos.add(view.nearCapture.centres[0]).subtract(camera)
+			val at = view.near.originPos.subtract(camera)
 			viewCentres[k].set(at.x.toFloat(), at.y.toFloat(), at.z.toFloat(), view.near.throat.toFloat())
 		}
 		pipeline.getUniformSafe("ViewCount").setInt(views.size)

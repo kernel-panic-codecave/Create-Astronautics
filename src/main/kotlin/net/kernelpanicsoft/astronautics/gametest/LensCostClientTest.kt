@@ -7,6 +7,8 @@ import net.kernelpanicsoft.astronautics.client.lens.capture.LensCaptures
 import net.kernelpanicsoft.astronautics.client.lens.look.FrameClock
 import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.minecraft.client.Minecraft
 
 /**
@@ -83,6 +85,54 @@ class LensCostClientTest {
 				Minecraft.getInstance().window.updateVsync(vsync)
 			}
 			CreateAstronautics.LOGGER.info("Lens cost:\n{}", rows.joinToString("\n"))
+		}
+	}
+
+	/** What the End's tear costs: near it, by it and right by it, its pass and the captures of what's round its two ends told apart. */
+	@ClientGameTest
+	fun ClientGameTestContext.riftCost() {
+		if (!ClientTestInput.selected("riftCost")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			val rows = ArrayList<String>()
+			runOnClient {
+				val options = Minecraft.getInstance().options
+				options.framerateLimit().set(260)
+				options.enableVsync().set(false)
+				Minecraft.getInstance().window.updateVsync(false)
+			}
+			command("execute as @p at @p run astronautics space orbit end_wormhole 260")
+			var waited = 0
+			while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
+				check(waited < 2400) { "the tear's not drawn" }
+				waitTicks(20)
+				waited += 20
+			}
+			waitTicks(100)
+			for (distance in listOf(260, 130, 70)) {
+				onServer { server ->
+					val player = server.playerList.players.first()
+					val at = GalaxyWorld.of(server).wormholes.endRift.normal
+					server.commands.performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+						"execute in ${player.level().dimension().location()} run tp ${player.scoreboardName} ${at[0] * distance} ${at[1] * distance - player.eyeHeight} ${at[2] * distance} facing 0 0 0")
+				}
+				for (mode in listOf("off", "on", "frozen", "noLook", "noSolve")) {
+					runOnClient {
+						Lens.bypass = mode == "off"
+						LensCaptures.frozen = mode != "on"
+						Lens.profile = when (mode) { "noLook" -> 1; "noSolve" -> 2; else -> 0 }
+					}
+					waitTicks(20)
+					var start = 0L
+					var passStart = 0L
+					runOnClient { start = FrameClock.frames; passStart = FrameClock.passes }
+					waitTicks(40)
+					rows += computeOnClient { "%4d blocks %-8s %7.2f ms mean %7.2f ms p95, pass %7.2f ms on the GPU (%d frames)".format(distance, mode,
+						FrameClock.since(start).first, FrameClock.since(start).second, FrameClock.passSince(passStart), FrameClock.frames - start) }
+				}
+			}
+			runOnClient { Lens.bypass = false; LensCaptures.frozen = false; Lens.profile = 0 }
+			CreateAstronautics.LOGGER.info("Rift cost:\n{}", rows.joinToString("\n"))
 		}
 	}
 }

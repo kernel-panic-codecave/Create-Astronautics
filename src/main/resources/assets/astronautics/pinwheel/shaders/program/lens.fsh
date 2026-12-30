@@ -9,7 +9,8 @@
 // and finds what the turned light meets: on the frame's own depth (frameTrace), or where it leaves the screen, in a
 // capture of what's round the source (LensCaptures; atlasTrace); then its light in front, nearest last. Light a source
 // sends back out (a mouth it went round) is followed on from there, every source having its say again (LENS_SEGMENTS). From in a
-// wormhole's throat, what's past what's in it is the light from round its mouths (throatLook).
+// wormhole's throat, what's past what's in it is the light from round its mouths (throatLook). A source whose light takes long following (a tear)
+// is solved in a stage of its own before this, and only its answer read here (LensModule.apart, lens_apart.fsh).
 
 #include astronautics:lens_modules
 

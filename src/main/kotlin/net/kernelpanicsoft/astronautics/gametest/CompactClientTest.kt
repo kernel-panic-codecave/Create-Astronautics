@@ -22,10 +22,13 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.space.Grid
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.RiftPassage
+import net.kernelpanicsoft.astronautics.space.Passage
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.spacetime.Wormholes
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
 import net.minecraft.commands.arguments.EntityAnchorArgument
 import net.minecraft.world.phys.Vec3
@@ -201,6 +204,7 @@ class CompactClientTest {
 			for ((at, shot) in listOf(Vector3d(normal).mul(120.0).fma(170.0, across) to "c_aslant", Vector3d(across).mul(230.0).add(0.0, 20.0, 0.0) to "d_side", Vector3d(0.0, -190.0, 0.0).fma(120.0, across) to "d_below", Vector3d(normal).mul(face(1.0) + 18.0) to "e_close")) {
 				look(at, none, none, false)
 				waitTicks(60)
+				CreateAstronautics.LOGGER.info("Rift, {}: {} frames a second", shot, computeOnClient { mc -> mc.fps })
 				takeScreenshot("${name}_$shot")
 			}
 			val middle = axis(c)
@@ -212,55 +216,62 @@ class CompactClientTest {
 				check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).any { it.rift } }) { "no tear in the End, $shot" }
 				check(computeOnClient { Lens.showing }) { "the End's tear's not drawn, $shot" }
 			}
-			// Through it, out of the End and back, two blocks a tick; a shot just before and just after.
-			for (way in listOf("out", "back")) {
-				val start = Vector3d(normal).mul(if (way == "out") face(1.0) + 13.0 else face(-1.0) - 13.0)
-				look(start, Vector3d(start).negate(), if (way == "out") middle else none, way == "out")
-				waitTicks(60)
-				val from = computeOnClient { mc -> mc.level!!.dimension() }
-				val step = Vector3d(start).normalize(-2.0)
+			// Through it, out of the End and back, straight at it where its throat leads through; shots just before, all along it, and just after. (Pushed off at three: the End's air slows it.)
+			val throat = computeOnClient { GalaxyWorld.client!!.wormholes.endThroat }
+			fun level(p: DoubleArray) = Vector3d().fma(p[0], across).fma(p[1], axis(rift!!.up)).fma(p[2], normal)
+			fun way(atB: Boolean, through: Boolean): Pair<Vector3d, Vector3d> {
+				fun out(x: Double, y: Double, side: Double): Pair<DoubleArray, Passage.Out>? {
+					val hit = rift!!.entered(doubleArrayOf(x, y, side * 2.0 * rift!!.reach), doubleArrayOf(x, y, 0.0)) ?: return null
+					val v = Vector3d(normal).mul(-side * 40.0)
+					return RiftPassage.into(0L, throat, hit, atB, Vec3(v.x, v.y, v.z), Level.END, Level.END, 0.0).ahead(6.0)?.let { hit to it }
+				}
+				// (One that those beside it lead the same way as, all round: it's not gone in at to a hair.)
+				for (side in listOf(1.0, -1.0)) for (y in -6..6) for (x in -3..3) {
+					val beside = listOf(0.0 to 0.0, 1.0 to 0.0, -1.0 to 0.0, 0.0 to 1.0, 0.0 to -1.0).map { (dx, dy) -> out(2.0 * x + dx, 2.0 * y + dy, side) }
+					if (beside.any { it == null || (it.second.atB != atB) != through }) continue
+					return level(beside.first()!!.first) to Vector3d(normal).mul(-side)
+				}
+				error("no way ${if (through) "through" else "back"}")
+			}
+			fun passage() = computeOnClient { mc -> Passage.client(mc.level!!) as? RiftPassage }
+			fun along(): Double = computeOnClient { mc -> (Passage.client(mc.level!!) as? RiftPassage)?.at(SpaceClock.seconds(mc.level!!, 0f))?.moved(Passage.of(mc.player!!.eyePosition))?.along ?: -1.0 }
+			/** Up to its face from 13 blocks out and in, then as it goes, with shots on the way; the level it comes out in (a while later it may have fallen in at another of its cracks). */
+			fun go(from: Boolean, way: Pair<Vector3d, Vector3d>, shot: String): ResourceKey<Level> {
+				val middle = if (from) middle else none
+				// (Upright first: turned about by the last way through, flying's own drag on up and down would bend its way in.)
+				onServer { server -> server.playerList.players.first().let { PlayerOrientation.reset(it, it.level().dimension()) } }
+				waitTicks(5)
+				look(Vector3d(way.first).fma(-13.0, way.second), Vector3d(way.first).fma(50.0, way.second), middle, from)
+				waitTicks(100)
+				takeScreenshot("${name}_h_${shot}_before")
+				check(passage() == null) { "taken in by being put by it, $shot" }
+				onServer { server ->
+					val player = server.playerList.players.first()
+					PlayerOrientation.turn(player, Quaterniond(), player.level().dimension(), Vec3(way.second.x, way.second.y, way.second.z).scale(3.0))
+				}
 				var ticks = 0
-				while (computeOnClient { mc -> mc.level!!.dimension() } == from) {
-					check(++ticks < 60) { "never through, going $way" }
-					if (ticks == 6) takeScreenshot("${name}_h_${way}_before")
-					onServer { server -> server.playerList.players.first().let { if (it.level().dimension() == from) it.teleportTo(it.x + step.x, it.y + step.y, it.z + step.z) } }
+				while (passage() == null) { check(++ticks < 100) { "never in, going $shot" }; waitTicks(1) }
+				takeScreenshot("${name}_i_${shot}_in")
+				check(computeOnClient { Lens.showing }) { "its throat's not drawn" }
+				val places = StringBuilder()
+				ticks = 0
+				while (passage() != null) {
+					check(++ticks < 600) { "never out, going $shot: $places" }
+					if (ticks % 5 == 0) places.append(" %.2f (%d fps)".format(along(), computeOnClient { mc -> mc.fps }))
+					if (ticks == 8 || ticks == 25) takeScreenshot("${name}_i_${shot}_inside_$ticks")
 					waitTicks(1)
 				}
-				takeScreenshot("${name}_i_${way}_after")
+				takeScreenshot("${name}_j_${shot}_out")
 				val (there, at) = computeOnClient { mc -> mc.level!!.dimension() to mc.player!!.eyePosition }
-				CreateAstronautics.LOGGER.info("Rift, {}: through after {} ticks, in {} at {}", way, ticks, there.location(), at)
-				val rel = Vector3d(at.x, at.y, at.z).sub(if (way == "out") none else middle)
-				check(rift!!.clearance(rift!!.place(rel.x, rel.y, rel.z)) > -4.0) { "out $rel from its middle, going $way" }
-				if (way == "out") check(computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }?.parent == SystemDimensions.key(StarId.HOME)) { "out in $there" }
-				else check(there == Level.END) { "back in $there" }
-				waitTicks(2)
-				check(!computeOnClient { RiftModule.isThrough }) { "still drawn as if going through, $way" }
-				waitTicks(60)
-				takeScreenshot("${name}_j_${way}_later")
+				CreateAstronautics.LOGGER.info("Rift, {}: {} ticks in it, along{}, out in {} at {}", shot, ticks, places, there.location(), at)
+				check(!computeOnClient { RiftModule.isThrough }) { "drawn as if just gone in, $shot" }
+				waitTicks(100)
+				takeScreenshot("${name}_k_${shot}_later")
+				return there
 			}
-			// Into it from the End, and back out the way it went in: in the End again.
-			look(Vector3d(normal).mul(face(1.0) + 7.0), none, middle, true)
-			waitTicks(60)
-			fun step(by: Double) = onServer { server ->
-				server.playerList.players.first().let { it.teleportTo(it.x + normal.x * by, it.y + normal.y * by, it.z + normal.z * by) }
-			}
-			fun inEnd() = computeOnClient { mc -> mc.level!!.dimension() } == Level.END
-			var steps = 0
-			while (inEnd()) { check(++steps < 40) { "never in" }; step(-1.0); waitTicks(2) }
-			repeat(4) { step(-1.0); waitTicks(2) }
-			waitTicks(40)
-			takeScreenshot("${name}_k_within_ahead")
-			command("execute as @p at @p run tp @s ~ ~ ~ ~90 ~")
-			waitTicks(10)
-			takeScreenshot("${name}_k_within_aside")
-			command("execute as @p at @p run tp @s ~ ~ ~ ~90 ~")
-			waitTicks(10)
-			takeScreenshot("${name}_k_within_behind")
-			check(computeOnClient { RiftModule.isWithin }) { "not known to be in it: the End's not seen behind" }
-			check(!inEnd()) { "moved back while still in it" }
-			steps = 0
-			while (!inEnd()) { check(++steps < 40) { "never back out the way it came" }; step(1.0); waitTicks(2) }
-			CreateAstronautics.LOGGER.info("Rift: turned round in it, back in the End after {} steps", steps)
+			val sun = go(true, way(true, true), "out")
+			check(computeOnClient { LocalFrames.clientFrame(sun) }?.parent == SystemDimensions.key(StarId.HOME)) { "not out by the Sun" }
+			check(go(false, way(false, true), "back") == Level.END) { "not back in the End" }
 		}
 	}
 

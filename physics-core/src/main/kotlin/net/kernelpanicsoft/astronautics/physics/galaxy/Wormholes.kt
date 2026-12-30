@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
+import net.kernelpanicsoft.astronautics.physics.wormhole.RiftThroat
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -180,6 +181,9 @@ class Wormholes(private val galaxy: Galaxy) {
 
 	/** [toTheEnd]'s shape, the same at both its ends. */
 	val endRift = Rift(Hash.of(galaxy.seed, 0x770CL), 2.5 * END_THROAT)
+
+	/** The way through [toTheEnd]: A the Sun's end, B the End's. */
+	val endThroat by lazy { RiftThroat(endRift, Hash.of(galaxy.seed, 0x770CL)) }
 
 	/** Where in the End [toTheEnd]'s mouth is (blocks): halfway over the void, which way from the main island by the galaxy. */
 	val endPlace: DoubleArray = (2.0 * PI * SeededRandom(Hash.of(galaxy.seed, 0x770DL)).nextDouble()).let { doubleArrayOf(END_OUT * cos(it), END_UP, END_OUT * sin(it)) }

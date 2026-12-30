@@ -11,8 +11,6 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.WormholeLink
-import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
-import net.kernelpanicsoft.astronautics.physics.wormhole.ThroatFall
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
 import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
@@ -32,6 +30,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.saveddata.SavedData
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import org.joml.Quaterniond
@@ -39,9 +38,6 @@ import org.joml.Vector3d
 import qouteall.imm_ptl.core.api.PortalAPI
 import java.lang.Long.toHexString
 import java.util.UUID
-import java.util.WeakHashMap
-import kotlin.math.abs
-import kotlin.math.sign
 import kotlin.math.sqrt
 
 /**
@@ -56,9 +52,9 @@ import kotlin.math.sqrt
  * ([enter]), whatever's not by it left in another; once through ([through]), the frame's by the other mouth ([leave]). What's seen through one is what's round
  * two frames with nothing in them, one by each mouth, there while something's near either ([Made]).
  *
- * The home system's own (galaxy.Wormholes.toTheEnd) is a tear, with no throat to it ([Rifts]: what crosses it is at its other end
- * at once), and has that in the End, a level like any other: seen from there as it is ([middle]: where it is in it), with no
- * frame by it.
+ * The home system's own (galaxy.Wormholes.toTheEnd) is a tear, its throat jagged ([Rifts], [RiftPassage]), and its other end's in the
+ * End, a level like any other: seen from there as it is ([middle]: where it is in it), with no frame by it. What goes in
+ * there's put in a frame in the throat; what comes out there's put in the End, and its frame's gone.
  */
 object NaturalWormholes {
 	/** How near a mouth (true blocks) something is for its views to be made; twice that from both, they're let go. */
@@ -74,6 +70,9 @@ object NaturalWormholes {
 
 	/** How far from its frame's origin (blocks) what's in a throat gets before that's moved to it. */
 	private const val RECENTRE = 32.0
+
+	/** How long ahead (seconds) of what's gone into a tear where it'll come out is looked for. */
+	private const val AHEAD = 20.0
 
 	/** How far off the mouth in the End's seen (blocks). */
 	const val END_SEEN = 1500.0
@@ -129,7 +128,8 @@ object NaturalWormholes {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { near.clear(); was.clear(); Rifts.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { near.clear(); Rifts.clear() }
+		NeoForge.EVENT_BUS.addListener<EntityTeleportEvent> { Rifts.jumped(it.entity) }
 	}
 
 	/** Those there's something near. */
@@ -198,15 +198,8 @@ object NaturalWormholes {
 	/** Each frame near enough a mouth to come up to it soon, and that mouth ([look]). */
 	private val near = HashMap<Long, LocalFrames.Mouth>()
 
-	/** Where each player by a mouth or in a throat was last tick, for how they move (their clients move them). */
-	private val was = WeakHashMap<ServerPlayer, Pair<ResourceKey<Level>, Vec3>>()
-
 	/** How [entity] moves (blocks a second). */
-	private fun velocity(entity: Entity): Vec3 {
-		if (entity !is ServerPlayer) return PlayerOrientation.velocity(entity).scale(20.0)
-		val (level, then) = was[entity] ?: return Vec3.ZERO
-		return if (level == entity.level().dimension()) entity.position().subtract(then).scale(20.0) else Vec3.ZERO
-	}
+	fun velocity(entity: Entity): Vec3 = (if (entity is ServerPlayer) PlayerOrientation.motion(entity) else PlayerOrientation.velocity(entity)).scale(20.0)
 
 	private fun tick(server: MinecraftServer) {
 		if (server.tickCount % EVERY == 0) look(server)
@@ -217,7 +210,6 @@ object NaturalWormholes {
 			if (frame.passage != null) through(server, galaxy, frame, level, t)
 			else if (frame.mouth != null) beside(server, galaxy, frame, level, t)
 			else near[frame.id]?.let { come(server, galaxy, frame, level, it, t) }
-			if (frame.mouth != null || frame.passage != null) for (player in level.players()) was[player] = level.dimension() to player.position()
 		}
 		fromTheEnd(server, galaxy)
 	}
@@ -301,9 +293,10 @@ object NaturalWormholes {
 		val link = link(galaxy, mouth.link, mouth.star) ?: return
 		portal(server, frame, level)
 		if (link.torn) {
-			val end = server.getLevel(Level.END) ?: return
-			// (Nothing left in it: let go, as a frame of its own.)
-			if (Rifts.cross(level, Vec3.ZERO, { end }, middle(galaxy, Level.END), galaxy.wormholes.endRift) && !held(level)) LocalFrames.remove(server, frame.id)
+			val into = Rifts.entered(level, Vec3.ZERO, galaxy.wormholes.endRift) ?: return
+			val made = make(server, link) ?: return
+			start(server, apart(server, galaxy, frame, level, link, mouth, into.ships, into.loose, into.at, into.v), link,
+				RiftPassage.into(link.id, galaxy.wormholes.endThroat, into.hit, false, into.v, made.view(link.a), made.view(link.b), t), into.v, mouth.star)
 			return
 		}
 		val radius = WormholePortal.MOUTH * link.throat
@@ -332,9 +325,6 @@ object NaturalWormholes {
 		return Throats.closest(at.subtract(v.scale(1.0 / 20.0)), at, Vec3.ZERO).takeIf { it.length() < radius }
 	}
 
-	/** How fast proper distance along a throat grows by its radius at its mouths: a thing's speed inward out there, by the mouth's radius, is as much more in it. */
-	private val SLOPE = WormholePortal.MOUTH / sqrt(WormholePortal.MOUTH * WormholePortal.MOUTH - 1.0)
-
 	/**
 	 * What's at [at] going [v] in [frame] has reached the mouth at its origin, at [near]: the frame, with it at its origin and at
 	 * rest, goes on into the throat ([Passage]), with what's within the mouth's radius of it; the rest stays, in another frame by the
@@ -343,9 +333,18 @@ object NaturalWormholes {
 	private fun enter(server: MinecraftServer, galaxy: Galaxy, frame: LocalFrames.Frame, level: ServerLevel, link: WormholeLink, mouth: LocalFrames.Mouth,
 			at: Vec3, near: Vec3, v: Vec3, t: Double) {
 		val made = make(server, link) ?: return
-		val throat = Passage.throat(link.throat, link.tunnel)
-		val (ships, otherShips) = LocalFrames.ships(level).partition { place(it).distanceTo(at) < throat.mouth || at.distanceTo(Throats.eyes(level, it, place(it))) < 1e-6 }
-		val (loose, otherLoose) = LocalFrames.loose(level).partition { it.position().distanceTo(at) < throat.mouth || Throats.shipOf(it)?.let { ship -> ship in ships } == true }
+		val throat = RoundPassage.throat(link.throat, link.tunnel)
+		val ships = LocalFrames.ships(level).filter { place(it).distanceTo(at) < throat.mouth || at.distanceTo(Throats.eyes(level, it, place(it))) < 1e-6 }
+		val loose = LocalFrames.loose(level).filter { it.position().distanceTo(at) < throat.mouth || Throats.shipOf(it)?.let { ship -> ship in ships } == true }
+		val going = apart(server, galaxy, frame, level, link, mouth, ships, loose, at, v)
+		start(server, going, link, RoundPassage.into(link.id, throat, near, v, mouth.star == link.a, made.view(link.a), made.view(link.b), t), v, mouth.star)
+	}
+
+	/** [ships] and [loose] of [frame], by [link]'s [mouth], in a frame of their own (it, or another), what was at [at] going [v] in it at its origin and at rest; the rest in another by the mouth. */
+	private fun apart(server: MinecraftServer, galaxy: Galaxy, frame: LocalFrames.Frame, level: ServerLevel, link: WormholeLink, mouth: LocalFrames.Mouth,
+			ships: List<ServerSubLevel>, loose: List<Entity>, at: Vec3, v: Vec3): LocalFrames.Frame {
+		val otherShips = LocalFrames.ships(level) - ships.toSet()
+		val otherLoose = LocalFrames.loose(level) - loose.toSet()
 		var going = frame
 		var inside = level
 		if (otherShips.isNotEmpty() || otherLoose.isNotEmpty()) {
@@ -362,34 +361,38 @@ object NaturalWormholes {
 			portal(server, other, there)
 		}
 		LocalFrames.shift(inside, Passage.of(at), Vector3d(), Quaterniond(), Passage.of(v).negate())
-		start(server, going, link, made, throat, near, v, toB = mouth.star == link.a, t)
+		return going
 	}
 
-	/** [frame], what's gone into [link]'s mouth at rest at its origin, on its way through from [near] (from the mouth's middle) at [v]: from A's [toB], or B's. */
-	private fun start(server: MinecraftServer, frame: LocalFrames.Frame, link: WormholeLink, made: Made, throat: Throat, near: Vec3, v: Vec3, toB: Boolean, t: Double) {
-		val out = Passage.of(near).normalize()
-		val n = if (toB) Vector3d(out).negate() else out
-		// (Round it by B's system's axes: A's half turned.)
-		val axes = if (toB) PlayerOrientation.halfTurn(Vec3(n.x, n.y, n.z)) else Quaterniond()
-		val moving = axes.transform(Passage.of(v))
-		moving.fma(moving.dot(n) * (SLOPE - 1.0), n)
+	/** [frame], what's gone into [link]'s mouth by [star] at [v] at rest at its origin, on its way through by [passage]. */
+	private fun start(server: MinecraftServer, frame: LocalFrames.Frame, link: WormholeLink, passage: Passage, v: Vec3, star: Long) {
 		frame.parent = mapKey(link.id)
-		frame.fall = Conic(DoubleArray(3), DoubleArray(3), 0.0, t)
+		frame.fall = Conic(DoubleArray(3), DoubleArray(3), 0.0, passage.epoch)
 		frame.mouth = null
-		frame.passage = Passage(link.id, ThroatFall(throat, throat.lAt(near.length().coerceAtLeast(throat.radius), if (toB) -1 else 1),
-			doubleArrayOf(n.x, n.y, n.z), doubleArrayOf(moving.x, moving.y, moving.z), t), axes, made.view(link.a), made.view(link.b))
+		frame.passage = passage
 		LocalFrames.changed(server)
-		CreateAstronautics.LOGGER.info("Natural wormhole {}: frame {} in by {}, going {}", link.id, frame.id, StarId.format(if (toB) link.a else link.b), v)
+		CreateAstronautics.LOGGER.info("Natural wormhole {}: frame {} in by {}, going {}", link.id, frame.id, StarId.format(star), v)
+		// (Where it'll be out in the End, if it's left to fall, loaded before it's there.)
+		(passage as? RiftPassage)?.ahead(AHEAD)?.takeIf { it.atB }?.let {
+			val end = server.getLevel(Level.END) ?: return
+			Throats.warmRound(end, middle(GalaxyWorld.of(server), Level.END).add(it.rel.x, it.rel.y, it.rel.z), wait = false)
+		}
 	}
 
-	/** The tear's end in the End, while there's something near either: what crosses it there, into a frame by its other. */
+	/** The tear's end in the End, while there's something near either: what goes into it there, into a frame in its throat. */
 	private fun fromTheEnd(server: MinecraftServer, galaxy: Galaxy) {
 		val link = galaxy.wormholes.toTheEnd
 		if (data(server).made[link.id] == null) return
 		val level = server.getLevel(Level.END) ?: return
 		val centre = middle(galaxy, Level.END)
 		portal(server, LocalFrames.Mouth(link.id, StarId.END), level, centre)
-		Rifts.cross(level, centre, { by(server, link, link.a) }, Vec3.ZERO, galaxy.wormholes.endRift)
+		val into = Rifts.entered(level, centre, galaxy.wormholes.endRift) ?: return
+		val made = make(server, link) ?: return
+		val t = LocalFrames.now(server)
+		val (frame, there) = LocalFrames.make(server, mapKey(link.id), DoubleArray(3), DoubleArray(3))
+		// (On its way before it's in it: what sees it there first is to know where it is.)
+		start(server, frame, link, RiftPassage.into(link.id, galaxy.wormholes.endThroat, into.hit, true, into.v, made.view(link.a), made.view(link.b), t), into.v, link.b)
+		LocalFrames.carry(level, there, into.ships, into.loose, into.at.scale(-1.0), into.v.scale(-1.0))
 	}
 
 	/** [frame], in a throat: out of it once what's in it is past either end; kept round what's in it; what's gone far apart in it, apart. */
@@ -401,7 +404,7 @@ object NaturalWormholes {
 		val loose = LocalFrames.loose(level)
 		val members = LocalFrames.members(level, loose)
 		if (server.tickCount % EVERY == 0) {
-			val groups = LocalFrames.groups(members, 4.0 * passage.throat.mouth)
+			val groups = LocalFrames.groups(members, passage.wide)
 			if (groups.size > 1) {
 				part(server, frame, level, groups.sortedByDescending { g -> g.sumOf { it.mass } }.drop(1), t)
 				return
@@ -415,17 +418,14 @@ object NaturalWormholes {
 		val by = players.firstOrNull()?.let { Throats.shipOf(it) as? ServerSubLevel } ?: lead?.ship
 		val moving = by?.let { RigidBodyHandle.of(it)?.getLinearVelocity(Vector3d()) }
 			?: (players.firstOrNull() ?: loose.firstOrNull())?.let { Passage.of(velocity(it)) } ?: Vector3d()
-		val place = passage.at(t).moved(at)
-		val going = place.axes.transform(Vector3d(moving)).add(place.velocity)
-		val along = going.dot(place.n)
-		if (abs(place.l) >= passage.throat.halfLength && along * sign(place.l) > 0.0) return leave(server, galaxy, frame, level, passage, place, at, moving, going)
+		val place = passage.at(t).moved(at).with(moving)
+		place.out()?.let { return leave(server, galaxy, frame, level, it, at, moving) }
 		if (at.length() > RECENTRE) {
 			LocalFrames.shift(level, at, Vector3d(), Quaterniond(), Vector3d(moving).negate())
-			frame.passage = passage.from(place, going, t)
+			frame.passage = passage.from(place, t)
 			LocalFrames.changed(server)
-		} else if (t - passage.fall.epoch > AFRESH / 20.0) {
-			val now = passage.at(t)
-			frame.passage = passage.from(now, now.velocity, t)
+		} else if (t - passage.epoch > AFRESH / 20.0) {
+			frame.passage = passage.from(passage.at(t), t)
 			LocalFrames.changed(server)
 		}
 	}
@@ -438,7 +438,7 @@ object NaturalWormholes {
 		val here = player.level().dimension()
 		if (here == Level.END) return (at to 1).takeIf { player.position().distanceTo(at) < END_SEEN }
 		val frame = LocalFrames.frame(server, here) ?: return null
-		return (at to server.playerList.viewDistance).takeIf { frame.mouth?.link == link.id }
+		return (at to server.playerList.viewDistance).takeIf { frame.mouth?.link == link.id || frame.passage?.link == link.id }
 	}
 
 	private fun eye(player: ServerPlayer): Vec3 {
@@ -446,31 +446,31 @@ object NaturalWormholes {
 		return ship.logicalPose().transformPosition(player.eyePosition)
 	}
 
-	/** [frame] out of the throat at [place] ([at] in it, moving [moving] in it, [going] by the throat's axes): by that end's mouth, turned to its system's axes. */
-	private fun leave(server: MinecraftServer, galaxy: Galaxy, frame: LocalFrames.Frame, level: ServerLevel, passage: Passage, place: Passage.Place,
-			at: Vector3d, moving: Vector3d, going: Vector3d) {
-		val made = data(server).made[passage.link] ?: return
-		val atB = place.l > 0.0
-		val star = if (atB) made.b else made.a
-		val link = link(galaxy, passage.link, star) ?: return
-		val rel = Vector3d(place.n).mul(passage.throat.r(place.l))
-		val out = Vector3d(going).fma(going.dot(place.n) * (1.0 / SLOPE - 1.0), place.n)
-		val turn = Quaterniond(place.axes)
-		if (!atB) {
-			val half = PlayerOrientation.halfTurn(Vec3(place.n.x, place.n.y, place.n.z))
-			rel.negate()
-			// (A's directions round it are B's turned end for end.)
-			half.transform(out)
-			turn.premul(half)
+	/** [frame] out of its throat, [out], what of it is at [at] moving [moving]: by that end's mouth, turned to its system's axes; or in the End, and the frame gone. */
+	private fun leave(server: MinecraftServer, galaxy: Galaxy, frame: LocalFrames.Frame, level: ServerLevel, out: Passage.Out, at: Vector3d, moving: Vector3d) {
+		val made = data(server).made[frame.passage!!.link] ?: return
+		val star = if (out.atB) made.b else made.a
+		val link = link(galaxy, made.link, star) ?: return
+		val boost = Vector3d(out.moving).sub(out.turn.transform(Vector3d(moving)))
+		if (star == StarId.END) {
+			val end = server.getLevel(Level.END) ?: return
+			val ships = LocalFrames.ships(level)
+			val to = middle(galaxy, Level.END).add(out.rel.x, out.rel.y, out.rel.z)
+			val from = out.turn.transform(Vector3d(at))
+			LocalFrames.carry(level, end, ships, LocalFrames.loose(level), to.subtract(from.x, from.y, from.z), Vec3(boost.x, boost.y, boost.z), out.turn)
+			val ids = ships.map { it.uniqueId }.toSet()
+			for (ship in LocalFrames.ships(end)) if (ship.uniqueId in ids) Rifts.left(end, ship)
+			if (!held(level)) LocalFrames.remove(server, frame.id)
+		} else {
+			LocalFrames.shift(level, at, out.rel, out.turn, boost)
+			frame.parent = SystemDimensions.key(star)
+			frame.fall = orbit(galaxy, link, star)!!
+			frame.passage = null
+			frame.mouth = LocalFrames.Mouth(link.id, star)
+			portal(server, frame, level)
+			LocalFrames.changed(server)
 		}
-		LocalFrames.shift(level, at, rel, turn, Vector3d(out).sub(turn.transform(Vector3d(moving))))
-		frame.parent = SystemDimensions.key(star)
-		frame.fall = orbit(galaxy, link, star)!!
-		frame.passage = null
-		frame.mouth = LocalFrames.Mouth(link.id, star)
-		portal(server, frame, level)
-		LocalFrames.changed(server)
-		CreateAstronautics.LOGGER.info("Natural wormhole {}: frame {} out by {} at {}, going {}", link.id, frame.id, StarId.format(star), rel, out)
+		CreateAstronautics.LOGGER.info("Natural wormhole {}: frame {} out by {} at {}, going {}", link.id, frame.id, StarId.format(star), out.rel, out.moving)
 	}
 
 	/** [groups] of what's in [frame], in a throat, each into a frame of its own there, at rest in it. */
@@ -481,9 +481,9 @@ object NaturalWormholes {
 			val centre = Vector3d()
 			val velocity = Vector3d()
 			for (m in group) { centre.fma(m.mass / mass, m.at); velocity.fma(m.mass / mass, m.velocity) }
-			val place = passage.at(t).moved(centre)
+			val place = passage.at(t).moved(centre).with(velocity)
 			val (made, there) = LocalFrames.make(server, frame.parent, DoubleArray(3), DoubleArray(3))
-			made.passage = passage.from(place, place.axes.transform(Vector3d(velocity)).add(place.velocity), t)
+			made.passage = passage.from(place, t)
 			LocalFrames.carry(level, there, group.mapNotNull { it.ship }, group.mapNotNull { it.entity }, Vec3(-centre.x, -centre.y, -centre.z), Vec3(-velocity.x, -velocity.y, -velocity.z))
 		}
 		LocalFrames.changed(server)

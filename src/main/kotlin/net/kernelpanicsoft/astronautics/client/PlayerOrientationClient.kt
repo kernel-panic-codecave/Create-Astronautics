@@ -52,6 +52,12 @@ object PlayerOrientationClient {
 	/** The player's motion as last tick ended: a crossing keeps it (a teleport may have stopped it). */
 	private var lastVelocity: Vec3 = Vec3.ZERO
 
+	/** The number of the last turn it's made ([PlayerOrientation.Turn]). */
+	private var turns = 0
+
+	/** How the server was last told it moves, if it's to be. */
+	private var told: PlayerOrientation.Motion? = null
+
 	fun init() {
 		PlayerOrientation.clientFrame = { entity -> frame.takeIf { entity === Minecraft.getInstance().player } }
 		PlayerOrientation.clientTurn = { by -> if (PlayerOrientation.isFinite(by)) frame.premul(by).normalize() }
@@ -73,6 +79,8 @@ object PlayerOrientationClient {
 		sent.identity()
 		pending.clear()
 		lastVelocity = Vec3.ZERO
+		turns = 0
+		told = null
 	}
 
 	/**
@@ -143,6 +151,12 @@ object PlayerOrientationClient {
 			AstronauticsNetwork.toServer(PlayerOrientation.Frame(Quaterniond(frame)))
 		}
 		lastVelocity = player.deltaMovement
+		if (PlayerOrientation.told(level.dimension())) {
+			val v = PlayerOrientation.velocity(player)
+			val motion = PlayerOrientation.Motion(v.x, v.y, v.z, turns)
+			if (motion != told) AstronauticsNetwork.toServer(motion)
+			told = motion
+		} else told = null
 	}
 
 	/** The turns for the level [player]'s in now: its frame turned, its own motion as it was before the crossing (and any kick). */
@@ -153,10 +167,13 @@ object PlayerOrientationClient {
 			val turn = each.next()
 			if (turn.level != here) continue
 			each.remove()
+			turns = maxOf(turns, turn.number)
 			if (!PlayerOrientation.isFinite(turn.turn)) continue
 			frame.premul(turn.turn).normalize()
 			frameO.set(frame)
 			player.deltaMovement = lastVelocity.add(PlayerOrientation.toOwn(player, Vec3(turn.kickX, turn.kickY, turn.kickZ)))
+			// (Another may come before the tick's out.)
+			lastVelocity = player.deltaMovement
 		}
 	}
 

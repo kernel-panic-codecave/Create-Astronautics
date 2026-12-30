@@ -31,7 +31,7 @@ uniform sampler2D CameraViewDepth;
 uniform vec2 CaptureRange;          // the faces' near and far planes (LensCaptures.CAPTURE_NEAR, CAPTURE_FAR)
 uniform float CaptureFace;          // a face's side, texels (LensCaptures.faceSize)
 
-uniform int InThroat;               // 1 if the camera's in a wormhole's throat (LensCaptures.throatView)
+uniform int InThroat;               // 1 if the camera's in a wormhole's throat (LensCaptures.throatView), 2 in a tear's (LensCaptures.riftView)
 uniform vec4 ThroatN;               // xyz: the direction round the throat the camera's at (B's level's axes); w: l / H
 uniform vec4 ThroatEx;              // xyz: where the level's +x leads there (unit, the same axes); w: the mouths' radius R
 uniform vec4 ThroatEy;              // xyz: where its +y does (in a throat's own level, along it: ThroatN)
@@ -64,6 +64,10 @@ vec4 lensTable(int k, vec2 texel) {
     if (k == 4) return texture(LensTable4, uv);
     return texture(LensTable5, uv);
 }
+
+uniform sampler2D LensApart0;        // what the sources solved ahead of the pass make of each pixel's line of sight (lens_apart.fsh: lensApart)
+uniform sampler2D LensApart1;
+uniform sampler2D LensApart2;
 
 const float PI = 3.14159265358979;
 const float SKY_DEPTH = 0.99999;
@@ -782,3 +786,33 @@ vec3 lensTurned(vec3 v, vec3 w) {
     return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
 }
 
+// What [ray], from the eye, was found to come to ahead of the pass, by the sources solved there (LensModule.apart; lens_apart.fsh), put into three float4s: 0 which way it's looked for and how
+// far off it stops, or its turn; 1 from where and in which capture, or where it's turned and how far in all; 2 its glow, and how it stops (100 on; 0: it doesn't).
+void lensApartPut(LensRay ray, out vec4 a, out vec4 b, out vec4 c) {
+    c = vec4(ray.glow, 0.0);
+    if (ray.stopKind != STOP_NONE) {
+        a = vec4(ray.stopDir, ray.stopAt);
+        b = vec4(ray.stopFrom, float(ray.stopWhich));
+        c.w = float(ray.stopKind + 100);
+    } else {
+        a = vec4(ray.turn, 0.0);
+        b = vec4(ray.pivot / max(ray.weight, 1e-9), ray.weight);
+    }
+}
+
+// Taken up by the pass at the same pixel. (Light another source has sent on isn't the pixel's own line of sight: nothing's known of it.)
+void lensApart(inout LensRay ray) {
+    if (ray.skip >= 0) return;
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    vec4 c = texelFetch(LensApart2, at, 0);
+    vec4 a = texelFetch(LensApart0, at, 0);
+    vec4 b = texelFetch(LensApart1, at, 0);
+    ray.glow += c.rgb;
+    if (c.w > 0.5) {
+        lensStop(ray, a.w, int(c.w + 0.5) - 100, int(floor(b.w + 0.5)), b.xyz, a.xyz);
+    } else {
+        ray.turn += a.xyz;
+        ray.pivot += b.xyz * b.w;
+        ray.weight += b.w;
+    }
+}
