@@ -62,6 +62,18 @@ object OrbitTracker {
 		return SystemDimensions.play(galaxy.system(galaxy.star(SystemDimensions.starOf(key) ?: return null) ?: return null)) to place
 	}
 
+	/** Where you are in your [system]'s map at play time [t], and how fast (its blocks a second, over the last few ticks). */
+	class State(val system: PlaySystem, val t: Double, val x: DoubleArray, val v: DoubleArray)
+
+	/** That now; null outside a system, or only just in it. */
+	fun state(): State? {
+		val system = predictedIn ?: return null
+		if (history.size < 2) return null
+		val (then, before) = history.first(); val (t, x) = history.last()
+		if (t <= then) return null
+		return State(system, t, x, DoubleArray(3) { (x[it] - before[it]) / (t - then) })
+	}
+
 	@JvmStatic
 	fun toggle(): Boolean {
 		shown = !shown

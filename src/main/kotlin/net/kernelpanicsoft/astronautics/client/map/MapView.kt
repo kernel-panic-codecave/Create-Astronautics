@@ -75,9 +75,10 @@ class MapTextures(val map: GroundMap) {
 
 /**
  * How the ground's looked at: block ([x], [z]) at screen point ([atX], [atY]) (GUI pixels), [blocks] blocks a pixel, turned [turn]
- * (radians, clockwise; 0: the blocks' north up).
+ * (radians, clockwise; 0: the blocks' north up). [scale]: how many of the screen's own pixels one of its is.
  */
-class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double, val atX: Double, val atY: Double) {
+class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double, val atX: Double, val atY: Double,
+              private val scale: Double = Minecraft.getInstance().window.guiScale) {
 	private val c = cos(turn)
 	private val s = sin(turn)
 
@@ -88,7 +89,6 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 
 	/** The ground as it's known, within [clip] (a convex outline on the screen: x, y, x, y…), folded past its edges as [shape] is. */
 	fun draw(graphics: GuiGraphics, textures: MapTextures, clip: DoubleArray, shape: PlanetNoise.Shape?) {
-		val scale = Minecraft.getInstance().window.guiScale
 		val level = floor(log2(blocks / scale) + 0.5).toInt().coerceIn(0, GroundMap.TOP)
 		val texel = (1L shl level) / blocks * scale
 		graphics.flush()

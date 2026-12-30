@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.map
 
+import com.mojang.blaze3d.systems.RenderSystem
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
@@ -10,11 +11,13 @@ import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.components.PlayerFaceRenderer
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
-import net.minecraft.util.Mth
 import org.lwjgl.glfw.GLFW
+import org.lwjgl.opengl.GL11
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -29,13 +32,14 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	private var z = 0.0
 	private var following = true
 
-	/** Blocks a GUI pixel now, and what it's going to. */
+	/** Blocks a pixel now, and what it's going to: the map's pixels (MapLook.pixels), so the interface's scale doesn't change what's seen. */
 	private var blocks = last
 	private var toBlocks = last
 	/** Where the zoom's held to (GUI pixels). */
 	private var heldX = 0.0
 	private var heldY = 0.0
 	private var dragging = false
+	private var dialing = false
 
 	private var listing = false
 	private var listed = 0
@@ -81,7 +85,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		x = player.x; z = player.z
 	}
 
-	/** Looks at ([x], [z]), [blocks] blocks a GUI pixel, from now (tests too). */
+	/** Looks at ([x], [z]), [blocks] blocks a pixel, from now (tests too). */
 	fun look(x: Double, z: Double, blocks: Double = this.blocks) {
 		following = false
 		this.x = x; this.z = z
@@ -96,31 +100,55 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		fun button(x: Int, y: Int, icon: String, on: () -> Boolean = { false }, press: () -> Unit) =
 			addRenderableWidget(MapButton(x, y, icon, Component.translatable("map.astronautics.$icon"), on, press))
 		val s = MapButton.SIZE
-		// (Along the top: which map, then what's on it.)
 		val view = galaxy
 		view?.init(minecraft!!, width, height)
-		val top = width / 2 - (if (view == null) 7 * s + 3 else 2 * s) / 2
-		if (here != null) button(top, 4, "ground", { galaxy == null }) { if (galaxy == null) follow() else toGround() }
-		button(top + s, 4, "galaxy", { galaxy != null }) { if (galaxy == null) GalaxyWorld.client?.let { toGalaxy(2.4 * it.radius) } }
+		// (How high it's seen from, on the left: the dial, the ground at its foot and the galaxy at its head.)
+		button(4, MapDial.top() - s - 4, "galaxy", { galaxy != null }) { if (galaxy == null) GalaxyWorld.client?.let { toGalaxy(2.4 * it.radius) } }
+		if (here != null) button(4, height - s - 4, "ground", { galaxy == null }) { if (galaxy == null) follow() else toGround() }
 		button(width - s - 4, 4, "close") { onClose() }
 		if (view != null) {
-			button(4, height / 2 - 3 * s / 2, "follow") { galaxyToYou(GALAXY_NEAR) }
-			button(4, height / 2 - s / 2, "plus") { scrollGalaxy(3.0) }
-			button(4, height / 2 + s / 2, "minus") { scrollGalaxy(-3.0) }
+			// (Beside the navball, in space.)
+			button(if (here == null) width / 2 + ((BALL + 8) * MapLook.scale()).toInt() + 4 else (width - s) / 2, height - s - 4, "follow") { galaxyToYou(GALAXY_NEAR) }
 			return
 		}
-		fun toggle(at: Int, icon: String, get: () -> Boolean, set: (Boolean) -> Unit) =
-			button(top + at * s + 3, 4, icon, get) { set(!get()); AstronauticsConfig.Client.save() }
-		toggle(2, "relief", { config.relief }) { config.relief = it }
-		toggle(3, "player", { config.players }) { config.players = it }
-		toggle(4, "way", { config.waypoints }) { config.waypoints = it }
-		toggle(5, "grid", { config.grid }) { config.grid = it }
-		toggle(6, "degrees", { config.degrees }) { config.degrees = it }
-		button(4, height / 2 - 3 * s / 2, "follow", { following }) { follow() }
-		button(4, height / 2 - s / 2, "plus") { zoom(0.5, width / 2.0, height / 2.0) }
-		button(4, height / 2 + s / 2, "minus") { zoom(2.0, width / 2.0, height / 2.0) }
-		addRenderableWidget(MapButton(width / 2 - s, height - s - 4, "way", Component.translatable("map.astronautics.waypoints"), { listing }) { listing = !listing })
-		button(width / 2, height - s - 4, "options") { minecraft?.setScreen(MapOptionsScreen(this)) }
+		// (What's on the map, on the right, bowed as the dial is.)
+		fun toggle(at: Int, icon: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+			val u = at / 2.0 - 1.0
+			button(width - s - 5 - (13 * (1 - u * u)).roundToInt(), height / 2 - s / 2 + (at - 2) * (s + 3), icon, get) { set(!get()); AstronauticsConfig.Client.save() }
+		}
+		toggle(0, "relief", { config.relief }) { config.relief = it }
+		toggle(1, "player", { config.players }) { config.players = it }
+		toggle(2, "way", { config.waypoints }) { config.waypoints = it }
+		toggle(3, "grid", { config.grid }) { config.grid = it }
+		toggle(4, "degrees", { config.degrees }) { config.degrees = it }
+		button(width / 2 - s / 2 - s - 3, height - s - 4, "follow", { following }) { follow() }
+		addRenderableWidget(MapButton(width / 2 - s / 2, height - s - 7, "list", Component.translatable("map.astronautics.waypoints"), { listing }) { listing = !listing })
+		button(width / 2 + s / 2 + 3, height - s - 4, "options") { minecraft?.setScreen(MapOptionsScreen(this)) }
+	}
+
+	/** Where the dial's needle is: the zoom's place on the ground's part, or how far off the galaxy's seen from on the other. */
+	private fun height(): Double = galaxy?.let {
+		MapDial.GALAXY + (1 - MapDial.GALAXY) * (ln(it.distance / GALAXY_IN) / ln(farthest() / GALAXY_IN)).coerceIn(0.0, 1.0)
+	} ?: (MapDial.GROUND * log2(blocks / NEAREST) / DOUBLINGS)
+
+	private fun farthest() = 6.0 * (GalaxyWorld.client?.radius ?: 1.0)
+
+	/** The needle dragged to [at]: to the ground or out to the galaxy, whichever's nearer in the gap between them (tests too). */
+	fun raise(at: Double) {
+		if (at < (MapDial.GROUND + MapDial.GALAXY) / 2 && here != null) {
+			if (galaxy != null) toGround()
+			toBlocks = (NEAREST * 2.0.pow(DOUBLINGS * at / MapDial.GROUND)).coerceIn(NEAREST, FARTHEST)
+			heldX = width / 2.0; heldY = height / 2.0
+			return
+		}
+		val far = GALAXY_IN * (farthest() / GALAXY_IN).pow(((at - MapDial.GALAXY) / (1 - MapDial.GALAXY)).coerceIn(0.0, 1.0))
+		val view = galaxy ?: return toGalaxy(far)
+		view.mouseScrolled(0.0, 0.0, 0.0, -ln(far / view.distance) / ln(1.2))
+	}
+
+	private fun dial(graphics: GuiGraphics) {
+		val view = galaxy
+		MapDial.draw(graphics, height, height(), if (view == null) zoomName() else (if (view.distance < 1000.0) "%.3g ly" else "%,.0f ly").format(view.distance), DOUBLINGS, here != null, dialing)
 	}
 
 	/** The galaxy scrolled; in as far as it goes on where the player is, it's the ground. */
@@ -137,7 +165,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		heldX = px; heldY = py
 	}
 
-	private fun view() = MapView(x, z, blocks, -MapClient.north(x, z), width / 2.0, height / 2.0)
+	private fun view() = MapView(x, z, blocks / MapLook.scale(), -MapClient.north(x, z), width / 2.0, height / 2.0)
 
 	/** The zoom eased on, the place under where it's held kept there. */
 	private fun ease(partial: Float) {
@@ -165,6 +193,11 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		galaxy?.let {
 			it.render(graphics, mouseX, mouseY, partialTick)
 			graphics.flush()
+			dial(graphics)
+			if (here == null) Navball.attitude()?.let { at ->
+				val scale = MapLook.scale()
+				MapLook.scaled(graphics, width / 2.0, height - (BALL + 36) * scale, scale) { Navball.draw(graphics, at, BALL, true) }
+			}
 			super.render(graphics, mouseX, mouseY, partialTick)
 			dawn(graphics)
 			return
@@ -181,34 +214,45 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val shape = MapClient.shape()
 		if (config.degrees && shape != null) MapDegrees.draw(graphics, view, shape, width, height)
 
+		val scale = MapLook.scale()
 		if (config.players) for (other in game.level!!.players()) {
 			if (other === player || other.isInvisibleTo(player)) continue
-			val px = view.screenX(other.x, other.z).toInt(); val py = view.screenY(other.x, other.z).toInt()
-			PlayerFaceRenderer.draw(graphics, other.skin, px - 4, py - 4, 8)
-			MapLook.strip(graphics, px, py + 8, other.displayName ?: other.name)
+			val px = view.screenX(other.x, other.z); val py = view.screenY(other.x, other.z)
+			MapLook.scaled(graphics, px, py, scale) {
+				PlayerFaceRenderer.draw(graphics, other.skin, -4, -4, 8)
+				MapLook.strip(graphics, 0, 8, other.displayName ?: other.name)
+			}
 		}
 		if (config.waypoints) for (waypoint in here.waypoints.all) {
 			if (!waypoint.shown) continue
 			val (px, py) = placeOf(waypoint, view)
-			MapLook.diamond(graphics, px, py, waypoint.colour, 5)
-			MapLook.strip(graphics, px, py + 11, Component.literal(waypoint.name))
+			MapLook.scaled(graphics, px, py, scale) {
+				MapLook.diamond(graphics, 0, 0, waypoint.colour, 5)
+				MapLook.strip(graphics, 0, 11, Component.literal(waypoint.name))
+			}
 		}
 		val at = player.getPosition(partialTick)
 		val (ax, az) = MapClient.shape()?.near(at.x, at.z, x, z)?.let { it.x(at.x) to it.z(at.z) } ?: (at.x to at.z)
-		MapLook.arrow(graphics, view.screenX(ax, az), view.screenY(ax, az), MapClient.facing(player.getViewYRot(partialTick)) + view.turn, 7.0)
+		MapLook.arrow(graphics, view.screenX(ax, az), view.screenY(ax, az), MapClient.facing(player.getViewYRot(partialTick)) + view.turn, 7.0 * scale)
 
 		ask(floor(view.worldX(mouseX.toDouble(), mouseY.toDouble())).toLong(), floor(view.worldZ(mouseX.toDouble(), mouseY.toDouble())).toLong())
 		val biome = game.level!!.getBiome(player.blockPosition()).unwrapKey().map { MapClient.biomeName(it.location().toString()) }.orElse(Component.empty())
-		MapLook.strip(graphics, width / 2, 29, Component.translatable("map.astronautics.you", player.blockX, player.blockY, player.blockZ, biome, zoomName()))
+		MapLook.strip(graphics, width / 2, 7, Component.translatable("map.astronautics.you", player.blockX, player.blockY, player.blockZ, biome))
 		if (shape != null) {
-			MapLook.strip(graphics, width / 2, 41, Component.literal(MapDegrees.name(shape, player.blockX, player.blockZ, PLACES)))
-			MapLook.strip(graphics, width / 2, height - 48, Component.literal(MapDegrees.name(shape, askedX, askedZ, PLACES)))
+			MapLook.strip(graphics, width / 2, 20, Component.literal(MapDegrees.name(shape, player.blockX, player.blockZ, PLACES)))
+			MapLook.strip(graphics, width / 2, height - 54, Component.literal(MapDegrees.name(shape, askedX, askedZ, PLACES)))
 		}
 		val spot = under
-		MapLook.strip(graphics, width / 2, height - 36, if (spot != null && spot.x == askedX && spot.z == askedZ)
+		MapLook.strip(graphics, width / 2, height - 41, if (spot != null && spot.x == askedX && spot.z == askedZ)
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
 			else Component.translatable("map.astronautics.unseen", askedX, askedZ))
-		if (listing) list(graphics, mouseX, mouseY)
+		dial(graphics)
+		if (listing) {
+			graphics.flush()
+			// (None of the map's words through it: MapPanel.)
+			RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
+			list(graphics, mouseX, mouseY)
+		}
 		super.render(graphics, mouseX, mouseY, partialTick)
 		dawn(graphics)
 	}
@@ -222,9 +266,9 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	/** How far in it is: blocks a pixel past one, pixels a block under. */
 	private fun zoomName(): String = if (blocks <= 1.0) "${(1.0 / blocks).roundToInt()}:1" else "1:${blocks.roundToInt()}"
 
-	private fun placeOf(waypoint: Waypoint, view: MapView): Pair<Int, Int> {
+	private fun placeOf(waypoint: Waypoint, view: MapView): Pair<Double, Double> {
 		val (wx, wz) = MapClient.nearest(waypoint, x, z)
-		return Mth.floor(view.screenX(wx, wz)) to Mth.floor(view.screenY(wx, wz))
+		return view.screenX(wx, wz) to view.screenY(wx, wz)
 	}
 
 	/** What's at ([wx], [wz]) (past an edge or not) asked of the map: as the mouse moves there, and again now and then. */
@@ -240,8 +284,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	/** Chunks' edges, or wider squares' farther out (the blocks' own north, so they lie as the ground's grid does). */
 	private fun grid(graphics: GuiGraphics, view: MapView) {
 		var step = 16.0
-		while (step / blocks < GRID) step *= 2.0
-		val reach = hypot(width.toDouble(), height.toDouble()) / 2 * blocks
+		while (step / view.blocks < GRID) step *= 2.0
+		val reach = hypot(width.toDouble(), height.toDouble()) / 2 * view.blocks
 		val thin = (1.0 / minecraft!!.window.guiScale).toFloat()
 		var at = floor((x - reach) / step) * step
 		while (at < x + reach) {
@@ -258,8 +302,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	// --- The list of waypoints ---
 
 	private val marks: List<Waypoint> get() = here?.waypoints?.all ?: emptyList()
-	private val listX get() = 30
-	private val listY get() = 44
+	private val listX get() = 74
+	private val listY get() = 36
 	private val rows get() = ((height - listY - 60) / ROW).coerceIn(1, 14)
 
 	private fun list(graphics: GuiGraphics, mouseX: Int, mouseY: Int) {
@@ -294,13 +338,14 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	private fun waypointAt(px: Double, py: Double): Waypoint? {
 		if (!config.waypoints) return null
 		val view = view()
-		return marks.lastOrNull { it.shown && placeOf(it, view).let { (sx, sy) -> abs(sx - px) + abs(sy - py) <= 7 } }
+		return marks.lastOrNull { it.shown && placeOf(it, view).let { (sx, sy) -> abs(sx - px) + abs(sy - py) <= 7 * MapLook.scale() } }
 	}
 
 	private fun edit(waypoint: Waypoint) = here?.let { minecraft?.setScreen(WaypointScreen(this, it.waypoints, waypoint, waypoint)) }
 
 	override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
 		dragging = false
+		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) MapDial.at(mouseX, mouseY, height)?.let { dialing = true; raise(it); return true }
 		if (super.mouseClicked(mouseX, mouseY, button)) return true
 		galaxy?.let { return it.mouseClicked(mouseX, mouseY, button) }
 		if (inList(mouseX, mouseY)) {
@@ -322,11 +367,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 
 	override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
 		dragging = false
+		if (dialing) { dialing = false; return true }
 		galaxy?.let { it.mouseReleased(mouseX, mouseY, button) }
 		return super.mouseReleased(mouseX, mouseY, button)
 	}
 
 	override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
+		if (dialing) { raise(MapDial.along(mouseY, height)); return true }
 		galaxy?.let { return it.mouseDragged(mouseX, mouseY, button, dragX, dragY) }
 		if (!dragging) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY)
 		val view = view()
@@ -365,9 +412,11 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	private companion object {
 		/** How many places of a degree are told: some twenty blocks on Earth. */
 		private const val PLACES = 3
-		/** As near and far as it goes (blocks a GUI pixel): the farthest, a pixel of the coarsest picture. */
+		/** As near and far as it goes (blocks a pixel): the farthest, a pixel of the coarsest picture. */
 		const val NEAREST = 0.0625
 		const val FARTHEST = (1 shl GroundMap.TOP).toDouble()
+		/** How many times over it doubles between them. */
+		const val DOUBLINGS = GroundMap.TOP + 4
 
 		/** The least a grid's square is across (GUI pixels), and its lines' colour. */
 		const val GRID = 40.0
@@ -382,6 +431,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		const val ASK_AGAIN = 500L
 		const val ROW = 14
 		const val LIST = 160
+		/** The navball's middle to its edge, in space (the map's pixels). */
+		const val BALL = 42
 
 		/** The zoom it was last left at. */
 		var last = 1.0

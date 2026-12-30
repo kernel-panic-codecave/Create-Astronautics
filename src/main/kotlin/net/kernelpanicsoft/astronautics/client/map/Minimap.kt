@@ -9,6 +9,7 @@ import net.minecraft.client.DeltaTracker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.PlayerFaceRenderer
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
@@ -17,6 +18,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The map in a corner of the screen, the player at its middle: framed, square or round, turned as they turn or its north up. */
@@ -33,7 +35,7 @@ object Minimap {
 	private val frameId = CreateAstronautics.id("minimap_frame")
 	private var framed: Pair<Int, MinimapShape>? = null
 
-	/** Blocks a GUI pixel. */
+	/** Blocks a pixel of its own (MapLook.pixels). */
 	var blocks = 1.0
 		private set
 
@@ -41,28 +43,56 @@ object Minimap {
 
 	fun render(graphics: GuiGraphics, delta: DeltaTracker) {
 		val game = Minecraft.getInstance()
-		val here = MapClient.here ?: return
+		val here = MapClient.here
 		val player = game.player ?: return
 		val config = AstronauticsConfig.Client.Map
-		here.textures.take()
+		here?.textures?.take()
 		if (hidden || !config.minimap || game.options.hideGui || game.debugOverlay.showDebugScreen() || game.screen is MapScreen) return
+		// (In space there's no ground: the navball.)
+		val attitude = if (here == null) Navball.attitude() ?: return else null
+		// (In its own pixels, not the interface's.)
+		val pixels = MapLook.pixels()
+		MapLook.scaled(graphics, 0.0, 0.0, MapLook.scale()) {
+			val width = (game.window.width / pixels).toInt(); val height = (game.window.height / pixels).toInt()
+			if (here != null) draw(graphics, delta, here, player, pixels, width, height)
+			else {
+				val (x, y) = middle(player, pixels, width, height, config.minimapSize / 2, if (config.minimapText) 2 else 0)
+				graphics.pose().pushPose()
+				graphics.pose().translate(x.toFloat(), y.toFloat(), 0f)
+				Navball.draw(graphics, attitude!!, config.minimapSize / 2, config.minimapText)
+				graphics.pose().popPose()
+			}
+			graphics.flush()
+		}
+	}
+
+	/** Where its middle is, [r] pixels from it to its edge and [lines] of words under it, in the corner it's kept in. */
+	private fun middle(player: LocalPlayer, pixels: Double, width: Int, height: Int, r: Int, lines: Int): Pair<Int, Int> {
+		val game = Minecraft.getInstance()
+		val corner = AstronauticsConfig.Client.Map.minimapCorner
+		val left = corner == MinimapCorner.TOP_LEFT || corner == MinimapCorner.BOTTOM_LEFT
+		val top = corner == MinimapCorner.TOP_LEFT || corner == MinimapCorner.TOP_RIGHT
+		val x = if (left) MARGIN + r else width - MARGIN - r
+		// (Under the effects' icons, where they share its corner.)
+		val icons = if (corner == MinimapCorner.TOP_RIGHT) player.activeEffects.filter { it.showIcon() }.let { all ->
+			(if (all.any { it.effect.value().isBeneficial }) 26 else 0).let { if (all.any { e -> !e.effect.value().isBeneficial }) 52 else it } }.let { (it * game.window.guiScale / pixels).roundToInt() } else 0
+		val y = if (top) MARGIN + r + icons else height - MARGIN - r - lines * 11 - 4
+		return x to y
+	}
+
+	private fun draw(graphics: GuiGraphics, delta: DeltaTracker, here: MapClient.Here, player: LocalPlayer, pixels: Double, width: Int, height: Int) {
+		val game = Minecraft.getInstance()
+		val config = AstronauticsConfig.Client.Map
 		val partial = delta.getGameTimeDeltaPartialTick(true)
 		val at = player.getPosition(partial)
 		val r = config.minimapSize / 2
 		val shape = MapClient.shape()
 		val lines = if (!config.minimapText) 0 else if (shape == null) 2 else 3
-		val corner = config.minimapCorner
-		val left = corner == MinimapCorner.TOP_LEFT || corner == MinimapCorner.BOTTOM_LEFT
-		val top = corner == MinimapCorner.TOP_LEFT || corner == MinimapCorner.TOP_RIGHT
-		val x = if (left) MARGIN + r else graphics.guiWidth() - MARGIN - r
-		// (Under the effects' icons, where they share its corner.)
-		val icons = if (corner == MinimapCorner.TOP_RIGHT) player.activeEffects.filter { it.showIcon() }.let { all ->
-			(if (all.any { it.effect.value().isBeneficial }) 26 else 0).let { if (all.any { e -> !e.effect.value().isBeneficial }) 52 else it } } else 0
-		val y = if (top) MARGIN + r + icons else graphics.guiHeight() - MARGIN - r - lines * 11 - 4
+		val (x, y) = middle(player, pixels, width, height, r, lines)
 		val facing = MapClient.facing(player.getViewYRot(partial))
 		val north = MapClient.north(at.x, at.z)
 		val turn = if (config.minimapTurns) -facing else -north
-		val view = MapView(at.x, at.z, blocks, turn, x.toDouble(), y.toDouble())
+		val view = MapView(at.x, at.z, blocks, turn, x.toDouble(), y.toDouble(), pixels)
 
 		val round = config.minimapShape == MinimapShape.ROUND
 		val edge = r + 0.5

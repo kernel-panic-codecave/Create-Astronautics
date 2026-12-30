@@ -300,6 +300,12 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.map.minimap_size.comment"),
 				min = MINIMAP_LEAST, max = MINIMAP_MOST, default = 112,
 			)
+			var scale by enumSelector(
+				title = Component.translatable("config.astronautics.map.scale"),
+				comment = Component.translatable("config.astronautics.map.scale.comment"),
+				kclass = MapScale::class,
+				default = MapScale.AUTO,
+			)
 			var minimapText by boolean(
 				title = Component.translatable("config.astronautics.map.minimap_text"),
 				comment = Component.translatable("config.astronautics.map.minimap_text.comment"),
@@ -333,9 +339,15 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 		}
 	}
 
-	/** The minimap's shapes, where it can be, and how small and big (GUI pixels). */
+	/** The minimap's shapes, where it can be, and how small and big (pixels at 1080p; by its [MapScale]). */
 	enum class MinimapShape { SQUARE, ROUND }
 	enum class MinimapCorner { TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT }
+
+	/**
+	 * How many of the screen's pixels one of the minimap's and the map's marks' is: [AUTO] by the window's size, whatever the interface's
+	 * scale (as Xaero's Minimap and JourneyMap have theirs), [INTERFACE] the interface's scale, or so many.
+	 */
+	enum class MapScale(val pixels: Int) { AUTO(0), INTERFACE(0), X1(1), X2(2), X3(3), X4(4), X5(5), X6(6), X7(7), X8(8) }
 	const val MINIMAP_LEAST = 72
 	const val MINIMAP_MOST = 200
 

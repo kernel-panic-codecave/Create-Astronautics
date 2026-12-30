@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client.map
 
 import com.mojang.blaze3d.systems.RenderSystem
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MapScale
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapCorner
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapShape
 import net.minecraft.client.Minecraft
@@ -103,7 +104,7 @@ class WaypointScreen(parent: MapScreen?, private val waypoints: Waypoints, priva
 }
 
 /** The minimap's settings, off the map's own bar (they're in the mod's config too). */
-class MapOptionsScreen(parent: MapScreen) : MapPanel(parent, Component.translatable("map.astronautics.options"), 200, 176) {
+class MapOptionsScreen(parent: MapScreen) : MapPanel(parent, Component.translatable("map.astronautics.options"), 200, 197) {
 	override fun init() {
 		super.init()
 		val config = AstronauticsConfig.Client.Map
@@ -126,7 +127,9 @@ class MapOptionsScreen(parent: MapScreen) : MapPanel(parent, Component.translata
 			override fun updateMessage() { message = Component.translatable("options.generic_value", name("minimap_size"), size()) }
 			override fun applyValue() { config.minimapSize = size() }
 		})
-		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE) { onClose() }.bounds(left + 8, top + 150, 184, 20).build())
+		addRenderableWidget(CycleButton.builder<MapScale> { if (it.pixels > 0) Component.literal("${it.pixels}") else Component.translatable("map.astronautics.scale.${it.name.lowercase()}") }
+			.withValues(MapScale.entries).withInitialValue(config.scale).create(left + 8, next(), 184, 20, name("scale")) { _, it -> config.scale = it })
+		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE) { onClose() }.bounds(left + 8, top + 171, 184, 20).build())
 	}
 
 	override fun removed() { AstronauticsConfig.Client.save() }

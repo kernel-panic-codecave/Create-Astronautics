@@ -9,11 +9,16 @@ import net.kernelpanicsoft.astronautics.client.map.MapScreen
 import net.kernelpanicsoft.astronautics.client.map.MapSpot
 import net.kernelpanicsoft.astronautics.client.map.MapSurvey
 import net.kernelpanicsoft.astronautics.client.map.Minimap
+import net.kernelpanicsoft.astronautics.client.map.Navball
 import net.kernelpanicsoft.astronautics.client.map.Waypoint
 import net.kernelpanicsoft.astronautics.client.map.WaypointScreen
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapShape
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.land.Land
+import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.server.MinecraftServer
@@ -25,6 +30,8 @@ import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.random.Random
 
 /**
@@ -64,6 +71,49 @@ class MapClientTest {
 		waitTicks(100)
 	}
 
+	/** The navball in space: in orbit round Earth, going east, its prograde mark is where the way you go is; and it's on the map too. */
+	@ClientGameTest
+	fun ClientGameTestContext.navball() {
+		if (!ClientTestInput.selected("navball")) return
+		val under = if (ModList.get().isLoaded("iris")) "_pack" else ""
+		withTestWorld {
+			val config = AstronauticsConfig.Client.Map
+			val kept = config.minimap
+			try {
+				command("gamemode spectator @a")
+				val earth = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true } }
+				command("execute as @p at @p run astronautics planet orbit ${earth.path}")
+				for (i in 0 until 40) { if (computeOnClient { it.level?.dimension()?.let(LocalFrames::clientFrame) != null }) break; waitTicks(5) }
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); it.player!!.yRot = 180f; it.player!!.xRot = 10f; config.minimap = true; Minimap.hidden = false }
+				waitTicks(80)
+				val at = computeOnClient { Navball.attitude() } ?: error("no attitude in space")
+				val marks = at.marks.toMap()
+				val prograde = marks[Navball.Mark.PROGRADE] ?: error("no prograde: going ${at.velocity}")
+				CreateAstronautics.LOGGER.info("Map: columns apart, navball: over {}, {} up, {} a second, prograde {} of the nose, {} of up, {} of east", at.body?.name, at.altitude,
+					at.velocity!!.length(), prograde.dot(at.forward), prograde.dot(at.sky), prograde.dot(at.east))
+				check(at.body?.name == earth.name) { "it's over ${at.body?.name}" }
+				check(abs(prograde.dot(at.sky)) < 0.02) { "on a round orbit, prograde's ${prograde.dot(at.sky)} up" }
+				check(prograde.dot(at.east) > 0.7) { "an orbit going east, prograde's ${prograde.dot(at.east)} east" }
+				check(abs(marks[Navball.Mark.NORMAL]!!.dot(at.sky)) < 0.02 && marks[Navball.Mark.RADIAL_OUT]!!.dot(at.sky) > 0.99) { "its marks aren't at right angles" }
+				takeScreenshot("map_navball$under")
+				// (Looking along the way it goes.)
+				runOnClient { mc -> mc.player!!.let { it.yRot = toDegrees(atan2(-prograde.x, prograde.z)).toFloat(); it.xRot = -toDegrees(asin(prograde.y)).toFloat() } }
+				waitTicks(20)
+				val along = computeOnClient { Navball.attitude()!!.let { now -> now.marks.toMap()[Navball.Mark.PROGRADE]!!.dot(now.forward) } }
+				check(along > 0.98) { "looking prograde, its mark's $along of the nose" }
+				takeScreenshot("map_navball_prograde$under")
+				runOnClient { it.setScreen(MapScreen(null)) }
+				// (Its stars are found off the game's thread.)
+				for (i in 0 until 60) { if (computeOnClient { (it.screen as MapScreen).galaxy!!.shownIds.isNotEmpty() }) break; waitTicks(20) }
+				check(computeOnClient { (it.screen as MapScreen).galaxy!!.shownIds.isNotEmpty() }) { "no stars on the map from space" }
+				waitTicks(20)
+				takeScreenshot("map_navball_screen$under")
+			} finally {
+				runOnClient { it.setScreen(null); config.minimap = kept; Minimap.hidden = true }
+			}
+		}
+	}
+
 	@ClientGameTest
 	fun ClientGameTestContext.groundMap() {
 		if (!ClientTestInput.selected("groundMap")) return
@@ -74,7 +124,7 @@ class MapClientTest {
 			val config = AstronauticsConfig.Client.Map
 			// (The player's own settings, put back after.)
 			val kept = listOf(config.minimap, config.minimapTurns, config.grid)
-			val shape = config.minimapShape
+			val shape = config.minimapShape; val scale = config.scale
 			val distance = computeOnClient { it.options.renderDistance().get() }
 			try {
 				command("gamemode spectator @a")
@@ -110,7 +160,7 @@ class MapClientTest {
 					here.waypoints.add(Waypoint("Camp", px + 40, 90, pz - 50, 0x28BE5A))
 					here.waypoints.add(Waypoint("Far Hill", px - 350, 140, pz + 600, 0xE23A2E))
 					Minimap.hidden = false
-					config.minimap = true; config.minimapTurns = false; config.minimapShape = MinimapShape.SQUARE
+					config.minimap = true; config.minimapTurns = false; config.minimapShape = MinimapShape.SQUARE; config.scale = AstronauticsConfig.MapScale.AUTO
 				}
 				waitTicks(40)
 				takeScreenshot("map_minimap_square$under")
@@ -125,6 +175,19 @@ class MapClientTest {
 				runOnClient { config.minimapTurns = true; config.minimapShape = MinimapShape.ROUND }
 				waitTicks(20)
 				takeScreenshot("map_minimap_round$under")
+				// (Whatever the interface's scale, the minimap and the map are as big as they were; its buttons aren't.)
+				val gui = computeOnClient { it.options.guiScale().get() }
+				for (size in if (pack) emptyList() else listOf(2, 3)) {
+					runOnClient { it.options.guiScale().set(size); it.resizeDisplay() }
+					waitTicks(20)
+					takeScreenshot("map_minimap_gui$size")
+					runOnClient { it.setScreen(MapScreen(MapClient.here!!)) }
+					waitTicks(40)
+					takeScreenshot("map_screen_gui$size")
+					runOnClient { it.setScreen(null) }
+				}
+				runOnClient { it.options.guiScale().set(gui); it.resizeDisplay() }
+				waitTicks(20)
 				if (pack) {
 					runOnClient { it.setScreen(MapScreen(MapClient.here!!)) }
 					waitTicks(40)
@@ -142,7 +205,7 @@ class MapClientTest {
 				waitTicks(40)
 				takeScreenshot("map_screen")
 				// (Its list of waypoints, from the button at the bottom; and dragged.)
-				runOnClient { mc -> mc.screen!!.let { it.mouseClicked(it.width / 2 - 10.0, it.height - 14.0, 0); it.mouseReleased(it.width / 2 - 10.0, it.height - 14.0, 0) } }
+				runOnClient { mc -> mc.screen!!.let { it.mouseClicked(it.width / 2.0, it.height - 18.0, 0); it.mouseReleased(it.width / 2.0, it.height - 18.0, 0) } }
 				runOnClient { mc -> mc.screen!!.let { it.mouseClicked(300.0, 130.0, 0); it.mouseDragged(360.0, 160.0, 0, 60.0, 30.0); it.mouseReleased(360.0, 160.0, 0) } }
 				waitTicks(20)
 				takeScreenshot("map_screen_list")
@@ -169,6 +232,14 @@ class MapClientTest {
 				out(1.0)
 				waitTicks(40)
 				check(computeOnClient { (it.screen as MapScreen).galaxy == null }) { "scrolled back in, it's not the ground" }
+				// (By its dial: up to the galaxy, and back down to the ground, close up.)
+				runOnClient { (it.screen as MapScreen).raise(1.0) }
+				waitTicks(40)
+				check(computeOnClient { (it.screen as MapScreen).galaxy != null }) { "raised all the way, it's not the galaxy" }
+				takeScreenshot("map_screen_dial")
+				runOnClient { (it.screen as MapScreen).raise(0.15) }
+				waitTicks(40)
+				check(computeOnClient { (it.screen as MapScreen).galaxy == null }) { "lowered, it's not the ground" }
 				runOnClient { config.grid = false; it.setScreen(MapOptionsScreen(it.screen as MapScreen)) }
 				waitTicks(20)
 				takeScreenshot("map_options")
@@ -198,7 +269,7 @@ class MapClientTest {
 			} finally {
 				runOnClient {
 					it.setScreen(null)
-					config.minimap = kept[0]; config.minimapTurns = kept[1]; config.grid = kept[2]; config.minimapShape = shape
+					config.minimap = kept[0]; config.minimapTurns = kept[1]; config.grid = kept[2]; config.minimapShape = shape; config.scale = scale
 					Minimap.hidden = true
 					it.options.renderDistance().set(distance)
 				}

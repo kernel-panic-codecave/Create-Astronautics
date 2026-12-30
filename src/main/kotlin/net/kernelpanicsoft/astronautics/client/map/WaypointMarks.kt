@@ -15,7 +15,7 @@ import kotlin.math.sqrt
 
 /** Waypoints as they're seen in the world: a mark over each, on the screen where it is, its name too as you look at it. */
 object WaypointMarks {
-	/** How near the screen's middle (GUI pixels) one's named. */
+	/** How near the screen's middle (the map's pixels) one's named. */
 	private const val LOOKED_AT = 24.0
 
 	private val view = Matrix4f()
@@ -36,6 +36,7 @@ object WaypointMarks {
 		val game = Minecraft.getInstance()
 		val here = MapClient.here ?: return
 		if (!known || Minimap.hidden || game.options.hideGui || game.screen is MapScreen || !AstronauticsConfig.Client.Map.waypoints) return
+		val scale = MapLook.scale()
 		val w = graphics.guiWidth(); val h = graphics.guiHeight()
 		for (waypoint in here.waypoints.all) {
 			if (!waypoint.shown) continue
@@ -47,9 +48,11 @@ object WaypointMarks {
 			if (p.w <= 0f) continue
 			val sx = (p.x / p.w * 0.5 + 0.5) * w; val sy = (0.5 - p.y / p.w * 0.5) * h
 			if (sx < -8 || sx > w + 8 || sy < -8 || sy > h + 8) continue
-			MapLook.diamond(graphics, sx.toInt(), sy.toInt(), waypoint.colour)
-			if (hypot(sx - w / 2.0, sy - h / 2.0) < LOOKED_AT)
-				MapLook.strip(graphics, sx.toInt(), sy.toInt() + 9, Component.translatable("map.astronautics.waypoint.away", waypoint.name, distance(away)))
+			MapLook.scaled(graphics, sx, sy, scale) {
+				MapLook.diamond(graphics, 0, 0, waypoint.colour)
+				if (hypot(sx - w / 2.0, sy - h / 2.0) < LOOKED_AT * scale)
+					MapLook.strip(graphics, 0, 9, Component.translatable("map.astronautics.waypoint.away", waypoint.name, distance(away)))
+			}
 		}
 	}
 

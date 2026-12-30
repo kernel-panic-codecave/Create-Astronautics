@@ -1031,8 +1031,9 @@ galaxy's, and into a star's from it (the galaxy map, built: GalaxyMapScreen).
 
 ### The ground's map
 
-On a planet the same key opens the ground's map, Google Earth's way, in JourneyMap's and Xaero's look (grey bevelled buttons, dark strips, a
-framed minimap); the globe, the system and the galaxy are its other views. Agreed with the user, 2026-12-30:
+On a planet the same key opens the ground's map, Google Earth's way, laid out much as JourneyMap's and Xaero's are
+but with instruments of its own (the user's: not too much like theirs): round buttons lit amber, and a dial up the left side from the ground to the
+galaxy, for how high it's seen from (MapDial); the globe, the system and the galaxy are its other views. Agreed with the user, 2026-12-30:
 
 - **Your own map first.** Till there's a satellite everyone keeps their own, as with any mapping mod: the ground they've had loaded, and
   nothing else. A satellite's members have theirs merged (the newest look at each place kept), and routes over it.
@@ -1045,6 +1046,11 @@ framed minimap); the globe, the system and the galaxy are its other views. Agree
 - **One screen** (the user, 2026-12-30: the galaxy's is the same one, zoomed all the way out): the ground scrolled out is the galaxy, and the galaxy
   scrolled in on where you are, the ground (built); the globe and the system come between them as they're built.
 - **True north is up,** not the blocks' (Guyou's, above); the minimap turns with you or stays north up.
+- **In space, the navball** (the user's, 2026-12-30: "in space the map can have the ksp navball"; built: client/map/Navball): in the minimap's corner,
+  and on the map screen at its foot, what the panel's module will be (Dampeners…, The navball): the nose the ship's if you fly it, else your own look; against
+  the body whose sphere you're in; the orbit's six marks, speed and height. SAS holding a clicked mark, targets and burns come with the flight computer.
+- **Its own scale** (the user's: as the other two mods'): the minimap, waypoints in the world, and the map with the marks on it are sized by the window,
+  not by the interface's scale (MapLook.pixels: Auto; or the interface's, or so many pixels); only the map screen's buttons and words follow that.
 - **Latitude and longitude** (the user's): told under the blocks' numbers, yours and the mouse's, and on the minimap; and their lines over the map
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 

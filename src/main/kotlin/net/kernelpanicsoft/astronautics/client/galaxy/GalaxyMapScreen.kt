@@ -252,7 +252,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			"left drag: orbit, right drag: pan, scroll: zoom, click a star or sector: focus, H: home, T: above, E: edge on",
 		)
 		// (As a view of the map screen, only what a player wants to know.)
-		val told = if (inset == 0) lines else listOf("Sector ${focusSectorName()}, from %.3g light years".format(distance), lines[3],
+		val told = if (inset == 0) lines else listOf("Sector ${focusSectorName()}, from ${if (distance < 1000.0) "%.3g" else "%,.0f"} light years".format(distance), lines[3],
 			"Left drag turns, right drag moves, scroll zooms", "Click a star or sector to go to it, H for home")
 		for ((n, line) in told.withIndex()) graphics.drawString(font, line, 6, 6 + inset + 10 * n, 0xFFC0C8D8.toInt())
 		super.render(graphics, mouseX, mouseY, partialTick)

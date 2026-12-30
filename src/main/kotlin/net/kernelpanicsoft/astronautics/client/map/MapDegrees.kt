@@ -21,7 +21,7 @@ object MapDegrees {
 	private const val MAIN = 0xB0FFD870.toInt()
 	private const val TEXT = 0xFFE8E8E8.toInt()
 	/** Where across the screen latitudes are written, and how far up from its foot longitudes. */
-	private const val ACROSS = 44.0
+	private const val ACROSS = 76.0
 	private const val UP = 9.0
 
 	fun latitude(degrees: Double, places: Int): String = write(degrees, places, 'N', 'S')
@@ -101,7 +101,7 @@ object MapDegrees {
 			val half = font.width(text) / 2
 			val x = if (round) at.first.roundToInt() - half else at.first.roundToInt()
 			// (Clear of the buttons at the foot, and of the screen's corners.)
-			if (round && (x < ACROSS || x + 2 * half > width - 4 || abs(at.first - width / 2.0) < half + 24)) continue
+			if (round && (x < ACROSS || x + 2 * half > width - 4 || abs(at.first - width / 2.0) < half + 42)) continue
 			if (!round && (at.second < 12 || at.second > height - 24)) continue
 			graphics.drawString(font, text, x, at.second.roundToInt() - if (round) 4 else 9, TEXT)
 		}
