@@ -40,6 +40,9 @@ object Rifts {
 	/** How much of a ship's box may be outside it where it goes in (blocks): its corners are mostly empty. */
 	private const val SLACK = 3.0
 
+	/** Farther than this in a tick (blocks), and than it's going, a ship's been put where it is. */
+	private const val JUMP = 4.0
+
 	fun clear() {
 		was.clear()
 		out.clear()
@@ -71,9 +74,11 @@ object Rifts {
 			val eyes = Throats.eyes(level, ship, place(ship))
 			val now = at(eyes)
 			val before = moved(ship.uniqueId, level, now) ?: continue
-			val hit = rift.entered(before, now) ?: continue
 			val way = DoubleArray(3) { now[it] - before[it] }
 			val length = sqrt(way.sumOf { it * it })
+			// (Farther than it could have flown: it's been put there, not come past what's between.)
+			if (length > JUMP + 3.0 * v.length() / 20.0) continue
+			val hit = rift.entered(before, now) ?: continue
 			if (!fits(ship, ::at, rift, hit, DoubleArray(3) { way[it] / length }, now)) continue
 			// (What's touching it, docked say, with it.)
 			val box = IPSableBridge.worldAabb(ship).inflate(0.5)
