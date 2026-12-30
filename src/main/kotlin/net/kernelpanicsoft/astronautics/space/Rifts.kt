@@ -61,7 +61,12 @@ object Rifts {
 			val now = at(Throats.eyes(from, ship, place(ship)))
 			val hit = moved(ship.uniqueId, from, rift, now)
 			if (hit == null) {
-				RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d())?.let { near(ship, from, to, there.subtract(centre), rift, now, Vec3(it.x, it.y, it.z)) }
+				RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d())?.let {
+					val v = Vec3(it.x, it.y, it.z)
+					// (Come through, and in it still: its way on kept loaded, or it'd be put away as it left what was loaded for it, whoever's aboard's own chunks still to come.)
+					if (was[ship.uniqueId]?.way != null) for (s in 0..1) Throats.warmRound(from, place(ship).add(v.scale(s.toDouble())), wait = false)
+					else near(ship, from, to, there.subtract(centre), rift, now, v)
+				}
 				continue
 			}
 			if (hit.at != null && !fits(ship, ::at, rift, hit.at, hit.way, now)) continue

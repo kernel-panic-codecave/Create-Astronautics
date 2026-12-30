@@ -191,6 +191,8 @@ float rift_body(int at, inout LensRay ray) {
         light *= 0.85 + 0.15 * sin(1.7 * LensTime + 0.09 * near.y + 0.13 * near.x);
     }
     light = 1.0 - exp(-1.3 * light);
+    // (Let out over the last of the way in, as its tendrils are: right by a face, or in it, there's no outline to it.)
+    light *= smoothstep(0.0, 8.0, -rift_within(p, reach));
     if (light > 0.004) lensGlow(ray, vec3(0.42, 0.16, 0.85) * light + vec3(0.55, 0.6, 0.25) * light * light * light);
     if (hit >= 0.0) return hit;
     float bends = lensData(at + 34);

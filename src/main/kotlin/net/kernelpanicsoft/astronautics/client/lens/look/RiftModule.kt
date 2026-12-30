@@ -192,6 +192,9 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	/** Whether it's taken to be going across now (tests). */
 	val isThrough: Boolean get() = going != HERE
 
+	/** Whether it's come through and is in it still (tests). */
+	val isWithin: Boolean get() = way != null
+
 	/** How long (ms) the camera's taken to be through and about to be moved: if it isn't by then, it's not going. */
 	private const val WAIT = 1000L
 
@@ -203,10 +206,19 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	 * then what's seen is as it will be: gone in, the other side ahead and this one behind; come out the way it went in, all of it.
 	 */
 	private fun state(level: ClientLevel, rift: Rift, place: DoubleArray): Int {
-		val before = last?.takeIf { it.first === level && sqrt((0..2).sumOf { i -> (it.second[i] - place[i]) * (it.second[i] - place[i]) }) < JUMP }?.second
+		val near = last?.takeIf { sqrt((0..2).sumOf { i -> (it.second[i] - place[i]) * (it.second[i] - place[i]) }) < JUMP }
+		val before = near?.takeIf { it.first === level }?.second
 		last = level to place
 		val inside = rift.clearance(place) >= 0.0
-		if (before == null) going = HERE
+		if (before == null) {
+			going = HERE
+			// (Moved before it was ever seen to go in: it went in between.)
+			if (way == null && inside && near != null && rift.clearance(near.second) < 0.0) {
+				val step = DoubleArray(3) { place[it] - near.second[it] }
+				val length = sqrt(step.sumOf { it * it })
+				way = DoubleArray(3) { step[it] / length }
+			}
+		}
 		else if (going == HERE) {
 			val step = DoubleArray(3) { place[it] - before[it] }
 			val into = way

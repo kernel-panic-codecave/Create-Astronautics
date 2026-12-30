@@ -255,6 +255,7 @@ class CompactClientTest {
 			command("execute as @p at @p run tp @s ~ ~ ~ ~90 ~")
 			waitTicks(10)
 			takeScreenshot("${name}_k_within_behind")
+			check(computeOnClient { RiftModule.isWithin }) { "not known to be in it: the End's not seen behind" }
 			check(!inEnd()) { "moved back while still in it" }
 			steps = 0
 			while (!inEnd()) { check(++steps < 40) { "never back out the way it came" }; step(1.0); waitTicks(2) }
