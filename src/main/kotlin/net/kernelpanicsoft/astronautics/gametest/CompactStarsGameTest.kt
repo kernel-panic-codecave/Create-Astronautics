@@ -57,10 +57,11 @@ class CompactStarsGameTest {
 				CompactStars.tide(core, 1.2 * edge))
 			assertTrue(tide * 20.0 < 200.0 && tide > 0.0) { "the tide where it's safe is $tide a block" }
 			assertTrue(cows[0].isAlive) { "a cow in a safe orbit died" }
-			assertTrue(!cows[1].isAlive) { "a cow deep in a hole's tides lives (${cows[1].health})" }
 			assertTrue(cows[2].isAlive) { "a cow near the core's horizon died" }
 		}
 		runAfterDelay(140) {
+			// (Not sooner: a server that's behind has its chunk going late.)
+			assertTrue(!cows[1].isAlive) { "a cow deep in a hole's tides lives (${cows[1].health}, ${cows[1].tickCount} ticks old)" }
 			assertTrue(!cows[2].isAlive) { "a cow past the core's horizon lives" }
 			assertTrue(LocalFrames.frame(server, falling.first.key) == null) { "its frame's still there" }
 			for (f in listOf(safe, deep)) LocalFrames.remove(server, f.first.id)
