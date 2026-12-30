@@ -22,9 +22,11 @@
     "defaultRequire": 1
   },
   "mixins": [
+    "aeronautics.LevititeTickersAccessor",
     "ip_aeronautics.DimIntIdMapMixin",
     "ip_aeronautics.LevelBoundCollisionCallbackMixin",
     "ip_aeronautics.PhysicsLibraryMixin",
+    "ip_aeronautics.ShipContraptionsAccessor",
     "tectonic.ConfigNoiseMixin"
   ]
 }

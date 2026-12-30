@@ -57,6 +57,7 @@ import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.time.ReferenceFrame
 import net.kernelpanicsoft.astronautics.world.Craters
 import net.kernelpanicsoft.astronautics.world.DynamicDimensions
+import net.kernelpanicsoft.astronautics.world.LeftWorlds
 import net.kernelpanicsoft.astronautics.world.EndPortals
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetWrapTickets
@@ -100,6 +101,7 @@ object CreateAstronautics {
 		AstronauticsSounds.init()
 		SpacetimeAttachments.init()
 		DynamicDimensions.init()
+		LeftWorlds.init()
 		PlanetSurfaces.init()
 		PlanetWrapTickets.init()
 		SpherePortalShape.register()
