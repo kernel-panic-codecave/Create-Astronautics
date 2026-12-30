@@ -110,6 +110,8 @@ class LodGpu : AutoCloseable {
 		GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexBuffer)
 		GL15.glBufferData(GL15.GL_ELEMENT_ARRAY_BUFFER, indices, GL15.GL_STATIC_DRAW)
 		GL30.glBindVertexArray(0)
+		// (The game's own next draw would think its array still bound.)
+		BufferUploader.invalidate()
 		MemoryUtil.memFree(indices)
 		val stages = mapOf(GL20.GL_VERTEX_SHADER to "voxels.vsh", GL20.GL_FRAGMENT_SHADER to "voxels.fsh")
 		opaqueProgram = Program(compileProgram(stages))
