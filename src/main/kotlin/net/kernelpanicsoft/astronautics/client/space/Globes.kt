@@ -143,7 +143,10 @@ object Globes {
 		RenderSystem.depthMask(false)
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
-		if (under == null) drawMouths(level, play, cam, modelView, projection, t)
+		if (under == null) {
+			BeltView.draw(play, cam, modelView, projection, t, SKY)
+			drawMouths(level, play, cam, modelView, projection, t)
+		}
 		for (i in order) {
 			val body = play.bodies[i]
 			val at = places[i]
@@ -510,7 +513,7 @@ object Globes {
 	}
 
 	/** [builder]'s quads drawn (their vertices already turned by the camera: the model view left plain), through [projection]. */
-	private fun upload(builder: BufferBuilder, projection: Matrix4f) {
+	internal fun upload(builder: BufferBuilder, projection: Matrix4f) {
 		val mesh = builder.build() ?: return
 		val saved = Matrix4f(RenderSystem.getProjectionMatrix())
 		val sorting = RenderSystem.getVertexSorting()

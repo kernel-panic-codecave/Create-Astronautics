@@ -13,6 +13,7 @@ import net.kernelpanicsoft.astronautics.client.space.CloudShell
 import net.kernelpanicsoft.astronautics.client.space.DebrisView
 import net.kernelpanicsoft.astronautics.client.space.FarShipView
 import net.kernelpanicsoft.astronautics.client.space.ShipLods
+import net.kernelpanicsoft.astronautics.client.space.BeltView
 import net.kernelpanicsoft.astronautics.client.space.Clouds
 import net.kernelpanicsoft.astronautics.client.space.CutGround
 import net.kernelpanicsoft.astronautics.client.space.FrameShifts
@@ -116,6 +117,7 @@ object AstronauticsClient {
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Giants::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, BeltView::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Clouds::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, CloudShade::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, CloudShell::registerShaders)

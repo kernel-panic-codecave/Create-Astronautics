@@ -9,6 +9,7 @@ import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.DebrisField
@@ -41,7 +42,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The rocks round natural wormholes' mouths (physics-core's DebrisField): ships, each on a rail round the mouth, every one of
+ * The rocks round natural wormholes' mouths and in belts' fields ([Belts]; physics-core's DebrisField): ships, each on a rail round the middle, every one of
  * them from the seed. Hundreds of ships would be too many, so a rock's only drawn where its rail has it (client.space.DebrisView),
  * till someone comes near ([NEAR]): then it's a ship there ([make]), kept to its rail ([steer]) and let go again once
  * they've gone ([FAR]).
@@ -88,13 +89,16 @@ object Debris {
 	}
 
 	class Data : SavedData() {
-		val fields = HashMap<LocalFrames.Mouth, Field>()
+		val fields = HashMap<LocalFrames.Beside, Field>()
 
 		override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
 			tag.put("Fields", ListTag().apply {
-				for ((mouth, field) in fields) add(CompoundTag().apply {
-					putLong("Link", mouth.link)
-					putLong("Star", mouth.star)
+				for ((by, field) in fields) add(CompoundTag().apply {
+					putLong("Star", by.star)
+					when (by) {
+						is LocalFrames.Mouth -> putLong("Link", by.link)
+						is LocalFrames.Field -> { putInt("Belt", by.belt); putLong("Id", by.id) }
+					}
 					putIntArray("Away", field.away.toIntArray())
 					put("Live", ListTag().apply {
 						for ((index, live) in field.live) add(CompoundTag().apply {
@@ -113,7 +117,7 @@ object Debris {
 		companion object {
 			fun load(tag: CompoundTag, registries: HolderLookup.Provider) = Data().apply {
 				for (entry in tag.getList("Fields", Tag.TAG_COMPOUND.toInt())) (entry as CompoundTag).let { f ->
-					fields[LocalFrames.Mouth(f.getLong("Link"), f.getLong("Star"))] = Field().apply {
+					fields[if (f.contains("Belt")) LocalFrames.Field(f.getLong("Star"), f.getInt("Belt"), f.getLong("Id")) else LocalFrames.Mouth(f.getLong("Link"), f.getLong("Star"))] = Field().apply {
 						away += f.getIntArray("Away").toList()
 						for (each in f.getList("Live", Tag.TAG_COMPOUND.toInt())) (each as CompoundTag).let {
 							live[it.getInt("Index")] = Live(it.getUUID("Ship"), it.getDouble("Mass"), it.getLong("Frame")).apply { loose = it.getBoolean("Loose") }
@@ -134,21 +138,22 @@ object Debris {
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { told = Told(emptyList()); client = emptyMap(); fields.clear() }
 	}
 
-	/** What there is of [mouth]'s rocks besides its seed; null if nothing yet. */
-	fun kept(server: MinecraftServer, mouth: LocalFrames.Mouth): Field? = data(server).fields[mouth]
+	/** What there is of the rocks by [mouth] (or whatever it is) besides its seed; null if nothing yet. */
+	fun kept(server: MinecraftServer, mouth: LocalFrames.Beside): Field? = data(server).fields[mouth]
 
 	/** Every rock that's a ship now. */
 	fun ships(server: MinecraftServer): Set<UUID> = data(server).fields.values.flatMapTo(HashSet()) { field -> field.live.values.map { it.ship } }
 
 	/** By galaxy too: the server's and the client's are two, in one game, and each keeps its own. */
-	private val fields = ConcurrentHashMap<Pair<Galaxy, LocalFrames.Mouth>, DebrisField>()
+	private val fields = ConcurrentHashMap<Pair<Galaxy, LocalFrames.Beside>, DebrisField>()
 
-	/** The rocks round [mouth], as [galaxy] has them; null if there's no such mouth. */
-	fun of(galaxy: Galaxy, mouth: LocalFrames.Mouth): DebrisField? {
+	/** The rocks round [mouth], or those of a belt's field, as [galaxy] has them; null if there's none such. */
+	fun of(galaxy: Galaxy, mouth: LocalFrames.Beside): DebrisField? {
 		fields[galaxy to mouth]?.let { return it }
-		val field = if (mouth.star == StarId.END) galaxy.wormholes.debrisInTheEnd(WormholePortal.MOUTH * galaxy.wormholes.toTheEnd.throat) else {
+		val field = if (mouth is LocalFrames.Field) Belts.of(galaxy, mouth.star, mouth.belt)?.takeIf { it.has(mouth.id) }?.rocks(mouth.id) ?: return null
+			else if (mouth.star == StarId.END) galaxy.wormholes.debrisInTheEnd(WormholePortal.MOUTH * galaxy.wormholes.toTheEnd.throat) else {
 			val star = galaxy.star(mouth.star) ?: return null
-			val link = galaxy.system(star).wormholes.firstOrNull { it.id == mouth.link } ?: return null
+			val link = galaxy.system(star).wormholes.firstOrNull { it.id == (mouth as LocalFrames.Mouth).link } ?: return null
 			link.debris(SystemDimensions.play(galaxy.system(star)), star, WormholePortal.MOUTH * link.throat)
 		}
 		if (fields.size > KEPT) fields.clear()
@@ -161,24 +166,27 @@ object Debris {
 	/** How far round [field]'s ring has turned at [ticks] of the world's time. */
 	fun turned(field: DebrisField, ticks: Double): Quaterniond = Quaterniond().rotateAxis(field.rate * ticks / 20.0, field.axis[0], field.axis[1], field.axis[2])
 
-	/** What [material] of a rock of [field]'s by [mouth] is: the End's stone there, elsewhere rock, or ice. */
-	fun block(material: Int, mouth: LocalFrames.Mouth, field: DebrisField): BlockState {
+	/** What [material] of [rock], one of [field]'s by [mouth], is: the End's stone there, elsewhere rock, or ice; one ore to a rock. */
+	fun block(material: Int, mouth: LocalFrames.Beside, field: DebrisField, rock: DebrisField.Rock): BlockState {
 		val end = mouth.star == StarId.END
 		return when (material) {
 			DebrisField.NONE -> Blocks.AIR
 			DebrisField.MAIN -> if (end) Blocks.END_STONE else if (field.icy) Blocks.PACKED_ICE else Blocks.STONE
 			DebrisField.OTHER -> if (end) Blocks.END_STONE else if (field.icy) Blocks.SNOW_BLOCK else Blocks.ANDESITE
 			DebrisField.CORE -> if (end) Blocks.END_STONE else if (field.icy) Blocks.STONE else Blocks.TUFF
-			else -> if (end) Blocks.OBSIDIAN else if (field.icy) Blocks.BLUE_ICE else Blocks.IRON_ORE
+			else -> if (end) Blocks.OBSIDIAN else if (field.icy) Blocks.BLUE_ICE else ORES[Math.floorMod(rock.seed, ORES.size.toLong()).toInt()]
 		}.defaultBlockState()
 	}
+
+	/** The ores rocks have, the commoner more than once. */
+	private val ORES = listOf(Blocks.IRON_ORE, Blocks.IRON_ORE, Blocks.IRON_ORE, Blocks.COPPER_ORE, Blocks.COPPER_ORE, Blocks.GOLD_ORE, Blocks.REDSTONE_ORE, Blocks.DIAMOND_ORE)
 
 	/** The level a [Live]'s frame [id] is. */
 	private fun key(id: Long): ResourceKey<Level> = if (id == 0L) Level.END else LocalFrames.key(id)
 
-	/** The mouth [level]'s by, if it's one with rocks round it. */
-	private fun mouthOf(server: MinecraftServer, level: ServerLevel): LocalFrames.Mouth? =
-		if (level.dimension() == Level.END) LocalFrames.Mouth(GalaxyWorld.of(server).wormholes.toTheEnd.id, StarId.END) else LocalFrames.frame(server, level.dimension())?.mouth
+	/** What [level]'s by with rocks round it, if it's by anything. */
+	private fun mouthOf(server: MinecraftServer, level: ServerLevel): LocalFrames.Beside? =
+		if (level.dimension() == Level.END) LocalFrames.Mouth(GalaxyWorld.of(server).wormholes.toTheEnd.id, StarId.END) else LocalFrames.frame(server, level.dimension())?.beside
 
 	/** Where the middle of the ring in [level] is. */
 	private fun middle(level: ServerLevel): Vector3d = NaturalWormholes.middle(GalaxyWorld.of(level.server), level.dimension()).let { Vector3d(it.x, it.y, it.z) }
@@ -190,13 +198,13 @@ object Debris {
 	}
 
 	private fun tick(server: MinecraftServer) {
-		val frames = LocalFrames.frames(server).filter { it.mouth != null }
+		val frames = LocalFrames.frames(server).filter { it.beside != null }
 		val end = server.getLevel(Level.END)?.takeIf { it.players().isNotEmpty() || LocalFrames.ships(it).isNotEmpty() }
 		val data = data(server)
 		if (frames.isEmpty() && end == null && data.fields.isEmpty() && told.fields.isEmpty()) return
 		val galaxy = GalaxyWorld.of(server)
 		for ((mouth, field) in data.fields.toList()) for ((index, live) in field.live.toList()) keep(server, galaxy, data, mouth, field, index, live)
-		for (frame in frames) if ((server.tickCount + frame.id) % EVERY == 0L) server.getLevel(frame.key)?.let { look(server, galaxy, data, frame.mouth!!, frame.id, it) }
+		for (frame in frames) if ((server.tickCount + frame.id) % EVERY == 0L) server.getLevel(frame.key)?.let { look(server, galaxy, data, frame.beside!!, frame.id, it) }
 		if (server.tickCount % EVERY == 0) {
 			if (end != null) look(server, galaxy, data, mouthOf(server, end)!!, 0L, end)
 			tell(server)
@@ -214,13 +222,13 @@ object Debris {
 	}
 
 	/** Makes the nearest rock to anyone in [level] (frame [id], by [mouth]) a ship, if there's one near enough that isn't. */
-	private fun look(server: MinecraftServer, galaxy: Galaxy, data: Data, mouth: LocalFrames.Mouth, id: Long, level: ServerLevel) {
+	private fun look(server: MinecraftServer, galaxy: Galaxy, data: Data, mouth: LocalFrames.Beside, id: Long, level: ServerLevel) {
 		val kept = data.fields[mouth]
 		val near = near(level, kept).ifEmpty { return }
 		val field = of(galaxy, mouth) ?: return
 		// (Nobody anywhere by the ring.)
 		val middle = middle(level)
-		if (near.none { it.to(middle) < field.outer + NEAR + DebrisField.BIGGEST }) return
+		if (near.none { it.to(middle) < field.outer + NEAR + field.biggest }) return
 		val turned = turned(field, level.gameTime.toDouble())
 		fun place(rock: DebrisField.Rock) = turned.transform(Vector3d(rock.at[0], rock.at[1], rock.at[2])).add(middle)
 		val next = field.rocks.filter { rock ->
@@ -230,7 +238,9 @@ object Debris {
 		for (rock in next) {
 			val place = place(rock)
 			if (!level.isPositionEntityTicking(BlockPos.containing(place.x, place.y, place.z)) || taken(level, place, rock)) continue
+			val began = System.nanoTime()
 			val ship = make(level, mouth, field, rock, turned) ?: continue
+			if (rock.radius >= DebrisField.BIG) CreateAstronautics.LOGGER.info("Debris: a rock of radius {} made a ship in {} ms", rock.radius.toInt(), (System.nanoTime() - began) / 1_000_000)
 			data.fields.getOrPut(mouth, ::Field).live[rock.index] = Live(ship.uniqueId, ship.massTracker.mass, id)
 			data.setDirty()
 			return
@@ -248,7 +258,7 @@ object Debris {
 	}
 
 	/** [rock] of [field] as a ship in [level], where its rail has it, the ring [turned]. */
-	private fun make(level: ServerLevel, mouth: LocalFrames.Mouth, field: DebrisField, rock: DebrisField.Rock, turned: Quaterniond): ServerSubLevel? {
+	private fun make(level: ServerLevel, mouth: LocalFrames.Beside, field: DebrisField, rock: DebrisField.Rock, turned: Quaterniond): ServerSubLevel? {
 		val container = SubLevelContainer.getContainer(level) as? ServerSubLevelContainer ?: return null
 		val pose = Pose3d()
 		turned.transform(pose.position().set(rock.at[0], rock.at[1], rock.at[2])).add(middle(level))
@@ -258,7 +268,7 @@ object Debris {
 		val middle = plot.centerBlock
 		for (x in (middle.x - rock.reach shr 4)..(middle.x + rock.reach shr 4)) for (z in (middle.z - rock.reach shr 4)..(middle.z + rock.reach shr 4))
 			plot.newEmptyChunk(ChunkPos(x, z))
-		rock.blocks { x, y, z, material -> level.setBlock(middle.offset(x, y, z), block(material, mouth, field), SILENT) }
+		rock.blocks { x, y, z, material -> level.setBlock(middle.offset(x, y, z), block(material, mouth, field, rock), SILENT) }
 		if (ship.massTracker.isInvalid) {
 			container.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
 			return null
@@ -283,7 +293,7 @@ object Debris {
 	}
 
 	/** How far rock [index] of [mouth]'s is from its place on its rail; null if it's no ship now. */
-	fun strayed(server: MinecraftServer, mouth: LocalFrames.Mouth, index: Int): Double? {
+	fun strayed(server: MinecraftServer, mouth: LocalFrames.Beside, index: Int): Double? {
 		val live = kept(server, mouth)?.live?.get(index) ?: return null
 		val field = of(GalaxyWorld.of(server), mouth) ?: return null
 		val level = find(server, live) ?: return null
@@ -292,7 +302,7 @@ object Debris {
 	}
 
 	/** Sees to [live], rock [index] of [mouth]'s: on along its rail, let go, or gone from it for good. */
-	private fun keep(server: MinecraftServer, galaxy: Galaxy, data: Data, mouth: LocalFrames.Mouth, field: Field, index: Int, live: Live) {
+	private fun keep(server: MinecraftServer, galaxy: Galaxy, data: Data, mouth: LocalFrames.Beside, field: Field, index: Int, live: Live) {
 		fun forget(away: Boolean) {
 			field.live.remove(index)
 			if (away) field.away += index
@@ -349,10 +359,10 @@ object Debris {
 		live.set = wanted
 	}
 
-	/** A mouth's rocks as sent: the [levels] they're seen in, those gone ([away]) and those that are ships, by index ([live]). */
+	/** The rocks by a [mouth], or a belt's [field], as sent: the [levels] they're seen in, those gone ([away]) and those that are ships, by index ([live]). */
 	@Serializable
-	data class Seen(val link: Long, val star: Long, val levels: List<String>, val away: List<Int>, val live: Map<Int, String>) {
-		val mouth: LocalFrames.Mouth get() = LocalFrames.Mouth(link, star)
+	data class Seen(val mouth: LocalFrames.Mouth?, val field: LocalFrames.Field?, val levels: List<String>, val away: List<Int>, val live: Map<Int, String>) {
+		val by: LocalFrames.Beside get() = mouth ?: this.field!!
 	}
 
 	/** To the clients: the rocks by every mouth there's something near, whenever that's changed. */
@@ -372,15 +382,19 @@ object Debris {
 
 	private fun tell(server: MinecraftServer) {
 		val data = data(server)
-		val frames = LocalFrames.frames(server).groupBy { it.mouth }
+		val frames = LocalFrames.frames(server).groupBy { it.beside }
 		fun name(key: ResourceKey<Level>) = key.location().toString()
 		val now = Told(NaturalWormholes.made(server).flatMap { made ->
 			listOf(made.a to made.frameA, made.b to made.frameB).map { (star, view) ->
 				val mouth = LocalFrames.Mouth(made.link, star)
 				val field = data.fields[mouth]
-				Seen(made.link, star, listOf(name(key(view))) + frames[mouth].orEmpty().map { name(it.key) }, field?.away?.toList().orEmpty(),
+				Seen(mouth, null, listOf(name(key(view))) + frames[mouth].orEmpty().map { name(it.key) }, field?.away?.toList().orEmpty(),
 					field?.live?.mapValues { it.value.ship.toString() }.orEmpty())
 			}
+		} + frames.mapNotNull { (by, there) ->
+			if (by !is LocalFrames.Field) return@mapNotNull null
+			val field = data.fields[by]
+			Seen(null, by, there.map { name(it.key) }, field?.away?.toList().orEmpty(), field?.live?.mapValues { it.value.ship.toString() }.orEmpty())
 		})
 		if (now == told) return
 		told = now

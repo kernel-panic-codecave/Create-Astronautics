@@ -10,51 +10,19 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Rocks in a flat ring round a middle, from [inner] to [outer] blocks of it, all from its [seed]: a wormhole's mouth's
- * debris ([Wormholes.debris]). Its plane leans by [tip] toward [node]; one rock for each [room] square blocks of it, or so.
+ * Rocks round a middle, none more than some [outer] blocks from it, all from their [seed]: a wormhole's mouth's debris
+ * ([Wormholes.debris]), a flat ring about [axis] from [inner] out ([ring]); or a belt's field ([BeltFields.rocks]), a heap of them,
+ * thickest in the middle, where its few big ones are ([heap]).
  *
- * The whole ring turns as one ([rate]), so no two rocks ever meet: a rock's rail is a circle about [axis], and it keeps
+ * The whole field turns as one ([rate]), so no two rocks ever meet: a rock's rail is a circle about [axis], and it keeps
  * the same side to the middle as it goes.
  */
-class DebrisField(val seed: Long, val inner: Double, val outer: Double, tip: Double, node: Double, val icy: Boolean, room: Double = ROOM) {
-	/** What the ring turns about (a unit vector). */
-	val axis: DoubleArray = doubleArrayOf(sin(tip) * cos(node), cos(tip), sin(tip) * sin(node))
-
+class DebrisField private constructor(val seed: Long, val inner: Double, val outer: Double, val axis: DoubleArray, val icy: Boolean, val rocks: List<Rock>) {
 	/** How fast it turns (radians a second): its outermost rocks at [SPEED]. */
 	val rate: Double = SPEED / outer
 
-	/** Its rocks, where they are with the ring not turned. */
-	val rocks: List<Rock> = ArrayList<Rock>().also { rocks ->
-		val random = SeededRandom(Hash.of(seed, 0x0DEBL))
-		// (Two ways along the ring's plane, each square to the axis and the other.)
-		val u = doubleArrayOf(cos(tip) * cos(node), -sin(tip), cos(tip) * sin(node))
-		val w = doubleArrayOf(-sin(node), 0.0, cos(node))
-		val count = (PI * (outer * outer - inner * inner) / room).roundToInt().coerceIn(LEAST, MOST)
-		repeat(count) {
-			// (Many small, few big: a power law's, between the two.)
-			val small = SMALLEST.pow(1.0 - STEEP)
-			val radius = (small + random.nextDouble() * (BIGGEST.pow(1.0 - STEEP) - small)).pow(1.0 / (1.0 - STEEP))
-			for (attempt in 0 until TRIES) {
-				val out = sqrt(random.range(inner * inner, outer * outer))
-				val round = random.range(0.0, 2.0 * PI)
-				val up = (random.gaussian() * THICK * inner).coerceIn(-3.0 * THICK * inner, 3.0 * THICK * inner)
-				val at = DoubleArray(3) { out * (cos(round) * u[it] + sin(round) * w[it]) + up * axis[it] }
-				if (rocks.any { other -> apart(at, other.at) < 1.3 * (radius + other.radius) + GAP }) continue
-				rocks += Rock(rocks.size, at, radius, turn(random), random.nextLong())
-				break
-			}
-		}
-	}
-
-	private fun apart(a: DoubleArray, b: DoubleArray): Double = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
-
-	/** Any way round, evenly (a quaternion: x, y, z, w). */
-	private fun turn(random: SeededRandom): DoubleArray {
-		val a = random.nextDouble()
-		val b = random.range(0.0, 2.0 * PI)
-		val c = random.range(0.0, 2.0 * PI)
-		return doubleArrayOf(sqrt(1.0 - a) * sin(b), sqrt(1.0 - a) * cos(b), sqrt(a) * sin(c), sqrt(a) * cos(c))
-	}
+	/** Its biggest rock's radius. */
+	val biggest: Double = rocks.maxOfOrNull { it.radius } ?: 0.0
 
 	/**
 	 * A lump of rock, its [index] in its field: its middle [at] from the field's, some [radius] blocks across half of it,
@@ -127,6 +95,73 @@ class DebrisField(val seed: Long, val inner: Double, val outer: Double, tip: Dou
 	}
 
 	companion object {
+		/** A flat ring from [inner] to [outer] blocks, its plane leaning by [tip] toward [node]; one rock for each [room] square blocks of it, or so. */
+		fun ring(seed: Long, inner: Double, outer: Double, tip: Double, node: Double, icy: Boolean, room: Double = ROOM): DebrisField {
+			val random = SeededRandom(Hash.of(seed, 0x0DEBL))
+			val (u, w, axis) = axes(tip, node)
+			val rocks = ArrayList<Rock>()
+			val count = (PI * (outer * outer - inner * inner) / room).roundToInt().coerceIn(LEAST, MOST)
+			repeat(count) {
+				add(rocks, random, size(random)) {
+					val out = sqrt(random.range(inner * inner, outer * outer))
+					val round = random.range(0.0, 2.0 * PI)
+					val up = (random.gaussian() * THICK * inner).coerceIn(-3.0 * THICK * inner, 3.0 * THICK * inner)
+					DoubleArray(3) { out * (cos(round) * u[it] + sin(round) * w[it]) + up * axis[it] }
+				}
+			}
+			return DebrisField(seed, inner, outer, axis, icy, rocks)
+		}
+
+		/** A heap of them, [outer] blocks from its middle to its edge and [FLAT] as high, thinning out all the way; its few big ones ([BIG]) in the middle. */
+		fun heap(seed: Long, outer: Double, tip: Double, node: Double, icy: Boolean): DebrisField {
+			val random = SeededRandom(Hash.of(seed, 0x4EA9L))
+			val (u, w, axis) = axes(tip, node)
+			val rocks = ArrayList<Rock>()
+			fun place(most: Double): DoubleArray {
+				val up = random.range(-1.0, 1.0)
+				val round = random.range(0.0, 2.0 * PI)
+				val flat = sqrt(1.0 - up * up)
+				val out = most * random.nextDouble().pow(HEAPED)
+				return DoubleArray(3) { out * (flat * (cos(round) * u[it] + sin(round) * w[it]) + FLAT * up * axis[it]) }
+			}
+			repeat(random.nextInt(4) + 3) { add(rocks, random, random.range(BIG, BIGGER)) { place(MIDDLE * outer) } }
+			repeat(HEAP) { add(rocks, random, size(random)) { place(outer) } }
+			return DebrisField(seed, 0.0, outer, axis, icy, rocks)
+		}
+
+		/** Two ways along a plane leaning by [tip] toward [node], square to each other, and the way up from it. */
+		private fun axes(tip: Double, node: Double): List<DoubleArray> = listOf(
+			doubleArrayOf(cos(tip) * cos(node), -sin(tip), cos(tip) * sin(node)),
+			doubleArrayOf(-sin(node), 0.0, cos(node)),
+			doubleArrayOf(sin(tip) * cos(node), cos(tip), sin(tip) * sin(node)),
+		)
+
+		/** A rock's radius: many small, few big, a power law's between the two. */
+		private fun size(random: SeededRandom): Double {
+			val small = SMALLEST.pow(1.0 - STEEP)
+			return (small + random.nextDouble() * (BIGGEST.pow(1.0 - STEEP) - small)).pow(1.0 / (1.0 - STEEP))
+		}
+
+		/** One more of [rocks], of [radius], at the first [place] clear of the others; none if there's none. */
+		private fun add(rocks: ArrayList<Rock>, random: SeededRandom, radius: Double, place: () -> DoubleArray) {
+			for (attempt in 0 until TRIES) {
+				val at = place()
+				if (rocks.any { other -> apart(at, other.at) < 1.3 * (radius + other.radius) + GAP }) continue
+				rocks += Rock(rocks.size, at, radius, turn(random), random.nextLong())
+				return
+			}
+		}
+
+		private fun apart(a: DoubleArray, b: DoubleArray): Double = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
+
+		/** Any way round, evenly (a quaternion: x, y, z, w). */
+		private fun turn(random: SeededRandom): DoubleArray {
+			val a = random.nextDouble()
+			val b = random.range(0.0, 2.0 * PI)
+			val c = random.range(0.0, 2.0 * PI)
+			return doubleArrayOf(sqrt(1.0 - a) * sin(b), sqrt(1.0 - a) * cos(b), sqrt(a) * sin(c), sqrt(a) * cos(c))
+		}
+
 		const val NONE = 0
 		const val MAIN = 1
 		const val OTHER = 2
@@ -142,6 +177,16 @@ class DebrisField(val seed: Long, val inner: Double, val outer: Double, tip: Dou
 		const val SMALLEST = 1.6
 		const val BIGGEST = 14.0
 		private const val STEEP = 2.3
+
+		/** A heap's rocks, but for its big ones, whose radii are between these; how far out of its middle those are, by its reach. */
+		private const val HEAP = 500
+		const val BIG = 20.0
+		const val BIGGER = 36.0
+		private const val MIDDLE = 0.15
+
+		/** How much thicker it is toward its middle (1/3: not at all), and how high it is by how wide. */
+		private const val HEAPED = 0.6
+		private const val FLAT = 0.4
 
 		/** How fast the outermost go (blocks a second). */
 		private const val SPEED = 0.8

@@ -14,6 +14,7 @@ import kotlin.test.assertTrue
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.physics.galaxy.ComponentKinds
 import net.kernelpanicsoft.astronautics.physics.galaxy.DesignComponent
+import net.kernelpanicsoft.astronautics.physics.galaxy.BeltFields
 import net.kernelpanicsoft.astronautics.physics.galaxy.DebrisField
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyDesign
@@ -282,6 +283,47 @@ class GalaxyTest {
 			}
 			println("debris round a mouth of $mouth: ${field.rocks.size} rocks, the biggest of $biggest blocks, icy ${field.icy}")
 		}
+	}
+
+	/** A belt's fields: on orbits inside it, found near a place at any time just as looking at every one finds them, and each a heap of rocks clear of one another. */
+	@Test
+	fun beltsAreFieldsOfRocks() {
+		val galaxy = Galaxy(GalaxyParameters(11L, GalaxyPresets.MILKY_WAY, stars = 1e4))
+		// (As the game lays it out: 250,000 blocks to one, Earth 1.25 million in radius.)
+		val earth = 1.25e6 / 250_000.0
+		val play = PlaySystem(galaxy.system(galaxy.home), PlayScale(blocksPerAu = 23_481.0 * earth, earthGlobe = earth, surfaceGravity = 9.81 / 250_000.0, helio = 3.8, trueLayout = true, grid = 250_000.0))
+		val belt = BeltFields(play, 0)
+		val r = DoubleArray(3)
+		for (t in listOf(0.0, 1.0e5, 3.7e8)) {
+			val id = 123_456L
+			belt.orbit(id).at(t, r, null)
+			val out = sqrt(r.sumOf { it * it })
+			assertTrue(out in belt.inner * 0.97..belt.outer * 1.03, "a field $out out")
+			val reach = 0.01 * out
+			val near = belt.near(r, reach, t)
+			assertEquals(id, near.first().first)
+			assertTrue(near.first().second < 1e-6 * out, "${near.first().second} from itself")
+			val p = DoubleArray(3)
+			val all = (0L until BeltFields.LANES.toLong() * BeltFields.SLOTS).filter { each ->
+				belt.has(each) && run { belt.orbit(each).at(t, p, null); sqrt((0..2).sumOf { (p[it] - r[it]) * (p[it] - r[it]) }) < reach }
+			}
+			println("belt at $t: ${near.size} fields within a hundredth of the way to the star, the nearest other ${near[1].second / out}")
+			assertEquals(all.toSet(), near.map { it.first }.toSet())
+		}
+		assertTrue((0 until BeltFields.LANES).all { belt.has(it * BeltFields.SLOTS.toLong()) }, "the asteroid belt's lanes swept")
+		assertTrue((0 until BeltFields.LANES).count { BeltFields(play, 1).has(it * BeltFields.SLOTS.toLong()) } > BeltFields.LANES / 2, "the Kuiper belt's lanes swept")
+		for (index in 0..1) assertTrue(BeltFields(play, index).nearest(DoubleArray(3), 5.0) != null, "nothing in belt $index")
+		val field = belt.rocks(77L)
+		assertEquals(field.rocks.map { it.seed to it.at.toList() }, belt.rocks(77L).rocks.map { it.seed to it.at.toList() })
+		for (rock in field.rocks) {
+			assertTrue(sqrt(rock.at.sumOf { it * it }) <= field.outer)
+			for (other in field.rocks) if (other !== rock)
+				assertTrue(sqrt((0..2).sumOf { (rock.at[it] - other.at[it]).let { d -> d * d } }) > rock.radius + other.radius, "two rocks in one")
+		}
+		val big = field.rocks.maxBy { it.radius }
+		var blocks = 0
+		big.blocks { _, _, _, _ -> blocks++ }
+		println("a field ${field.outer} out: ${field.rocks.size} rocks, the biggest $blocks blocks, ${big.reach} reach; ${field.rocks.count { sqrt(it.at.sumOf { c -> c * c }) < 300.0 }} within 300 of its middle")
 	}
 
 	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth clear of the End's islands. */

@@ -66,7 +66,7 @@ class WormholeLink(val id: Long, val a: Long, val b: Long, size: Double? = null)
 		orbit(play, star.id).at(0.0, r, DoubleArray(3))
 		val random = SeededRandom(Hash.of(id, 0x770EL, star.id))
 		val icy = sqrt(r.sumOf { it * it }) > play.distance(SNOW * sqrt(star.luminosity))
-		return DebrisField(Hash.of(id, 0x770FL, star.id), DEBRIS_IN * mouth, DEBRIS_OUT * mouth, random.range(0.05, 0.5), random.range(0.0, 2.0 * PI), icy)
+		return DebrisField.ring(Hash.of(id, 0x770FL, star.id), DEBRIS_IN * mouth, DEBRIS_OUT * mouth, random.range(0.05, 0.5), random.range(0.0, 2.0 * PI), icy)
 	}
 
 	private companion object {
@@ -180,7 +180,7 @@ class Wormholes(private val galaxy: Galaxy) {
 
 	/** The rocks round [toTheEnd]'s mouth in the End, [mouth] blocks in radius: nearer in than others', clear of the islands, and nearly level. */
 	fun debrisInTheEnd(mouth: Double): DebrisField = SeededRandom(Hash.of(galaxy.seed, 0x7710L)).let {
-		DebrisField(Hash.of(galaxy.seed, 0x7711L), 1.6 * mouth, 2.5 * mouth, it.range(0.03, 0.12), it.range(0.0, 2.0 * PI), false, 2200.0)
+		DebrisField.ring(Hash.of(galaxy.seed, 0x7711L), 1.6 * mouth, 2.5 * mouth, it.range(0.03, 0.12), it.range(0.0, 2.0 * PI), false, 2200.0)
 	}
 
 	/** The links with an end at [star]. */

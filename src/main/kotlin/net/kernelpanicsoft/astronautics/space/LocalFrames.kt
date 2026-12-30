@@ -63,7 +63,7 @@ import kotlin.math.sqrt
  * within [mergeDistance] are merged ([merge]), and a frame whose ships and players have drifted into groups more than
  * [splitDistance] apart is split ([split]), each group but the heaviest given its own; the gap between the two keeps a
  * pair from going back and forth. A frame come up to a natural wormhole's mouth (NaturalWormholes) stays by it, the mouth at its
- * origin ([Frame.mouth]): never recentred; and one gone in falls through its throat ([Frame.passage]), not on a [Conic].
+ * origin ([Frame.mouth]): never recentred, and so one by a belt's field ([Frame.field]: Belts); and one gone in falls through its throat ([Frame.passage]), not on a [Conic].
  */
 object LocalFrames {
 	/** How far from its frame's origin its ships' centre may wander (blocks) before it's recentred on them. */
@@ -90,9 +90,16 @@ object LocalFrames {
 	var recentres = 0
 		private set
 
-	/** The mouth of natural wormhole [link] by [star]: at the origin of a frame that stays by it. */
+	/** Something out in [star]'s system with rocks round it ([Debris]), at the origin of a frame that stays by it. */
+	sealed interface Beside { val star: Long }
+
+	/** The mouth of natural wormhole [link] by [star]. */
 	@Serializable
-	data class Mouth(val link: Long, val star: Long)
+	data class Mouth(val link: Long, override val star: Long) : Beside
+
+	/** Field [id] of [star]'s system's [belt]th belt (galaxy.BeltFields). */
+	@Serializable
+	data class Field(override val star: Long, val belt: Int, val id: Long) : Beside
 
 	/** A frame: its [id], the dimension it falls through ([parent]), and how ([fall]: its origin's, in the parent's blocks). */
 	class Frame(val id: Long, var parent: ResourceKey<Level>, var fall: Conic) {
@@ -100,6 +107,12 @@ object LocalFrames {
 
 		/** The natural wormhole's mouth it stays by, at its origin; null for most. */
 		var mouth: Mouth? = null
+
+		/** The belt's field it stays by, at its origin ([Belts]); null for most. */
+		var field: Field? = null
+
+		/** What it stays by, whichever it is. */
+		val beside: Beside? get() = mouth ?: this.field
 
 		/** Where it is in a natural wormhole's throat, if it's in one: [parent]'s that throat's map, and [fall] nothing. */
 		var passage: Passage? = null
@@ -129,6 +142,7 @@ object LocalFrames {
 					putDouble("Pull", fall.gm)
 					putDouble("Epoch", fall.epoch)
 					frame.mouth?.let { putLong("MouthLink", it.link); putLong("MouthStar", it.star) }
+					frame.field?.let { putLong("FieldStar", it.star); putInt("FieldBelt", it.belt); putLong("FieldId", it.id) }
 					frame.passage?.let { put("Passage", it.sent().save()) }
 				}
 			}
@@ -149,6 +163,7 @@ object LocalFrames {
 					val id = f.getLong("Id")
 					data.frames[id] = Frame(id, parent, Conic(r, v, f.getDouble("Pull"), f.getDouble("Epoch"))).apply {
 						if (f.contains("MouthLink")) mouth = Mouth(f.getLong("MouthLink"), f.getLong("MouthStar"))
+						if (f.contains("FieldId")) field = Field(f.getLong("FieldStar"), f.getInt("FieldBelt"), f.getLong("FieldId"))
 						if (f.contains("Passage")) passage = Passage.Sent.load(f.getCompound("Passage")).passage()
 					}
 				}
@@ -177,10 +192,11 @@ object LocalFrames {
 	/** A frame as sent: its id, parent dimension, and its origin's place and velocity at [epoch] round a pull of [gm]. */
 	@Serializable
 	data class Sent(val id: Long, val parent: String, val r: List<Double>, val v: List<Double>, val gm: Double, val epoch: Double,
-			val mouth: Mouth? = null, val passage: Passage.Sent? = null) {
+			val mouth: Mouth? = null, val passage: Passage.Sent? = null, val field: Field? = null) {
 		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch)).also {
 			it.mouth = mouth
 			it.passage = passage?.passage()
+			it.field = field
 		}
 	}
 
@@ -211,7 +227,7 @@ object LocalFrames {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.fall.at(frame.fall.epoch, r, v)
-		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent())
+		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent(), frame.field)
 	}
 
 	private fun snapshot(server: MinecraftServer) = Synced(data(server).frames.values.map(::sent))
@@ -304,8 +320,8 @@ object LocalFrames {
 			if (cross(server, frame, t)) moved = true
 			val level = server.getLevel(frame.key) ?: continue
 			if (GiantAir.tick(level, frame, t)) moved = true
-			// (One by a mouth stays by it; one in a throat's kept there: NaturalWormholes.)
-			if (frame.mouth == null && frame.passage == null && recentre(level, frame, t)) moved = true
+			// (One by a mouth or a belt's field stays by it; one in a throat's kept there: NaturalWormholes, Belts.)
+			if (frame.beside == null && frame.passage == null && recentre(level, frame, t)) moved = true
 		}
 		if (merge(server, t) || split(server, t)) moved = true
 		if (moved) changed(server)
@@ -332,7 +348,7 @@ object LocalFrames {
 			if (sqrt((0..2).sumOf { (ri[it] - rj[it]) * (ri[it] - rj[it]) }) * grid >= mergeDistance) continue
 			val la = server.getLevel(a.key) ?: continue
 			val lb = server.getLevel(b.key) ?: continue
-			val (keep, gone, from) = if (a.mouth != null || b.mouth == null && weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
+			val (keep, gone, from) = if (a.beside != null || b.beside == null && weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
 			val to = if (keep === a) la else lb
 			val (rk, vk, rg, vg) = if (keep === a) listOf(ri, vi, rj, vj) else listOf(rj, vj, ri, vi)
 			val origin = Vec3((rg[0] - rk[0]) * grid, (rg[1] - rk[1]) * grid, (rg[2] - rk[2]) * grid)
@@ -361,10 +377,10 @@ object LocalFrames {
 			val level = server.getLevel(frame.key) ?: continue
 			val loose = loose(level)
 			val members = members(level, loose)
-			// (A wormhole's mouth keeps its frame: a member at the origin outweighing all, and holding things farther off.)
-			val mouth = frame.mouth != null
-			if (mouth) members += Member(Vector3d(), Vector3d(), Double.MAX_VALUE, null, null)
-			val groups = groups(members, if (mouth) NaturalWormholes.LEAVE else splitDistance)
+			// (A wormhole's mouth, or a belt's field, keeps its frame: a member at the origin outweighing all, and holding things farther off.)
+			val stays = frame.beside != null
+			if (stays) members += Member(Vector3d(), Vector3d(), Double.MAX_VALUE, null, null)
+			val groups = groups(members, if (stays) NaturalWormholes.LEAVE else splitDistance)
 			if (groups.size < 2) continue
 			val heaviest = groups.maxBy { g -> g.sumOf { it.mass } }
 			val r = DoubleArray(3)

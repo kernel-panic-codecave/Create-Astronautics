@@ -24,6 +24,7 @@ import org.joml.Vector3d
 import org.joml.Vector4d
 import java.util.UUID
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -54,7 +55,7 @@ object FarShipView {
 	/** How many pixels a ship has to reach from its middle to be drawn as more than a point. */
 	private const val SHAPE = 1.0
 
-	/** How brightly a point shines, by how big it'd look (radians): as a planet does, from this. */
+	/** How brightly a point shines, by how big it'd look (radians): fully from this; less, slowly, the farther off: still to be found among the stars from a million blocks. */
 	private const val BRIGHT = 1.5e-3
 
 	private var levels = LinkedHashMap<ResourceKey<Level>, There>()
@@ -200,7 +201,9 @@ object FarShipView {
 			val clip = Vector4d(way[0], way[1], way[2], 0.0).mul(Matrix4d(modelView)).also { it.w = 1.0 }.mul(Matrix4d(projection))
 			val window = Minecraft.getInstance().window
 			pixel = if (clip.w <= 0.0) null else Vector3d((0.5 + 0.5 * clip.x / clip.w) * window.width, (0.5 - 0.5 * clip.y / clip.w) * window.height, 0.0)
-			Globes.halo(DoubleArray(3) { way[it] / far * sky }, sky * Globes.POINT, 0xFFFFFF, (looks / BRIGHT).coerceIn(0.15, 1.0).toFloat(), modelView, projection)
+			// (Wider the brighter, or it's a lone pixel among the stars'.)
+			val bright = (looks / BRIGHT).pow(0.2).coerceIn(0.15, 1.0)
+			Globes.halo(DoubleArray(3) { way[it] / far * sky }, sky * Globes.POINT * (1.6 + 3.0 * bright), 0xFFFFFF, bright.toFloat(), modelView, projection)
 		}
 	}
 }

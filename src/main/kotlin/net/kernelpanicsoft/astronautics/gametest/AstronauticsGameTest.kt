@@ -73,6 +73,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<GiantClientTest>(only)) register<GiantClientTest>()
 			if (wants<CompactClientTest>(only)) register<CompactClientTest>()
 			if (wants<FarShipClientTest>(only)) register<FarShipClientTest>()
+			if (wants<BeltClientTest>(only)) register<BeltClientTest>()
 			if (wants<GalaxySettingsClientTest>(only)) register<GalaxySettingsClientTest>()
 			if (wants<ThrusterEffectClientTest>(only)) register<ThrusterEffectClientTest>()
 			if (wants<LensClientTest>(only)) register<LensClientTest>()

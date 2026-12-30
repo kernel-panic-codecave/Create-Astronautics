@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.space
 
 import com.mojang.brigadier.arguments.DoubleArgumentType
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
@@ -19,6 +20,7 @@ import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
 import net.minecraft.world.level.portal.DimensionTransition
 import net.minecraft.world.phys.Vec3
+import org.joml.Vector3d
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -31,7 +33,7 @@ import kotlin.math.sqrt
  * `/astronautics space`: into space and round it (until planets lead there): `enter` (home star's cell, just outside its
  * system boundary, facing the star), `where` (the cell you're in, your place in light years, the nearest face), `face` (just inside the nearest
  * face, looking at it: for trying a crossing), `frame` (into a new local frame where you are, in a cell or a system:
- * LocalFrames), `orbit` (by a natural wormhole, or into a frame round the nearest black hole, neutron star, white dwarf, pulsar... ([KINDS]), or the galaxy's core,
+ * LocalFrames), `orbit` (by a natural wormhole, the nearest field of rocks in a belt of the star system you're in (or home's: the first belt, or the one asked for), or into a frame round the nearest black hole, neutron star, white dwarf, pulsar... ([KINDS]), or the galaxy's core,
  * looking at it: as near as a ship's safe, or as told).
  */
 object SpaceCommands {
@@ -47,6 +49,10 @@ object SpaceCommands {
 			.then(Commands.literal("orbit").also { orbit ->
 				for ((name, end) in listOf("wormhole" to false, "end_wormhole" to true)) orbit.then(Commands.literal(name).executes { wormhole(it, 600.0, end) }
 					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0, NaturalWormholes.JOIN)).executes { wormhole(it, DoubleArgumentType.getDouble(it, "distance"), end) }))
+				orbit.then(Commands.literal("belt").executes { belt(it, 1, 600.0) }
+					.then(Commands.argument("which", IntegerArgumentType.integer(1)).executes { belt(it, IntegerArgumentType.getInteger(it, "which"), 600.0) }
+						.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0, NaturalWormholes.JOIN))
+							.executes { belt(it, IntegerArgumentType.getInteger(it, "which"), DoubleArgumentType.getDouble(it, "distance")) })))
 				for ((name, kind) in KINDS) orbit.then(Commands.literal(name).executes { orbit(it, kind, null) }
 					.then(Commands.argument("distance", DoubleArgumentType.doubleArg(1.0)).executes { orbit(it, kind, DoubleArgumentType.getDouble(it, "distance")) }))
 			})
@@ -179,6 +185,25 @@ object SpaceCommands {
 		player.teleportTo(level, distance, -player.eyeHeight.toDouble(), 0.0, setOf(), 90f, 0f)
 		PlayerOrientation.reset(player, level.dimension())
 		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.by_wormhole", galaxy.fullName(star), galaxy.star(link.other(star.id))?.let { Component.literal(galaxy.fullName(it)) } ?: Component.translatable("commands.astronautics.galaxy.the_end")) }, true)
+		return 1
+	}
+
+	/** To the field of rocks nearest you in the [which]th belt of the star's system you're in (or home's), [distance] blocks from its middle in its frame, looking at it. */
+	private fun belt(ctx: CommandContext<CommandSourceStack>, which: Int, distance: Double): Int {
+		val player = ctx.source.playerOrException
+		val server = ctx.source.server
+		val galaxy = GalaxyWorld.of(server)
+		val here = Elsewhere.of(galaxy, { LocalFrames.frame(server, it) }, ctx.source.level.dimension(), ctx.source.level.seaLevel, Vector3d(player.x, player.y, player.z), LocalFrames.now(server))
+		val star = here?.star ?: galaxy.home.id
+		val fields = Belts.of(galaxy, star, which - 1)
+		val id = fields?.nearest(here?.at ?: DoubleArray(3), LocalFrames.now(server)) ?: run {
+			ctx.source.sendFailure(Component.translatable("commands.astronautics.space.no_belt"))
+			return 0
+		}
+		val level = Belts.by(server, LocalFrames.Field(star, which - 1, id)) ?: return 0
+		player.teleportTo(level, distance, -player.eyeHeight.toDouble(), 0.0, setOf(), 90f, 0f)
+		PlayerOrientation.reset(player, level.dimension())
+		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.in_belt", fields.belt.name) }, true)
 		return 1
 	}
 

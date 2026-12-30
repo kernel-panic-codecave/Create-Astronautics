@@ -23,6 +23,7 @@ import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
 import net.kernelpanicsoft.astronautics.sound.AstronauticsSounds
+import net.kernelpanicsoft.astronautics.space.Belts
 import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.space.FarShips
@@ -143,6 +144,7 @@ object CreateAstronautics {
 		FrameCrossing.init()
 		CompactStars.init()
 		NaturalWormholes.init()
+		Belts.init()
 		Debris.init()
 		FarShips.init()
 		EndPortals.init()
