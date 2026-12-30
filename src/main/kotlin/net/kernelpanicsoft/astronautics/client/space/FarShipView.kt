@@ -17,9 +17,11 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.Level
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.common.NeoForge
+import org.joml.Matrix4d
 import org.joml.Matrix4f
 import org.joml.Quaterniond
 import org.joml.Vector3d
+import org.joml.Vector4d
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
@@ -61,6 +63,10 @@ object FarShipView {
 
 	/** How many points were last drawn (tests). */
 	var points = 0
+		private set
+
+	/** Where on the screen the last of them was (pixels, from its top left; tests). */
+	var pixel: Vector3d? = null
 		private set
 
 	fun init() {
@@ -191,6 +197,9 @@ object FarShipView {
 			val looks = each.to.size / (far * SphereFrames.SYSTEM_GRID)
 			if (looks * focal >= SHAPE || Elsewhere.hidden(play, t, cam, place.at) || Elsewhere.hidden(play, t, place.at, sun)) continue
 			points++
+			val clip = Vector4d(way[0], way[1], way[2], 0.0).mul(Matrix4d(modelView)).also { it.w = 1.0 }.mul(Matrix4d(projection))
+			val window = Minecraft.getInstance().window
+			pixel = if (clip.w <= 0.0) null else Vector3d((0.5 + 0.5 * clip.x / clip.w) * window.width, (0.5 - 0.5 * clip.y / clip.w) * window.height, 0.0)
 			Globes.halo(DoubleArray(3) { way[it] / far * sky }, sky * Globes.POINT, 0xFFFFFF, (looks / BRIGHT).coerceIn(0.15, 1.0).toFloat(), modelView, projection)
 		}
 	}

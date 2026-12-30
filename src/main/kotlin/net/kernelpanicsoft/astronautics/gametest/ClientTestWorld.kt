@@ -9,7 +9,10 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.GenericMessageScreen
+import net.minecraft.client.gui.screens.TitleScreen
 import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
@@ -113,6 +116,24 @@ internal fun ClientGameTestContext.withTestWorld(seed: String? = null, ponderfla
 		view?.let { runOnClient(it::leave) }
 		if (save.parent?.fileName?.toString() == "saves") save.toFile().deleteRecursively()
 	}
+}
+
+/** Leaves the world, its server stopping with all of it saved, and opens it again from its save, as after a restart of the game. */
+internal fun TestSingleplayerContext.reopen() {
+	atLength { minecraft ->
+		minecraft.level?.disconnect()
+		minecraft.disconnect(GenericMessageScreen(Component.translatable("menu.savingLevel")))
+		minecraft.setScreen(TitleScreen())
+	}
+	while (atLength { it.level != null || it.singleplayerServer != null }) Thread.sleep(200)
+	CreateAstronautics.LOGGER.info("Test world: left, opened again")
+	atLength { it.createWorldOpenFlows().openWorld(saveDirectory.fileName.toString()) { it.setScreen(TitleScreen()) } }
+	// (Asked about its experimental settings, yes.)
+	while (atLength { minecraft ->
+		(minecraft.screen as? ConfirmScreen)?.let { screen -> screen.children().filterIsInstance<Button>().first().onPress() }
+		minecraft.level == null || minecraft.player == null
+	}) Thread.sleep(500)
+	for (round in 0 until 40) if (settleClient("Test world") < 3000) break
 }
 
 /** Waits (up to 30 s) until every chunk section in view is drawn and the lens's grids are in, then a second more. */

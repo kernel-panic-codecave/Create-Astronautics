@@ -19,6 +19,7 @@ import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.core.BlockPos
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.neoforged.fml.ModList
@@ -137,6 +138,43 @@ class FarShipClientTest {
 		return LocalFrames.ships(level).single { it.uniqueId !in before }.uniqueId
 	}
 
+	/** A ship put away with its chunks, 1 500 blocks off, still seen; and so after the world's been left and opened again, those never loaded since. */
+	@ClientGameTest
+	fun ClientGameTestContext.shipsKept() {
+		if (!ClientTestInput.selected("shipsKept")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			val name = if (ModList.get().isLoaded("iris")) { PackSeen.reload(); waitTicks(60); "pack_kept" } else "kept"
+			val earth = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }.path }
+			command("execute as @p at @p run astronautics planet orbit $earth")
+			waitTicks(100)
+			lateinit var id: UUID
+			var where = ""
+			onServer { server -> server.playerList.players.first().serverLevel().let { where = it.dimension().location().toString(); id = build(it, BlockPos(0, 0, 0)) } }
+			waitTicks(60)
+			var at = Vector3d()
+			onServer { server -> at = Vector3d(LocalFrames.ships(server.playerList.players.first().serverLevel()).single().logicalPose().position()) }
+			command("execute in $where run tp @p ${at.x + 1100} ${at.y + 300} ${at.z + 1000} facing ${at.x} ${at.y} ${at.z}")
+			waitTicks(100)
+			onServer { server -> server.playerList.players.first().serverLevel().let { level -> for (chunk in level.forcedChunks.toLongArray()) level.setChunkForced(ChunkPos.getX(chunk), ChunkPos.getZ(chunk), false) } }
+			val problems = ArrayList<String>()
+			fun look(what: String) {
+				waitTicks(200)
+				var loaded = 0
+				onServer { server -> loaded = LocalFrames.ships(server.playerList.players.first().serverLevel()).size }
+				takeScreenshot("${name}_$what")
+				val level = computeOnClient { mc -> ShipLods.seen(mc.level!!)[id] }
+				CreateAstronautics.LOGGER.info("Far ship kept, {}: voxels at level {}, {} loaded", what, level, loaded)
+				if (level == null) problems += "$what: not drawn"
+				if (loaded != 0) problems += "$what: its chunks are loaded"
+			}
+			look("before")
+			reopen()
+			look("after")
+			check(problems.isEmpty()) { problems.joinToString("; ") }
+		}
+	}
+
 	/** Ships in other levels: one in another frame, from yours; one over the ground, from under it; one on the ground, from along it and from orbit. */
 	@ClientGameTest
 	fun ClientGameTestContext.shipsElsewhere() {
@@ -168,7 +206,7 @@ class FarShipClientTest {
 				waitTicks(4)
 				takeScreenshot("${name}_$what")
 				val (level, points) = computeOnClient { mc -> ShipLods.seen(mc.level!!)[id] to FarShipView.points }
-				CreateAstronautics.LOGGER.info("Far ship elsewhere, {}: {} blocks off, voxels at level {}, {} points", what, to.length().toInt(), level, points)
+				CreateAstronautics.LOGGER.info("Far ship elsewhere, {}: {} blocks off, voxels at level {}, {} points, at pixel {}", what, to.length().toInt(), level, points, computeOnClient { FarShipView.pixel })
 				if (shape && level == null) problems += "$what: not drawn"
 			}
 
