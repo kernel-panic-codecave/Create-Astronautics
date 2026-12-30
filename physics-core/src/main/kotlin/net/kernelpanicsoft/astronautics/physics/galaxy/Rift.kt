@@ -3,8 +3,6 @@ package net.kernelpanicsoft.astronautics.physics.galaxy
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -14,13 +12,13 @@ import kotlin.math.sqrt
  * the other place, straight on, and behind it still the one it came from, where it's back again if it comes out that way: as a
  * wormhole's mouth is, with this shape for a sphere's. The other side's seen straight through its faces.
  *
- * It's a trunk along [up], thickest in the middle and nothing at its ends, crooked, with branches every way round it that narrow to
- * nothing, some with twigs of their own, all of it in flat facets as a crystal is, and within [reach] of its middle. No two are
- * alike: how tall and thick its trunk is, how crooked it all is, how many its branches are and how long, are its seed's too, but its
- * middle's never too narrow for a ship.
+ * It's a craggy ball, as wide one way as another (roughly: a big ship goes in from any side), lumps standing out of it all round, and
+ * out of it every way as evenly the cracks: crooked branches that narrow to nothing, some with twigs of their own; all of it in flat facets as a
+ * crystal is, and within [reach] of its middle. No two are alike: where its lumps are, how crooked it all is, how many its branches
+ * are and how long, are its seed's, but it's never too narrow for a ship.
  */
 class Rift(seed: Long, val reach: Double) {
-	/** Its own axes: along its trunk, and two square to that, [normal] level. */
+	/** Its own axes: [up], leaning a little, and two square to that, [normal] level. */
 	val normal: DoubleArray
 	val up: DoubleArray
 	val across: DoubleArray
@@ -64,7 +62,7 @@ class Rift(seed: Long, val reach: Double) {
 		val scale = reach / made.maxOf { maxOf(length(it.a), length(it.b)) }
 		fun scaled(v: DoubleArray) = DoubleArray(3) { v[it] * scale }
 		fun sized(thicker: Double) = made.map { Piece(scaled(it.a), scaled(it.b), it.from * scale * thicker, it.to * scale * thicker) }
-		// (Long branches leave the trunk thin for its reach: all of it's thicker then, till a ship fits its middle.)
+		// (Long branches leave the ball small for its reach: all of it's thicker then, till a ship fits.)
 		val first = sized(1.0)
 		val q = DoubleArray(3)
 		val thicker = first.minOf { piece ->
@@ -146,33 +144,30 @@ class Rift(seed: Long, val reach: Double) {
 		return best
 	}
 
-	/** A shape, its trunk 2 long. */
+	/** A shape, its ball some 1 round. */
 	private fun draw(random: SeededRandom): List<Piece> {
-		val tall = random.range(0.5, 1.0)
-		val wide = random.range(0.15, 0.25)
 		val crooked = random.range(0.6, 1.7)
-		val many = random.range(0.8, 2.3)
-		val long = random.range(0.7, 1.15)
+		val long = random.range(1.0, 1.6)
 		val twigs = random.range(0.3, 0.8)
-		val lengths = random.nextInt(5) + 7
 		val out = ArrayList<Piece>()
-		var round = random.range(0.0, 2.0 * PI)
-		val spine = List(lengths + 1) { i ->
-			round += GOLDEN + random.range(-0.5, 0.5)
-			val off = if (i == lengths / 2) 0.0 else random.range(0.05, 0.14) * crooked
-			doubleArrayOf(off * cos(round), tall * (2.0 * i / lengths - 1.0), off * sin(round))
+		// (Spread evenly round, from anywhere, each put a little out.)
+		val pole = unit(DoubleArray(3) { random.range(-1.0, 1.0) })
+		val side = unit(cross(pole, if (abs(pole[1]) < 0.9) doubleArrayOf(0.0, 1.0, 0.0) else doubleArrayOf(1.0, 0.0, 0.0)))
+		val other = cross(pole, side)
+		fun ways(count: Int, uneven: Double) = List(count) { k ->
+			val y = 1.0 - (2.0 * k + 1.0) / count
+			val r = sqrt(1.0 - y * y)
+			unit(DoubleArray(3) { r * cos(GOLDEN * k) * side[it] + y * pole[it] + r * sin(GOLDEN * k) * other[it] + random.range(-uneven, uneven) })
 		}
-		val thick = List(lengths + 1) { i ->
-			val y = 2.0 * i / lengths - 1.0
-			if (i == 0 || i == lengths) 0.0 else wide * (1.0 - abs(y).pow(1.4)) * (if (i == lengths / 2) 1.0 else random.range(0.65, 1.1))
+		val core = random.range(0.72, 0.82)
+		for (way in ways(random.nextInt(6) + 9, 0.2)) {
+			val thick = random.range(0.28, 0.45)
+			val far = random.range(0.9, 1.2) - thick
+			out += Piece(DoubleArray(3), DoubleArray(3) { way[it] * far }, core, maxOf(thick, core - 0.6 * far))
 		}
-		for (i in 0 until lengths) out += Piece(spine[i], spine[i + 1], thick[i], thick[i + 1])
-		for (i in 1 until lengths) repeat((i * many).toInt() - ((i - 1) * many).toInt()) {
-			round += GOLDEN + random.range(-0.4, 0.4)
-			val y = spine[i][1] / tall
-			val steep = random.range(0.2, 0.8) * if (abs(y) < 0.1) (if (random.chance(0.5)) 1.0 else -1.0) else sign(y)
-			val way = doubleArrayOf(cos(steep) * cos(round), sin(steep), cos(steep) * sin(round))
-			branch(out, spine[i], way, random.range(0.6, 1.0) * long * (1.0 - 0.45 * abs(y)), maxOf(0.36 * thick[i], 0.02), crooked, twigs, random)
+		for (way in ways(random.nextInt(11) + 14, 0.25)) {
+			val root = random.range(0.55, 0.75)
+			branch(out, DoubleArray(3) { way[it] * root }, way, random.range(0.75, 1.0) * long, random.range(0.2, 0.3), crooked, twigs, random)
 		}
 		return out
 	}
@@ -207,7 +202,7 @@ class Rift(seed: Long, val reach: Double) {
 		const val BRANCH = 5
 
 		/** How deep its middle is at least, of its reach. */
-		const val MIDDLE = 0.1
+		const val MIDDLE = 0.3
 
 		/** How far it leans at most (radians). */
 		const val LEAN = 0.3
