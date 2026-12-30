@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.physics.SpacetimeUnits
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.Level
+import net.neoforged.fml.ModList
 import java.util.concurrent.ConcurrentHashMap
 
 object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
@@ -269,7 +270,72 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				default = KGradient.even(KColor.ofRgb(0xFFFFFF), KColor.ofRgb(0x9FD8FF), KColor.ofRgb(0x7B4DFF), KColor.ofRgb(0x2A0A5E)),
 			)
 		}
+
+		/** The ground's map and the minimap (client/map). */
+		object Map : CategorySpec(Component.translatable("config.astronautics.map"), "map") {
+			var minimap by boolean(
+				title = Component.translatable("config.astronautics.map.minimap"),
+				comment = Component.translatable("config.astronautics.map.minimap.comment"),
+				default = OTHER_MAPS.none { ModList.get().isLoaded(it) },
+			)
+			var minimapShape by enumSelector(
+				title = Component.translatable("config.astronautics.map.minimap_shape"),
+				comment = Component.translatable("config.astronautics.map.minimap_shape.comment"),
+				kclass = MinimapShape::class,
+				default = MinimapShape.SQUARE,
+			)
+			var minimapTurns by boolean(
+				title = Component.translatable("config.astronautics.map.minimap_turns"),
+				comment = Component.translatable("config.astronautics.map.minimap_turns.comment"),
+				default = false,
+			)
+			var minimapCorner by enumSelector(
+				title = Component.translatable("config.astronautics.map.minimap_corner"),
+				comment = Component.translatable("config.astronautics.map.minimap_corner.comment"),
+				kclass = MinimapCorner::class,
+				default = MinimapCorner.TOP_RIGHT,
+			)
+			var minimapSize by intSlider(
+				title = Component.translatable("config.astronautics.map.minimap_size"),
+				comment = Component.translatable("config.astronautics.map.minimap_size.comment"),
+				min = MINIMAP_LEAST, max = MINIMAP_MOST, default = 112,
+			)
+			var minimapText by boolean(
+				title = Component.translatable("config.astronautics.map.minimap_text"),
+				comment = Component.translatable("config.astronautics.map.minimap_text.comment"),
+				default = true,
+			)
+			var relief by boolean(
+				title = Component.translatable("config.astronautics.map.relief"),
+				comment = Component.translatable("config.astronautics.map.relief.comment"),
+				default = true,
+			)
+			var players by boolean(
+				title = Component.translatable("config.astronautics.map.players"),
+				comment = Component.translatable("config.astronautics.map.players.comment"),
+				default = true,
+			)
+			var waypoints by boolean(
+				title = Component.translatable("config.astronautics.map.waypoints"),
+				comment = Component.translatable("config.astronautics.map.waypoints.comment"),
+				default = true,
+			)
+			var grid by boolean(
+				title = Component.translatable("config.astronautics.map.grid"),
+				comment = Component.translatable("config.astronautics.map.grid.comment"),
+				default = false,
+			)
+		}
 	}
+
+	/** The minimap's shapes, where it can be, and how small and big (GUI pixels). */
+	enum class MinimapShape { SQUARE, ROUND }
+	enum class MinimapCorner { TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT, BOTTOM_LEFT }
+	const val MINIMAP_LEAST = 72
+	const val MINIMAP_MOST = 200
+
+	/** Mods with minimaps of their own: with one of them, ours is off till it's turned on. */
+	private val OTHER_MAPS = listOf("xaerominimap", "xaerominimapfair", "journeymap")
 
 	/** Where strongholds' End portals lead (EndPortals): onto a world of some star's, nowhere (they never open), or to the End as the game has it. */
 	enum class EndPortalMode { STAR_SYSTEM, OFF, END }

@@ -77,7 +77,12 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	val shownIds: List<Long> get() = shown.map { it.star.id }
 	private var yaw = 0.3
 	private var pitch = 0.6
-	private var distance = 2.4 * galaxy.radius
+	/** How far the camera is from its focus (light years). */
+	var distance = 2.4 * galaxy.radius
+		private set
+
+	/** How far down its words and search box start (GUI pixels): under the map screen's bar, as a view of it (MapScreen). */
+	var inset = 0
 
 	/** Sprites: positions (light years), colours (ARGB), sizes (light years, or GUI pixels if [screenSized]). */
 	private class Layer(val x: DoubleArray, val y: DoubleArray, val z: DoubleArray, val colour: IntArray, val size: FloatArray, val screenSized: Boolean, val additive: Boolean)
@@ -114,7 +119,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			val spikes = exp(-abs(dx) * 60.0) * exp(-abs(dy) * 4.0) + exp(-abs(dy) * 60.0) * exp(-abs(dx) * 4.0)
 			min(1.0, exp(-r * r * 60.0) + 0.35 * exp(-r * r * 10.0) + 0.5 * spikes)
 		}))
-		search = EditBox(font, width - SEARCH_WIDTH - 6, 6, SEARCH_WIDTH, 16, Component.translatable("screen.astronautics.galaxy_map.search"))
+		search = EditBox(font, width - SEARCH_WIDTH - 6, 6 + inset, SEARCH_WIDTH, 16, Component.translatable("screen.astronautics.galaxy_map.search"))
 		search.setHint(Component.translatable("screen.astronautics.galaxy_map.search_hint"))
 		search.setMaxLength(64)
 		search.setValue(searchedFor)
@@ -246,7 +251,10 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			else if (tooMany) "too many stars here: zoom in" else "${shown.size} stars shown",
 			"left drag: orbit, right drag: pan, scroll: zoom, click a star or sector: focus, H: home, T: above, E: edge on",
 		)
-		for ((n, line) in lines.withIndex()) graphics.drawString(font, line, 6, 6 + 10 * n, 0xFFC0C8D8.toInt())
+		// (As a view of the map screen, only what a player wants to know.)
+		val told = if (inset == 0) lines else listOf("Sector ${focusSectorName()}, from %.3g light years".format(distance), lines[3],
+			"Left drag turns, right drag moves, scroll zooms", "Click a star or sector to go to it, H for home")
+		for ((n, line) in told.withIndex()) graphics.drawString(font, line, 6, 6 + inset + 10 * n, 0xFFC0C8D8.toInt())
 		super.render(graphics, mouseX, mouseY, partialTick)
 		drawResults(graphics, mouseX, mouseY)
 		hovered?.let { tooltip(graphics, it, mouseX, mouseY) }
@@ -774,6 +782,10 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		focus[0] = focusX; focus[1] = focusY; focus[2] = focusZ
 		this.distance = distance; this.pitch = pitch; this.yaw = yaw
 	}
+
+	/** Whether its focus is within [reach] light years of [at]. */
+	fun looksAt(at: DoubleArray, reach: Double): Boolean =
+		sqrt((focus[0] - at[0]).pow(2) + (focus[1] - at[1]).pow(2) + (focus[2] - at[2]).pow(2)) <= reach
 
 	/** (For tests: a search typed.) */
 	fun type(text: String) = search.setValue(text)

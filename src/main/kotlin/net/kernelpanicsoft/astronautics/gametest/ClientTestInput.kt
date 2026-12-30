@@ -1,12 +1,13 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.client.map.Minimap
 import net.minecraft.client.Minecraft
 import java.nio.file.Files
 import java.nio.file.Path
 
 /**
  * Holds the client still for client GameTests: fullscreen at the display's own resolution, the mouse ignored
- * (MouseHandlerMixin), no pausing when focus is lost. So screenshots and timings repeat, whatever the user does.
+ * (MouseHandlerMixin), no pausing when focus is lost, no minimap. So screenshots and timings repeat, whatever the user does.
  */
 object ClientTestInput {
 	@JvmField
@@ -33,6 +34,7 @@ object ClientTestInput {
 	fun lock(minecraft: Minecraft) {
 		if (locked) return
 		locked = true
+		Minimap.hidden = true
 		wasFullscreen = minecraft.window.isFullscreen
 		pausedOnFocusLoss = minecraft.options.pauseOnLostFocus
 		minecraft.options.pauseOnLostFocus = false
@@ -43,6 +45,7 @@ object ClientTestInput {
 	fun unlock(minecraft: Minecraft) {
 		if (!locked) return
 		locked = false
+		Minimap.hidden = false
 		minecraft.options.pauseOnLostFocus = pausedOnFocusLoss
 		if (minecraft.window.isFullscreen != wasFullscreen) minecraft.window.toggleFullScreen()
 	}

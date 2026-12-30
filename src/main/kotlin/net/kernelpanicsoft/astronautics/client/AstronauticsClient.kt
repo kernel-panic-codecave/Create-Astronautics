@@ -32,6 +32,7 @@ import net.kernelpanicsoft.astronautics.client.flight.ThrusterRenderer
 import net.kernelpanicsoft.astronautics.client.deform.NoodleRenderer
 import net.kernelpanicsoft.astronautics.client.light.LightDelay
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
+import net.kernelpanicsoft.astronautics.client.map.MapClient
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevTrackModel
 import net.kernelpanicsoft.astronautics.client.ponder.AstronauticsPonderPlugin
 import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
@@ -109,6 +110,7 @@ object AstronauticsClient {
 		ReferenceShot.init()
 		DebugCommands.init()
 		FlightClient.init()
+		MapClient.init()
 		SpaceMusic.init()
 		ShipSounds.init()
 		Lens.init()

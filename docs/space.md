@@ -1015,7 +1015,7 @@ with its volume and strength.
 
 ## The map (G)
 
-One map, opened on a key (G by default, rebindable), at the scale of where you are: a system's if you're in one (a
+One map and one screen, opened on a key (G by default, rebindable), at the scale of where you are, every view of it reached by zooming: a system's if you're in one (a
 frame in its space, a sphere of influence, a planet's surface), the galaxy's elsewhere; out of a system's onto the
 galaxy's, and into a star's from it (the galaxy map, built: GalaxyMapScreen).
 - **The system's,** KSP's map view: its star, planets and moons (globes near, markers far; one picked, the view
@@ -1028,6 +1028,40 @@ galaxy's, and into a star's from it (the galaxy map, built: GalaxyMapScreen).
 - **At real proportions** (low orbit to Neptune a billion to one): its origin on what it's round, its zoom by
   logarithm, true to any.
 - **Later:** maneuver nodes set on it (the autopilot's plans).
+
+### The ground's map
+
+On a planet the same key opens the ground's map, Google Earth's way, in JourneyMap's and Xaero's look (grey bevelled buttons, dark strips, a
+framed minimap); the globe, the system and the galaxy are its other views. Agreed with the user, 2026-12-30:
+
+- **Your own map first.** Till there's a satellite everyone keeps their own, as with any mapping mod: the ground they've had loaded, and
+  nothing else. A satellite's members have theirs merged (the newest look at each place kept), and routes over it.
+- **Two satellites.** A mapping one (Survey satellites, below) adds the strips it passes over and plans routes; a GPS one shows its members, ships
+  and trains live and guides turn by turn. Whoever launches one says who has it: players, a team, or everyone. What's been merged
+  stays with whoever loses it.
+- **Painted far, real near:** colour and height tiles zoomed out and on the minimap; zoomed right in, where the map has the detail, the far
+  terrain's own voxels fade in, to tilt and turn. Ground nobody's seen: its profile, grey, without detail.
+- **Routes** weigh slopes (walking the long way round a hill if that's quicker) and take a train line players have registered if it's faster.
+- **One screen** (the user, 2026-12-30: the galaxy's is the same one, zoomed all the way out): the ground scrolled out is the galaxy, and the galaxy
+  scrolled in on where you are, the ground (built); the globe and the system come between them as they're built.
+- **True north is up,** not the blocks' (Guyou's, above); the minimap turns with you or stays north up.
+
+**Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up; 3. the globe, unseen ground's profile;
+4. survey satellites; 5. access, merged maps, GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the system's view.
+
+**With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
+with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
+they allow it. As Create draws its trains on both: JourneyMap by its API (v2: its full-screen render event, overlays, waypoints), Xaero's World
+Map by a mixin into its map screen, guarded, as Create hasn't an API to use there. Create's trains are on both already. What stays on ours:
+the globe, true north up, folded edges and the 3D close-up; theirs are flat, by the blocks' grid. Optional, never needed or bundled.
+
+**How it's kept (map/, client/map/).** A tile is 256 blocks square: each column's top block, its biome, its height and how deep the
+water over it is (MapTile), with its own table of blocks and biomes so it can be sent or merged as it is; a file each, in the world's
+`data/astronautics/map/<level>/` or a server's `.astronautics/map/<server>/<seed>/<level>/`. Not colours: a resource pack changes those.
+Over them a pyramid of painted tiles, each pixel the mean of four, height too, so relief is shaded at every zoom by its own slopes.
+Everything but the reading of a loaded chunk's columns and the upload of a finished picture is on the map's own thread. A chunk is read as it loads, then
+again in turn while it's near. Past a planet's edges the map's drawn again as its ground folds (PlanetNoise.Shape.onto), so it has no edge.
+A level with a roof (the Nether) is mapped at the height you're at.
 
 ## Probes
 
@@ -1102,7 +1136,7 @@ written as a plan.
    6. The Realistic world type (Terrain of our own, below), each its own commit, with pictures before the next: land and rivers
       (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles (built); ores by world (built).
 5. Black holes in systems and cells; compact bodies' lensing (built; relativistic orbits and clocks near the core to do).
-6. The system screen.
+6. The system screen (The map, above: its own order).
 7. Gas and dust (galaxy model, map, sky).
 8. Stars' lives and supernovae.
 9. The flight computer, and with it the controls' rework: modular control panels based on Loconautics' (Ships: engines, RCS
