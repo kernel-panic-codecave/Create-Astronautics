@@ -1,9 +1,8 @@
 // A tear in space (RiftModule): a solid, branching, faceted shape (RiftShape: how far inside it each place round it is, by its
 // own axes, in blocks), and inside its faces its throat to its other end, as jagged (physics-core RiftThroat): a sheet in four dimensions,
 // light straight along it. What goes into a face is followed through (rift_enter, rift_follow) and out of whichever end it comes to (rift_leave), and what's
-// round that end's seen there: this one's again, where it's turned back. Light that goes round and round in there on its way lights what's
-// seen by it: the edges between what's seen by one way through and by another. Light runs along its outline too, as it's seen from wherever the eye is:
-// from any side it's a crack, another one from each. Light going by it is drawn in to its nearest face, step by step along its way,
+// round that end's seen there: this one's again, where it's turned back. Light runs along its outline, as it's seen from wherever the eye is,
+// laid over all that's bent, never bent itself nor seen through the throat: from any side it's a crack, another one from each. Light going by it is drawn in to its nearest face, step by step along its way,
 // harder the nearer it goes, as by a mass spread all through it: what's straight behind it is seen all round it, in a ring along
 // its own outline (an Einstein ring, not round, as it isn't), and inside that the sky over again, the other way round.
 //
@@ -88,11 +87,10 @@ void rift_enter(vec3 y, vec3 d, bool atB, float len, float reach, out vec4 x, ou
     u = rift_tip(u, vec4(s * m, 0.0), n);
 }
 
-// On from [x] along [u] to whichever end it comes to; false if it's round and round in there still. [slow]: how far it's gone (blocks) hardly getting on at all.
-bool rift_follow(inout vec4 x, inout vec4 u, inout vec4 n, float len, float reach, out float slow) {
+// On from [x] along [u] to whichever end it comes to; false if it's round and round in there still.
+bool rift_follow(inout vec4 x, inout vec4 u, inout vec4 n, float len, float reach) {
     float stride = reach / 60.0;
     float most = 0.0125 * reach;
-    slow = 0.0;
     for (int i = 0; i < lensLoops(200); i++) {
         x += u * stride;
         vec4 now;
@@ -101,7 +99,6 @@ bool rift_follow(inout vec4 x, inout vec4 u, inout vec4 n, float len, float reac
         now /= max(length(now), 1e-4);
         u = rift_tip(u, n, now);
         n = now;
-        slow += stride * max(0.0, 1.0 - abs(u.w) / 0.12);
         if (x.w <= 0.0 || x.w >= len) return true;
     }
     return false;
@@ -124,23 +121,15 @@ bool rift_leave(vec4 x, vec4 u, vec4 n, float len, float reach, out vec3 y, out 
     return atB;
 }
 
-// The light of going slowly through ([slow], rift_follow).
-vec3 rift_glow(float slow, float reach) {
-    float e = 1.0 - exp(-max(0.0, slow / reach - 0.1) / 0.33);
-    return vec3(0.42, 0.16, 0.85) * (1.2 * e) + vec3(0.55, 0.6, 0.25) * (0.6 * e * e * e);
-}
-
-// What's seen along [sight] (the level's axes) from in its throat: in which capture, from where by its middle, which way; and the light on the way. False: nothing, lost in there.
-bool rift_inside(vec3 sight, out int capture, out vec3 from, out vec3 dir, out vec3 light) {
+// What's seen along [sight] (the level's axes) from in its throat: in which capture, from where by its middle, which way. False: nothing, lost in there.
+bool rift_inside(vec3 sight, out int capture, out vec3 from, out vec3 dir) {
     int at = RIFT_GLOBALS;
     float len = lensData(at);
     float reach = lensData(at + 1);
     vec4 x = vec4(lensVec3(at + 2), lensData(at + 5));
     vec4 n = vec4(lensVec3(at + 6), lensData(at + 9));
     vec4 u = sight.x * vec4(lensVec3(at + 10), lensData(at + 13)) + sight.y * vec4(lensVec3(at + 14), lensData(at + 17)) + sight.z * vec4(lensVec3(at + 18), lensData(at + 21));
-    float slow;
-    bool out_ = rift_follow(x, u, n, len, reach, slow);
-    light = rift_glow(slow, reach);
+    bool out_ = rift_follow(x, u, n, len, reach);
     vec3 y;
     vec3 d;
     capture = int(lensData(at + 32));
@@ -280,10 +269,8 @@ float rift_body(int at, int globals, inout LensRay ray) {
         vec4 x;
         vec4 u;
         vec4 n;
-        float slow;
         rift_enter(p + d * hit, d, atB, len, reach, x, u, n);
-        bool comes = rift_follow(x, u, n, len, reach, slow);
-        vec3 light = rift_glow(slow, reach);
+        bool comes = rift_follow(x, u, n, len, reach);
         vec3 y;
         vec3 v;
         bool outB = rift_leave(x, u, n, len, reach, y, v);
@@ -292,7 +279,6 @@ float rift_body(int at, int globals, inout LensRay ray) {
         if (!comes || slot < 0) lensView(ray, vec3(0.02, 0.01, 0.03), hit);
         else if (outB == atB) lensLook(ray, hit, LOOK_NEAR, CAPTURE_NEAR + slot, centre + from, on);
         else lensLook(ray, hit, LOOK_CAPTURE, CAPTURE_FAR + slot, from, on);
-        lensGlow(ray, light);
     }
     // Light along its outline and nowhere else, whichever way it's seen from. (None from right by it, so going in is seen to change
     // nothing; from far off no thinner than a pixel, only fainter.)

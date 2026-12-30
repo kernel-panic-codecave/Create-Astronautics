@@ -79,7 +79,7 @@ void main() {
     } else if (InThroat == 2 && sceneAt > lensData(RIFT_GLOBALS + 22)) {
         // (A tear's, jagged: followed through it, lens_modules/rift.glsl.)
         lookKind = LOOK_CAPTURE;
-        if (!rift_inside(dir, lookCapture, lookFrom, lookDir, front)) {
+        if (!rift_inside(dir, lookCapture, lookFrom, lookDir)) {
             lookKind = -1;
             colour = vec3(0.02, 0.01, 0.03);
         }

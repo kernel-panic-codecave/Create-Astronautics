@@ -49,11 +49,11 @@ object PlayerOrientation {
 	/**
 	 * To the client: its player was carried into [level] (or over a throat's edge in it), its frame turned by [turn],
 	 * and its motion changed by ([kickX], [kickY], [kickZ]) blocks a tick along that level's axes (a planet's ground
-	 * turning under it: SurfaceCrossing).
+	 * turning under it: SurfaceCrossing). [number]: which of the turns it's been sent this is ([Motion]).
 	 */
 	@Serializable
 	data class Turn(val level: SResourceLocation, @Serializable(with = QuaterniondSerializer::class) val turn: Quaterniond,
-			val kickX: Double = 0.0, val kickY: Double = 0.0, val kickZ: Double = 0.0) : ClientboundPacket {
+			val kickX: Double = 0.0, val kickY: Double = 0.0, val kickZ: Double = 0.0, val number: Int = 0) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) = onTurn(this)
 	}
 
@@ -66,6 +66,33 @@ object PlayerOrientation {
 			if (isUpright(frame)) frames.remove(player) else frames[player] = Quaterniond(frame).normalize()
 		}
 	}
+
+	/**
+	 * To the server: how the client's player moves ([x], [y], [z] blocks a tick, along its level's axes), where that's needed ([told]); as
+	 * of the turn numbered [turns]. (From its places it can't be told: a client that's held up says nothing a while, then where it's got to.)
+	 */
+	@Serializable
+	data class Motion(val x: Double, val y: Double, val z: Double, val turns: Int) : ServerboundPacket {
+		override fun handleOnServer(context: IPacketContext) {
+			val player = context.player as? ServerPlayer ?: return
+			if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return
+			val last = motions[player]
+			// (From before a turn that's still on its way to it: what that makes of it's known here already.)
+			if (last != null && last.level == player.level().dimension() && turns < last.turns) return
+			motions[player] = Moving(player.level().dimension(), Vec3(x, y, z), last?.turns ?: 0)
+		}
+	}
+
+	/** How a player moves in [level] ([motion], a tick), after [turns] turns. */
+	private class Moving(val level: ResourceKey<Level>, val motion: Vec3, val turns: Int)
+
+	private val motions = WeakHashMap<ServerPlayer, Moving>()
+
+	/** Whether a client tells the server its player's motion in [level]: wherever it may go into a natural wormhole, or be in one. */
+	fun told(level: ResourceKey<Level>): Boolean = level == Level.END || LocalFrames.idOf(level) != null
+
+	/** On the server: how [player] moves (blocks a tick, along its level's axes), where that's [told]. */
+	fun motion(player: ServerPlayer): Vec3 = motions[player]?.takeIf { it.level == player.level().dimension() }?.motion ?: Vec3.ZERO
 
 	/** The server's copy of each player's frame (none: upright). */
 	private val frames = WeakHashMap<ServerPlayer, Quaterniond>()
@@ -174,7 +201,10 @@ object PlayerOrientation {
 		require(isFinite(by)) { "a turn that isn't one: $by" }
 		val frame = Quaterniond(by).mul(frames[player] ?: Quaterniond()).normalize()
 		if (isUpright(frame)) frames.remove(player) else frames[player] = frame
-		AstronauticsNetwork.toPlayer(player, Turn(level.location(), Quaterniond(by), kick.x, kick.y, kick.z))
+		val last = motions[player]
+		val number = (last?.turns ?: 0) + 1
+		motions[player] = Moving(level, turn(by, last?.motion ?: Vec3.ZERO).add(kick), number)
+		AstronauticsNetwork.toPlayer(player, Turn(level.location(), Quaterniond(by), kick.x, kick.y, kick.z, number))
 	}
 
 	/**
@@ -202,7 +232,7 @@ object PlayerOrientation {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
-		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
+		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { (it.entity as? ServerPlayer)?.let { player -> frames.remove(player); motions.remove(player) } }
 		// (A command's teleport into another level means its yaw and pitch there as that level's: our crossings carry a
 		// frame across, a command doesn't.)
 		NeoForge.EVENT_BUS.addListener<EntityTeleportEvent.TeleportCommand> { (it.entity as? ServerPlayer)?.let(commanded::add) }

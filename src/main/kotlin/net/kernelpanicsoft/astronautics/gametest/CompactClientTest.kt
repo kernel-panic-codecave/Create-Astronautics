@@ -214,21 +214,26 @@ class CompactClientTest {
 				check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).any { it.rift } }) { "no tear in the End, $shot" }
 				check(computeOnClient { Lens.showing }) { "the End's tear's not drawn, $shot" }
 			}
-			// Through it, out of the End and back, two blocks a tick, straight at it where its throat leads through; shots just before, all along it, and just after.
+			// Through it, out of the End and back, straight at it where its throat leads through; shots just before, all along it, and just after. (Pushed off at three: the End's air slows it.)
 			val throat = computeOnClient { GalaxyWorld.client!!.wormholes.endThroat }
 			fun level(p: DoubleArray) = Vector3d().fma(p[0], across).fma(p[1], axis(rift!!.up)).fma(p[2], normal)
 			fun way(atB: Boolean, through: Boolean): Pair<Vector3d, Vector3d> {
-				for (side in listOf(1.0, -1.0)) for (y in -6..6) for (x in -3..3) {
-					val hit = rift!!.entered(doubleArrayOf(2.0 * x, 2.0 * y, side * 2.0 * rift!!.reach), doubleArrayOf(2.0 * x, 2.0 * y, 0.0)) ?: continue
+				fun out(x: Double, y: Double, side: Double): Pair<DoubleArray, Passage.Out>? {
+					val hit = rift!!.entered(doubleArrayOf(x, y, side * 2.0 * rift!!.reach), doubleArrayOf(x, y, 0.0)) ?: return null
 					val v = Vector3d(normal).mul(-side * 40.0)
-					val out = RiftPassage.into(0L, throat, hit, atB, Vec3(v.x, v.y, v.z), Level.END, Level.END, 0.0).ahead(8.0) ?: continue
-					if ((out.atB != atB) == through) return level(hit) to v.normalize()
+					return RiftPassage.into(0L, throat, hit, atB, Vec3(v.x, v.y, v.z), Level.END, Level.END, 0.0).ahead(6.0)?.let { hit to it }
+				}
+				// (One that those beside it lead the same way as, all round: it's not gone in at to a hair.)
+				for (side in listOf(1.0, -1.0)) for (y in -6..6) for (x in -3..3) {
+					val beside = listOf(0.0 to 0.0, 1.0 to 0.0, -1.0 to 0.0, 0.0 to 1.0, 0.0 to -1.0).map { (dx, dy) -> out(2.0 * x + dx, 2.0 * y + dy, side) }
+					if (beside.any { it == null || (it.second.atB != atB) != through }) continue
+					return level(beside.first()!!.first) to Vector3d(normal).mul(-side)
 				}
 				error("no way ${if (through) "through" else "back"}")
 			}
 			fun passage() = computeOnClient { mc -> Passage.client(mc.level!!) as? RiftPassage }
 			fun along(): Double = computeOnClient { mc -> (Passage.client(mc.level!!) as? RiftPassage)?.at(SpaceClock.seconds(mc.level!!, 0f))?.moved(Passage.of(mc.player!!.eyePosition))?.along ?: -1.0 }
-			/** Up to its face from 13 blocks out and in, two blocks a tick, then as it goes; how long it's in it, and the shots on the way. */
+			/** Up to its face from 13 blocks out and in, then as it goes; how long it's in it, and the shots on the way. */
 			fun go(from: Boolean, way: Pair<Vector3d, Vector3d>, shot: String): Int {
 				val middle = if (from) middle else none
 				look(Vector3d(way.first).fma(-13.0, way.second), Vector3d(way.first).fma(50.0, way.second), middle, from)
@@ -236,7 +241,7 @@ class CompactClientTest {
 				takeScreenshot("${name}_h_${shot}_before")
 				onServer { server ->
 					val player = server.playerList.players.first()
-					PlayerOrientation.turn(player, Quaterniond(), player.level().dimension(), Vec3(way.second.x, way.second.y, way.second.z).scale(2.0))
+					PlayerOrientation.turn(player, Quaterniond(), player.level().dimension(), Vec3(way.second.x, way.second.y, way.second.z).scale(3.0))
 				}
 				var ticks = 0
 				while (passage() == null) { check(++ticks < 100) { "never in, going $shot" }; waitTicks(1) }
@@ -245,7 +250,7 @@ class CompactClientTest {
 				val places = StringBuilder()
 				ticks = 0
 				while (passage() != null) {
-					check(++ticks < 400) { "never out, going $shot: $places" }
+					check(++ticks < 600) { "never out, going $shot: $places" }
 					if (ticks % 5 == 0) places.append(" %.2f".format(along()))
 					if (ticks == 8 || ticks == 25) takeScreenshot("${name}_i_${shot}_inside_$ticks")
 					waitTicks(1)

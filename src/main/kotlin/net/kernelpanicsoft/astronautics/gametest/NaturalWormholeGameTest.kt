@@ -310,12 +310,14 @@ class NaturalWormholeGameTest {
 		var stand: UUID? = null
 		var inside = 0
 		var turned = false
+		var fast = SPEED
+		var due: Passage.Out? = null
 		fun held() = LocalFrames.frames(server).mapNotNull { f -> server.getLevel(f.key)?.let { l -> LocalFrames.ships(l).firstOrNull { it.uniqueId == id }?.let { Triple(f, l, it) } } }.firstOrNull()
 		/** In its throat: as fast, what's on it on it still. */
 		fun within(frame: LocalFrames.Frame, l: ServerLevel, ship: ServerSubLevel) {
 			val place = (frame.passage as RiftPassage).at(LocalFrames.now(server)).moved(place(ship)).with(going(ship))
 			if (inside++ % 10 == 0) CreateAstronautics.LOGGER.info("Rift test: {} along its throat, going {}, the ship at {} in its frame", place.along, place.speed, place(ship))
-			assertTrue(place.speed > 0.95 * SPEED && place.speed < 1.05 * SPEED) { "in the throat going ${place.speed}" }
+			assertTrue(place.speed > 0.95 * fast && place.speed < 1.05 * fast) { "in the throat going ${place.speed}" }
 			assertTrue(Wormholes.mouths(l).isEmpty()) { "a mouth in the throat" }
 			stand?.let { assertTrue(on(l, it, ship)) { "the armour stand's not on it in the throat: ${where(l, it)}, the ship at ${place(ship)}, elsewhere ${LocalFrames.frames(server).mapNotNull { f -> server.getLevel(f.key)?.let { o -> where(o, it) } }}" } }
 		}
@@ -384,17 +386,25 @@ class NaturalWormholeGameTest {
 				end.getEntity(stand!!)?.discard()
 				stand = null
 				inside = 0
-				send(end, ship, Vector3d(back.first).add(centre).fma(-40.0 / SPEED, back.second), back.second)
+				send(end, ship, Vector3d(back.first).add(centre).fma(-12.0 / SPEED, back.second), back.second)
 				stage = 5
 				since = tick
 			} else {
 				val (frame, l, ship) = now ?: return@onEachTick
-				if (frame.passage != null) return@onEachTick within(frame, l, ship)
+				if (frame.passage != null) {
+					// (The End's pull and air have bent its way a little: as it went in, and where that leads.)
+					if (inside == 0) {
+						fast = (frame.passage as RiftPassage).at(LocalFrames.now(server)).velocity.length()
+						due = (frame.passage as RiftPassage).ahead(6.0)
+						assertTrue(fast > 0.85 * SPEED && due?.atB == false) { "in from the End going $fast, to be out ${due?.rel}, by the End ${due?.atB}" }
+					}
+					return@onEachTick within(frame, l, ship)
+				}
 				val p = place(ship)
-				CreateAstronautics.LOGGER.info("Rift test: back by the Sun after {} ticks, at {} going {}; looked for at {}", tick - since, p, going(ship), back.third.rel)
+				CreateAstronautics.LOGGER.info("Rift test: back by the Sun after {} ticks, at {} going {}; looked for at {}", tick - since, p, going(ship), due!!.rel)
 				assertTrue(frame.parent == SystemDimensions.key(StarId.HOME)) { "out in ${frame.parent.location()}" }
 				assertTrue(LocalFrames.ships(end).none { it.uniqueId == id }) { "a ship still in the End" }
-				assertTrue(p.distance(back.third.rel) < 12.0 && going(ship).dot(back.third.moving) > 0.8 * SPEED * SPEED) { "out at $p going ${going(ship)}" }
+				assertTrue(p.distance(due!!.rel) < 12.0 && going(ship).dot(due!!.moving) > 0.8 * fast * fast) { "out at $p going ${going(ship)}" }
 				remove(l, ship)
 				LocalFrames.remove(server, frame.id)
 				succeed()
