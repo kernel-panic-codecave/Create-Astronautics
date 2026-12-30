@@ -82,8 +82,7 @@ object Rifts {
 			val hit = rift.entered(before, now) ?: continue
 			// (Aboard a ship: with it, or not at all.)
 			if (Throats.shipOf(entity) != null) continue
-			fun along(k: Int) = 20.0 * ((now[0] - before[0]) * rift.across[k] + (now[1] - before[1]) * rift.up[k] + (now[2] - before[2]) * rift.normal[k])
-			return Entered(hit, middle, Vec3(along(0), along(1), along(2)), emptyList(), listOf(entity))
+			return Entered(hit, middle, NaturalWormholes.velocity(entity), emptyList(), listOf(entity))
 		}
 		return null
 	}

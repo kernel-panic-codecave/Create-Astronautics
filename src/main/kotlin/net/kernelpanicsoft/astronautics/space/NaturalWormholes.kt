@@ -128,7 +128,7 @@ object NaturalWormholes {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { near.clear(); was.clear(); Rifts.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { near.clear(); paces.clear(); Rifts.clear() }
 	}
 
 	/** Those there's something near. */
@@ -197,14 +197,34 @@ object NaturalWormholes {
 	/** Each frame near enough a mouth to come up to it soon, and that mouth ([look]). */
 	private val near = HashMap<Long, LocalFrames.Mouth>()
 
-	/** Where each player by a mouth or in a throat was last tick, for how they move (their clients move them). */
-	private val was = WeakHashMap<ServerPlayer, Pair<ResourceKey<Level>, Vec3>>()
+	/** Where each player by a mouth or in a throat was these last ticks ([PACED] at most), for how they move (their clients move them). */
+	private class Pace(val level: ResourceKey<Level>) { val places = ArrayDeque<Vec3>() }
+
+	private val paces = WeakHashMap<ServerPlayer, Pace>()
+
+	/** (Several: a client that's held up says nothing a while, then where it's got to since, all in a tick.) */
+	private const val PACED = 10
+
+	/** Another tick of [player]. */
+	private fun pace(player: ServerPlayer) {
+		val pace = paces[player]?.takeIf { it.level == player.level().dimension() } ?: Pace(player.level().dimension()).also { paces[player] = it }
+		pace.places += player.position()
+		if (pace.places.size > PACED) pace.places.removeFirst()
+	}
 
 	/** How [entity] moves (blocks a second). */
-	private fun velocity(entity: Entity): Vec3 {
+	fun velocity(entity: Entity): Vec3 {
 		if (entity !is ServerPlayer) return PlayerOrientation.velocity(entity).scale(20.0)
-		val (level, then) = was[entity] ?: return Vec3.ZERO
-		return if (level == entity.level().dimension()) entity.position().subtract(then).scale(20.0) else Vec3.ZERO
+		val pace = paces[entity]?.takeIf { it.level == entity.level().dimension() } ?: return Vec3.ZERO
+		// (Where it is now's the last of them, or this tick's still to be put with them.)
+		val ticks = pace.places.size - if (pace.places.last() == entity.position()) 1 else 0
+		return if (ticks == 0) Vec3.ZERO else entity.position().subtract(pace.places.first()).scale(20.0 / ticks)
+	}
+
+	/** [LocalFrames.shift], its players' paces begun again. */
+	private fun shift(level: ServerLevel, about: Vector3d, to: Vector3d, turn: Quaterniond, boost: Vector3d) {
+		LocalFrames.shift(level, about, to, turn, boost)
+		for (player in level.players()) paces -= player
 	}
 
 	private fun tick(server: MinecraftServer) {
@@ -216,7 +236,7 @@ object NaturalWormholes {
 			if (frame.passage != null) through(server, galaxy, frame, level, t)
 			else if (frame.mouth != null) beside(server, galaxy, frame, level, t)
 			else near[frame.id]?.let { come(server, galaxy, frame, level, it, t) }
-			if (frame.mouth != null || frame.passage != null) for (player in level.players()) was[player] = level.dimension() to player.position()
+			if (frame.mouth != null || frame.passage != null) for (player in level.players()) pace(player)
 		}
 		fromTheEnd(server, galaxy)
 	}
@@ -277,7 +297,7 @@ object NaturalWormholes {
 		fun apart(a: DoubleArray, b: DoubleArray) = Vector3d(a[0] - b[0], a[1] - b[1], a[2] - b[2]).mul(SphereFrames.SYSTEM_GRID)
 		val from = apart(m, r)
 		if (from.length() >= JOIN) return
-		LocalFrames.shift(level, from, Vector3d(), Quaterniond(), apart(v, u))
+		shift(level, from, Vector3d(), Quaterniond(), apart(v, u))
 		frame.fall = orbit
 		frame.mouth = mouth
 		portal(server, frame, level)
@@ -367,7 +387,7 @@ object NaturalWormholes {
 			}
 			portal(server, other, there)
 		}
-		LocalFrames.shift(inside, Passage.of(at), Vector3d(), Quaterniond(), Passage.of(v).negate())
+		shift(inside, Passage.of(at), Vector3d(), Quaterniond(), Passage.of(v).negate())
 		return going
 	}
 
@@ -393,6 +413,7 @@ object NaturalWormholes {
 		val level = server.getLevel(Level.END) ?: return
 		val centre = middle(galaxy, Level.END)
 		portal(server, LocalFrames.Mouth(link.id, StarId.END), level, centre)
+		for (player in level.players()) pace(player)
 		val into = Rifts.entered(level, centre, galaxy.wormholes.endRift) ?: return
 		val made = make(server, link) ?: return
 		val t = LocalFrames.now(server)
@@ -428,7 +449,7 @@ object NaturalWormholes {
 		val place = passage.at(t).moved(at).with(moving)
 		place.out()?.let { return leave(server, galaxy, frame, level, it, at, moving) }
 		if (at.length() > RECENTRE) {
-			LocalFrames.shift(level, at, Vector3d(), Quaterniond(), Vector3d(moving).negate())
+			shift(level, at, Vector3d(), Quaterniond(), Vector3d(moving).negate())
 			frame.passage = passage.from(place, t)
 			LocalFrames.changed(server)
 		} else if (t - passage.epoch > AFRESH / 20.0) {
@@ -469,7 +490,7 @@ object NaturalWormholes {
 			for (ship in LocalFrames.ships(end)) if (ship.uniqueId in ids) Rifts.left(end, ship)
 			if (!held(level)) LocalFrames.remove(server, frame.id)
 		} else {
-			LocalFrames.shift(level, at, out.rel, out.turn, boost)
+			shift(level, at, out.rel, out.turn, boost)
 			frame.parent = SystemDimensions.key(star)
 			frame.fall = orbit(galaxy, link, star)!!
 			frame.passage = null

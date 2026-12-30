@@ -317,7 +317,7 @@ class NaturalWormholeGameTest {
 			if (inside++ % 10 == 0) CreateAstronautics.LOGGER.info("Rift test: {} along its throat, going {}, the ship at {} in its frame", place.along, place.speed, place(ship))
 			assertTrue(place.speed > 0.95 * SPEED && place.speed < 1.05 * SPEED) { "in the throat going ${place.speed}" }
 			assertTrue(Wormholes.mouths(l).isEmpty()) { "a mouth in the throat" }
-			stand?.let { assertTrue(on(l, it, ship)) { "the armour stand's not on it in the throat" } }
+			stand?.let { assertTrue(on(l, it, ship)) { "the armour stand's not on it in the throat: ${where(l, it)}, the ship at ${place(ship)}, elsewhere ${LocalFrames.frames(server).mapNotNull { f -> server.getLevel(f.key)?.let { o -> where(o, it) } }}" } }
 		}
 		onEachTick {
 			tick++
@@ -339,7 +339,7 @@ class NaturalWormholeGameTest {
 			} else if (stage == 2) {
 				// (In, and turned back a third of a second on; out by where it went in.)
 				val (frame, l, s) = now ?: throw GameTestAssertException("gone, turning back")
-				if (stand == null && place(s).distance(out.first) < 15.0) stand = stand(l, s)
+				if (stand == null && !turned && place(s).distance(out.first) < 15.0) stand = stand(l, s)
 				if (frame.passage != null) {
 					within(frame, l, s)
 					if (!turned && inside > 6) {
@@ -347,14 +347,15 @@ class NaturalWormholeGameTest {
 						val v = (frame.passage as RiftPassage).at(LocalFrames.now(server)).velocity
 						RigidBodyHandle.of(s)!!.addLinearAndAngularVelocity(Vector3d(v).mul(-2.0).sub(going(s)), Vector3d())
 						turned = true
+						// (Turned from under it: what's only standing on it isn't.)
+						l.getEntity(stand!!)?.discard()
+						stand = null
 					}
 				} else if (turned) {
 					CreateAstronautics.LOGGER.info("Rift test: turned back, out at {}, in at {}, going {}", place(s), out.first, going(s))
 					assertTrue(frame.parent == SystemDimensions.key(StarId.HOME) && place(s).distance(out.first) < 20.0) { "out at ${place(s)}, in at ${out.first}" }
-					assertTrue(going(s).dot(out.second) < 0.0 && on(l, stand!!, s)) { "out going ${going(s)}, or the armour stand's off it" }
+					assertTrue(going(s).dot(out.second) < 0.0) { "out going ${going(s)}" }
 					send(l, s, Vector3d(out.first).fma(-40.0 / SPEED, out.second), out.second)
-					l.getEntity(stand!!)?.discard()
-					stand = null
 					inside = 0
 					stage = 3
 					since = tick
