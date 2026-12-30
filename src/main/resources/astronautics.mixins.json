@@ -60,6 +60,7 @@
   "mixins": [
     "HighShipChunksMixin",
     "PlotChangeMixin",
+    "world.DedicatedServerPropertiesMixin",
     "world.HighPlayerChunksMixin",
     "world.StuckChunkSaveMixin",
     "world.SpawnOnLandMixin",
@@ -116,6 +117,9 @@
     "world.StrataCarverMixin",
     "world.StrataOreMixin",
     "world.StrataRockMixin",
+    "world.LayeredOreMixin",
+    "world.ScatteredOreMixin",
+    "world.ShallowOreMixin",
     "world.StructureSeamMixin",
     "world.RandomStateNoiseMixin",
     "world.SurfaceSystemSeamMixin",

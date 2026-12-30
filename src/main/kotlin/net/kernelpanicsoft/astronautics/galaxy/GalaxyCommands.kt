@@ -84,10 +84,10 @@ object GalaxyCommands {
 			"%.3g".format(companion.mass), "%.0f".format(companion.temperature), "%.3g".format(companion.orbit.a))
 		for (planet in system.planets) {
 			lines += Component.translatable("commands.astronautics.galaxy.planet", planet.path, planet.name, planet.planetClass.letter,
-				PlanetClassFiles.name(planet.planetClass, Ores.about(star.id, planet)), planet.build.description, "%.3g".format(planet.orbit.a), "%.3g".format(planet.mass), "%.3g".format(planet.orbit.period),
+				PlanetClassFiles.name(planet.planetClass, Ores.about(ctx.source.registryAccess(), star.id, planet)), planet.build.description, "%.3g".format(planet.orbit.a), "%.3g".format(planet.mass), "%.3g".format(planet.orbit.period),
 				planet.moons.size, if (planet.overworld) Component.translatable("commands.astronautics.galaxy.overworld") else Component.empty())
 			for (moon in planet.moons) lines += Component.translatable("commands.astronautics.galaxy.moon", moon.path, moon.name,
-				moon.planetClass.letter, PlanetClassFiles.name(moon.planetClass, Ores.about(star.id, moon)), "%.3g".format(moon.mass))
+				moon.planetClass.letter, PlanetClassFiles.name(moon.planetClass, Ores.about(ctx.source.registryAccess(), star.id, moon)), "%.3g".format(moon.mass))
 		}
 		for (belt in system.belts) lines += Component.translatable("commands.astronautics.galaxy.belt", belt.name, "%.3g".format(belt.inner), "%.3g".format(belt.outer))
 		for (link in system.wormholes) {

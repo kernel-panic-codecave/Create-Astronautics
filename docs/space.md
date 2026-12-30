@@ -1104,7 +1104,7 @@ written as a plan.
       voxel (built; two by two, too slow to load). Before the pack patcher, which gives packs that map.
    5. Clouds: the vanilla style and the pack patcher (Complementary only for now; the other packs' patches later); the shell seen from orbit, stylized and realistic (built); giants as thick air (built).
    6. The Realistic world type (Terrain of our own, below), each its own commit, with pictures before the next: land and rivers
-      (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles (built); ores by world.
+      (built); wear and surfaces by slope (built); strata (built); planet classes as data (built); each class's own rock (built); giants' styles (built); ores by world (built).
 5. Black holes in systems and cells; compact bodies' lensing (built; relativistic orbits and clocks near the core to do).
 6. The system screen.
 7. Gas and dust (galaxy model, map, sky).
@@ -1260,8 +1260,8 @@ written as a plan.
   that each planet style sets, so worlds differ in their land and not only their blocks; procedural systems' from what they
   are. To hold to: it goes round the planet (WholeNoise); a place's height is a function of the place alone, cheap enough to
   ask for coarse tiles of a whole globe, so worn valleys are either worked out in tiles that overlap or shaped into the noise,
-  and coarse levels agree with fine; a world type of its own, "Realistic", picked as a world's made (every planet's land in it
-  ours), the default type the game's own terrain or a pack's (Tectonic, Terralith) as now. Others' code only as its licence lets it.
+  and coarse levels agree with fine; a world type of its own, "Realistic", already chosen for a new world, a server's too (the user's;
+  every planet's land in it ours), the game's Default type its own terrain or a pack's (Tectonic, Terralith) as before. Others' code only as its licence lets it.
   - Land and rivers (built: `PlanetLand`, over physics-core's `Land` and `Drainage`): the "Realistic" world type, its height a
     formula of the place alone, worn as water would by channels in five sizes, each run down into the next. The great rivers
     are worked out over the whole planet, out from its seas, so all of them reach one; the rest where they're asked for.
@@ -1321,8 +1321,13 @@ written as a plan.
     (`PlanetClass.ores`, data driven, by the ore's tag) times its own luck, from its seed. An ore no class speaks of has only
     the luck, so a mod's is rich on one world and scarce on the next all the same. Coal only where there's been life enough
     to bury. The overworld's and the nether's are as the game has them. That many times as many veins, wherever the game or
-    a mod would put them (an ore feature, whose blocks say which ore it is).
-    Not yet: Create's layered ores, ancient debris and large veins, which aren't placed that way; how deep each lies.
+    a mod would put them (an ore feature, whose blocks say which ore it is; ancient debris too, on worlds made as the nether is).
+    Create's lumps in layers go into the land's own rock, on Earth too, and on a planet there are as many of each as it's rich in what
+    its stone's crushed for (`astronautics:bears/zinc` and the like, tags of blocks: asurine, crimsite, ochrum, veridium; a pack or mod
+    adds its own). The game's large veins, copper and iron, are where the game has them with so many times as much ore in their stone,
+    and none at all where there's none of it. A planet's own biomes, the top 25 blocks of its ground, have the ores of what's under
+    them (`Ores.shallow`): before, its cliffs had none.
+    Not yet: how deep each lies.
   - Seen from in a cave (`CutGround`): the far terrain has only the top of what's hollow (`FarCaves`), so where the loaded chunks end the ground's closed
     off by a dark face, from the world's bottom to just under its surface; else a cave going on past there
     looks out through the ground. Deep in the ground a fog as dark is thick before then, so the edge isn't seen (the user's).
