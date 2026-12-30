@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.util.Mth
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.math.PI
@@ -225,12 +226,16 @@ object LocalTime {
 	/** The new moon, of the game's phases. */
 	private const val NEW = 4
 
-	/** The last day time told on each thread, and by which level. */
-	private val told = ThreadLocal<Pair<Long, Level>?>()
+	/** The last day time told on each thread, and by which level: weakly, since the game's worker threads outlive a world. */
+	private val told = ThreadLocal<Pair<Long, WeakReference<Level>>?>()
 
 	/** [level]'s day time for whoever's asking, [time] the game's own. */
 	@JvmStatic
-	fun dayTime(level: Level, time: Long): Long = here(level)?.ticks?.also { told.set(it to level) } ?: time
+	fun dayTime(level: Level, time: Long): Long = here(level)?.ticks?.also { ticks ->
+		val last = told.get()
+		val same = last?.second?.takeIf { it.refersTo(level) }
+		if (same == null || last?.first != ticks) told.set(ticks to (same ?: WeakReference(level)))
+	} ?: time
 
 	/**
 	 * [level]'s moon's phase, as the game counts them (0 full, 4 new), or [own] if it goes by the game's day: where its moon really
@@ -241,7 +246,7 @@ object LocalTime {
 
 	/** The phase a dimension's type, which knows no level, makes of the day time [time] ([own]): its level's, if [time]'s what that was just told. */
 	@JvmStatic
-	fun moonPhase(time: Long, own: Int): Int = told.get()?.takeIf { it.first == time }?.let { moonPhase(it.second, own) } ?: own
+	fun moonPhase(time: Long, own: Int): Int = told.get()?.takeIf { it.first == time }?.second?.get()?.let { moonPhase(it, own) } ?: own
 
 	/** How the game has the Sun's angle in [level] for whoever's asking ([Time.angle]), or [own] if it goes by the game's day. */
 	@JvmStatic

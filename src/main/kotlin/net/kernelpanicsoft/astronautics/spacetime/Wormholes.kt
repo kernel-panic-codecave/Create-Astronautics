@@ -12,6 +12,7 @@ import net.kernelpanicsoft.astronautics.throat.Throats
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent
+import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
@@ -42,13 +43,13 @@ object Wormholes {
 	/** A tunnel's length unless given, in throats. */
 	const val DEFAULT_LENGTH = 8.0
 
-	/** Each level's loaded mouths, on either side. */
+	/** Each level's loaded mouths, on either side. Weakly, as each holds its level, and none leaves as a server stops. */
 	private val index = WeakHashMap<Level, MutableSet<WormholePortal>>()
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<EntityJoinLevelEvent> { event ->
 			val portal = event.entity as? WormholePortal ?: return@addListener
-			synchronized(index) { index.getOrPut(event.level) { HashSet() } += portal }
+			synchronized(index) { index.getOrPut(event.level) { Collections.newSetFromMap(WeakHashMap()) } += portal }
 		}
 		NeoForge.EVENT_BUS.addListener<EntityLeaveLevelEvent> { event ->
 			val portal = event.entity as? WormholePortal ?: return@addListener

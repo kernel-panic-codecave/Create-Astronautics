@@ -23,6 +23,7 @@
   },
   "mixins": [
     "ip_aeronautics.DimIntIdMapMixin",
+    "ip_aeronautics.LevelBoundCollisionCallbackMixin",
     "ip_aeronautics.PhysicsLibraryMixin",
     "tectonic.ConfigNoiseMixin"
   ]

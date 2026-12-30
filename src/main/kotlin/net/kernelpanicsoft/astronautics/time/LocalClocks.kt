@@ -15,6 +15,7 @@ import net.minecraft.world.ticks.LevelTicks
 import net.minecraft.world.ticks.ScheduledTick
 import net.neoforged.neoforge.event.level.LevelEvent
 import org.joml.Vector3d
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
@@ -61,7 +62,8 @@ object LocalClocks {
 
 	private const val RECHECK_TICKS = 20L
 	private val sectionClocks = WeakHashMap<LevelChunkSection, Clock>()
-	private val ticksOwners = WeakHashMap<LevelTicks<*>, ServerLevel>()
+	/** Whose each level's ticks are. Weak both ways: a level holds its ticks, so held here it'd keep itself, and its server. */
+	private val ticksOwners = WeakHashMap<LevelTicks<*>, WeakReference<ServerLevel>>()
 
 	private class ShipRate(val gameTime: Long, val rate: Double)
 
@@ -76,8 +78,8 @@ object LocalClocks {
 
 	fun onLevelLoad(event: LevelEvent.Load) {
 		val level = event.level as? ServerLevel ?: return
-		ticksOwners[level.blockTicks] = level
-		ticksOwners[level.fluidTicks] = level
+		ticksOwners[level.blockTicks] = WeakReference(level)
+		ticksOwners[level.fluidTicks] = WeakReference(level)
 	}
 
 	/** dτ/dt for something at rest at block [pos], or on the ship whose plot holds it. */
@@ -181,7 +183,7 @@ object LocalClocks {
 	@JvmStatic
 	fun <T> dilate(ticks: LevelTicks<T>, tick: ScheduledTick<T>): ScheduledTick<T> {
 		if (!enabled) return tick
-		val level = ticksOwners[ticks] ?: return tick
+		val level = ticksOwners[ticks]?.get() ?: return tick
 		val now = level.levelData.gameTime
 		val delay = tick.triggerTick() - now
 		if (delay <= 0) return tick

@@ -23,7 +23,7 @@ import kotlin.math.sqrt
  * ([BlackHoleEntity]); this keeps an index of them per level, on both sides, and hands out snapshots.
  */
 object SpacetimeField {
-	/** Live black-hole entities per level (both sides), kept by entity join/leave events. */
+	/** Live black-hole entities per level (both sides), kept by entity join/leave events. Weakly, as each holds its level, and none leaves as a server stops. */
 	// Both maps are shared by the client and server threads in singleplayer (each level's entry by only one of them).
 	private val index: MutableMap<Level, MutableSet<BlackHoleEntity>> = Collections.synchronizedMap(WeakHashMap())
 
@@ -61,7 +61,7 @@ object SpacetimeField {
 
 	fun onEntityJoin(event: EntityJoinLevelEvent) {
 		val hole = event.entity as? BlackHoleEntity ?: return
-		index.getOrPut(event.level) { LinkedHashSet() }.add(hole)
+		index.getOrPut(event.level) { Collections.newSetFromMap(WeakHashMap()) }.add(hole)
 		generation++
 	}
 
