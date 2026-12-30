@@ -14,12 +14,15 @@ import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * The ground's map, full screen (docs/space.md: The ground's map): true north up; dragged about, scrolled in and out toward the mouse;
@@ -40,6 +43,12 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	private var heldY = 0.0
 	private var dragging = false
 	private var dialing = false
+	/** The right button held: whether it's turned the map since (else it's a click). */
+	private var turning: Boolean? = null
+
+	/** The ground itself, zoomed right in. */
+	val closeUp = here?.let { CloseUp(it.map) }
+	private var compass: MapCompass? = null
 
 	private var listing = false
 	private var listed = 0
@@ -77,7 +86,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		rebuildWidgets()
 	}
 
-	override fun removed() { galaxy?.removed() }
+	override fun removed() { galaxy?.removed(); closeUp?.close() }
 
 	private fun follow() {
 		val player = Minecraft.getInstance().player ?: return
@@ -111,16 +120,18 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			button(if (here == null) width / 2 + ((BALL + 8) * MapLook.scale()).toInt() + 4 else (width - s) / 2, height - s - 4, "follow") { galaxyToYou(GALAXY_NEAR) }
 			return
 		}
+		compass = addRenderableWidget(MapCompass(width - s - 4, height - s - 4, { closeUp?.eye?.let { it.turn + MapClient.north(x, z) } ?: 0.0 }) { closeUp?.set(0.0, null) }.also { it.visible = false })
 		// (What's on the map, on the right, bowed as the dial is.)
 		fun toggle(at: Int, icon: String, get: () -> Boolean, set: (Boolean) -> Unit) {
-			val u = at / 2.0 - 1.0
-			button(width - s - 5 - (13 * (1 - u * u)).roundToInt(), height / 2 - s / 2 + (at - 2) * (s + 3), icon, get) { set(!get()); AstronauticsConfig.Client.save() }
+			val u = at / 2.5 - 1.0
+			button(width - s - 5 - (13 * (1 - u * u)).roundToInt(), height / 2 - s / 2 + ((at - 2.5) * (s + 3)).roundToInt(), icon, get) { set(!get()); AstronauticsConfig.Client.save() }
 		}
 		toggle(0, "relief", { config.relief }) { config.relief = it }
 		toggle(1, "player", { config.players }) { config.players = it }
 		toggle(2, "way", { config.waypoints }) { config.waypoints = it }
 		toggle(3, "grid", { config.grid }) { config.grid = it }
 		toggle(4, "degrees", { config.degrees }) { config.degrees = it }
+		toggle(5, "close_up", { config.closeUp }) { config.closeUp = it }
 		button(width / 2 - s / 2 - s - 3, height - s - 4, "follow", { following }) { follow() }
 		addRenderableWidget(MapButton(width / 2 - s / 2, height - s - 7, "list", Component.translatable("map.astronautics.waypoints"), { listing }) { listing = !listing })
 		button(width / 2 + s / 2 + 3, height - s - 4, "options") { minecraft?.setScreen(MapOptionsScreen(this)) }
@@ -165,18 +176,30 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		heldX = px; heldY = py
 	}
 
+	/** Where on the ground screen point ([px], [py]) is, for dragging it and zooming in on it: on the level of the middle, close up. */
+	private fun place(px: Double, py: Double): Pair<Double, Double> = closeUp?.eye?.level(px, py) ?: view().let { it.worldX(px, py) to it.worldZ(px, py) }
+
+	/** Where ([wx], [wy], [wz]) is on the screen (null: out of sight behind it). */
+	private fun screen(view: MapView, wx: Double, wy: Double, wz: Double): Pair<Double, Double>? {
+		val eye = closeUp?.eye ?: return view.screenX(wx, wz) to view.screenY(wx, wz)
+		return eye.screen(wx, wy, wz)
+	}
+
+	/** The close-up made ready for where it's looked at from now. */
+	private fun aim() { closeUp?.frame(x, z, blocks / MapLook.scale(), blocks, -MapClient.north(x, z), width, height) }
+
 	private fun view() = MapView(x, z, blocks / MapLook.scale(), -MapClient.north(x, z), width / 2.0, height / 2.0)
 
 	/** The zoom eased on, the place under where it's held kept there. */
 	private fun ease(partial: Float) {
 		if (following) { val at = minecraft!!.player!!.getPosition(partial); x = at.x; z = at.z }
 		if (blocks == toBlocks) return
-		val before = view()
-		val wx = before.worldX(heldX, heldY); val wz = before.worldZ(heldX, heldY)
+		val (wx, wz) = place(heldX, heldY)
 		blocks = if (abs(blocks / toBlocks - 1.0) < 0.01) toBlocks else blocks * (toBlocks / blocks).pow(0.35)
 		if (following) return
-		val after = view()
-		x += wx - after.worldX(heldX, heldY); z += wz - after.worldZ(heldX, heldY)
+		aim()
+		val (nx, nz) = place(heldX, heldY)
+		x += wx - nx; z += wz - nz
 		home()
 	}
 
@@ -206,18 +229,25 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		here.textures.take()
 		ease(partialTick)
 		last = blocks
+		aim()
 		val view = view()
+		val eye = closeUp?.eye
+		val painted = closeUp?.painted ?: 1.0
+		compass?.visible = eye != null
 		graphics.fill(0, 0, width, height, MapLook.EMPTY)
 		val w = width.toDouble(); val h = height.toDouble()
-		view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape())
-		if (config.grid) grid(graphics, view)
+		closeUp?.draw(graphics, game.level!!, mouseX.toDouble(), mouseY.toDouble())
+		if (painted > 0.0) view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), painted, closeUp?.light ?: 1.0)
+		// (Its lines are the painted map's: flat, they'd run through the hills.)
+		if (config.grid && painted > 0.5) grid(graphics, view)
 		val shape = MapClient.shape()
-		if (config.degrees && shape != null) MapDegrees.draw(graphics, view, shape, width, height)
+		if (config.degrees && shape != null && painted > 0.5) MapDegrees.draw(graphics, view, shape, width, height)
 
 		val scale = MapLook.scale()
 		if (config.players) for (other in game.level!!.players()) {
 			if (other === player || other.isInvisibleTo(player)) continue
-			val px = view.screenX(other.x, other.z); val py = view.screenY(other.x, other.z)
+			val near = shape?.near(other.x, other.z, x, z)
+			val (px, py) = screen(view, near?.x(other.x) ?: other.x, other.y + 1.0, near?.z(other.z) ?: other.z) ?: continue
 			MapLook.scaled(graphics, px, py, scale) {
 				PlayerFaceRenderer.draw(graphics, other.skin, -4, -4, 8)
 				MapLook.strip(graphics, 0, 8, other.displayName ?: other.name)
@@ -225,7 +255,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		if (config.waypoints) for (waypoint in here.waypoints.all) {
 			if (!waypoint.shown) continue
-			val (px, py) = placeOf(waypoint, view)
+			val (px, py) = placeOf(waypoint, view) ?: continue
 			MapLook.scaled(graphics, px, py, scale) {
 				MapLook.diamond(graphics, 0, 0, waypoint.colour, 5)
 				MapLook.strip(graphics, 0, 11, Component.literal(waypoint.name))
@@ -233,9 +263,15 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		val at = player.getPosition(partialTick)
 		val (ax, az) = MapClient.shape()?.near(at.x, at.z, x, z)?.let { it.x(at.x) to it.z(at.z) } ?: (at.x to at.z)
-		MapLook.arrow(graphics, view.screenX(ax, az), view.screenY(ax, az), MapClient.facing(player.getViewYRot(partialTick)) + view.turn, 7.0 * scale)
+		val facing = MapClient.facing(player.getViewYRot(partialTick))
+		screen(view, ax, at.y, az)?.let { (px, py) ->
+			// (The way they face, as it's seen: from a place a little that way.)
+			val ahead = screen(view, ax + sin(facing) * 0.5, at.y, az - cos(facing) * 0.5)
+			MapLook.arrow(graphics, px, py, if (ahead == null) 0.0 else atan2(ahead.first - px, py - ahead.second), 7.0 * scale)
+		}
 
-		ask(floor(view.worldX(mouseX.toDouble(), mouseY.toDouble())).toLong(), floor(view.worldZ(mouseX.toDouble(), mouseY.toDouble())).toLong())
+		val (mx, mz) = pointed(mouseX.toDouble(), mouseY.toDouble())
+		ask(floor(mx).toLong(), floor(mz).toLong())
 		val biome = game.level!!.getBiome(player.blockPosition()).unwrapKey().map { MapClient.biomeName(it.location().toString()) }.orElse(Component.empty())
 		MapLook.strip(graphics, width / 2, 7, Component.translatable("map.astronautics.you", player.blockX, player.blockY, player.blockZ, biome))
 		if (shape != null) {
@@ -266,10 +302,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	/** How far in it is: blocks a pixel past one, pixels a block under. */
 	private fun zoomName(): String = if (blocks <= 1.0) "${(1.0 / blocks).roundToInt()}:1" else "1:${blocks.roundToInt()}"
 
-	private fun placeOf(waypoint: Waypoint, view: MapView): Pair<Double, Double> {
+	private fun placeOf(waypoint: Waypoint, view: MapView): Pair<Double, Double>? {
 		val (wx, wz) = MapClient.nearest(waypoint, x, z)
-		return view.screenX(wx, wz) to view.screenY(wx, wz)
+		return screen(view, wx, waypoint.y + 0.5, wz)
 	}
+
+	/** What the mouse at ([px], [py]) is on: close up, the ground that's seen there. */
+	private fun pointed(px: Double, py: Double): Pair<Double, Double> = closeUp?.takeIf { it.eye != null }?.pointed ?: place(px, py)
 
 	/** What's at ([wx], [wz]) (past an edge or not) asked of the map: as the mouse moves there, and again now and then. */
 	private fun ask(wx: Long, wz: Long) {
@@ -338,7 +377,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	private fun waypointAt(px: Double, py: Double): Waypoint? {
 		if (!config.waypoints) return null
 		val view = view()
-		return marks.lastOrNull { it.shown && placeOf(it, view).let { (sx, sy) -> abs(sx - px) + abs(sy - py) <= 7 * MapLook.scale() } }
+		return marks.lastOrNull { it.shown && placeOf(it, view)?.let { (sx, sy) -> abs(sx - px) + abs(sy - py) <= 7 * MapLook.scale() } == true }
 	}
 
 	private fun edit(waypoint: Waypoint) = here?.let { minecraft?.setScreen(WaypointScreen(this, it.waypoints, waypoint, waypoint)) }
@@ -355,19 +394,26 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) { dragging = true; return true }
 		if (button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) return false
-		waypointAt(mouseX, mouseY)?.let { edit(it); return true }
-		val view = view()
-		val wx = floor(view.worldX(mouseX, mouseY)).toLong(); val wz = floor(view.worldZ(mouseX, mouseY)).toLong()
+		// (Close up it turns the map, dragged: what it's a click on, once it's let go.)
+		if (closeUp?.eye != null) turning = false else mark(mouseX, mouseY)
+		return true
+	}
+
+	/** Right-clicked: the waypoint there changed, or a new one made. */
+	private fun mark(mouseX: Double, mouseY: Double) {
+		waypointAt(mouseX, mouseY)?.let { edit(it); return }
+		val (px, pz) = pointed(mouseX, mouseY)
+		val wx = floor(px).toLong(); val wz = floor(pz).toLong()
 		val move = MapClient.shape()?.onto(wx, wz)
 		val ax = (move?.blockX(wx) ?: wx).toInt(); val az = (move?.blockZ(wz) ?: wz).toInt()
 		val y = under?.takeIf { it.x == ax && it.z == az }?.height?.plus(1) ?: minecraft!!.player!!.blockY
 		if (here != null) minecraft?.setScreen(WaypointScreen(this, here.waypoints, null, Waypoint("", ax, y, az, MapClient.nextColour())))
-		return true
 	}
 
 	override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
 		dragging = false
 		if (dialing) { dialing = false; return true }
+		if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) turning?.let { turned -> turning = null; if (!turned) mark(mouseX, mouseY); return true }
 		galaxy?.let { it.mouseReleased(mouseX, mouseY, button) }
 		return super.mouseReleased(mouseX, mouseY, button)
 	}
@@ -375,12 +421,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
 		if (dialing) { raise(MapDial.along(mouseY, height)); return true }
 		galaxy?.let { return it.mouseDragged(mouseX, mouseY, button, dragX, dragY) }
+		if (turning != null) { turning = true; closeUp?.turn(dragX, -dragY); return true }
 		if (!dragging) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY)
-		val view = view()
 		following = false
-		x -= view.worldX(view.atX + dragX, view.atY + dragY) - view.x
-		z -= view.worldZ(view.atX + dragX, view.atY + dragY) - view.z
+		val (tx, tz) = place(mouseX, mouseY); val (fx, fz) = place(mouseX - dragX, mouseY - dragY)
+		x -= tx - fx; z -= tz - fz
 		home()
+		aim()
 		return true
 	}
 

@@ -1046,6 +1046,8 @@ galaxy, for how high it's seen from (MapDial); the globe, the system and the gal
   stays with whoever loses it.
 - **Painted far, real near:** colour and height tiles zoomed out and on the minimap; zoomed right in, where the map has the detail, the far
   terrain's own voxels fade in, to tilt and turn. Ground nobody's seen: its profile, grey, without detail.
+- **Lit as the globe is** (the user's, 2026-12-30): close up it's the same planet the system's view shows, so its star lights it, day and night, lamps at
+  night; zoomed out it goes on into the globe, and that into the system's view. Between them the painted map is lit the same once the globe's built (step 3).
 - **Routes** weigh slopes (walking the long way round a hill if that's quicker) and take a train line players have registered if it's faster.
 - **One screen** (the user, 2026-12-30: the galaxy's is the same one, zoomed all the way out): the ground scrolled out is the galaxy, and the galaxy
   scrolled in on where you are, the ground (built); the globe and the system come between them as they're built.

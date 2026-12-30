@@ -1,7 +1,19 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import com.simibubi.create.content.contraptions.actors.seat.SeatBlock
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
+import dev.ryanhcode.sable.companion.math.BoundingBox3i
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
+import net.minecraft.core.BlockPos
+import org.joml.Quaterniond
+import org.joml.Vector3d
+import net.kernelpanicsoft.astronautics.content.flight.CockpitBlock
+import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
+import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.map.MapClient
 import net.kernelpanicsoft.astronautics.client.map.MapOptionsScreen
@@ -12,6 +24,7 @@ import net.kernelpanicsoft.astronautics.client.map.Minimap
 import net.kernelpanicsoft.astronautics.client.map.Navball
 import net.kernelpanicsoft.astronautics.client.map.Waypoint
 import net.kernelpanicsoft.astronautics.client.map.WaypointScreen
+import net.kernelpanicsoft.astronautics.client.space.VoxelLod
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapShape
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
@@ -22,6 +35,7 @@ import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.client.tutorial.TutorialSteps
@@ -32,6 +46,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.floor
 import kotlin.random.Random
 
 /**
@@ -108,10 +123,116 @@ class MapClientTest {
 				check(computeOnClient { (it.screen as MapScreen).galaxy!!.shownIds.isNotEmpty() }) { "no stars on the map from space" }
 				waitTicks(20)
 				takeScreenshot("map_navball_screen$under")
+				runOnClient { it.setScreen(null) }
+				if (under.isEmpty()) flown(this)
 			} finally {
 				runOnClient { it.setScreen(null); config.minimap = kept; Minimap.hidden = true }
 			}
 		}
+	}
+
+	/** Flying a ship, the navball's nose is the ship's, whichever way it's turned and whichever way the pilot looks. */
+	private fun ClientGameTestContext.flown(world: TestSingleplayerContext) {
+		world.command("gamemode creative @a")
+		waitTicks(10)
+		val seat = AstronauticsBlocks.COCKPIT.get().defaultBlockState()
+		world.onServer { server ->
+			val player = server.playerList.players.first()
+			val level = player.serverLevel()
+			val at = player.blockPosition()
+			val all = ArrayList<BlockPos>()
+			for (dx in -2..2) for (dz in -2..2) at.offset(dx, -1, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
+			level.setBlock(at, seat, Block.UPDATE_ALL)
+			all += at
+			(seat.block as? MultiblockMain)?.let { main -> main.build(level, at, seat); all += main.spaces(at, seat) }
+			SubLevelAssemblyHelper.assembleBlocks(level, at.below(), all, BoundingBox3i(BlockPos(all.minOf { it.x }, all.minOf { it.y }, all.minOf { it.z }), BlockPos(all.maxOf { it.x }, all.maxOf { it.y }, all.maxOf { it.z })))
+		}
+		waitTicks(40)
+		world.onServer { server ->
+			val player = server.playerList.players.first()
+			val level = player.serverLevel()
+			val box = LocalFrames.ships(level).single().plot.boundingBox
+			val cockpit = BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { level.getBlockState(it).`is`(seat.block) }.immutable()
+			SeatBlock.sitDown(level, cockpit, player)
+		}
+		waitTicks(20)
+		val ahead = CockpitBlock.forward(seat).let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
+		for ((n, turn) in listOf(Quaterniond(), Quaterniond().rotateYXZ(1.1, 0.5, 0.3)).withIndex()) {
+			world.onServer { server ->
+				val ship = LocalFrames.ships(server.playerList.players.first().serverLevel()).single()
+				val at = ship.logicalPose().position()
+				RigidBodyHandle.of(ship)?.let { h -> h.teleport(Vector3d(at.x(), at.y(), at.z()), Quaterniond(turn)); h.addLinearAndAngularVelocity(Vector3d(), h.getAngularVelocity(Vector3d()).negate()) }
+			}
+			waitTicks(20)
+			runOnClient { it.player!!.yRot += 40f }
+			waitTicks(5)
+			val pose = Quaterniond()
+			world.onServer { server -> pose.set(LocalFrames.ships(server.playerList.players.first().serverLevel()).single().logicalPose().orientation()) }
+			val nose = pose.transform(Vector3d(ahead))
+			val now = computeOnClient { mc -> check(PilotInput.cockpit(mc.player!!) != null) { "not sat in the cockpit" }; Navball.attitude()!! }
+			CreateAstronautics.LOGGER.info("Map: columns apart, navball flown: the ship's nose {}, the ball's {}, over {}, going {}", nose, now.forward, now.body?.name, now.velocity)
+			check(now.forward.dot(nose) > 0.999) { "the ship's nose is $nose, the navball's ${now.forward}" }
+			check(n == 0 || nose.dot(ahead) < 0.9) { "the ship wasn't turned" }
+			takeScreenshot("map_navball_ship$n")
+		}
+		world.onServer { server -> server.playerList.players.first().stopRiding() }
+	}
+
+	/** Waits till the close-up's all there: nothing more of it to come, for a while. */
+	private fun ClientGameTestContext.drawnUp() {
+		var still = 0
+		for (i in 0 until 240) {
+			waitTicks(5)
+			still = if (computeOnClient { VoxelLod.mapProgress(it.level!!).let { (drawn, coming, _) -> drawn > 0 && coming == 0 } }) still + 1 else 0
+			if (still > 8) break
+		}
+	}
+
+	/** The map zoomed right in, open: the ground itself, where the mouse is on it told right, turned and leant; and what it costs. */
+	private fun ClientGameTestContext.closeUp(world: TestSingleplayerContext, px: Int, pz: Int, under: String) {
+		val config = AstronauticsConfig.Client.Map
+		val was = config.closeUp
+		val limit = computeOnClient { it.options.framerateLimit().get() }
+		try {
+			fun look(blocks: Double, turned: Double = 0.0, leant: Double? = null) {
+				runOnClient { (it.screen as MapScreen).let { map -> map.look(px + 20.0, pz + 30.0, blocks); map.closeUp!!.set(turned, leant) } }
+				drawnUp()
+			}
+			runOnClient { config.closeUp = true }
+			for ((name, blocks) in listOf("fading" to 0.58, "wide" to 0.45, "leaning" to 0.24, "near" to 0.1)) {
+				look(blocks)
+				takeScreenshot("map_close_$name$under")
+			}
+			look(0.24, turned = 2.2, leant = 1.0)
+			takeScreenshot("map_close_turned$under")
+			// (Lit by its star, as the globe is: low in the evening, and by lamps alone at night.)
+			for (hour in listOf("11500", "midnight")) {
+				world.command("time set $hour")
+				waitTicks(20)
+				look(0.24)
+				takeScreenshot("map_close_at_$hour$under")
+			}
+			world.command("time set noon")
+			waitTicks(20)
+			// (What the mouse is on: a block there, its top put back on the screen, is where the mouse is.)
+			for (leant in listOf(0.0, 0.8)) {
+				look(0.24, leant = leant)
+				val (spot, mouse) = computeOnClient { mc -> (mc.screen as MapScreen).closeUp!!.pointed to (mc.mouseHandler.xpos() * mc.window.guiScaledWidth / mc.window.screenWidth to mc.mouseHandler.ypos() * mc.window.guiScaledHeight / mc.window.screenHeight) }
+				val (wx, wz) = spot ?: error("the mouse at $mouse isn't on anything, leant $leant")
+				val height = at(floor(wx).toInt(), floor(wz).toInt())?.height ?: error("nothing mapped at $wx, $wz")
+				val back = computeOnClient { (it.screen as MapScreen).closeUp!!.eye!!.screen(wx, height + 1.0, wz) }!!
+				CreateAstronautics.LOGGER.info("Map: columns apart, close up leant {}: the mouse at {} is on {}, {} high, which is at {}", leant, mouse, spot, height, back)
+				if (leant == 0.0) check(abs(back.first - mouse.first) < 6 && abs(back.second - mouse.second) < 6) { "the mouse at $mouse is said to be on what's at $back" }
+			}
+			runOnClient { it.options.framerateLimit().set(260) }
+			// (What it costs: painted, and close up.)
+			val rates = listOf(1.0, 0.45, 0.24, 1.0, 0.45, 0.24).map { blocks ->
+				runOnClient { (it.screen as MapScreen).look(px + 20.0, pz + 30.0, blocks) }
+				waitTicks(60)
+				blocks to (0 until 4).map { waitTicks(20); computeOnClient { mc -> mc.fps } }.average()
+			}
+			CreateAstronautics.LOGGER.info("Map: columns apart, frames a second by blocks a pixel: {}; {} close up", rates, computeOnClient { VoxelLod.mapProgress(it.level!!) })
+		} finally { runOnClient { config.closeUp = was; it.options.framerateLimit().set(limit) } }
 	}
 
 	@ClientGameTest
@@ -192,6 +313,7 @@ class MapClientTest {
 					runOnClient { it.setScreen(MapScreen(MapClient.here!!)) }
 					waitTicks(40)
 					takeScreenshot("map_screen$under")
+					closeUp(this, px, pz, under)
 					return@withTestWorld
 				}
 
@@ -214,7 +336,8 @@ class MapClientTest {
 					waitTicks(60)
 					takeScreenshot("map_screen_$name")
 				}
-				runOnClient { config.grid = true; (it.screen as MapScreen).look(px.toDouble(), pz.toDouble(), 0.5) }
+				closeUp(this, px, pz, under)
+				runOnClient { config.grid = true; (it.screen as MapScreen).look(px.toDouble(), pz.toDouble(), 0.8) }
 				waitTicks(40)
 				takeScreenshot("map_screen_grid")
 				// (Lines of latitude and longitude from as far out as the ground goes.)

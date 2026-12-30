@@ -215,7 +215,7 @@ object VoxelLod {
 	 * walk; from its surface and, its globe, from space. Drawn from past its map's edges as it's gone round, not from the
 	 * other side ([move]: from the map to where it's drawn), so nothing's made again as an edge is crossed.
 	 */
-	private class Drawing(val name: String, place: Place, top: Int) {
+	private class Drawing(val name: String, place: Place, top: Int, source: LodTree.Source = VoxelLod.source) {
 		val gpu = LodGpu().also { it.models = LodModels(workers) }
 		private val walk = if (LodGpu.gpuDriven) LodGpuWalk(gpu) else null
 		val tree = LodTree(name, top, gpu, source, workers, walk)
@@ -523,6 +523,7 @@ object VoxelLod {
 				s.version++
 				changed += key
 				drawings[key.dimension]?.changed(key)
+				drawings[key.dimension + MAP]?.changed(key)
 				return
 			}
 		}
@@ -624,6 +625,16 @@ object VoxelLod {
 			val state = places[dimension]?.mapper?.state(block) ?: return LodMesher.Kind.AIR
 			return kindOf(state)
 		}
+	}
+
+	/** What's been seen and nothing else, cut off where that ends: a map's. */
+	private val seenOnly = object : LodTree.Source {
+		override val cut get() = true
+		override fun section(key: Key, ask: Boolean): LodTree.Got {
+			val (voxels, mask) = places[key.dimension]?.let { seen(key, it) } ?: return LodTree.Got.NONE
+			return LodTree.Got(voxels, mask, seen = true)
+		}
+		override fun kind(dimension: String, block: Int): LodMesher.Kind = source.kind(dimension, block)
 	}
 
 	/** Each level's sections made from its generator (far-terrain tiles). */
@@ -826,6 +837,46 @@ object VoxelLod {
 			d.tree.drawTranslucent(view)
 		}
 	}
+
+	/** What a level's drawing for its map is called, after its own name. */
+	private const val MAP = " (map)"
+
+	/** How far off a map's ground is drawn (blocks across it). */
+	const val MAP_REACH = 4096.0
+
+	/** Whether [level]'s ground is kept in voxels, so there's any for [map] to draw. */
+	fun keeps(level: ClientLevel): Boolean = on && PlanetGravity.of(level) != null
+
+	/**
+	 * [level]'s ground as it's been seen, and none that hasn't, drawn for its map (client/map/CloseUp) from ([cx], [cy], [cz]) into what's
+	 * bound, whose depth is empty: lit as its globe is from space ([sun], its star there: [globe]), unhazed, all by our own programs under a shader pack too.
+	 * A drawing of its own, let go when the map's been shut a while: the world's own goes on round the player.
+	 */
+	fun map(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, sun: FloatArray) {
+		if (!keeps(level)) return
+		keep()
+		val place = placeOf(level)
+		val name = level.dimension().location().toString()
+		val planet = PlanetGravity.of(level)!!
+		val d = drawings.getOrPut(name + MAP) { Drawing(name, place, LodFormat.LEVELS - 1, seenOnly) }
+		d.last = System.nanoTime()
+		val shape = planet.shape.takeIf { PlanetSurfaces.wraps(level) }
+		generatedOf(name).shape = shape
+		d.follow(cx, cz, shape)
+		d.gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
+		d.gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
+		d.gpu.noMask()
+		d.gpu.lit = null
+		val view = LodGpu.View(turned(modelView, d.move.turned), projection, d.move.x(cx), cy, d.move.z(cz), level.seaLevel, planet.radius.toFloat(), 1e9f, 2e9f,
+			floatArrayOf(0f, 0f, 0f), GLOBE_SHADE, turned(sun, d.move.turned))
+		d.tree.prepare(view, level.minBuildHeight, level.maxBuildHeight, MAP_REACH)
+		d.tree.draw(view, focal(projection))
+		d.tree.drawTranslucent(view)
+	}
+
+	/** [progress] of [level]'s map (for tests): sections drawn, those to come, and quads kept. */
+	fun mapProgress(level: ClientLevel): Triple<Int, Int, Int> = drawings[level.dimension().location().toString() + MAP]?.tree
+		?.let { Triple(it.drawn, it.asksOut + it.waiting, it.quads) } ?: Triple(0, 0, 0)
 
 	/** A planet's globe ready to be [draw]n: [covered], all of it that's in sight here (else what isn't is left empty); put on the screen by [projection]. */
 	class Globe(val covered: Boolean, val projection: Matrix4f, val draw: () -> Unit)

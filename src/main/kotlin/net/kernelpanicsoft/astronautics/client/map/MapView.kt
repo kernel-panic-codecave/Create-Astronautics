@@ -87,13 +87,13 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 	fun worldX(px: Double, py: Double): Double = x + ((px - atX) * c + (py - atY) * s) * blocks
 	fun worldZ(px: Double, py: Double): Double = z + (-(px - atX) * s + (py - atY) * c) * blocks
 
-	/** The ground as it's known, within [clip] (a convex outline on the screen: x, y, x, y…), folded past its edges as [shape] is. */
-	fun draw(graphics: GuiGraphics, textures: MapTextures, clip: DoubleArray, shape: PlanetNoise.Shape?) {
+	/** The ground as it's known ([alpha] of it, so bright: [light]), within [clip] (a convex outline on the screen: x, y, x, y…), folded past its edges as [shape] is. */
+	fun draw(graphics: GuiGraphics, textures: MapTextures, clip: DoubleArray, shape: PlanetNoise.Shape?, alpha: Double = 1.0, light: Double = 1.0) {
 		val level = floor(log2(blocks / scale) + 0.5).toInt().coerceIn(0, GroundMap.TOP)
 		val texel = (1L shl level) / blocks * scale
 		graphics.flush()
 		RenderSystem.setShader(GameRenderer::getPositionTexShader)
-		RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+		RenderSystem.setShaderColor(light.toFloat(), light.toFloat(), light.toFloat(), alpha.toFloat())
 		RenderSystem.disableDepthTest()
 		RenderSystem.disableCull()
 		RenderSystem.enableBlend()
@@ -149,6 +149,7 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 				BufferUploader.drawWithShader(buffer.buildOrThrow())
 			}
 		}
+		RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
 		RenderSystem.enableCull()
 		RenderSystem.enableDepthTest()
 	}
