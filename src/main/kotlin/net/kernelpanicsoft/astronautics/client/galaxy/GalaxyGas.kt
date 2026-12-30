@@ -21,6 +21,7 @@ import org.lwjgl.opengl.GL30
 import org.lwjgl.system.MemoryUtil
 import java.nio.ShortBuffer
 import java.util.concurrent.CompletableFuture
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -51,7 +52,7 @@ object GalaxyGas {
 	private const val KEPT = 5
 
 	/** How it's looked at from in it, and as a whole from outside: how thick its dust, how far that's clear round the eye, how bright, how dark the dark. */
-	private val WITHIN = doubleArrayOf(2.0, 0.07, 1.3, 2.5)
+	private val WITHIN = doubleArrayOf(2.0, 0.07, 1.8, 2.1)
 	private val WHOLE = doubleArrayOf(12.0, 0.0, 4.0, 0.2)
 
 	private var LOOK: ShaderInstance? = null
@@ -238,6 +239,26 @@ object GalaxyGas {
 		GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, before)
 		RenderSystem.viewport(port[0], port[1], port[2], port[3])
 	}
+
+	private var dimmed: Triple<Galaxy, DoubleArray, Double>? = null
+
+	/** How much of [galaxy]'s core's light comes through its dust to [at] (light years), as a power of ten: none but from near it, or out of its plane. */
+	fun toCore(galaxy: Galaxy, at: DoubleArray): Double {
+		val here = DoubleArray(3) { at[it] / galaxy.radius }
+		dimmed?.takeIf { it.first === galaxy && distance(it.second, here) <= MOVE }?.let { return it.third }
+		val away = sqrt(here.sumOf { it * it })
+		var gas = 0.0
+		for (k in 0 until LOOKS) {
+			val f = (k + 0.5) / LOOKS
+			gas += galaxy.shape.gas(here[0] * f, here[1] * f, here[2] * f) * away / LOOKS
+		}
+		// (To base ten.)
+		return (-DUST * WITHIN[0] * gas / ln(10.0)).also { dimmed = Triple(galaxy, here, it) }
+	}
+
+	/** How many looks are taken at the gas on the way to the core; and how thick its dust is (galaxy.glsl's). */
+	private const val LOOKS = 200
+	private const val DUST = 2.6
 
 	private var view: TextureTarget? = null
 	private var viewed: List<Any>? = null

@@ -55,11 +55,11 @@ void main() {
 			vec3 random = hash(vec3(c, face * 17.0 + 3.0));
 			float apart = length(cells - c - 0.15 - 0.7 * random.xy);
 			float wide = max(0.07, 0.6 * pixel);
-			float much = pow(random.z, 7.0) * exp(-apart * apart / (wide * wide)) * min(1.0, 0.0049 / (wide * wide) * 3.0);
+			float much = pow(random.z, 6.0) * exp(-apart * apart / (wide * wide)) * min(1.0, 0.0049 / (wide * wide) * 3.0);
 			vec3 tint = mix(vec3(1.0, 0.82, 0.62), vec3(0.75, 0.86, 1.0), fract(random.z * 91.7));
 			stars += tint * much;
 		}
 	}
-	light += stars * smoothstep(0.03, 0.75, bright) * 1.1;
+	light += stars * smoothstep(0.02, 0.45, bright) * 1.1;
 	fragColor = vec4(light * GalaxyShown.x, 1.0);
 }

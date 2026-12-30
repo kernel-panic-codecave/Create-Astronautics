@@ -757,7 +757,7 @@ of it from the galaxy's design and seed, so a galaxy's own, and the same on ever
 - **Where it is:** in disks, a sheet thinner than their stars', reaching farther out; thickest in dark lanes down the arms' inner
   edges, with feathers off them where the arms' spurs leave; little between the arms. A ring's and an irregular's clumps have their own; disks
   without arms little, bulges, bars and ellipticals none. The model's smooth; its clouds (billows, sheets and threads) are drawn from noise.
-- **Dust dims and reddens** what's behind it: dark rifts through the galaxy's band, its core mostly hidden, black lanes on the map: as in real
+- **Dust dims and reddens** what's behind it: dark rifts through the galaxy's band, its core mostly hidden (an active one's own light too), black lanes on the map: as in real
   photos of the Milky Way (the user's). None's drawn right by the eye. The single stars within 30 light years aren't dimmed.
 - **Gas is lit where stars are born** (the arms' knots): hydrogen's red, green-blue where it's hottest, blue where it's dust
   lit by them. Each is some hundredth of the galaxy's radius across, so a few light years in a small galaxy.

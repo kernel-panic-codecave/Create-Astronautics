@@ -145,22 +145,22 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		RenderSystem.depthMask(true)
 	}
 
-	/** The galaxy's core's light from [at]: an active one's outshines all its stars, from anywhere in it; a quiet one's is a bright star's. */
+	/** The galaxy's core's light from [at]: an active one's outshines all its stars, wherever there's no dust before it; a quiet one's is a bright star's. */
 	private fun core(galaxy: Galaxy, at: DoubleArray, modelView: Matrix4f, projection: Matrix4f, shine: Float) {
 		val away = sqrt(at.sumOf { it * it })
 		if (away < BY_CORE) return
 		val active = CompactBody.of(galaxy, galaxy.coreStar).sort === RemnantSort.QUASAR
-		val (size, light) = coreLight(galaxy, away) ?: return
+		val (size, light) = coreLight(galaxy, away, GalaxyGas.toCore(galaxy, at)) ?: return
 		val centre = DoubleArray(3) { -at[it] / away * DOME }
 		val alpha = minOf(1f, light.toFloat()) * shine
 		if (active) Globes.halo(centre, 2.5 * size * DOME, 0x9DB8FF, 0.35f * alpha, modelView, projection)
 		Globes.halo(centre, size * DOME, 0xE4ECFF, alpha, modelView, projection)
 	}
 
-	/** How wide (radians) and how bright (1 a star's the brightest, more near it) the core's light is seen from [away] light years; null if it isn't. */
-	fun coreLight(galaxy: Galaxy, away: Double): Pair<Double, Double>? {
+	/** How wide (radians) and how bright (1 a star's the brightest, more near it) the core's light is seen from [away] light years, [passed] of it (a power of ten) through the dust before it; null if it isn't. */
+	fun coreLight(galaxy: Galaxy, away: Double, passed: Double = 0.0): Pair<Double, Double>? {
 		val active = CompactBody.of(galaxy, galaxy.coreStar).sort === RemnantSort.QUASAR
-		val bright = log10(EDDINGTON * galaxy.core.mass * (if (active) 1.0 else QUIET) / (away * away))
+		val bright = log10(EDDINGTON * galaxy.core.mass * (if (active) 1.0 else QUIET) / (away * away)) + passed
 		if (bright < -4.0) return null
 		// (From stars by it, unlike any other light in the sky: wider the faster the nearer.)
 		val near = (bright + 3.0).coerceIn(0.0, 10.0)

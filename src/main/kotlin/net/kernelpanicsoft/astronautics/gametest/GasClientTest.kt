@@ -12,6 +12,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyParameters
 import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyPresets
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
+import net.minecraft.client.tutorial.TutorialSteps
 import kotlin.math.atan2
 
 /**
@@ -34,7 +35,9 @@ class GasClientTest {
 			}
 			command("time set midnight")
 			command("weather clear")
+			runOnClient { it.options.tutorialStep = TutorialSteps.NONE; it.tutorial.setStep(TutorialSteps.NONE) }
 			waitTicks(20)
+			runOnClient { it.toasts.clear(); it.gui.chat.clearMessages(false) }
 			sky()
 			for (yaw in listOf(0, 90, 180, 270)) {
 				runOnClient { it.player!!.yRot = yaw.toFloat(); it.player!!.xRot = -35f }
@@ -58,7 +61,7 @@ class GasClientTest {
 				bright[name] = fraction(takeScreenshot("gas_sky_$name")) { r, g, b -> r + g + b > 240 }
 			}
 			CreateAstronautics.LOGGER.info("Gas and dust: how much of the sky is bright: {}", bright)
-			check(bright.getValue("centre") > 0.03) { "no band toward the galaxy's middle: $bright" }
+			check(bright.getValue("centre") > 0.015) { "no band toward the galaxy's middle: $bright" }
 			check(bright.getValue("up") < 0.5 * bright.getValue("centre")) { "as bright out of the galaxy's plane as in it: $bright" }
 
 			fun map(of: Galaxy, name: String, x: Double, y: Double, z: Double, far: Double, pitch: Double) {
