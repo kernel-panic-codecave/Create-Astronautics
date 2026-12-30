@@ -325,6 +325,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.map.grid.comment"),
 				default = false,
 			)
+			var degrees by boolean(
+				title = Component.translatable("config.astronautics.map.degrees"),
+				comment = Component.translatable("config.astronautics.map.degrees.comment"),
+				default = true,
+			)
 		}
 	}
 

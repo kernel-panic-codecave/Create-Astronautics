@@ -49,7 +49,8 @@ object Minimap {
 		val partial = delta.getGameTimeDeltaPartialTick(true)
 		val at = player.getPosition(partial)
 		val r = config.minimapSize / 2
-		val lines = if (config.minimapText) 2 else 0
+		val shape = MapClient.shape()
+		val lines = if (!config.minimapText) 0 else if (shape == null) 2 else 3
 		val corner = config.minimapCorner
 		val left = corner == MinimapCorner.TOP_LEFT || corner == MinimapCorner.BOTTOM_LEFT
 		val top = corner == MinimapCorner.TOP_LEFT || corner == MinimapCorner.TOP_RIGHT
@@ -105,7 +106,8 @@ object Minimap {
 			val middle = x
 			graphics.drawCenteredString(game.font, "${player.blockX}, ${player.blockY}, ${player.blockZ}", middle, below, 0xFFFFFFFF.toInt())
 			val biome = game.level!!.getBiome(player.blockPosition()).unwrapKey().map { MapClient.biomeName(it.location().toString()) }.orElse(Component.empty())
-			graphics.drawCenteredString(game.font, biome, middle, below + 11, 0xFFAADC96.toInt())
+			graphics.drawCenteredString(game.font, biome, middle, below + 11 * (lines - 1), 0xFFAADC96.toInt())
+			if (shape != null) graphics.drawCenteredString(game.font, MapDegrees.name(shape, player.blockX, player.blockZ, 2), middle, below + 11, 0xFFD0D0D0.toInt())
 		}
 	}
 

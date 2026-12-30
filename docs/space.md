@@ -1045,6 +1045,8 @@ framed minimap); the globe, the system and the galaxy are its other views. Agree
 - **One screen** (the user, 2026-12-30: the galaxy's is the same one, zoomed all the way out): the ground scrolled out is the galaxy, and the galaxy
   scrolled in on where you are, the ground (built); the globe and the system come between them as they're built.
 - **True north is up,** not the blocks' (Guyou's, above); the minimap turns with you or stays north up.
+- **Latitude and longitude** (the user's): told under the blocks' numbers, yours and the mouse's, and on the minimap; and their lines over the map
+  (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up; 3. the globe, unseen ground's profile;
 4. survey satellites; 5. access, merged maps, GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the system's view.

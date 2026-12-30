@@ -85,6 +85,7 @@ class MapClientTest {
 				CreateAstronautics.LOGGER.info("Map: columns from {}", from)
 				command("tp @a ${from.first} 200 ${from.second} 30 35")
 				waitTicks(100)
+				if (pack) { PackSeen.reload(); waitTicks(60); check(computeOnClient { PackSeen.inUse() }) { "no shader pack in use" } }
 				mapped()
 				val (px, pz) = computeOnClient { it.player!!.blockX to it.player!!.blockZ }
 
@@ -140,6 +141,11 @@ class MapClientTest {
 				runOnClient { it.setScreen(MapScreen(MapClient.here!!)) }
 				waitTicks(40)
 				takeScreenshot("map_screen")
+				// (Its list of waypoints, from the button at the bottom; and dragged.)
+				runOnClient { mc -> mc.screen!!.let { it.mouseClicked(it.width / 2 - 10.0, it.height - 14.0, 0); it.mouseReleased(it.width / 2 - 10.0, it.height - 14.0, 0) } }
+				runOnClient { mc -> mc.screen!!.let { it.mouseClicked(300.0, 130.0, 0); it.mouseDragged(360.0, 160.0, 0, 60.0, 30.0); it.mouseReleased(360.0, 160.0, 0) } }
+				waitTicks(20)
+				takeScreenshot("map_screen_list")
 				for ((name, blocks) in listOf("close" to 0.25, "near" to 1.0, "wide" to 4.0, "far" to 32.0)) {
 					runOnClient { (it.screen as MapScreen).look(px + 450.0, pz + 225.0, blocks) }
 					waitTicks(60)
@@ -148,6 +154,11 @@ class MapClientTest {
 				runOnClient { config.grid = true; (it.screen as MapScreen).look(px.toDouble(), pz.toDouble(), 0.5) }
 				waitTicks(40)
 				takeScreenshot("map_screen_grid")
+				// (Lines of latitude and longitude from as far out as the ground goes.)
+				runOnClient { config.grid = false; (it.screen as MapScreen).look(px.toDouble(), pz.toDouble(), 1000.0) }
+				waitTicks(40)
+				takeScreenshot("map_screen_farthest")
+				runOnClient { (it.screen as MapScreen).look(px.toDouble(), pz.toDouble(), 0.5) }
 				// (Scrolled out past the ground, the galaxy; and in on where you are, the ground again.)
 				val out = { by: Double -> runOnClient { mc -> repeat(40) { mc.screen!!.mouseScrolled(100.0, 100.0, 0.0, by) } } }
 				out(-1.0)
@@ -175,6 +186,15 @@ class MapClientTest {
 				val after = at(px, pz) ?: error("the map's forgotten where it began")
 				check(after.height == before.height && after.block == before.block && after.biome == before.biome) { "the map's changed: $before, $after" }
 				check(computeOnClient { MapClient.here!!.waypoints.all.map { it.name } } == listOf("Camp", "Far Hill")) { "waypoints not kept" }
+
+				// (Another world's another map: the Nether's, under its roof.)
+				command("execute in minecraft:the_nether run tp @a 40 60 40 30 20")
+				waitTicks(100)
+				for (i in 0 until 200) { if (computeOnClient { MapClient.here?.map?.dir != folder && MapClient.here != null }) break; waitTick() }
+				mapped()
+				runOnClient { it.setScreen(MapScreen(MapClient.here!!)) }
+				waitTicks(40)
+				takeScreenshot("map_screen_nether")
 			} finally {
 				runOnClient {
 					it.setScreen(null)

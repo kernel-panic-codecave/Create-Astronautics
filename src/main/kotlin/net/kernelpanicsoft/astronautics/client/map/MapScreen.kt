@@ -99,7 +99,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		// (Along the top: which map, then what's on it.)
 		val view = galaxy
 		view?.init(minecraft!!, width, height)
-		val top = width / 2 - (if (view == null) 6 * s + 3 else 2 * s) / 2
+		val top = width / 2 - (if (view == null) 7 * s + 3 else 2 * s) / 2
 		if (here != null) button(top, 4, "ground", { galaxy == null }) { if (galaxy == null) follow() else toGround() }
 		button(top + s, 4, "galaxy", { galaxy != null }) { if (galaxy == null) GalaxyWorld.client?.let { toGalaxy(2.4 * it.radius) } }
 		button(width - s - 4, 4, "close") { onClose() }
@@ -115,6 +115,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		toggle(3, "player", { config.players }) { config.players = it }
 		toggle(4, "way", { config.waypoints }) { config.waypoints = it }
 		toggle(5, "grid", { config.grid }) { config.grid = it }
+		toggle(6, "degrees", { config.degrees }) { config.degrees = it }
 		button(4, height / 2 - 3 * s / 2, "follow", { following }) { follow() }
 		button(4, height / 2 - s / 2, "plus") { zoom(0.5, width / 2.0, height / 2.0) }
 		button(4, height / 2 + s / 2, "minus") { zoom(2.0, width / 2.0, height / 2.0) }
@@ -177,6 +178,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val w = width.toDouble(); val h = height.toDouble()
 		view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape())
 		if (config.grid) grid(graphics, view)
+		val shape = MapClient.shape()
+		if (config.degrees && shape != null) MapDegrees.draw(graphics, view, shape, width, height)
 
 		if (config.players) for (other in game.level!!.players()) {
 			if (other === player || other.isInvisibleTo(player)) continue
@@ -197,6 +200,10 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		ask(floor(view.worldX(mouseX.toDouble(), mouseY.toDouble())).toLong(), floor(view.worldZ(mouseX.toDouble(), mouseY.toDouble())).toLong())
 		val biome = game.level!!.getBiome(player.blockPosition()).unwrapKey().map { MapClient.biomeName(it.location().toString()) }.orElse(Component.empty())
 		MapLook.strip(graphics, width / 2, 29, Component.translatable("map.astronautics.you", player.blockX, player.blockY, player.blockZ, biome, zoomName()))
+		if (shape != null) {
+			MapLook.strip(graphics, width / 2, 41, Component.literal(MapDegrees.name(shape, player.blockX, player.blockZ, PLACES)))
+			MapLook.strip(graphics, width / 2, height - 48, Component.literal(MapDegrees.name(shape, askedX, askedZ, PLACES)))
+		}
 		val spot = under
 		MapLook.strip(graphics, width / 2, height - 36, if (spot != null && spot.x == askedX && spot.z == askedZ)
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
@@ -356,6 +363,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	override fun charTyped(codePoint: Char, modifiers: Int): Boolean = galaxy?.charTyped(codePoint, modifiers) ?: super.charTyped(codePoint, modifiers)
 
 	private companion object {
+		/** How many places of a degree are told: some twenty blocks on Earth. */
+		private const val PLACES = 3
 		/** As near and far as it goes (blocks a GUI pixel): the farthest, a pixel of the coarsest picture. */
 		const val NEAREST = 0.0625
 		const val FARTHEST = (1 shl GroundMap.TOP).toDouble()
