@@ -291,13 +291,14 @@ class GalaxyTest {
 	/** Tears by many seeds: within their reach, wide enough in the middle for a ship, its branches out both sides, crossed inside the edge alone. */
 	@Test
 	fun riftsAreTears() {
+		val narrow = (0L until 2000L).associateWith { Rift(it, 120.0).clearance(0.0, 0.0, 0.0) }.filterValues { it < 12.0 - 1e-9 }
+		assertTrue(narrow.isEmpty(), "too narrow in their middles: $narrow")
 		for (seed in 0L until 200L) {
 			val rift = Rift(seed, 120.0)
 			val ends = rift.pieces.flatMap { listOf(it.a, it.b) }
 			assertEquals(ends.map { it.toList() }, Rift(seed, 120.0).pieces.flatMap { listOf(it.a.toList(), it.b.toList()) })
 			assertEquals(120.0, ends.maxOf { p -> sqrt(p.sumOf { it * it }) }, 1e-6)
 			assertTrue(rift.pieces.size in 30..400, "${rift.pieces.size} pieces")
-			assertTrue(rift.clearance(0.0, 0.0, 0.0) > 10.0, "only ${rift.clearance(0.0, 0.0, 0.0)} deep in its middle, seed $seed")
 			// (Out from its trunk every way, not in one plane.)
 			for (way in 0 until 4) {
 				val x = cos(way * PI / 4.0)

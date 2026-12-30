@@ -16,7 +16,8 @@ import kotlin.math.sqrt
  *
  * It's a trunk along [up], thickest in the middle and nothing at its ends, crooked, with branches every way round it that narrow to
  * nothing, some with twigs of their own, all of it in flat facets as a crystal is, and within [reach] of its middle. No two are
- * alike: how tall and thick its trunk is, how crooked it all is, how many its branches are and how long, are its seed's too.
+ * alike: how tall and thick its trunk is, how crooked it all is, how many its branches are and how long, are its seed's too, but its
+ * middle's never too narrow for a ship.
  */
 class Rift(seed: Long, val reach: Double) {
 	/** Its own axes: along its trunk, and two square to that, [normal] level. */
@@ -62,7 +63,15 @@ class Rift(seed: Long, val reach: Double) {
 		val made = draw(random)
 		val scale = reach / made.maxOf { maxOf(length(it.a), length(it.b)) }
 		fun scaled(v: DoubleArray) = DoubleArray(3) { v[it] * scale }
-		pieces = made.map { Piece(scaled(it.a), scaled(it.b), it.from * scale, it.to * scale) }
+		fun sized(thicker: Double) = made.map { Piece(scaled(it.a), scaled(it.b), it.from * scale * thicker, it.to * scale * thicker) }
+		// (Long branches leave the trunk thin for its reach: all of it's thicker then, till a ship fits its middle.)
+		val first = sized(1.0)
+		val q = DoubleArray(3)
+		val thicker = first.minOf { piece ->
+			val thick = piece.nearest(0.0, 0.0, 0.0, q)
+			if (thick > 0.0) (MIDDLE * reach + facets.maxOf { n -> maxOf(0.0, q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) }) / thick else Double.MAX_VALUE
+		}
+		pieces = if (thicker > 1.0) sized(thicker) else first
 	}
 
 	/** ([x], [y], [z]) from its middle, by its axes (across, up, normal). */
@@ -196,6 +205,9 @@ class Rift(seed: Long, val reach: Double) {
 	private companion object {
 		/** Lengths of a branch. */
 		const val BRANCH = 5
+
+		/** How deep its middle is at least, of its reach. */
+		const val MIDDLE = 0.1
 
 		/** How far it leans at most (radians). */
 		const val LEAN = 0.3

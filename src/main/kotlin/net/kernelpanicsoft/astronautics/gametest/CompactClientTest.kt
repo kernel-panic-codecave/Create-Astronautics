@@ -262,6 +262,32 @@ class CompactClientTest {
 		}
 	}
 
+	/** Other worlds' tears to the End, each its own shape: from along its normal, and from its side. */
+	@ClientGameTest
+	fun ClientGameTestContext.riftSeeds() {
+		if (!ClientTestInput.selected("riftSeeds")) return
+		for (seed in 1..4) withTestWorld(seed = "$seed", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			command("execute as @p at @p run astronautics space orbit end_wormhole 280")
+			var waited = 0
+			while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
+				check(waited < 2400) { "the tear's not drawn, seed $seed" }
+				waitTicks(20)
+				waited += 20
+			}
+			waitTicks(100)
+			takeScreenshot("rift_seed_${seed}_front")
+			onServer { server ->
+				val player = server.playerList.players.first()
+				val at = Vector3d(GalaxyWorld.of(server).wormholes.endRift.across).mul(280.0).sub(0.0, player.eyeHeight.toDouble(), 0.0)
+				server.commands.performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+					"execute in ${player.level().dimension().location()} run tp ${player.scoreboardName} ${at.x} ${at.y} ${at.z} facing 0 0 0")
+			}
+			waitTicks(60)
+			takeScreenshot("rift_seed_${seed}_side")
+		}
+	}
+
 	/** The rocks round a natural wormhole's mouth: from above its ring, from in it with some of them ships, looking past them at the mouth; and round the End's. */
 	@ClientGameTest
 	fun ClientGameTestContext.debris() {
