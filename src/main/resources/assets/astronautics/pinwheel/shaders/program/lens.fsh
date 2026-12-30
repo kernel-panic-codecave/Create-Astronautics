@@ -76,6 +76,13 @@ void main() {
     if (InThroat == 1 && sceneAt > 1e29) {
         lookKind = LOOK_CAPTURE;
         throatLook(dir, lookCapture, lookFrom, lookDir);
+    } else if (InThroat == 2 && sceneAt > lensData(RIFT_GLOBALS + 22)) {
+        // (A tear's, jagged: followed through it, lens_modules/rift.glsl.)
+        lookKind = LOOK_CAPTURE;
+        if (!rift_inside(dir, lookCapture, lookFrom, lookDir, front)) {
+            lookKind = -1;
+            colour = vec3(0.02, 0.01, 0.03);
+        }
     } else {
         // Followed on, a segment at a time: from the eye, then from wherever a source sends it on (lensOnward). Each
         // segment's light in front is laid over what's behind it, nearest first: [front] what's in front so far,

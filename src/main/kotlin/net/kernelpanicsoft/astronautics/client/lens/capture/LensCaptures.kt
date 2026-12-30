@@ -9,7 +9,10 @@ import net.kernelpanicsoft.astronautics.physics.wormhole.Throat
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
+import net.kernelpanicsoft.astronautics.client.lens.look.RiftModule
 import net.kernelpanicsoft.astronautics.space.Passage
+import net.kernelpanicsoft.astronautics.space.RiftPassage
+import net.kernelpanicsoft.astronautics.space.RoundPassage
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
@@ -151,9 +154,6 @@ object LensCaptures {
 		}
 		val drawn = BooleanArray(6)
 
-		/** Where each face in [atlas] was seen from, from the mouth's middle (a tear's are from by the eye: [View.refresh]); and those still to be copied in. */
-		val centres = Array(6) { Vec3.ZERO }
-		val asked = Array(6) { Vec3.ZERO }
 		var lastUsed = 0L
 
 		fun destroy() {
@@ -225,7 +225,7 @@ object LensCaptures {
 			val natural = mouth.side != 0
 			val nearCapture = capture(if (natural) endKey(mouth.wormhole, mouth.side) else mouth.uuid)
 			val farCapture = capture(if (natural) endKey(mouth.wormhole, 3 - mouth.side) else UUID(mouth.uuid.mostSignificantBits, mouth.uuid.leastSignificantBits xor 1L))
-			View(mouth, nearCapture, farCapture).also { it.refresh(level, mouth.originPos, there, mouth.destPos, camera) }
+			View(mouth, nearCapture, farCapture).also { it.refresh(level, mouth.originPos, there, mouth.destPos) }
 		}
 		// (Seen from outside, it's the lens's to draw; from inside, Immersive Portals' own.)
 		drawing.clear()
@@ -306,7 +306,7 @@ object LensCaptures {
 	 * mouth's level isn't here yet. A frame in a natural wormhole's ([Passage]) likewise, its ends seen from their views.
 	 */
 	fun throatView(level: ClientLevel, camera: Vec3): ThroatView? {
-		Passage.client(level)?.let { return passageView(level, it, camera) }
+		(Passage.client(level) as? RoundPassage)?.let { return passageView(level, it, camera) }
 		val record = Throats.record(level) ?: return null
 		val levelA = ClientWorldLoader.getOptionalWorld(record.levelA) ?: return null
 		val levelB = ClientWorldLoader.getOptionalWorld(record.levelB) ?: return null
@@ -319,7 +319,7 @@ object LensCaptures {
 		return ThroatView(space.throat, a, b, space.along(camera), n, ex, n, ez)
 	}
 
-	private fun passageView(level: ClientLevel, passage: Passage, camera: Vec3): ThroatView? {
+	private fun passageView(level: ClientLevel, passage: RoundPassage, camera: Vec3): ThroatView? {
 		val levelA = ClientWorldLoader.getOptionalWorld(passage.viewA) ?: return null
 		val levelB = ClientWorldLoader.getOptionalWorld(passage.viewB) ?: return null
 		val id = NaturalWormholes.idOf(passage.link)
@@ -332,6 +332,37 @@ object LensCaptures {
 		val half = passage.throat.halfLength
 		return ThroatView(passage.throat, a, b, place.l.coerceIn(-half, half), Vec3(place.n.x, place.n.y, place.n.z), axis(1.0, 0.0, 0.0), axis(0.0, 1.0, 0.0), axis(0.0, 0.0, 1.0))
 	}
+
+	/** What's seen from in a tear's throat: where the camera is in it, and what's round its ends A and B. */
+	class RiftView(val inside: RiftModule.Inside, val a: Capture, val b: Capture)
+
+	/**
+	 * For a camera in a tear's throat: its frame's falling through it ([RiftPassage]), or it's just gone in at a face of one of [views] and
+	 * is still to be put in one ([RiftModule.gone]). Null: it's not in one, or an end's level isn't here yet.
+	 */
+	fun riftView(level: ClientLevel, camera: Vec3, views: List<View>): RiftView? {
+		val galaxy = GalaxyWorld.client ?: return null
+		val passage = Passage.client(level) as? RiftPassage
+		if (passage == null) {
+			val view = views.firstOrNull { it.near.rift } ?: return null
+			val atB = level.dimension() == Level.END
+			val spot = RiftModule.gone(level, view.near.originPos, atB, camera) ?: return null
+			val (a, b) = if (atB) view.farCapture to view.nearCapture else view.nearCapture to view.farCapture
+			return RiftView(RiftModule.Inside(spot, RiftModule.by(level, view.near.originPos), CAPTURE_THROAT, CAPTURE_THROAT + 1), a, b)
+		}
+		RiftModule.settle()
+		val levelA = ClientWorldLoader.getOptionalWorld(passage.viewA) ?: return null
+		val levelB = ClientWorldLoader.getOptionalWorld(passage.viewB) ?: return null
+		val id = NaturalWormholes.idOf(passage.link)
+		val a = capture(endKey(id, 1))
+		val b = capture(endKey(id, 2))
+		drawEnds(a, levelA, NaturalWormholes.middle(galaxy, passage.viewA), b, levelB, NaturalWormholes.middle(galaxy, passage.viewB))
+		val spot = passage.at(SpaceClock.seconds(level, Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false))).moved(Passage.of(camera))
+		return RiftView(RiftModule.Inside(spot, 1e29, CAPTURE_THROAT, CAPTURE_THROAT + 1), a, b)
+	}
+
+	/** The captures round a throat's ends, A's then B's, by lens_core.glsl's numbers. */
+	private const val CAPTURE_THROAT = 6
 
 	/** What's round a throat's two ends, [PER_FRAME] of their twelve faces drawn. */
 	private fun drawEnds(a: Capture, levelA: ClientLevel, atA: Vec3, b: Capture, levelB: ClientLevel, atB: Vec3) {
@@ -455,27 +486,12 @@ object LensCaptures {
 		return capture
 	}
 
-	/** How far from a tear's middle its captures are taken at most (blocks): short of the rocks round it, which would be in the way. */
-	private const val TEAR_REACH = 150.0
-
 	/**
-	 * Copies in what's drawn, and asks for this frame's faces: [PER_FRAME] of the twelve (near's then far's) in turn. A tear's
-	 * other side is seen straight, so it's taken from where [camera] is by it, exactly what's seen; three of its faces for
-	 * each of this side's, which is only what's seen back through it once it's gone through.
+	 * Copies in what's drawn, and asks for this frame's faces: [PER_FRAME] of the twelve (near's then far's) in turn.
 	 */
-	private fun View.refresh(here: ClientLevel, nearCentre: Vec3, there: ClientLevel, farCentre: Vec3, camera: Vec3) {
+	private fun View.refresh(here: ClientLevel, nearCentre: Vec3, there: ClientLevel, farCentre: Vec3) {
 		copyDrawn(nearCapture)
 		copyDrawn(farCapture)
-		if (near.rift) {
-			val rel = camera.subtract(nearCentre).let { it.scale(minOf(1.0, TEAR_REACH / it.length().coerceAtLeast(1e-6))) }
-			if (mayDraw()) repeat(PER_FRAME) {
-				val n = nextFaces.merge(nearCapture, 1, Int::plus)!!
-				val (capture, k) = if (n % 4 == 3) nearCapture to n / 4 % 6 else farCapture to (n - n / 4) % 6
-				capture.asked[k] = rel
-				if (capture === nearCapture) submit(capture, k, here, nearCentre.add(rel)) else submit(capture, k, there, farCentre.add(rel))
-			}
-			return
-		}
 		if (mayDraw()) repeat(PER_FRAME) {
 			val k = nextFaces.merge(nearCapture, 1, Int::plus)!! % 12
 			if (k < 6) submit(nearCapture, k, here, nearCentre) else submit(farCapture, k - 6, there, farCentre)
@@ -507,7 +523,6 @@ object LensCaptures {
 			if (masked) GL11.glDepthMask(false)
 			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, capture.framebuffer)
 			capture.drawn[k] = false
-			capture.centres[k] = capture.asked[k]
 		}
 		GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read)
 		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw)

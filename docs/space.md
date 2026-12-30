@@ -739,12 +739,16 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
   frame), and two frames in one throat don't see each other.
 - **The home system's own** (`Wormholes.toTheEnd`): one always there, past the last planet (some 1.4 times as far out as it, in the
   Kuiper belt), to the void in the End between the main island and the outer ones. **A tear, not a wormhole** (`Rift`, `space/Rifts`):
-  a solid shape in flat facets some 240 blocks tall, a trunk with branches every way (the user's: not flat), with no throat. Its seed makes all of it, its proportions too, so no two are alike; it glows only along its outline, a different crack from every side (the user's). What goes in at any of its
-  faces is by its other end the same tick, just where it was by it and moving as it was, so inside that one, and flies on out of it. In
-  it, the place it's come to is ahead and the one it's from is still behind, and coming out the way it went in, it's back there: it works as a wormhole's
-  mouth does, in its own shape (the user's). It's stood the same way at both ends. A ship goes
-  with all aboard it as they see it go, if it fits; one that doesn't flies on by. Seen through it, the other side goes straight on (the
-  lens's `rift` module); light by it is strongly bent, what's behind it seen in Einstein rings of its own outline, but it pulls nothing. Purple tendrils wave out of it (the user's); they're only light. To build (the user's): a **jagged throat** in it, narrowing, bulging and kinking on its way. In at one side is out at the opposite side of the other end, and the tear isn't symmetric, so the throat joins two differently shaped outlines: its cross-section is the tear's shape at one end, that shape mirrored through its middle at the other, and changes from one to the other in uneven steps between. In the End it's seen from the main island. A way there with no
+  a solid shape in flat facets some 240 blocks tall, a trunk with branches every way (the user's: not flat). Its seed makes all of it, its proportions too, so no two are alike; it glows only along its outline, a different crack from every side (the user's).
+  Inside its faces is a **jagged throat** (the user's; `physics-core` `RiftThroat`): where a wormhole's is a sphere at every place along it, this one's cross-section
+  is the tear's own shape at one end and the same turned through its middle at the other, each worn into the other on the way, narrowing, bulging and
+  shoved aside at eight uneven knots. It's a sheet in four dimensions, and what falls through it, light too, goes straight along it (`RiftFall`).
+  What's square in at one side heads out at the opposite side of the other end, still going the way it was and turned half round about it, as through any wormhole; what's
+  aslant goes round it on the way, and may come back out of the end it went in at. Where you'll come out is what you see straight ahead. It works as a wormhole's
+  throat does (`RiftPassage`): what goes in goes in a frame, ship and crew in it, that falls along it, and can turn back in it. In the End, where there are no
+  frames, it's put in one as it goes in and put in the End as it comes out. A ship goes
+  with all aboard it as they see it go, if it fits; one that doesn't flies on by. What's seen in it (the
+  lens's `rift` module) is what light through the throat comes to; light by it is strongly bent, what's behind it seen in Einstein rings of its own outline, but it pulls nothing. Purple tendrils wave out of it (the user's); they're only light. In the End it's seen from the main island. A way there with no
   stronghold, and home from it.
 - **Strongholds' portals** (`EndPortals`; the config's End Portals) don't lead to the End then, but onto a world of some star's, by the
   portal: one that can be lived on if that star has any, on dry ground, one way. Or they never open, or lead to the End as the game has it.

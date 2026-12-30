@@ -6,10 +6,14 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Rift
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
+import net.kernelpanicsoft.astronautics.physics.wormhole.RiftThroat
+import net.kernelpanicsoft.astronautics.space.Passage
+import net.kernelpanicsoft.astronautics.space.RiftPassage
 import net.kernelpanicsoft.astronautics.spacetime.RiftKind
 import net.kernelpanicsoft.astronautics.spacetime.RiftSource
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3d
 import org.lwjgl.BufferUtils
@@ -26,23 +30,29 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A tear in space (lens_modules/rift.glsl): a solid, branching shape, the other side seen straight on through its faces (what's
- * round its other end: LensCaptures' views), light round it and along its edges, and what passes by it bent in to
- * it, whichever way it goes there: what's behind it is seen in a ring of its own outline (with the lens on).
+ * A tear in space (lens_modules/rift.glsl): a solid, branching shape, what's seen in at its faces what light through its jagged throat
+ * (physics-core RiftThroat) comes to, at its other end or this one (what's round both: LensCaptures' views), light round it and along its edges, and what passes by it bent in to
+ * it, whichever way it goes there: what's behind it is seen in a ring of its own outline (with the lens on). From in the throat it's all there is
+ * ([inside]).
  *
  * Its record: centre (from the camera), across, up, normal, reach, its view's slot (−1: not seen through), how far into it a ship
- * that's partway in may be ([past]), how the camera is with it ([state]), where
- * each face of its view was seen from, from its middle, how hard it bends light, how bright
- * its tendrils are, which way the camera went in, and each tendril ([Tendril]). Its shape's a solid texture: how far inside it each place round it is, and which way's deeper.
+ * that's partway in may be ([past]), which end of its throat it is, how hard it bends light, how bright
+ * its tendrils are, and each tendril ([Tendril]). Its shape's a solid texture: how far inside it each place round it is, and which way's deeper;
+ * its throat's another, and what its knots make of it along it.
  */
 object RiftModule : LensModule<RiftSource>(RiftKind) {
 	override val solver = CreateAstronautics.id("rift")
 
 	override val most = 2
 
-	override val prelude = "uniform sampler3D RiftShape;\nconst float RIFT_MARGIN = $MARGIN;\nconst int RIFT_TENDRILS = $TENDRILS;\nconst int RIFT_JOINTS = $JOINTS;\n"
+	override val prelude = "uniform sampler3D RiftShape;\nuniform sampler3D RiftSoft;\nuniform sampler2D RiftKnots;\nconst int RIFT_ALONG = $ALONG;\nconst float RIFT_MARGIN = $MARGIN;\nconst int RIFT_TENDRILS = $TENDRILS;\nconst int RIFT_JOINTS = $JOINTS;\n"
 
-	override val volumes = mapOf("RiftShape" to ::shape)
+	override val volumes = mapOf("RiftShape" to { shape.id() }, "RiftSoft" to { soft.id() })
+
+	override val textures = mapOf("RiftKnots" to ::laid)
+
+	/** Its throat's length and reach, then the camera in it ([inside]): where, square to the sheet, where the level's axes lead; from how far off what's drawn isn't what's by it; the tear's axes; the captures round its ends. */
+	override val globals = 34
 
 	/** How far its texture goes, in its reach (past all its light), and how many places a side. */
 	private const val MARGIN = 1.35f
@@ -98,25 +108,89 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 		return made
 	}
 
-	private var texture = 0
+	/** A solid texture of four floats a place; one place of nothing before there's any (a sampler's always to have one of its own kind). */
+	private class Solid {
+		private var id = 0
+
+		fun id(): Int {
+			if (id == 0) upload(1, BufferUtils.createFloatBuffer(4).put(0, -1e3f))
+			return id
+		}
+
+		fun upload(side: Int, buffer: FloatBuffer) {
+			if (id == 0) id = GL11.glGenTextures()
+			GL11.glBindTexture(GL12.GL_TEXTURE_3D, id)
+			for (store in listOf(GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS)) GL11.glPixelStorei(store, 0)
+			GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL30.GL_RGBA16F, side, side, side, 0, GL11.GL_RGBA, GL11.GL_FLOAT, buffer)
+			GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
+			GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
+			for (wrap in listOf(GL11.GL_TEXTURE_WRAP_S, GL11.GL_TEXTURE_WRAP_T, GL12.GL_TEXTURE_WRAP_R)) GL11.glTexParameteri(GL12.GL_TEXTURE_3D, wrap, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glBindTexture(GL12.GL_TEXTURE_3D, 0)
+		}
+	}
+
+	private val shape = Solid()
+	private val soft = Solid()
 	private var drawn: Rift? = null
 
-	/** The shape being worked out, off the game's thread (and not among the chunks' work, which may be minutes long): some five million places. */
-	private var making: Pair<Rift, CompletableFuture<FloatBuffer>>? = null
+	/** Places along the throat its knots are worked out at. */
+	private const val ALONG = 512
+	private var knots = 0
+
+	/** What [throat]'s knots make of it, all along it: how deep in A's shape and in B's, how much narrower, how far aside, and how fast each changes. */
+	private fun lay(throat: RiftThroat) {
+		val out = BufferUtils.createFloatBuffer(3 * 4 * ALONG)
+		for (i in 0 until ALONG) {
+			val w = throat.length * i / (ALONG - 1.0)
+			val k = throat.knots.indexOfFirst { it.w >= w }.coerceIn(1, throat.knots.size - 1)
+			val a = throat.knots[k - 1]
+			val b = throat.knots[k]
+			fun put(row: Int, vararg each: Pair<Double, Boolean>) = each.forEachIndexed { c, (v, _) -> out.put(4 * (row * ALONG + i) + c, v.toFloat()) }
+			fun at(p: Double, q: Double) = (p + (q - p) * (w - a.w) / (b.w - a.w)) to true
+			fun by(p: Double, q: Double) = (q - p) / (b.w - a.w) to false
+			put(0, at(a.a, b.a), at(a.b, b.b), at(a.bulge, b.bulge), at(a.aside[0], b.aside[0]))
+			put(1, at(a.aside[1], b.aside[1]), at(a.aside[2], b.aside[2]), by(a.a, b.a), by(a.b, b.b))
+			put(2, by(a.bulge, b.bulge), by(a.aside[0], b.aside[0]), by(a.aside[1], b.aside[1]), by(a.aside[2], b.aside[2]))
+		}
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, laid())
+		for (store in listOf(GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS)) GL11.glPixelStorei(store, 0)
+		GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, ALONG, 3, 0, GL11.GL_RGBA, GL11.GL_FLOAT, out)
+		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+	}
+
+	private fun laid(): Int {
+		if (knots == 0) {
+			knots = GL11.glGenTextures()
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, knots)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA32F, 1, 1, 0, GL11.GL_RGBA, GL11.GL_FLOAT, BufferUtils.createFloatBuffer(4))
+			for (filter in listOf(GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_TEXTURE_MAG_FILTER)) GL11.glTexParameteri(GL11.GL_TEXTURE_2D, filter, GL11.GL_LINEAR)
+			for (wrap in listOf(GL11.GL_TEXTURE_WRAP_S, GL11.GL_TEXTURE_WRAP_T)) GL11.glTexParameteri(GL11.GL_TEXTURE_2D, wrap, GL12.GL_CLAMP_TO_EDGE)
+			GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
+		}
+		return knots
+	}
+
+	/** The shape being worked out, off the game's thread (and not among the chunks' work, which may be minutes long): some five million places; and its throat's. */
+	private var making: Pair<Rift, CompletableFuture<Pair<FloatBuffer, FloatBuffer>>>? = null
 
 	/** Begins on the galaxy's tear once it's known, before it's anywhere near. */
 	fun prepare() {
-		GalaxyWorld.client?.let { ready(it.wormholes.endRift) }
+		GalaxyWorld.client?.let { ready(it.wormholes.endThroat) }
 	}
 
-	/** Whether [rift]'s shape is there to draw; begins on it if not. */
-	private fun ready(rift: Rift): Boolean {
+	/** Whether [throat]'s tear's shape, and its own, are there to draw; begins on them if not. */
+	private fun ready(throat: RiftThroat): Boolean {
+		val rift = throat.rift
 		if (drawn === rift) return true
-		val made = making?.takeIf { it.first === rift } ?: (rift to CompletableFuture.supplyAsync { volume(rift) }).also { making = it }
+		val made = making?.takeIf { it.first === rift }
+			?: (rift to CompletableFuture.supplyAsync { volume(rift) to MemoryUtil.memAllocFloat(throat.soft.size).put(0, throat.soft) }).also { making = it }
 		if (!made.second.isDone) return false
-		val shape = made.second.join()
-		upload(SIDE, shape)
-		MemoryUtil.memFree(shape)
+		val (sharp, blurred) = made.second.join()
+		shape.upload(SIDE, sharp)
+		soft.upload(RiftThroat.SIDE, blurred)
+		lay(throat)
+		MemoryUtil.memFree(sharp)
+		MemoryUtil.memFree(blurred)
 		drawn = rift
 		making = null
 		return true
@@ -156,101 +230,72 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 		return buffer
 	}
 
-	private fun upload(side: Int, buffer: FloatBuffer) {
-		if (texture == 0) texture = GL11.glGenTextures()
-		GL11.glBindTexture(GL12.GL_TEXTURE_3D, texture)
-		for (store in listOf(GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS)) GL11.glPixelStorei(store, 0)
-		GL12.glTexImage3D(GL12.GL_TEXTURE_3D, 0, GL30.GL_RGBA16F, side, side, side, 0, GL11.GL_RGBA, GL11.GL_FLOAT, buffer)
-		GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
-		GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR)
-		for (wrap in listOf(GL11.GL_TEXTURE_WRAP_S, GL11.GL_TEXTURE_WRAP_T, GL12.GL_TEXTURE_WRAP_R)) GL11.glTexParameteri(GL12.GL_TEXTURE_3D, wrap, GL12.GL_CLAMP_TO_EDGE)
-		GL11.glBindTexture(GL12.GL_TEXTURE_3D, 0)
+	/** The camera in a throat: where, and from how far off (blocks) what's drawn isn't what's in there with it; the captures round its ends A and B. */
+	class Inside(val spot: RiftPassage.Spot, val past: Double, val a: Int, val b: Int)
+
+	/** Set before a frame's packed (LensCaptures.riftView): the camera's in a throat, there; null: it isn't. */
+	var inside: Inside? = null
+
+	override fun packGlobals(context: LensContext, out: LensPacker) {
+		val throat = GalaxyWorld.client?.wormholes?.endThroat ?: return
+		out.put(throat.length).put(throat.rift.reach)
+		val at = inside ?: return
+		for (v in at.spot.at.x) out.put(v)
+		for (v in at.spot.at.n) out.put(v)
+		for (way in at.spot.at.ways) for (v in way) out.put(v)
+		out.put(at.past)
+		for (axis in listOf(throat.rift.across, throat.rift.up, throat.rift.normal)) for (v in axis) out.put(v)
+		out.put(at.a).put(at.b)
 	}
 
-	/** Its shape's texture; one place of nothing before there's any (a sampler's always to have one of its own kind). */
-	private fun shape(): Int {
-		if (texture == 0) upload(1, BufferUtils.createFloatBuffer(4).put(0, -1e3f))
-		return texture
-	}
+	/** The camera by the tear's axes, as last seen, in which level, and when (ms). */
+	private class Seen(val level: ClientLevel, val place: DoubleArray, val at: Long)
 
-	/** The camera from the tear's middle, as last seen, in which level. */
-	private var last: Pair<ClientLevel, DoubleArray>? = null
+	private var last: Seen? = null
 
-	/** Since when (ms) it's been far from there; 0: it isn't. */
-	private var farSince = 0L
+	/** Gone in at a face, and the server's still to move it: where on the sheet it went in ([at]), where in its level that was, since when (ms). */
+	private class Crossing(val level: ClientLevel, val spot: RiftPassage.Spot, val at: Vec3, val since: Long)
 
-	/** Which way the camera was going as it went in, by the tear's axes, while it's in it; none: it's not, or it didn't come through it. */
-	private var way: DoubleArray? = null
+	private var crossing: Crossing? = null
 
-	/** Gone across, and still to be moved: [IN], or back [OUT] the way it came; else [HERE]. And since when (ms). */
-	private var going = HERE
-	private var goingSince = 0L
+	/** Whether it's taken to be going in now (tests). */
+	val isThrough: Boolean get() = crossing != null
 
-	/** What its record says of the camera: [HERE], [IN], [WITHIN] (come through, and in it still), [OUT]. */
-	private const val HERE = 0
-	private const val IN = 1
-	private const val WITHIN = 2
-	private const val OUT = 3
-
-	/** Whether it's taken to be going across now (tests). */
-	val isThrough: Boolean get() = going != HERE
-
-	/** Whether it's come through and is in it still (tests). */
-	val isWithin: Boolean get() = way != null
-
-	/** How long (ms) the camera's taken to be through and about to be moved: if it isn't by then, it's not going. */
+	/** How long (ms) the camera's taken to be in and about to be moved: if it isn't by then, it's not going. */
 	private const val WAIT = 1000L
 
-	/** How far (blocks) the camera goes between frames at most: farther, it's been put elsewhere (a tick has the last level's place still as another's begins). */
-	private const val JUMP = 32.0
+	/** How long ago (ms) the camera may have last been seen to have gone in since. */
+	private const val LAPSE = 500L
+
+	/** Nothing's gone in: it's in the throat, as the server has it, or nowhere near. */
+	fun settle() {
+		last = null
+		crossing = null
+	}
 
 	/**
-	 * How the camera, now at [place] by [rift]'s axes, is with it. The server moves what goes across, a tick or two on, and till
-	 * then what's seen is as it will be: gone in, the other side ahead and this one behind; come out the way it went in, all of it.
+	 * Where the camera, at [camera] in [level], is in the throat of the tear whose end [atB] is at [centre], if it's gone in at a face: the server moves what goes in, a tick or two on, and till
+	 * then what's seen is as it will be. Null if it hasn't.
 	 */
-	private fun state(level: ClientLevel, rift: Rift, place: DoubleArray): Int {
-		val near = last?.takeIf { sqrt((0..2).sumOf { i -> (it.second[i] - place[i]) * (it.second[i] - place[i]) }) < JUMP }
-		// (Far off all at once: as likely the last level's place still, a frame or two into another. It's so if it stays so.)
-		if (last != null && near == null) {
-			if (farSince == 0L) farSince = System.currentTimeMillis()
-			if (System.currentTimeMillis() - farSince < WAIT) return HERE
+	fun gone(level: ClientLevel, centre: Vec3, atB: Boolean, camera: Vec3): RiftPassage.Spot? {
+		val throat = GalaxyWorld.client?.wormholes?.endThroat ?: return null
+		if (drawn !== throat.rift) return null
+		val rel = camera.subtract(centre)
+		val place = throat.rift.place(rel.x, rel.y, rel.z)
+		val now = System.currentTimeMillis()
+		val before = last?.takeIf { it.level === level && now - it.at < LAPSE }
+		last = Seen(level, place, now)
+		crossing?.let { if (it.level !== level || now - it.since > WAIT || throat.rift.clearance(place) < 0.0) crossing = null }
+		if (crossing == null && before != null) throat.rift.entered(before.place, place)?.let { hit ->
+			val at = centre.add(Vec3(throat.rift.across[0], throat.rift.across[1], throat.rift.across[2]).scale(hit[0]))
+				.add(Vec3(throat.rift.up[0], throat.rift.up[1], throat.rift.up[2]).scale(hit[1])).add(Vec3(throat.rift.normal[0], throat.rift.normal[1], throat.rift.normal[2]).scale(hit[2]))
+			crossing = Crossing(level, RiftPassage.spot(throat, hit, atB, Vec3.ZERO), at, now)
 		}
-		farSince = 0L
-		val before = near?.takeIf { it.first === level }?.second
-		last = level to place
-		val inside = rift.clearance(place) >= 0.0
-		if (before == null) {
-			going = HERE
-			// (Moved before it was ever seen to go in: it went in between.)
-			if (way == null && inside && near != null && rift.clearance(near.second) < 0.0) {
-				val step = DoubleArray(3) { place[it] - near.second[it] }
-				val length = sqrt(step.sumOf { it * it })
-				way = DoubleArray(3) { step[it] / length }
-			}
-		}
-		else if (going == HERE) {
-			val step = DoubleArray(3) { place[it] - before[it] }
-			val into = way
-			if (into != null) {
-				if (!inside && rift.clearance(before) >= 0.0 && (0..2).sumOf { step[it] * into[it] } < 0.0) go(OUT)
-			} else if (rift.entered(before, place) != null) {
-				val length = sqrt(step.sumOf { it * it })
-				way = DoubleArray(3) { step[it] / length }
-				go(IN)
-			}
-		}
-		if (going != HERE && System.currentTimeMillis() - goingSince > WAIT) {
-			going = HERE
-			way = null
-		}
-		if (!inside && going != IN) way = null
-		return if (going == HERE && way != null) WITHIN else going
+		return crossing?.let { it.spot.moved(Passage.of(camera.subtract(it.at))) }
 	}
 
-	private fun go(how: Int) {
-		going = how
-		goingSince = System.currentTimeMillis()
-	}
+	/** How far off (blocks) what's drawn is taken to be by the camera, gone in at a face, not behind it: its ship, all of it. */
+	fun by(level: ClientLevel, centre: Vec3): Double = maxOf(past(level, GalaxyWorld.client!!.wormholes.endRift, centre), 64.0)
 
 	/** How far into [rift], at [centre], a ship that may be partway in could reach along a line of sight (blocks; 0: none's by it). */
 	private fun past(level: ClientLevel, rift: Rift, centre: Vec3): Double =
@@ -266,18 +311,17 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 		val rift = data.rift
 		val at = context.relative(data.center)
 		if (at.length() > context.reach + rift.reach) return null
-		if (!ready(rift)) return null
+		val throat = GalaxyWorld.client?.wormholes?.endThroat?.takeIf { it.rift === rift } ?: return null
+		if (!ready(throat)) return null
 		val centre = at.add(context.camera)
 		val slot = context.views.indexOfFirst { it.near.rift && it.near.originPos.distanceToSqr(centre) < 1e-4 }
 		val place = rift.place(-at.x, -at.y, -at.z)
 		out.put(at)
 		for (axis in listOf(rift.across, rift.up, rift.normal)) for (v in axis) out.put(v)
-		out.put(rift.reach).put(slot).put(past(context.level, rift, centre)).put(state(context.level, rift, place))
-		for (k in 0 until 6) out.put(context.views.getOrNull(slot)?.farCapture?.centres?.get(k) ?: Vec3.ZERO)
+		out.put(rift.reach).put(slot).put(past(context.level, rift, centre)).put(if (context.level.dimension() == Level.END) 1 else 0)
 		out.put(if (Lens.enabled) BENDS * rift.reach else 0.0)
 		// (None from in it, and fainter close by its face: going in, there's no telling the one end's from the other's.)
 		out.put((-rift.clearance(place) / 8.0).coerceIn(0.0, 1.0))
-		out.put(way?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3.ZERO)
 		val seconds = (context.level.gameTime + Minecraft.getInstance().timer.getGameTimeDeltaPartialTick(false).toDouble()) / 20.0
 		for (tendril in tendrils(rift)) tendril.pack(seconds, 0.016 * rift.reach, out)
 		return Shown(at.length())

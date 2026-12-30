@@ -182,6 +182,8 @@ object LensModules {
 
 	/** Where each table sits, for the modules' GLSL: <NAME>_TABLE_Y, _COLS, _ROWS. */
 	private fun tableDefines(): String = buildString {
+		// (And where each module's globals start in the data: <NAME>_GLOBALS.)
+		for ((name, at) in modules.values.map { name(it).uppercase() }.zip(globalsAt().toList()).distinctBy { it.first }) append("#define ${name}_GLOBALS $at\n")
 		for ((i, module) in modules.values.withIndex()) {
 			val table = module.table ?: continue
 			val name = name(module).uppercase()

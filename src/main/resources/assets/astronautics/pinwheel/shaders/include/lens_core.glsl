@@ -31,7 +31,7 @@ uniform sampler2D CameraViewDepth;
 uniform vec2 CaptureRange;          // the faces' near and far planes (LensCaptures.CAPTURE_NEAR, CAPTURE_FAR)
 uniform float CaptureFace;          // a face's side, texels (LensCaptures.faceSize)
 
-uniform int InThroat;               // 1 if the camera's in a wormhole's throat (LensCaptures.throatView)
+uniform int InThroat;               // 1 if the camera's in a wormhole's throat (LensCaptures.throatView), 2 in a tear's (LensCaptures.riftView)
 uniform vec4 ThroatN;               // xyz: the direction round the throat the camera's at (B's level's axes); w: l / H
 uniform vec4 ThroatEx;              // xyz: where the level's +x leads there (unit, the same axes); w: the mouths' radius R
 uniform vec4 ThroatEy;              // xyz: where its +y does (in a throat's own level, along it: ThroatN)

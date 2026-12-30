@@ -40,6 +40,7 @@ import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
+import net.neoforged.neoforge.server.ServerLifecycleHooks
 import org.joml.Quaterniond
 import org.joml.Vector3d
 import java.lang.Long.parseUnsignedLong
@@ -168,7 +169,7 @@ object LocalFrames {
 					data.frames[id] = Frame(id, parent, Conic(r, v, f.getDouble("Pull"), f.getDouble("Epoch"))).apply {
 						if (f.contains("MouthLink")) mouth = Mouth(f.getLong("MouthLink"), f.getLong("MouthStar"))
 						if (f.contains("FieldId")) field = Field(f.getLong("FieldStar"), f.getInt("FieldBelt"), f.getLong("FieldId"))
-						if (f.contains("Passage")) passage = Passage.Sent.load(f.getCompound("Passage")).passage()
+						if (f.contains("Passage")) passage = Passage.Sent.load(f.getCompound("Passage")).passage { ServerLifecycleHooks.getCurrentServer()?.let(GalaxyWorld::of) }
 					}
 				}
 				return data
@@ -199,7 +200,7 @@ object LocalFrames {
 			val mouth: Mouth? = null, val passage: Passage.Sent? = null, val field: Field? = null) {
 		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch)).also {
 			it.mouth = mouth
-			it.passage = passage?.passage()
+			it.passage = passage?.passage(GalaxyWorld::client)
 			it.field = field
 		}
 	}
