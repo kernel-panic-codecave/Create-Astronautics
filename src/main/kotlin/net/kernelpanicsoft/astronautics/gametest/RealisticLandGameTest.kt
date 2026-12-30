@@ -575,6 +575,17 @@ class RealisticLandGameTest {
 		val here = Strata.ores(planet) { test.test(limestone, source) }
 		val elsewhere = Strata.ores(server.overworld()) { test.test(limestone, source) }
 		val before = test.test(limestone, source)
+		// (Create's lumps in layers too, in the ground itself.)
+		val lump = server.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).get(ResourceLocation.parse("create:striated_ores_overworld"))!!
+		val lumps = places.take(4).sumOf { (px, pz) ->
+			val c = ChunkPos(px shr 4, pz shr 4)
+			for (dx in -1..1) for (dz in -1..1) planet.getChunk(c.x + dx, c.z + dz)
+			val from = BlockPos(c.minBlockX + 8, 54, c.minBlockZ + 8)
+			val around = BlockPos.betweenClosed(from.offset(-15, -15, -15), from.offset(15, 15, 15)).map { it.immutable() }
+			val was = around.map { planet.getBlockState(it) }
+			lump.place(planet, planet.chunkSource.generator, source, from)
+			around.zip(was).count { (pos, before) -> before in land.strata && planet.getBlockState(pos) != before }
+		}
 		val cut = Strata.carved(planet.chunkSource.randomState(), limestone); val uncut = Strata.carved(server.overworld().chunkSource.randomState(), limestone)
 		PlanetSurfaces.remove(server, own)
 		CreateAstronautics.LOGGER.info("Realistic land: rock in layers {}, not {}; {} plain under them, {} not; {} columns without; {}; soil among them {}", layered, other, under, stray, without, rocks, soils)
@@ -584,6 +595,8 @@ class RealisticLandGameTest {
 		assertTrue(without == 0) { "$without columns without layers" }
 		assertTrue(rocks.size >= 5) { "only $rocks" }
 		assertTrue(here && !elsewhere && !before) { "ore in limestone: here $here, in another world $elsewhere, not being put in $before" }
+		CreateAstronautics.LOGGER.info("Realistic land: four lumps in layers put in the ground: {} blocks of its rock changed", lumps)
+		assertTrue(lumps > 400) { "four of Create's lumps in layers changed $lumps blocks of the land's" }
 		assertTrue(cut && !uncut) { "limestone cut by caves: here $cut, in another world $uncut" }
 		succeed()
 	}

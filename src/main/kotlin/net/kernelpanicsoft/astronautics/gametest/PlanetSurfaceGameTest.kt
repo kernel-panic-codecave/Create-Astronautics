@@ -4,6 +4,9 @@ import net.kernelpanicsoft.astronautics.world.Ores
 import net.minecraft.world.level.levelgen.feature.configurations.OreConfiguration
 import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext
 import net.minecraft.world.level.levelgen.structure.templatesystem.TagMatchTest
+import com.simibubi.create.infrastructure.worldgen.LayeredOreConfiguration
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.block.state.BlockState
 import java.util.Optional
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
@@ -320,16 +323,106 @@ class PlanetSurfaceGameTest {
 		repeat(4000) { Ores.place(FeaturePlaceContext(Optional.empty(), planet, planet.chunkSource.generator, random, BlockPos(100, 20, 100), config)) { veins++; it.origin().x shr 4 == 6 && it.origin().z shr 4 == 6 } }
 		val found = HashMap<String, Int>()
 		val at = BlockPos.MutableBlockPos()
+		var shallow = 0
 		for (cx in 0..2) for (cz in 0..2) {
 			val chunk = planet.getChunk(7301 + cx, -2207 + cz, ChunkStatus.FEATURES, true)!!
 			for (x in 0..15) for (z in 0..15) for (y in planet.minBuildHeight until 128) {
 				val state = chunk.getBlockState(at.set(chunk.pos.minBlockX + x, y, chunk.pos.minBlockZ + z))
-				if (!state.isAir) Ores.ore(state.block)?.let { found.merge(it, 1, Int::plus) }
+				if (!state.isAir) Ores.ore(state.block)?.let { found.merge(it, 1, Int::plus); if (y > chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 20) shallow++ }
 			}
 		}
-		CreateAstronautics.LOGGER.info("Ores: Mars's iron {} times the usual, {} veins for 4000; in nine chunks {}; about it: {}", much, veins, found, Ores.about(galaxy.home.id, mars)?.string)
+		CreateAstronautics.LOGGER.info("Ores: Mars's iron {} times the usual, {} veins for 4000; in nine chunks {}, {} within 20 blocks of the ground; about it: {}", much, veins, found, shallow, Ores.about(server.registryAccess(), galaxy.home.id, mars)?.string)
 		assertTrue(abs(veins / 4000.0 - much) < 0.05) { "$veins veins for 4000, at $much" }
+		assertTrue(shallow > 20) { "$shallow blocks of ore within 20 of the ground" }
 		assertTrue("c:ores/coal" !in found && (found["c:ores/iron"] ?: 0) > 100) { "found $found" }
+		succeed()
+	}
+
+	/** Create's lumps in layers on Mars: as many of each as it's rich in what's crushed out of it, the overworld's as Create has them; and the game's large veins, with as much ore in them, none of what there's none of. */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 6000)
+	fun GameTestHelper.layeredOresAndVeinsByPlanet() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val mars = galaxy.system(galaxy.home).bodies.single { it.name == "Mars" }
+		val planet = PlanetSurfaces.surface(server, galaxy.home.id, mars)!!
+		val config = server.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).get(ResourceLocation.parse("create:striated_ores_overworld"))!!.config() as LayeredOreConfiguration
+		val borne = config.layerPatterns.map { Ores.ore(it) }
+		assertTrue(borne == listOf(null, "c:ores/iron", "c:ores/zinc", "c:ores/copper", null, "c:ores/gold")) { "Create's lumps bear $borne" }
+		val tries = 20_000
+		val put = IntArray(borne.size)
+		val random = RandomSource.create(5)
+		var away = 0
+		repeat(tries) { Ores.layered(FeaturePlaceContext(Optional.empty(), planet, planet.chunkSource.generator, random, BlockPos(100, 20, 100), config)) { put[config.layerPatterns.indexOf(it.config().layerPatterns.single())]++; if (it.origin().x shr 4 != 6 || it.origin().z shr 4 != 6) away++; true } }
+		val much = borne.map { ore -> ore?.let { Ores.richness(planet, it) } ?: 1.0 }
+		var whole = 0
+		Ores.layered(FeaturePlaceContext(Optional.empty(), server.overworld(), server.overworld().chunkSource.generator, random, BlockPos(100, 20, 100), config)) { if (it.config() === config) whole++; true }
+		CreateAstronautics.LOGGER.info("Ores: Mars's lumps in layers, of {} for {}: {}, at {}", borne, tries, put.toList(), much)
+		assertTrue(whole == 1 && away == 0) { "the overworld's $whole, $away of Mars's in another chunk" }
+		for (n in borne.indices) assertTrue(abs(put[n] * borne.size / tries.toDouble() - much[n]) < 0.1) { "${put[n]} lumps of ${borne[n]} for $tries, at ${much[n]}" }
+
+		val router = planet.chunkSource.randomState().router()
+		val randoms = planet.chunkSource.randomState().oreRandom()
+		// (The game's own, not to be called from outside it.)
+		val own = Class.forName("net.minecraft.world.level.levelgen.OreVeinifier").declaredMethods.single { it.returnType == NoiseChunk.BlockStateFiller::class.java }.apply { isAccessible = true }
+			.invoke(null, router.veinToggle(), router.veinRidged(), router.veinGap(), randoms) as NoiseChunk.BlockStateFiller
+		val same = Ores.veins(1.0, 1.0, router.veinToggle(), router.veinRidged(), router.veinGap(), randoms)
+		val rich = Ores.veins(0.0, 2.0, router.veinToggle(), router.veinRidged(), router.veinGap(), randoms)
+		val game = HashMap<String, Int>(); val ours = HashMap<String, Int>()
+		var unlike = 0
+		val places = Random(9)
+		var found = 0
+		for (tried in 0 until 40_000) {
+			if (found >= 60) break
+			val x = places.nextInt(8000) - 4000; val z = places.nextInt(8000) - 4000; val y = if (tried % 2 == 0) -34 else 25
+			if (own.calculate(DensityFunction.SinglePointContext(x, y, z)) == null) continue
+			found++
+			for (dx in -8..8) for (dz in -8..8) for (dy in -8..8) {
+				val at = DensityFunction.SinglePointContext(x + dx, y + dy, z + dz)
+				val block = own.calculate(at)
+				if (block != same.calculate(at)) unlike++
+				fun name(state: BlockState) = BuiltInRegistries.BLOCK.getKey(state.block).path
+				block?.let { game.merge(name(it), 1, Int::plus) }
+				rich.calculate(at)?.let { ours.merge(name(it), 1, Int::plus) }
+			}
+		}
+		val ratio = (ours["deepslate_iron_ore"] ?: 0).toDouble() / (game["deepslate_iron_ore"] ?: 1)
+		CreateAstronautics.LOGGER.info("Ores: {} places in large veins: the game's {}; twice the iron and no copper {}; {} not as the game's at once the usual", found, game, ours, unlike)
+		assertTrue(unlike == 0 && found >= 20) { "$unlike blocks of large veins not as the game's, in $found places" }
+		assertTrue((game["copper_ore"] ?: 0) > 100 && (game["deepslate_iron_ore"] ?: 0) > 100) { "the game's veins: $game" }
+		assertTrue(abs(ratio - 2.0) < 0.15 && "copper_ore" !in ours && "granite" !in ours) { "twice the iron and no copper: $ratio times, $ours" }
+		// (And what Mars's chunks are made with.)
+		val state = planet.chunkSource.randomState()
+		assertTrue(Ores.veins(state, router.veinToggle(), router.veinRidged(), router.veinGap(), randoms) != null) { "Mars's veins are the game's" }
+		assertTrue(server.overworld().chunkSource.randomState().let { Ores.veins(it, it.router().veinToggle(), it.router().veinRidged(), it.router().veinGap(), it.oreRandom()) } == null) { "the overworld's veins aren't the game's" }
+		succeed()
+	}
+
+	/** Ancient debris on worlds made as the nether is: by how rich each is in it, and spoken of there alone. */
+	@GameTest(template = SMALL, batch = "astronautics_planet", timeoutTicks = 12000)
+	fun GameTestHelper.debrisByPlanet() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val registries = server.registryAccess()
+		val debris = "c:ores/netherite_scrap"
+		// (One rich in it, near home.)
+		val (star, body) = galaxy.position(galaxy.home, 0.0).let { (x, y, z) -> galaxy.near(x, y, z, 80.0) }.asSequence().flatMap { star -> galaxy.system(star).bodies.filter { it.planetClass == PlanetClass.Y && !it.nether }.map { star.id to it } }.first { (star, body) -> body.richness(star, debris) > 1.8 }
+		val planet = PlanetSurfaces.surface(server, star, body)!!
+		val much = Ores.richness(planet, debris)
+		val at = BlockPos.MutableBlockPos()
+		fun count(level: ServerLevel): Int {
+			var found = 0
+			for (cx in 0..5) for (cz in 0..5) {
+				val chunk = level.getChunk(301 + cx, -207 + cz, ChunkStatus.FEATURES, true)!!
+				for (x in 0..15) for (z in 0..15) for (y in level.minBuildHeight until 128) if (chunk.getBlockState(at.set(chunk.pos.minBlockX + x, y, chunk.pos.minBlockZ + z)).`is`(Blocks.ANCIENT_DEBRIS)) found++
+			}
+			return found
+		}
+		val there = count(planet); val usual = count(server.getLevel(Level.NETHER)!!)
+		val about = Ores.about(registries, star, body)?.string
+		CreateAstronautics.LOGGER.info("Ores: {} has {} times the usual ancient debris: {} in 36 chunks, the nether {}; about it: {}", body.name, much, there, usual, about)
+		assertTrue(there > 1.25 * usual && usual > 10) { "$there blocks of ancient debris at $much times, the nether's $usual" }
+		assertTrue("etherite" in about.orEmpty()) { "not spoken of: $about" }
+		assertTrue("etherite" !in galaxy.system(galaxy.home).bodies.filter { it.planetClass != PlanetClass.Y }.joinToString { Ores.about(registries, galaxy.home.id, it)?.string.orEmpty() }) { "spoken of where there's none" }
 		succeed()
 	}
 

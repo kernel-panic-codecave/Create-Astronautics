@@ -6,10 +6,12 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import net.kernelpanicsoft.astronautics.world.Ores;
 import net.kernelpanicsoft.astronautics.world.PlanetLand;
 import net.kernelpanicsoft.astronautics.world.RiverAquifer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Aquifer;
+import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.kernelpanicsoft.astronautics.world.PlanetNoise;
@@ -48,6 +50,15 @@ public class NoiseChunkPlanetMixin {
 		Aquifer inner = original.call(chunk, pos, router, random, minY, height, picker);
 		PlanetLand land = PlanetSurfaces.land(state);
 		return land == null ? inner : new RiverAquifer(inner, land, settings.defaultFluid(), settings.seaLevel());
+	}
+
+	/** Its large veins, as rich as it is in what's in them. */
+	@WrapOperation(method = "<init>", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/world/level/levelgen/OreVeinifier;create(Lnet/minecraft/world/level/levelgen/DensityFunction;Lnet/minecraft/world/level/levelgen/DensityFunction;Lnet/minecraft/world/level/levelgen/DensityFunction;Lnet/minecraft/world/level/levelgen/PositionalRandomFactory;)Lnet/minecraft/world/level/levelgen/NoiseChunk$BlockStateFiller;"))
+	private NoiseChunk.BlockStateFiller astronautics$veins(DensityFunction toggle, DensityFunction ridged, DensityFunction gap, PositionalRandomFactory random,
+			Operation<NoiseChunk.BlockStateFiller> original, @Local(argsOnly = true) RandomState state) {
+		NoiseChunk.BlockStateFiller own = Ores.veins(state, toggle, ridged, gap, random);
+		return own == null ? original.call(toggle, ridged, gap, random) : own;
 	}
 
 	@ModifyReturnValue(method = "cachedClimateSampler", at = @At("RETURN"))

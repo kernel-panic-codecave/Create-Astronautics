@@ -1,5 +1,9 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.world.Ores
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.levelgen.Heightmap
+import java.util.TreeMap
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
@@ -263,6 +267,45 @@ class RealisticLandClientTest {
 					}
 					if (view.name == "sulfur_lake") computeOnClient { mc -> for ((px, pz) in ahead.filterIndexed { n, _ -> n % 4 == 0 }) CreateAstronautics.LOGGER.info("Realistic look: far terrain at {}, {}: {}", px, pz, VoxelLod.columnAt(mc.level!!, px, pz)); 0 }
 				}
+			}
+		}
+	}
+
+	/** What ores lie in the ground: Earth's, Mars's and Mercury's seen with all else taken away. */
+	@ClientGameTest
+	fun ClientGameTestContext.realisticOres() {
+		if (!ClientTestInput.selected("realisticOres")) return
+		withTestWorld(seed = "20", ponderflat = false, sceneView = true, preset = PlanetLand.PRESET) {
+			command("gamemode spectator @a")
+			runOnClient { it.options.cloudStatus().set(CloudStatus.OFF); it.options.renderDistance().set(6) }
+			for (name in listOf("Earth", "Mars", "Mercury")) {
+				var key = ""
+				onServer { server ->
+					val galaxy = GalaxyWorld.of(server)
+					val level = if (name == "Earth") server.overworld() else PlanetSurfaces.surface(server, galaxy.home.id, galaxy.system(galaxy.home).bodies.single { it.name == name })!!
+					key = level.dimension().location().toString()
+					val found = TreeMap<String, Int>()
+					val ground = listOf(-8, 0, 8).map { level.getChunk(40 + it, 40 + it).getHeight(Heightmap.Types.WORLD_SURFACE, 8, 8) }
+					val air = Blocks.AIR.defaultBlockState()
+					for (cx in -9..9) for (cz in -9..9) {
+						val chunk = level.getChunk(40 + cx, 40 + cz)
+						for (section in chunk.sections) if (!section.hasOnlyAir()) for (x in 0..15) for (y in 0..15) for (z in 0..15) {
+							val state = section.getBlockState(x, y, z)
+							val ore = Ores.ore(state.block) ?: Ores.bears(state.block)?.let { "$it's stone" }
+							if (ore == null) section.setBlockState(x, y, z, air, false) else found.merge(ore, 1, Int::plus)
+						}
+						chunk.isUnsaved = true
+					}
+					CreateAstronautics.LOGGER.info("Realistic ores: {}'s: {} at {}, its ground at {}; about: {}", name, found, (found.keys.filter { "stone" !in it } + "c:ores/copper").distinct().associateWith { "%.2f".format(Ores.richness(level, it)) }, ground, galaxy.system(galaxy.home).bodies.single { it.name == name }.let { Ores.about(server.registryAccess(), galaxy.home.id, it)?.string })
+				}
+				command("effect give @p minecraft:night_vision infinite 0 true")
+				command("execute in $key run tp @p 590 75 590 -45 42")
+				var waited = 0; var still = 0
+				while (waited < 900 && still < 3) {
+					waitTicks(20); waited += 20
+					still = if (computeOnClient { mc -> mc.levelRenderer.hasRenderedAllSections() && (-5..5).all { dx -> (-5..5).all { dz -> mc.level!!.hasChunk(36 + dx, 36 + dz) } } }) still + 1 else 0
+				}
+				takeScreenshot("ores_${name.lowercase()}")
 			}
 		}
 	}

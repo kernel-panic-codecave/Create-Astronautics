@@ -246,6 +246,7 @@ object PlanetSurfaces {
 	/** Each planet's noises (those its surface rules sample), its shape. */
 	private val cratered: MutableMap<RandomState, Craters.Field> = Collections.synchronizedMap(WeakHashMap())
 	private val lands: MutableMap<RandomState, PlanetLand> = Collections.synchronizedMap(WeakHashMap())
+	private val keys: MutableMap<RandomState, ResourceKey<Level>> = Collections.synchronizedMap(WeakHashMap())
 	private val noiseShapes: MutableMap<NormalNoise, PlanetNoise.Shape> = Collections.synchronizedMap(WeakHashMap())
 
 	/** How far inside the square a structure's bounds keep (blocks): the beardifier's reach and a little. */
@@ -261,6 +262,9 @@ object PlanetSurfaces {
 	@JvmStatic
 	fun shapeOf(state: RandomState): PlanetNoise.Shape? = shaped[state]
 
+	/** Whose level [state] was made for ([shape]), if a planet's. */
+	fun keyOf(state: RandomState): ResourceKey<Level>? = keys[state]
+
 	/** The craters of the planet [state] was made for ([shape]), if it's one that has them. */
 	fun craters(state: RandomState): Craters.Field? = cratered[state]
 
@@ -272,6 +276,7 @@ object PlanetSurfaces {
 	@JvmStatic
 	fun shape(state: RandomState, key: ResourceKey<Level>): RandomState {
 		val shape = shapes[key] ?: return state
+		keys[state] = key
 		return shape(state, shape, seeds[key] ?: 0L)
 	}
 
