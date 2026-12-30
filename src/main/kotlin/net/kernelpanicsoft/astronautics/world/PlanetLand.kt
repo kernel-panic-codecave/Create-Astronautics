@@ -45,10 +45,10 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 
 	/**
 	 * A column: solid below [height]; its river's water up to [water] (a block's height: the first over it; [Land.NONE] for
-	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place); whether that water's a [lake]'s; what a volcano's made of it ([fire]); and how far [inland] it is, if that's not as its seas have it ([SAME]); and what [ice] is on it, or afloat over it; and how deep its dunes' [sand] is; and whether it's down a [hole] into a cavern.
+	 * none), or, by one, how high its bank keeps it in ([bank]); and what its biomes go by; what [Wear] does ([range], [table], [shore]: Land.Place); whether that water's a [lake]'s; what a volcano's made of it ([fire]); and how far [inland] it is, if that's not as its seas have it ([SAME]); and what [ice] is on it, or afloat over it; and how deep its dunes' [sand] is; and whether it's down a [hole] into a cavern; and the [stream] under the ground there, or by it.
 	 */
 	class Column(val height: Double, val water: Double, val bank: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Land.Fire? = null, val inland: Double = SAME, val ice: Land.Sheet? = null, val sand: Double = 0.0, val hole: Boolean = false) {
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Land.Fire? = null, val inland: Double = SAME, val ice: Land.Sheet? = null, val sand: Double = 0.0, val hole: Boolean = false, val stream: Land.Stream? = null) {
 		/** Its highest solid block. */
 		val top: Int get() = ceil(height).toInt() - 1
 
@@ -76,7 +76,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		if (recent.keys[slot] == key) return recent.columns[slot]!!
 		val place = land.at(x + 0.5, z + 0.5, cell)
 		val raised = craters?.height(x, z) ?: 0.0
-		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake, place.fire, if (place.fire != null) place.inland else SAME, place.ice, place.sand, place.hole).also { recent.keys[slot] = key; recent.columns[slot] = it }
+		return Column(place.height + raised, place.water, place.bank, place.erosion, place.ridges, place.range, place.table, place.shore, place.lake, place.fire, if (place.fire != null) place.inland else SAME, place.ice, place.sand, place.hole, place.stream).also { recent.keys[slot] = key; recent.columns[slot] = it }
 	}
 
 	/** The caverns a thread last asked for (null: none), with how it'd know them. */
@@ -91,7 +91,7 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 		val slot = (z and KEPT - 1) * KEPT + (x and KEPT - 1)
 		if (under.keys[slot] == key) return under.caves[slot]
 		val column = column(x, z)
-		return land.cave(x + 0.5, z + 0.5, column.ground, column.water != Land.NONE || column.bank != Land.NONE || column.shore < 30.0, column.hole, column.fire).also { under.keys[slot] = key; under.caves[slot] = it }
+		return land.cave(x + 0.5, z + 0.5, column.ground, column.water != Land.NONE || column.bank != Land.NONE || column.shore < 30.0, column.hole, column.fire, column.stream).also { under.keys[slot] = key; under.caves[slot] = it }
 	}
 
 	/** How its rock's layers lie at block [x], [z] ([Land.lie]); how low they go there ([Land.cover]; plain stone from [Strata.LEAST] down, whatever's over it); and which they are. */
@@ -107,6 +107,9 @@ class PlanetLand private constructor(private val shape: PlanetNoise.Shape, seed:
 
 	/** The hot springs of those (Land.springs). */
 	fun springs(x: Int, z: Int): List<Land.Pool> = land.springs(x + 0.5, z + 0.5)
+
+	/** The streams by block [x], [z] that go under the ground (Land.sunk). */
+	fun sunk(x: Int, z: Int): List<Land.Sunk> = land.sunk(x + 0.5, z + 0.5)
 
 	/** How rainy it is at block [x], [z] (the game's humidity). */
 	fun humidity(x: Int, z: Int): Double = PlanetNoise.humidity(shape, at(rain, x.toDouble(), z.toDouble()), x, z)

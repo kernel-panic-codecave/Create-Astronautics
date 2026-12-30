@@ -1267,8 +1267,10 @@ written as a plan.
     too. A lake's a reach of a river above where it meets the next, on half of the great rivers' meetings and a quarter of the next
     size's: level, swollen into bays, its bed shelving, one river out at its low end; where it's dry a few great rivers end in one
     with no way out.
-  - Rivers into caves (thought of, not agreed): real ones go down into caves. A few small streams made to, on purpose, where the
-    strata are limestone: down a sinkhole, through a cave, out as a spring lower down its valley. The rest sealed as now.
+  - Rivers into caves (built: `Drainage.under`, `Land.tunnel`, `Land.filled`): real ones go down into caves. Some of the
+    least rivers have a stretch, 90 to 260 blocks, under the ground: their valley ends at a cliff, they run in at its foot, on through a
+    cave with banks to walk on, and come out as a spring lower down, the valley filled across between. Where it's neither dry nor cold
+    and the valley's deep enough; about one every 5 km. Sealed all round, so no other cave lets their water out. The rest sealed as before.
   - Rivers never cross (built: `Drainage`): where two channels would, the one that starts higher ends there and runs into the
     other; a small one over a wider, always (raised to that's water, if it must be).
   - Ranges (the user's: big ones would look epic; the same height of world): summits along crests, highest where those come to

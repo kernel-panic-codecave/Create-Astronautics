@@ -28,6 +28,8 @@ import kotlin.random.Random
  * A lake is a reach of one, above where it runs into the next: level there, and swollen ([Lake]). A few of the great rivers,
  * where it's dry, end in one that has no way out ([Great.sink]).
  *
+ * A few of the least rivers go under the ground a way ([Under]): into a cave where their valley's filled across, and out of one at the lower end.
+ *
  * The lattices fold with the ground (GuyouMap): each cell and the one it's turned onto are one, worked out once.
  */
 internal class Drainage(private val land: Land) {
@@ -56,6 +58,13 @@ internal class Drainage(private val land: Land) {
 		var held = 0.0
 		/** Whether that river's a lake there. */
 		var lake = false
+
+		/** Whether it's told of streams under the ground ([Under]; else they're rivers like any other); and the nearest it's by, if there is: how far off its middle is, its water's top, half its width, and how far (blocks) from where it goes in or comes out. */
+		var unders = false
+		var under = Double.MAX_VALUE
+		var underLevel = 0.0
+		var underWide = 0.0
+		var underEnd = 0.0
 
 		/** The channel its water runs to (that it climbs from): how far it is to the sea so; how far to it, where, how high it is there and how far down to the sea from there. */
 		var way = 0.0
@@ -86,6 +95,9 @@ internal class Drainage(private val land: Land) {
 	private class Channel(val xs: DoubleArray, val zs: DoubleArray, val top: Double, val end: Double, val down: Double, val endDown: Double, val wide: Double, val endWide: Double, val head: Double, val lake: Lake?) {
 		var x0 = 0.0; var x1 = 0.0; var z0 = 0.0; var z1 = 0.0
 		var apart = 1e-6
+
+		/** Where it's under the ground, once that's been asked ([under]; [OPEN]: nowhere). */
+		@Volatile var under: Under? = null
 		init {
 			for (k in 1 until xs.size) apart = max(apart, sqrt((xs[k] - xs[k - 1]) * (xs[k] - xs[k - 1]) + (zs[k] - zs[k - 1]) * (zs[k] - zs[k - 1])))
 			for (x in xs) { x0 = min(x0, x); x1 = max(x1, x) }
@@ -99,6 +111,9 @@ internal class Drainage(private val land: Land) {
 			return end + (top - end) * (1.0 - at) * (1.0 - 0.6 * at) + head * up * up
 		}
 	}
+
+	/** The reach of a channel that's under the ground: [from] so much of the way down it [to] so much, [long] the whole of it (blocks). */
+	private class Under(val from: Double, val to: Double, val long: Double)
 
 	/** A channel's lake: [from] so much of the way down it to its end, [half] as wide as it is at its widest (blocks); [last]: it has no way out, and is widest at its end. */
 	private class Lake(val from: Double, val half: Double, val last: Boolean, val seed: Long) {
@@ -131,6 +146,7 @@ internal class Drainage(private val land: Land) {
 		val x = DoubleArray(ROUND)
 		val z = DoubleArray(ROUND)
 		val sign = DoubleArray(ROUND)
+		val cells = LongArray(ROUND)
 	}
 
 	private fun round(size: Size, i: Int, j: Int, q: Query): Round {
@@ -147,6 +163,7 @@ internal class Drainage(private val land: Land) {
 			round.x[n] = there(size, ci, cj, spring.x, own, true)
 			round.z[n] = there(size, ci, cj, spring.z, own, false)
 			round.sign[n] = if (own and 1L != 0L) -1.0 else 1.0
+			round.cells[n] = key
 			n++
 		}
 		for (cj in j - 2..j + 2) for (ci in i - 2..i + 2) add(ci, cj)
@@ -450,6 +467,74 @@ internal class Drainage(private val land: Land) {
 		return null
 	}
 
+	/** Where [channel], own cell [own]'s of the least that have rivers, is under the ground; null: nowhere. */
+	private fun under(size: Size, own: Long, channel: Channel): Under? = (channel.under ?: (sunk(size, own, channel) ?: OPEN).also { channel.under = it }).takeIf { it !== OPEN }
+
+	private fun sunk(size: Size, own: Long, it: Channel): Under? {
+		if (min(it.wide, it.endWide) < RIVER) return null
+		val h = Hash.mix(hash(size.level, (own shr 32).toInt(), (own and 0xffffffffL).toInt()) + 401)
+		if (unit(h, 0) >= UNDERS) return null
+		val pieces = it.xs.size - 1
+		var long = 0.0
+		for (k in 0 until pieces) long += sqrt((it.xs[k + 1] - it.xs[k]) * (it.xs[k + 1] - it.xs[k]) + (it.zs[k + 1] - it.zs[k]) * (it.zs[k + 1] - it.zs[k]))
+		// (Neither by its spring nor by what it runs into.)
+		val reach = (UNDER_LEAST + (UNDER_MOST - UNDER_LEAST) * unit(h, 1)) / long
+		if (reach > 0.6) return null
+		val from = 0.2 + (0.65 - reach) * unit(h, 2); val to = from + reach
+		if (it.level(to) < land.settings.sea + 4.0) return null
+		// (Where rock's worn by water: limestone, laid down where it's warm and wet.)
+		val here = spring(size, own)
+		val middle = (0.5 * (from + to) * pieces).toInt()
+		if (!land.karst(here.x + it.xs[middle], here.z + it.zs[middle])) return null
+		// (No other river comes into it there, nor by it.)
+		var clear = true
+		crossed(size, own, it, 0..size.level) { by, x, z, sign, _ ->
+			if (!clear || max(by.wide, by.endWide) < RIVER) return@crossed
+			val off = UNDER_CLEAR + 0.5 * max(by.wide, by.endWide) + if (by.lake != null) 1.6 * by.lake.half else 0.0
+			for (k in (from * pieces).toInt()..min((to * pieces).toInt() + 1, pieces)) for (o in 0 until by.xs.size - 1) {
+				val ax = x + sign * by.xs[o]; val az = z + sign * by.zs[o]
+				val dx = sign * (by.xs[o + 1] - by.xs[o]); val dz = sign * (by.zs[o + 1] - by.zs[o])
+				val t = (((it.xs[k] - ax) * dx + (it.zs[k] - az) * dz) / (dx * dx + dz * dz + 1e-9)).coerceIn(0.0, 1.0)
+				val ox = it.xs[k] - ax - t * dx; val oz = it.zs[k] - az - t * dz
+				if (ox * ox + oz * oz < off * off) { clear = false; return@crossed }
+			}
+		}
+		if (!clear) return null
+		// (In a valley with sides to it, both ways, or what fills that across would stand there by itself.)
+		val q = Query(); val country = Land.Country()
+		for (n in 0..4) {
+			val at = from + (to - from) * n / 4.0
+			val k = min((at * pieces).toInt(), pieces - 1); val f = at * pieces - k
+			val dx = it.xs[k + 1] - it.xs[k]; val dz = it.zs[k + 1] - it.zs[k]; val d = sqrt(dx * dx + dz * dz)
+			val x = here.x + it.xs[k] + f * dx; val z = here.z + it.zs[k] + f * dz
+			for (side in -1..1 step 2) {
+				val px = x - side * dz / d * UNDER_SIDE; val pz = z + side * dx / d * UNDER_SIDE
+				land.country(px, pz, country)
+				ask(px, pz, country, size.level + 1, q)
+				if (q.floor + max(min(country.summit, q.held) - q.floor, 0.0) * q.evened < it.level(at) + UNDER_VALLEY) return null
+			}
+		}
+		return Under(from, to, long)
+	}
+
+	/** The streams that go under the ground whose springs are by ([x], [z]), for looking for them. */
+	fun unders(x: Double, z: Double): List<Land.Sunk> {
+		val size = sizes[2]
+		val ci = floor(x / size.cell).toInt(); val cj = floor(z / size.cell).toInt()
+		val found = ArrayList<Land.Sunk>()
+		for (j in cj - 1..cj + 1) for (i in ci - 1..ci + 1) {
+			val o = size.own(i, j); val own = o and 1L.inv()
+			val it = channel(size, own) ?: continue
+			val under = under(size, own, it) ?: continue
+			val from = spring(size, own); val sign = if (o and 1L != 0L) -1.0 else 1.0
+			val x0 = there(size, i, j, from.x, o, true); val z0 = there(size, i, j, from.z, o, false)
+			val pieces = it.xs.size - 1
+			fun on(at: Double, of: DoubleArray): Double { val k = min((at * pieces).toInt(), pieces - 1); return of[k] + (of[k + 1] - of[k]) * (at * pieces - k) }
+			found += Land.Sunk(x0 + sign * on(under.from, it.xs), z0 + sign * on(under.from, it.zs), it.level(under.from), x0 + sign * on(under.to, it.xs), z0 + sign * on(under.to, it.zs), it.level(under.to))
+		}
+		return found
+	}
+
 	/** Of [n] rivers whose channels are of size [level], any there are, how many cross another, not run into it (for tests). */
 	fun crossings(level: Int, n: Int, seed: Int): Int {
 		val size = sizes[level]; val random = Random(seed)
@@ -581,7 +666,7 @@ internal class Drainage(private val land: Land) {
 		val above = max(max(country.summit - land.settings.sea, 0.0) / steep, if (q.plateau > 0.0) CANYON else 0.0)
 		q.canyon = Double.MAX_VALUE
 		var held = Double.MAX_VALUE
-		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR; q.lake = false; q.glaciers = 0
+		q.count = 0; q.way = Double.MAX_VALUE; q.off = Double.MAX_VALUE; q.wet = Double.MAX_VALUE; q.bank = 0.0; q.apart = reach; q.shore = Land.FAR; q.lake = false; q.glaciers = 0; q.under = Double.MAX_VALUE
 		q.valley = country.low
 		var bank = 0.0
 		var lowest = Double.MAX_VALUE
@@ -659,7 +744,10 @@ internal class Drainage(private val land: Land) {
 				if (dry > reach) continue
 				val wide = (0.5 * (channel.wide + (channel.endWide - channel.wide) * at)).let { max(it, min(0.5 * every, 3.0 * it)) }
 				if (n <= 1 && dry < near) { near = dry; q.valley = level }
-				if (wide > 0.8) {
+				val under = if (n == 2 && q.unders && wide > 0.8) under(size, round.cells[r], channel) else null
+				if (under != null && at > under.from && at < under.to) {
+					if (dry < q.under) { q.under = dry; q.underLevel = level; q.underWide = 0.5 * (channel.wide + (channel.endWide - channel.wide) * at); q.underEnd = min(at - under.from, under.to - at) * under.long }
+				} else if (wide > 0.8) {
 					q.shore = min(q.shore, max(dry - wide, 0.0))
 					if (dry < wide) {
 						// (Where two are one, the lower's; as deep as the deeper.)
@@ -802,6 +890,15 @@ internal class Drainage(private val land: Land) {
 
 		/** The least width of a channel with a river in it. */
 		const val RIVER = 1.7
+
+		/** How many of the least rivers go under the ground, of those that could; how long for (blocks); how far from any other river; and how much higher than it the ground is, so far to either side. */
+		const val UNDERS = 0.8
+		const val UNDER_LEAST = 90.0
+		const val UNDER_MOST = 260.0
+		const val UNDER_CLEAR = 45.0
+		const val UNDER_SIDE = 42.0
+		const val UNDER_VALLEY = 17.0
+		private val OPEN = Under(0.0, 0.0, 0.0)
 		val CUTS = System.getProperty("cuts", "true").toBoolean()
 		const val BLOCK = 2
 

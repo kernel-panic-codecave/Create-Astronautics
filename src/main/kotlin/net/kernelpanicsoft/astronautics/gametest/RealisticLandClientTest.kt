@@ -19,6 +19,9 @@ import net.minecraft.world.level.levelgen.DensityFunction
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -26,7 +29,7 @@ import kotlin.math.sin
 @Suppress("unused")
 class RealisticLandClientTest {
 	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]; [pole]: toward one, where it's cold; or a [volcano], seen from its foot. */
-	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val spring: ((Land.Pool) -> Boolean)? = null, val cave: ((PlanetLand, Int, Int, Land.Cave) -> Boolean)? = null, val lowest: Boolean = false, val mouth: Boolean = false, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
+	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val spring: ((Land.Pool) -> Boolean)? = null, val cave: ((PlanetLand, Int, Int, Land.Cave) -> Boolean)? = null, val lowest: Boolean = false, val mouth: Boolean = false, val stream: String? = null, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
 
 	private companion object {
 		/** What's looked at when nothing else is asked for (`-Dastronautics.views=cliff_desert,range`, `-Dastronautics.looks=K,D`; `all`, which takes hours). */
@@ -69,6 +72,11 @@ class RealisticLandClientTest {
 			// (One past the last chunk: in the far terrain.)
 			View("sinkhole_far", 60, 24, 66..200, -0.4..1.0, lowest = true) { land, x, z -> !land.column(x, z).hole && round(land, x, z, 130).any { it.hole } },
 			View("cave_mouth", 0, 2, 0..320, -1.0..1.0, mouth = true),
+			// (Where a stream goes under the ground, from up it; where it comes out, from down it; in its cave; and the whole of it from over it.)
+			View("stream_in", 6, 2, 0..320, -1.0..1.0, stream = "in"),
+			View("stream_out", 6, 2, 0..320, -1.0..1.0, stream = "out"),
+			View("stream_cave", 3, 4, 0..320, -1.0..1.0, stream = "cave"),
+			View("stream_from_high", 110, 38, 0..320, -1.0..1.0, stream = "high"),
 			View("canyon", 22, 18, 110..240, 0.2..1.0, lowest = true) { land, x, z -> land.column(x, z).let { c -> c.water == Land.NONE && c.range < 0.1 && round(land, x, z, 150).count { it.height < c.height - 45 } >= 2 && round(land, x, z, 30).any { it.height < c.height - 14 } } },
 			View("canyon_river", 14, 0, 64..130, 0.2..1.0) { land, x, z -> land.column(x, z).let { c -> c.water != Land.NONE && c.range < 0.1 && round(land, x, z, 170).count { it.height > c.water + 60 } >= 5 } },
 			View("canyon_from_high", 260, 35, 110..220, 0.2..1.0) { land, x, z -> land.column(x, z).let { c -> c.range < 0.1 && c.water == Land.NONE && round(land, x, z, 300).count { it.height < c.height - 50 } >= 3 } },
@@ -123,6 +131,30 @@ class RealisticLandClientTest {
 						at = intArrayOf((found.x + sin(a) * away).toInt(), found.level.toInt() + view.up, (found.z - cos(a) * away).toInt(), Math.toDegrees(a).toInt())
 						CreateAstronautics.LOGGER.info("Realistic land: {} at {}, {}: {} high, {} wide", view.name, found.x, found.z, found.level, found.wide)
 					}
+					view.stream?.let { which ->
+						val random = Random(5)
+						// (In open country, if there's any: a wood hides it.)
+						fun open(x: Double, z: Double, y: Double) = server.overworld().getUncachedNoiseBiome(x.toInt() shr 2, y.toInt() + 24 shr 2, z.toInt() shr 2).unwrapKey().get().location().path.let { it.contains("plains") || it.contains("meadow") || it.contains("savanna") }
+						val all = generateSequence { land.sunk(random.nextInt(2_400_000) - 1_200_000, random.nextInt(1_600_000) - 800_000) }.take(20_000).flatten()
+						val s = all.take(60).firstOrNull { open(it.x, it.z, it.level) && open(it.outX, it.outZ, it.outLevel) } ?: all.firstOrNull() ?: return@let
+						val under = if (which == "out") Triple(s.outX, s.outZ, s.outLevel) else Triple(s.x, s.z, s.level)
+						fun facing(x: Double, z: Double, tx: Double, tz: Double) = Math.toDegrees(atan2(x - tx, tz - z)).toInt()
+						at = when (which) {
+							"cave" -> {
+								// (Its bank, some way in, and the way it goes on.)
+								val into = (0 until 160 * 160).map { s.x.toInt() - 80 + it % 160 to s.z.toInt() - 80 + it / 160 }.filter { (x, z) -> land.column(x, z).stream.let { it != null && it.end in 24.0..30.0 && it.off < 1.0 } && hypot(x - s.x, z - s.z) < 60 }.minBy { (x, z) -> hypot(x - s.x, z - s.z) }
+								val on = (0 until 36).maxBy { t -> (1..12).takeWhile { n -> land.column(into.first - (sin(t * PI / 18) * 3 * n).toInt(), into.second + (cos(t * PI / 18) * 3 * n).toInt()).stream.let { it != null && it.off < 4.0 && it.end > 20 } }.size }
+								intArrayOf(into.first, floor(s.level).toInt() + view.up, into.second, on * 10)
+							}
+							"high" -> { val mx = (s.x + s.outX) / 2; val mz = (s.z + s.outZ) / 2; val a = atan2(s.outZ - s.z, s.outX - s.x) + PI / 2; val x = mx + 140 * cos(a); val z = mz + 140 * sin(a); intArrayOf(x.toInt(), s.level.toInt() + view.up, z.toInt(), facing(x, z, mx, mz)) }
+							else -> {
+								// (Over its river, out in the open, where that's furthest seen from.)
+								val by = (0 until 72).map { t -> (under.first + 26 * cos(t * PI / 36)).toInt() to (under.second + 26 * sin(t * PI / 36)).toInt() }.firstOrNull { (x, z) -> land.column(x, z).water != Land.NONE } ?: ((under.first + 30).toInt() to under.second.toInt())
+								intArrayOf(by.first, under.third.toInt() + view.up, by.second, facing(by.first.toDouble(), by.second.toDouble(), under.first, under.second))
+							}
+						}
+						CreateAstronautics.LOGGER.info("Realistic land: {}: in at {}, {}, {} and out at {}, {}, {}", view.name, s.x, s.level, s.z, s.outX, s.outLevel, s.outZ)
+					}
 					view.cave?.let { which ->
 						for (tried in 0 until 60_000) {
 							if (tried % 400 == 0) {
@@ -163,7 +195,7 @@ class RealisticLandClientTest {
 							}
 						}
 					}
-					for (tried in 0 until if (view.mouth || view.volcano != null || view.spring != null || view.cave != null) 0 else 60_000) {
+					for (tried in 0 until if (view.mouth || view.stream != null || view.volcano != null || view.spring != null || view.cave != null) 0 else 60_000) {
 						if (tried % 600 == 0) {
 							// (Its climate told first, which costs least; none so warm and so high in a while, and any climate will do.)
 							var looked = 0
@@ -187,7 +219,7 @@ class RealisticLandClientTest {
 				}
 				runOnClient { it.options.renderDistance().set(if (view.name.endsWith("_far")) 4 else 12) }
 				val (x, y, z, yaw) = at ?: run { CreateAstronautics.LOGGER.warn("Realistic land: no {}", view.name); continue }
-				if (view.cave != null) command("effect give @p minecraft:night_vision infinite 0 true")
+				if (view.cave != null || view.stream == "cave") command("effect give @p minecraft:night_vision infinite 0 true")
 				command("execute in minecraft:overworld run tp @p ${x + 0.5} $y ${z + 0.5} $yaw ${view.down}")
 				var waited = 0; var still = 0; var quiet = 0; var last = Triple(0, 0, 0)
 				// (High up there's more to come.)

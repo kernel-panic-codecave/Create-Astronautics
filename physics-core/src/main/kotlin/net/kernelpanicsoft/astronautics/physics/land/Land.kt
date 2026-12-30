@@ -31,6 +31,14 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 
 	internal fun dry(x: Double, z: Double): Boolean = aridity.at(x, z)
 
+	/** Whether its rock's such as water wears caves in: where it's neither dry nor cold. */
+	internal fun karst(x: Double, z: Double): Boolean {
+		if (!settings.wet || dry(x, z)) return false
+		val heat = DoubleArray(3)
+		cold?.at(x, z, heat) ?: return true
+		return heat[2] > KARST && heat[0] > 0.35
+	}
+
 	/** [relief]: how high its land stands, of Earth's; whether it's [worn] by water at all; the top of its seas. */
 	data class Settings(val relief: Double = 1.0, val worn: Boolean = true, val sea: Double = 63.0, val beds: Beds = Beds(), val volcanoes: Volcanism = Volcanism(), val wet: Boolean = true)
 
@@ -71,10 +79,16 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 
 	/** A place: its ground's height (solid below it), its river's top ([NONE] without one), that of the river it's the bank of ([NONE]: of none), what its biomes go by; how much of its country is mountains, and tableland (0 to 1), and how far (blocks) it is from a river, if near one; whether its river's a lake there; and how deep its dunes' [sand] is. */
 	class Place(val height: Double, val water: Double, val bank: Double, val inland: Double, val erosion: Double, val ridges: Double,
-		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Fire? = null, val ice: Sheet? = null, val sand: Double = 0.0, val hole: Boolean = false) {
+		val range: Double, val table: Double, val shore: Double, val lake: Boolean = false, val fire: Fire? = null, val ice: Sheet? = null, val sand: Double = 0.0, val hole: Boolean = false, val stream: Stream? = null) {
 		internal fun with(fire: Fire, height: Double = this.height, water: Double = this.water, bank: Double = this.bank): Place =
 			Place(height, water, bank, inland, erosion, ridges, range, table, shore, water != NONE, fire, ice, sand)
 	}
+
+	/** A stream under a place, or by it: how far [off] its middle is, its water's top ([level]), half its width ([wide]), and how far from where it goes under the ground, or comes out ([end]). */
+	class Stream(val off: Double, val level: Double, val wide: Double, val end: Double)
+
+	/** Where a stream goes under the ground, how high its water is there, and the same of where it comes out. */
+	class Sunk(val x: Double, val z: Double, val level: Double, val outX: Double, val outZ: Double, val outLevel: Double)
 
 	/** What a hot spring makes of one: whether it's [sour] (sulphur in it, and in the air over it); whether it's a crater's [lake]; and how far out in its pool it is (1: its edge; [FAR]: just of its field), or, by a lake, how high over it (blocks). */
 	class Spring(val sour: Boolean, val lake: Boolean, val at: Double)
@@ -197,6 +211,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	/** The place at ([x], [z]) under any ice; of ground looked at only every [cell] blocks, its valleys too small for that evened out. */
 	/** [place], or what's down the hole where a cavern's roof has fallen in there: sheer, what fell heaped in the middle; water, if it's low enough. */
 	private fun holed(x: Double, z: Double, place: Place, cell: Double): Place {
+		if (place.stream != null) return place
 		val room = room.get(); val out = room.cave
 		globe.toGlobe(x, z, room.at)
 		val any = caverns.ask(x, z, room.at[0] * radius, room.at[1] * radius, room.at[2] * radius, out) { room.query.glaciers = 0; ground(x, z, cell) }
@@ -209,14 +224,15 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	}
 
 	/** A cavern under a place: its [floor] and [roof], and its water's top ([NONE]: none). */
-	class Cave(val floor: Double, val roof: Double, val level: Double)
+	class Cave(val floor: Double, val roof: Double, val level: Double, val stream: Boolean = false)
 
 	/**
 	 * The cavern (or lava tube) under ([x], [z]), if there is, its [ground] so high there: sealed off from the sea, and from rivers' water ([wet]: there's some over it, or
-	 * by it); [fallen] in there, or not; on a volcano, by its [fire].
+	 * by it); [fallen] in there, or not; on a volcano, by its [fire]; or the one its [stream] runs in.
 	 */
-	fun cave(x: Double, z: Double, ground: Double, wet: Boolean, fallen: Boolean, fire: Fire?): Cave? {
+	fun cave(x: Double, z: Double, ground: Double, wet: Boolean, fallen: Boolean, fire: Fire?, stream: Stream? = null): Cave? {
 		if (!settings.worn) return null
+		if (stream != null) return tunnel(x, z, stream)
 		if (fire != null) {
 			if (fire.aside >= TUBE || wet || ground < settings.sea + 2.0) return null
 			val tall = TUBE * sqrt(1.0 - (fire.aside / TUBE) * (fire.aside / TUBE))
@@ -229,6 +245,30 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		val sealed = if (wet || ground < settings.sea + 3.0) SEALED else COVERED
 		val roof = min(out.roof, ground - sealed)
 		return if (roof > out.floor + 2.0) Cave(out.floor, roof, out.level) else null
+	}
+
+	/** The cave a [stream] runs in: a bank either side, wide enough to walk; its mouths taller, and wider in places. Null: past its walls. */
+	private fun tunnel(x: Double, z: Double, stream: Stream): Cave? {
+		val at = room.get().at
+		globe.toGlobe(x, z, at)
+		fun of(wave: Double, octaves: Int, more: Double) = (radius / wave).let { rough.at(at[0] * it + more, at[1] * it, at[2] * it, octaves) }
+		val broad = of(38.0, 2, 5.0); val lumps = of(9.0, 2, 0.0)
+		val mouth = 1.0 - smooth(stream.end / 16.0)
+		val wide = stream.wide + 3.0 + 5.0 * max(broad, 0.0) * (1.0 - mouth) + 1.5 * mouth + 1.2 * lumps
+		if (stream.off >= wide) return null
+		val e = stream.off / wide
+		val roof = stream.level + (6.5 + 6.0 * max(broad, 0.0) + 2.5 * mouth) * sqrt(1.0 - e * e) + 1.4 * lumps + 0.8
+		val level = floor(stream.level)
+		val bed = stream.off / stream.wide
+		val low = if (bed < 1.0) level - 1.0 - (1.4 + 0.22 * stream.wide) * sqrt(1.0 - bed * bed) else level + 1.35 + 1.6 * smooth((stream.off - stream.wide - 1.0) / (wide - stream.wide)) * (1.0 + lumps)
+		return if (roof > low + 1.5) Cave(low, roof, level, true) else null
+	}
+
+	/** How high the ground is over a [stream], its valley filled across: sheer where it goes in and comes out, down to either side. */
+	private fun filled(stream: Stream, gx: Double, gy: Double, gz: Double): Double {
+		val lumps = rough.at(gx / 24.0, gy / 24.0, gz / 24.0, 3)
+		val back = smooth((stream.end + 4.0 * rough.at(gx / 11.0, gy / 11.0, gz / 11.0, 2) - 1.0) / 5.0)
+		return stream.level + (20.0 + 5.0 * lumps) * back - 0.006 * stream.off * stream.off - 30.0 * (1.0 - back)
 	}
 
 	/** The ground, with what hot springs there are. */
@@ -273,6 +313,7 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 			q.jag = 26.0 * rough.at(gx / 75.0, gy / 75.0, gz / 75.0, 3) + 62.0 * rough.at(gx / 420.0, gy / 420.0, gz / 420.0, 2)
 			q.ledges = 14.0 * rough.at(gx / 700.0, gy / 700.0, gz / 700.0, 1)
 		}
+		q.unders = true
 		drainage.ask(x, z, country, drainage.levels(cell), q, cell)
 		val plateau = q.plateau; q.plateau = 0.0
 		var height = q.floor
@@ -289,16 +330,18 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		height = height.coerceIn(sea + min(1.0, 14.0 * (c - COAST)), HIGHEST + 6.0)
 		if (fire && q.wet == Double.MAX_VALUE && q.bank <= 0.0) {
 			// (Rivers by it cut down through its foot, as steep as rock stands.)
-			val most = min(footed(volcano, height), height + 0.8 * max(q.shore - 8.0, 0.0))
+			val most = min(footed(volcano, height), height + 0.8 * max(min(q.shore, q.under) - 8.0, 0.0))
 			if (volcano.within || most > height - ROUND) return volcanic(volcano, height, if (volcano.within) most else joined(height, most), c, erosion(country), country)
 		}
+		val stream = if (q.under < STREAM) Stream(q.under, q.underLevel, q.underWide, q.underEnd) else null
+		if (stream != null) height = min(joined(height, max(filled(stream, gx, gy, gz), height - ROUND)), HIGHEST + 6.0)
 		var water = NONE
 		if (q.wet < Double.MAX_VALUE) { height = min(height, q.bed); water = floor(q.wet) }
 		else if (q.bank > 0.0) height = max(height, q.bank)
 		// (Up from the valley's floor: how high up its climb a place is.)
 		val up = smooth((height - q.valley) / max(12.0, 0.8 * (country.summit - q.valley)))
 		val ridge = if (water != NONE) 0.0 else (0.07 + 0.6 * up) * if (country.odd < 0.0) -1.0 else 1.0
-		return Place(height, water, if (water == NONE && q.bank > 0.0) floor(q.bank) else NONE, c, if (water != NONE) max(erosion(country), 0.0) else erosion(country), ridge, country.range, country.table, q.shore, water != NONE && q.lake)
+		return Place(height, water, if (water == NONE && q.bank > 0.0) floor(q.bank) else NONE, c, if (water != NONE) max(erosion(country), 0.0) else erosion(country), ridge, country.range, country.table, q.shore, water != NONE && q.lake, stream = stream)
 	}
 
 	/** A place on a [volcano], its ground [height] high, over what's [under] it. */
@@ -330,6 +373,9 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 	/** The volcanoes about ([x], [z]): its plot's and its sea's. */
 	fun volcanoes(x: Double, z: Double): List<Volcano> = volcanoes.of(x, z).map { (vx, vz, v) -> Volcano(vx, vz, v.kind.name.lowercase(), v.high, v.wide, v.old, v.active, v.lake, v.sour) }
 
+	/** The streams by ([x], [z]) that go under the ground. */
+	fun sunk(x: Double, z: Double): List<Sunk> = drainage.unders(x, z)
+
 	/** The biggest pool of each field of hot springs of [volcanoes]' about ([x], [z]). */
 	fun springs(x: Double, z: Double): List<Pool> = if (!settings.volcanoes.lakes) emptyList() else volcanoes.of(x, z).flatMap { springs.list(it.volcano, it.x, it.z, it.turn) }
 
@@ -339,6 +385,9 @@ class Land(val seed: Long, val side: Int, val settings: Settings, private val ar
 		/** How wide a lava tube is (from its middle, blocks). */
 		private const val TUBE = 6.5
 		private const val SEALED = 22.0
+		/** How far from a stream under the ground it's still told of (blocks); and how warm it is, at least, where there's one (the game's temperature). */
+		private const val STREAM = 40.0
+		private const val KARST = -0.15
 
 		/** Ground seen every so many blocks has no springs to be seen. */
 		private const val SPRINGS = 24.0

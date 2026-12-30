@@ -199,6 +199,44 @@ class RealisticLandGameTest {
 		succeed()
 	}
 
+	/** Streams that go under the ground as chunks are made: their caves open, their water in them, none of it out. */
+	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 12000)
+	fun GameTestHelper.realisticStreamsRunUnderground() {
+		val server = level.server
+		val plan = PlanetSurfaces.plan(server, GalaxyWorld.of(server).home.id, body("Earth").body!!)!!
+		val own = "realistic_streams"
+		PlanetSurfaces.remove(server, own)
+		val planet = PlanetSurfaces.level(server, own, plan.shape, plan.style, 20L, generator())
+		val land = PlanetSurfaces.land(planet.chunkSource.randomState())!!
+		val random = Random(21)
+		val found = generateSequence { land.sunk(random.nextInt(4_000_000) - 2_000_000, random.nextInt(2_000_000) - 1_000_000) }.take(20_000).flatten().distinctBy { it.x.toInt() to it.z.toInt() }.take(4).toList()
+		assertTrue(found.size == 4) { "only ${found.size}" }
+		val at = BlockPos.MutableBlockPos()
+		var air = 0; var solid = 0; var wet = 0; var dry = 0; var leaks = 0
+		for (s in found) for (n in 0..4) {
+			val p = ChunkPos((s.x + (s.outX - s.x) * n / 4).toInt() shr 4, (s.z + (s.outZ - s.z) * n / 4).toInt() shr 4)
+			val chunk = planet.getChunk(p.x, p.z, ChunkStatus.CARVERS, true)!!
+			for (z in 0 until 16) for (x in 0 until 16) {
+				val bx = p.minBlockX + x; val bz = p.minBlockZ + z
+				val cave = land.cave(bx, bz)?.takeIf { it.stream } ?: continue
+				for (y in ceil(cave.floor).toInt() until ceil(minOf(cave.roof, land.column(bx, bz).ground)).toInt()) {
+					val state = chunk.getBlockState(at.set(bx, y, bz))
+					if (y < cave.level) { if (state.`is`(Blocks.WATER)) wet++ else dry++ } else if (state.isAir) air++ else solid++
+					// (No water with nothing beside or under it, but where it steps down.)
+					if (state.`is`(Blocks.WATER) && x in 1..14 && z in 1..14)
+						for ((ax, ay, az) in listOf(Triple(1, 0, 0), Triple(-1, 0, 0), Triple(0, 0, 1), Triple(0, 0, -1), Triple(0, -1, 0)))
+							if (chunk.getBlockState(at.set(bx + ax, y + ay, bz + az)).isAir && land.cave(bx + ax, bz + az).let { it == null || !it.stream || it.floor >= it.level }) leaks++
+				}
+			}
+		}
+		PlanetSurfaces.remove(server, own)
+		CreateAstronautics.LOGGER.info("Realistic streams: 4 under the ground, the first at {}, {}; {} blocks open, {} not; {} of water, {} not; {} leaks", found[0].x, found[0].z, air, solid, wet, dry, leaks)
+		assertTrue(air > 2000 && solid == 0) { "$solid blocks of their caves not open, $air open" }
+		assertTrue(wet > 300 && dry == 0) { "$dry blocks of them not water, $wet water" }
+		assertTrue(leaks == 0) { "$leaks leaks" }
+		succeed()
+	}
+
 	/** Dunes as chunks are made: sand down through them, the far terrain the same. */
 	@GameTest(template = SMALL, batch = "astronautics_realistic", timeoutTicks = 6000)
 	fun GameTestHelper.realisticDunesAreSand() {

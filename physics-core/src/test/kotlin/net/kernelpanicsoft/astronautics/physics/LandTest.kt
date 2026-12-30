@@ -9,6 +9,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -126,6 +127,47 @@ class LandTest {
 			val crossed = land.drainage.crossings(size, n, 4)
 			println("LAND rivers of size $size that cross another: $crossed of $n")
 			assertTrue(crossed <= n / 50, "$crossed of $n cross another")
+		}
+	}
+
+	@Test
+	fun `a stream that goes under the ground runs on through its cave and out lower down`() {
+		val found = inland(1500, 21).asSequence().flatMap { (x, z) -> land.sunk(x, z) }.distinctBy { it.x.toInt() to it.z.toInt() }.take(12).toList()
+		assertTrue(found.size == 12, "only ${found.size} streams under the ground")
+		for (s in found) {
+			val x0 = floor(min(s.x, s.outX)) - 130; val z0 = floor(min(s.z, s.outZ)) - 130
+			val wide = (abs(s.outX - s.x) + 260).toInt(); val long = (abs(s.outZ - s.z) + 260).toInt()
+			val places = Array(long) { j -> Array(wide) { i -> land.at(x0 + i + 0.5, z0 + j + 0.5) } }
+			val caves = Array(long) { j -> Array(wide) { i -> places[j][i].let { p -> land.cave(x0 + i + 0.5, z0 + j + 0.5, p.height, p.water != Land.NONE, p.hole, p.fire, p.stream) } } }
+			// (Its water's top: a river's, or a cave's.)
+			fun water(i: Int, j: Int): Double = places[j][i].water.takeIf { it != Land.NONE } ?: caves[j][i]?.takeIf { it.stream && it.floor < it.level }?.level ?: Land.NONE
+			assertTrue(s.outLevel <= s.level, "out higher than in, at ${s.x}, ${s.z}")
+			// (From just inside where it goes in, along its water, to where it's a river again at the lower end.)
+			val from = (s.z - z0).toInt() * wide + (s.x - x0).toInt(); val to = (s.outZ - z0).toInt() * wide + (s.outX - x0).toInt()
+			val open = ArrayDeque(listOf(from)); val seen = hashSetOf(from)
+			while (open.isNotEmpty()) {
+				val k = open.removeFirst(); val i = k % wide; val j = k / wide
+				for ((di, dj) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+					val a = i + di; val b = j + dj
+					if (a !in 0 until wide || b !in 0 until long || water(a, b) == Land.NONE || !seen.add(b * wide + a)) continue
+					assertTrue(abs(water(a, b) - water(i, j)) <= 2.0, "its water falls ${water(i, j)} to ${water(a, b)} at ${x0 + a}, ${z0 + b}")
+					open += b * wide + a
+				}
+			}
+			assertTrue(to in seen, "no water through from ${s.x}, ${s.z} to ${s.outX}, ${s.outZ}")
+			var under = 0
+			for (j in 1 until long - 1) for (i in 1 until wide - 1) {
+				val cave = caves[j][i]?.takeIf { it.stream } ?: continue
+				val place = places[j][i]
+				if (place.stream!!.off < 1.0 && place.stream.end > 8.0) { under++; assertTrue(cave.roof - cave.level > 4.0 && place.height - cave.roof > 3.0, "roof ${cave.roof} over ${cave.level}, ground ${place.height} at ${x0 + i}, ${z0 + j}") }
+				// (Held in: rock beside it, or the bank, or more water.)
+				if (cave.floor < cave.level) for ((di, dj) in listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)) {
+					val by = caves[j + dj][i + di]; val beside = places[j + dj][i + di]
+					if (by == null || !by.stream) assertTrue(beside.height >= cave.level - 1.0 || beside.water != Land.NONE, "open beside it at ${x0 + i}, ${z0 + j}")
+					else assertTrue(by.floor < by.level || by.floor >= cave.level, "a bank ${by.floor} under its water ${cave.level} at ${x0 + i}, ${z0 + j}")
+				}
+			}
+			assertTrue(under > 60, "only $under under the ground at ${s.x}, ${s.z}")
 		}
 	}
 

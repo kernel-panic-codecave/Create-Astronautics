@@ -47,7 +47,8 @@ public final class RiverAquifer implements Aquifer {
 		if (cave != null) {
 			if (y >= cave.getFloor() && y < cave.getRoof()) return y < cave.getLevel() ? fluid : Blocks.AIR.defaultBlockState();
 			by = y >= cave.getFloor() - SHELL && y < cave.getRoof() + SHELL;
-			if (by && y < cave.getFloor() && cave.getFloor() < cave.getLevel()) return null;
+			// (Nor out of the cave a stream runs in, by any side of it.)
+			if (by && (cave.getStream() || y < cave.getFloor() && cave.getFloor() < cave.getLevel())) return null;
 		}
 		if (lava || column.getWater() != Land.NONE) {
 			if (y >= column.getHeight() - SHELL) return null;
