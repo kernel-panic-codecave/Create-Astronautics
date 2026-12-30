@@ -4,6 +4,7 @@ import net.kernelpanicsoft.astronautics.lod.LodFormat
 import net.kernelpanicsoft.astronautics.lod.LodFormat.SIZE
 import net.kernelpanicsoft.astronautics.lod.LodMapper
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.space.FarCaves
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
@@ -44,12 +45,12 @@ class LodGenerated(private val dimension: String) {
 
 	/**
 	 * A tile's voxel columns: ground top, fluid top (wet or not), the fluid's block, biome, top/filler/below blocks; what
-	 * stands on each (how high over it, its block: 0 nothing), and its features' voxels (null none).
+	 * stands on each (how high over it, its block: 0 nothing), its features' voxels (null none), and what's hollow under it (null nothing).
 	 */
 	private class Columns(val top: IntArray, val fluidTop: IntArray, val fluid: IntArray, val biome: IntArray, val blocks: Array<IntArray>,
-			val canopy: IntArray, val canopyBlock: IntArray, val runs: Array<List<Run>?>) {
+			val canopy: IntArray, val canopyBlock: IntArray, val runs: Array<List<Run>?>, val hollows: Array<List<FarCaves.Hollow>?>) {
 		constructor() : this(IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), Array(3) { IntArray(SIZE * SIZE) },
-			IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), arrayOfNulls(SIZE * SIZE))
+			IntArray(SIZE * SIZE), IntArray(SIZE * SIZE), arrayOfNulls(SIZE * SIZE), arrayOfNulls(SIZE * SIZE))
 
 		/** Column [n]'s surface: its fluid's, or its ground's. */
 		fun surface(n: Int): Int = if (fluid[n] != 0) maxOf(top[n], fluidTop[n]) else top[n]
@@ -248,6 +249,13 @@ class LodGenerated(private val dimension: String) {
 		for (j in 0 until SIZE) for (i in 0 until SIZE) {
 			val n = j * SIZE + i
 			for (k in 0 until SIZE) voxels[LodFormat.index(i, k, j)] = voxel(c, n, y0 + k.toLong() * v, v)
+			// (Caves cut into it, whole voxels of dark air; its rock, never its water.)
+			c.hollows[n]?.forEach { h ->
+				for (y in maxOf(h.y - key.y * SIZE, 0) until minOf(h.y + h.length - key.y * SIZE, SIZE)) {
+					val at = LodFormat.index(i, y, j)
+					if (LodFormat.block(voxels[at]) != 0 && LodFormat.block(voxels[at]) != c.fluid[n]) voxels[at] = LodFormat.voxel(0, 0, h.light, 0)
+				}
+			}
 			c.runs[n]?.let { stand(voxels, it, i, j, key.y * SIZE, c.biome[n]) }
 		}
 		return voxels to mask(c, key.level, y0, v)
@@ -300,6 +308,7 @@ class LodGenerated(private val dimension: String) {
 			for (l in 0 until 3) out.blocks[l][k] = c.blocks[l][at]
 			out.canopy[k] = c.canopy[at]; out.canopyBlock[k] = c.canopyBlock[at]
 			out.runs[k] = if (move.turned) c.runs[at]?.map { Run(it.y, it.length, it.fill, mapper.turned(it.block)) } else c.runs[at]
+			out.hollows[k] = c.hollows[at]
 		}
 		return if (missing) null else out
 	}
@@ -367,6 +376,9 @@ class LodGenerated(private val dimension: String) {
 				if (i > 0) low = minOf(low, grounds[n - 1]); if (i < SIZE - 1) low = minOf(low, grounds[n + 1])
 				if (j > 0) low = minOf(low, grounds[n - SIZE]); if (j < SIZE - 1) low = minOf(low, grounds[n + SIZE])
 				if (c.fluid[n] != 0) low = minOf(low, c.top[n].toLong())
+				// (Down to the bottom of what's hollow under it; as far as that might be, where only what's finer knows.)
+				else if (level > LodTiles.HOLLOW) low -= FarCaves.DEEP
+				c.hollows[n]?.let { low = minOf(low, it.first().y * v.toLong()) }
 				val slack = if (i == 0 || j == 0 || i == SIZE - 1 || j == SIZE - 1) v.toLong() else maxOf(1L, v / 2L)
 				if (tops[n] + slack >= bottom && low - slack <= top) { mask = mask or (1 shl slot); break@search }
 			}
@@ -417,6 +429,7 @@ class LodGenerated(private val dimension: String) {
 			}
 		}
 		for ((column, runs) in s.runs.groupBy { it.column }) out.runs[column] = runs.map { Run(it.y, it.length, it.fill, id(states[it.block])) }
+		for ((column, hollows) in s.hollows.groupBy { it.column }) out.hollows[column] = hollows
 		return out.also { g.columns = it }
 	}
 

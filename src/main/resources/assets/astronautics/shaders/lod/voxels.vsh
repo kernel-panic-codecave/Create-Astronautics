@@ -138,6 +138,9 @@ void main() {
 	vec3 rel = vec3(origin) + p * float(1 << level) - CamFrac;
 	// (Its place on the map from the chunk mask's corner, in blocks: which chunk it's over, for the fragment.)
 	maskPlace = vec2(origin.xz - MaskOrigin) + p.xz * float(1 << level);
+	// (A side right on a chunk's edge is over its own voxel's chunk, not the one it faces.)
+	if (axis == 1) maskPlace.y += side == 1 ? -0.01 : 0.01;
+	if (axis == 2) maskPlace.x += side == 1 ? -0.01 : 0.01;
 	// (On the sphere: globe.glsl.)
 	vec3 off = laid(rel.xz, Radius, beyond);
 	vec3 at = (Radius + CameraHeight + rel.y) * off + vec3(0.0, rel.y, 0.0);

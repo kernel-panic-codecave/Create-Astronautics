@@ -69,11 +69,14 @@ object LodTiles {
 	/** The highest level (a tile some 33 million blocks across: past any planet's surface). */
 	const val TOP = 20
 
-	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks; 4, features). */
-	private const val FORMAT = 8
+	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks; 4, features; 9, caves). */
+	private const val FORMAT = 9
 
 	/** The highest level whose features are each where they'll be ([Run]s); coarser, each cell's drawn from its biome's ([Samples.canopy]). */
 	const val FEATURES_EXACT = 1
+
+	/** The highest level that has what's hollow under its ground ([FarCaves]). */
+	const val HOLLOW = 1
 
 	/** A tile's side (blocks) at [level]. */
 	fun span(level: Int): Long = CELLS.toLong() * BASE shl level
@@ -87,7 +90,7 @@ object LodTiles {
 	 * deflated, [SAMPLES] squared of them row by row (z, then x), each its ground's height and its fluid's top (two bytes
 	 * each), its biome, its fluid (one past its index; 0 none), its top, filler and lower blocks (one past theirs; 0 none
 	 * known), what stands on it (how high, and of what block: one past its index; 0 nothing); then how many [Run]s, and
-	 * those. [size] bytes in all, before.
+	 * those; and how many [FarCaves.Hollow]s, and those. [size] bytes in all, before.
 	 */
 	@Serializable
 	data class Tile(val dimension: String, val level: Int, val tx: Long, val tz: Long, val palette: List<String>, val fluids: List<String>,
@@ -110,17 +113,18 @@ object LodTiles {
 			val canopyHeights = ByteArray(n) { b.get() }
 			val canopy = ByteArray(n) { b.get() }
 			val runs = List(b.getInt()) { Run(b.getShort().toInt(), b.getShort().toInt(), b.get().toInt(), b.get().toInt(), b.getShort().toInt() and 0xFFFF) }
-			return Samples(heights, tops, biomes, fluid, surface, canopyHeights, canopy, runs)
+			val hollows = List(b.getInt()) { FarCaves.Hollow(b.getShort().toInt(), b.getShort().toInt(), b.get().toInt(), b.get().toInt()) }
+			return Samples(heights, tops, biomes, fluid, surface, canopyHeights, canopy, runs, hollows)
 		}
 	}
 
 	/**
 	 * A tile's samples: heights, fluid tops, biomes, fluids, and its surface blocks (top, filler, below: indices one past
 	 * [Tile.blocks]'); what stands on each, so high over its ground (or fluid) and topped by a block ([canopy], as
-	 * [surface]; 0 nothing), where features aren't each in their place; and where they are, [runs].
+	 * [surface]; 0 nothing), where features aren't each in their place; and where they are, [runs]; and what's hollow under its ground, [hollows].
 	 */
 	class Samples(val heights: ShortArray, val fluidTops: ShortArray, val biomes: ByteArray, val fluids: ByteArray, val surface: Array<ByteArray>,
-		val canopyHeights: ByteArray, val canopy: ByteArray, val runs: List<Run>)
+		val canopyHeights: ByteArray, val canopy: ByteArray, val runs: List<Run>, val hollows: List<FarCaves.Hollow>)
 
 	/**
 	 * Voxels of a feature one over another in cell [column] ([CELLS] a row): from [y] (in voxels of the tile's level) up,
@@ -228,7 +232,10 @@ object LodTiles {
 	 * and noise ([sampler]), its map if it goes round ([shape]), its features (null: none to be read), its build height.
 	 */
 	class Ground(val name: String, val level: ServerLevel?, val sampler: ColumnSampler, val shape: PlanetNoise.Shape?,
-		val features: FarFeatures?, val bottom: Int, val top: Int)
+		val features: FarFeatures?, val bottom: Int, val top: Int, seeds: ServerLevel) {
+		/** What's hollow in it, by [seeds]' seed (its own level's, or any of the world's). */
+		val caves: FarCaves? = features?.let { FarCaves(seeds, sampler, it) }
+	}
 
 	/** Each surface's ground, by its level's name (made on the server's thread). */
 	private val grounds = ConcurrentHashMap<String, Ground>()
@@ -240,7 +247,7 @@ object LodTiles {
 		// (Asked for before its edges were joined, made again once they are.)
 		grounds[name]?.let { if (it.level === surface && it.shape == shape) return it }
 		val sampler = ColumnSampler(surface.chunkSource.generator, surface.chunkSource.randomState())
-		return Ground(name, surface, sampler, shape, FarFeatures.of(surface, sampler), surface.minBuildHeight, surface.maxBuildHeight).also { grounds[name] = it }
+		return Ground(name, surface, sampler, shape, FarFeatures.of(surface, sampler), surface.minBuildHeight, surface.maxBuildHeight, surface).also { grounds[name] = it }
 	}
 
 	/**
@@ -262,7 +269,7 @@ object LodTiles {
 			server.registryAccess().lookupOrThrow(Registries.NOISE), plan.seed), plan.shape, plan.seed)
 		val sampler = ColumnSampler(generator, state)
 		val type = PlanetSurfaces.world(server, plan.style.value().generator).type().value()
-		return Ground(name, null, sampler, plan.shape, FarFeatures.of(server.overworld(), sampler), type.minY(), type.minY() + type.height()).also { grounds[name] = it }
+		return Ground(name, null, sampler, plan.shape, FarFeatures.of(server.overworld(), sampler), type.minY(), type.minY() + type.height(), server.overworld()).also { grounds[name] = it }
 	}
 
 	/**
@@ -337,12 +344,13 @@ object LodTiles {
 	private val madeTime = AtomicLong()
 	private val probeTime = AtomicLong()
 	private val featureTime = AtomicLong()
+	private val caveTime = AtomicLong()
 
 	private fun timed(nanos: Long) {
 		val n = madeCount.incrementAndGet()
 		val total = madeTime.addAndGet(nanos)
-		if (n % 100 == 0L) CreateAstronautics.LOGGER.info("Far terrain: {} tiles made, {} ms each ({} of it the surface rules, {} features)",
-			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000, featureTime.get() / n / 1_000_000)
+		if (n % 100 == 0L) CreateAstronautics.LOGGER.info("Far terrain: {} tiles made, {} ms each ({} of it the surface rules, {} features, {} caves)",
+			n, total / n / 1_000_000, probeTime.get() / n / 1_000_000, featureTime.get() / n / 1_000_000, caveTime.get() / n / 1_000_000)
 	}
 
 	private fun make(ground: Ground, level: Int, tx: Long, tz: Long, biomeRegistry: Registry<Biome>): Tile {
@@ -431,7 +439,17 @@ object LodTiles {
 			}
 		}
 		featureTime.addAndGet(System.nanoTime() - placing)
-		val raw = ByteBuffer.allocate(n * 11 + 4 + runs.size * 8)
+		val hollowing = System.nanoTime()
+		val hollows = if (level > HOLLOW) emptyList() else ground.caves?.hollows(x0.toInt(), z0.toInt(), CELLS, cell.toInt(), level == HOLLOW,
+			{ k -> heights[k / CELLS * SAMPLES + k % CELLS].toInt() }) { k -> fluids[k / CELLS * SAMPLES + k % CELLS] != 0.toByte() } ?: emptyList()
+		// (Nothing grows over a hole.)
+		if (hollows.isNotEmpty() && runs.isNotEmpty()) {
+			val tops = IntArray(CELLS * CELLS) { k -> heights[k / CELLS * SAMPLES + k % CELLS].toInt().floorDiv(cell.toInt()) }
+			val holes = hollows.filter { it.light == 15 && it.y + it.length > tops[it.column] }.mapTo(HashSet()) { it.column }
+			runs = runs.filterNot { it.column in holes && it.y <= tops[it.column] + 1 }
+		}
+		caveTime.addAndGet(System.nanoTime() - hollowing)
+		val raw = ByteBuffer.allocate(n * 11 + 4 + runs.size * 8 + 4 + hollows.size * 6)
 		heights.forEach { raw.putShort(it) }
 		tops.forEach { raw.putShort(it) }
 		raw.put(biomes)
@@ -441,6 +459,8 @@ object LodTiles {
 		raw.put(canopy)
 		raw.putInt(runs.size)
 		for (r in runs) { raw.putShort(r.column.toShort()); raw.putShort(r.y.toShort()); raw.put(r.length.toByte()); raw.put(r.fill.toByte()); raw.putShort(r.block.toShort()) }
+		raw.putInt(hollows.size)
+		for (h in hollows) { raw.putShort(h.column.toShort()); raw.putShort(h.y.toShort()); raw.put(h.length.toByte()); raw.put(h.light.toByte()) }
 		return Tile(ground.name, level, tx, tz, palette.keys.toList(), fluidNames.keys.toList(), blocks.keys.toList(), raw.capacity(), deflate(raw.array()))
 	}
 

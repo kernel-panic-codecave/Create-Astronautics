@@ -38,7 +38,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 	private val biomes = generator.biomeSource
 
 	/** Its ground as a function of the place, if it's that (the Realistic world type): no search for it. */
-	private val land = PlanetSurfaces.land(state)
+	val land = PlanetSurfaces.land(state)
 	private val netherAug = generator.genDepth == 256 && generator.seaLevel == 144
 
 	/**
