@@ -176,6 +176,9 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	/** The camera from the tear's middle, as last seen, in which level. */
 	private var last: Pair<ClientLevel, DoubleArray>? = null
 
+	/** Since when (ms) it's been far from there; 0: it isn't. */
+	private var farSince = 0L
+
 	/** Which way the camera was going as it went in, by the tear's axes, while it's in it; none: it's not, or it didn't come through it. */
 	private var way: DoubleArray? = null
 
@@ -207,6 +210,12 @@ object RiftModule : LensModule<RiftSource>(RiftKind) {
 	 */
 	private fun state(level: ClientLevel, rift: Rift, place: DoubleArray): Int {
 		val near = last?.takeIf { sqrt((0..2).sumOf { i -> (it.second[i] - place[i]) * (it.second[i] - place[i]) }) < JUMP }
+		// (Far off all at once: as likely the last level's place still, a frame or two into another. It's so if it stays so.)
+		if (last != null && near == null) {
+			if (farSince == 0L) farSince = System.currentTimeMillis()
+			if (System.currentTimeMillis() - farSince < WAIT) return HERE
+		}
+		farSince = 0L
 		val before = near?.takeIf { it.first === level }?.second
 		last = level to place
 		val inside = rift.clearance(place) >= 0.0
