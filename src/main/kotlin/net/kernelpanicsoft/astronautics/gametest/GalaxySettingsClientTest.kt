@@ -9,6 +9,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyDesign
 import net.kernelpanicsoft.astronautics.physics.galaxy.ComponentKinds
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyDesignScreen
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.world.PlanetLand
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxySettingsScreen
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyCreation
@@ -37,7 +39,21 @@ class GalaxySettingsClientTest {
 			waitTicks(20)
 			runOnClient { CreateWorldScreen.openFresh(it, it.screen) }
 			waitTicks(40)
-			// (The More tab: its bar's third.)
+			// (The Realistic world type's already chosen, and what the world would be made of.)
+			val (chosen, ground) = computeOnClient { mc ->
+				val state = (mc.screen as CreateWorldScreen).uiState
+				state.worldType.preset()?.unwrapKey()?.orElse(null) to (state.settings.selectedDimensions().overworld() as? NoiseBasedChunkGenerator)?.generatorSettings()?.unwrapKey()?.orElse(null)
+			}
+			check(chosen == PlanetLand.PRESET && ground == PlanetLand.SETTINGS) { "a new world's type is $chosen, its ground $ground, not Realistic" }
+			// (The World tab, that shows it; then the More tab: its bar's third.)
+			runOnClient {
+				val screen = it.screen as CreateWorldScreen
+				val bar = CreateWorldScreen::class.java.declaredFields.first { field -> field.type == TabNavigationBar::class.java }
+					.apply { isAccessible = true }.get(screen) as TabNavigationBar
+				bar.selectTab(1, false)
+			}
+			waitTicks(10)
+			takeScreenshot("create_world_type")
 			runOnClient {
 				val screen = it.screen as CreateWorldScreen
 				val bar = CreateWorldScreen::class.java.declaredFields.first { field -> field.type == TabNavigationBar::class.java }

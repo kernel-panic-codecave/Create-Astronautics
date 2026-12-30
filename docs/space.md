@@ -1256,8 +1256,8 @@ written as a plan.
   that each planet style sets, so worlds differ in their land and not only their blocks; procedural systems' from what they
   are. To hold to: it goes round the planet (WholeNoise); a place's height is a function of the place alone, cheap enough to
   ask for coarse tiles of a whole globe, so worn valleys are either worked out in tiles that overlap or shaped into the noise,
-  and coarse levels agree with fine; a world type of its own, "Realistic", picked as a world's made (every planet's land in it
-  ours), the default type the game's own terrain or a pack's (Tectonic, Terralith) as now. Others' code only as its licence lets it.
+  and coarse levels agree with fine; a world type of its own, "Realistic", already chosen for a new world, a server's too (the user's;
+  every planet's land in it ours), the game's Default type its own terrain or a pack's (Tectonic, Terralith) as before. Others' code only as its licence lets it.
   - Land and rivers (built: `PlanetLand`, over physics-core's `Land` and `Drainage`): the "Realistic" world type, its height a
     formula of the place alone, worn as water would by channels in five sizes, each run down into the next. The great rivers
     are worked out over the whole planet, out from its seas, so all of them reach one; the rest where they're asked for.
