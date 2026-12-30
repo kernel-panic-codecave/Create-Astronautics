@@ -272,7 +272,16 @@ object Throats {
 		Sable.HELPER.getContaining(level, at.x, at.z)?.let { return it as? SubLevel }
 		(Sable.HELPER.getTrackingSubLevel(entity) as SubLevel?)?.let { return it }
 		val middle = entity.position().add(0.0, entity.bbHeight / 2.0, 0.0)
-		return SubLevelContainer.getContainer(level)?.allSubLevels?.firstOrNull { !it.isRemoved && IPSableBridge.worldAabb(it).inflate(1.0).contains(middle) }
+		return SubLevelContainer.getContainer(level)?.allSubLevels?.firstOrNull { !it.isRemoved && isBy(it, middle) }
+	}
+
+	/** Whether [at] is within a block of [ship]'s box, as that is or as it's gone on since (once it's moved in a tick, its box is still the last one's). */
+	private fun isBy(ship: SubLevel, at: Vec3): Boolean {
+		val box = IPSableBridge.worldAabb(ship).inflate(1.0)
+		if (box.contains(at)) return true
+		val now = ship.logicalPose().position()
+		val was = ship.lastPose().position()
+		return box.move(now.x() - was.x(), now.y() - was.y(), now.z() - was.z()).contains(at)
 	}
 
 	/** Whether [ship] goes into a mouth [sphere] in radius: no bigger than it. */
@@ -576,9 +585,9 @@ object Throats {
 			// (By a natural wormhole, its mouth's seen from all over its frame; in its throat, what's round both ends.)
 			LocalFrames.frame(server, here)?.let { frame ->
 				if (frame.mouth != null || frame.passage != null) wanted += ChunkLoader(here, 0, 0, 1)
-				frame.passage?.let { wanted += ChunkLoader(it.viewA, 0, 0, 1); if (it.viewB != Level.END) wanted += ChunkLoader(it.viewB, 0, 0, 1) }
+				frame.passage?.let { wanted += ChunkLoader(it.viewA, 0, 0, 1); wanted += ChunkLoader(it.viewB, 0, 0, 1) }
 			}
-			// (The home system's other mouth, in the End: seen there from the main island, and what's round it from by the one here and between.)
+			// (The tear's other end, in the End: seen there from the main island, and what's round it from by the one here.)
 			NaturalWormholes.endSeen(server, player)?.let { (at, radius) ->
 				wanted += ChunkLoader(Level.END, SectionPos.blockToSectionCoord(at.x), SectionPos.blockToSectionCoord(at.z), radius)
 			}

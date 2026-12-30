@@ -240,6 +240,11 @@ as you cross the boundary):
   kept on the client in the same store. Past level 4 (a voxel 16 blocks, a section 512) more levels up as the reach
   needs (a voxel 32, 64, … blocks), named the same way (the level's four bits allow 15). The heightfield tiles stand in
   only till the voxels have come.
+- **What's hollow under it** (built: FarCaves): the mouths of caves, ravines, sinkholes and caverns, in the top 48 blocks of
+  ground at the two finest levels (blocks and 2 blocks a cell); solid past those. Worked out without making a chunk, from the
+  generator's own density at its lattice's corners, its carvers run through nothing, and the land's caverns: the same
+  as chunks have (its test: none missed, about 1% more). Only what's open to the air or to a tile beside it is sent, lit by the sky straight down and
+  a level less for each block aside. None under water, and no water in them.
 - **What stands on it** (built: FarFeatures): trees, boulders, reefs, icebergs, as the generator's own features (any
   pack's) make them. The two finest levels have each where it'll be: a chunk's features run by their own code, in the
   game's order and from its seeds, over a stand-in of the ground (no caves, no neighbours' features, nothing done to the
@@ -661,14 +666,23 @@ neptunian, each number of them as it was before they were data.
 Asteroids have no level either: each is a Sable body, a lump of rock from a few blocks across to a small moon's size, so
 a full one is landed on, walked about and drilled like any ship, and a small one is grappled and towed. A system's belts
 are populations of them in its space, not a dimension of their own; the same body carries across into a frame with the
-ships near it. A belt's thousands are mostly numbers:
-- **On rails, each its own:** a Kepler orbit round its star (or planet), no pull between them: its place at any time
-  closed form, so a belt's are reckoned together, batched (KMath's tensors; one native call, should it ever matter).
-- **Made from a seed:** a belt's its seed and its orbits' spread; an asteroid's orbit, size and shape from the seed and
-  its index, nothing kept till something changes it.
-- **Bodies only near players:** within a player's reach an asteroid's a Sable body (landed on, mined, struck); beyond,
-  a point on its rails (drawn by ships' stand-ins, above, as any ship far off is).
-- **Changed, kept:** one mined, pushed or built on is saved as a ship on its own orbit, out of the seed's set.
+ships near it. A belt's rocks are mostly numbers:
+- **Belts are fields of rocks** (built: `BeltFields`, `Belts`): a million of them to a belt, 1,000 to 2,000 blocks from their middles to their
+  edges, hundreds of thousands of blocks of nothing between. Each on a Kepler orbit of its own, all from the seed; a thousand lanes across the belt, a thousand
+  slots to a lane, so those near a place are found without looking at the rest. None where a planet goes through.
+- **A field** (`DebrisField.heap`): some 500 rocks, thickest in the middle, three to six there 40 to 70 blocks across. Stone with one kind of ore to a rock,
+  or ice in an outer belt. A frame that comes within 16,384 blocks of one stays by it, as by a wormhole's mouth, its rocks at rest there.
+- **Bodies only near players:** within 80 blocks a rock's a Sable ship on a rail (the biggest take some 0.7 s to make); beyond, drawn from its seed as far
+  ships are. One mined, pushed or built on is a ship of its own for good, out of the seed's set (`Debris`, as round a wormhole's mouth, below).
+- **From afar** (`BeltView`): the nearest fields a glint each, all of a belt together a very faint band (belt.fsh).
+- `/astronautics space orbit belt [which] [distance]` goes to one.
+
+**Giants' rings** (built: `Rings`, `RingRocks`, `PlanetRings`, `RingView`): bands and gaps from the seed, flat, tilted together with the giant's cloud bands
+(a planet with ground isn't tilted). Saturn's bright; Jupiter's, Uranus's and Neptune's faint and thin; elsewhere about one giant in three has bright ones.
+- **From afar** a disc (ring.fsh), lit from over or under as real ones are: thick bands dark from their unlit side. The giant's shadow lies on them and theirs on it.
+- **In among them** (`Rails.OfRings`) rocks, snowy or of stone, as many as the band's deep, in lanes 48 blocks wide, each going round at its own orbit's speed: neighbours slide
+  past each other by about a hundredth of a block a second. A rock's a ship only for someone who nearly keeps pace with it. The disc thins away near the camera, where the rocks are.
+- `/astronautics space orbit rings [planet]` goes in among them, moving as they do.
 
 ## Compact bodies
 
@@ -718,16 +732,20 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
   worked out by both sides from where it began; thrust moves things in it as in any frame. Past either end it's by that
   mouth, turned to its star's axes. A ship goes through if it's no bigger than the mouth's sphere.
 - **Rocks round each mouth** (built: physics-core `DebrisField`, `Debris`, `DebrisView`): a flat ring from 1.6 to 6 of the mouth's radii,
-  rock near a star and ice far out, turning slowly as one. Each a Sable ship on a rail, as asteroids are to be (Asteroids, above): from the
+  rock near a star and ice far out, turning slowly as one. Each a Sable ship on a rail, as asteroids are (above): from the
   seed and only drawn, till someone's within 80 blocks; let go past 120. Hit hard it leaves its rail; mined, built on or 8 blocks
   from it, it's a ship of its own for good. In the End they're of its stone, which floats there (Sable's floating materials).
 - **Not there yet:** ships and beings by the other mouth aren't seen through it (only its sky and what's in the empty
   frame), and two frames in one throat don't see each other.
 - **The home system's own** (`Wormholes.toTheEnd`): one always there, past the last planet (some 1.4 times as far out as it, in the
-  Kuiper belt), bigger than any other (a throat of 48 blocks, a mouth of 120), to the void in the End between the main island and the outer ones:
-  580 blocks out, 80 up, which way by the galaxy's seed. The End's a level like any other, so there's no frame at that mouth: what
-  comes out there leaves its frame for the End, which is let go, and what reaches the mouth there goes into the throat in a frame of its own.
-  In the End it's seen from the main island. A way there with no stronghold, and home from it.
+  Kuiper belt), to the void in the End between the main island and the outer ones. **A tear, not a wormhole** (`Rift`, `space/Rifts`):
+  a solid shape in flat facets some 240 blocks tall, a trunk with branches every way (the user's: not flat), with no throat. Its seed makes all of it, its proportions too, so no two are alike; it glows only along its outline, a different crack from every side (the user's). What goes in at any of its
+  faces is by its other end the same tick, just where it was by it and moving as it was, so inside that one, and flies on out of it. In
+  it, the place it's come to is ahead and the one it's from is still behind, and coming out the way it went in, it's back there: it works as a wormhole's
+  mouth does, in its own shape (the user's). It's stood the same way at both ends. A ship goes
+  with all aboard it as they see it go, if it fits; one that doesn't flies on by. Seen through it, the other side goes straight on (the
+  lens's `rift` module); light by it is strongly bent, what's behind it seen in Einstein rings of its own outline, but it pulls nothing. Purple tendrils wave out of it (the user's); they're only light. To build (the user's): a **jagged throat** in it, narrowing, bulging and kinking on its way. In at one side is out at the opposite side of the other end, and the tear isn't symmetric, so the throat joins two differently shaped outlines: its cross-section is the tear's shape at one end, that shape mirrored through its middle at the other, and changes from one to the other in uneven steps between. In the End it's seen from the main island. A way there with no
+  stronghold, and home from it.
 - **Strongholds' portals** (`EndPortals`; the config's End Portals) don't lead to the End then, but onto a world of some star's, by the
   portal: one that can be lived on if that star has any, on dry ground, one way. Or they never open, or lead to the End as the game has it.
 - **`/astronautics space orbit wormhole [distance]`** puts you by the nearest between stars, `end_wormhole` by the home system's.
@@ -965,6 +983,14 @@ small ships, carries a small bubble at modest warp (maybe for a while, then rech
 barely at all: so a shuttle can cross between stars, slowly, which makes it inadvisable but for short hops. A ship's
 bubble is driven by its strongest drive alone (compact drives don't add up to a full one).
 
+**A wake in spacetime** (the user's, for the plan): at warp a ship drags something like a wake, or a Mach cone, through spacetime
+behind it, besides what else relativity does there. *Proposed for how:*
+- The cone narrows with speed as sound's does, the sine of its half angle light's speed over the ship's; the lens could draw it.
+- A ship it sweeps over is shaken; long-range sensors (Space-time anomalies) pick it up.
+- **Its glow** (the user's, not a proposal): particles caught up in the shockwave light it, blue as Cherenkov light is. So it's bright in
+  gas and dust, and faint in empty space.
+- What's gathered at the bubble's front comes out as a burst ahead as the ship drops out of warp.
+
 ## Ship gravity
 
 Nothing pulls aboard a ship in space, so a **gravity generator** (a block, any ship's: Space Engineers') makes a down
@@ -1094,12 +1120,8 @@ written as a plan.
   - **The lore behind the End's wormhole** (the user's): endermen are something like an invasion between dimensions, and like
     cockroaches they can live nearly anywhere. The wormhole past Neptune to the End is a result of that invasion: one of
     many it could be, and a small one beside the others.
-  - **The End's are rifts, not wormholes** (decided with the user; to build next, after the rocks): real tears that can be gone through,
-    branching as Thaumcraft 6's flux rifts do; wormholes between stars stay as they are. The join in the maps holds.
-    - A thin jagged sheet with no throat: what crosses it is in the other place at once, moving as it was, no way through between (no
-      `Passage`). Seen in it, the other side straight, by the same views the mouth has now, cut to its shape. A trunk, widest in the
-      middle, and branches off it that narrow to nothing: a ship goes through where it fits, tested against that shape, not a ball's.
-    - Its rocks: the ring as it is, its inner edge out past the tear's ends.
+  - **The End's are rifts, not wormholes** (decided with the user; the home system's built, see its wormhole): real tears that can be
+    gone through, branching as Thaumcraft 6's flux rifts do; wormholes between stars stay as they are.
   - **Anomalies are its scars** (agreed with the user): where the End is tearing through; a cosmic string's a crack that hasn't opened
     into a wormhole yet.
   - **How invaded a system is can be read from space** (agreed): the Sun's has one small wormhole and a few endermen; a badly hit one
@@ -1295,9 +1317,9 @@ written as a plan.
     to bury. The overworld's and the nether's are as the game has them. That many times as many veins, wherever the game or
     a mod would put them (an ore feature, whose blocks say which ore it is).
     Not yet: Create's layered ores, ancient debris and large veins, which aren't placed that way; how deep each lies.
-  - Seen from in a cave (`CutGround`): the far terrain is only a surface, so where the loaded chunks end the ground's closed
+  - Seen from in a cave (`CutGround`): the far terrain has only the top of what's hollow (`FarCaves`), so where the loaded chunks end the ground's closed
     off by a dark face, from the world's bottom to just under its surface; else a cave going on past there
-    looks out through the ground. Deep in the ground a fog as dark is thick before then, so the edge isn't seen (the user's). The caves past there aren't drawn.
+    looks out through the ground. Deep in the ground a fog as dark is thick before then, so the edge isn't seen (the user's).
   - Surfaces by slope and wear (built: `Wear`): bare rock where it's too steep for soil, scree under it, silt by rivers, asked before the
     game's own surface rules; biomes whose ground is their own rock, ice or bands left as they are. Far terrain asks the same,
     a slope seen over many blocks made up for looking gentler; from very far off, as much is bare as is on the whole.

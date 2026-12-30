@@ -57,6 +57,9 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 	/** Which mouth of a natural wormhole's it is (1 A's, 2 B's; 0: none's): what's seen through it is known by it. */
 	var side: Int = 0
 
+	/** Whether it's a tear's (galaxy.Rift), not a throat's: the natural one's to the End, at either end. */
+	val rift: Boolean get() = side != 0 && (level().dimension() == Level.END || dimensionTo == Level.END)
+
 	/** Its mouth's radius R (blocks): where its throat's flare meets ordinary space, [MOUTH] throats. */
 	val mouthRadius: Double get() = MOUTH * throat
 
@@ -71,9 +74,10 @@ class WormholePortal(type: EntityType<*>, level: Level) : Portal(type, level) {
 
 	/**
 	 * Whether Immersive Portals draws it: not while the lens shows it from outside ([drawnByLens], client:
-	 * LensCaptures). Then the frame holds what's behind it, which the lens reads for light turned back by the throat.
+	 * LensCaptures). Then the frame holds what's behind it, which the lens reads for light turned back by the throat. A tear
+	 * never is: it's the lens's always.
 	 */
-	override fun isVisible(): Boolean = super.isVisible() && !(level().isClientSide && drawnByLens(this)) && !NaturalWormholes.inThroat(level())
+	override fun isVisible(): Boolean = super.isVisible() && !(level().isClientSide && (rift || drawnByLens(this))) && !NaturalWormholes.inThroat(level())
 
 	/** Not a natural one's in the End: made again as there's something near it (NaturalWormholes). */
 	override fun shouldBeSaved(): Boolean = super.shouldBeSaved() && !(side != 0 && level().dimension() == Level.END)

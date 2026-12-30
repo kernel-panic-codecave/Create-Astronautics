@@ -43,6 +43,9 @@ abstract class LensModule<D : Any>(val kind: SourceKind<D>) {
 	 */
 	open val textures: Map<String, () -> Int> = emptyMap()
 
+	/** The same, for those that are solid (GL_TEXTURE_3D). */
+	open val volumes: Map<String, () -> Int> = emptyMap()
+
 	/**
 	 * Its table, if it has one ([LensTable]): worked out once a frame for each of its nearest sources that ask
 	 * ([Shown.tabled]), in the lens's tables stage, not at every pixel.

@@ -9,6 +9,7 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.space.ColumnSampler
+import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
@@ -25,7 +26,7 @@ import kotlin.math.sin
 @Suppress("unused")
 class RealisticLandClientTest {
 	/** What's looked for: a place [fits] says is one, seen from [up] blocks over its river or ground, looking [down] degrees; where the ground's roughly as high as [high], and its climate as warm as [warm]; [pole]: toward one, where it's cold; or a [volcano], seen from its foot. */
-	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val spring: ((Land.Pool) -> Boolean)? = null, val cave: ((PlanetLand, Int, Int, Land.Cave) -> Boolean)? = null, val lowest: Boolean = false, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
+	private class View(val name: String, val up: Int, val down: Int, val high: IntRange, val warm: ClosedFloatingPointRange<Double>, val pole: Boolean = false, val volcano: ((Land.Volcano) -> Boolean)? = null, val spring: ((Land.Pool) -> Boolean)? = null, val cave: ((PlanetLand, Int, Int, Land.Cave) -> Boolean)? = null, val lowest: Boolean = false, val mouth: Boolean = false, val fits: (PlanetLand, Int, Int) -> Boolean = { _, _, _ -> true })
 
 	private companion object {
 		/** What's looked at when nothing else is asked for (`-Dastronautics.views=cliff_desert,range`, `-Dastronautics.looks=K,D`; `all`, which takes hours). */
@@ -65,6 +66,9 @@ class RealisticLandClientTest {
 			View("cavern_dripstone", 14, 0, 0..320, -1.0..1.0, cave = { land, x, z, c -> c.roof - c.floor > 34 && land.humidity(x, z) in -0.3..0.1 && !land.column(x, z).hole }),
 			View("lava_tube", 3, 0, 0..320, -1.0..1.0, cave = { land, x, z, c -> land.column(x, z).fire.let { it != null && it.aside < 0.8 && it.deep > 15 } }),
 			View("sinkhole", 26, 48, 66..200, -0.4..1.0, lowest = true) { land, x, z -> !land.column(x, z).hole && round(land, x, z, 24).any { it.hole } },
+			// (One past the last chunk: in the far terrain.)
+			View("sinkhole_far", 60, 24, 66..200, -0.4..1.0, lowest = true) { land, x, z -> !land.column(x, z).hole && round(land, x, z, 130).any { it.hole } },
+			View("cave_mouth", 0, 2, 0..320, -1.0..1.0, mouth = true),
 			View("canyon", 22, 18, 110..240, 0.2..1.0, lowest = true) { land, x, z -> land.column(x, z).let { c -> c.water == Land.NONE && c.range < 0.1 && round(land, x, z, 150).count { it.height < c.height - 45 } >= 2 && round(land, x, z, 30).any { it.height < c.height - 14 } } },
 			View("canyon_river", 14, 0, 64..130, 0.2..1.0) { land, x, z -> land.column(x, z).let { c -> c.water != Land.NONE && c.range < 0.1 && round(land, x, z, 170).count { it.height > c.water + 60 } >= 5 } },
 			View("canyon_from_high", 260, 35, 110..220, 0.2..1.0) { land, x, z -> land.column(x, z).let { c -> c.range < 0.1 && c.water == Land.NONE && round(land, x, z, 300).count { it.height < c.height - 50 } >= 3 } },
@@ -136,7 +140,30 @@ class RealisticLandClientTest {
 							break
 						}
 					}
-					for (tried in 0 until if (view.volcano != null || view.spring != null || view.cave != null) 0 else 60_000) {
+					// (From inside a cave, by what far terrain has of it: rock round it for a way, then the open.)
+					if (view.mouth) {
+						val ground = LodTiles.ground(server.overworld())
+						search@ for (tried in 0 until 20_000) {
+							if (tried % 60 == 0) { x0 = random.nextInt(2_400_000) - 1_200_000; z0 = random.nextInt(1_600_000) - 800_000 }
+							val x = x0 + random.nextInt(600); val z = z0 + random.nextInt(600)
+							if (land.column(x, z).let { it.top < 90 || it.ice != null }) continue
+							fun hollow(x: Int, y: Int, z: Int) = ground.caves!!.chunk(x shr 4, z shr 4).hollow(x, y, z)
+							for (y in land.column(x, z).top - 8 downTo land.column(x, z).top - 40) {
+								if (!hollow(x, y, z) || !hollow(x, y + 2, z) || hollow(x, y - 1, z)) continue
+								for (t in 0 until 24) {
+									val a = t * PI / 12
+									fun px(n: Int) = x - (sin(a) * n).toInt()
+									fun pz(n: Int) = z + (cos(a) * n).toInt()
+									val within = (0..40).takeWhile { n -> hollow(px(n), y + 1, pz(n)) && hollow(px(n), y + 2, pz(n)) }.size
+									if (within !in 14..30 || (within..60).any { n -> land.column(px(n), pz(n)).top > y } || (4..40).any { n -> land.column(px(n * 20), pz(n * 20)).top > y + 6 * n }) continue
+									at = intArrayOf(x, y, z, t * 15)
+									CreateAstronautics.LOGGER.info("Realistic land: {} at {}, {}, {} after {} tries: {} blocks in", view.name, x, y, z, tried, within)
+									break@search
+								}
+							}
+						}
+					}
+					for (tried in 0 until if (view.mouth || view.volcano != null || view.spring != null || view.cave != null) 0 else 60_000) {
 						if (tried % 600 == 0) {
 							// (Its climate told first, which costs least; none so warm and so high in a while, and any climate will do.)
 							var looked = 0
@@ -158,9 +185,10 @@ class RealisticLandClientTest {
 						break
 					}
 				}
+				runOnClient { it.options.renderDistance().set(if (view.name.endsWith("_far")) 4 else 12) }
 				val (x, y, z, yaw) = at ?: run { CreateAstronautics.LOGGER.warn("Realistic land: no {}", view.name); continue }
 				if (view.cave != null) command("effect give @p minecraft:night_vision infinite 0 true")
-				command("execute in minecraft:overworld run tp @p $x.5 $y $z.5 $yaw ${view.down}")
+				command("execute in minecraft:overworld run tp @p ${x + 0.5} $y ${z + 0.5} $yaw ${view.down}")
 				var waited = 0; var still = 0; var quiet = 0; var last = Triple(0, 0, 0)
 				// (High up there's more to come.)
 				while ((if (view.up > 80) 5000 else 2000) > waited && still < 3) {

@@ -54,7 +54,7 @@ object Wormholes {
 			val portal = event.entity as? WormholePortal ?: return@addListener
 			synchronized(index) { index[event.level]?.remove(portal) }
 		}
-		SpacetimeField.addProvider { level -> mouths(level).map { it.mouth().source() } }
+		SpacetimeField.addProvider { level -> mouths(level).mapNotNull { if (it.rift) RiftSource.of(level, it) else it.mouth().source() } }
 	}
 
 	/** [level]'s loaded wormhole mouths: none in a frame that's in a natural one's throat, whose own sleeps till it's out (NaturalWormholes). */

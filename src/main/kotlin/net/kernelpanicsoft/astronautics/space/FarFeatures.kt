@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.mixin.world.ChunkGeneratorFeaturesAccessor
+import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.registries.Registries
@@ -56,8 +57,8 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 	private val holders = ConcurrentHashMap<String, Holder<Biome>>()
 	private val heights = LevelHeightAccessor.create(sampler.minY, generator.genDepth)
 
-	/** A chunk's ground, by column (z, then x): its top, the fluid over it (null for none) and its top, its biome; its surface blocks as they're asked for. */
-	private class Ground(val top: IntArray, val fluid: Array<BlockState?>, val fluidTop: IntArray, val biome: Array<Holder<Biome>>) {
+	/** A chunk's ground, by column (z, then x): its top, the fluid over it (null for none) and its top, its biome; the [caves] its land has under it (null: none); its surface blocks as they're asked for. */
+	class Ground(val top: IntArray, val fluid: Array<BlockState?>, val fluidTop: IntArray, val biome: Array<Holder<Biome>>, val caves: Array<Land.Cave?>?) {
 		val layers = arrayOfNulls<SurfaceProbe.Layers>(256)
 		fun surface(k: Int): Int = if (fluid[k] != null) fluidTop[k] else top[k]
 	}
@@ -80,9 +81,11 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 
 	fun holder(name: String): Holder<Biome> = holders.computeIfAbsent(name) { biomes.getHolderOrThrow(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(it))) }
 
-	private fun ground(cx: Int, cz: Int): Ground = grounds.get(ChunkPos.asLong(cx, cz)) {
+	fun ground(cx: Int, cz: Int): Ground = grounds.get(ChunkPos.asLong(cx, cz)) {
 		val columns = sampler.sampleGrid(cx * 16L, cz * 16L, 1, 16)!!
-		Ground(IntArray(256) { columns[it].top }, Array(256) { columns[it].fluid }, IntArray(256) { columns[it].fluidTop }, Array(256) { holder(columns[it].biome) })
+		// (Now, while its columns are at hand.)
+		val caves = sampler.land?.let { land -> Array(256) { land.cave(cx * 16 + (it and 15), cz * 16 + (it shr 4)) } }?.takeIf { all -> all.any { it != null } }
+		Ground(IntArray(256) { columns[it].top }, Array(256) { columns[it].fluid }, IntArray(256) { columns[it].fluidTop }, Array(256) { holder(columns[it].biome) }, caves)
 	}
 
 	/** What chunk ([cx], [cz])'s features put down ([probe] the asking thread's own). */
@@ -265,11 +268,11 @@ class FarFeatures private constructor(private val level: ServerLevel, private va
 	}
 
 	/** The [most] lately used of what's made, by chunk (any thread; two may make the same at once, to the same end). */
-	private class Kept<T : Any>(private val most: Int) {
+	class Kept<T : Any>(private val most: Int) {
 		private val map = object : LinkedHashMap<Long, T>(256, 0.75f, true) {
 			override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, T>?) = size > most
 		}
-		inline fun get(key: Long, make: () -> T): T = synchronized(map) { map[key] } ?: make().also { synchronized(map) { map[key] = it } }
+		fun get(key: Long, make: () -> T): T = synchronized(map) { map[key] } ?: make().also { synchronized(map) { map[key] = it } }
 	}
 	private fun <T : Any> kept(most: Int) = Kept<T>(most)
 

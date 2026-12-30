@@ -85,8 +85,11 @@ class ColumnNoise(state: RandomState) : DensityFunction.Visitor {
 		override fun codec(): KeyDispatchDataCodec<out DensityFunction> = inner.codec()
 	}
 
-	private companion object {
+	companion object {
+		/** [function], the same all the way up a column, worked out once a column (one thread's own). */
+		fun kept(function: DensityFunction): DensityFunction = function as? Kept ?: Kept(function)
+
 		/** How dense the rough ground is where it's ground (the game's own). */
-		const val PRELIMINARY = 0.390625
+		private const val PRELIMINARY = 0.390625
 	}
 }

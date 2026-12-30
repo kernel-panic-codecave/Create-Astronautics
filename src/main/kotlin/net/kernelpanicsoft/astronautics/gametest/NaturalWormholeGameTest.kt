@@ -21,6 +21,7 @@ import net.kernelpanicsoft.astronautics.spacetime.Wormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.core.BlockPos
 import net.minecraft.gametest.framework.GameTest
+import net.minecraft.gametest.framework.GameTestAssertException
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.decoration.ArmorStand
@@ -44,6 +45,7 @@ class NaturalWormholeGameTest {
 	/** [ship] in [there] put at [at], going [velocity] (a second). */
 	private fun send(there: ServerLevel, ship: ServerSubLevel, at: Vector3d, velocity: Vector3d) {
 		for (x in -2..(at.x.toInt() shr 4) + 1) for (z in -1..1) there.setChunkForced(x, z, true)
+		for (x in -3..3) for (z in -3..3) there.setChunkForced((at.x.toInt() shr 4) + x, (at.z.toInt() shr 4) + z, true)
 		(SubLevelContainer.getContainer(there) as ServerSubLevelContainer).physicsSystem().pipeline.teleport(ship, at, ship.logicalPose().orientation())
 		ship.updateLastPose()
 		val body = RigidBodyHandle.of(ship)!!
@@ -268,17 +270,22 @@ class NaturalWormholeGameTest {
 	}
 
 	/**
-	 * The home system's wormhole: a ship by its mouth past the last planet goes in and comes out over the End's void, an armour
-	 * stand on it, its frame let go; turned back at the mouth there, it's in a frame in the throat, and out by the Sun's again.
+	 * The home system's tear to the End: a ship through it is over the End's void at once, just where it was by it and going as it
+	 * was, an armour stand on it, its frame let go; turned back, it's by the Sun's end again. One going past the tear isn't taken, nor one on its way out of it.
 	 */
-	@GameTest(template = SMALL, batch = "astronautics_end_wormhole", timeoutTicks = 1200)
-	fun GameTestHelper.aShipToTheEndAndBack() {
+	@GameTest(template = SMALL, batch = "astronautics_end_rift", timeoutTicks = 1200)
+	fun GameTestHelper.aShipThroughTheRiftAndBack() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
 		val link = galaxy.wormholes.toTheEnd
-		val radius = WormholePortal.MOUTH * link.throat
+		val rift = galaxy.wormholes.endRift
 		val end = server.getLevel(Level.END)!!
 		val centre = galaxy.wormholes.endPlace.let { Vector3d(it[0], it[1], it[2]) }
+		fun axis(v: DoubleArray) = Vector3d(v[0], v[1], v[2])
+		val normal = axis(rift.normal)
+		// (Where it goes in, 3 up its trunk, from either side; and from how far out it's sure to be outside.)
+		val front = rift.entered(doubleArrayOf(0.0, 3.0, 2.0 * rift.reach), doubleArrayOf(0.0, 3.0, 0.0))!![2]
+		val back = rift.entered(doubleArrayOf(0.0, 3.0, -2.0 * rift.reach), doubleArrayOf(0.0, 3.0, 0.0))!![2]
 		val there = NaturalWormholes.by(server, link, StarId.HOME)!!
 		ship(there)
 		// (A ship keeps its id wherever it goes: an earlier run's may be in the End still.)
@@ -287,41 +294,55 @@ class NaturalWormholeGameTest {
 		var tick = 0
 		var since = 0
 		var stand: UUID? = null
-		fun frames() = LocalFrames.frames(server).filter { it.passage?.link == link.id || it.mouth?.link == link.id }
-		fun held() = frames().mapNotNull { f -> server.getLevel(f.key)?.let { l -> LocalFrames.ships(l).firstOrNull()?.let { Triple(f, l, it) } } }.firstOrNull()
+		var before = Vector3d()
+		fun held() = LocalFrames.frames(server).filter { it.mouth?.link == link.id }
+			.mapNotNull { f -> server.getLevel(f.key)?.let { l -> LocalFrames.ships(l).firstOrNull { it.uniqueId == id }?.let { Triple(f, l, it) } } }.firstOrNull()
 		onEachTick {
 			tick++
-			assertTrue(tick - since < 500) { "stage $stage: ${held()?.let { (f, _, s) -> "at ${place(s)} going ${going(s)} in ${f.parent.location()}" }}, in the End ${LocalFrames.ships(end).map(::place)}" }
+			assertTrue(tick - since < 400) { "stage $stage: ${held()?.let { (_, _, s) -> "at ${place(s)} going ${going(s)}" }}, in the End ${LocalFrames.ships(end).map(::place)}" }
 			if (stage == 0) {
 				if (tick < 20 || Wormholes.mouths(there).isEmpty()) return@onEachTick
-				send(there, LocalFrames.ships(there).first(), Vector3d(radius + 40.0, 5.0, 0.0), Vector3d(-SPEED, 0.0, 0.0))
+				// (Past its edge first.)
+				send(there, held()!!.third, axis(rift.across).mul(rift.reach + 5.0).fma(20.0, normal), Vector3d(normal).mul(-SPEED))
 				stage = 1
 				since = tick
 			} else if (stage == 1) {
-				held()?.let { (_, l, s) -> if (stand == null && place(s).x < radius + 12.0) stand = stand(l, s) }
+				val (_, l, s) = held() ?: throw GameTestAssertException("taken past the tear's edge")
+				if (place(s).dot(normal) > -20.0) return@onEachTick
+				send(l, s, Vector3d(normal).mul(front + 40.0).fma(3.0, axis(rift.up)), Vector3d(normal).mul(-SPEED))
+				stage = 2
+				since = tick
+			} else if (stage == 2) {
+				held()?.let { (_, l, s) ->
+					if (stand == null && place(s).dot(normal) < front + 15.0) stand = stand(l, s)
+					before = place(s)
+				}
 				val ship = LocalFrames.ships(end).firstOrNull { it.uniqueId == id } ?: return@onEachTick
 				val rel = place(ship).sub(centre)
 				val u = going(ship)
-				CreateAstronautics.LOGGER.info("End wormhole test: in the End after {} ticks, at {} from the mouth's middle, going {}", tick - since, rel, u)
-				assertTrue(rel.length() > radius - 10.0 && rel.length() < radius + 40.0) { "out at $rel from the mouth" }
-				assertTrue(rel.dot(u) > 0.0 && u.length() > 0.85 * SPEED && u.length() < 1.05 * SPEED) { "out at $rel going $u" }
+				CreateAstronautics.LOGGER.info("Rift test: in the End after {} ticks, from {} to {} from its middle, going {}", tick - since, before, rel, u)
+				assertTrue(rel.dot(normal) < front + 0.5 && rel.dot(normal) > front - 8.0 && rel.distance(before) < 8.0) { "out at $rel, in at $before" }
+				assertTrue(u.distance(Vector3d(normal).mul(-SPEED)) < 0.05 * SPEED) { "out going $u" }
 				assertTrue(on(end, stand!!, ship)) { "the armour stand's not on it in the End" }
-				assertTrue(frames().none { it.passage != null }) { "its frame's still in the throat" }
-				assertTrue(Wormholes.mouths(end).any { it.wormhole == NaturalWormholes.idOf(link.id) }) { "no mouth in the End" }
-				// (Back the way it came.)
-				RigidBodyHandle.of(ship)!!.addLinearAndAngularVelocity(Vector3d(rel).normalize(-SPEED).sub(u), Vector3d())
+				assertTrue(held() == null) { "it's by the Sun's end too" }
+				assertTrue(Wormholes.mouths(end).any { it.rift }) { "no tear in the End" }
+				stage = 3
+				since = tick
+			} else if (stage == 3) {
+				// (Well through, and back the way it came.)
+				val ship = LocalFrames.ships(end).firstOrNull { it.uniqueId == id } ?: throw GameTestAssertException("gone from the End by itself")
+				if (place(ship).sub(centre).dot(normal) > back - 15.0) return@onEachTick
+				RigidBodyHandle.of(ship)!!.addLinearAndAngularVelocity(Vector3d(normal).mul(SPEED).sub(going(ship)), Vector3d())
 				end.getEntity(stand!!)?.discard()
-				stage = 2
+				stage = 4
 				since = tick
 			} else {
 				val (frame, l, ship) = held() ?: return@onEachTick
 				val p = place(ship)
-				// (Moved by the mouth as the next tick's physics has it.)
-				if (frame.passage != null || p.length() < 1.0) return@onEachTick
-				CreateAstronautics.LOGGER.info("End wormhole test: back by the Sun after {} ticks, at {} going {}", tick - since, p, going(ship))
-				assertTrue(frame.parent == SystemDimensions.key(StarId.HOME) && frame.mouth == LocalFrames.Mouth(link.id, StarId.HOME)) { "out in ${frame.parent.location()} by ${frame.mouth}" }
+				CreateAstronautics.LOGGER.info("Rift test: back by the Sun after {} ticks, at {} going {}", tick - since, p, going(ship))
+				assertTrue(frame.parent == SystemDimensions.key(StarId.HOME) && frame.passage == null) { "out in ${frame.parent.location()}" }
 				assertTrue(LocalFrames.ships(end).none { it.uniqueId == id }) { "a ship still in the End" }
-				assertTrue(p.length() > radius - 10.0 && p.length() < radius + 40.0 && p.dot(going(ship)) > 0.0) { "out at $p going ${going(ship)}" }
+				assertTrue(p.dot(normal) > back - 0.5 && p.dot(normal) < back + 8.0 && going(ship).dot(normal) > 0.9 * SPEED) { "out at $p going ${going(ship)}" }
 				remove(l, ship)
 				LocalFrames.remove(server, frame.id)
 				succeed()

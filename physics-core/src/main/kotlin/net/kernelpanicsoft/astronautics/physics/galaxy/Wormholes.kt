@@ -10,6 +10,9 @@ import kotlin.math.sqrt
 
 /** A natural wormhole joining stars [a] and [b] (ids); [id] names it (its link sector's key). Its throat's radius is its own to have, or [size]. */
 class WormholeLink(val id: Long, val a: Long, val b: Long, size: Double? = null) {
+	/** Whether it's a tear, not a throat ([Rift]): the End's are. */
+	val torn: Boolean get() = b == StarId.END
+
 	/** The star at the other end from [star]. */
 	fun other(star: Long): Long = if (star == a) b else a
 
@@ -23,7 +26,7 @@ class WormholeLink(val id: Long, val a: Long, val b: Long, size: Double? = null)
 	 * ever comes near it.
 	 */
 	fun orbit(play: PlaySystem, star: Long): Conic {
-		val end = b == StarId.END
+		val end = torn
 		val random = SeededRandom(Hash.of(id, 0x770BL, star))
 		val taken = play.bodies.mapNotNull { body ->
 			val o = body.orbit ?: return@mapNotNull null
@@ -170,10 +173,13 @@ class Wormholes(private val galaxy: Galaxy) {
 	}
 
 	/**
-	 * The home system's own, past its last planet: bigger than any other, and to no star but the End, the void between the main
-	 * island and the outer ones ([endPlace]). Always there, whatever the galaxy; not among [near]'s, which join stars.
+	 * The home system's own, past its last planet: a tear ([endRift]), bigger than any mouth, and to no star but the End, the void
+	 * between the main island and the outer ones ([endPlace]). Always there, whatever the galaxy; not among [near]'s, which join stars.
 	 */
 	val toTheEnd = WormholeLink(Hash.of(galaxy.seed, 0x770CL), StarId.HOME, StarId.END, END_THROAT)
+
+	/** [toTheEnd]'s shape, the same at both its ends. */
+	val endRift = Rift(Hash.of(galaxy.seed, 0x770CL), 2.5 * END_THROAT)
 
 	/** Where in the End [toTheEnd]'s mouth is (blocks): halfway over the void, which way from the main island by the galaxy. */
 	val endPlace: DoubleArray = (2.0 * PI * SeededRandom(Hash.of(galaxy.seed, 0x770DL)).nextDouble()).let { doubleArrayOf(END_OUT * cos(it), END_UP, END_OUT * sin(it)) }
@@ -228,7 +234,7 @@ class Wormholes(private val galaxy: Galaxy) {
 		const val CHANCE = 0.25
 		const val REACH = 2
 
-		/** [toTheEnd]'s throat (blocks; others' are 16 to 40), and how far from the End's middle its mouth is and how high. */
+		/** [toTheEnd]'s size, as a throat's (blocks; others' are 16 to 40): its mouth's radius, 2.5 of them, is how far its tear reaches; and how far from the End's middle its mouth is and how high. */
 		const val END_THROAT = 48.0
 		const val END_OUT = 580.0
 		const val END_UP = 80.0

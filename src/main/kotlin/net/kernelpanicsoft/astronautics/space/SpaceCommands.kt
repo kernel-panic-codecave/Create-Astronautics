@@ -186,7 +186,9 @@ object SpaceCommands {
 			return 0
 		}
 		val level = NaturalWormholes.by(server, link, star.id) ?: return 0
-		player.teleportTo(level, distance, -player.eyeHeight.toDouble(), 0.0, setOf(), 90f, 0f)
+		// (A tear's looked at square on.)
+		val out = if (link.torn) galaxy.wormholes.endRift.normal.let { Vec3(it[0], it[1], it[2]) } else Vec3(1.0, 0.0, 0.0)
+		player.teleportTo(level, out.x * distance, out.y * distance - player.eyeHeight, out.z * distance, setOf(), yaw(out.reverse()), 0f)
 		PlayerOrientation.reset(player, level.dimension())
 		ctx.source.sendSuccess({ Component.translatable("commands.astronautics.space.by_wormhole", galaxy.fullName(star), galaxy.star(link.other(star.id))?.let { Component.literal(galaxy.fullName(it)) } ?: Component.translatable("commands.astronautics.galaxy.the_end")) }, true)
 		return 1

@@ -6,11 +6,13 @@ import foundry.veil.api.client.render.post.PostPipeline
 import foundry.veil.forge.event.ForgeVeilPostProcessingEvent
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.spacetime.RiftKind
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL30
 import net.minecraft.resources.ResourceLocation
 import foundry.veil.api.client.render.shader.uniform.ShaderUniformAccess
@@ -53,6 +55,7 @@ object Lens {
 		LensModules.register(MassModule)
 		LensModules.register(CompactModule)
 		LensModules.register(MouthModule)
+		LensModules.register(RiftModule)
 		LensModules.register(BubbleModule)
 		LensModules.register(WarpTubeModule)
 		LensModules.register(KrasnikovModule)
@@ -81,6 +84,8 @@ object Lens {
 
 	/** The level's own sources and those out in space, packed. */
 	private fun pack(level: ClientLevel, camera: Vec3, views: List<LensCaptures.View>) {
+		// (Off, it bends nothing: only a tear's still drawn, what's through it with it.)
+		if (!enabled) return LensModules.pack(SpacetimeField.sources(level).filter { it.kind === RiftKind }, LensContext(camera, level, views), packer)
 		val sky = SkyLenses.seen(level, camera)
 		LensModules.pack(SpacetimeField.sources(level) + sky.sources, LensContext(camera, level, views, sky.holes), packer)
 	}
@@ -97,7 +102,8 @@ object Lens {
 
 	private fun onClientTick() {
 		val level = Minecraft.getInstance().level
-		val wanted = level != null && enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level) || anyShown(level))
+		if (level != null) RiftModule.prepare()
+		val wanted = level != null && (enabled && (Throats.isThroat(level) || NaturalWormholes.inThroat(level)) || anyShown(level))
 		val post = VeilRenderSystem.renderer().postProcessingManager
 		if (wanted && !post.isActive(PIPELINE)) post.add(PIPELINE)
 		else if (!wanted && post.isActive(PIPELINE)) post.remove(PIPELINE)
@@ -171,7 +177,10 @@ object Lens {
 		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST)
 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0)
 		event.context.setTexture("LensData", GL11.GL_TEXTURE_2D, data, 0)
-		for (module in LensModules.all) for ((name, texture) in module.textures) event.context.setTexture(name, GL11.GL_TEXTURE_2D, texture(), 0)
+		for (module in LensModules.all) {
+			for ((name, texture) in module.textures) event.context.setTexture(name, GL11.GL_TEXTURE_2D, texture(), 0)
+			for ((name, texture) in module.volumes) event.context.setTexture(name, GL12.GL_TEXTURE_3D, texture(), 0)
+		}
 	}
 
 	/**
@@ -203,7 +212,8 @@ object Lens {
 	/** The wormholes seen through: each near mouth's centre (light turned off the screen near it reads its capture). */
 	private fun uploadViews(pipeline: PostPipeline, camera: Vec3, views: List<LensCaptures.View>) {
 		for ((k, view) in views.withIndex()) {
-			val at = view.near.originPos.subtract(camera)
+			// (Where it was seen from: a tear's is from by the eye.)
+			val at = view.near.originPos.add(view.nearCapture.centres[0]).subtract(camera)
 			viewCentres[k].set(at.x.toFloat(), at.y.toFloat(), at.z.toFloat(), view.near.throat.toFloat())
 		}
 		pipeline.getUniformSafe("ViewCount").setInt(views.size)

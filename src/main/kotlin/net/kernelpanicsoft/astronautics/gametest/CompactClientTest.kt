@@ -9,12 +9,14 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.Lens
+import net.kernelpanicsoft.astronautics.client.lens.look.RiftModule
 import net.kernelpanicsoft.astronautics.client.space.DebrisView
 import net.kernelpanicsoft.astronautics.client.space.ShipLods
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.DebrisField
+import net.kernelpanicsoft.astronautics.physics.galaxy.Rift
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.space.Debris
@@ -157,51 +159,134 @@ class CompactClientTest {
 		}
 	}
 
-	/** The home system's wormhole: its mouth past the last planet, the End seen in it; the End's, from the main island and nearer; and into it there, out by the Sun. */
+	/** The tear to the End: from far off, near, aslant, from its side and below by the Sun's end, from the main island in the End, and gone through both ways, no tick of anything else between. */
 	@ClientGameTest
-	fun ClientGameTestContext.endWormhole() {
-		if (!ClientTestInput.selected("endWormhole")) return
+	fun ClientGameTestContext.endRift() {
+		if (!ClientTestInput.selected("endRift")) return
 		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
 			command("gamemode spectator @a")
-			for ((distance, name) in listOf(1500 to "a_far", 260 to "b_near")) {
-				command("execute as @p at @p run astronautics space orbit end_wormhole $distance")
-				waitTicks(200)
-				takeScreenshot("end_$name")
-				check(computeOnClient { Lens.showing }) { "the mouth's not drawn from $distance blocks" }
-			}
+			val pack = ModList.get().isLoaded("iris")
+			val name = if (pack) "pack_rift" else "rift"
+			if (pack) { PackSeen.reload(); waitTicks(60) }
+			var rift: Rift? = null
 			var c = DoubleArray(3)
-			onServer { c = GalaxyWorld.of(it).wormholes.endPlace }
-			val out = sqrt(c[0] * c[0] + c[2] * c[2])
-			for ((from, name) in listOf(60.0 to "c_island", out - 260.0 to "d_void")) {
-				val (x, z) = c[0] * from / out to c[2] * from / out
-				command("execute in minecraft:the_end run tp @p $x 90 $z facing ${c[0]} ${c[1]} ${c[2]}")
-				waitTicks(200)
-				takeScreenshot("end_$name")
-				check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).isNotEmpty() }) { "no mouth in the End from $from out" }
-				check(computeOnClient { Lens.showing }) { "the End's mouth's not drawn from $from out" }
+			onServer { server -> GalaxyWorld.of(server).wormholes.let { rift = it.endRift; c = it.endPlace } }
+			fun axis(v: DoubleArray) = Vector3d(v[0], v[1], v[2])
+			val normal = axis(rift!!.normal)
+			val across = axis(rift!!.across)
+			/** How far out along its normal its face is, on the [way] (1 or -1) side. */
+			fun face(way: Double) = rift!!.entered(doubleArrayOf(0.0, 0.0, 2.0 * way * rift!!.reach), DoubleArray(3))!![2]
+			/** The player's eyes at [at] from [middle], where they are or in the End, looking at [to] from it. */
+			fun look(at: Vector3d, to: Vector3d, middle: Vector3d, end: Boolean) = onServer { server ->
+				val player = server.playerList.players.first()
+				val level = if (end) "minecraft:the_end" else player.level().dimension().location().toString()
+				val eye = Vector3d(at).add(middle).sub(0.0, player.eyeHeight.toDouble(), 0.0)
+				val there = Vector3d(to).add(middle)
+				server.commands.performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+					"execute in $level run tp ${player.scoreboardName} ${eye.x} ${eye.y} ${eye.z} facing ${there.x} ${there.y} ${there.z}")
 			}
+			for ((distance, shot) in listOf(1500 to "a_far", 260 to "b_near")) {
+				command("execute as @p at @p run astronautics space orbit end_wormhole $distance")
+				// (However long the world's own making keeps it.)
+				var waited = 0
+				while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
+					check(waited < 2400) { "the tear's not drawn from $distance blocks" }
+					waitTicks(20)
+					waited += 20
+				}
+				waitTicks(200)
+				takeScreenshot("${name}_$shot")
+			}
+			val none = Vector3d()
+			for ((at, shot) in listOf(Vector3d(normal).mul(120.0).fma(170.0, across) to "c_aslant", Vector3d(across).mul(230.0).add(0.0, 20.0, 0.0) to "d_side", Vector3d(0.0, -190.0, 0.0).fma(120.0, across) to "d_below", Vector3d(normal).mul(face(1.0) + 18.0) to "e_close")) {
+				look(at, none, none, false)
+				waitTicks(60)
+				takeScreenshot("${name}_$shot")
+			}
+			val middle = axis(c)
+			val out = sqrt(c[0] * c[0] + c[2] * c[2])
+			for ((at, shot) in listOf(Vector3d(-c[0] * (1.0 - 60.0 / out), 10.0, -c[2] * (1.0 - 60.0 / out)) to "f_island", Vector3d(normal).mul(200.0) to "g_void")) {
+				look(at, none, middle, true)
+				waitTicks(200)
+				takeScreenshot("${name}_$shot")
+				check(computeOnClient { mc -> Wormholes.mouths(mc.level!!).any { it.rift } }) { "no tear in the End, $shot" }
+				check(computeOnClient { Lens.showing }) { "the End's tear's not drawn, $shot" }
+			}
+			// Through it, out of the End and back, two blocks a tick; a shot just before and just after.
+			for (way in listOf("out", "back")) {
+				val start = Vector3d(normal).mul(if (way == "out") face(1.0) + 13.0 else face(-1.0) - 13.0)
+				look(start, Vector3d(start).negate(), if (way == "out") middle else none, way == "out")
+				waitTicks(60)
+				val from = computeOnClient { mc -> mc.level!!.dimension() }
+				val step = Vector3d(start).normalize(-2.0)
+				var ticks = 0
+				while (computeOnClient { mc -> mc.level!!.dimension() } == from) {
+					check(++ticks < 60) { "never through, going $way" }
+					if (ticks == 6) takeScreenshot("${name}_h_${way}_before")
+					onServer { server -> server.playerList.players.first().let { if (it.level().dimension() == from) it.teleportTo(it.x + step.x, it.y + step.y, it.z + step.z) } }
+					waitTicks(1)
+				}
+				takeScreenshot("${name}_i_${way}_after")
+				val (there, at) = computeOnClient { mc -> mc.level!!.dimension() to mc.player!!.eyePosition }
+				CreateAstronautics.LOGGER.info("Rift, {}: through after {} ticks, in {} at {}", way, ticks, there.location(), at)
+				val rel = Vector3d(at.x, at.y, at.z).sub(if (way == "out") none else middle)
+				check(rift!!.clearance(rift!!.place(rel.x, rel.y, rel.z)) > -4.0) { "out $rel from its middle, going $way" }
+				if (way == "out") check(computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }?.parent == SystemDimensions.key(StarId.HOME)) { "out in $there" }
+				else check(there == Level.END) { "back in $there" }
+				waitTicks(2)
+				check(!computeOnClient { RiftModule.isThrough }) { "still drawn as if going through, $way" }
+				waitTicks(60)
+				takeScreenshot("${name}_j_${way}_later")
+			}
+			// Into it from the End, and back out the way it went in: in the End again.
+			look(Vector3d(normal).mul(face(1.0) + 7.0), none, middle, true)
+			waitTicks(60)
+			fun step(by: Double) = onServer { server ->
+				server.playerList.players.first().let { it.teleportTo(it.x + normal.x * by, it.y + normal.y * by, it.z + normal.z * by) }
+			}
+			fun inEnd() = computeOnClient { mc -> mc.level!!.dimension() } == Level.END
+			var steps = 0
+			while (inEnd()) { check(++steps < 40) { "never in" }; step(-1.0); waitTicks(2) }
+			repeat(4) { step(-1.0); waitTicks(2) }
+			waitTicks(40)
+			takeScreenshot("${name}_k_within_ahead")
+			command("execute as @p at @p run tp @s ~ ~ ~ ~90 ~")
+			waitTicks(10)
+			takeScreenshot("${name}_k_within_aside")
+			command("execute as @p at @p run tp @s ~ ~ ~ ~90 ~")
+			waitTicks(10)
+			takeScreenshot("${name}_k_within_behind")
+			check(computeOnClient { RiftModule.isWithin }) { "not known to be in it: the End's not seen behind" }
+			check(!inEnd()) { "moved back while still in it" }
+			steps = 0
+			while (!inEnd()) { check(++steps < 40) { "never back out the way it came" }; step(1.0); waitTicks(2) }
+			CreateAstronautics.LOGGER.info("Rift: turned round in it, back in the End after {} steps", steps)
+		}
+	}
+
+	/** Other worlds' tears to the End, each its own shape: from along its normal, and from its side. */
+	@ClientGameTest
+	fun ClientGameTestContext.riftSeeds() {
+		if (!ClientTestInput.selected("riftSeeds")) return
+		for (seed in 1..4) withTestWorld(seed = "$seed", ponderflat = false, sceneView = true) {
+			command("gamemode spectator @a")
+			command("execute as @p at @p run astronautics space orbit end_wormhole 280")
+			var waited = 0
+			while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
+				check(waited < 2400) { "the tear's not drawn, seed $seed" }
+				waitTicks(20)
+				waited += 20
+			}
+			waitTicks(100)
+			takeScreenshot("rift_seed_${seed}_front")
 			onServer { server ->
 				val player = server.playerList.players.first()
-				PlayerOrientation.turn(player, Quaterniond(), player.level().dimension(), Vec3(c[0], c[1], c[2]).subtract(player.position()).normalize().scale(2.0))
+				val at = Vector3d(GalaxyWorld.of(server).wormholes.endRift.across).mul(280.0).sub(0.0, player.eyeHeight.toDouble(), 0.0)
+				server.commands.performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+					"execute in ${player.level().dimension().location()} run tp ${player.scoreboardName} ${at.x} ${at.y} ${at.z} facing 0 0 0")
 			}
-			var inside = 0
-			var there = ""
-			for (i in 0 until 500) {
-				waitTicks(1)
-				val frame = computeOnClient { mc -> LocalFrames.clientFrame(mc.level!!.dimension()) }
-				// (Spectators slow down: kept going.)
-				if (frame == null) onServer { server ->
-					val player = server.playerList.players.first()
-					player.teleportTo(player.x + c[0] / out * 2.0, player.y - 0.05, player.z + c[2] / out * 2.0)
-				}
-				if (frame?.passage != null) { if (++inside == 12) takeScreenshot("end_e_inside") }
-				else if (inside > 0) { there = frame?.parent?.location().toString(); break }
-			}
-			CreateAstronautics.LOGGER.info("End wormhole: {} ticks in its throat, out in {}", inside, there)
-			check(inside > 0) { "never in the throat" }
 			waitTicks(60)
-			takeScreenshot("end_f_out")
-			check(there == SystemDimensions.key(StarId.HOME).location().toString()) { "out in $there" }
+			takeScreenshot("rift_seed_${seed}_side")
 		}
 	}
 

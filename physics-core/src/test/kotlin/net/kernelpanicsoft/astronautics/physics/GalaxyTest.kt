@@ -6,6 +6,9 @@ import java.util.stream.IntStream
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.pow
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +31,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.RingRocks
 import net.kernelpanicsoft.astronautics.physics.galaxy.Rings
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClasses
 import net.kernelpanicsoft.astronautics.physics.galaxy.BodyBuild
+import net.kernelpanicsoft.astronautics.physics.galaxy.Rift
 import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.Stellar
@@ -368,6 +372,46 @@ class GalaxyTest {
 		}
 		val slide = rocks.rate(out) * out - rocks.rate(out + RingRocks.LANE) * (out + RingRocks.LANE)
 		println("lanes slide by at $slide blocks a second, going ${rocks.rate(out) * out}")
+	}
+
+	/** Tears by many seeds: within their reach, wide enough in the middle for a ship, its branches out both sides, crossed inside the edge alone. */
+	@Test
+	fun riftsAreTears() {
+		val narrow = (0L until 2000L).associateWith { Rift(it, 120.0).clearance(0.0, 0.0, 0.0) }.filterValues { it < 12.0 - 1e-9 }
+		assertTrue(narrow.isEmpty(), "too narrow in their middles: $narrow")
+		for (seed in 0L until 200L) {
+			val rift = Rift(seed, 120.0)
+			val ends = rift.pieces.flatMap { listOf(it.a, it.b) }
+			assertEquals(ends.map { it.toList() }, Rift(seed, 120.0).pieces.flatMap { listOf(it.a.toList(), it.b.toList()) })
+			assertEquals(120.0, ends.maxOf { p -> sqrt(p.sumOf { it * it }) }, 1e-6)
+			assertTrue(rift.pieces.size in 30..400, "${rift.pieces.size} pieces")
+			// (Out from its trunk every way, not in one plane.)
+			for (way in 0 until 4) {
+				val x = cos(way * PI / 4.0)
+				val z = sin(way * PI / 4.0)
+				assertTrue(ends.maxOf { it[0] * x + it[2] * z } > 30.0 && ends.minOf { it[0] * x + it[2] * z } < -30.0, "no branches one way, seed $seed")
+			}
+			val axes = listOf(rift.across, rift.up, rift.normal)
+			for (a in axes) for (b in axes) assertEquals(if (a === b) 1.0 else 0.0, (0..2).sumOf { a[it] * b[it] }, 1e-12)
+			val some = SeededRandom(seed)
+			val q = DoubleArray(3)
+			repeat(20) {
+				val at = DoubleArray(3) { some.range(-130.0, 130.0) }
+				val near = rift.around(at[0], at[1], at[2], 4.0)
+				repeat(5) {
+					val p = DoubleArray(3) { at[it] + some.range(-2.3, 2.3) }
+					assertEquals(rift.clearance(p), rift.clearance(p[0], p[1], p[2], near, q), 1e-9)
+				}
+			}
+			// (Gone into from any side, never out of.)
+			for (way in 0 until 8) {
+				val from = doubleArrayOf(300.0 * cos(way * PI / 4.0), 0.0, 300.0 * sin(way * PI / 4.0))
+				val hit = rift.entered(from, DoubleArray(3))
+				assertTrue(hit != null && rift.clearance(hit) in 0.0..0.5, "not gone into, seed $seed")
+				assertTrue(rift.entered(DoubleArray(3), from) == null, "gone into on the way out, seed $seed")
+			}
+			assertTrue(rift.entered(doubleArrayOf(125.0, 0.0, 125.0), doubleArrayOf(125.0, 0.0, -125.0)) == null, "gone into past its reach")
+		}
 	}
 
 	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth clear of the End's islands. */
