@@ -51,8 +51,9 @@ vec4 grain(vec3 q) {
 	return mix(grainSlice(q.xy, mod(under, GRAIN)), grainSlice(q.xy, mod(under + 1.0, GRAIN)), k - under);
 }
 
-// What's at p, seen to `fine` (radii): its light a radius, and in `thick` how much of each colour's lost a radius.
-vec3 medium(vec3 p, float fine, out vec3 thick) {
+// What's at p, seen to `fine` (radii): its light a radius, and in `thick` how much of each colour's lost a radius;
+// its lit gas `glowing` as bright as it is.
+vec3 medium(vec3 p, float fine, float glowing, out vec3 thick) {
 	vec4 broad = grain(p.xzy * vec3(5.0, 5.0, 9.0));
 	// (Its sheet is ragged: clouds stand out of it, more of them over the middle of a lane.)
 	vec3 bent = p + vec3(broad.a - 0.5, (broad.r - 0.5) * 0.9, broad.b - 0.5) * vec3(0.02, 0.011, 0.02);
@@ -72,7 +73,7 @@ vec3 medium(vec3 p, float fine, out vec3 thick) {
 	float much = gas * exp(mix(1.1, 2.3, seen) * cloud - mix(0.4, 1.1, seen));
 	thick = REDDENS * DUST * much;
 	// (Lit only here and there in what's being born: knots of it, the size nebulae are.)
-	float births = there.a * smoothstep(0.50, 0.68, 0.6 * mid.r + 0.4 * near.r + 0.12 * there.a);
+	float births = glowing * there.a * smoothstep(0.50, 0.68, 0.6 * mid.r + 0.4 * near.r + 0.12 * there.a);
 	if (births > 0.004) {
 		// (Hydrogen's red all through, green-blue where it's hottest, the dust by it lit blue: one more than the others from place to place.)
 		float hot = smoothstep(0.35, 0.9, births) * smoothstep(0.75, 0.3, mid.g);
@@ -105,7 +106,8 @@ vec3 galaxy(vec3 from, vec3 way, float dusty, float clear, float jitter, out vec
 		stride = min(stride, end - t + 1e-5);
 		vec3 at = from + way * (t + stride * jitter);
 		vec3 thick;
-		vec3 lit = medium(at, max(stride, 0.006 * t), thick);
+		// (Its lit gas too is clear of the eye: round about it'd be a haze over all the sky, too thin to see in truth.)
+		vec3 lit = medium(at, max(stride, 0.006 * t), smoothstep(0.5 * clear, 2.5 * clear + 1e-4, t), thick);
 		// (No edge to be seen: it thins out before it.)
 		float rim = 1.0 - smoothstep(0.85, 1.25, length(at.xz));
 		lit *= rim;

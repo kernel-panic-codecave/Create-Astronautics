@@ -55,6 +55,13 @@ object GalaxyGas {
 	private val WITHIN = doubleArrayOf(2.0, 0.07, 1.8, 2.1)
 	private val WHOLE = doubleArrayOf(12.0, 0.0, 4.0, 0.2)
 
+	/**
+	 * The light all round ([GalaxyVolume.light], its dust [SEEN_THROUGH] times as thick: there are ways between the clouds) an eye sees at its
+	 * best; in more, by the galaxy's core, everything's shown that much darker.
+	 */
+	private const val USED_TO = 0.39
+	private const val SEEN_THROUGH = 0.25
+
 	private var LOOK: ShaderInstance? = null
 	private var SKY: ShaderInstance? = null
 	private var OVER: ShaderInstance? = null
@@ -78,6 +85,7 @@ object GalaxyGas {
 
 	/** A sky seen from [at] (radii) in [galaxy]: how many of its pieces are made, and when the last was (nanoseconds): since when it's whole. */
 	private class Sky(val galaxy: Galaxy, val at: DoubleArray, val target: TextureTarget) {
+		val used = used(galaxy, at)
 		var pieces = 0
 		var since = System.nanoTime()
 	}
@@ -87,7 +95,7 @@ object GalaxyGas {
 	private var last = 0L
 
 	/** Whether the sky last asked for is made and has come (tests). */
-	val ready: Boolean get() = making == null && skies.isNotEmpty() && (System.nanoTime() - skies.last().since) * 1e-9 > COMES
+	val ready: Boolean get() = making == null && skies.isNotEmpty() && skies.last().galaxy === GalaxyWorld.client && (System.nanoTime() - skies.last().since) * 1e-9 > COMES
 
 	private fun halves(values: FloatArray): ShortBuffer {
 		val out = MemoryUtil.memAllocShort(values.size)
@@ -182,7 +190,7 @@ object GalaxyGas {
 		}
 		sky.since = System.nanoTime()
 		aside(sky.target) {
-			look(shader, volume, sky.at, WITHIN)
+			look(shader, volume, sky.at, WITHIN, sky.used)
 			val count = if (skies.any { it.galaxy === galaxy }) STEADY else HURRIED
 			repeat(count) {
 				if (sky.pieces < 6 * PIECES * PIECES) piece(sky.pieces++)
@@ -215,9 +223,12 @@ object GalaxyGas {
 	private fun rows(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, g: Float, h: Float, i: Float) =
 		Matrix4f(a, d, g, 0f, b, e, h, 0f, c, f, i, 0f, 0f, 0f, 0f, 1f)
 
-	private fun look(shader: ShaderInstance, volume: Volume, from: DoubleArray, how: DoubleArray) {
+	/** How much of the light at [at] (radii) in [galaxy] an eye used to it sees. */
+	private fun used(galaxy: Galaxy, at: DoubleArray): Double = (USED_TO / GalaxyVolume.light(galaxy.shape, at, SEEN_THROUGH).coerceAtLeast(1e-9)).coerceAtMost(1.0)
+
+	private fun look(shader: ShaderInstance, volume: Volume, from: DoubleArray, how: DoubleArray, used: Double) {
 		shader.safeGetUniform("GalaxyFrom").set(from[0].toFloat(), from[1].toFloat(), from[2].toFloat(), 0f)
-		shader.safeGetUniform("GalaxyLook").set(how[0].toFloat(), how[1].toFloat(), how[2].toFloat(), how[3].toFloat())
+		shader.safeGetUniform("GalaxyLook").set(how[0].toFloat(), how[1].toFloat(), (how[2] * used).toFloat(), how[3].toFloat())
 		RenderSystem.setShader { shader }
 		RenderSystem.setShaderTexture(0, volume.texture)
 		RenderSystem.setShaderTexture(1, grain)
@@ -253,12 +264,11 @@ object GalaxyGas {
 			gas += galaxy.shape.gas(here[0] * f, here[1] * f, here[2] * f) * away / LOOKS
 		}
 		// (To base ten.)
-		return (-DUST * WITHIN[0] * gas / ln(10.0)).also { dimmed = Triple(galaxy, here, it) }
+		return (-GalaxyVolume.DUST * WITHIN[0] * gas / ln(10.0)).also { dimmed = Triple(galaxy, here, it) }
 	}
 
-	/** How many looks are taken at the gas on the way to the core; and how thick its dust is (galaxy.glsl's). */
+	/** How many looks are taken at the gas on the way to the core. */
 	private const val LOOKS = 200
-	private const val DUST = 2.6
 
 	private var view: TextureTarget? = null
 	private var viewed: List<Any>? = null
@@ -289,7 +299,8 @@ object GalaxyGas {
 				if (it == 0 || it == 2) (WITHIN[it] * (if (it == 2) 0.7 else 1.0)).pow(1.0 - out) * WHOLE[it].pow(out) else WITHIN[it] * (1.0 - out) + WHOLE[it] * out
 			}
 			aside(into) {
-				look(shader, volume, DoubleArray(3) { from[it] / galaxy.radius }, how)
+				val at = DoubleArray(3) { from[it] / galaxy.radius }
+				look(shader, volume, at, how, if (out < 1.0) used(galaxy, at).pow(1.0 - out) else 1.0)
 				SurfaceSky.cube(modelView, projection)
 			}
 		}

@@ -66,7 +66,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	private var making: CompletableFuture<Made>? = null
 
 	/** Whether the sky's made for where you are (tests). */
-	val ready: Boolean get() = kept.isNotEmpty() && making == null && GalaxyGas.ready
+	val ready: Boolean get() = kept.lastOrNull()?.galaxy === GalaxyWorld.client && kept.isNotEmpty() && making == null && GalaxyGas.ready
 
 	override fun getBrightnessDependentFogColor(color: Vec3, brightness: Float): Vec3 = Vec3.ZERO
 

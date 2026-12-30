@@ -1,10 +1,15 @@
 package net.kernelpanicsoft.astronautics.physics.galaxy
 
 import java.util.stream.IntStream
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sign
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * A galaxy's [shape] as a picture for shaders that look through it (galaxy.glsl): its old stars' light, its young ones',
@@ -60,6 +65,43 @@ object GalaxyVolume {
 		}
 		return out
 	}
+
+	/**
+	 * How much light there is round [from] (radii) in [shape], as galaxy.glsl sees it without its clouds, dust [dusty] times as thick:
+	 * over [WAYS] ways to look, the brighter telling more. What an eye there's grown used to.
+	 */
+	fun light(shape: GalaxyShape, from: DoubleArray, dusty: Double): Double {
+		var all = 0.0
+		for (n in 0 until WAYS) {
+			val y = 1.0 - (2.0 * n + 1.0) / WAYS
+			val flat = sqrt(1.0 - y * y)
+			val a = n * PI * (3.0 - sqrt(5.0))
+			val x = flat * cos(a)
+			val z = flat * sin(a)
+			var light = 0.0
+			var through = 1.0
+			var near = 0.0
+			for (step in 1..LOOKS) {
+				// (Closer together near by.)
+				val far = 2.0 * (step.toDouble() / LOOKS).pow(3)
+				val t = 0.5 * (near + far)
+				val px = from[0] + x * t; val py = from[1] + y * t; val pz = from[2] + z * t
+				val stride = far - near
+				light += through * GLOW * shape.density(px, py, pz) * stride
+				through *= exp(-DUST * dusty * shape.gas(px, py, pz) * stride)
+				near = far
+			}
+			all += light.pow(4) / WAYS
+		}
+		return all.pow(0.25)
+	}
+
+	private const val WAYS = 96
+	private const val LOOKS = 40
+
+	/** How bright its stars are, and how thick its dust (galaxy.glsl's). */
+	private const val GLOW = 0.42
+	const val DUST = 2.6
 
 	/** Its clouds' own shapes: noise that repeats, [GRAIN] to a side, laid out as [of]'s, each tile with a texel of its neighbours' round it. */
 	const val GRAIN = 64

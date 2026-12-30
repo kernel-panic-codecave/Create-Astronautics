@@ -759,6 +759,7 @@ of it from the galaxy's design and seed, so a galaxy's own, and the same on ever
   without arms little, bulges, bars and ellipticals none. The model's smooth; its clouds (billows, sheets and threads) are drawn from noise.
 - **Dust dims and reddens** what's behind it: dark rifts through the galaxy's band, its core mostly hidden (an active one's own light too), black lanes on the map: as in real
   photos of the Milky Way (the user's). None's drawn right by the eye. The single stars within 30 light years aren't dimmed.
+  Where there's much light all round, by the core, the whole sky's shown darker, as to an eye used to it (`GalaxyVolume.light`).
 - **Gas is lit where stars are born** (the arms' knots): hydrogen's red, green-blue where it's hottest, blue where it's dust
   lit by them. Each is some hundredth of the galaxy's radius across, so a few light years in a small galaxy.
 - **One look at it for all:** a shader goes along each line of sight through a picture of the galaxy's shape (made once, off thread, in

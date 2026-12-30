@@ -564,6 +564,17 @@ class GalaxyTest {
 		}
 	}
 
+	/** The light an eye gets used to ([GalaxyVolume.light]): much more by the core than half way out, less with thicker dust, none far off. */
+	@Test
+	fun lightAllRound() {
+		val shape = GalaxyPresets.MILKY_WAY.shape(42L)
+		val core = GalaxyVolume.light(shape, doubleArrayOf(0.001, 0.0, 0.0), 0.25)
+		val out = GalaxyVolume.light(shape, doubleArrayOf(0.5, 0.0, 0.0), 0.25)
+		assertTrue(core > 5.0 * out && out > 0.0, "$core by the core, $out half way out")
+		assertTrue(GalaxyVolume.light(shape, doubleArrayOf(0.5, 0.0, 0.0), 2.0) < out)
+		assertTrue(GalaxyVolume.light(shape, doubleArrayOf(0.0, 50.0, 0.0), 0.25) < 1e-6)
+	}
+
 	/** Gas is where galaxies have it: in spirals' disks, thinner than their stars, down their arms' inner edges; none in ellipticals. Their picture for shaders (GalaxyVolume) has it where it is. */
 	@Test
 	fun gasLiesInLanes() {
