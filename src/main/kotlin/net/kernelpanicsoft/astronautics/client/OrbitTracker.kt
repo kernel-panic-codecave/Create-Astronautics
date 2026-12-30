@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client
 
+import dev.ryanhcode.sable.Sable
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import foundry.veil.api.client.render.VeilLevelPerspectiveRenderer
@@ -12,6 +13,7 @@ import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.RenderType
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ClientTickEvent
@@ -34,6 +36,10 @@ object OrbitTracker {
 	@Volatile
 	var shown = false
 		private set
+
+	/** Whether it's wanted for the map of the system (SystemView), drawn in the world or not. */
+	@Volatile
+	var asked = false
 
 	/** Your places over the last few ticks (the system's map's blocks: a frame recentred, or merged, changes none), with the play time each was at. */
 	private val history = ArrayDeque<Pair<Double, DoubleArray>>()
@@ -62,6 +68,9 @@ object OrbitTracker {
 		return SystemDimensions.play(galaxy.system(galaxy.star(SystemDimensions.starOf(key) ?: return null) ?: return null)) to place
 	}
 
+	/** Where [entity] is in [level]: a ship's seat is where the ship has it, not where its blocks are kept. */
+	private fun placeOf(level: Level, entity: Entity): Vec3 = Sable.HELPER.projectOutOfSubLevel(level, entity.position())
+
 	/** Where you are in your [system]'s map at play time [t], and how fast (its blocks a second, over the last few ticks). */
 	class State(val system: PlaySystem, val t: Double, val x: DoubleArray, val v: DoubleArray)
 
@@ -85,7 +94,7 @@ object OrbitTracker {
 		val level = minecraft.level
 		val player = minecraft.player
 		val t = level?.let { SpaceClock.seconds(it) } ?: 0.0
-		val (system, x) = (if (level == null || player == null) null else within(level, (player.vehicle ?: player).position(), t)) ?: run {
+		val (system, x) = (if (level == null || player == null) null else within(level, placeOf(level, player.vehicle ?: player), t)) ?: run {
 			history.clear()
 			prediction = null
 			predictedIn = null
@@ -99,7 +108,7 @@ object OrbitTracker {
 		history.addLast(t to x)
 		while (history.size > SPAN + 1) history.removeFirst()
 		if (level!!.gameTime % EVERY != 0L || history.size < 2 || job?.isDone == false) return
-		if (!shown && !minecraft.debugOverlay.showDebugScreen()) return
+		if (!shown && !asked && !minecraft.debugOverlay.showDebugScreen()) return
 		val (then, before) = history.first()
 		val dt = t - then
 		if (dt <= 0.0) return

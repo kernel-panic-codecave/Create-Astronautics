@@ -15,6 +15,7 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.map.MapClient
 import net.kernelpanicsoft.astronautics.client.map.MapOptionsScreen
 import net.kernelpanicsoft.astronautics.client.map.MapScreen
@@ -22,6 +23,7 @@ import net.kernelpanicsoft.astronautics.client.map.MapSpot
 import net.kernelpanicsoft.astronautics.client.map.MapSurvey
 import net.kernelpanicsoft.astronautics.client.map.Minimap
 import net.kernelpanicsoft.astronautics.client.map.Navball
+import net.kernelpanicsoft.astronautics.client.map.SystemView
 import net.kernelpanicsoft.astronautics.client.map.Waypoint
 import net.kernelpanicsoft.astronautics.client.map.WaypointScreen
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
@@ -31,6 +33,8 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
@@ -47,6 +51,7 @@ import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.random.Random
 
 /**
@@ -118,6 +123,12 @@ class MapClientTest {
 				check(along > 0.98) { "looking prograde, its mark's $along of the nose" }
 				takeScreenshot("map_navball_prograde$under")
 				runOnClient { it.setScreen(MapScreen(null)) }
+				// (It opens on the system, round the body it's by, the way ahead drawn.)
+				waitTicks(60)
+				val (round, ahead) = computeOnClient { (it.screen as MapScreen).system?.focus?.name to OrbitTracker.current?.points?.size }
+				check(round == earth.name && (ahead ?: 0) > 10) { "opened in orbit, it's on $round, $ahead points of the orbit ahead" }
+				takeScreenshot("map_system_orbit$under")
+				runOnClient { (it.screen as MapScreen).toGalaxy(40.0) }
 				// (Its stars are found off the game's thread.)
 				for (i in 0 until 60) { if (computeOnClient { (it.screen as MapScreen).galaxy!!.shownIds.isNotEmpty() }) break; waitTicks(20) }
 				check(computeOnClient { (it.screen as MapScreen).galaxy!!.shownIds.isNotEmpty() }) { "no stars on the map from space" }
@@ -171,11 +182,42 @@ class MapClientTest {
 			val nose = pose.transform(Vector3d(ahead))
 			val now = computeOnClient { mc -> check(PilotInput.cockpit(mc.player!!) != null) { "not sat in the cockpit" }; Navball.attitude()!! }
 			CreateAstronautics.LOGGER.info("Map: columns apart, navball flown: the ship's nose {}, the ball's {}, over {}, going {}", nose, now.forward, now.body?.name, now.velocity)
+			check(now.altitude < 1.0e6) { "from a ship's seat it's said to be ${now.altitude} up" }
 			check(now.forward.dot(nose) > 0.999) { "the ship's nose is $nose, the navball's ${now.forward}" }
 			check(n == 0 || nose.dot(ahead) < 0.9) { "the ship wasn't turned" }
 			takeScreenshot("map_navball_ship$n")
 		}
 		world.onServer { server -> server.playerList.players.first().stopRiding() }
+		shipOrbits(world)
+	}
+
+	/** The ship left behind, round Earth, seen on the map from the Moon: its orbit is where it is, and it's to be clicked. */
+	private fun ClientGameTestContext.shipOrbits(world: TestSingleplayerContext) {
+		world.command("gamemode spectator @a")
+		val moon = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.first { it.parent?.body?.overworld == true } }
+		world.command("execute as @p at @p run astronautics planet orbit ${moon.path}")
+		waitTicks(100)
+		runOnClient { it.setScreen(MapScreen(null)) }
+		waitTicks(60)
+		val focus = computeOnClient { mc -> (mc.screen as MapScreen).system!!.let { view -> val was = view.focus; view.go(view.play.bodies.single { it.body?.overworld == true }, 12.0 * was.parent!!.radius); was.name } }
+		check(focus == moon.name) { "opened round ${moon.name}, it's on $focus" }
+		waitTicks(60)
+		val track = computeOnClient { mc -> (mc.screen as MapScreen).system!!.ships.singleOrNull() } ?: error("the ship left round Earth isn't told of")
+		val high = { r: Double -> (r - track.body.radius) * SphereFrames.SYSTEM_GRID }
+		val ends = hypot(hypot(track.points.first()[0] - track.points.last()[0], track.points.first()[1] - track.points.last()[1]), track.points.first()[2] - track.points.last()[2])
+		CreateAstronautics.LOGGER.info("Map: columns apart, ship round {}: {} to {} up, a lap of {} s, its ends {} radii apart", track.body.name, high(track.state.periapsis), high(track.state.apoapsis), track.state.period, ends / track.body.radius)
+		check(track.body.body?.overworld == true && high(track.state.periapsis) > 10_000 && track.state.e < 0.05 && ends < 1e-3 * track.body.radius) { "its orbit isn't the round one it was left on: e ${track.state.e}" }
+		takeScreenshot("map_system_ship")
+		for (i in 0 until 60) { if (computeOnClient { (it.screen as MapScreen).system!!.shownShip(track.ship.id) != null }) break; waitTicks(20) }
+		val at = computeOnClient { (it.screen as MapScreen).system!!.shownShip(track.ship.id) }
+		if (at == null) CreateAstronautics.LOGGER.info("Map: columns apart, ship behind Earth all the while")
+		else {
+			runOnClient { mc -> mc.screen!!.let { it.mouseClicked(at.first, at.second, 0); it.mouseReleased(at.first, at.second, 0) } }
+			waitTicks(60)
+			check(computeOnClient { (it.screen as MapScreen).system!!.told().string.startsWith("Round ") }) { "the ship clicked, what's told is ${computeOnClient { (it.screen as MapScreen).system!!.told().string }}" }
+			takeScreenshot("map_system_ship_picked")
+		}
+		runOnClient { it.setScreen(null) }
 	}
 
 	/** Waits till the close-up's all there: nothing more of it to come, for a while. */
@@ -233,6 +275,98 @@ class MapClientTest {
 			}
 			CreateAstronautics.LOGGER.info("Map: columns apart, frames a second by blocks a pixel: {}; {} close up", rates, computeOnClient { VoxelLod.mapProgress(it.level!!) })
 		} finally { runOnClient { config.closeUp = was; it.options.framerateLimit().set(limit) } }
+	}
+
+	/** Which view the map's on. */
+	private fun ClientGameTestContext.shown(): String = computeOnClient { mc -> (mc.screen as MapScreen).let { if (it.galaxy != null) "galaxy" else if (it.system != null) "system" else "ground" } }
+
+	/** Scrolled [by] at a time from view [from] till it's another, which has to be [to]. */
+	private fun ClientGameTestContext.scrolled(by: Double, from: String, to: String) {
+		check(shown() == from) { "it's the ${shown()}, not the $from" }
+		var times = 0
+		while (shown() == from && times < 200) { runOnClient { it.screen!!.mouseScrolled(100.0, 100.0, 0.0, by) }; times++; waitTicks(2) }
+		check(shown() == to) { "scrolled $times times by $by from the $from, it's the ${shown()}" }
+		CreateAstronautics.LOGGER.info("Map: columns apart, scrolled {} times from the {} to the {}", times, from, to)
+	}
+
+	/** The map of the star's system: from the ground out to the globe over the same place, its bodies and orbits, each to be clicked, and back down to it. */
+	@ClientGameTest
+	fun ClientGameTestContext.systemView() {
+		if (!ClientTestInput.selected("systemView")) return
+		val pack = ModList.get().isLoaded("iris")
+		val under = if (pack) "_pack" else ""
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			val limit = computeOnClient { it.options.framerateLimit().get() }
+			try {
+				command("gamemode spectator @a")
+				command("time set noon")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				var from = 0 to 0
+				onServer { from = start(it) }
+				command("tp @a ${from.first} 200 ${from.second} 30 35")
+				waitTicks(100)
+				if (pack) { PackSeen.reload(); waitTicks(60); check(computeOnClient { PackSeen.inUse() }) { "no shader pack in use" } }
+				mapped()
+				runOnClient { it.options.framerateLimit().set(260); it.setScreen(MapScreen(MapClient.here!!)) }
+				fun <T> view(get: (SystemView) -> T): T = computeOnClient { get((it.screen as MapScreen).system!!) }
+				/** The globe looked at made as fine as it's to be. */
+				fun settled() {
+					val name = computeOnClient { it.level!!.dimension().location().toString() + VoxelLod.GLOBE }
+					var still = 0
+					for (i in 0 until 90) { waitTicks(20); still = if (computeOnClient { VoxelLod.progress(name).let { (drawn, coming, _) -> drawn > 0 && coming == 0 } }) still + 1 else 0; if (still > 2) break }
+					CreateAstronautics.LOGGER.info("Map: columns apart, system: the globe {}; {}; last {}", computeOnClient { VoxelLod.progress(name) }, computeOnClient { VoxelLod.treeStats(name) }, computeOnClient { VoxelLod.lastView?.first })
+				}
+				fun picture(name: String) {
+					waitTicks(40)
+					val fps = (0 until 3).map { waitTicks(20); computeOnClient { mc -> mc.fps } }.average()
+					CreateAstronautics.LOGGER.info("Map: columns apart, system {}: {} frames a second, {} radii off {}", name, fps, view { it.distance / it.focus.radius }, view { it.focus.name })
+					takeScreenshot("map_system_$name$under")
+				}
+				// (Over the same place either side of the change.)
+				runOnClient { (it.screen as MapScreen).look(from.first.toDouble(), from.second.toDouble(), 300.0) }
+				waitTicks(40)
+				takeScreenshot("map_system_ground$under")
+				scrolled(-1.0, "ground", "system")
+				waitTicks(3)
+				takeScreenshot("map_system_crossing$under")
+				// (Scrolled about the mouse, it isn't where it was opened.)
+				val left = computeOnClient { (it.screen as MapScreen).middle }
+				val (off, high) = computeOnClient { mc ->
+					val planet = PlanetGravity.of(mc.level!!)!!
+					val (x, z) = (mc.screen as MapScreen).system!!.under(planet)
+					hypot(x - left.first, z - left.second) / planet.radius to (mc.screen as MapScreen).system!!.high
+				}
+				CreateAstronautics.LOGGER.info("Map: columns apart, system: {} radii from over where the ground's map was, {} up", off, high)
+				check(off < 0.01) { "the globe's over $off radii from where the ground's map was" }
+				settled()
+				picture("globe")
+				val earth = view { it.focus }
+				val radii = { n: Double -> view { it.back(n * it.focus.radius) } }
+				radii(5.0); settled(); picture("earth")
+				radii(110.0); picture("moon")
+				view { v -> v.raised = 0.72 }; picture("inner")
+				view { v -> v.raised = 1.0 }; picture("whole")
+				// (Another clicked: that's looked at.)
+				val giant = view { v -> v.play.bodies.filter { it.body?.build?.giant == true && it.parent!!.star >= 0 }.maxBy { it.radius } }
+				val at = view { it.shown(giant) } ?: error("${giant.name} isn't on the map of the whole system")
+				runOnClient { mc -> mc.screen!!.let { it.mouseClicked(at.first, at.second, 0); it.mouseReleased(at.first, at.second, 0) } }
+				check(view { it.focus } === giant) { "${giant.name} clicked, ${view { it.focus.name }} is looked at" }
+				picture("giant")
+				radii(60.0); picture("giant_moons")
+				view { v -> v.go(v.play.bodies[0]) }; picture("star")
+				view { v -> v.go(earth) }
+				waitTicks(60)
+				// (All the way in, it's the ground where it was left; out to the galaxy and back, the same.)
+				scrolled(1.0, "system", "ground")
+				val back = computeOnClient { mc -> (mc.screen as MapScreen).middle.let { (x, z) -> hypot(x - left.first, z - left.second) / PlanetGravity.of(mc.level!!)!!.radius } }
+				CreateAstronautics.LOGGER.info("Map: columns apart, system: back on the ground {} radii from where it was left", back)
+				check(back < 0.05) { "come back down $back radii from where it was left" }
+				// (Another star's.)
+				runOnClient { mc -> val galaxy = GalaxyWorld.client!!; val home = galaxy.position(galaxy.home, 0.0)
+					(mc.screen as MapScreen).toSystem(galaxy.near(home[0], home[1], home[2], 15.0, 0.0).filter { it.id != galaxy.home.id }.maxBy { galaxy.system(it).planets.size }, far = true) }
+				picture("other")
+			} finally { runOnClient { it.setScreen(null); it.options.framerateLimit().set(limit) } }
+		}
 	}
 
 	@ClientGameTest
@@ -345,24 +479,24 @@ class MapClientTest {
 				waitTicks(40)
 				takeScreenshot("map_screen_farthest")
 				runOnClient { (it.screen as MapScreen).look(px.toDouble(), pz.toDouble(), 0.5) }
-				// (Scrolled out past the ground, the galaxy; and in on where you are, the ground again.)
-				val out = { by: Double -> runOnClient { mc -> repeat(40) { mc.screen!!.mouseScrolled(100.0, 100.0, 0.0, by) } } }
-				out(-1.0)
-				waitTicks(60)
-				check(computeOnClient { (it.screen as MapScreen).galaxy != null }) { "scrolled out, it's not the galaxy" }
+				// (Scrolled out past the ground, the system, then the galaxy; and in on where you are, the same back to the ground.)
+				scrolled(-1.0, "ground", "system")
+				scrolled(-1.0, "system", "galaxy")
 				waitTicks(100)
 				takeScreenshot("map_screen_galaxy")
-				out(1.0)
-				waitTicks(40)
-				check(computeOnClient { (it.screen as MapScreen).galaxy == null }) { "scrolled back in, it's not the ground" }
+				scrolled(1.0, "galaxy", "system")
+				scrolled(1.0, "system", "ground")
 				// (By its dial: up to the galaxy, and back down to the ground, close up.)
 				runOnClient { (it.screen as MapScreen).raise(1.0) }
 				waitTicks(40)
 				check(computeOnClient { (it.screen as MapScreen).galaxy != null }) { "raised all the way, it's not the galaxy" }
 				takeScreenshot("map_screen_dial")
+				runOnClient { (it.screen as MapScreen).raise(0.65) }
+				waitTicks(40)
+				check(shown() == "system") { "lowered to the middle, it's the ${shown()}" }
 				runOnClient { (it.screen as MapScreen).raise(0.15) }
 				waitTicks(40)
-				check(computeOnClient { (it.screen as MapScreen).galaxy == null }) { "lowered, it's not the ground" }
+				check(shown() == "ground") { "lowered, it's not the ground" }
 				runOnClient { config.grid = false; it.setScreen(MapOptionsScreen(it.screen as MapScreen)) }
 				waitTicks(20)
 				takeScreenshot("map_options")

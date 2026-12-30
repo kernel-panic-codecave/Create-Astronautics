@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.space
 
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.api.sublevel.SubLevelObserver
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
@@ -72,6 +73,9 @@ object FarShips {
 	class Known(val id: UUID) {
 		val at = Vector3d()
 		val turn = Quaterniond()
+		/** How it goes in its level (blocks a second), as last seen; and what it's called, if it's anything. */
+		val velocity = Vector3d()
+		var name: String? = null
 		val about = Vector3d()
 		var size = 0.0
 		var place: Elsewhere.Place? = null
@@ -108,6 +112,7 @@ object FarShips {
 						for (ship in ships.by.values) add(CompoundTag().apply {
 							putUUID("Id", ship.id)
 							putDouble("Size", ship.size)
+							ship.name?.let { putString("Name", it) }
 							put("Place", ListTag().apply { for (n in doubleArrayOf(ship.at.x, ship.at.y, ship.at.z, ship.turn.x, ship.turn.y, ship.turn.z, ship.turn.w, ship.about.x, ship.about.y, ship.about.z)) add(DoubleTag.valueOf(n)) })
 							// (The states' ids are only this run's: their names beside them.)
 							ship.bytes?.let { bytes ->
@@ -134,6 +139,7 @@ object FarShips {
 						ship.turn.set(n.getDouble(3), n.getDouble(4), n.getDouble(5), n.getDouble(6))
 						ship.about.set(n.getDouble(7), n.getDouble(8), n.getDouble(9))
 						ship.size = it.getDouble("Size")
+						if (it.contains("Name")) ship.name = it.getString("Name")
 						if (it.contains("Blocks")) {
 							val states = it.getList("States", Tag.TAG_COMPOUND.toInt())
 							ship.bytes = repaletted(it.getByteArray("Blocks"), IntArray(states.size) { i -> Block.getId(NbtUtils.readBlockState(blocks, states.getCompound(i))) })
@@ -221,6 +227,8 @@ object FarShips {
 			it.missing = 0
 			it.at.set(ship.logicalPose().position())
 			it.turn.set(ship.logicalPose().orientation())
+			if (RigidBodyHandle.of(ship)?.getLinearVelocity(it.velocity) == null) it.velocity.zero()
+			it.name = ship.name
 			it.about.set(ship.logicalPose().rotationPoint()).sub(origin.minBlockX().toDouble(), origin.minBlockY().toDouble(), origin.minBlockZ().toDouble())
 			ship.plot.boundingBox?.let { box -> it.size = 0.5 * Vector3d(box.maxX() - box.minX() + 1.0, box.maxY() - box.minY() + 1.0, box.maxZ() - box.minZ() + 1.0).length() }
 			if (changes.remove(ship.uniqueId)) it.changed = true

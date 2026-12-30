@@ -208,17 +208,19 @@ class MapCompass(x: Int, y: Int, private val turn: () -> Double, press: () -> Un
 }
 
 /**
- * How high the map's looked at from, down the screen's left side: a bowed scale, a tick for each doubling, from the ground close up at its foot to the
- * whole galaxy at its head, a gap between the two; its needle dragged. Places on it are from 0 (its foot) to 1.
+ * How high the map's looked at from, down the screen's left side: a bowed scale, a tick for each doubling, from the ground close up at its foot through its star's system to the
+ * whole galaxy at its head, a gap between each two; its needle dragged. Places on it are from 0 (its foot) to 1.
  */
 object MapDial {
-	/** Where the ground's part ends and the galaxy's begins. */
-	const val GROUND = 0.7
-	const val GALAXY = 0.78
+	/** Where the ground's part ends, the system's is, and the galaxy's begins. */
+	const val GROUND = 0.46
+	const val SYSTEM = 0.51
+	const val SYSTEM_END = 0.77
+	const val GALAXY = 0.82
 	private const val TOP = 98
 	private const val BOTTOM = 32
 	private const val BOW = 13.0
-	private const val PIECES = 28
+	private const val PIECES = 14
 
 	fun top() = TOP
 	fun bottom(height: Int) = height - BOTTOM
@@ -245,7 +247,8 @@ object MapDial {
 			}
 		}
 		arc(0.0, GROUND, doublings, if (ground) MapLook.STEEL else MapLook.DIM)
-		arc(GALAXY, 1.0, 5, MapLook.STEEL)
+		arc(SYSTEM, SYSTEM_END, 8, MapLook.STEEL)
+		arc(GALAXY, 1.0, 4, MapLook.STEEL)
 		val px = x(at); val py = y(at, height)
 		val colour = if (held) 0xFFFFFFFF.toInt() else MapLook.AMBER
 		for (k in 0..4) graphics.fill((px + 2 + k).toInt(), (py - k).toInt(), (px + 3 + k).toInt(), (py + k + 1).toInt(), colour)

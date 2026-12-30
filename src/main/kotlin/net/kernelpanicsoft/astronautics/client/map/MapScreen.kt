@@ -1,9 +1,17 @@
 package net.kernelpanicsoft.astronautics.client.map
 
 import com.mojang.blaze3d.systems.RenderSystem
+import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Star
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.Grid
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -23,11 +31,13 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The ground's map, full screen (docs/space.md: The ground's map): true north up; dragged about, scrolled in and out toward the mouse;
- * right-clicked for a waypoint. It follows the player till it's dragged. Scrolled out past the ground it's the galaxy (GalaxyMapScreen, a view
- * of this screen), and scrolled in on where you are, the ground again; in space, where there's none ([here] null), the galaxy.
+ * right-clicked for a waypoint. It follows the player till it's dragged. Scrolled out past the ground it's the planet's globe and its star's
+ * system round it (SystemView), and past that the galaxy (GalaxyMapScreen), each a view of this screen; scrolled in, the same back: to the ground
+ * where you've some ([here]; in space, none, and it opens on the system).
  */
 class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatable("screen.astronautics.map")) {
 	private val config get() = AstronauticsConfig.Client.Map
@@ -63,36 +73,130 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		private set
 	private var changed = 0L
 
+	/** The star's system, while that's what's shown; where the player is in it. */
+	var system: SystemView? = null
+		private set
+	private var you: InSystem? = null
+	/** Zoomed on past where the view shown ends (doublings), for the next one, once this has come to its end. */
+	private var extra = 0.0
+	/** Between the ground and its globe: the globe that's gone from, and when (ms), each fading into the other. */
+	private var left: SystemView? = null
+	private var crossed = 0L
+	/** The star whose system was last looked at. */
+	private var star: Star? = null
+	private var pressX = 0.0
+	private var pressY = 0.0
+
 	init { follow() }
 
-	/** Out to the galaxy, [distance] light years from where the player is; nothing if the server's not sent it. */
+	/** Out to the galaxy, [distance] light years from the star that was looked at, or where the player is; nothing if the server's not sent it. */
 	fun toGalaxy(distance: Double) {
 		if (galaxy != null) return
 		val view = GalaxyMapScreen(GalaxyWorld.client ?: return).also { it.inset = BAR }
 		galaxy = view
+		system = null
 		changed = Util.getMillis()
 		rebuildWidgets()
-		galaxyToYou(distance)
+		val star = star?.takeIf { it !== you?.play?.system?.star }
+		if (star == null) galaxyToYou(distance) else view.place(star).let { view.look(it[0], it[1], it[2], distance, 0.6) }
 	}
+
+	/** Where the player is in their star's system, now. */
+	private fun find(partial: Float): InSystem? {
+		val level = minecraft?.level ?: return null
+		return InSystem.now(level, minecraft!!.player!!.getPosition(partial), SpaceClock.seconds(level, partial)).also { you = it }
+	}
+
+	private fun planet() = minecraft?.level?.let { PlanetGravity.of(it) }
+
+	/**
+	 * To the system [of] a star (null: the player's, or home's from where there's none): from the ground, over the same place as high; from the galaxy
+	 * ([far]), all of it; else round the body you're by.
+	 */
+	fun toSystem(of: Star? = null, far: Boolean = false) {
+		val world = GalaxyWorld.client ?: return
+		val you = find(1f)
+		val play = if (of == null && you != null) you.play else SystemDimensions.play(world.system(of ?: world.home))
+		val mine = you?.takeIf { it.play === play }
+		val level = minecraft!!.level!!
+		val t = SpaceClock.seconds(level, 1f)
+		val body = if (mine != null) mine.ground ?: play.dominant(mine.at, t) else play.bodies.firstOrNull { of == null && it.body?.overworld == true } ?: play.bodies[0]
+		val view = SystemView(play, body)
+		val planet = planet()
+		if (planet != null && mine?.ground != null) view.home(planet, x, z)
+		when {
+			far -> { view.start(Double.MAX_VALUE); changed = Util.getMillis() }
+			galaxy == null && system == null && mine?.ground != null && planet != null -> { view.over(highOf(blocks)); crossed = Util.getMillis() }
+			else -> {
+				// (In space, with where you are in sight.)
+				val at = DoubleArray(3).also { play.position(body, t, it) }
+				val off = mine?.let { m -> sqrt((0..2).sumOf { (m.at[it] - at[it]).pow(2) }) } ?: 0.0
+				view.start(maxOf(5.0 * body.radius, 3.0 * off))
+				changed = Util.getMillis()
+			}
+		}
+		galaxy?.removed()
+		galaxy = null
+		left = null
+		system = view
+		star = play.system.star
+		extra = 0.0
+		rebuildWidgets()
+	}
+
+	/** As far out as the ground's map goes: where its globe's shown instead (blocks a pixel). */
+	private fun farthestGround(): Double = planet()?.takeIf { GalaxyWorld.client != null }
+		?.let { minOf(FARTHEST, SystemView.LOW / highOf(1.0)) } ?: FARTHEST
+
+	/** How high (its planet's radii) the ground's seen from at [blocks] blocks a pixel, by an eye as the system's is. */
+	private fun highOf(blocks: Double): Double = blocks * height / MapLook.scale() / 2 / SystemView.TAN / (planet()?.radius ?: 1.0)
 
 	private fun galaxyToYou(distance: Double) = galaxy?.let { view -> view.you()?.let { view.look(it[0], it[1], it[2], distance, 0.6) } }
 
-	/** Back in to the ground round the player. */
-	fun toGround() {
+	/** Back in to the ground: where the globe's looked at from over it ([down]), else round the player. */
+	fun toGround(down: Boolean = false) {
 		if (here == null) return
+		val planet = planet()
+		val view = system?.takeIf { down && planet != null && it.focus === you?.ground }
+		if (view != null) {
+			val (ux, uz) = view.under(planet!!)
+			look(ux, uz, farthestGround())
+			toBlocks = (blocks * 2.0.pow(minOf(extra, 0.0))).coerceIn(NEAREST, blocks)
+			heldX = width / 2.0; heldY = height / 2.0
+			crossed = Util.getMillis()
+		} else { follow(); changed = Util.getMillis() }
+		left = view
 		galaxy?.removed()
 		galaxy = null
-		changed = Util.getMillis()
+		system = null
+		star = null
+		extra = 0.0
 		rebuildWidgets()
 	}
 
-	override fun removed() { galaxy?.removed(); closeUp?.close() }
+	/** On to the next view, the one shown zoomed past its end. */
+	private fun onward() {
+		if (extra == 0.0 || galaxy != null) return
+		val view = system
+		val more = extra
+		when {
+			view == null -> if (more > 0.0) { if (blocks >= 0.97 * farthestGround()) { toSystem(); if (system != null) extra = system!!.zoom(more) } } else extra = 0.0
+			more > 0.0 -> if (view.far) { extra = 0.0; toGalaxy(GALAXY_IN * 1.05); galaxy?.mouseScrolled(0.0, 0.0, 0.0, -more * ln(2.0) / ln(1.2)) }
+			here == null || view.focus !== you?.ground -> extra = 0.0
+			view.low -> toGround(true)
+		}
+	}
+
+	override fun removed() { galaxy?.removed(); closeUp?.close(); OrbitTracker.asked = false }
 
 	private fun follow() {
 		val player = Minecraft.getInstance().player ?: return
 		following = true
 		x = player.x; z = player.z
 	}
+
+	/** What's in the middle (tests). */
+	val middle: Pair<Double, Double> get() = x to z
 
 	/** Looks at ([x], [z]), [blocks] blocks a pixel, from now (tests too). */
 	fun look(x: Double, z: Double, blocks: Double = this.blocks) {
@@ -105,19 +209,22 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	override fun renderBackground(graphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {}
 
 	override fun init() {
-		if (here == null && galaxy == null) return toGalaxy(GALAXY_NEAR)
+		if (here == null && galaxy == null && system == null) { if (find(1f) != null) toSystem() else toGalaxy(GALAXY_NEAR); return }
 		fun button(x: Int, y: Int, icon: String, on: () -> Boolean = { false }, press: () -> Unit) =
 			addRenderableWidget(MapButton(x, y, icon, Component.translatable("map.astronautics.$icon"), on, press))
 		val s = MapButton.SIZE
 		val view = galaxy
 		view?.init(minecraft!!, width, height)
+		// (Its globe's painted map asked for now, to be there by the time it's gone out to.)
+		planet()?.let { GlobeMaps.clientMap(it.star, it.body.path) }
 		// (How high it's seen from, on the left: the dial, the ground at its foot and the galaxy at its head.)
 		button(4, MapDial.top() - s - 4, "galaxy", { galaxy != null }) { if (galaxy == null) GalaxyWorld.client?.let { toGalaxy(2.4 * it.radius) } }
-		if (here != null) button(4, height - s - 4, "ground", { galaxy == null }) { if (galaxy == null) follow() else toGround() }
+		button(4 + s + 4, MapDial.top() - s - 4, "system", { system != null }) { if (system == null) toSystem() }
+		if (here != null) button(4, height - s - 4, "ground", { galaxy == null && system == null }) { if (galaxy == null && system == null) follow() else toGround() }
 		button(width - s - 4, 4, "close") { onClose() }
-		if (view != null) {
+		if (view != null || system != null) {
 			// (Beside the navball, in space.)
-			button(if (here == null) width / 2 + ((BALL + 8) * MapLook.scale()).toInt() + 4 else (width - s) / 2, height - s - 4, "follow") { galaxyToYou(GALAXY_NEAR) }
+			button(if (here == null) width / 2 + ((BALL + 8) * MapLook.scale()).toInt() + 4 else (width - s) / 2, height - s - 4, "follow") { if (galaxy != null) galaxyToYou(GALAXY_NEAR) else toSystem() }
 			return
 		}
 		compass = addRenderableWidget(MapCompass(width - s - 4, height - s - 4, { closeUp?.eye?.let { it.turn + MapClient.north(x, z) } ?: 0.0 }) { closeUp?.set(0.0, null) }.also { it.visible = false })
@@ -137,19 +244,25 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		button(width / 2 + s / 2 + 3, height - s - 4, "options") { minecraft?.setScreen(MapOptionsScreen(this)) }
 	}
 
-	/** Where the dial's needle is: the zoom's place on the ground's part, or how far off the galaxy's seen from on the other. */
+	/** Where the dial's needle is: the zoom's place on the ground's part, how far off the system's seen from on its own, or the galaxy on the last. */
 	private fun height(): Double = galaxy?.let {
 		MapDial.GALAXY + (1 - MapDial.GALAXY) * (ln(it.distance / GALAXY_IN) / ln(farthest() / GALAXY_IN)).coerceIn(0.0, 1.0)
-	} ?: (MapDial.GROUND * log2(blocks / NEAREST) / DOUBLINGS)
+	} ?: system?.let { MapDial.SYSTEM + (MapDial.SYSTEM_END - MapDial.SYSTEM) * it.raised } ?: (MapDial.GROUND * log2(blocks / NEAREST) / DOUBLINGS)
 
 	private fun farthest() = 6.0 * (GalaxyWorld.client?.radius ?: 1.0)
 
-	/** The needle dragged to [at]: to the ground or out to the galaxy, whichever's nearer in the gap between them (tests too). */
+	/** The needle dragged to [at]: to the ground, the system or the galaxy, whichever's nearest in the gaps between them (tests too). */
 	fun raise(at: Double) {
-		if (at < (MapDial.GROUND + MapDial.GALAXY) / 2 && here != null) {
-			if (galaxy != null) toGround()
-			toBlocks = (NEAREST * 2.0.pow(DOUBLINGS * at / MapDial.GROUND)).coerceIn(NEAREST, FARTHEST)
+		extra = 0.0
+		if (at < (MapDial.GROUND + MapDial.SYSTEM) / 2 && here != null) {
+			if (galaxy != null || system != null) toGround(true)
+			toBlocks = (NEAREST * 2.0.pow(DOUBLINGS * at / MapDial.GROUND)).coerceIn(NEAREST, farthestGround())
 			heldX = width / 2.0; heldY = height / 2.0
+			return
+		}
+		if (at < (MapDial.SYSTEM_END + MapDial.GALAXY) / 2) {
+			if (system == null) toSystem(star)
+			system?.raised = (at - MapDial.SYSTEM) / (MapDial.SYSTEM_END - MapDial.SYSTEM)
 			return
 		}
 		val far = GALAXY_IN * (farthest() / GALAXY_IN).pow(((at - MapDial.GALAXY) / (1 - MapDial.GALAXY)).coerceIn(0.0, 1.0))
@@ -158,21 +271,37 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	}
 
 	private fun dial(graphics: GuiGraphics) {
-		val view = galaxy
-		MapDial.draw(graphics, height, height(), if (view == null) zoomName() else (if (view.distance < 1000.0) "%.3g ly" else "%,.0f ly").format(view.distance), DOUBLINGS, here != null, dialing)
+		val told = galaxy?.let { view -> (if (view.distance < 1000.0) "%.3g ly" else "%,.0f ly").format(view.distance) }
+			?: system?.let { view -> far((view.distance - view.focus.radius) * SphereFrames.SYSTEM_GRID) } ?: zoomName()
+		MapDial.draw(graphics, height, height(), told, DOUBLINGS, here != null, dialing)
 	}
 
-	/** The galaxy scrolled; in as far as it goes on where the player is, it's the ground. */
+	/** [blocks] of a system's as told on the dial: thousands of kilometres, or astronomical units. */
+	private fun far(blocks: Double): String = when {
+		blocks >= 0.1 * Grid.AU -> "%.3g AU".format(blocks / Grid.AU)
+		blocks >= 1e9 -> "%.3g million km".format(blocks / 1e9)
+		else -> "%,.0f km".format(blocks / 1000.0)
+	}
+
+	/** The galaxy scrolled; in as far as it goes on a star that was picked, or the player's, it's that one's system. */
 	private fun scrollGalaxy(by: Double) {
 		val view = galaxy ?: return
-		if (by > 0.0 && here != null && view.distance <= GALAXY_IN && view.atYou()) toGround() else view.mouseScrolled(0.0, 0.0, 0.0, by)
+		if (by > 0.0 && view.distance <= GALAXY_IN) {
+			val picked = listOfNotNull(view.selectedStar, star).firstOrNull { view.looksAt(view.place(it), GALAXY_IN) }
+			if (picked != null) return toSystem(picked, far = true)
+			if (view.atYou()) return toSystem(far = true)
+		}
+		view.mouseScrolled(0.0, 0.0, 0.0, by)
 	}
 
 	private fun GalaxyMapScreen.atYou(): Boolean = you()?.let { looksAt(it, GALAXY_IN) } == true
 
 	private fun zoom(by: Double, px: Double, py: Double) {
-		if (by > 1.0 && toBlocks >= FARTHEST) return toGalaxy(GALAXY_IN)
-		toBlocks = (toBlocks * by).coerceIn(NEAREST, FARTHEST)
+		val most = farthestGround()
+		val wanted = toBlocks * by
+		toBlocks = wanted.coerceIn(NEAREST, maxOf(most, NEAREST))
+		// (With no star to go out to, it's as far as it goes.)
+		if (wanted > most && GalaxyWorld.client != null) extra += log2(wanted / most) else extra = 0.0
 		heldX = px; heldY = py
 	}
 
@@ -213,14 +342,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val game = minecraft ?: return
 		val player = game.player ?: return
 		if (MapClient.here !== here) { onClose(); return }
+		onward()
+		system?.let { return renderSystem(graphics, it, mouseX, mouseY, partialTick) }
 		galaxy?.let {
 			it.render(graphics, mouseX, mouseY, partialTick)
 			graphics.flush()
 			dial(graphics)
-			if (here == null) Navball.attitude()?.let { at ->
-				val scale = MapLook.scale()
-				MapLook.scaled(graphics, width / 2.0, height - (BALL + 36) * scale, scale) { Navball.draw(graphics, at, BALL, true) }
-			}
+			navball(graphics)
 			super.render(graphics, mouseX, mouseY, partialTick)
 			dawn(graphics)
 			return
@@ -234,10 +362,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val eye = closeUp?.eye
 		val painted = closeUp?.painted ?: 1.0
 		compass?.visible = eye != null
-		graphics.fill(0, 0, width, height, MapLook.EMPTY)
+		// (Come down from its globe: coming up over it.)
+		val come = left?.let { (Util.getMillis() - crossed) / CROSSING }?.coerceIn(0.0, 1.0) ?: 1.0
+		if (come < 1.0) left!!.draw(graphics, game.level!!, partialTick, width, height, null) else left = null
+		graphics.fill(0, 0, width, height, MapLook.EMPTY and 0xFFFFFF or ((come * 255).toInt() shl 24))
 		val w = width.toDouble(); val h = height.toDouble()
 		closeUp?.draw(graphics, game.level!!, mouseX.toDouble(), mouseY.toDouble())
-		if (painted > 0.0) view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), painted, closeUp?.light ?: 1.0)
+		if (painted > 0.0) view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), painted * come, closeUp?.light ?: 1.0)
 		// (Its lines are the painted map's: flat, they'd run through the hills.)
 		if (config.grid && painted > 0.5) grid(graphics, view)
 		val shape = MapClient.shape()
@@ -291,6 +422,39 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		super.render(graphics, mouseX, mouseY, partialTick)
 		dawn(graphics)
+	}
+
+	/** The system [view], its words and the navball; just come from the ground, that still going from over it. */
+	private fun renderSystem(graphics: GuiGraphics, view: SystemView, mouseX: Int, mouseY: Int, partial: Float) {
+		val level = minecraft!!.level!!
+		find(partial)
+		OrbitTracker.asked = true
+		view.draw(graphics, level, partial, width, height, you)
+		val gone = 1.0 - (Util.getMillis() - crossed) / CROSSING
+		val planet = planet()
+		if (gone > 0.0 && here != null && planet != null && view.focus === you?.ground) {
+			here.textures.take()
+			val (ux, uz) = view.under(planet)
+			val painted = MapView(ux, uz, view.high / highOf(1.0) / MapLook.scale(), -MapClient.north(ux, uz), width / 2.0, height / 2.0)
+			graphics.fill(0, 0, width, height, MapLook.EMPTY and 0xFFFFFF or ((gone * 255).toInt() shl 24))
+			val w = width.toDouble(); val h = height.toDouble()
+			painted.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), gone, 1.0)
+		}
+		MapLook.strip(graphics, width / 2, 7, view.title())
+		MapLook.strip(graphics, width / 2, 20, view.told())
+		graphics.flush()
+		dial(graphics)
+		navball(graphics)
+		super.render(graphics, mouseX, mouseY, partial)
+		dawn(graphics)
+	}
+
+	/** The navball at the map's foot, in space. */
+	private fun navball(graphics: GuiGraphics) {
+		if (here != null) return
+		val at = Navball.attitude() ?: return
+		val scale = MapLook.scale()
+		MapLook.scaled(graphics, width / 2.0, height - (BALL + 36) * scale, scale) { Navball.draw(graphics, at, BALL, true) }
 	}
 
 	/** The dark a view's come up out of, as it goes. */
@@ -387,6 +551,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) MapDial.at(mouseX, mouseY, height)?.let { dialing = true; raise(it); return true }
 		if (super.mouseClicked(mouseX, mouseY, button)) return true
 		galaxy?.let { return it.mouseClicked(mouseX, mouseY, button) }
+		if (system != null) { pressX = mouseX; pressY = mouseY; dragging = true; return true }
 		if (inList(mouseX, mouseY)) {
 			val waypoint = rowAt(mouseX, mouseY)?.let { marks[it] } ?: return true
 			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) edit(waypoint) else MapClient.nearest(waypoint, x, z).let { (wx, wz) -> following = false; x = wx; z = wz; home() }
@@ -411,6 +576,11 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	}
 
 	override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
+		// (A click on a body, not a drag: that's looked at.)
+		if (dragging && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hypot(mouseX - pressX, mouseY - pressY) < 3) system?.let { view ->
+			extra = 0.0
+			view.shipAt(mouseX, mouseY)?.let(view::go) ?: view.at(mouseX, mouseY)?.let { view.go(it) }
+		}
 		dragging = false
 		if (dialing) { dialing = false; return true }
 		if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) turning?.let { turned -> turning = null; if (!turned) mark(mouseX, mouseY); return true }
@@ -421,6 +591,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
 		if (dialing) { raise(MapDial.along(mouseY, height)); return true }
 		galaxy?.let { return it.mouseDragged(mouseX, mouseY, button, dragX, dragY) }
+		system?.let { if (dragging) it.turn(dragX, dragY); return true }
 		if (turning != null) { turning = true; closeUp?.turn(dragX, -dragY); return true }
 		if (!dragging) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY)
 		following = false
@@ -433,9 +604,15 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
 		if (galaxy != null) { scrollGalaxy(scrollY); return true }
+		if (system != null) { zoomSystem(-scrollY / 2); return true }
 		if (inList(mouseX, mouseY)) { listed -= scrollY.roundToInt(); return true }
 		zoom(2.0.pow(-scrollY / 2), mouseX, mouseY)
 		return true
+	}
+
+	private fun zoomSystem(by: Double) {
+		val rest = system!!.zoom(by)
+		extra = if (rest == 0.0) 0.0 else extra + rest
 	}
 
 	override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
@@ -447,6 +624,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		when {
 			MapClient.MAP.matches(keyCode, scanCode) -> onClose()
+			system != null && (MapClient.ZOOM_IN.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_ADD) -> zoomSystem(-1.0)
+			system != null && (MapClient.ZOOM_OUT.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) -> zoomSystem(1.0)
 			MapClient.ZOOM_IN.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_ADD -> zoom(0.5, width / 2.0, height / 2.0)
 			MapClient.ZOOM_OUT.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT -> zoom(2.0, width / 2.0, height / 2.0)
 			else -> return super.keyPressed(keyCode, scanCode, modifiers)
@@ -475,6 +654,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		/** How far the galaxy's words are under the bar (GUI pixels), and how long a view's coming up takes (ms). */
 		const val BAR = 24
 		const val DAWN = 350.0
+		/** How long the ground and its globe take to fade into each other (ms). */
+		const val CROSSING = 450.0
 		const val ASK_AGAIN = 500L
 		const val ROW = 14
 		const val LIST = 160

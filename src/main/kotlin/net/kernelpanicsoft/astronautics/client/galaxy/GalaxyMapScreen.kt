@@ -783,6 +783,9 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		this.distance = distance; this.pitch = pitch; this.yaw = yaw
 	}
 
+	/** Where [star] is now (light years). */
+	fun place(star: Star): DoubleArray = galaxy.position(star, years())
+
 	/** Whether its focus is within [reach] light years of [at]. */
 	fun looksAt(at: DoubleArray, reach: Double): Boolean =
 		sqrt((focus[0] - at[0]).pow(2) + (focus[1] - at[1]).pow(2) + (focus[2] - at[2]).pow(2)) <= reach
