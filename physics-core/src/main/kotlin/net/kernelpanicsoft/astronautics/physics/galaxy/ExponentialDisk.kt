@@ -75,6 +75,36 @@ class ExponentialDisk(val scaleLength: Double, val scaleHeight: Double, val arms
 
 	override fun youth(x: Double, y: Double, z: Double): Double = arms?.youth(sqrt(x * x + z * z), atan2(z, x)) ?: 0.2
 
+	/**
+	 * Its gas: a thinner sheet than its stars, reaching farther out, gathered in dark lanes along its arms' inner edges
+	 * (SpiralArms.lanes). A disk with no arms has little left.
+	 */
+	override fun gas(x: Double, y: Double, z: Double): Double {
+		val c = cosh(y / (GAS_HEIGHT * scaleHeight))
+		if (c > 1e4) return 0.0
+		val rho = sqrt(x * x + z * z)
+		// (Cut off past its stars' edge.)
+		val edge = rho / (GAS_EDGE * scaleLength)
+		val plain = exp(-rho / (GAS_LENGTH * scaleLength) - edge * edge * edge * edge) / (c * c)
+		return plain * (arms?.lanes(rho, atan2(z, x)) ?: ARMLESS_GAS)
+	}
+
+	override fun births(x: Double, y: Double, z: Double): Double {
+		if (arms == null) return 0.0
+		val c = cosh(y / (2.0 * GAS_HEIGHT * scaleHeight))
+		return if (c > 1e3) 0.0 else arms.births(sqrt(x * x + z * z), atan2(z, x)) / (c * c)
+	}
+
+	private companion object {
+		/** Its gas's height and reach, beside its stars'; how far out (its scale lengths) it ends. */
+		const val GAS_HEIGHT = 0.4
+		const val GAS_LENGTH = 1.7
+		const val GAS_EDGE = 5.0
+
+		/** How much gas a disk with no arms has, beside one with them. */
+		const val ARMLESS_GAS = 0.2
+	}
+
 	/** 2H across (sech²) times the plane's ∫ 2πρ e^(−ρ/h) (the arms' ring mean) dρ: 4π h² H for a plain disk. */
 	override val mass: Double = arms.let { arms -> if (arms == null || arms.hollow == 0.0) 4.0 * PI * scaleLength * scaleLength * scaleHeight else run {
 		// (Simpson's rule to 40 scale lengths.)

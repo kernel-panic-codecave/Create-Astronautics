@@ -6,6 +6,7 @@ import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer
 import dev.nyon.klf.MOD_BUS
 import net.createmod.ponder.foundation.PonderIndex
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
+import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyGas
 import net.kernelpanicsoft.astronautics.client.flight.CockpitRenderer
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
@@ -115,6 +116,7 @@ object AstronauticsClient {
 		MOD_BUS.addListener(RegisterPresetEditorsEvent::class.java, PonderflatScreen::onRegisterEditors)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, LodTerrain::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SurfaceSky::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, GalaxyGas::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Giants::registerShaders)

@@ -45,8 +45,8 @@ import kotlin.math.tan
 
 /**
  * A debug map of the world's galaxy (the client's own copy, [GalaxyWorld.client]), in 3D: a camera orbiting a focus.
- * Far out, the galaxy as a cloud of glowing points drawn from its own density (each a great many stars), with nebulae
- * on its arms' crests and dust lanes in its plane; close in, its real stars round the focus at the galactic clock's
+ * The galaxy's glow, gas and dust ([GalaxyGas]) behind it all, from far out and from in it; far out, glowing points over it drawn
+ * from its own density (each a great many stars); close in, its real stars round the focus at the galactic clock's
  * time, small glowing renders coloured by temperature and sized by brightness; hovering one names its system, clicking
  * it focuses it.
  *
@@ -79,11 +79,11 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	private var pitch = 0.6
 	private var distance = 2.4 * galaxy.radius
 
-	/** Sprites: positions (light years), colours (ARGB), sizes (light years, or GUI pixels if [screenSized]). */
-	private class Layer(val x: DoubleArray, val y: DoubleArray, val z: DoubleArray, val colour: IntArray, val size: FloatArray, val screenSized: Boolean, val additive: Boolean)
+	/** Sprites: positions (light years), colours (ARGB), sizes (GUI pixels). */
+	private class Layer(val x: DoubleArray, val y: DoubleArray, val z: DoubleArray, val colour: IntArray, val size: FloatArray)
 
-	private var cloud: CompletableFuture<List<Layer>>? = null
-	private var layers: List<Layer> = emptyList()
+	private var cloud: CompletableFuture<Layer>? = null
+	private var points: Layer? = null
 
 	private var stars: CompletableFuture<List<Placed>>? = null
 	private var shown: List<Placed> = emptyList()
@@ -106,7 +106,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	override fun init() {
 		// (Its sectors' names, measured off thread: the render thread shows them once they're in.)
 		if (!galaxy.sectors.namesReady) GalaxyWorld.async { galaxy.sectors.prepareNames() }
-		if (layers.isEmpty() && cloud == null) cloud = GalaxyWorld.async { buildCloud() }
+		if (points == null && cloud == null) cloud = GalaxyWorld.async { buildCloud() }
 		val textures = Minecraft.getInstance().textureManager
 		textures.register(glowId, DynamicTexture(sprite { r, _, _ -> exp(-r * r * 9.0) }))
 		textures.register(starId, DynamicTexture(sprite { r, dx, dy ->
@@ -136,39 +136,24 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		return image
 	}
 
-	/** The galaxy's impression: glowing points from its density, nebulae on young arms, dust in the plane. */
-	private fun buildCloud(): List<Layer> {
+	/** The galaxy's countless stars: glowing points from its density, fewer seen where there's dust before them. */
+	private fun buildCloud(): Layer {
 		val r = galaxy.radius
 		val random = SeededRandom(galaxy.seed xor 0x6A1AL)
 		val out = DoubleArray(4)
-		fun layer(count: Int, accept: (DoubleArray) -> Boolean, colour: (DoubleArray) -> Int, size: (DoubleArray) -> Float, screenSized: Boolean, additive: Boolean): Layer {
-			val x = DoubleArray(count); val y = DoubleArray(count); val z = DoubleArray(count)
-			val c = IntArray(count); val s = FloatArray(count)
-			var n = 0
-			var tries = 0
-			while (n < count && tries < count * 40) {
-				tries++
-				galaxy.shape.sample(random, out)
-				if (!accept(out)) continue
-				x[n] = out[0] * r; y[n] = out[1] * r; z[n] = out[2] * r
-				c[n] = colour(out); s[n] = size(out)
-				n++
-			}
-			return Layer(x.copyOf(n), y.copyOf(n), z.copyOf(n), c.copyOf(n), s.copyOf(n), screenSized, additive)
+		val x = DoubleArray(POINTS); val y = DoubleArray(POINTS); val z = DoubleArray(POINTS)
+		val c = IntArray(POINTS)
+		for (n in 0 until POINTS) {
+			galaxy.shape.sample(random, out)
+			x[n] = out[0] * r; y[n] = out[1] * r; z[n] = out[2] * r
+			// (Old stars yellow-orange, young ones blue-white; a few bright, most faint.)
+			val young = out[3]
+			val dust = galaxy.shape.gas(out[0], 0.0, out[2])
+			val alpha = (0.05 + 0.4 * random.nextDouble().pow(4)) / (1.0 + DIMMED * dust)
+			c[n] = ((alpha * 255).toInt().coerceIn(1, 255) shl 24) or (((1.0 - 0.35 * young) * 255).toInt() shl 16) or
+				(((0.80 - 0.02 * young) * 255).toInt() shl 8) or ((0.55 + 0.45 * young) * 255).toInt()
 		}
-		fun argb(a: Double, red: Double, green: Double, blue: Double) =
-			((a * 255).toInt().coerceIn(0, 255) shl 24) or ((red * 255).toInt().coerceIn(0, 255) shl 16) or
-				((green * 255).toInt().coerceIn(0, 255) shl 8) or (blue * 255).toInt().coerceIn(0, 255)
-		// (Old stars yellow-orange, young ones blue-white.)
-		val glow = layer(POINTS, { true }, { p -> argb(0.30, 1.0 - 0.35 * p[3], 0.80 - 0.02 * p[3], 0.55 + 0.45 * p[3]) }, { 2.2f },
-			screenSized = true, additive = true)
-		// (Nebulae where stars are young: mostly emission, hydrogen's red-pink; some reflection, blue.)
-		val nebulae = layer(NEBULAE, { p -> p[3] > 0.7 }, { if (random.chance(0.75)) argb(0.10, 1.0, 0.35, 0.55) else argb(0.08, 0.45, 0.6, 1.0) },
-			{ (random.range(0.006, 0.02) * r).toFloat() }, screenSized = false, additive = true)
-		// (Dust along the arms, in the plane: it dims what's behind it.)
-		val dust = layer(DUST, { p -> p[3] > 0.45 && abs(p[1]) < 0.01 }, { argb(0.22, 0.05, 0.03, 0.02) },
-			{ (random.range(0.008, 0.025) * r).toFloat() }, screenSized = false, additive = false)
-		return listOf(glow, nebulae, dust)
+		return Layer(x, y, z, c, FloatArray(POINTS) { 1.2f })
 	}
 
 	// (Outside a world (a new world's preview) its start: there's no clock, nor the server config that runs it.)
@@ -199,7 +184,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		graphics.fill(0, 0, width, height, 0xFF010103.toInt())
 		graphics.flush()
 		placeCamera()
-		cloud?.takeIf { it.isDone }?.let { layers = it.getNow(emptyList()); cloud = null }
+		cloud?.takeIf { it.isDone }?.let { points = it.getNow(null); cloud = null }
 		searching?.takeIf { it.isDone }?.let { found = it.getNow(emptyList()); searching = null }
 		val t = years()
 		val nearStars = starsShown() > 0.0
@@ -349,6 +334,13 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	}
 
 	private fun draw3d() {
+		// (Right, up and against its way, by row.)
+		val turned = Matrix4f(
+			right[0].toFloat(), up[0].toFloat(), -forward[0].toFloat(), 0f,
+			right[1].toFloat(), up[1].toFloat(), -forward[1].toFloat(), 0f,
+			right[2].toFloat(), up[2].toFloat(), -forward[2].toFloat(), 0f,
+			0f, 0f, 0f, 1f)
+		GalaxyGas.map(galaxy, camera, distance, turned, Matrix4f().perspective(FOV.toFloat(), width.toFloat() / height, 1f, 1000f))
 		RenderSystem.backupProjectionMatrix()
 		RenderSystem.setProjectionMatrix(Matrix4f().perspective(FOV.toFloat(), width.toFloat() / height, 1e-3f, 10f), VertexSorting.DISTANCE_TO_ORIGIN)
 		val modelView = RenderSystem.getModelViewStack()
@@ -361,11 +353,10 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		RenderSystem.setShader(GameRenderer::getPositionTexColorShader)
 		// (Levels of detail, each fading into the next: the galaxy's cloud, its sectors as tiles, their stars.)
 		val far = cloudShown()
-		if (far > 0.0) for (layer in layers) {
-			if (layer.additive) RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
-			else RenderSystem.defaultBlendFunc()
+		points?.takeIf { far > 0.0 }?.let { layer ->
+			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
 			RenderSystem.setShaderTexture(0, glowId)
-			sprites(layer.x.size, { layer.x[it] }, { layer.y[it] }, { layer.z[it] }, { layer.colour[it] }, { layer.size[it].toDouble() }, layer.screenSized, far)
+			sprites(layer.x.size, { layer.x[it] }, { layer.y[it] }, { layer.z[it] }, { layer.colour[it] }, { layer.size[it].toDouble() }, far)
 		}
 		val tileFade = tilesShown()
 		val starFade = starsShown()
@@ -381,12 +372,12 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 				val c = layer.colour[i]
 				val fade = if (owner[i] < replaced.size && replaced[owner[i]]) 1.0 - starFade else tileFade.coerceAtLeast(if (loaded.isEmpty()) 0.0 else starFade)
 				((((c ushr 24) and 0xFF) * fade).toInt() shl 24) or (c and 0xFFFFFF)
-			}, { layer.size[it].toDouble() }, true, 1.0)
+			}, { layer.size[it].toDouble() }, 1.0)
 		}
 		if (starFade > 0.0 && shown.isNotEmpty()) {
 			RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE)
 			RenderSystem.setShaderTexture(0, starId)
-			sprites(shown.size, { shown[it].x }, { shown[it].y }, { shown[it].z }, { starColour(shown[it].star) }, { starSize(shown[it].star) }, true, starFade)
+			sprites(shown.size, { shown[it].x }, { shown[it].y }, { shown[it].z }, { starColour(shown[it].star) }, { starSize(shown[it].star) }, starFade)
 		}
 		// (The hovered sector's outline, and the focus's.)
 		RenderSystem.defaultBlendFunc()
@@ -410,10 +401,10 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	}
 
 	/**
-	 * Camera-facing quads at each point (view space, scaled into the projection's 1e-3..10 depth range), [size] in light
-	 * years or, [screenSized], in GUI pixels; alpha scaled by [fade].
+	 * Camera-facing quads at each point (view space, scaled into the projection's 1e-3..10 depth range), [size] in GUI
+	 * pixels; alpha scaled by [fade].
 	 */
-	private fun sprites(count: Int, x: (Int) -> Double, y: (Int) -> Double, z: (Int) -> Double, colour: (Int) -> Int, size: (Int) -> Double, screenSized: Boolean, fade: Double) {
+	private fun sprites(count: Int, x: (Int) -> Double, y: (Int) -> Double, z: (Int) -> Double, colour: (Int) -> Int, size: (Int) -> Double, fade: Double) {
 		if (count == 0) return
 		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
 		val v = DoubleArray(3)
@@ -425,7 +416,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			val c = colour(i)
 			val alpha = (((c ushr 24) and 0xFF) * fade).toInt()
 			if (alpha <= 0) continue
-			val half = 0.5 * if (screenSized) size(i) * perPixel * v[2] else size(i)
+			val half = 0.5 * size(i) * perPixel * v[2]
 			val argb = (alpha shl 24) or (c and 0xFFFFFF)
 			val cx = (v[0] / unit).toFloat(); val cy = (v[1] / unit).toFloat(); val cz = (-v[2] / unit).toFloat()
 			val h = (half / unit).toFloat()
@@ -484,7 +475,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			val owner = IntArray(n)
 			var k = 0
 			for ((t, tile) in tiles.withIndex()) for (i in tile.px.indices) { x[k] = tile.px[i]; y[k] = tile.py[i]; z[k] = tile.pz[i]; c[k] = tile.colour[i]; owner[k] = t; k++ }
-			tilePoints = Layer(x, y, z, c, FloatArray(n) { 2.0f }, screenSized = true, additive = true)
+			tilePoints = Layer(x, y, z, c, FloatArray(n) { 2.0f })
 			tileOwner = owner
 		}
 		val at = galaxy.sectors.at(focus[0], focus[1], focus[2])
@@ -787,9 +778,11 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 
 	companion object {
 		private const val FOV = 60.0 * PI / 180.0
-		private const val POINTS = 120_000
-		private const val NEBULAE = 1_500
-		private const val DUST = 2_500
+		private const val POINTS = 60_000
+
+		/** How much dust dims the points in it. */
+		private const val DIMMED = 1.5
+
 		/** Sectors each way round the focus's drawn as tiles (half that across the plane's normal). */
 		private const val TILE_REACH = 12
 		/** In a crowded sector, the stars round the focus are asked for again when it's moved this many cells. */

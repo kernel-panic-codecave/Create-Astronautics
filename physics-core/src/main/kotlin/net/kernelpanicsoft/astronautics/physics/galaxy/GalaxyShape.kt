@@ -25,6 +25,12 @@ interface ShapeComponent {
 
 	/** How young its stars are at (x, y, z), in [0, 1] (as [sample] gives them). */
 	fun youth(x: Double, y: Double, z: Double): Double
+
+	/** How much gas and dust there is at (x, y, z), on the scale of its [density]: none among old stars, whose gas is long used up or blown out. */
+	fun gas(x: Double, y: Double, z: Double): Double = 0.0
+
+	/** How far stars are being born at (x, y, z), in [0, 1]: where the gas is lit by its hot new ones. */
+	fun births(x: Double, y: Double, z: Double): Double = 0.0
 }
 
 /** Sampling helpers: an exponential's radius in d dimensions (a gamma of shape d), and a sech² height. */
@@ -92,6 +98,20 @@ class GalaxyShape(parts: List<Pair<Double, ShapeComponent>>) {
 			weight += d
 		}
 		return if (weight > 0.0) sum / weight else 0.0
+	}
+
+	/** How much gas and dust there is at (x, y, z), on [density]'s scale: smooth, its clouds' own shapes left to who draws them (GalaxyVolume). */
+	fun gas(x: Double, y: Double, z: Double): Double {
+		var sum = 0.0
+		for (i in components.indices) sum += weights[i] * components[i].gas(x, y, z)
+		return sum
+	}
+
+	/** How far stars are being born at (x, y, z), in [0, 1]. */
+	fun births(x: Double, y: Double, z: Double): Double {
+		var most = 0.0
+		for (component in components) most = maxOf(most, component.births(x, y, z))
+		return most
 	}
 
 	/** An upper bound on [density] (every component at its peak together). */

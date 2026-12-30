@@ -8,13 +8,13 @@ import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
+import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyGas
 import net.kernelpanicsoft.astronautics.client.pack.PackSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.client.lens.look.SkyLenses
 import net.kernelpanicsoft.astronautics.physics.galaxy.CompactBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.RemnantSort
-import net.kernelpanicsoft.astronautics.physics.galaxy.SeededRandom
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.client.Camera
@@ -39,7 +39,7 @@ import kotlin.math.sqrt
 /**
  * Space's sky (a space cell's dimension: SpaceDimensions): no sun, moon, clouds or fog, black, with the real stars
  * round you (the galaxy's, within [NEAR] light years of your place in light years, each where it lies, as bright and as
- * big as its light at your distance, in its colour) and beyond them the galaxy's own glow (samples of its shape: its
+ * big as its light at your distance, in its colour) and beyond them the galaxy's own glow, gas and dust ([GalaxyGas]: its
  * band). Made off thread ([build]) when you've moved [MOVE] light years; drawn round the camera,
  * added.
  */
@@ -49,9 +49,6 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 
 	/** How far you move (light years) before the sky's made again. */
 	private const val MOVE = 0.25
-
-	/** The galaxy's glow: this many samples of its shape. */
-	private const val GLOW = 60_000
 
 	/** The sky dome's radius (the vertex buffer's units). */
 	private const val DOME = 100.0
@@ -69,7 +66,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	private var making: CompletableFuture<Made>? = null
 
 	/** Whether the sky's made for where you are (tests). */
-	val ready: Boolean get() = kept.isNotEmpty() && making == null
+	val ready: Boolean get() = kept.isNotEmpty() && making == null && GalaxyGas.ready
 
 	override fun getBrightnessDependentFogColor(color: Vec3, brightness: Float): Vec3 = Vec3.ZERO
 
@@ -124,6 +121,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			making = null
 			future.getNow(null)?.let(::upload)
 		}
+		GalaxyGas.sky(galaxy, at, modelView, projection, shine)
 		// (The nearest made, till its own is.)
 		val current = kept.filter { it.galaxy === galaxy }.minByOrNull { distance(it.at, at) }
 		if ((current == null || distance(current.at, at) > MOVE) && making == null) making = GalaxyWorld.async { build(galaxy, at) }
@@ -169,10 +167,10 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		return 0.006 * (1.0 + 0.5 * near + 0.12 * near * near) to (0.7 + 0.2 * near).coerceAtMost(2.5)
 	}
 
-	/** The sky seen from [at] (light years): a quad per star and per glow sample, round the dome. */
+	/** The stars seen from [at] (light years): a quad each, round the dome. */
 	private fun build(galaxy: Galaxy, at: DoubleArray): Made {
 		val start = System.nanoTime()
-		val out = ArrayList<Float>(GLOW * 36)
+		val out = ArrayList<Float>(4096)
 		fun quad(dx: Double, dy: Double, dz: Double, size: Double, rgb: Int, alpha: Double) {
 			val l = sqrt(dx * dx + dy * dy + dz * dz)
 			if (l <= 0.0) return
@@ -190,18 +188,6 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 				out += ((su + 1.0) / 2.0).toFloat(); out += ((sv + 1.0) / 2.0).toFloat()
 				out += r; out += g; out += b; out += alpha.toFloat()
 			}
-		}
-		// (The galaxy's glow: its shape's samples beyond the stars drawn one by one, faint, coloured by their stars' age.)
-		val random = SeededRandom(galaxy.seed xor 0x5C7L)
-		val sample = DoubleArray(4)
-		val r = galaxy.radius
-		repeat(GLOW) {
-			galaxy.shape.sample(random, sample)
-			val dx = sample[0] * r - at[0]; val dy = sample[1] * r - at[1]; val dz = sample[2] * r - at[2]
-			if (dx * dx + dy * dy + dz * dz < NEAR * NEAR) return@repeat
-			val young = sample[3]
-			val rgb = (((1.0 - 0.35 * young) * 255).toInt() shl 16) or (((0.8 - 0.02 * young) * 255).toInt() shl 8) or ((0.55 + 0.45 * young) * 255).toInt()
-			quad(dx, dy, dz, 0.009, rgb, 0.16)
 		}
 		// (The stars round you: brightness their light over distance², as its log their size and opacity.)
 		for (star in galaxy.near(at[0], at[1], at[2], NEAR)) {
@@ -255,7 +241,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	private val HALO = CreateAstronautics.id("space/glow")
 	private var spritesMade = false
 
-	/** A soft round point (a gaussian, a brighter core), white by its alpha: each star's and glow sample's look. */
+	/** A soft round point (a gaussian, a brighter core), white by its alpha: each star's look. */
 	fun spriteTexture(): ResourceLocation = sprites().let { SPRITE }
 
 	/** The same by its colour, opaque: added on, a globe's halo (Globes.halo). */

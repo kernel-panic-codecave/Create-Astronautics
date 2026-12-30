@@ -88,6 +88,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<PlanetUpClientTest>(only)) register<PlanetUpClientTest>()
 			if (wants<SeatCrossingClientTest>(only)) register<SeatCrossingClientTest>()
 			if (wants<LeftWorldClientTest>(only)) register<LeftWorldClientTest>()
+			if (wants<GasClientTest>(only)) register<GasClientTest>()
 			if (wants<LodTerrainClientTest>(only)) register<LodTerrainClientTest>()
 			if (wants<RealisticLandClientTest>(only)) register<RealisticLandClientTest>()
 		}
