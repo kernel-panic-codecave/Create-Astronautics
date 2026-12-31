@@ -312,8 +312,14 @@ class MapClientTest {
 		runOnClient { it.player!!.xRot = 40f; it.player!!.yRot -= 25f }
 		waitTicks(10)
 		takeScreenshot("map_plan_panel")
-		// (Time run on to it, from the map; stopped in time to turn to it.)
+		// (A lap on, time enough to turn to it. Time run on to it, from the map; stopped in time to turn to it.)
 		runOnClient { it.setScreen(MapScreen(null)) }
+		waitTicks(30)
+		world.onServer { server ->
+			val level = server.playerList.players.first().serverLevel()
+			val computer = Flight.loaded(level).firstNotNullOf { level.getBlockEntity(it) as? FlightComputerBlockEntity }
+			FlightComputers.edit(level, computer.blockPos, computer.plan.star, listOf(Burn(burn.to + 1.5 * burn.conic.period, prograde = 0.02 * sqrt(burn.body.gm / burn.body.radius))))
+		}
 		waitTicks(30)
 		runOnClient { mc -> WarpBar.shown(6).let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0) } }
 		waitTicks(25)
@@ -323,6 +329,7 @@ class MapClientTest {
 		waitTicks(5)
 		takeScreenshot("map_warp_over")
 		for (i in 0 until 200) { if (computeOnClient { TimeWarp.told.asked } <= 1.0) break; waitTicks(5) }
+		waitTicks(10)
 		val before = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.let { it.from - TimeWarp.own(mc.level!!, SpaceClock.seconds(mc.level!!)) } }
 		CreateAstronautics.LOGGER.info("Map: columns apart, time warp stopped for {}, {} s before the burn", computeOnClient { TimeWarp.told.held }, before)
 		takeScreenshot("map_warp_burn")

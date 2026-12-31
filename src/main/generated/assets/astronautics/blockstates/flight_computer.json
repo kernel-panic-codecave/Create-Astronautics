@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "facing=east,program=false": {
+      "model": "astronautics:block/flight_computer",
+      "y": 90
+    },
+    "facing=east,program=true": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 90
+    },
+    "facing=north,program=false": {
+      "model": "astronautics:block/flight_computer"
+    },
+    "facing=north,program=true": {
+      "model": "astronautics:block/flight_computer_program"
+    },
+    "facing=south,program=false": {
+      "model": "astronautics:block/flight_computer",
+      "y": 180
+    },
+    "facing=south,program=true": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 180
+    },
+    "facing=west,program=false": {
+      "model": "astronautics:block/flight_computer",
+      "y": 270
+    },
+    "facing=west,program=true": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 270
+    }
+  }
+}

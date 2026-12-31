@@ -159,7 +159,7 @@ object FlightComputers {
 				seen += ship.uniqueId
 				val guide = work(level, ship, computers)
 				if (guide == null) guides.remove(ship.uniqueId) else guides[ship.uniqueId] = guide
-				if (guide == null || guide.burning) lefts.remove(ship.uniqueId) else lefts[ship.uniqueId] = guide.from - TURNS - TimeWarp.own(level, SpaceClock.now(server))
+				if (guide == null) lefts.remove(ship.uniqueId) else lefts[ship.uniqueId] = if (guide.burning) 0.0 else guide.from - TURNS - TimeWarp.own(level, SpaceClock.now(server))
 				for (computer in computers) computer.show(guide)
 			}
 		}
@@ -295,7 +295,7 @@ object FlightComputers {
 	private const val LEAST = 0.004
 	private const val NEAR = 32.0
 
-	/** How long (seconds, its own) till [ship]'s next burn's to be turned to, below 0 past that; null with none to come, or once it's begun. */
+	/** How long (seconds, its own) till [ship]'s next burn's to be turned to, 0 or below past that and as it burns; null with none to come. */
 	fun left(ship: UUID): Double? = lefts[ship]
 
 	/** The same of whichever ship flown by its own autopilot comes to one first; null if none does. */

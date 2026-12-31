@@ -846,7 +846,9 @@ push that way. For KSP's flight, by roles:
     block, the plates' textures at 16 pixels a block however they lean. Lift and drag go by the shape so made. Pictures first.
   - **Hull panels are copycats** (the user's), taking on any block's look and about any tessellated shape, and cheap enough to be
     **decorative blocks** in ordinary builds too. For that (to check): baked into their chunk's mesh as other blocks are, nothing
-    drawn each frame; a block's shape kept once for all that share it.
+    drawn each frame; a block's shape kept once for all that share it. By Archie's own baked models (the user's; Archie's in use
+    already, these not yet): a `DataModel`, its quads made from what its block entity, a `ModelDataSource`, hands it (its corners and the
+    block it's as), put in by `ModelBakeEvents`, and `ArchieModels.refresh` when that changes.
   - **How:** rather than a block for each angle, one whose corners are moved in by steps, its faces the planes between them;
     common ones ready made. And a tool that lays a whole ring, cone or taper of them: how wide, how many sides, how tall.
   - **For the air's sake** each piece knows its true faces (which way, how big), not its cube's: what drag, lift and entry's

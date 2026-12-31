@@ -518,7 +518,8 @@ class FlightGameTest {
 				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
 				val r = 3.0 * earth.radius
 				LocalFrames.make(server, key, doubleArrayOf(r * k, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -sqrt(earth.gm / r) * k)).let { (f, l) -> frame = f; inside = l }
-				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				// (Room for how far it gets, burning.)
+				for (x in -4..8) for (z in -26..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
 				val origin = BlockPos(0, 64, 0)
 				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL)
 				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
@@ -568,6 +569,7 @@ class FlightGameTest {
 		var stage = 0
 		var fastest = 0.0
 		var since = 0
+		var stopped = 0
 		var from = 0.0
 		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
 		fun finish() {
@@ -631,7 +633,9 @@ class FlightGameTest {
 				assertTrue(asked <= 1.0 && frame.pace == 1.0 && frame.ahead == 0.0, "its engine burning, it still runs")
 			}
 			if (stage == 2 && tick == since + 40) { val let = TimeWarp.ask(server, frame, 1000.0); stage = 3; since = tick; if (!let) { finish(); fail("coasting to a burn, it's not let run") } }
-			if (stage == 3 && tick > since + 2 && (TimeWarp.asked(frame) <= 1.0 && frame.ahead == 0.0 || tick > since + 700)) {
+			// (A few ticks after: its guide's worked out again by play time.)
+			if (stage == 3 && !(TimeWarp.asked(frame) <= 1.0 && frame.ahead == 0.0)) stopped = tick
+			if (stage == 3 && tick > since + 5 && (tick > stopped + 3 || tick > since + 700)) {
 				val left = FlightComputers.guide(ship!!.uniqueId)?.let { it.from - own }
 				CreateAstronautics.LOGGER.info("Time warp: stopped in {} ticks, {} s before its burn", tick - since, left)
 				finish()

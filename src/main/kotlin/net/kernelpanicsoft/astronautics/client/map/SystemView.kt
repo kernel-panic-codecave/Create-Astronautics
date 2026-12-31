@@ -22,6 +22,7 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.Util
+import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.multiplayer.ClientLevel
@@ -451,6 +452,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		val scale = MapLook.scale()
 		val placed = ArrayList<Mark>()
 		words.clear()
+		plan.covers(width)?.let(words::keep)
+		WarpBar.covers(width, height)?.let(words::keep)
 		val mine = DoubleArray(3).takeIf { you != null && you.play === play && screen(you.at, it) }
 		mine?.let { words.claim(Component.translatable("map.astronautics.system.you").string, it[0], it[1] - 15 * scale, scale) }
 		val at = DoubleArray(3)
@@ -508,6 +511,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** Whether [track]'s the ship [you]'re on, or right by. */
 	private fun mine(track: ShipOrbits.Track, you: InSystem?): Boolean {
 		if (you == null || you.ground != null || you.play !== play) return false
+		if (Minecraft.getInstance().player?.let(Throats::shipOf)?.uniqueId == track.ship.id) return true
 		val p = DoubleArray(3).also { track.at(t, it) }
 		val c = places[track.body] ?: return false
 		return (0..2).sumOf { (p[it] + c[it] - you.at[it]).pow(2) } < (BY / SphereFrames.SYSTEM_GRID).pow(2)
@@ -521,6 +525,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	private val words = object {
 		private val taken = ArrayList<DoubleArray>()
 		fun clear() = taken.clear()
+
+		/** No words on [box]: its left and top, its right and bottom. */
+		fun keep(box: DoubleArray) { taken += box }
 
 		/** Whether there's room for [text], its middle at [x] and its top at [y], [scale] as big: it's its own if so. */
 		fun claim(text: String, x: Double, y: Double, scale: Double): Boolean {

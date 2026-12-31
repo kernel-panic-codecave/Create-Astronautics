@@ -291,6 +291,9 @@ class PlanView(private val view: SystemView) {
 
 	private val high get() = if (burns.getOrNull(picked) != null) TOP + rows.size * ROW + 3 * 11 + 22 else if (burns.isEmpty()) 34 else 20 + burns.size * 12 + 4
 
+	/** What its panel covers of the map: its left and top, its right and bottom; null if there's none. */
+	fun covers(width: Int): DoubleArray? = if (!here) null else doubleArrayOf(width - WIDE - 6.0, UP.toDouble(), width - 6.0, UP.toDouble() + high)
+
 	private fun panel(graphics: GuiGraphics, width: Int) {
 		val font = Minecraft.getInstance().font
 		left = width - WIDE - 6
@@ -330,7 +333,7 @@ class PlanView(private val view: SystemView) {
 		text(Component.translatable("map.astronautics.plan.lasts"), x, y, 0xFFA8B4C0.toInt())
 		right(Component.literal(pull?.let { FlightWords.clock(burn.size * SphereFrames.SYSTEM_GRID / it) } ?: "—"), left + WIDE - 7, y)
 		y += 11
-		drawn.lastOrNull { it.burns == picked + 1 }?.let { outcome(it) }?.let { text(it, x, y, 0xFFFFD8A0.toInt()) }
+		drawn.lastOrNull { it.burns == picked + 1 }?.let { outcome(it) }?.let { for ((k, line) in font.split(it, WIDE - 14).withIndex()) graphics.drawString(font, line, x, y + k * 10, 0xFFFFD8A0.toInt()) }
 	}
 
 	private fun speed(v: Double): Component = Component.translatable("map.astronautics.plan.speed", "%,.1f".format(v + 0.0).let { if (it == "-0.0") "0.0" else it })

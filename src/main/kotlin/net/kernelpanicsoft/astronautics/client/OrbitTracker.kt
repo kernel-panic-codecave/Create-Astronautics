@@ -8,6 +8,8 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.OrbitPrediction
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
@@ -85,6 +87,16 @@ object OrbitTracker {
 		return State(system, t, x, DoubleArray(3) { (x[it] - before[it]) / (t - then) })
 	}
 
+	/** The same of whoever's frame's run fast (TimeWarp): as they'd go from here at the game's own pace; null if it's not. */
+	private fun fast(level: Level, system: PlaySystem, at: Vec3, t: Double, x: DoubleArray): State? {
+		if ((LocalFrames.clientFrame(level.dimension()) ?: return null).pace == 1.0) return null
+		val going = ShipMotion.of(GalaxyWorld.client ?: return null, LocalFrames::clientFrame, level.dimension(), level.seaLevel, Vector3d(at.x, at.y, at.z), Vector3d(), t) ?: return null
+		if (going.play !== system) return null
+		val v = DoubleArray(3).also { system.velocity(going.body, t, it) }
+		for (k in 0..2) v[k] += going.v[k]
+		return State(system, t, x, v)
+	}
+
 	@JvmStatic
 	fun toggle(): Boolean {
 		shown = !shown
@@ -112,13 +124,11 @@ object OrbitTracker {
 		if (history.isNotEmpty() && t <= history.last().first) history.clear()
 		history.addLast(t to x)
 		while (history.size > SPAN + 1) history.removeFirst()
-		last = reckon()
-		if (level!!.gameTime % EVERY != 0L || history.size < 2 || job?.isDone == false) return
+		last = fast(level!!, system, placeOf(level, player!!.vehicle ?: player), t, x) ?: reckon()
+		if (level.gameTime % EVERY != 0L || history.size < 2 || job?.isDone == false) return
 		if (!shown && !asked && !minecraft.debugOverlay.showDebugScreen()) return
-		val (then, before) = history.first()
-		val dt = t - then
-		if (dt <= 0.0) return
-		val v = DoubleArray(3) { (x[it] - before[it]) / dt }
+		if (t <= history.first().first) return
+		val v = last?.v ?: return
 		job = GalaxyWorld.async { OrbitPrediction(system, x, v, t, SystemDimensions.LIGHT / SphereFrames.SYSTEM_GRID, MOST) }.whenComplete { made, _ ->
 			minecraft.execute { if (predictedIn === system && made != null) prediction = made }
 		}

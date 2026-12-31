@@ -96,10 +96,8 @@ object WarpBar {
 		val over = at(mouseX.toDouble(), mouseY.toDouble())
 		for (n in steps.indices) {
 			val x = left + 9 + n * STEP
-			val colour = if (n == over) 0xFFFFFFFF.toInt() else if (n in (if (asked == 0) 0..0 else 1..asked)) LIT else MapLook.STEEL
-			// (None: the bar the arrows start from.)
-			if (n == 0) { graphics.fill(x + 3, top + 7, x + 5, top + ROW + 1, colour); graphics.fill(x + 7, top + 7, x + 9, top + ROW + 1, colour) }
-			else for (k in 0 until 6) graphics.fill(x + 3 + k, top + 7 + k, x + 4 + k, top + ROW + 1 - k, colour)
+			val colour = if (n == over) 0xFFFFFFFF.toInt() else if (n <= asked) LIT else MapLook.STEEL
+			for (k in 0 until 6) graphics.fill(x + 3 + k, top + 7 + k, x + 4 + k, top + ROW + 1 - k, colour)
 		}
 		val y = top + ROW + 7
 		val told = over?.let { Component.translatable("map.astronautics.warp.pace", "%,.0f".format(steps[it])) } ?: words()
@@ -107,6 +105,9 @@ object WarpBar {
 		graphics.drawString(font, told, left + WIDE - 9 - font.width(told), y, if (over == null && asked > 0) LIT else 0xFFE8EEF4.toInt())
 		why()?.let { MapLook.strip(graphics, minOf(left + WIDE / 2, width - 6 - font.width(it) / 2), top - 14, it, 0xFFB84D) }
 	}
+
+	/** What it covers of the map: its left and top, its right and bottom; null if it's not there. */
+	fun covers(width: Int, height: Int): DoubleArray? = if (!here() || steps().size < 2) null else doubleArrayOf(width - WIDE - 6.0, height - HIGH - 6.0, width - 6.0, height - 6.0)
 
 	private fun at(px: Double, py: Double): Int? = ((px - left - 6) / STEP).toInt().takeIf { px >= left + 6 && it in steps().indices && py >= top + 4 && py < top + ROW + 4 }
 
