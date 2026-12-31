@@ -94,9 +94,9 @@ class Body(
 
 /**
  * A belt of small bodies from [inner] to [outer] AU: rocky asteroids or icy ones. Its members are bodies in the system's
- * space, any size from a few blocks to a small moon, not a level of their own.
+ * space, any size from a few blocks to a small moon, not a level of their own. [flung]: what's left of a world broken up (Wreck).
  */
-class Belt(val name: String, val inner: Double, val outer: Double, val icy: Boolean)
+class Belt(val name: String, val inner: Double, val outer: Double, val icy: Boolean, val flung: Boolean = false)
 
 /**
  * A star's system: its [planets] (each with its moons), [belts], and the natural wormholes' mouths here

@@ -6,12 +6,14 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Fate
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.Wreck
+import net.kernelpanicsoft.astronautics.world.DynamicDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceKey
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
@@ -27,6 +29,7 @@ import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.CollisionContext
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.server.ServerStartedEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import kotlin.math.abs
@@ -77,8 +80,8 @@ object Supernovae {
 
 	/** How far round someone (blocks), how many places a tick at most the ground's torn up at, and how many pieces of it there may be in the air. */
 	private const val TORN = 28
-	private const val PLACES = 7
-	private const val PIECES = 350
+	private const val PLACES = 16
+	private const val PIECES = 600
 
 	private var ending: List<Ending> = emptyList()
 
@@ -95,7 +98,7 @@ object Supernovae {
 				val to = LocalTime.toward(level, player.x, player.z) ?: continue
 				val away = Vec3(-to.x, 0.0, -to.z).let { if (it.lengthSqr() < 1.0e-4) Vec3(1.0, 0.0, 0.0) else it.normalize() }
 				if (flying < PIECES) repeat((PLACES * hard).toInt() + 1) {
-					val at = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, BlockPos.containing(player.x + random.nextInt(-TORN, TORN + 1), 0.0, player.z + random.nextInt(-TORN, TORN + 1))).below()
+					val at = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, BlockPos.containing(player.x - 8.0 * away.x + random.nextInt(-TORN, TORN + 1), 0.0, player.z - 8.0 * away.z + random.nextInt(-TORN, TORN + 1))).below()
 					val state = level.getBlockState(at)
 					if (abs(at.y - player.y) > TORN || state.isAir || !state.fluidState.isEmpty || state.hasBlockEntity() || state.getDestroySpeed(level, at) < 0f) return@repeat
 					FallingBlockEntity.fall(level, at, state).run {
@@ -118,6 +121,8 @@ object Supernovae {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { event -> for (end in ending) end.tick(event.server) }
+		// (Any the server stopped too soon to take down.)
+		NeoForge.EVENT_BUS.addListener<ServerStartedEvent> { event -> for (level in GalaxyWorld.gone(event.server)) DynamicDimensions.remove(event.server, DynamicDimensions.key(ResourceLocation.parse(level)), delete = true) }
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { ending = emptyList() }
 		// (One who left on a world that's been struck since wasn't spared: the game would put them in the overworld, where they stood there.)
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { it.entity.persistentData.putString(LEFT, it.entity.level().dimension().location().toString()) }
@@ -237,7 +242,7 @@ object Supernovae {
 
 	private fun burn(level: Level, player: LivingEntity, star: Long, away: Double, open: () -> Boolean) {
 		if (!player.isAlive || player.isSpectator || !open()) return
-		player.remainingFireTicks = maxOf(player.remainingFireTicks, 60)
+		// (Not set alight: the game's flames would be all they'd see of it.)
 		player.hurt(source(level as ServerLevel, "light", LIGHTS, star = starName(level.server, star)), (BURNT / away).coerceIn(0.5, 20.0).toFloat())
 	}
 }

@@ -40,7 +40,7 @@ import kotlin.math.sqrt
 /**
  * A star exploding for whoever's in its system: the flash as it goes, all white for a breath; then, as its blast comes (space.Supernovae
  * has what it does), the ground shaking harder and harder, embers on the wind of it, a wall of fire over the horizon; and as it's there, white
- * again, that goes on over whatever's after (you're dead).
+ * again, going to black, till you're back from the dead.
  */
 object NovaFlash {
 	/** How long (seconds) the flash takes to fade by e, and to come. */
@@ -62,12 +62,14 @@ object NovaFlash {
 	private const val ACROSS = 60
 	private const val UP = 24
 
+	private const val NEVER = Long.MIN_VALUE / 2
+
 	/** Seconds till a blast's where you are (null: none's coming), as of the last tick. */
 	var left: Double? = null
 		private set
 
 	/** When (real time, ms) the last one was there. */
-	private var struck = Long.MIN_VALUE / 2
+	private var struck = NEVER
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick() }
@@ -97,13 +99,14 @@ object NovaFlash {
 	private fun tick() {
 		val minecraft = Minecraft.getInstance()
 		val level = minecraft.level
+		if (level != null && minecraft.isPaused) return
 		val before = left
 		left = null
-		if (level == null || minecraft.isPaused) return
-		val (death, away) = dead(level) ?: return
-		val now = (death.years + death.arrives(away * Wreck.AU) - GalaxyWorld.years(level)) / yearly(level) / 20.0
+		if (struck != NEVER && minecraft.player?.isDeadOrDying == false && (Util.getMillis() - struck) / 1000.0 > HOLDS + CLEARS) struck = NEVER
+		if (level == null) { struck = NEVER; return }
+		val now = dead(level)?.let { (death, away) -> (death.years + death.arrives(away * Wreck.AU) - GalaxyWorld.years(level)) / yearly(level) / 20.0 } ?: 0.0
 		if (now <= 0.0) {
-			// (As it's there: not come to after it.)
+			// (As it's there, or it's been just before it's known here: not come to after it.)
 			if (before != null && before < 2.0) {
 				struck = Util.getMillis()
 				minecraft.soundManager.play(SimpleSoundInstance.forUI(SoundEvents.GENERIC_EXPLODE.value(), 0.5f, 1f))
@@ -158,7 +161,6 @@ object NovaFlash {
 		RenderSystem.disableCull()
 		RenderSystem.depthMask(false)
 		val builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR)
-		val pose = event.modelViewMatrix
 		// (Half round you, its ends farther on; it billows, whiter low down, thin at the top.)
 		fun corner(i: Int, j: Int) {
 			val a = (i.toDouble() / ACROSS - 0.5) * PI * 0.94
@@ -169,7 +171,7 @@ object NovaFlash {
 			val high = HIGH * rises * (0.7 + 0.6 * lumps)
 			val hot = ((1.0 - h) * (0.55 + 0.9 * lumps)).coerceIn(0.0, 1.0)
 			val alpha = ((1.0 - h).pow(0.7) * (0.45 + 0.8 * lumps) * rises).coerceIn(0.0, 1.0) * if (j == UP) 0.0 else 1.0
-			builder.addVertex(pose, (x * r).toFloat(), (h * high - 60.0).toFloat(), (z * r).toFloat())
+			builder.addVertex((x * r).toFloat(), (h * high - 60.0).toFloat(), (z * r).toFloat())
 				.setColor(1f, (0.25 + 0.7 * hot).toFloat(), (0.05 + 0.8 * hot * hot * hot).toFloat(), alpha.toFloat())
 		}
 		repeat(2) { for (i in 0 until ACROSS) for (j in 0 until UP) { corner(i, j); corner(i + 1, j); corner(i + 1, j + 1); corner(i, j + 1) } }
@@ -182,7 +184,15 @@ object NovaFlash {
 
 	fun render(graphics: GuiGraphics, delta: DeltaTracker) {
 		val after = (Util.getMillis() - struck) / 1000.0
-		var much = if (after < HOLDS + CLEARS) 1.0 - ((after - HOLDS) / CLEARS).coerceIn(0.0, 1.0) else 0.0
+		val gone = ((after - HOLDS) / CLEARS).coerceIn(0.0, 1.0)
+		val dead = struck != NEVER && Minecraft.getInstance().player?.isDeadOrDying == true
+		if (dead) {
+			val grey = ((1.0 - gone).pow(2) * 255).toInt()
+			graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), (0xFF shl 24) or grey * 0x010101)
+			return
+		}
+		// (Back from it: nothing left of it to see. Living through it, as in creative, it clears.)
+		var much = if (struck != NEVER && after < HOLDS + CLEARS) 1.0 - gone else 0.0
 		// (Its glow on everything as it's nearly there.)
 		var glow = 0.0
 		left?.takeIf { it < WIND }?.let { now -> glow = 0.45 * (1.0 - now / WIND).pow(2); much = maxOf(much, 1.0 - Mth.clamp(now / 0.5, 0.0, 1.0)) }

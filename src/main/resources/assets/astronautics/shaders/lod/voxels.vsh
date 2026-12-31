@@ -202,7 +202,8 @@ void main() {
 		: texelFetch(Lut, m1.w + biome).rgb;
 	else if ((flags & 4) != 0) tint = vec3(float(m1.w & 255), float((m1.w >> 8) & 255), float((m1.w >> 16) & 255)) / 255.0;
 	else tint = vec3(1.0);
-	light = ivec2(lightByte >> 4, lightByte & 15);
+	// (What gives off light as bright as it is, at the least.)
+	light = ivec2(max(lightByte >> 4, (flags >> 8) & 15), lightByte & 15);
 	// (A plant's as bright whichever way it looks: a top's.)
 	shade = Shade[(flags & 64) != 0 ? 1 : face];
 	if (ship) {

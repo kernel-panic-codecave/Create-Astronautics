@@ -28,10 +28,10 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.minecraft.client.gui.components.Button
 import net.minecraft.commands.arguments.EntityAnchorArgument
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.levelgen.Heightmap
-import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
@@ -414,12 +414,15 @@ class StarsClientTest {
 			takeScreenshot("strike_dead")
 			val key = PlanetSurfaces.key("${death.star.toULong().toString(16)}_${world.path}")
 			onServer { server ->
-				check(server.getLevel(key) == null) { "${world.name}'s ground's still there" }
 				check(GalaxyWorld.isGone(server, key.location().toString())) { "Not known as gone" }
 				check(!server.playerList.players.first().isAlive) { "Lived through it" }
 			}
+			runOnClient { it.screen!!.children().filterIsInstance<Button>().first().onPress() }
+			waitTicks(60)
+			takeScreenshot("strike_back")
 			onServer { server ->
-				val back = server.playerList.respawn(server.playerList.players.first(), false, Entity.RemovalReason.KILLED)
+				check(server.getLevel(key) == null) { "${world.name}'s ground's still there" }
+				val back = server.playerList.players.first()
 				check(back.isAlive && back.level().dimension() == Level.OVERWORLD) { "Not back in the overworld" }
 				back.persistentData.putString("astronautics_left", key.location().toString())
 				back.invulnerableTime = 0

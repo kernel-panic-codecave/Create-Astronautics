@@ -39,6 +39,8 @@ import net.minecraft.client.renderer.ShaderInstance
 import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.block.Blocks
@@ -611,9 +613,11 @@ object Globes {
 		val colours = Array(GlobeFaces.FACES) { IntArray(WITH_EDGE * WITH_EDGE) }
 		val heights = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES)
 		val glows = FloatArray(heights.size)
+		val fluids = states(map.fluids)
+		val blocks = states(map.blocks)
 		eachWithEdge { i, j, texel ->
 			val lies = fluids.getOrNull((texels[texel * t + 2].toInt() and 0xFF) - 1) ?: blocks.getOrNull((texels[texel * t + 4].toInt() and 0xFF) - 1)
-			glows[j * WITH_EDGE + i] = (lies?.lightEmission ?: 0) / 15f
+			glows[j * WITH_EDGE + i] = (lies?.let { it.getLightEmission(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) } ?: 0) / 15f
 			colours[j / WITH_EDGE][(j % WITH_EDGE) * WITH_EDGE + i] = colour(texel)
 			// (A fluid's flat at its top; ground stands as high as it is (a dry basin sunk below the sea).)
 			val surface = map.y(texels[texel * t + if (texels[texel * t + 2].toInt() != 0) 3 else 1])
@@ -632,11 +636,12 @@ object Globes {
 		return id
 	}
 
+	private fun states(names: List<String>) = names.map { BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState() }
+
 	/** What colour each of [map]'s [texels] is, by its place among them (RGB). */
 	fun colours(map: GlobeMaps.Map, texels: ByteArray, biomes: Registry<Biome> = Minecraft.getInstance().level!!.registryAccess().registryOrThrow(Registries.BIOME)): (Int) -> Int {
 		val t = GlobeMaps.TEXEL
 		val palette = map.palette.map { key -> biomes.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(key))).orElse(null) ?: biomes.holders().findFirst().get() }
-		fun states(names: List<String>) = names.map { BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState() }
 		val fluids = states(map.fluids)
 		val blocks = states(map.blocks)
 		val wooded = palette.map { b -> listOf(Tags.Biomes.IS_FOREST, Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_TAIGA, Tags.Biomes.IS_DENSE_VEGETATION).any { b.`is`(it) } }

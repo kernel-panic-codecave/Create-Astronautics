@@ -36,7 +36,7 @@ class Wreck(val death: Death, val before: StarSystem, val loosed: Double) {
 		val planets = before.planets.mapNotNull { planet ->
 			val struck = gone[planet] ?: return@mapNotNull planet
 			if (struck.fate === Fate.BROKEN) {
-				debris += Belt("${planet.name} debris", planet.orbit.a * (1.0 - SPREAD), planet.orbit.a * (1.0 + SPREAD), false)
+				debris += Belt("${planet.name} debris", planet.orbit.a * (1.0 - SPREAD), planet.orbit.a * (1.0 + SPREAD), false, flung = true)
 				return@mapNotNull null
 			}
 			changed(planet, struck)

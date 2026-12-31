@@ -173,6 +173,8 @@ object GalaxyWorld {
 	/** [level]'s destroyed: whoever was there and isn't on now is dead as they're back ([Supernovae]). */
 	fun gone(server: MinecraftServer, level: ResourceKey<Level>) = data(server).run { gone += level.location().toString(); setDirty() }
 
+	fun gone(server: MinecraftServer): Set<String> = data(server).gone
+
 	fun isGone(server: MinecraftServer, level: String): Boolean = level in data(server).gone
 
 	/** How many of dead star [star]'s planets its blast has been let loose on; and that it's [now] that many. */

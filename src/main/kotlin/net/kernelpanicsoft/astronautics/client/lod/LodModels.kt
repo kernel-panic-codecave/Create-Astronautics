@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client.lod
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.mixin.client.SpriteContentsAccessor
+import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.ItemBlockRenderTypes
 import net.minecraft.client.renderer.RenderType
@@ -121,7 +122,8 @@ class LodModels(private val workers: ExecutorService) : AutoCloseable {
 			table[id, 7] = b.tint
 			flags = flags or CONSTANT_TINT
 		}
-		table[id, 6] = flags
+		// (How much light it gives off itself: lava's bright by night from however far.)
+		table[id, 6] = flags or (b.state.getLightEmission(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) shl 8)
 		count++
 		if (b.state.block is LeavesBlock || b.state.block is LiquidBlock)
 			CreateAstronautics.LOGGER.info("Voxel LOD: {} drawn: faces {}, flags {}, tint {} (by biome {}: {})", b.state, b.words.joinToString { Integer.toHexString(it) },
