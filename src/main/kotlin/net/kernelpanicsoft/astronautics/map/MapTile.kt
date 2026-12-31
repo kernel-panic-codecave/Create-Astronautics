@@ -13,6 +13,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * A piece of the ground's map (docs/space.md: The ground's map), [SIZE] blocks square: each column's top block, the biome and height it's
@@ -29,6 +31,29 @@ class MapTile {
 	private val biome = ShortArray(AREA)
 	private val depth = ByteArray(AREA)
 	private val height = ShortArray(AREA) { UNSEEN }
+	/** When each of its chunks was last seen to be other than it was (the world's time, seconds; 0 never): of two looks at one the later's kept. */
+	private val times = IntArray(CHUNKS * CHUNKS)
+
+	/** What's in it, by when: the same as another's if they've the same looks. */
+	val mark: Long get() = times.fold(1125899906842597L) { all, t -> all * 31 + t }
+
+	/** The chunk at ([cx], [cz]) of it is as it was at [time]. */
+	fun seen(cx: Int, cz: Int, time: Int) { times[cz * CHUNKS + cx] = time }
+
+	/** Each chunk [other]'s seen later than this has as it is there; whether there were any. */
+	fun merge(other: MapTile): Boolean {
+		var news = false
+		for (c in times.indices) {
+			if (other.times[c] <= times[c]) continue
+			news = true
+			times[c] = other.times[c]
+			for (n in 0 until 256) {
+				val i = (c / CHUNKS * 16 + n / 16) * SIZE + c % CHUNKS * 16 + n % 16
+				if (!other.seen(i)) height[i] = UNSEEN else set(i, other.block(i), other.fluid(i), other.depth(i), other.height(i).toInt(), other.biome(i))
+			}
+		}
+		return news
+	}
 
 	fun seen(i: Int): Boolean = height[i] != UNSEEN
 
@@ -53,7 +78,7 @@ class MapTile {
 	private fun idOf(state: BlockState): Int = stateIds.getOrPut(state) { states += state; states.size - 1 }
 	private fun biomeOf(name: String): Int = biomeIds.getOrPut(name) { biomes += name; biomes.size - 1 }
 
-	/** As it's kept: its length unpacked, then its tables and planes, packed. */
+	/** As it's kept: its [mark], its length unpacked, then its tables and planes, packed. */
 	fun write(): ByteArray {
 		val raw = ByteArrayOutputStream(AREA * 9 + 4096)
 		DataOutputStream(raw).use { out ->
@@ -64,26 +89,45 @@ class MapTile {
 			for (name in biomes) out.writeUTF(name)
 			for (plane in listOf(block, fluid, biome, height)) out.write(ByteBuffer.allocate(AREA * 2).also { it.asShortBuffer().put(plane) }.array())
 			out.write(depth)
+			for (t in times) out.writeInt(t)
 		}
 		val bytes = raw.toByteArray()
 		val packed = LodFormat.compress(bytes)
-		return ByteBuffer.allocate(4 + packed.size).putInt(bytes.size).put(packed).array()
+		return ByteBuffer.allocate(HEAD + packed.size).putLong(mark).putInt(bytes.size).put(packed).array()
 	}
 
 	companion object {
 		const val SIZE = 256
+		private const val CHUNKS = SIZE / 16
+		/** How many bytes there are before what's packed; and the [mark] in those. */
+		const val HEAD = 12
+		fun mark(stored: ByteArray): Long = ByteBuffer.wrap(stored).getLong()
 		const val AREA = SIZE * SIZE
 		const val UNSEEN: Short = Short.MIN_VALUE
-		private const val FORMAT = 1
+		private const val FORMAT = 2
 		private const val MOST = 1 shl 26
 		private val AIR: BlockState = Blocks.AIR.defaultBlockState()
 
+		/** The tiles kept in [dir], each a file `<x>_<z>.map`, and their marks. */
+		fun marks(dir: Path): Map<MapKey, Long> {
+			if (!Files.isDirectory(dir)) return emptyMap()
+			val out = HashMap<MapKey, Long>()
+			Files.newDirectoryStream(dir, "*.map").use { files ->
+				for (file in files) {
+					val (x, z) = file.fileName.toString().removeSuffix(".map").split('_').map { it.toIntOrNull() }.takeIf { it.size == 2 } ?: continue
+					val head = Files.newInputStream(file).use { it.readNBytes(HEAD) }
+					if (x != null && z != null && head.size == HEAD) out[MapKey(0, x, z)] = mark(head)
+				}
+			}
+			return out
+		}
+
 		/** A tile [write] wrote, back. Blocks this game hasn't got are air. */
 		fun read(stored: ByteArray): MapTile {
-			val size = ByteBuffer.wrap(stored).getInt()
+			val size = ByteBuffer.wrap(stored).getInt(8)
 			require(size in 1..MOST) { "a map tile of $size bytes" }
 			val tile = MapTile()
-			DataInputStream(ByteArrayInputStream(LodFormat.decompress(stored.copyOfRange(4, stored.size), size))).use { input ->
+			DataInputStream(ByteArrayInputStream(LodFormat.decompress(stored.copyOfRange(HEAD, stored.size), size))).use { input ->
 				require(input.readInt() == FORMAT) { "a map tile of another format" }
 				tile.states.clear(); tile.stateIds.clear()
 				repeat(input.readUnsignedShort()) {
@@ -101,6 +145,7 @@ class MapTile {
 					ByteBuffer.wrap(input.readNBytes(AREA * 2)).asShortBuffer().get(plane)
 				}
 				input.readFully(tile.depth)
+				for (c in tile.times.indices) tile.times[c] = input.readInt()
 			}
 			return tile
 		}
