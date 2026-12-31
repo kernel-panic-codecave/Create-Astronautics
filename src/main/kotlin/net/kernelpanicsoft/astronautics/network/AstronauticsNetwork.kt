@@ -15,6 +15,7 @@ import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.Seated
+import net.kernelpanicsoft.astronautics.space.ShipOrbits
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.Weather
@@ -37,6 +38,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			FarShips.Places::class,
 			FarShips.Blocks::class,
 			FarShips.Gone::class,
+			ShipOrbits.Told::class,
 			SpaceClock.Told::class,
 			Weather.Told::class,
 			Throats.Records::class,
@@ -52,7 +54,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			LodTiles.Surface::class,
 		)
 		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
-			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class)
+			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class, ShipOrbits.Ask::class)
 		register()
 	}
 }

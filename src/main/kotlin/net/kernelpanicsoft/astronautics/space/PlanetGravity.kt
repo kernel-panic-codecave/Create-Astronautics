@@ -84,4 +84,7 @@ object PlanetGravity {
 		planets[level] = Optional.ofNullable(planet)
 		return planet
 	}
+
+	/** The client's galaxy is another (a world joined after another: till then it had that one's): its levels' planets found anew in it. */
+	fun forgetClient() = synchronized(planets) { planets.keys.removeIf { it !is ServerLevel } }
 }

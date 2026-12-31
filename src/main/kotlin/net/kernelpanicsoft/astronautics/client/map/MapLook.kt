@@ -130,6 +130,21 @@ object MapLook {
 		RenderSystem.enableDepthTest()
 	}
 
+	/** Half a compass's needle: from the middle ([x], [y]), [half] each side of it, to a point [long] along ([dx], [dy]). */
+	fun needle(graphics: GuiGraphics, x: Double, y: Double, dx: Double, dy: Double, long: Double, half: Double, colour: Int) {
+		graphics.flush()
+		RenderSystem.setShader(GameRenderer::getPositionColorShader)
+		RenderSystem.disableDepthTest()
+		RenderSystem.disableCull()
+		RenderSystem.enableBlend()
+		val pose = graphics.pose().last().pose()
+		val buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR)
+		for ((px, py) in listOf(x - dy * half to y + dx * half, x + dy * half to y - dx * half, x + dx * long to y + dy * long)) buffer.addVertex(pose, px.toFloat(), py.toFloat(), 0f).setColor(colour)
+		BufferUploader.drawWithShader(buffer.buildOrThrow())
+		RenderSystem.enableCull()
+		RenderSystem.enableDepthTest()
+	}
+
 	private val ARROW = listOf(0.0 to -1.1, 0.75 to 0.85, 0.0 to 0.4, 0.0 to -1.1, 0.0 to 0.4, -0.75 to 0.85)
 
 	/** A line [width] GUI pixels wide. */
@@ -146,7 +161,7 @@ object MapLook {
 }
 
 /** One of the map's buttons: a round instrument in a notched ring, lit amber while it's [on]. */
-class MapButton(x: Int, y: Int, private val icon: String, title: Component, private val on: () -> Boolean = { false },
+open class MapButton(x: Int, y: Int, private val icon: String, title: Component, private val on: () -> Boolean = { false },
                 private val press: () -> Unit) : AbstractWidget(x, y, SIZE, SIZE, title) {
 	private val texture = CreateAstronautics.id("textures/gui/map/$icon.png")
 
@@ -167,9 +182,12 @@ class MapButton(x: Int, y: Int, private val icon: String, title: Component, priv
 		graphics.fill(x + 1, y + mid, x + 2, y + mid + 2, MapLook.BLACK)
 		graphics.fill(x + SIZE - 2, y + mid, x + SIZE - 1, y + mid + 2, MapLook.BLACK)
 		if (lit) graphics.setColor(1f, 0.82f, 0.5f, 1f) else graphics.setColor(0.7f, 0.79f, 0.88f, 1f)
-		graphics.blit(texture, x + 5, y + 5, ICON, ICON, 0f, 0f, 12, 12, 12, 12)
+		face(graphics)
 		graphics.setColor(1f, 1f, 1f, 1f)
 	}
+
+	/** What's on it. */
+	protected open fun face(graphics: GuiGraphics) = graphics.blit(texture, x + 5, y + 5, ICON, ICON, 0f, 0f, 12, 12, 12, 12)
 
 	override fun updateWidgetNarration(output: NarrationElementOutput) = defaultButtonNarrationText(output)
 
@@ -179,18 +197,30 @@ class MapButton(x: Int, y: Int, private val icon: String, title: Component, priv
 	}
 }
 
+/** A compass: its needle to true north, [turn] round from up the screen; pressed, north's up again. */
+class MapCompass(x: Int, y: Int, private val turn: () -> Double, press: () -> Unit) : MapButton(x, y, "north", Component.translatable("map.astronautics.north"), { false }, press) {
+	override fun face(graphics: GuiGraphics) {
+		val mx = x + SIZE / 2.0; val my = y + SIZE / 2.0
+		val c = cos(turn()); val s = sin(turn())
+		graphics.setColor(1f, 1f, 1f, 1f)
+		for ((way, colour) in listOf(1.0 to 0xFFE2483E.toInt(), -1.0 to 0xFFC9D6E2.toInt())) MapLook.needle(graphics, mx, my, s * way, -c * way, 7.5, 2.6, colour)
+	}
+}
+
 /**
- * How high the map's looked at from, down the screen's left side: a bowed scale, a tick for each doubling, from the ground close up at its foot to the
- * whole galaxy at its head, a gap between the two; its needle dragged. Places on it are from 0 (its foot) to 1.
+ * How high the map's looked at from, down the screen's left side: a bowed scale, a tick for each doubling, from the ground close up at its foot through its star's system to the
+ * whole galaxy at its head, a gap between each two; its needle dragged. Places on it are from 0 (its foot) to 1.
  */
 object MapDial {
-	/** Where the ground's part ends and the galaxy's begins. */
-	const val GROUND = 0.7
-	const val GALAXY = 0.78
+	/** Where the ground's part ends, the system's is, and the galaxy's begins. */
+	const val GROUND = 0.46
+	const val SYSTEM = 0.51
+	const val SYSTEM_END = 0.77
+	const val GALAXY = 0.82
 	private const val TOP = 98
 	private const val BOTTOM = 32
 	private const val BOW = 13.0
-	private const val PIECES = 28
+	private const val PIECES = 14
 
 	fun top() = TOP
 	fun bottom(height: Int) = height - BOTTOM
@@ -217,7 +247,8 @@ object MapDial {
 			}
 		}
 		arc(0.0, GROUND, doublings, if (ground) MapLook.STEEL else MapLook.DIM)
-		arc(GALAXY, 1.0, 5, MapLook.STEEL)
+		arc(SYSTEM, SYSTEM_END, 8, MapLook.STEEL)
+		arc(GALAXY, 1.0, 4, MapLook.STEEL)
 		val px = x(at); val py = y(at, height)
 		val colour = if (held) 0xFFFFFFFF.toInt() else MapLook.AMBER
 		for (k in 0..4) graphics.fill((px + 2 + k).toInt(), (py - k).toInt(), (px + 3 + k).toInt(), (py + k + 1).toInt(), colour)

@@ -215,7 +215,7 @@ object VoxelLod {
 	 * walk; from its surface and, its globe, from space. Drawn from past its map's edges as it's gone round, not from the
 	 * other side ([move]: from the map to where it's drawn), so nothing's made again as an edge is crossed.
 	 */
-	private class Drawing(val name: String, place: Place, top: Int) {
+	private class Drawing(val name: String, place: Place, top: Int, source: LodTree.Source = VoxelLod.source) {
 		val gpu = LodGpu().also { it.models = LodModels(workers) }
 		private val walk = if (LodGpu.gpuDriven) LodGpuWalk(gpu) else null
 		val tree = LodTree(name, top, gpu, source, workers, walk)
@@ -290,7 +290,8 @@ object VoxelLod {
 		private set
 
 	/** What the tree's drawing (for tests): drawn by level, nodes, asks out. */
-	fun treeStats(level: ClientLevel): String = drawings[level.dimension().location().toString()]?.let { "drawn ${it.tree.drawn} (by level, the CPU's walk: ${it.tree.drawnByLevel.toList()}), ${it.tree.size} nodes, ${it.tree.asksOut} asks out, ${it.gpu.models.count} blocks drawn" } ?: "no tree"
+	fun treeStats(level: ClientLevel): String = treeStats(level.dimension().location().toString())
+	fun treeStats(name: String): String = drawings[name]?.let { "drawn ${it.tree.drawn} (by level, the CPU's walk: ${it.tree.drawnByLevel.toList()}), ${it.tree.size} nodes, ${it.tree.asksOut} asks out, ${it.tree.waiting} waiting, seen whole ${it.shown}, ${it.gpu.models.count} blocks drawn" } ?: "no tree"
 
 	/**
 	 * How the LOD's coming along (for tests): sections drawn; what's still to come (meshes being made, sections waiting
@@ -301,7 +302,7 @@ object VoxelLod {
 	/** [progress] of the level called [name] (its globe's, seen from space). */
 	fun progress(name: String): Triple<Int, Int, Int> {
 		val tree = drawings[name]?.tree
-		val gen = generated[name]
+		val gen = generated[name.removeSuffix(GLOBE)]
 		return Triple(tree?.drawn ?: 0, (tree?.asksOut ?: 0) + (tree?.waiting ?: 0) + (gen?.pending ?: 0), gen?.count ?: 0)
 	}
 
@@ -523,6 +524,8 @@ object VoxelLod {
 				s.version++
 				changed += key
 				drawings[key.dimension]?.changed(key)
+				drawings[key.dimension + MAP]?.changed(key)
+				drawings[key.dimension + GLOBE]?.changed(key)
 				return
 			}
 		}
@@ -626,6 +629,16 @@ object VoxelLod {
 		}
 	}
 
+	/** What's been seen and nothing else, cut off where that ends: a map's. */
+	private val seenOnly = object : LodTree.Source {
+		override val cut get() = true
+		override fun section(key: Key, ask: Boolean): LodTree.Got {
+			val (voxels, mask) = places[key.dimension]?.let { seen(key, it) } ?: return LodTree.Got.NONE
+			return LodTree.Got(voxels, mask, seen = true)
+		}
+		override fun kind(dimension: String, block: Int): LodMesher.Kind = source.kind(dimension, block)
+	}
+
 	/** Each level's sections made from its generator (far-terrain tiles). */
 	private val generated = ConcurrentHashMap<String, LodGenerated>()
 
@@ -634,7 +647,7 @@ object VoxelLod {
 	/** A far-terrain tile come (any thread): what's made from it, and the sections over it made again. */
 	fun tileArrived(tile: LodTiles.Tile) {
 		generatedOf(tile.dimension).arrived(tile)
-		drawings[tile.dimension]?.let { it.tilesIn += tile }
+		for (key in arrayOf(tile.dimension, tile.dimension + GLOBE)) drawings[key]?.let { it.tilesIn += tile }
 	}
 
 	/** Section [key] in memory, or read in from its store; null if there's none. */
@@ -687,9 +700,9 @@ object VoxelLod {
 
 	/** Level [name]'s drawing made ready for a frame round ([x], [z]) on its map, [height] over its sea: tiles asked for, blocks and colours up to date. From [space], the coarsest looking first. */
 	private fun drawing(name: String, place: Place, shape: PlanetNoise.Shape?, side: Int?,
-			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double, radius: Double, modelView: Matrix4f, space: Boolean = false): Drawing {
+			x: Double, z: Double, height: Double, bottom: Int, roof: Int, sea: Int, focal: Double, radius: Double, modelView: Matrix4f, space: Boolean = false, key: String = name): Drawing {
 		val top = side?.let { LodTree.capFor(it) } ?: LodTree.TOP
-		val d = drawings.getOrPut(name) { Drawing(name, place, top) }
+		val d = drawings.getOrPut(key) { Drawing(name, place, top) }
 		d.last = System.nanoTime()
 		d.follow(x, z, shape)
 		val made = generatedOf(name)
@@ -827,6 +840,49 @@ object VoxelLod {
 		}
 	}
 
+	/** What a level's drawing for its map is called, after its own name. */
+	private const val MAP = " (map)"
+
+	/** And its globe's for the map of its system, seen from elsewhere than the world is. */
+	const val GLOBE = " (globe)"
+
+	/** How far off a map's ground is drawn (blocks across it). */
+	const val MAP_REACH = 4096.0
+
+	/** Whether [level]'s ground is kept in voxels, so there's any for [map] to draw. */
+	fun keeps(level: ClientLevel): Boolean = on && PlanetGravity.of(level) != null
+
+	/**
+	 * [level]'s ground as it's been seen, and none that hasn't, drawn for its map (client/map/CloseUp) from ([cx], [cy], [cz]) into what's
+	 * bound, whose depth is empty: lit as its globe is from space ([sun], its star there: [globe]), unhazed, all by our own programs under a shader pack too.
+	 * A drawing of its own, let go when the map's been shut a while: the world's own goes on round the player.
+	 */
+	fun map(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, cx: Double, cy: Double, cz: Double, sun: FloatArray) {
+		if (!keeps(level)) return
+		keep()
+		val place = placeOf(level)
+		val name = level.dimension().location().toString()
+		val planet = PlanetGravity.of(level)!!
+		val d = drawings.getOrPut(name + MAP) { Drawing(name, place, LodFormat.LEVELS - 1, seenOnly) }
+		d.last = System.nanoTime()
+		val shape = planet.shape.takeIf { PlanetSurfaces.wraps(level) }
+		generatedOf(name).shape = shape
+		d.follow(cx, cz, shape)
+		d.gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
+		d.gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
+		d.gpu.noMask()
+		d.gpu.lit = null
+		val view = LodGpu.View(turned(modelView, d.move.turned), projection, d.move.x(cx), cy, d.move.z(cz), level.seaLevel, planet.radius.toFloat(), 1e9f, 2e9f,
+			floatArrayOf(0f, 0f, 0f), GLOBE_SHADE, turned(sun, d.move.turned))
+		d.tree.prepare(view, level.minBuildHeight, level.maxBuildHeight, MAP_REACH)
+		d.tree.draw(view, focal(projection))
+		d.tree.drawTranslucent(view)
+	}
+
+	/** [progress] of [level]'s map (for tests): sections drawn, those to come, and quads kept. */
+	fun mapProgress(level: ClientLevel): Triple<Int, Int, Int> = drawings[level.dimension().location().toString() + MAP]?.tree
+		?.let { Triple(it.drawn, it.asksOut + it.waiting, it.quads) } ?: Triple(0, 0, 0)
+
 	/** A planet's globe ready to be [draw]n: [covered], all of it that's in sight here (else what isn't is left empty); put on the screen by [projection]. */
 	class Globe(val covered: Boolean, val projection: Matrix4f, val draw: () -> Unit)
 
@@ -835,13 +891,14 @@ object VoxelLod {
 	 * by ([draw]), from the place on its map ([x], [z]) under the camera and [height] over its sea, so it's the same to the
 	 * voxel either side of its boundary. [modelView] the turn from the map's axes there (east, up, south) to the view's;
 	 * [projection] the view's; [sun] its star's way along those axes. Null till there's something of all of it to see.
+	 * [apart]: by a tree of its own, not the world's (the map of its system).
 	 */
 	fun globe(surface: LodTiles.Surface, shape: PlanetNoise.Shape,
-			modelView: Matrix4f, projection: Matrix4f, x: Double, z: Double, height: Double, radius: Double, sun: FloatArray): Globe? {
+			modelView: Matrix4f, projection: Matrix4f, x: Double, z: Double, height: Double, radius: Double, sun: FloatArray, apart: Boolean = false): Globe? {
 		keep()
 		val place = placeOf(surface.dimension, surface.seed)
 		val focal = focal(projection)
-		val d = drawing(surface.dimension, place, shape, shape.side, x, z, height, surface.bottom, surface.top, surface.sea, focal, radius, modelView, space = true)
+		val d = drawing(surface.dimension, place, shape, shape.side, x, z, height, surface.bottom, surface.top, surface.sea, focal, radius, modelView, space = true, key = if (apart) surface.dimension + GLOBE else surface.dimension)
 		val round = round(radius, height, surface.bottom, surface.top, surface.sea)
 		// (Its depths: from what's nearest under the camera, wherever in view it is, to the planet's middle.)
 		val far = Matrix4f(projection)

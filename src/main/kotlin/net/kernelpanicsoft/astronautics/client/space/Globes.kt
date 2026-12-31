@@ -129,8 +129,10 @@ object Globes {
 	/**
 	 * [play]'s bodies at play time [t] round a camera at [cam] (the system's blocks; [modelView] its turn from the
 	 * system's axes): all but [under], the one it's on the ground of; its stars' light as much as comes [through] the air.
+	 * [apart]: seen from somewhere else than the world is (the map's), its voxels chosen by themselves, and no lens over it.
 	 */
-	fun draw(level: ClientLevel, play: PlaySystem, cam: DoubleArray, modelView: Matrix4f, projection: Matrix4f, t: Double, under: PlayBody? = null, through: DoubleArray? = null) {
+	fun draw(level: ClientLevel, play: PlaySystem, cam: DoubleArray, modelView: Matrix4f, projection: Matrix4f, t: Double, under: PlayBody? = null, through: DoubleArray? = null,
+			apart: Boolean = false) {
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }
@@ -159,7 +161,7 @@ object Globes {
 			val radius = body.radius * k
 			if (body.star >= 0) {
 				// (A black hole or neutron star near enough to bend what's seen round it: the lens's to draw, over all this.)
-				if (!SkyLenses.draws(body, d * SphereFrames.SYSTEM_GRID)) drawStar(play, body, centre, radius, modelView, projection, through)
+				if (apart || !SkyLenses.draws(body, d * SphereFrames.SYSTEM_GRID)) drawStar(play, body, centre, radius, modelView, projection, through)
 				continue
 			}
 			// (Too small to have a shape: a point of light, as planets are to the eye, by how much of its lit side's seen.)
@@ -188,7 +190,7 @@ object Globes {
 			val chart = GlobeChart(GlobeMaps.shapeOf(body).globe)
 			val toCamera = DoubleArray(3) { cam[it] - at[it] }
 			chart.follow(toCamera, spin)
-			val globe = if (voxels && across > VOXELS_FROM) voxels(play, body, chart, toCamera, spin, light, modelView, projection) else null
+			val globe = if (voxels && across > VOXELS_FROM) voxels(play, body, chart, toCamera, spin, light, modelView, projection, apart) else null
 			// (Under its voxels, painted, as big as it is, its air lying on it: seen where they're still to come, and never over them (it writes no depth). All there, only coarsely: just after
 			// a jump the GPU's choice of them is a moment behind, and the stars would show through.)
 			run {
@@ -228,7 +230,7 @@ object Globes {
 	 * over the place [chart] has; null if it has no surface (or it isn't known yet), or its voxels are still to come.
 	 */
 	private fun voxels(play: PlaySystem, body: PlayBody, chart: GlobeChart, toCamera: DoubleArray, spin: Double, light: DoubleArray,
-			modelView: Matrix4f, projection: Matrix4f): VoxelLod.Globe? {
+			modelView: Matrix4f, projection: Matrix4f, apart: Boolean): VoxelLod.Globe? {
 		if (body.body?.let(GlobeMaps::mapped) != true) return null
 		val star = play.system.star.id
 		val surface = LodTiles.clientSurface(star, body.path) ?: return null
@@ -244,7 +246,7 @@ object Globes {
 			-f[6].toFloat(), -f[7].toFloat(), -f[8].toFloat(), 0f,
 			0f, 0f, 0f, 1f))
 		return VoxelLod.globe(surface, shape, turned, projection, (chart.u - 0.5) * shape.side, (chart.v - 0.5) * shape.sideZ,
-			height, radius, along(f, light, 1f))
+			height, radius, along(f, light, 1f), apart)
 	}
 
 	/** [light] (along the level's axes) along a chart's [frame]'s east, up and south, and [much] (LodGpu.View.sun). */
@@ -613,6 +615,13 @@ object Globes {
 	private const val WATER_OVER_DARK = 0.8
 
 	private fun shade(rgb: Int, by: Double): Int = mix(0, rgb, by)
+
+	/** The one colour [body] is told by on a map. */
+	fun colour(play: PlaySystem, body: PlayBody): Int = when {
+		body.star == 0 -> play.system.star.colour
+		body.star > 0 -> play.system.star.companions[body.star - 1].colour
+		else -> Giants.of(play, body)?.plain ?: body.body?.let(::plain) ?: 0x909090
+	} and 0xFFFFFF
 
 	/** The one colour [planet] is as a point of light, or till its map's come: what its class looks like from afar. */
 	private fun plain(planet: Body): Int = SpaceAir.style(planet)?.colour ?: 0x84807B
