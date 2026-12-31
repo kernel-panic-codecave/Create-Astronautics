@@ -218,15 +218,15 @@ class MapClientTest {
 			takeScreenshot("map_ground_orbit")
 			val was = computeOnClient { mc -> map(mc).system!!.plan.path!!.arcs[0].let { it.conic.periapsis / it.body.radius } }
 			check(abs(was - 1.04) < 0.01) { "it'd be come up to $was radii" }
-			// (Held still: nothing goes on, but it's still planned.)
+			// (Held still: nothing goes on, the client's ticks neither, but it's still planned.)
 			runOnClient { map(it).keyPressed(GLFW.GLFW_KEY_SPACE, 0, 0) }
-			waitTicks(10)
+			Thread.sleep(500)
 			val then = computeOnClient { it.level!!.gameTime }
-			waitTicks(20)
+			Thread.sleep(1000)
 			check(computeOnClient { it.isPaused && it.level!!.gameTime == then }) { "paused on the map, the game goes on" }
 			clicked { map -> map.system!!.plan.let { plan -> plan.shown(plan.path!!.arcs[0].let { it.from + 0.6 * it.conic.period })!! } }
 			runOnClient { mc -> map(mc).system!!.plan.let { plan -> plan.set(plan.path!!.arcs[0].let { Burn(it.to, prograde = 0.06 * sqrt(it.body.gm / it.body.radius)) }) } }
-			waitTicks(20)
+			Thread.sleep(1000)
 			takeScreenshot("map_ground_paused")
 			runOnClient { map(it).pause() }
 			waitTicks(40)

@@ -211,7 +211,7 @@ class TransfersTest {
 			for (fast in listOf(false, true)) {
 				// (Run a thousand times as fast as it coasts, all but the last tenth of a time unit; the other's not.)
 				val coast = { d: Double -> if (!fast || d < 0.1) d else 0.1 + (d - 0.1) / 1000.0 }
-				val route = timed("ship $high $part $tilt $fast", from) { ways.meet(from, Transfers.Mark(other, from.t, from.t, coast), stand, 1.01, 1.0) }
+				val route = timed("ship $high $part $tilt $fast", from) { ways.meet(from, Transfers.Mark(other, from.t, from.t, coast = coast), stand, 1.01, 1.0) }
 				// (Higher or lower, it's worth waiting till it comes round.)
 				if (high != 1.04) assertTrue(route.size / sqrt(earth.gm / 1.04) < if (high < 2.0) 0.15 else 0.5, "$high: ${route.size}")
 				val last = flown(from, route).arcs.last()

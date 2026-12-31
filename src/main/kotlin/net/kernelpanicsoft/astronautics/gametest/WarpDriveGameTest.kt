@@ -47,7 +47,8 @@ class WarpDriveGameTest {
 		var tick = 0
 		onEachTick {
 			tick++
-			val entity = getBlockEntity<WarpCoreBlockEntity>(core)
+			// (Its core's taken away at the last.)
+			val entity by lazy { getBlockEntity<WarpCoreBlockEntity>(core) }
 			fun formed(places: List<BlockPos>) = places.count { getBlockState(it).let { s -> s.block is WarpCoilBlock && s.getValue(WarpDrive.FORMED) } }
 			when (stage) {
 				0 -> if (tick == 25) {

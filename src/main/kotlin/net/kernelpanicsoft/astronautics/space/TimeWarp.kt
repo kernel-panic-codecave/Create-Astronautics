@@ -9,6 +9,7 @@ import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.content.flight.plan.Voyages
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.throat.Throats
@@ -60,7 +61,7 @@ object TimeWarp {
 	private const val LOOKS = 10
 
 	/** Why it's not run, or not as fast as asked. */
-	enum class Held { NONE, GROUND, ENGINES, HANDS, THROAT, ROCKS, BURN, LIMIT, EDGE, LOW, AIR }
+	enum class Held { NONE, GROUND, ENGINES, HANDS, THROAT, ROCKS, BURN, LIMIT, EDGE, LOW, AIR, SHIP }
 
 	/** A frame run fast: how many times the game's pace is asked for, and why it's slower. */
 	private class Run(var asked: Double, var held: Held = Held.NONE, var edge: Int = 0)
@@ -175,6 +176,7 @@ object TimeWarp {
 		for (pos in Flight.loaded(level)) if ((level.getBlockEntity(pos) as? ThrusterBlockEntity)?.let { !it.kind.rcs && it.throttle > 0.0 } == true) return Held.ENGINES
 		for (ship in LocalFrames.ships(level)) {
 			if (FlightComputers.steering(ship.uniqueId, level.gameTime) != null || FlightComputers.left(ship.uniqueId)?.let { it <= 0.0 } == true) return Held.BURN
+			if (Voyages.holds(ship.uniqueId)) return Held.SHIP
 			val hands = Flight.controls(ship.uniqueId, level.gameTime)
 			if (hands.piloted && (hands.turn.length() > HANDS || hands.move.length() > HANDS)) return Held.HANDS
 		}

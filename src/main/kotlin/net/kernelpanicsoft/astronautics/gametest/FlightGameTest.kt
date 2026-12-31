@@ -57,6 +57,7 @@ import java.util.UUID
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.gametest.framework.GameTest
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
@@ -88,6 +89,7 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.Grid
 import kotlin.math.pow
+import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -862,6 +864,12 @@ class FlightGameTest {
 		}
 	}
 
+	/** [test], if it's asked for: these take minutes, and `-Dastronautics.flightOnly=landsOnTheMoon,…` runs only those. */
+	private fun GameTestHelper.asked(name: String, test: () -> Unit) {
+		val only = System.getProperty("astronautics.flightOnly")?.split(',')
+		if (only == null || name in only) test() else succeed()
+	}
+
 	/** Whichever level [id]'s ship is in now, with it. */
 	private fun find(server: MinecraftServer, id: UUID): Pair<ServerLevel, ServerSubLevel>? = server.allLevels.toList().firstNotNullOfOrNull { l ->
 		LocalFrames.ships(l).firstOrNull { it.uniqueId == id && !it.isRemoved }?.let { l to it }
@@ -883,11 +891,11 @@ class FlightGameTest {
 
 	/** Off the ground on Earth and up into orbit: the autopilot flies it all, through the top of the air's level and round. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_up", timeoutTicks = 40_000)
-	fun GameTestHelper.takesOffToOrbit() = up(null)
+	fun GameTestHelper.takesOffToOrbit() = asked("takesOffToOrbit") { up(null) }
 
 	/** A burn planned on the ground, and then up: in orbit it's flown, as far round as it was planned. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_up_planned", timeoutTicks = 40_000)
-	fun GameTestHelper.fliesWhatWasPlannedOnTheGround() = up(400.0)
+	fun GameTestHelper.fliesWhatWasPlannedOnTheGround() = asked("fliesWhatWasPlannedOnTheGround") { up(400.0) }
 
 	/** Sent up from the ground on Earth; with a burn planned there for [then] seconds after it's up, only as far as for that. */
 	private fun GameTestHelper.up(then: Double?) {
@@ -976,21 +984,38 @@ class FlightGameTest {
 
 	/** Down from orbit round the Moon onto a place on its ground: turned to pass over it, braked, let down, and standing there. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_down", timeoutTicks = 20_000)
-	fun GameTestHelper.landsOnTheMoon() {
+	fun GameTestHelper.landsOnTheMoon() = asked("landsOnTheMoon") { down(null) }
+
+	/** Over the Moon's ground but some way aside of its place, as [landsOnTheMoon] ends: let down there, with nothing loaded under it but by itself. */
+	@GameTest(template = MEDIUM, batch = "astronautics_let_down", timeoutTicks = 4000)
+	fun GameTestHelper.letDownOnTheMoon() = asked("letDownOnTheMoon") { down(2000.0) }
+
+	/** From orbit round the Moon, or [high] blocks over its ground, onto it. */
+	private fun GameTestHelper.down(high: Double?) {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
 		val moon = play.bodies.single { it.name == "Moon" }
 		val forced = HashMap<ServerLevel, HashSet<ChunkPos>>()
 		// (A little off its orbit's plane, a quarter of the way round.)
-		val site = doubleArrayOf(0.3, 0.25, 1.0).let { s -> val l = sqrt(s.sumOf { it * it }); List(3) { s[it] / l } }
+		var site = doubleArrayOf(0.3, 0.25, 1.0).let { s -> val l = sqrt(s.sumOf { it * it }); List(3) { s[it] / l } }
 		var id: UUID? = null
 		var tick = 0
 		var over = false
 		onEachTick {
 			tick++
 			if (over) return@onEachTick
-			if (tick == 2) {
+			if (tick == 2 && high != null) {
+				val inside = PlanetSurfaces.surface(server, galaxy.home.id, moon.body!!)!!
+				// (Only somewhere else there kept loaded, so that the level goes on.)
+				inside.setChunkForced(0, 0, true); forced.getOrPut(inside) { HashSet() } += ChunkPos(0, 0)
+				val origin = BlockPos(1000, 200, 1000)
+				ChunkPos(origin).let { at -> for (x in -1..1) for (z in -1..1) inside.getChunk(at.x + x, at.z + z) }
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
+				val ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
+				id = ship.uniqueId
+				handle(ship).teleport(Vector3d(ship.logicalPose().position()).add(0.0, high - 200.0, 0.0), Quaterniond(ship.logicalPose().orientation()))
+			} else if (tick == 2) {
 				val key = SphereFrames.mapKey(galaxy.home.id, moon.path)
 				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
 				val from = circle(moon, 1.1, SpaceClock.now(server))
@@ -1002,8 +1027,15 @@ class FlightGameTest {
 			}
 			if (tick < 10) return@onEachTick
 			val (inside, ship) = find(server, id!!) ?: return@onEachTick
-			keep(forced, inside, ship)
+			if (high == null) keep(forced, inside, ship)
 			val at = Flight.loaded(inside).firstOrNull { inside.getBlockEntity(it) is FlightComputerBlockEntity && PilotInput.shipAt(inside, it) == id } ?: return@onEachTick
+			if (tick == 10 && high != null) Voyages.motion(server, id!!, true)!!.let { m ->
+				// (150 blocks aside, by the middle's angle.)
+				val far = sqrt(m.r.sumOf { it * it })
+				val aside = 150.0 / SphereFrames.trueRadius(moon)
+				val way = GlobeChart.toPlanet(DoubleArray(3) { m.r[it] / far }, SphereFrames.spin(m.play, m.body, m.t))
+				site = doubleArrayOf(way[0] - 0.6 * aside, way[1] + 0.8 * aside, way[2]).let { s -> val l = sqrt(s.sumOf { it * it }); List(3) { s[it] / l } }
+			}
 			if (tick == 10) FlightComputers.go(inside, at, galaxy.home.id, moon.path, moon.radius, site)?.let { fail(it.string) }
 			val computer = inside.getBlockEntity(at) as FlightComputerBlockEntity
 			val going = Voyages.motion(server, id!!, true) ?: return@onEachTick
@@ -1011,9 +1043,10 @@ class FlightGameTest {
 			val way = DoubleArray(3).also { GlobeChart.toLevel(site.toDoubleArray(), SphereFrames.spin(going.play, going.body, going.t), it) }
 			val off = sqrt((0..2).sumOf { (going.r[it] / far - way[it]).pow(2) }) * SphereFrames.trueRadius(moon)
 			val speed = handle(ship).getLinearVelocity(Vector3d())
-			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
-				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning)
-			if (computer.plan.goal != null && tick < 19_900) {
+			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}; to push {} off straight up, its nose {} off that", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
+				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning, FlightComputers.steering(id!!, inside.gameTime)?.let { acos(it.way.y.coerceIn(-1.0, 1.0)) },
+				FlightComputers.steering(id!!, inside.gameTime)?.let { acos(ship.logicalPose().transformNormal(Vector3d(it.nose)).dot(it.way).coerceIn(-1.0, 1.0)) })
+			if (computer.plan.goal != null && tick < (if (high == null) 19_900 else 3_900)) {
 				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
 				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
@@ -1035,11 +1068,11 @@ class FlightGameTest {
 
 	/** Sent to a higher orbit, it raises it at both ends. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_higher", timeoutTicks = 3000)
-	fun GameTestHelper.goesToAHigherOrbit() = sentTo("Earth", 1.3, 2900) { _, earth, t -> circle(earth, 1.1, t) }
+	fun GameTestHelper.goesToAHigherOrbit() = asked("goesToAHigherOrbit") { sentTo("Earth", 1.3, 2900) { _, earth, t -> circle(earth, 1.1, t) } }
 
 	/** Nearly at the Moon, a little off its way there: put right, slowed as it passes, and into orbit round it. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_to_moon", timeoutTicks = 6000)
-	fun GameTestHelper.arrivesAtTheMoon() = sentTo("Moon", 1.2, 5900) { play, earth, t ->
+	fun GameTestHelper.arrivesAtTheMoon() = asked("arrivesAtTheMoon") { sentTo("Moon", 1.2, 5900) { play, earth, t ->
 		val moon = play.bodies.single { it.name == "Moon" }
 		val from = circle(earth, 1.1, t)
 		val route = Transfers(play).go(from, moon, 1.2 * moon.radius, 10.0)!!
@@ -1048,14 +1081,14 @@ class FlightGameTest {
 		val r = DoubleArray(3); val v = DoubleArray(3)
 		coast.conic.at(at, r, v)
 		Falling(earth, r, DoubleArray(3) { v[it] * 1.002 }, at)
-	}
+	} }
 
 	/** To another ship in orbit, a third of the way round ahead, higher and tilted: up to it and stopped by it. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_to_ship", timeoutTicks = 12_000)
-	fun GameTestHelper.meetsAnotherShip() = sentTo("Earth", 1.2, 11_900, { earth, t ->
+	fun GameTestHelper.meetsAnotherShip() = asked("meetsAnotherShip") { sentTo("Earth", 1.2, 11_900, { earth, t ->
 		val r = 1.2 * earth.radius; val v = sqrt(earth.gm / r); val a = 2.0
 		Falling(earth, doubleArrayOf(r * cos(a), 0.05 * r * sin(a), -r * sin(a)), doubleArrayOf(-v * sin(a), 0.05 * v * cos(a), -v * cos(a)), t)
-	}) { _, earth, t -> circle(earth, 1.1, t) }
+	}) { _, earth, t -> circle(earth, 1.1, t) } }
 
 	/** The whole way from low orbit to [astronautics.goTo] (some minutes and more: only when asked for). */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_far", timeoutTicks = 100_000)

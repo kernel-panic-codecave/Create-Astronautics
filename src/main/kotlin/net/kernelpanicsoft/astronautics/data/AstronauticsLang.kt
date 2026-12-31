@@ -270,6 +270,7 @@ internal object AstronauticsLang {
 		add("map.astronautics.warp.throat", "Not by a wormhole")
 		add("map.astronautics.warp.burn", "Stopped for the burn ahead")
 		add("map.astronautics.warp.air", "Not in a planet's air")
+		add("map.astronautics.warp.ship", "Not now: it'd miss the ship it's to meet")
 		add("map.astronautics.warp.rocks", "Not among asteroids")
 		add("map.astronautics.warp.limit", "Too fast already for time warp")
 		add("map.astronautics.warp.edge", "Slowed: another body's pull ahead")

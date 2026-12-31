@@ -24,6 +24,7 @@ import net.minecraft.server.level.ServerLevel
 import org.joml.Vector3d
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -41,7 +42,8 @@ data class Goal(val body: String, val radius: Double, val arrives: Double? = nul
  * The finding's done off the server's thread. Whoever's flying, the computer or a hand on the yoke by the navball's mark, it's the same.
  *
  * To another ship it's first to round what that's round, then to it ([Transfers.meet]), in ever shorter hops till it's by it. Run fast, a ship gets round
- * many times while the other's hardly moved: that's reckoned with ([Transfers.Mark]). Run fast up to a burn, it's run so again after.
+ * many times while the other's hardly moved: that's reckoned with ([Transfers.Mark]), with some time over, which it waits out on its last way there so
+ * that both come there at once ([holds]). Run fast up to a burn, it's run so again after; but not for the last few kilometres.
  */
 object Voyages {
 	/** What a computer's programs let it do, each with those before it: fly a plan's burns; find its own ways to orbits; to other bodies and ships; up from the ground and down to it. */
@@ -71,10 +73,15 @@ object Voyages {
 
 	/** Nearer than this (blocks) it goes straight to it, so fast (blocks a second), in so long (seconds) at least and at most; and not from faster past it than that. */
 	private const val NEAR = 50_000.0
-	private const val HOP = 40.0
+	private const val HOP = 80.0
 	private const val SHORT = 60.0
 	private const val LONG = 900.0
 	private const val PASSING = 100.0
+
+	/** On its way to a ship: what it'd miss it by that isn't worth putting right (blocks), a burn to put it right that's too big to (blocks a second), and the time over it's planned with, run fast (seconds). */
+	private const val MISSES = 2000.0
+	private const val CORRECTS = 30.0
+	private const val SLACK = FlightComputers.TURNS + SPARE + 20.0
 
 	/** How round, and how near in (of its body's reach), it's to be to set off to a ship. */
 	private const val SETTLED = 0.5
@@ -113,13 +120,24 @@ object Voyages {
 		var at = 0L
 		var lead = FlightComputers.TURNS + SPARE
 		var tries = 0
-		var job: CompletableFuture<Result<Voyage.Leg?>>? = null
+		var job: CompletableFuture<Result<Found?>>? = null
+
+		/** When, by everyone's time, it's to be by the ship it's to meet; whether it's waiting so as not to be there sooner; and whether it's so near that it isn't to be run fast. */
+		var meets: Double? = null
+		var waits = false
+		var near = false
 
 		/** How many times the game's pace it's run at as it coasts, by those aboard (1: it's not). */
 		var fast = 1.0
 	}
 
+	/** What's found to be next: to a ship, [meets] and [near] as [Way] has them. */
+	private class Found(val leg: Voyage.Leg, val meets: Double? = null, val near: Boolean = false)
+
 	private val ways = HashMap<UUID, Way>()
+
+	/** Whether [ship]'s not to be run fast, or it'd miss the ship it's on its way to. */
+	fun holds(ship: UUID): Boolean = ways[ship]?.let { it.near || it.waits } == true
 
 	/** [ship]'s burn is done, or given up: what's next is found afresh. */
 	fun burnt(ship: UUID) { ways[ship]?.let(::again) }
@@ -130,7 +148,7 @@ object Voyages {
 	fun waits(level: ServerLevel, ship: ServerSubLevel) {
 		val way = ways[ship.uniqueId] ?: return
 		way.stale = false; way.job = null
-		haste(level, way, ship)
+		haste(level, way, ship, null)
 	}
 
 	/** Whether [ship]'s way's being found now. */
@@ -153,8 +171,9 @@ object Voyages {
 		if (job != null) {
 			if (!job.isDone) return plan
 			way.job = null
-			val leg = job.join().onFailure { CreateAstronautics.LOGGER.error("No way found for {} to {}", id, goal, it) }.getOrNull()
+			val found = job.join().onFailure { CreateAstronautics.LOGGER.error("No way found for {} to {}", id, goal, it) }.getOrNull()
 				?: return over(if (goal.ship != null) Component.translatable("message.astronautics.computer.lost_ship") else Component.translatable("message.astronautics.computer.lost", to.name))
+			val leg = found.leg
 			if (leg.done && goal.land != null) return plan.also { way.stale = false; way.at = level.gameTime }
 			if (leg.done) return over(if (goal.ship != null) Component.translatable("message.astronautics.computer.met") else Component.translatable("message.astronautics.computer.arrived", to.name))
 			// (A burn so long that it'd have to be begun, or turned to, before now: found over, for later.)
@@ -167,6 +186,9 @@ object Voyages {
 				way.stale = false
 				way.anew = false
 				way.at = level.gameTime
+				way.meets = found.meets
+				way.near = found.near
+				way.waits = found.meets != null && leg.burns.size == 1
 				return plan.with(plan.star, leg.burns, goal.copy(arrives = leg.arrives))
 			}
 		}
@@ -174,7 +196,7 @@ object Voyages {
 		val body = going.body.path
 		if (way.round != null && way.round != body) again(way)
 		if (plan.burns.isEmpty() && level.gameTime - way.at > LOOKS) way.stale = true
-		haste(level, way, ship)
+		haste(level, way, ship, plan)
 		if (!way.stale) return plan
 		// (Round the ship it's to meet's own body, wherever that's gone.)
 		val other = goal.ship?.let { motion(level.server, it)?.takeIf { there -> there.star == plan.star && there.body.star < 0 } ?: return over(Component.translatable("message.astronautics.computer.gone")) }
@@ -184,21 +206,35 @@ object Voyages {
 		way.round = body
 		val from = Falling(going.body, going.r, going.v, going.t)
 		val lead = way.lead
+		val meets = way.meets.takeIf { !way.anew }
 		val mark = other?.takeIf { it.body === going.body }?.let { mark(level, way, it, going.t) }
 		way.job = GalaxyWorld.async { runCatching {
 			val voyage = Voyage(going.play, ::low, FINE / SphereFrames.SYSTEM_GRID)
-			if (mark != null) meet(Transfers(going.play), from, mark, arrives, lead) ?: voyage.next(from, round, aim.radius, arrives, lead)?.takeIf { !it.done }
-			else voyage.next(from, round, aim.radius, arrives, lead)
+			(if (mark != null) meet(Transfers(going.play), from, mark, arrives, meets, lead) else null)
+				?: voyage.next(from, round, aim.radius, arrives, lead)?.takeIf { mark == null || !it.done }?.let { Found(it) }
 		} }
 		return if (aim == goal) plan else plan.with(plan.star, plan.burns, aim)
 	}
 
 	/** Whether it's run fast, as those aboard have it; run so again once a burn it was stopped for is done, and what's next is known. */
-	private fun haste(level: ServerLevel, way: Way, ship: ServerSubLevel) {
+	private fun haste(level: ServerLevel, way: Way, ship: ServerSubLevel, plan: FlightPlan?) {
 		val frame = LocalFrames.frame(level.server, level.dimension()) ?: return
+		// (Hardly any way from it, or with time over: as everyone.)
+		if (way.near) return
+		if (way.waits) {
+			val meets = way.meets
+			val arrives = plan?.goal?.arrives
+			val left = FlightComputers.left(ship.uniqueId)
+			if (way.stale || level.gameTime - way.at < 2) return
+			if (meets != null && arrives != null && left != null && left > 0.0) {
+				val now = SpaceClock.now(level.server)
+				if (now + TimeWarp.takes(level.server, frame, left, way.fast) + (arrives - frame.own(now) - left) < meets) return
+			}
+			way.waits = false
+		}
 		val asked = TimeWarp.asked(frame)
 		val was = way.fast
-		if (asked > 1.0) way.fast = asked else if (TimeWarp.stopped(frame) != TimeWarp.Held.BURN) way.fast = 1.0
+		if (asked > 1.0) way.fast = asked else if (TimeWarp.stopped(frame).let { it != TimeWarp.Held.BURN && it != TimeWarp.Held.SHIP }) way.fast = 1.0
 		// (To a ship it's another way, run fast or not.)
 		if (way.goal.ship != null && was > 1.0 != way.fast > 1.0) { again(way); way.anew = true }
 		if (way.stale || asked > 1.0 || way.fast <= 1.0 || level.gameTime - way.at < 2) return
@@ -215,7 +251,7 @@ object Voyages {
 		val turn = FlightComputers.TURNS + SPARE
 		val far = DoubleArray(HASTES) { GROWS * it * it }
 		val takes = DoubleArray(HASTES) { TimeWarp.takes(server, frame, far[it], way.fast) }
-		return Transfers.Mark(conic, t, SpaceClock.now(server)) { coasted ->
+		return Transfers.Mark(conic, t, SpaceClock.now(server), SLACK) { coasted ->
 			if (coasted <= turn) coasted else {
 				val left = coasted - turn
 				val n = sqrt(left / GROWS).toInt().coerceIn(0, HASTES - 2)
@@ -226,27 +262,40 @@ object Voyages {
 	private const val HASTES = 200
 	private const val GROWS = 25.0
 
-	/** What's next for [from] on its way to [other], round the same body as it; null if it's to be in orbit there first, or there's no way. */
-	private fun meet(ways: Transfers, from: Falling, other: Transfers.Mark, arrives: Double?, lead: Double): Voyage.Leg? {
+	/**
+	 * What's next for [from] on its way to [mark], round the same body as it; null if it's to be in orbit there first, or there's no way. It's to be there when it
+	 * [arrives], and [meets] by everyone's time, if a way's been found already: that's held to while little puts it right.
+	 */
+	private fun meet(ways: Transfers, from: Falling, mark: Transfers.Mark, arrives: Double?, meets: Double?, lead: Double): Found? {
 		val conic = Conic(from.r, from.v, from.body.gm, from.t)
 		if (conic.eccentricity > SETTLED || conic.apoapsis > SETTLED * from.body.reach && from.body.parent != null || conic.periapsis <= from.body.radius) return null
 		val r = DoubleArray(3); val v = DoubleArray(3)
-		other.at(r, v)
-		val off = sqrt((0..2).sumOf { (r[it] - from.r[it]) * (r[it] - from.r[it]) }) * SphereFrames.SYSTEM_GRID
-		val past = sqrt((0..2).sumOf { (v[it] - from.v[it]) * (v[it] - from.v[it]) }) * SphereFrames.SYSTEM_GRID
-		if (off < BY && past < STILL) return Voyage.Leg(emptyList(), done = true)
+		mark.at(r, v)
+		fun apart(a: DoubleArray, b: DoubleArray) = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) }) * SphereFrames.SYSTEM_GRID
+		val off = apart(r, from.r)
+		val past = apart(v, from.v)
+		if (off < BY && past < STILL) return Found(Voyage.Leg(emptyList(), done = true))
+		// (The last of it's at everyone's pace.)
+		val hops = off < NEAR && past < PASSING
+		val other = if (hops) mark.plain() else mark
 		val stand = STAND / SphereFrames.SYSTEM_GRID
 		val floor = from.body.radius * (1.0 + PlanetGravity.BOUNDARY_SHARE)
 		val at = from.t + lead
-		// (On its way: put right, if it's worth it, and then only its stop.)
-		if (arrives != null && arrives > at + SHORT) ways.close(from, other, at, arrives - at, stand, floor)?.let { route ->
-			return Voyage.Leg(if (route.burns[0].size * SphereFrames.SYSTEM_GRID < FINE) route.burns.drop(1) else route.burns, arrives)
-		}
 		if (arrives != null && arrives > from.t && off > BY) {
-			// (Too near its stop to do more than that.)
-			ways.close(from, other, from.t, max(arrives - from.t, 1.0), stand, floor)?.let { return Voyage.Leg(it.burns.drop(1), arrives) }
+			// (As soon as it can be there, if that's later than was thought.)
+			val then = meets?.let { max(it, other.time(arrives)) }
+			val aim = other.by(then)
+			val there = DoubleArray(3)
+			conic.at(arrives, there, null)
+			aim.at(r, v, from.t, arrives)
+			val misses = abs(apart(r, there) - STAND)
+			// (Its stop; and what puts it right on the way there first, if it's worth it and there's time.)
+			val stop = if (misses < NEAR) ways.close(from, aim, from.t, max(arrives - from.t, 1.0), stand, floor)?.burns?.drop(1) else null
+			val right = if (misses > (if (hops) 0.4 * STAND else MISSES) && arrives > at + SHORT && (then == null || other.time(at, arrives) - SLACK < then)) ways.close(from, aim, at, arrives - at, stand, floor)?.burns else null
+			if (right != null && right[0].size * SphereFrames.SYSTEM_GRID < CORRECTS) return Found(Voyage.Leg(right, arrives), then, hops)
+			if (stop != null) return Found(Voyage.Leg(stop, arrives), then, hops)
 		}
-		val route = if (off < NEAR && past < PASSING) ways.close(from, other, at, (off / HOP).coerceIn(SHORT, LONG) + lead, stand, floor) else ways.meet(from, other, stand, floor, lead)
-		return route?.let { Voyage.Leg(it.burns, it.arrives) }
+		if (hops) ways.close(from, other, at, (off / HOP).coerceIn(SHORT, LONG), stand, floor)?.let { return Found(Voyage.Leg(it.burns, it.arrives), near = true) }
+		return ways.meet(from, other, stand, floor, lead)?.let { route -> Found(Voyage.Leg(route.burns, route.arrives), other.time(route.burns[0].time, route.arrives)) }
 	}
 }

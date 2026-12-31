@@ -15,10 +15,12 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.core.SectionPos
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.phys.Vec3
 import org.joml.Matrix3d
 import org.joml.Vector3d
 import java.util.UUID
@@ -259,6 +261,7 @@ object Arrivals {
 		val ground = guidance.ground(r)
 		val over = DoubleArray(3) { v[it] - ground[it] }
 		val rising = (0..2).sumOf { over[it] * up[it] }
+		if (local != null) warm(level, ship)
 		val high = if (local != null) height(level, ship) else d - SphereFrames.trueRadius(going.body)
 		if (local != null && high < NEAR && length(over) < LANDED) { if (++landing.still > RESTS) return null } else landing.still = 0
 		val site = place(going.play, going.body, landing.site, going.t, d)
@@ -278,18 +281,30 @@ object Arrivals {
 		return Flown(plan, Vector3d(thrust[0], thrust[1], thrust[2]).also { local?.axes?.transform(it) }, going.t, high / max(-rising, 1.0), length(over))
 	}
 
-	/** How far [ship]'s lowest is over the ground under it (blocks); where that's not loaded, over the highest there could be. */
+	/** The ground under [ship] coming down loaded before it's low enough to need it (PlanetGravity.isHigh: a ship lower than that over ground that isn't is put away). */
+	private fun warm(level: ServerLevel, ship: ServerSubLevel) {
+		val at = ship.logicalPose().position()
+		if (at.y() > level.maxBuildHeight + PlanetGravity.HIGH + WARMS || level.gameTime % WARM_EVERY != 0L) return
+		Throats.warmRound(level, Vec3(at.x(), at.y(), at.z()), wait = false)
+	}
+
+	/** How far [ship]'s lowest is over the ground under it (blocks); where that's not loaded, over as low as it may be there. */
 	private fun height(level: ServerLevel, ship: ServerSubLevel): Double {
 		val box = ship.boundingBox()
 		var top = Double.NEGATIVE_INFINITY
 		for (x in listOf(box.minX(), (box.minX() + box.maxX()) / 2, box.maxX())) for (z in listOf(box.minZ(), (box.minZ() + box.maxZ()) / 2, box.maxZ())) {
 			val bx = floor(x).toInt(); val bz = floor(z).toInt()
-			top = max(top, if (level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz).toDouble() else level.maxBuildHeight.toDouble())
+			top = max(top, if (level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz).toDouble() else level.maxBuildHeight.toDouble() + PlanetGravity.HIGH + WAITS)
 		}
 		return box.minY() - top
 	}
 
 	private fun length(a: DoubleArray) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+
+	/** The ground's loaded from this far (blocks) over where it's needed, asked for again so often (ticks); not loaded yet, it's waited for this far over that. */
+	private const val WARMS = 1500.0
+	private const val WARM_EVERY = 10L
+	private const val WAITS = 48.0
 
 	/** Within this (of the body's radius) of its place, on the body's surface, it's only let down there. */
 	private const val NEARBY = 0.004

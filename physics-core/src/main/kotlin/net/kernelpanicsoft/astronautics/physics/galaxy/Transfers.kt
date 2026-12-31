@@ -222,16 +222,30 @@ class Transfers(private val system: PlaySystem) {
 	/**
 	 * Another ship to come to: falling along [other] round the same body, by everyone's time, which is [now] as it's [t] for the one to come to it.
 	 * That one may be run fast as it coasts, the other going on as it was: coasting so many seconds takes it [coast] of everyone's.
+	 * On the last of more than one coast [slack] seconds more are reckoned with, to be waited out so that it's there when it should be ([meets]: when that
+	 * is by everyone's time, once it's settled).
 	 */
-	class Mark(private val other: Conic, private val t: Double, private val now: Double = t, private val coast: (Double) -> Double = { it }) {
+	class Mark(private val other: Conic, private val t: Double, private val now: Double = t, private val slack: Double = 0.0, private val meets: Double? = null, private val coast: (Double) -> Double = { it }) {
 		val period: Double get() = other.period
+
+		/** The same, come to at [meets] by everyone's time. */
+		fun by(meets: Double?): Mark = Mark(other, t, now, slack, meets, coast)
+
+		/** The same, come to by one that isn't run fast. */
+		fun plain(): Mark = Mark(other, t, now)
 
 		/** Where it is and how it's going, after coasting to each of [stops] in turn. */
 		fun at(r: DoubleArray, v: DoubleArray, vararg stops: Double) {
+			other.at(time(*stops), r, v)
+		}
+
+		/** When that is, by everyone's time. */
+		fun time(vararg stops: Double): Double {
+			if (meets != null && stops.size > 1) return meets
 			var from = t
 			var then = now
 			for (stop in stops) { then += coast(stop - from); from = stop }
-			other.at(then, r, v)
+			return if (stops.size > 1) then + slack else then
 		}
 	}
 
