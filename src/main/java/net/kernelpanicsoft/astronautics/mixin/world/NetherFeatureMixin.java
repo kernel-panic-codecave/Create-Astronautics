@@ -1,8 +1,8 @@
 package net.kernelpanicsoft.astronautics.mixin.world;
 
+import net.kernelpanicsoft.astronautics.world.Vulkan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Set;
 
 /**
- * Skip surface-life Nether features in the augmented Nether. {@link PlacedFeature#feature()} is the <b>configured</b>
+ * Skip surface-life Nether features in the augmented Nether, and on worlds made as it is. {@link PlacedFeature#feature()} is the <b>configured</b>
  * feature, so match its key (not the placed name): big fungus trees are {@code minecraft:huge_fungus}, small mushrooms
  * are {@code minecraft:brown_mushroom}/{@code minecraft:red_mushroom}, etc. Nothing here can sustain life, least of
  * all submerged in lava.
@@ -29,7 +29,7 @@ public class NetherFeatureMixin {
 
 	@Inject(method = "placeWithBiomeCheck", at = @At("HEAD"), cancellable = true)
 	private void astronautics$skipNetherSurfaceLife(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
-		if (level.getLevel().dimension() != Level.NETHER) return;
+		if (!Vulkan.is(level.getLevel())) return;
 		PlacedFeature self = (PlacedFeature) (Object) this;
 		// The feature it places (a configured feature key), not the placed feature's own name.
 		var key = self.feature().unwrapKey().orElse(null);

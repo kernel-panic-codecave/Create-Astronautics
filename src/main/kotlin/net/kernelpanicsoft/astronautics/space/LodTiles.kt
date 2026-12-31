@@ -24,6 +24,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.world.Craters
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.Vulkan
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
@@ -70,7 +71,7 @@ object LodTiles {
 	const val TOP = 20
 
 	/** How the kept tiles are laid out (one kept in an older one is made again: 2, level 0 a block a cell; 3, surface blocks; 4, features; 9, caves). */
-	private const val FORMAT = 9
+	private const val FORMAT = 10
 
 	/** The highest level whose features are each where they'll be ([Run]s); coarser, each cell's drawn from its biome's ([Samples.canopy]). */
 	const val FEATURES_EXACT = 1
@@ -272,7 +273,7 @@ object LodTiles {
 		val generator = PlanetSurfaces.surfaceGenerator(server, body) ?: return null
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value()
 			?: NoiseGeneratorSettings.dummy()
-		val state = PlanetSurfaces.shape(RandomState.create(settings,
+		val state = PlanetSurfaces.shape(RandomState.create(Vulkan.surfaced(settings, server.registryAccess()),
 			server.registryAccess().lookupOrThrow(Registries.NOISE), plan.seed), plan.shape, plan.seed)
 		val sampler = ColumnSampler(generator, state)
 		val type = PlanetSurfaces.world(server, plan.style.value().generator).type().value()

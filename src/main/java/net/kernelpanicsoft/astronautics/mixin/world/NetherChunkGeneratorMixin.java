@@ -58,10 +58,14 @@ public class NetherChunkGeneratorMixin {
 					SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR, SurfaceRules.state(Blocks.SOUL_SAND.defaultBlockState())),
 					SurfaceRules.ifTrue(SurfaceRules.UNDER_FLOOR, SurfaceRules.state(Blocks.SOUL_SOIL.defaultBlockState())))));
 
+		// No roof: the vanilla rules' bedrock over the Nether would cap the peaks that reach the top of the world.
+		SurfaceRules.RuleSource open = SurfaceRules.ifTrue(SurfaceRules.yBlockCheck(VerticalAnchor.belowTop(5), 0),
+			SurfaceRules.state(vanilla.defaultBlock()));
+
 		NoiseGeneratorSettings augmented = new NoiseGeneratorSettings(
 			NoiseSettings.create(0, 256, noise.noiseSizeHorizontal(), noise.noiseSizeVertical()),
 			vanilla.defaultBlock(), vanilla.defaultFluid(), router,
-			SurfaceRules.sequence(crust, beach, vanilla.surfaceRule()), vanilla.spawnTarget(), SEA_LEVEL,
+			SurfaceRules.sequence(crust, beach, open, vanilla.surfaceRule()), vanilla.spawnTarget(), SEA_LEVEL,
 			vanilla.disableMobGeneration(), vanilla.aquifersEnabled(), vanilla.oreVeinsEnabled(), vanilla.useLegacyRandomSource());
 		return Holder.direct(augmented);
 	}
