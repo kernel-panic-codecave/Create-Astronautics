@@ -15,6 +15,8 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
+import net.kernelpanicsoft.astronautics.content.flight.FlightMarks
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.GameRenderer
@@ -43,26 +45,9 @@ object Navball {
 	class Attitude(val forward: Vector3d, val right: Vector3d, val up: Vector3d, val sky: Vector3d, val north: Vector3d, val east: Vector3d,
 	               val body: PlayBody?, val altitude: Double, val velocity: Vector3d?) {
 		/** Its marks: which each is, and its way. */
-		val marks: List<Pair<Mark, Vector3d>> = run {
-			val v = velocity?.takeIf { it.length() > SLOWEST } ?: return@run emptyList()
-			val prograde = Vector3d(v).normalize()
-			val normal = Vector3d(sky).cross(prograde)
-			if (normal.length() < 1e-3) return@run listOf(Mark.PROGRADE to prograde, Mark.RETROGRADE to Vector3d(prograde).negate())
-			normal.normalize()
-			val radial = Vector3d(prograde).cross(normal).normalize()
-			if (radial.dot(sky) < 0.0) radial.negate()
-			listOf(Mark.NORMAL to normal, Mark.ANTINORMAL to Vector3d(normal).negate(), Mark.RADIAL_OUT to radial,
-				Mark.RADIAL_IN to Vector3d(radial).negate(), Mark.RETROGRADE to Vector3d(prograde).negate(), Mark.PROGRADE to prograde)
-		}
+		val marks: List<Pair<FlightMark, Vector3d>> = FlightMarks.of(sky, velocity)
 	}
 
-	enum class Mark(val colour: Int) {
-		PROGRADE(0xFFD8F03C.toInt()), RETROGRADE(0xFFD8F03C.toInt()), NORMAL(0xFFE070F0.toInt()), ANTINORMAL(0xFFE070F0.toInt()),
-		RADIAL_OUT(0xFF50E0F0.toInt()), RADIAL_IN(0xFF50E0F0.toInt())
-	}
-
-	/** Slower than this (blocks a second) isn't going anywhere. */
-	private const val SLOWEST = 0.5
 	private const val ACROSS = 48
 	private const val DOWN = 24
 	private const val WIDE = 1024
@@ -191,17 +176,18 @@ object Navball {
 		RenderSystem.enableDepthTest()
 	}
 
-	private fun mark(graphics: GuiGraphics, mark: Mark, x: Double, y: Double, k: Double) {
-		for ((wide, colour) in listOf(2.6f to 0xA0000000.toInt(), 1.2f to mark.colour)) {
+	/** [mark]'s sign at ([x], [y]), [k] of its full size. */
+	fun mark(graphics: GuiGraphics, mark: FlightMark, x: Double, y: Double, k: Double, lit: Int = mark.colour) {
+		for ((wide, colour) in listOf(2.6f to 0xA0000000.toInt(), 1.2f to lit)) {
 			fun line(x0: Double, y0: Double, x1: Double, y1: Double) = MapLook.line(graphics, x + x0 * k, y + y0 * k, x + x1 * k, y + y1 * k, wide, colour)
 			fun ring(r: Double) { for (n in 0 until 12) line(r * cos(n * PI / 6), r * sin(n * PI / 6), r * cos((n + 1) * PI / 6), r * sin((n + 1) * PI / 6)) }
 			when (mark) {
-				Mark.PROGRADE -> { ring(5.0); line(-0.7, 0.0, 0.7, 0.0); line(0.0, -5.0, 0.0, -9.0); line(-5.0, 0.0, -9.0, 0.0); line(5.0, 0.0, 9.0, 0.0) }
-				Mark.RETROGRADE -> { ring(5.0); line(-3.5, -3.5, 3.5, 3.5); line(-3.5, 3.5, 3.5, -3.5); line(0.0, 5.0, 0.0, 9.0) }
-				Mark.NORMAL -> { line(-6.0, 4.0, 0.0, -6.0); line(0.0, -6.0, 6.0, 4.0); line(6.0, 4.0, -6.0, 4.0); line(-0.7, 0.8, 0.7, 0.8) }
-				Mark.ANTINORMAL -> { line(-6.0, -4.0, 0.0, 6.0); line(0.0, 6.0, 6.0, -4.0); line(6.0, -4.0, -6.0, -4.0); line(-0.7, -0.8, 0.7, -0.8) }
-				Mark.RADIAL_OUT -> { ring(3.0); for (n in 0 until 4) (PI / 4 + n * PI / 2).let { line(3.0 * cos(it), 3.0 * sin(it), 7.5 * cos(it), 7.5 * sin(it)) } }
-				Mark.RADIAL_IN -> { ring(6.5); for (n in 0 until 4) (PI / 4 + n * PI / 2).let { line(2.5 * cos(it), 2.5 * sin(it), 6.5 * cos(it), 6.5 * sin(it)) } }
+				FlightMark.PROGRADE -> { ring(5.0); line(-0.7, 0.0, 0.7, 0.0); line(0.0, -5.0, 0.0, -9.0); line(-5.0, 0.0, -9.0, 0.0); line(5.0, 0.0, 9.0, 0.0) }
+				FlightMark.RETROGRADE -> { ring(5.0); line(-3.5, -3.5, 3.5, 3.5); line(-3.5, 3.5, 3.5, -3.5); line(0.0, 5.0, 0.0, 9.0) }
+				FlightMark.NORMAL -> { line(-6.0, 4.0, 0.0, -6.0); line(0.0, -6.0, 6.0, 4.0); line(6.0, 4.0, -6.0, 4.0); line(-0.7, 0.8, 0.7, 0.8) }
+				FlightMark.ANTINORMAL -> { line(-6.0, -4.0, 0.0, 6.0); line(0.0, 6.0, 6.0, -4.0); line(6.0, -4.0, -6.0, -4.0); line(-0.7, -0.8, 0.7, -0.8) }
+				FlightMark.RADIAL_OUT -> { ring(3.0); for (n in 0 until 4) (PI / 4 + n * PI / 2).let { line(3.0 * cos(it), 3.0 * sin(it), 7.5 * cos(it), 7.5 * sin(it)) } }
+				FlightMark.RADIAL_IN -> { ring(6.5); for (n in 0 until 4) (PI / 4 + n * PI / 2).let { line(2.5 * cos(it), 2.5 * sin(it), 6.5 * cos(it), 6.5 * sin(it)) } }
 			}
 		}
 	}

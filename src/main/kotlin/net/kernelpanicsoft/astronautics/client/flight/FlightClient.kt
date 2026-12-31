@@ -33,7 +33,8 @@ import kotlin.math.abs
  * Flying a ship, its yoke in your hands ([Helm]): the keys are KSP's, and the mouse moves the yoke instead of your head
  * (EntityTurnMixin), springing back when you stop. W and S pitch, A and D yaw, Q and E roll; Shift and Ctrl push the throttle up and
  * down, Z full, X none; T is SAS, R the RCS jets, C the dampeners; H and N, J and L, I and K move it by its jets, forward and back, left
- * and right, down and up. Sent to the server each tick ([PilotInput]). Escape lets go. Those keys do nothing else meanwhile.
+ * and right, down and up. Sent to the server each tick ([PilotInput]). Escape lets go. Those keys do nothing else meanwhile. The hotbar's the
+ * ship's actions ([HelmBar]).
  */
 object FlightClient {
 	private const val CATEGORY = "key.categories.astronautics.flight"
@@ -93,14 +94,15 @@ object FlightClient {
 			it.registerReloadListener(FlightMeshes)
 		}
 		Helm.onHeld = ::held
+		HelmBar.init()
+		NavballPick.init()
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { held(null) }
 		NeoForge.EVENT_BUS.addListener<MovementInputUpdateEvent> { event -> if (helm != null) stand(event) }
 		NeoForge.EVENT_BUS.addListener<ScreenEvent.Opening> { event ->
 			// (Escape: the yoke's let go, the game not stopped. As ever, if it's stopped for another window's having come up.)
 			if (helm != null && event.newScreen is PauseScreen && Minecraft.getInstance().isWindowActive) {
 				event.isCanceled = true
-				AstronauticsNetwork.toServer(Helm.LetGo)
-				held(null)
+				letGo()
 			}
 		}
 		NeoForge.EVENT_BUS.addListener<InputEvent.Key> { pressed(it) }
@@ -109,7 +111,14 @@ object FlightClient {
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick(); FlightEffects.prune() }
 	}
 
+	/** Takes your hands off the yoke. */
+	fun letGo() {
+		AstronauticsNetwork.toServer(Helm.LetGo)
+		held(null)
+	}
+
 	private fun held(pos: BlockPos?) {
+		if (pos == null || helm == null) HelmBar.reset()
 		if (pos != null && helm == null) Minecraft.getInstance().player?.displayClientMessage(Component.translatable("message.astronautics.helm.taken_up"), true)
 		if (pos == null || helm == null) { stickX = 0.0; stickY = 0.0; lastInput = null; looked = null; returning = null }
 		helm = pos
@@ -157,6 +166,7 @@ object FlightClient {
 		if (its(SAS)) set(ControlChannels.SAS.get(), null)
 		if (its(RCS)) set(ControlChannels.RCS.get(), null)
 		if (its(DAMPENERS)) set(ControlChannels.DAMPENERS.get(), null)
+		Minecraft.getInstance().options.keyHotbarSlots.indexOfFirst(::its).takeIf { it >= 0 }?.let(HelmBar::key)
 	}
 
 	/** A yoke this near its middle is at it. */
@@ -183,6 +193,8 @@ object FlightClient {
 		for (key in KEYS) for (other in Minecraft.getInstance().options.keyMappings) {
 			if (other !in KEYS && other.key == key.key) while (other.consumeClick()) {}
 		}
+		// (And the hotbar's: HelmBar.)
+		for (key in Minecraft.getInstance().options.keyHotbarSlots) while (key.consumeClick()) {}
 	}
 
 	/** Seconds the view takes back after free look, and its curve. */

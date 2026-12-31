@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.client.flight
 import com.mojang.blaze3d.vertex.PoseStack
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.map.Navball
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannel
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModule
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
@@ -230,18 +231,20 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 	}
 
 	/** The ball, as the map's (Navball), made round: turned as the ground's turned from the ship, its marks over it; and its words on a screen. */
-	private object NavballLook : ModuleLook() {
+	object NavballLook : ModuleLook() {
 		/** How far it's stood up from flat, toward whoever's looking. */
 		private const val STAND = 32f
-		private const val RADIUS = 3f / 16f
+		const val RADIUS = 3f / 16f
+		private const val HELD = 1.45f
 		private val PICTURE = CreateAstronautics.id("block/navball")
 		private val SKY = Vector3f(0.92f, 0.92f, 0.92f)
 
-		private fun ball(place: Matrix4f) = Matrix4f(place).translate(-4f / 16f, 4.4f / 16f, 0.2f / 16f).rotateX((STAND - 90f) * DEGREES)
+		/** The ball's own frame on a module at [place]: right, up, and out of its face; [RADIUS] its size. */
+		fun ball(place: Matrix4f) = Matrix4f(place).translate(-4f / 16f, 4.4f / 16f, 0.2f / 16f).rotateX((STAND - 90f) * DEGREES)
 		private fun screen(place: Matrix4f) = Matrix4f(place).translate(3.7f / 16f, 2.9f / 16f, 0.2f / 16f).rotateX((STAND - 90f) * DEGREES)
 
 		/** The way [way] is on the ball: right, up, and out toward whoever's looking. */
-		private fun shown(at: Navball.Attitude, way: Vector3d) = Vector3f(way.dot(at.right).toFloat(), way.dot(at.up).toFloat(), way.dot(at.forward).toFloat())
+		fun shown(at: Navball.Attitude, way: Vector3d) = Vector3f(way.dot(at.right).toFloat(), way.dot(at.up).toFloat(), way.dot(at.forward).toFloat())
 
 		override fun parts(fitted: FittedModule, place: Matrix4f): List<SolidPart> {
 			val ball = ball(place)
@@ -260,13 +263,15 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 				SolidPart(part("readout_frame"), STEEL, place = screen),
 				SolidPart(part("readout_screen"), Vector3f(0.05f, 0.09f, 0.1f), place = screen),
 			)
-			for (mark in Navball.Mark.entries) {
+			for (mark in FlightMark.entries) {
 				val colour = Vector3f((mark.colour shr 16 and 255) / 255f, (mark.colour shr 8 and 255) / 255f, (mark.colour and 255) / 255f)
 				parts += SolidPart(part("mark_" + mark.name.lowercase()), colour, place = ball, glow = true) { e, m ->
 					val at = (e as PanelEffect).attitude
 					val way = at.marks.firstOrNull { it.first == mark }?.second?.let { shown(at, it) }
 					show(m, way != null && way.z > 0.1f)
 					if (way != null) m.translate(way.x * RADIUS * 1.03f, way.y * RADIUS * 1.03f, way.z * RADIUS * 1.03f).rotate(Quaternionf().rotationTo(Vector3f(0f, 0f, 1f), way.normalize()))
+					// (The one it's held to, larger.)
+					if (way != null && e.holding == mark) m.scale(HELD, HELD, 1f)
 				}
 			}
 			return parts

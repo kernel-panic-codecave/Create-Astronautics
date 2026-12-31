@@ -1,6 +1,9 @@
 package net.kernelpanicsoft.astronautics.content.flight.panel
 
 import dev.nyon.klf.MOD_BUS
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.archie.networking.ServerboundPacket
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
@@ -21,6 +24,7 @@ import net.minecraft.sounds.SoundSource
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
+import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.registries.DeferredHolder
 import net.neoforged.neoforge.registries.DeferredRegister
 import kotlin.math.roundToInt
@@ -59,6 +63,9 @@ open class ControlModule(val wide: Boolean, val tall: Float, val areas: List<Mod
 
 	/** Used on the server; false for nothing done. */
 	open fun use(use: ModuleUse): Boolean = false
+
+	/** Used, on the client of whoever does: [fitted] on [panel], clicked at [at] (the level's, or its ship's plot's). */
+	open fun clicked(panel: ControlPanelBlockEntity, fitted: FittedModule, at: Vec3) {}
 
 	protected companion object {
 		/** The area of a module that's all one: a slot's, or two's. */
@@ -113,8 +120,35 @@ class CutModule(channel: () -> ControlChannel) : ControlModule(false, 0f, whole(
 /** A dial of a reading, or of a lever's place. */
 class GaugeModule(channel: () -> ControlChannel) : ControlModule(false, 0f, whole(false, channel))
 
-/** The navball, with its words beside it. */
-class NavballModule : ControlModule(true, 8f, emptyList())
+/** The navball, with its words beside it. Click a mark on it and SAS holds the ship to that; again, to its heading. */
+class NavballModule : ControlModule(true, 8f, emptyList()) {
+	override fun clicked(panel: ControlPanelBlockEntity, fitted: FittedModule, at: Vec3) = onClick(panel, fitted, at)
+
+	/** From whoever clicked it: SAS on, holding what [mode] says (ControlChannels.SAS_MODE), on the ship of the panel at [pos]. */
+	@Serializable
+	data class Hold(val pos: Long, val mode: Int) : ServerboundPacket {
+		override fun handleOnServer(context: IPacketContext) {
+			val player = context.player as? ServerPlayer ?: return
+			val at = BlockPos.of(pos)
+			val level = player.serverLevel()
+			if (player.isSpectator || !level.isLoaded(at) || !Helm.near(player, at)) return
+			val panel = level.getBlockEntity(at) as? ControlPanelBlockEntity ?: return
+			if (panel.modules.none { it.module is NavballModule }) return
+			val channel = ControlChannels.SAS_MODE.get()
+			val to = channel.fit(mode.toFloat())
+			ShipPanels.set(level, at, ControlChannels.SAS.get(), 1f)
+			ShipPanels.set(level, at, channel, to)
+			player.displayClientMessage(channel.told(to), true)
+			level.playSound(null, at, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.4f, 1f)
+		}
+	}
+
+	companion object {
+		/** On the client: what to do with a click on one (NavballPick: which mark's there is what's drawn). */
+		@JvmField
+		var onClick: (ControlPanelBlockEntity, FittedModule, Vec3) -> Unit = { _, _, _ -> }
+	}
+}
 
 /** The modules there are, and the mod's own, with their items. */
 object ControlModules {
@@ -175,7 +209,7 @@ class FittedModule private constructor(val slot: PanelSlot, val wide: Boolean, v
 		val now = channel(area) ?: return null
 		// (A gauge shows levers too.)
 		val shows = module is GaugeModule
-		val all = ControlChannels.REGISTRY.filter { it.kind == now.kind || shows && it.kind != ControlChannel.Kind.SWITCH }.sortedBy { it.id }
+		val all = ControlChannels.REGISTRY.filter { it.kind == now.kind || shows && (it.kind == ControlChannel.Kind.LEVER || it.kind == ControlChannel.Kind.READING) }.sortedBy { it.id }
 		if (all.size < 2) return null
 		return FittedModule(slot, wide, id, channels.toMutableList().also { it[area] = all[(all.indexOf(now) + 1) % all.size].id }, extra)
 	}

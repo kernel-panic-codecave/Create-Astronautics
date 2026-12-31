@@ -10,6 +10,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
@@ -21,6 +22,7 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEn
 import net.kernelpanicsoft.astronautics.content.flight.panel.FittedModule
 import net.kernelpanicsoft.astronautics.content.flight.panel.PanelSlot
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import net.kernelpanicsoft.astronautics.content.flight.panel.ShipSettings
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -177,6 +179,25 @@ class FlightPartsClientTest {
 			check(throttle in 0.1f..0.6f) { "half a second of Shift put the throttle at $throttle" }
 			check(seated) { "Shift had them out of their seat" }
 			check(screen == null) { "the roll key opened $screen" }
+			// (The hotbar: the jets' key twice, once to pick and once to do; then the marks' page, and prograde on it.)
+			fun press(code: Int) { key(code, true); key(code, false); waitTicks(3) }
+			val held = computeOnClient { it.player!!.inventory.selected }
+			press(GLFW.GLFW_KEY_3)
+			takeScreenshot("hand_bar")
+			var settings = ShipSettings()
+			fun look() = onServer { server -> settings = panel(server).settings }
+			look()
+			check(settings.on(ControlChannels.RCS.get())) { "picking the jets on the hotbar switched them" }
+			press(GLFW.GLFW_KEY_3)
+			look()
+			check(!settings.on(ControlChannels.RCS.get())) { "the jets' key again didn't switch them" }
+			press(GLFW.GLFW_KEY_2); press(GLFW.GLFW_KEY_2); press(GLFW.GLFW_KEY_2)
+			takeScreenshot("hand_bar_marks")
+			press(GLFW.GLFW_KEY_2)
+			look()
+			check(FlightMark.of(settings[ControlChannels.SAS_MODE.get()]) == FlightMark.PROGRADE && settings.on(ControlChannels.SAS.get())) { "prograde picked and done, SAS is at ${settings[ControlChannels.SAS_MODE.get()]}" }
+			check(computeOnClient { it.player!!.inventory.selected } == held) { "the ship's hotbar moved the player's own" }
+			press(GLFW.GLFW_KEY_9); press(GLFW.GLFW_KEY_9)
 			key(GLFW.GLFW_KEY_Z, true); key(GLFW.GLFW_KEY_Z, false)
 			waitTicks(5)
 			onServer { server -> throttle = panel(server).settings[ControlChannels.THROTTLE.get()]; turn = Vector3f(panel(server).turn) }

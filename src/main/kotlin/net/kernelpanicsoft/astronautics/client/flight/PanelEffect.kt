@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.Sable
 import dev.ryanhcode.sable.sublevel.ClientSubLevel
 import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.map.Navball
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannel
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
@@ -47,6 +48,9 @@ class PanelEffect(entity: ControlPanelBlockEntity) : FlareEffect<ControlPanelBlo
 	private var known: Navball.Attitude? = null
 	val attitude: Navball.Attitude
 		get() = known ?: Navball.attitude(entity.level!!, entity.blockPos, ControlPanelBlock.forward(entity.blockState), velocity).also { known = it }
+
+	/** The mark SAS holds its ship to, if it does. */
+	val holding: FlightMark? get() = entity.settings.let { if (it.on(ControlChannels.SAS.get())) FlightMark.of(it[ControlChannels.SAS_MODE.get()]) else null }
 
 	override fun advance(dt: Float, partialTick: Float) {
 		known = null

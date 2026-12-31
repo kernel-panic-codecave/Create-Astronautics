@@ -8,16 +8,21 @@ import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
+import net.kernelpanicsoft.astronautics.content.flight.FlightMarks
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
 import net.minecraft.world.level.ChunkPos
 import org.joml.Vector3d
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * Ships flown from their control panels, each physics substep, as KSP's are, by how the panels are set (ShipSettings) and what
@@ -29,7 +34,8 @@ import kotlin.math.min
  *   it is on the axes nobody's moving it along: what cancels its drift and gravity, as far as they can (a fine hold, for
  *   docking and landing). Dampeners are off to start: flight's Newton's.
  * - Gyroscopes turn it toward the turn its pilot wants (or hold its heading, SAS on), cancelling the thrusters'
- *   own torque, with up to their torque together; RCS jets in use add what they can't.
+ *   own torque, with up to their torque together; RCS jets in use add what they can't. SAS may hold its nose to one of the
+ *   navball's marks instead (FlightMarks): turned there and kept there as it moves, but while its pilot turns it away.
  *
  * A ship with no control panel coasts.
  */
@@ -44,6 +50,16 @@ object FlightPhysics {
 	private class Hold(var tick: Long) {
 		val offset = Vector3d()
 		val turned = Vector3d()
+
+		/** The way of the mark it's held to (the level's axes), as it was worked out this tick. */
+		private var aimed = Long.MIN_VALUE
+		private var mark: FlightMark? = null
+		private var way: Vector3d? = null
+
+		fun aim(mark: FlightMark, tick: Long, marks: () -> List<Pair<FlightMark, Vector3d>>): Vector3d? {
+			if (aimed != tick || this.mark != mark) { aimed = tick; this.mark = mark; way = marks().firstOrNull { it.first == mark }?.second }
+			return way
+		}
 	}
 
 	private val holds = HashMap<UUID, Hold>()
@@ -54,6 +70,9 @@ object FlightPhysics {
 
 	/** A spin less than this (radians a second) isn't one. */
 	private const val STILL = 2e-3
+
+	/** Its nose this near a mark (radians) is on it. */
+	private const val ON_MARK = 5e-3
 
 	/** A hold not used this long (ticks) is dropped: its ship gone or no longer flown. */
 	private const val FORGET_TICKS = 40L
@@ -160,11 +179,29 @@ object FlightPhysics {
 		val inertia = massData.inertiaTensor
 		val turning = controls.turn.lengthSquared() > 1e-6
 		val torque = Vector3d()
+		val gyroLimit = ship.gyroscopes.size * flight.gyroTorque
+		val turnTime = max(tau * 0.5, 0.05)
+		// (The turn that brings its nose to the mark it's held to, about both; its pilot's own turn of it, but for a roll, comes first.)
+		val nose = ship.panels.minWith(compareBy({ !it.flies }, { it.blockPos })).let { ControlPanelBlock.forward(it.blockState) }.let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
+		val steered = Vector3d(controls.turn).fma(-controls.turn.dot(nose), nose).lengthSquared() > 1e-6
+		val mark = if (sas && !steered) FlightMark.of(set[ControlChannels.SAS_MODE.get()]) else null
+		val way = mark?.let { hold.aim(it, tick) { FlightMarks.of(subLevel.level, subLevel, handle.getLinearVelocity(Vector3d())) } }?.let { pose.transformNormalInverse(Vector3d(it)) }
+		val toMark = Vector3d()
+		var off = 0.0
+		if (way != null) {
+			val about = Vector3d(nose).cross(way)
+			off = atan2(about.length(), nose.dot(way))
+			// (Right behind it: over the top, as well as any.)
+			if (about.length() < 1e-6) about.set(-nose.z, 0.0, nose.x) else about.normalize()
+			// (No faster than it can stop from.)
+			val slows = if (gyroLimit > 0.0) gyroLimit / max(about.dot(inertia.transform(Vector3d(about))), 1e-9) else flight.turnRate
+			toMark.set(about).mul(minOf(flight.turnRate, off * 0.5 / turnTime, 0.7 * sqrt(2.0 * slows * off)))
+			hold.turned.zero(); turned.zero()
+		}
 		// (Nobody aboard, and it's at rest: let it sleep.)
-		val still = !controls.piloted && main <= 0.0 && !dampeners && spin.length() < STILL
+		val still = !controls.piloted && main <= 0.0 && !dampeners && spin.length() < STILL && off < ON_MARK
 		if (turning || sas && !still) {
-			val target = Vector3d(controls.turn).mul(flight.turnRate)
-			val turnTime = max(tau * 0.5, 0.05)
+			val target = Vector3d(controls.turn).mul(flight.turnRate).add(toMark)
 			val error = Vector3d(target).sub(spin).mul(2.0 / turnTime)
 			// (And back to its heading, on axes it isn't turned about.)
 			if (sas) error.sub(Vector3d(turned).div(turnTime * turnTime))
@@ -180,7 +217,6 @@ object FlightPhysics {
 			}
 		}
 		// (The gyroscopes give what they can; the RCS jets fire for the rest, each by how well it turns the ship that way.)
-		val gyroLimit = ship.gyroscopes.size * flight.gyroTorque
 		val gyro = Vector3d(torque)
 		if (gyro.length() > gyroLimit) gyro.normalize(gyroLimit)
 		val rest = Vector3d(torque).sub(gyro)

@@ -302,6 +302,7 @@ class ControlPanelBlock(properties: BlockBehaviour.Properties) : HorizontalDirec
 				}
 				return done
 			}
+			if (level.isClientSide) module.clicked(found.panel, fitted, hit.location)
 			if (level is ServerLevel && player is ServerPlayer) module.use(ModuleUse(player, level, at, fitted, area, mx, mz))
 			return done
 		}

@@ -23,6 +23,7 @@ import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
@@ -443,6 +444,32 @@ class FlightGameTest {
 		fly(ship, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0)), 30) {
 			val spin = handle(ship).getAngularVelocity(Vector3d())
 			assertTrue(spin.y < -0.2) { "Ship yawing right spins at $spin" }
+		}
+	}
+
+	/** SAS holding a mark: going east, it turns its nose (north to begin with) there for prograde, back for retrograde, and up for radial out. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_marks", timeoutTicks = 420)
+	fun GameTestHelper.sasHoldsMarks() {
+		clearHoles()
+		val ship = buildShip()
+		val level = level as ServerLevel
+		val marks = listOf(FlightMark.PROGRADE to Vector3d(1.0, 0.0, 0.0), FlightMark.RETROGRADE to Vector3d(-1.0, 0.0, 0.0), FlightMark.RADIAL_OUT to Vector3d(0.0, 1.0, 0.0))
+		val each = 120
+		var tick = 0
+		onEachTick {
+			// (Kept going east, slowly, neither falling nor pushed.)
+			handle(ship).addLinearAndAngularVelocity(Vector3d(1.0, 0.0, 0.0).sub(handle(ship).getLinearVelocity(Vector3d())), Vector3d())
+			if (tick > 0 && tick % each == 0) {
+				val (mark, way) = marks[tick / each - 1]
+				val nose = ship.logicalPose().transformNormal(Vector3d(0.0, 0.0, -1.0))
+				val spin = handle(ship).getAngularVelocity(Vector3d()).length()
+				val last = tick / each == marks.size
+				if (nose.dot(way) < 0.995 || spin > 0.05 || last) remove(ship)
+				assertTrue(nose.dot(way) >= 0.995 && spin <= 0.05) { "Held to $mark ($way), its nose is $nose, spinning at $spin" }
+				if (last) { succeed(); return@onEachTick }
+			}
+			if (tick % each == 2) set(level, ship, ControlChannels.SAS_MODE.get() to marks[tick / each].first.mode.toFloat())
+			tick++
 		}
 	}
 

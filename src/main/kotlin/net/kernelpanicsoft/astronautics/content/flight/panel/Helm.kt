@@ -112,8 +112,11 @@ object Helm {
 		if (!player.isAlive || player.isSpectator) return false
 		val level = player.level()
 		if ((level.getBlockEntity(pos) as? ControlPanelBlockEntity)?.flies != true) return false
-		return Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(pos)) < REACH * REACH
+		return near(player, pos)
 	}
+
+	/** Whether [player]'s hands reach the panel at [pos]. */
+	fun near(player: ServerPlayer, pos: BlockPos): Boolean = Sable.HELPER.distanceSquaredWithSubLevels(player.level(), player.position(), Vec3.atCenterOf(pos)) < REACH * REACH
 
 	/** Those with a yoke on the ship [ship] in [level], and where in its plot it is: before it's moved to another level. */
 	fun aboard(level: ServerLevel, ship: UUID): List<Pair<UUID, BlockPos>> =
