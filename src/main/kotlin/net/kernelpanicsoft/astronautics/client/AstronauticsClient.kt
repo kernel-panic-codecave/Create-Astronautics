@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.client
 
+import net.minecraft.core.Direction
+import com.simibubi.create.AllPartialModels
+import com.simibubi.create.content.kinetics.base.OrientedRotatingVisual
+import dev.engine_room.flywheel.lib.model.Models
+import net.neoforged.neoforge.client.event.ClientTickEvent
 import com.simibubi.create.CreateClient
 import com.simibubi.create.content.trains.bogey.BogeyBlockEntityRenderer
 import com.simibubi.create.content.trains.bogey.BogeyBlockEntityVisual
@@ -36,6 +41,10 @@ import net.kernelpanicsoft.astronautics.client.flight.ControlPanelRenderer
 import net.kernelpanicsoft.astronautics.client.flight.PanelLook
 import net.kernelpanicsoft.astronautics.client.flight.GyroscopeRenderer
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterRenderer
+import net.kernelpanicsoft.astronautics.client.flight.SynchrotronCavityRenderer
+import net.kernelpanicsoft.astronautics.client.flight.SynchrotronLaying
+import net.kernelpanicsoft.astronautics.client.flight.SynchrotronLook
+import net.kernelpanicsoft.astronautics.client.flight.SynchrotronRenderer
 import net.kernelpanicsoft.astronautics.client.flight.WarpLook
 import net.kernelpanicsoft.astronautics.client.flight.WarpRenderer
 import net.kernelpanicsoft.astronautics.client.deform.NoodleRenderer
@@ -132,6 +141,7 @@ object AstronauticsClient {
 		ReferenceShot.init()
 		DebugCommands.init()
 		FlightClient.init()
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { SynchrotronLaying.tick() }
 		MapClient.init()
 		SpaceMusic.init()
 		ShipSounds.init()
@@ -176,6 +186,8 @@ object AstronauticsClient {
 			it.registerBlockEntityRenderer(AstronauticsBlocks.CONTROL_PANEL_ENTITY.get(), ::ControlPanelRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.GYROSCOPE_ENTITY.get(), ::GyroscopeRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.WARP_CORE_ENTITY.get(), ::WarpRenderer)
+			it.registerBlockEntityRenderer(AstronauticsBlocks.SYNCHROTRON_CHAMBER_ENTITY.get(), ::SynchrotronRenderer)
+			it.registerBlockEntityRenderer(AstronauticsBlocks.SYNCHROTRON_CAVITY_ENTITY.get(), ::SynchrotronCavityRenderer)
 			// (Their solid parts on Flywheel where it's on; their renderers draw their effects, and the parts where it's not.)
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.THRUSTER_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, ThrusterLook) }.skipVanillaRender { false }.apply()
@@ -185,6 +197,10 @@ object AstronauticsClient {
 				FlightPartVisual(context, entity, partialTick, GyroscopeLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.WARP_CORE_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, WarpLook) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.SYNCHROTRON_CHAMBER_ENTITY.get()).factory { context, entity, partialTick ->
+				FlightPartVisual(context, entity, partialTick, SynchrotronLook) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.SYNCHROTRON_CAVITY_ENTITY.get()).factory { context, entity, partialTick ->
+				OrientedRotatingVisual(context, entity, partialTick, Direction.SOUTH, Direction.UP, Models.partial(AllPartialModels.SHAFT_HALF)) }.apply()
 			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { false }.apply()
 		}
 	}

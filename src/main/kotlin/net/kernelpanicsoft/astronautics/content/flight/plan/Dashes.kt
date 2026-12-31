@@ -8,6 +8,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import org.joml.Vector3d
 import java.util.UUID
@@ -41,6 +42,9 @@ object Dashes {
 		var stage: Dash.Stage? = null
 	}
 
+	/** How much more fuel than it's reckoned to take it sets out with. */
+	private const val SPARE = 1.25
+
 	private val ways = HashMap<UUID, Way>()
 
 	fun forget(but: Set<UUID>) { ways.keys.retainAll(but) }
@@ -48,8 +52,11 @@ object Dashes {
 	/** What's to be done now: [guide] for those aboard, and how hard it's to be pushed (blocks a second squared). Null [guide]: it's there. */
 	class Flown(val guide: BurnGuide?, val push: Double)
 
-	/** What [ship]'s to do for [plan]'s goal, [going] so, its engines at impulse pushing it [hardest] at the most; null if it's not to go at impulse. */
-	fun fly(level: ServerLevel, ship: ServerSubLevel, plan: FlightPlan, going: ShipMotion, hardest: Double): Flown? {
+	/**
+	 * What [ship]'s to do for [plan]'s goal, [going] so, its engines at impulse pushing it [hardest] at the most; null if it's not to go at impulse: not so
+	 * [heavy] with only so many beads of [fuel], which it's [told].
+	 */
+	fun fly(level: ServerLevel, ship: ServerSubLevel, plan: FlightPlan, going: ShipMotion, hardest: Double, heavy: Double, fuel: Double, told: (Component) -> Unit): Flown? {
 		val id = ship.uniqueId
 		val goal = plan.goal?.takeIf { it.impulse && hardest > 0.0 && ImpulseDrive.may(level) } ?: return null.also { ways.remove(id) }
 		val play = going.play
@@ -65,6 +72,8 @@ object Dashes {
 		if (way == null) {
 			// (Round it already, or nearly by it: there's no going there.)
 			if (going.body === to || middle.length() < LEAST) return null
+			val takes = ImpulseDrive.beads(heavy, Dash.spends(middle.length(), hardest, SystemDimensions.LIGHT)) * SPARE
+			if (fuel < takes) return null.also { told(Component.translatable("message.astronautics.impulse.short", "%.2f".format(takes), "%.2f".format(fuel))) }
 			way = Way(goal).also { ways[id] = it }
 		}
 		val stage = way.dash.stage

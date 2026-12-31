@@ -805,7 +805,10 @@ class FlightGameTest {
 				val origin = BlockPos(0, 64, 0)
 				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
 				val engine = origin.offset(0, 0, 3)
-				if (impulse) inside.setBlock(engine, AstronauticsBlocks.IMPULSE_ENGINE.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL)
+				if (impulse) {
+					inside.setBlock(engine, AstronauticsBlocks.IMPULSE_ENGINE.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL)
+					(inside.getBlockEntity(engine) as ThrusterBlockEntity).fuelled!!.insertItem(0, ItemStack(AstronauticsBlocks.DEGENERATE_MATTER.get(), 4), false)
+				}
 				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1), *(if (impulse) arrayOf(engine) else emptyArray()))
 				if (other != null) {
 					val there = LocalFrames.make(server, key, DoubleArray(3) { from.r[it] * -k }, DoubleArray(3) { from.v[it] * -k }).also { beside = it }.second
@@ -1016,6 +1019,7 @@ class FlightGameTest {
 				for (x in -4..4) for (z in -4..4) inside.setChunkForced(x, z, true)
 				val origin = BlockPos(0, 64, 0)
 				inside.setBlock(origin.offset(0, 0, 3), AstronauticsBlocks.IMPULSE_ENGINE.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL)
+				(inside.getBlockEntity(origin.offset(0, 0, 3)) as ThrusterBlockEntity).fuelled!!.insertItem(0, ItemStack(AstronauticsBlocks.DEGENERATE_MATTER.get(), 4), false)
 				ship = buildShipIn(inside, origin, false, origin.offset(0, 0, 3))
 			}
 			val (frame, inside) = made ?: return@onEachTick
@@ -1039,6 +1043,10 @@ class FlightGameTest {
 				frame.at(LocalFrames.now(server), r, v)
 				val beta = sqrt(v.sumOf { it * it }) * grid / light
 				val slowed = ImpulseDrive.slowed(inside)
+				val burnt = 4.0 - Flight.loaded(inside).sumOf { (inside.getBlockEntity(it) as? ThrusterBlockEntity)?.fuel ?: 0.0 }
+				CreateAstronautics.LOGGER.info("Impulse: {} beads burnt, the ship {} heavy", burnt, ship.massTracker.mass)
+				// (40 ticks' push and then 6 more.)
+				assertTrue(burnt > 0.0 && abs(burnt / ImpulseDrive.beads(ship.massTracker.mass, ImpulseDrive.hardest(pull) * 46 * 0.05 / light) - 1.0) < 0.1, "$burnt beads burnt")
 				val clock = LocalClocks.rateAt(inside, Flight.loaded(inside).first { PilotInput.shipAt(inside, it) == ship.uniqueId })
 				CreateAstronautics.LOGGER.info("Impulse: {} of light, time {} as fast, its parts' {}", beta, slowed, clock)
 				assertTrue(beta > 0.9 && beta < 0.95 && abs(slowed - sqrt(1.0 - beta * beta)) < 1e-6 && abs(clock - slowed) < 0.01, "at $beta of light its time goes $slowed as fast, its parts' $clock")

@@ -13,7 +13,6 @@ import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
-import net.kernelpanicsoft.astronautics.content.flight.Propulsion
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterKind
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
@@ -255,8 +254,9 @@ object FlightComputers {
 		// (To another world at impulse, once it's in space.)
 		if (local == null && !Arrivals.rises(id) && plan.goal?.impulse == true) {
 			val drive = Vector3d()
-			for (t in parts.thrusters) if (t.propulsion === Propulsion.IMPULSE) drive.fma(t.thrust / mass, t.direction)
-			val dash = Dashes.fly(level, ship, plan, going, ImpulseDrive.hardest(drive.length()))
+			val engines = parts.thrusters.filter { ImpulseDrive.runs(it.entity.thruster) }
+			for (t in engines) drive.fma(t.thrust / mass, t.direction)
+			val dash = Dashes.fly(level, ship, plan, going, ImpulseDrive.hardest(drive.length()), mass, engines.sumOf { it.entity.thruster.fuel }) { aboardTold(level, computers, it) }
 			val guide = dash?.guide
 			if (guide != null) {
 				running.remove(id)

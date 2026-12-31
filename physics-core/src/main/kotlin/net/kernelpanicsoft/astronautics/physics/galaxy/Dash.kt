@@ -125,6 +125,12 @@ class Dash(private val light: Double) {
 		/** As fast as it goes, of light. */
 		const val CRUISES = 0.9
 
+		/** How much momentum, for its mass and of [light]'s speed, going [far] from standing at [hardest] takes at the most, stopping there. */
+		fun spends(far: Double, hardest: Double, light: Double): Double {
+			val gamma = min(1.0 + hardest * far / (light * light) / (1.0 / GOES + 1.0 / SHARE), Relativity.gamma(CRUISES))
+			return 2.0 * sqrt(gamma * gamma - 1.0)
+		}
+
 		/** How much of its push it goes with, and how much its stop's planned with: what's over is for what goes wrong. */
 		private const val GOES = 0.95
 		private const val SHARE = 0.6

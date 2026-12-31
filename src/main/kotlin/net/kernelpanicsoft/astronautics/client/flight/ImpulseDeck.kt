@@ -54,7 +54,7 @@ internal class Shine(private val dark: Vector3f, private val mid: Vector3f, priv
 /**
  * An impulse engine's look: a section of a deck, closed at an end or running on into the next one's
  * ([ImpulseEngineBlock.LEFT], [ImpulseEngineBlock.RIGHT]). Its back shines behind its slats as hard as it's run; the bead of fuel in the
- * windows on its long sides, always a little, beating faster with it.
+ * windows on its long sides, if it has any, always a little, beating faster with it.
  */
 internal object ImpulseDeck {
 	private const val DECK = "impulse_deck"
@@ -66,6 +66,6 @@ internal object ImpulseDeck {
 		fun end(joined: Boolean, place: Matrix4f?) = DriveParts.solid(if (joined) "${DECK}_join" else "${DECK}_end", place, styleable = true)
 		return DriveParts.solid(DECK, styleable = true) + end(state.getValue(ImpulseEngineBlock.LEFT), null) + end(state.getValue(ImpulseEngineBlock.RIGHT), OVER) +
 			DriveParts.lit(DECK, "grille") { e -> Shine.RED.at(e.getValue("throttle").coerceAtLeast(0f).pow(0.6f) * (0.94f + 0.06f * Shine.crest(e.getValue("beat")))) } +
-			DriveParts.lit(DECK, "window") { e -> Shine.BLUE.at(0.42f + 0.38f * e.getValue("throttle") + 0.2f * Shine.crest(e.getValue("beat"))) }
+			DriveParts.lit(DECK, "window") { e -> Shine.BLUE.at(e.getValue("fuel") * (0.42f + 0.38f * e.getValue("throttle") + 0.2f * Shine.crest(e.getValue("beat")))) }
 	}
 }

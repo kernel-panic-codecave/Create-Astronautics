@@ -18,6 +18,9 @@
     "astronautics:deepslate_nickel_ore",
     "astronautics:aresite_ore",
     "astronautics:deepslate_aresite_ore",
-    "astronautics:aresite_block"
+    "astronautics:aresite_block",
+    "astronautics:synchrotron_chamber",
+    "astronautics:synchrotron_ring",
+    "astronautics:synchrotron_cavity"
   ]
 }

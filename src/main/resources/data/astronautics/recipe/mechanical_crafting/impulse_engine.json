@@ -1,0 +1,32 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "A": {
+      "item": "astronautics:doped_aresite"
+    },
+    "U": {
+      "tag": "c:plates/copper"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    }
+  },
+  "pattern": [
+    "SSSSS",
+    "AUPUA",
+    "CACAC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:impulse_engine"
+  },
+  "show_notification": false
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "A": {
+      "item": "astronautics:aresite_block"
+    },
+    "U": {
+      "tag": "c:plates/copper"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    }
+  },
+  "pattern": [
+    "SAS",
+    "UPU",
+    "SCS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:synchrotron_chamber"
+  }
+}

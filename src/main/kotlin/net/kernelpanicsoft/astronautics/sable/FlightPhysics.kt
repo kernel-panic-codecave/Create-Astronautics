@@ -5,7 +5,6 @@ import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
-import net.kernelpanicsoft.astronautics.content.flight.Propulsion
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
@@ -15,6 +14,7 @@ import net.kernelpanicsoft.astronautics.content.flight.FlightMarks
 import net.kernelpanicsoft.astronautics.content.flight.Gimbals
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
@@ -137,8 +137,13 @@ object FlightPhysics {
 		val impulse = set.on(ControlChannels.IMPULSE.get()) && ImpulseDrive.may(subLevel.level)
 		if (impulse) {
 			val drive = Vector3d()
-			for (t in ship.thrusters) if (!t.rcs) { if (t.propulsion === Propulsion.IMPULSE) drive.fma(t.thrust / mass, t.direction); t.thrust = 0.0 }
-			ImpulseDrive.push(subLevel, subLevel.level, pose.transformNormal(drive), main)
+			val engines = ArrayList<ThrusterBlockEntity>()
+			for (t in ship.thrusters) if (!t.rcs) {
+				if (ImpulseDrive.runs(t.entity.thruster)) { drive.fma(t.thrust / mass, t.direction); engines += t.entity.thruster }
+				t.thrust = 0.0
+			}
+			if (engines.isEmpty() && main > 0.0) ImpulseDrive.dry(subLevel, subLevel.level)
+			ImpulseDrive.push(subLevel, subLevel.level, pose.transformNormal(drive), main, engines, mass)
 		}
 
 		// What's held to: moved since the dampeners took hold and turned since SAS did, let go along what the pilot moves
@@ -185,7 +190,7 @@ object FlightPhysics {
 			} else 0.0
 		}
 		for ((i, t) in ship.thrusters.withIndex()) {
-			if (!t.rcs) { throttle[i] = if (impulse && t.propulsion !== Propulsion.IMPULSE) 0.0 else main; continue }
+			if (!t.rcs) { throttle[i] = if (impulse && !ImpulseDrive.runs(t.entity.thruster)) 0.0 else main; continue }
 			val f = wanted[t.axis] * t.sign
 			val cap = capacity[t.axis][if (t.sign > 0) 1 else 0]
 			throttle[i] = if (f > 0.0 && cap > 0.0) min(1.0, f / cap) else 0.0

@@ -206,6 +206,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.flight.dampener_time.comment"),
 				default = 0.6,
 			)
+			val impulseFuel by double(
+				title = Component.translatable("config.astronautics.flight.impulse_fuel"),
+				comment = Component.translatable("config.astronautics.flight.impulse_fuel.comment"),
+				default = 1.0,
+			)
 			val timeWarp by double(
 				title = Component.translatable("config.astronautics.flight.time_warp"),
 				comment = Component.translatable("config.astronautics.flight.time_warp.comment"),

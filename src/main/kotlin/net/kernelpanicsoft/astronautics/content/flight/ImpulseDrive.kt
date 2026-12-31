@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.content.flight
 
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
@@ -17,6 +18,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
@@ -29,6 +31,9 @@ import kotlin.math.sqrt
  * Impulse engines at impulse (docs/space.md: the impulse engine): switched to it in space ([ControlChannels.IMPULSE]), they don't push on the ship but
  * on the space it's in, its frame, everything aboard with it, so nothing's felt however hard they do. There's no top speed: each push adds as much to
  * its momentum, and that's worth ever less speed the nearer light's it goes ([Relativity.pushed]). Its clocks run slower by as much ([slowed]).
+ *
+ * What they run on is degenerate matter (the synchrotron's), and only so: a bead gives so much momentum, so what's spent goes by how heavy the ship is and
+ * how much its speed's changed ([BEAD]), and one with none left doesn't push.
  *
  * Anywhere else they push as any thruster does, for moving about a planet or a station.
  *
@@ -53,11 +58,17 @@ object ImpulseDrive {
 	/** As fast as this (of light), a speed's told against light's. */
 	private const val TOLD = 0.001
 
+	/** How much momentum a bead gives (a block's mass, at light's speed): a small ship, some 70 blocks heavy, is to Mars and back on one. */
+	private const val BEAD = 600.0
+
 	/** How long a tick is (seconds). */
 	private const val TICK = 0.05
 
-	/** What a ship's engines push it with this tick: which way ([push], the level's axes, blocks a second squared). */
-	private class Push(val ship: ServerSubLevel, val level: ServerLevel, val push: Vector3d)
+	/** How near a ship's middle one's aboard it, to be told of it (blocks). */
+	private const val ABOARD = 64.0
+
+	/** What a ship's [engines] push it with this tick: which way ([push], the level's axes, blocks a second squared). */
+	private class Push(val ship: ServerSubLevel, val level: ServerLevel, val push: Vector3d, val engines: List<ThrusterBlockEntity>, val mass: Double)
 
 	private val pushes = ArrayList<Push>()
 
@@ -65,10 +76,24 @@ object ImpulseDrive {
 	fun may(level: Level): Boolean = level is ServerLevel && LocalFrames.frame(level.server, level.dimension())?.let { it.beside == null && it.passage == null } == true
 
 	/** [ship] pushed at impulse for this tick, by engines that'd give it [thrust] (blocks a second squared, the level's axes) as thrusters, at [throttle] (each physics step; the last is what's done). */
-	fun push(ship: ServerSubLevel, level: ServerLevel, thrust: Vector3d, throttle: Double) {
+	fun push(ship: ServerSubLevel, level: ServerLevel, thrust: Vector3d, throttle: Double, engines: List<ThrusterBlockEntity>, mass: Double) {
 		pushes.removeIf { it.ship === ship }
-		if (throttle > 0.0 && thrust.lengthSquared() > 0.0) pushes += Push(ship, level, Vector3d(thrust).mul(HARDER * throttle.pow(EASES)))
+		if (throttle > 0.0 && thrust.lengthSquared() > 0.0) pushes += Push(ship, level, Vector3d(thrust).mul(HARDER * throttle.pow(EASES)), engines, mass)
 	}
+
+	/** Whether [engine]'s one that'd push at impulse: there's fuel in it. */
+	fun runs(engine: ThrusterBlockEntity): Boolean = engine.kind === ThrusterKind.IMPULSE && (engine.fuel > 0.0 || AstronauticsConfig.Server.Flight.impulseFuel <= 0.0)
+
+	/** How many beads it takes to change the speed of what's [mass] heavy by so much momentum for its mass ([change], of light's speed). */
+	fun beads(mass: Double, change: Double): Double = mass * change / BEAD * AstronauticsConfig.Server.Flight.impulseFuel
+
+	/** Those aboard [ship] told its engines are out of fuel, now and then. */
+	fun dry(ship: ServerSubLevel, level: ServerLevel) {
+		if (level.server.tickCount % 40 != 0) return
+		for (player in aboard(level, ship)) player.displayClientMessage(Component.translatable("message.astronautics.impulse.dry"), true)
+	}
+
+	private fun aboard(level: ServerLevel, ship: ServerSubLevel) = level.players().filter { it.position().distanceTo(ship.logicalPose().position().let { Vec3(it.x(), it.y(), it.z()) }) < ABOARD }
 
 	/** A speed (blocks a second) as it's told: against light's, near enough to it. */
 	fun told(speed: Double, otherwise: (Double) -> Component): Component =
@@ -109,6 +134,8 @@ object ImpulseDrive {
 	/** [push] given for a tick to its ship's frame; whether it was. */
 	private fun go(server: MinecraftServer, push: Push): Boolean {
 		val from = LocalFrames.frame(server, push.level.dimension())?.takeIf { it.pace == 1.0 } ?: return false
+		val share = spent(push)
+		if (share <= 0.0) return false
 		// (Only it goes: what's by it is left.)
 		val frame = LocalFrames.alone(server, from, push.level, push.ship) ?: return false
 		val grid = Grid.scale(GalaxyWorld.of(server), frame.parent)
@@ -116,12 +143,21 @@ object ImpulseDrive {
 		val v = DoubleArray(3)
 		val now = LocalFrames.now(server)
 		frame.at(now, r, v)
-		val hard = push.push.length()
-		val way = doubleArrayOf(push.push.x / hard, push.push.y / hard, push.push.z / hard)
+		val hard = push.push.length() * share
+		val way = push.push.length().let { doubleArrayOf(push.push.x / it, push.push.y / it, push.push.z / it) }
 		val k = grid / SystemDimensions.LIGHT
 		val going = Relativity.pushed(DoubleArray(3) { v[it] * k }, way, hard * TICK / SystemDimensions.LIGHT)
 		LocalFrames.turn(frame, r, DoubleArray(3) { going[it] / k }, now)
 		return true
+	}
+
+	/** What [push] takes spent, as evenly as its engines have it; how much of it they'd enough for (0..1). */
+	private fun spent(push: Push): Double {
+		val takes = beads(push.mass, push.push.length() * TICK / SystemDimensions.LIGHT)
+		if (takes <= 0.0) return 1.0
+		var left = takes
+		for ((i, engine) in push.engines.sortedBy { it.fuel }.withIndex()) left -= engine.burn(left / (push.engines.size - i))
+		return 1.0 - left.coerceAtLeast(0.0) / takes
 	}
 
 	/** What's left of a stop [ship] has made, less than its engines give in a tick: it's going [by] (the level's axes, blocks a second) differently now. */

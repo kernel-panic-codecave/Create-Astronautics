@@ -1,0 +1,53 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "#c:storage_blocks/iron",
+      "required": true
+    },
+    {
+      "id": "#c:storage_blocks/copper",
+      "required": true
+    },
+    {
+      "id": "#c:storage_blocks/gold",
+      "required": true
+    },
+    {
+      "id": "#c:storage_blocks/nickel",
+      "required": true
+    },
+    {
+      "id": "#c:storage_blocks/zinc",
+      "required": true
+    },
+    {
+      "id": "#c:storage_blocks/lead",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/silver",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/tin",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/tungsten",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/platinum",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/uranium",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/osmium",
+      "required": false
+    }
+  ]
+}

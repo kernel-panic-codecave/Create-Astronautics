@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "A": {
+      "item": "astronautics:doped_aresite"
+    },
+    "U": {
+      "tag": "c:plates/copper"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    }
+  },
+  "pattern": [
+    "SAS",
+    "AUA",
+    "SCS"
+  ],
+  "result": {
+    "count": 4,
+    "id": "astronautics:synchrotron_magnet"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "H": {
+      "item": "create:shaft"
+    },
+    "U": {
+      "tag": "c:plates/copper"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    }
+  },
+  "pattern": [
+    " H ",
+    "UPU",
+    "SCS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:synchrotron_cavity"
+  }
+}

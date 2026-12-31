@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.space.Seated
+import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.phys.Vec3
+import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
+import java.util.UUID
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
@@ -145,6 +150,43 @@ class PlanetGravityGameTest {
 			SubLevelContainer.getContainer(surface)!!.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
 			surface.setChunkForced(base.x shr 4, base.z shr 4, false)
 			assertTrue(abs(fell / pull - 1.0) < 0.05) { "it falls $fell faster each second, by a pull of $pull" }
+			succeed()
+		}
+	}
+
+	/** A ship put together on the Moon, one that came there from another level, and ones that did far out over its ground: let fall, each comes to rest on it. */
+	@GameTest(template = "empty", batch = "astronautics_ships_stand", timeoutTicks = 1200)
+	fun GameTestHelper.shipsStandOnTheMoon() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val moon = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.name == "Moon" }
+		val surface = PlanetSurfaces.surface(server, galaxy.home.id, moon.body!!)!!
+		class Drop(val name: String, val x: Int, val z: Int, val crosses: Boolean) { var id: UUID? = null; var ground = 0 }
+		val drops = listOf(Drop("made there", 400, 800, false), Drop("come there", 480, 800, true), Drop("made far out", 668_800, -95_470, false), Drop("come far out", 668_880, -95_470, true))
+		var tick = 0
+		onEachTick {
+			tick++
+			if (tick == 1) for (drop in drops) for (x in -2..2) for (z in -2..2) surface.setChunkForced((drop.x shr 4) + x, (drop.z shr 4) + z, true)
+			if (tick == 40) for (drop in drops) {
+				drop.ground = surface.getHeight(Heightmap.Types.MOTION_BLOCKING, drop.x, drop.z)
+				val from = if (drop.crosses) level else surface
+				val base = if (drop.crosses) absolutePos(BlockPos(1, 2, 1)) else BlockPos(drop.x, 300, drop.z)
+				from.setBlock(base, Blocks.IRON_BLOCK.defaultBlockState(), 3)
+				val ship = SubLevelAssemblyHelper.assembleBlocks(from, base, listOf(base), BoundingBox3i(base, base))
+				drop.id = ship.uniqueId
+				val at = Vec3(drop.x + 0.5, drop.ground + 20.0, drop.z + 0.5)
+				if (drop.crosses) Seated.move(ship, from, surface, at, Quaterniond(), IPSableBridge.Velocity(Vector3d(), Vector3d())) ?: fail("${drop.name}: not moved")
+				else RigidBodyHandle.of(ship)!!.teleport(Vector3d(at.x, at.y, at.z), Quaterniond())
+			}
+			if (tick < 600) return@onEachTick
+			val container = SubLevelContainer.getContainer(surface)!!
+			val over = drops.map { drop -> drop.name to ((container.getSubLevel(drop.id!!) as? ServerSubLevel)?.let { it.logicalPose().position().y() - drop.ground } ?: Double.NaN) }
+			CreateAstronautics.LOGGER.info("Planet gravity: let fall on the Moon, {}", over.joinToString { (name, high) -> "$name: $high over its ground" })
+			for (drop in drops) {
+				(container.getSubLevel(drop.id!!) as? ServerSubLevel)?.let { container.removeSubLevel(it, SubLevelRemovalReason.REMOVED) }
+				for (x in -2..2) for (z in -2..2) surface.setChunkForced((drop.x shr 4) + x, (drop.z shr 4) + z, false)
+			}
+			assertTrue(over.all { it.second in -3.0..3.0 }) { "over the ground they were let fall on: $over" }
 			succeed()
 		}
 	}

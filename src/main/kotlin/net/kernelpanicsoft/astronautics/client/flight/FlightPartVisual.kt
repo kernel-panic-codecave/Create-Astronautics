@@ -22,6 +22,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.texture.OverlayTexture
+import net.minecraft.core.Direction
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.entity.BlockEntity
@@ -45,6 +46,10 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 	private var builtBy: Any? = null
 	private var built = false
 
+	/** The light its parts were last lit by, and whether they've been put in their places since they were made. */
+	private var litBy = 0
+	private var placed = false
+
 	init {
 		build()
 	}
@@ -53,7 +58,10 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		instances.forEach { it.second.delete() }
 		builtFor = SolidParts.styled(entity)
 		builtBy = look.key(entity)
+		// (Reaching other sections than it did.)
+		if (builtBy != sectionsFor && look.lit(entity) != null) collector?.let(::setSectionCollector)
 		built = true
+		placed = false
 		val light = LevelRenderer.getLightColor(level, entity.blockPos)
 		// (None where its renderer draws them: SolidParts.)
 		val parts = if (SolidParts.drawnByRenderer(entity)) emptyList() else look.parts(entity)
@@ -72,7 +80,11 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		effect.step(1f, context.partialTick())
 		// (Looked up each frame: Flywheel isn't told, here, of a lamp put down or taken away beside it, nor are its sections'.)
 		val light = LevelRenderer.getLightColor(level, entity.blockPos)
+		val all = !look.still || light != litBy || !placed
+		litBy = light
+		placed = true
 		for ((part, instance) in instances) {
+			if (!all && part.move == null && part.lit == null) continue
 			val mesh = FlightMeshes.meshes[part.mesh] ?: continue
 			instance.setTransform(Matrix4f().translate(visualPos.x.toFloat(), visualPos.y.toFloat(), visualPos.z.toFloat())
 				.mul(SolidParts.placement(entity, look, part, mesh, effect)))
@@ -86,9 +98,18 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		instance.color((tint.x * 255).toInt().coerceIn(0, 255), (tint.y * 255).toInt().coerceIn(0, 255), (tint.z * 255).toInt().coerceIn(0, 255))
 	}
 
+	private var collector: SectionTrackedVisual.SectionCollector? = null
+	private var sectionsFor: Any? = null
+
 	// (Lit from the sections round it: its footprint reaches a block or more past its own.)
 	override fun setSectionCollector(collector: SectionTrackedVisual.SectionCollector) {
+		this.collector = collector
 		val sections = LongOpenHashSet()
+		look.lit(entity)?.let { places ->
+			for (at in places) for (side in Direction.entries) sections.add(SectionPos.asLong(at.relative(side)))
+			sectionsFor = look.key(entity)
+			return collector.sections(sections)
+		}
 		val pos = entity.blockPos
 		val reach = look.reach(entity)
 		val across = (-reach..reach step 2 * reach).toList().let { if (reach > 8) it + 0 else it }

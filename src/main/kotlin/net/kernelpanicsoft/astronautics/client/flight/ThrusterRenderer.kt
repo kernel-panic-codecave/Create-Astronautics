@@ -31,6 +31,7 @@ class ThrusterEffect(entity: ThrusterBlockEntity) : FlareEffect<ThrusterBlockEnt
 	private var heat = 0f
 	private var spin = 0f
 	private var beat = 0f
+	private var fuel = 0f
 	private val tilt = Vector2f()
 	private val moved = Vector3f()
 
@@ -41,6 +42,7 @@ class ThrusterEffect(entity: ThrusterBlockEntity) : FlareEffect<ThrusterBlockEnt
 		heat += (throttle - heat) * (1f - exp(-dt / heatTime))
 		tilt.lerp(entity.tilt, 1f - exp(-dt / TILT_TIME))
 		moved.set(0f, 1f, 0f).rotateZ(toRadians(tilt.y.toDouble()).toFloat()).rotateX(toRadians(tilt.x.toDouble()).toFloat()).sub(0f, 1f, 0f)
+		fuel += ((if (entity.fuel > 0.0) 1f else 0f) - fuel) * (1f - exp(-dt / FUEL_TIME))
 		beat = (beat + (BEAT + throttle * BEATS) * dt) % 1f
 		spin = (spin + throttle * SPIN_RATE * dt) % 360f
 	}
@@ -50,6 +52,7 @@ class ThrusterEffect(entity: ThrusterBlockEntity) : FlareEffect<ThrusterBlockEnt
 		"heat" -> heat
 		"spin" -> spin
 		"beat" -> beat
+		"fuel" -> fuel
 		"gimbal_pitch" -> tilt.x
 		"gimbal_yaw" -> tilt.y
 		"flame_x" -> moved.x
@@ -61,6 +64,7 @@ class ThrusterEffect(entity: ThrusterBlockEntity) : FlareEffect<ThrusterBlockEnt
 	private companion object {
 		const val THROTTLE_TIME = 0.08f
 		const val TILT_TIME = 0.15f
+		const val FUEL_TIME = 0.5f
 		const val HEAT_RISE = 2.5f
 		const val HEAT_FALL = 6f
 		const val SPIN_RATE = 1080f

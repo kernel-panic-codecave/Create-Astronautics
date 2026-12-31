@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseEngineBlock
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
+import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
@@ -23,9 +24,9 @@ import kotlin.math.PI
  * from within ([glow]: a lamp, a screen), its light changing by its effect's values ([lit]: its colour now, in [tint]'s place).
  */
 class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val place: Matrix4f? = null, val texture: ResourceLocation? = null,
-	val glow: Boolean = false, val tile: SheetTile? = null, val lit: ((FlareEffect<*>) -> Vector3f)? = null, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
+	val glow: Boolean = false, val tile: SheetTile? = null, val lit: ((FlareEffect<*>) -> Vector3f)? = null, val move: ((FlareEffect<*>, Matrix4f) -> Unit)? = null) {
 	fun transform(effect: FlareEffect<*>?, into: Matrix4f): Matrix4f {
-		if (effect != null) move(effect, into)
+		if (effect != null) move?.invoke(effect, into)
 		return into
 	}
 }
@@ -57,6 +58,12 @@ abstract class FlightLook<T : BlockEntity> {
 
 	/** How far [entity]'s drawn from its block (blocks): what it's lit from. */
 	open fun reach(entity: T): Int = 2
+
+	/** Where it's lit from, for one drawn farther from its block than that's any good for: the places its parts are; null for [reach]. */
+	open fun lit(entity: T): Collection<BlockPos>? = null
+
+	/** Whether all it has that moves is moved by its parts' own values, or lit by them: the rest are put in their places once. */
+	open val still: Boolean = false
 
 	/** A new effect host for [entity] (its values: FlightEffects keeps one each). */
 	abstract fun effect(entity: T): FlareEffect<T>

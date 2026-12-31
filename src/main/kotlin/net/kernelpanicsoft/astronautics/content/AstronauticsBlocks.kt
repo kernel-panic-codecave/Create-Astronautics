@@ -32,6 +32,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockBehaviour
 import net.minecraft.world.level.material.MapColor
 import net.minecraft.world.level.material.PushReaction
+import net.neoforged.neoforge.capabilities.Capabilities
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent
 import net.neoforged.neoforge.registries.DeferredBlock
 import net.neoforged.neoforge.registries.DeferredHolder
 import net.neoforged.neoforge.registries.DeferredItem
@@ -43,6 +45,14 @@ import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogey
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogeyBlock
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogeyBlockEntity
 import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlock
+import net.kernelpanicsoft.astronautics.content.synchrotron.Synchrotron
+import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronCavityBlock
+import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronCavityBlockEntity
+import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronCavityItem
+import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronChamberBlock
+import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronChamberBlockEntity
+import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronMagnetItem
+import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronRingBlock
 import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlock
@@ -164,6 +174,28 @@ object AstronauticsBlocks {
 
 	val COMPACT_WARP_DRIVE_ITEM = ITEMS.register("compact_warp_drive") { -> BlockItem(COMPACT_WARP_DRIVE.get(), Item.Properties()) }
 
+	/** The synchrotron ([Synchrotron]): its chamber, what its ring passes through, and the cavities in that; and what the ring's laid with. */
+	val SYNCHROTRON_CHAMBER: DeferredBlock<SynchrotronChamberBlock> = BLOCKS.register("synchrotron_chamber") { ->
+		SynchrotronChamberBlock(ring().requiresCorrectToolForDrops().lightLevel { 7 })
+	}
+	val SYNCHROTRON_RING: DeferredBlock<SynchrotronRingBlock> = BLOCKS.register("synchrotron_ring") { -> SynchrotronRingBlock(ring().noLootTable()) }
+	val SYNCHROTRON_CAVITY: DeferredBlock<SynchrotronCavityBlock> = BLOCKS.register("synchrotron_cavity") { -> SynchrotronCavityBlock(ring().noLootTable()) }
+	val SYNCHROTRON_CHAMBER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<SynchrotronChamberBlockEntity>> = BLOCK_ENTITY_TYPES.register("synchrotron_chamber") { ->
+		BlockEntityType.Builder.of({ pos, state -> SynchrotronChamberBlockEntity(SYNCHROTRON_CHAMBER_ENTITY.get(), pos, state) }, SYNCHROTRON_CHAMBER.get()).build(null)
+	}
+	val SYNCHROTRON_CAVITY_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<SynchrotronCavityBlockEntity>> = BLOCK_ENTITY_TYPES.register("synchrotron_cavity") { ->
+		BlockEntityType.Builder.of({ pos, state -> SynchrotronCavityBlockEntity(SYNCHROTRON_CAVITY_ENTITY.get(), pos, state) }, SYNCHROTRON_CAVITY.get()).build(null)
+	}
+	val SYNCHROTRON_CHAMBER_ITEM = ITEMS.register("synchrotron_chamber") { -> BlockItem(SYNCHROTRON_CHAMBER.get(), Item.Properties()) }
+	val SYNCHROTRON_MAGNET: DeferredItem<SynchrotronMagnetItem> = ITEMS.register("synchrotron_magnet") { -> SynchrotronMagnetItem(Item.Properties()) }
+	val SYNCHROTRON_CAVITY_ITEM: DeferredItem<SynchrotronCavityItem> = ITEMS.register("synchrotron_cavity") { -> SynchrotronCavityItem(Item.Properties()) }
+
+	/** Matter pressed till its electrons can be no nearer one another, a bead of it held in a field: what impulse engines run on. */
+	val DEGENERATE_MATTER: DeferredItem<Item> = ITEMS.register("degenerate_matter") { -> Item(Item.Properties().stacksTo(16)) }
+
+	private fun ring(): BlockBehaviour.Properties =
+		BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).strength(4.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK)
+
 	/** Ships' flight parts (Flight): thrusters, RCS jets, gyroscopes, the control panel. */
 	val ION_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("ion_thruster") { ->
 		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.ION)
@@ -272,6 +304,10 @@ object AstronauticsBlocks {
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())
 				output.accept(COMPACT_WARP_DRIVE_ITEM.get())
+				output.accept(SYNCHROTRON_CHAMBER_ITEM.get())
+				output.accept(SYNCHROTRON_MAGNET.get())
+				output.accept(SYNCHROTRON_CAVITY_ITEM.get())
+				output.accept(DEGENERATE_MATTER.get())
 				output.accept(ION_THRUSTER_ITEM.get())
 				output.accept(HYDROGEN_THRUSTER_ITEM.get())
 				output.accept(ATMOSPHERIC_THRUSTER_ITEM.get())
@@ -304,6 +340,10 @@ object AstronauticsBlocks {
 		MOD_BUS.addListener(RegisterEvent::class.java) { event ->
 			// (The style needs the bogey block: built once blocks are registered.)
 			if (event.registryKey == Registries.BLOCK_ENTITY_TYPE) MaglevBogey.init()
+		}
+		MOD_BUS.addListener(RegisterCapabilitiesEvent::class.java) { event ->
+			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SYNCHROTRON_CHAMBER_ENTITY.get()) { chamber, _ -> chamber.piped }
+			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, THRUSTER_ENTITY.get()) { thruster, _ -> thruster.fuelled }
 		}
 	}
 }
