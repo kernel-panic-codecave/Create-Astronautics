@@ -15,6 +15,7 @@ import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.ShipOrbits
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.world.Ores
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
@@ -199,6 +200,15 @@ object Satellites {
 			listOfNotNull(data.kept[player.uuid]?.get(planet)?.let { player.uuid to it })
 	}
 
+	/** All that's been seen of [planet] for [player]. */
+	fun seen(player: ServerPlayer, planet: Planet): List<Survey> = known(player, planet).map { it.second.survey }
+
+	/** How common each ore is on [planet]. */
+	fun ores(server: MinecraftServer, planet: Planet): List<Ores.Amount> {
+		val galaxy = GalaxyWorld.of(server)
+		return Ores.common(server, planet.star, galaxy.system(galaxy.star(planet.star) ?: return emptyList()).body(planet.path) ?: return emptyList())
+	}
+
 	/** To the server: what's there of planet [path] of [star]'s that's news since [stamp]? */
 	@Serializable
 	data class Ask(val star: Long, val path: String, val stamp: Long) : ServerboundPacket {
@@ -212,21 +222,21 @@ object Satellites {
 				1 -> all.single().second.packed()
 				else -> LodFormat.compress(Survey().also { for ((_, seen) in all) it.merge(seen.survey) }.cells)
 			}
-			AstronauticsNetwork.toPlayer(player, Told(star, path, now, cells))
+			AstronauticsNetwork.toPlayer(player, Told(star, path, now, cells, if (all.isEmpty()) emptyList() else ores(player.server, Planet(star, path))))
 		}
 	}
 
-	/** To a player: what they've got of planet [path] of [star]'s from satellites, by [stamp] ([cells]: a [Survey]'s, packed; none: nothing). */
+	/** To a player: what they've got of planet [path] of [star]'s from satellites, by [stamp] ([cells]: a [Survey]'s, packed; none: nothing), and the [ores] that's found. */
 	@Serializable
-	data class Told(val star: Long, val path: String, val stamp: Long, val cells: ByteArray) : ClientboundPacket {
+	data class Told(val star: Long, val path: String, val stamp: Long, val cells: ByteArray, val ores: List<Ores.Amount>) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) {
-			here[Planet(star, path)] = Here(stamp, if (cells.isEmpty()) null else Survey(LodFormat.decompress(cells, Survey.WIDE * Survey.HIGH)))
+			here[Planet(star, path)] = Here(stamp, if (cells.isEmpty()) null else Survey(LodFormat.decompress(cells, Survey.WIDE * Survey.HIGH)), ores)
 		}
 	}
 
 	// --- The client's ---
 
-	private class Here(val stamp: Long, val survey: Survey?)
+	private class Here(val stamp: Long, val survey: Survey?, val ores: List<Ores.Amount>)
 	private val here = ConcurrentHashMap<Planet, Here>()
 	private val asked = ConcurrentHashMap<Planet, Long>()
 	private const val ASK_AGAIN = 3_000_000_000L
@@ -241,6 +251,9 @@ object Satellites {
 		}
 		return last?.survey
 	}
+
+	/** On the client: how common each ore is on [planet], as satellites have found ([client]); none if they haven't. */
+	fun clientOres(planet: Planet): List<Ores.Amount> = here[planet]?.ores ?: emptyList()
 
 	/** On the client: forgets it all (a world left). */
 	fun forgetClient() { here.clear(); asked.clear() }

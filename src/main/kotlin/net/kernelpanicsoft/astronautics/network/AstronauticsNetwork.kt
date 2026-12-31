@@ -14,6 +14,7 @@ import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.map.SharedMaps
+import net.kernelpanicsoft.astronautics.map.Structures
 import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
@@ -48,6 +49,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			FarShips.Gone::class,
 			ShipOrbits.Told::class,
 			Satellites.Told::class,
+			Structures.Told::class,
 			SharedMaps.Sharing::class,
 			SharedMaps.Want::class,
 			SharedMaps.Tile::class,
@@ -69,7 +71,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 		)
 		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, NavballModule.Hold::class, FlightComputers.Edit::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
 			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class, ShipOrbits.Ask::class, TimeWarp.Ask::class,
-			Satellites.Ask::class, SharedMaps.Have::class, SharedMaps.Give::class, SurveyScanner.Set::class)
+			Satellites.Ask::class, Structures.Ask::class, SharedMaps.Have::class, SharedMaps.Give::class, SurveyScanner.Set::class)
 		register()
 	}
 }

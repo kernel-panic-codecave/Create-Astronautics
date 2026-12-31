@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.minecraft.world.level.levelgen.GenerationStep
+import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.core.registries.Registries
+import net.kernelpanicsoft.astronautics.client.map.StructureMarks
+import net.kernelpanicsoft.astronautics.map.Structures
 import com.simibubi.create.content.contraptions.actors.seat.SeatBlock
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
@@ -609,6 +614,12 @@ class MapClientTest {
 					val scanner = BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { level.getBlockState(it).`is`(AstronauticsBlocks.SURVEY_SCANNER.get()) }.immutable()
 					val each = Satellites.data(server).satellites.values.singleOrNull() ?: error("no satellite of a ship with a scanner on it in orbit")
 					satellite = each.id
+					val ores = Satellites.ores(server, each.over!!)
+					CreateAstronautics.LOGGER.info("Map: columns apart, Earth's ores, blocks a chunk: {}", ores.joinToString { "${it.id} ${"%.1f".format(it.blocks)} at ${it.best}" })
+					val galaxy = GalaxyWorld.of(server)
+					CreateAstronautics.LOGGER.info("Map: columns apart, Mars's ores, blocks a chunk: {}", galaxy.system(galaxy.home).bodies.first { it.name == "Mars" }.let { Satellites.ores(server, Satellites.Planet(galaxy.home.id, it.path)) }.joinToString { "${it.id} ${"%.1f".format(it.blocks)} at ${it.best}" })
+					fun much(ore: String) = ores.firstOrNull { it.id == "c:ores/$ore" }?.blocks ?: 0.0
+					check(much("coal") > much("gold") && much("iron") > much("diamond") && much("diamond") > 0.5) { "Earth's ores aren't as the game's: $ores" }
 					check(each.over?.path == earth.path && each.owner == player.uuid) { "it's over ${each.over}, ${each.ownerName}'s" }
 					// (As if it had been there an hour and a half.)
 					each.until -= 5400.0
@@ -620,6 +631,9 @@ class MapClientTest {
 				waitTicks(20)
 				check(computeOnClient { it.screen is ScannerScreen }) { "the scanner's screen didn't open" }
 				takeScreenshot("map_satellite_screen$under")
+				runOnClient { (it.screen as ScannerScreen).list.picked = "c:ores/copper" }
+				waitTicks(5)
+				takeScreenshot("map_satellite_screen_ore$under")
 				runOnClient { it.setScreen(null) }
 
 				// (Left there: gone down to the ground it's passed over, and further on in time, nobody near it.)
@@ -659,6 +673,7 @@ class MapClientTest {
 				look("near", 64.0)
 				look("close", 20.0)
 				check(computeOnClient { Surveyed.spot(planet, from.first, from.second) } != null) { "the ground it's passed over isn't told of" }
+				structures(this, planet, from, satellite!!, under)
 				look("lean", 0.24)
 				for (i in 0 until 100) { if (computeOnClient { mc -> VoxelLod.mapProgress(mc.level!!).let { it.first > 0 && it.second == 0 } }) break; waitTicks(5) }
 				waitTicks(20)
@@ -673,6 +688,11 @@ class MapClientTest {
 				fun all() { var still = 0; var n = 0; while (n++ < 300) { waitTicks(4); still = if (computeOnClient { Surveyed.coming } == 0) still + 1 else 0; if (still > 9) break }; CreateAstronautics.LOGGER.info("Map: columns apart, satellite's globe: {} to come after {} ticks", computeOnClient { Surveyed.coming }, 100 + 4 * n) }
 				waitTicks(100); all()
 				takeScreenshot("map_satellite_globe$under")
+				check(computeOnClient { Satellites.clientOres(planet) }.any { it.id == "c:ores/iron" }) { "none of Earth's ores on the map" }
+				runOnClient { (it.screen as MapScreen).list.picked = "c:ores/iron" }
+				waitTicks(5)
+				takeScreenshot("map_satellite_globe_ore$under")
+				runOnClient { (it.screen as MapScreen).list.picked = null }
 				runOnClient { (it.screen as MapScreen).system!!.back(1.9 * earth.radius) }
 				waitTicks(100); all()
 				takeScreenshot("map_satellite_globe_far$under")
@@ -681,6 +701,52 @@ class MapClientTest {
 				if (under.isEmpty()) shared(this, satellite!!, planet, from)
 			} finally { runOnClient { it.setScreen(null); it.options.framerateLimit().set(limit) } }
 		}
+	}
+
+	/** The structures under where it's passed over: those marked on the map are where the generator puts them, and no others are there; from high up, only that there's something. */
+	private fun ClientGameTestContext.structures(world: TestSingleplayerContext, planet: Satellites.Planet, from: Pair<Int, Int>, satellite: UUID, under: String) {
+		fun look(name: String) {
+			runOnClient { (it.screen as MapScreen).look(from.first.toDouble(), from.second.toDouble(), 6.0) }
+			val start = System.nanoTime()
+			waitTicks(20)
+			for (i in 0 until 400) { if (computeOnClient { Structures.coming } == 0) break; waitTicks(5) }
+			CreateAstronautics.LOGGER.info("Map: columns apart, structures from orbit{}: {} regions still to come after {} s", name, computeOnClient { Structures.coming }, (System.nanoTime() - start) / 1e9)
+			waitTicks(20)
+			takeScreenshot("map_satellite_structures$name$under")
+		}
+		look("")
+		val drawn = computeOnClient { StructureMarks.drawn }
+		CreateAstronautics.LOGGER.info("Map: columns apart, structures from orbit: {} in sight, {}", drawn.size, drawn.groupingBy { it.name }.eachCount())
+		check(drawn.isNotEmpty() && drawn.none { it.name.isEmpty() }) { "no structures seen, or not what they are: ${drawn.size}" }
+		world.onServer { server ->
+			val level = server.overworld()
+			val registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE)
+			val rx = from.first.floorDiv(Structures.REGION); val rz = from.second.floorDiv(Structures.REGION)
+			val start = System.nanoTime()
+			val told = Structures.region(level, rx, rz).join()
+			// (Each one's chunk begun as the world's is, or one beside it, a village's middle being off its first piece's corner: the same there; and of those with none told of, some: none there.)
+			fun there(cx: Int, cz: Int) = level.getChunk(cx, cz, ChunkStatus.STRUCTURE_STARTS).allStarts.filter { (structure, begun) -> begun.isValid && structure.step() == GenerationStep.Decoration.SURFACE_STRUCTURES }.keys.map { registry.getKey(it).toString() }
+			val some = told.take(40)
+			val wrong = some.filter { (-1..1).none { dx -> (-1..1).any { dz -> it.name in there((it.x shr 4) + dx, (it.z shr 4) + dz) } } }
+			val chunks = told.map { (it.x shr 4) to (it.z shr 4) }.toHashSet()
+			var missed = 0; var looked = 0
+			for (k in 0 until 900) {
+				val cx = rx * Structures.CHUNKS + (k * 37) % Structures.CHUNKS; val cz = rz * Structures.CHUNKS + (k * 101 + k / 128) % Structures.CHUNKS
+				if ((-1..1).any { dx -> (-1..1).any { dz -> (cx + dx) to (cz + dz) in chunks } }) continue
+				looked++
+				missed += there(cx, cz).size
+			}
+			CreateAstronautics.LOGGER.info("Map: columns apart, structures from orbit: {} in a region, {} of {} not there: {}; {} missed in {} other chunks; {} s", told.size, wrong.size, some.size, wrong.map { it.name }, missed, looked, (System.nanoTime() - start) / 1e9)
+			check(wrong.size <= some.size / 20) { "${wrong.size} of ${some.size} structures seen from orbit aren't there" }
+		}
+		// (Seen from higher: something's there, not what.)
+		var was = ByteArray(0)
+		world.onServer { Satellites.data(it).satellites[satellite]!!.seen[planet]!!.let { seen -> was = seen.survey.cells.copyOf(); for (i in was.indices) if (was[i].toInt() != 0) seen.survey.cells[i] = 9; seen.revision++ } }
+		waitTicks(100)
+		look("_far")
+		check(computeOnClient { StructureMarks.drawn }.let { all -> all.isNotEmpty() && all.all { it.name.isEmpty() } }) { "from high up it's told what they are, or they aren't seen" }
+		world.onServer { Satellites.data(it).satellites[satellite]!!.seen[planet]!!.let { seen -> for (i in was.indices) if (was[i].toInt() != 0) seen.survey.cells[i] = was[i]; seen.revision++ } }
+		waitTicks(100)
 	}
 
 	/** [satellite] shared with someone who isn't here: this player's map is the server's too, and what that one's seen comes to it; then not shared, what it saw is kept. */

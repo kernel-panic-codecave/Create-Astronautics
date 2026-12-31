@@ -12,6 +12,7 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.network.UuidSerializer
+import net.kernelpanicsoft.astronautics.world.Ores
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
@@ -146,11 +147,11 @@ object SurveyScanner {
 
 	/**
 	 * To a player: the scanner at [pos], [owner]'s ([mine]: to be changed by them), told to [access] and the [chosen] of those it could be ([known]); its
-	 * ship in orbit round [over] ("" none), so [high], [share] of that seen.
+	 * ship in orbit round [over] ("" none), so [high], [share] of that seen, and the [ores] there.
 	 */
 	@Serializable
 	data class Show(val pos: SBlockPos, val owner: String, val mine: Boolean, val access: Satellites.Access, val chosen: List<Someone>, val known: List<Someone>,
-			val ship: Boolean, val over: String, val high: Double, val share: Double) : ClientboundPacket {
+			val ship: Boolean, val over: String, val high: Double, val share: Double, val ores: List<Ores.Amount>) : ClientboundPacket {
 		override fun handleOnClient(context: IPacketContext) = ScannerScreen.open(this)
 	}
 
@@ -186,6 +187,6 @@ object SurveyScanner {
 		val name = over?.let { galaxy.star(it.star)?.let(galaxy::system)?.body(it.path)?.name } ?: ""
 		val chosen = scanner.chosen.map { (id, name) -> Someone(id, name) }
 		AstronauticsNetwork.toPlayer(player, Show(pos, scanner.ownerName, mayChange(player, scanner), scanner.access, chosen, (chosen + others(player, scanner)).distinctBy { it.id },
-			satellite?.ship != null, name, satellite?.high ?: 0.0, over?.let { satellite.seen[it]?.survey?.share() } ?: 0.0))
+			satellite?.ship != null, name, satellite?.high ?: 0.0, over?.let { satellite.seen[it]?.survey?.share() } ?: 0.0, over?.takeIf { it in satellite.seen }?.let { Satellites.ores(player.server, it) } ?: emptyList()))
 	}
 }
