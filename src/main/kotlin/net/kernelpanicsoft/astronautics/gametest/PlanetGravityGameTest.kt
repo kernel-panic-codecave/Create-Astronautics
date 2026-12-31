@@ -10,8 +10,6 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
-import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
-import net.minecraft.core.SectionPos
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
@@ -156,7 +154,7 @@ class PlanetGravityGameTest {
 		}
 	}
 
-	/** A ship put together on the Moon, one that came there from another level, and ones that did far out over its ground: let fall, each comes to rest on it. */
+	/** A ship put together on the Moon, one that came there from another level, and ones that did far out over its ground: let fall, each comes to rest on it (whatever's been before it: tools/ipa-rapier-f64). */
 	@GameTest(template = SMALL, batch = "astronautics_ships_stand", timeoutTicks = 1200)
 	fun GameTestHelper.shipsStandOnTheMoon() {
 		val server = level.server
@@ -181,20 +179,6 @@ class PlanetGravityGameTest {
 				else RigidBodyHandle.of(ship)!!.teleport(Vector3d(at.x, at.y, at.z), Quaterniond())
 			}
 			val container = SubLevelContainer.getContainer(surface)!!
-			if (tick > 40 && tick % 40 == 0) for (drop in drops) {
-				val ship = container.getSubLevel(drop.id!!) as? ServerSubLevel ?: continue
-				val system = SubLevelPhysicsSystem.get(surface)!!
-				val tickets = system.ticketManager.let { m -> m.javaClass.getDeclaredField("physicsChunks").also { it.isAccessible = true }.get(m) as Map<*, *> }
-				val chunk = surface.getChunk(drop.x shr 4, drop.z shr 4)
-				val top = BlockPos(drop.x, drop.ground - 1, drop.z)
-				val section = chunk.getSection(chunk.getSectionIndex(top.y))
-				CreateAstronautics.LOGGER.info("Stands: {} at {}, ground {} of {}, section only air {}, tracked {}", drop.name, ship.logicalPose().position(), drop.ground, surface.getBlockState(top), section.hasOnlyAir(), SectionPos.of(top) in tickets)
-				if (tick == 400 && ship.logicalPose().position().y() < drop.ground - 3) {
-					// Its ground put in again, and it dropped on it again.
-					for (dy in -1..1) SectionPos.of(top).let { at -> if (chunk.getSectionIndexFromSectionY(at.y + dy) in chunk.sections.indices) system.pipeline.handleChunkSectionAddition(chunk.getSection(chunk.getSectionIndexFromSectionY(at.y + dy)), at.x, at.y + dy, at.z, false) }
-					RigidBodyHandle.of(ship)!!.let { it.teleport(Vector3d(drop.x + 0.5, drop.ground + 5.0, drop.z + 0.5), Quaterniond()); it.addLinearAndAngularVelocity(it.getLinearVelocity(Vector3d()).negate(), Vector3d()) }
-				}
-			}
 			if (tick < 600) return@onEachTick
 			val over = drops.map { drop -> drop.name to ((container.getSubLevel(drop.id!!) as? ServerSubLevel)?.let { it.logicalPose().position().y() - drop.ground } ?: Double.NaN) }
 			CreateAstronautics.LOGGER.info("Planet gravity: let fall on the Moon, {}", over.joinToString { (name, high) -> "$name: $high over its ground" })

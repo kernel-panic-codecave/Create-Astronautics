@@ -351,7 +351,7 @@ index cbcc9a4..94afe6f 100644
  use rapier3d::prelude::{RigidBodyHandle, RigidBodyVelocity};
  
 diff --git a/natives/rapier/src/dispatcher.rs b/natives/rapier/src/dispatcher.rs
-index 653b357..7cc326a 100644
+index 653b357..695d89d 100644
 --- a/natives/rapier/src/dispatcher.rs
 +++ b/natives/rapier/src/dispatcher.rs
 @@ -6,11 +6,15 @@
@@ -372,7 +372,19 @@ index 653b357..7cc326a 100644
  use rapier3d::parry::query::details::{NormalConstraints, contact_manifold_cuboid_cuboid_shapes};
  use rapier3d::parry::query::{
      ClosestPoints, Contact, ContactManifold, ContactManifoldsWorkspace, DefaultQueryDispatcher,
-@@ -789,8 +793,8 @@ impl SableDispatcher {
+@@ -187,6 +191,11 @@ where
+ 
+             if g1.is_static && !g2.is_static {
+                 self.world_vs_world::<ContactData>(pos12, g1, g2, prediction, manifolds, false);
++            } else if !g1.is_static && g2.is_static {
++                // Create: Astronautics: the terrain second. The broad phase orders a pair by its colliders' places in
++                // their arena, and a body can have a lower place than its level's terrain (freed before the level was
++                // loaded): without this it fell through the ground.
++                self.world_vs_world::<ContactData>(&pos12.inverse(), g2, g1, prediction, manifolds, true);
+             } else if !g1.is_static && !g2.is_static {
+                 // Immersive Portals: Aeronautics: exact chart check. Collision groups only have 16
+                 // chart bits and wrap above 16 dimensions; shapes carry the exact chart (an image
+@@ -789,8 +798,8 @@ impl SableDispatcher {
              let local_bounds_max = body.local_bounds_max.unwrap();
  
              let body_aabb = Aabb::new(
@@ -383,7 +395,7 @@ index 653b357..7cc326a 100644
              );
  
              local_aabb = local_aabb.intersection(&body_aabb).unwrap_or(local_aabb);
-@@ -816,8 +820,8 @@ impl SableDispatcher {
+@@ -816,8 +825,8 @@ impl SableDispatcher {
              return local_aabb;
          };
          let body_aabb = Aabb::new(
