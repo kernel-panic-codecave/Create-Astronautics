@@ -857,6 +857,9 @@ push that way. For KSP's flight, by roles:
     common ones ready made. And a tool that lays a whole ring, cone or taper of them: how wide, how many sides, how tall.
   - **For the air's sake** each piece knows its true faces (which way, how big), not its cube's: what drag, lift and entry's
     heat go by, only those open to the flow counted, so a pointed nose is worth building. Aerodynamics (step 10) needs these first.
+  - **Windows of any shape** (the user's) in the same panels: a panel may be glass, whole or framed, its corners as free as a hull's,
+    so canopies, portholes and long bridge windows follow the hull's curve. Air-tight as the rest. To check: glass sorted with other
+    see-through blocks, and under shader packs.
   - **Control surfaces** (the user's): ailerons, elevators, rudders and flaps, hinged on a wing's back edge and shaped as hulls are,
     turned a few degrees either way; what they push goes by the air's thickness and the speed through it, so they do nothing in space.
     Copycats too, as the hull panels. These and the controller wait for aerodynamics (step 10).
