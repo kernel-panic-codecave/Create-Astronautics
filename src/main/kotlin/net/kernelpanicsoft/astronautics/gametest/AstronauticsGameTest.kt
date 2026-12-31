@@ -74,6 +74,8 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<GalaxyMapClientTest>(only)) register<GalaxyMapClientTest>()
 			if (wants<MapClientTest>(only)) register<MapClientTest>()
 			if (wants<DrivesClientTest>(only)) register<DrivesClientTest>()
+			if (wants<AntigravityClientTest>(only)) register<AntigravityClientTest>()
+			if (wants<JoinedStyleClientTest>(only)) register<JoinedStyleClientTest>()
 			if (wants<SynchrotronClientTest>(only)) register<SynchrotronClientTest>()
 			if (wants<SwiftSkyClientTest>(only)) register<SwiftSkyClientTest>()
 			if (wants<WarpSkyClientTest>(only)) register<WarpSkyClientTest>()
