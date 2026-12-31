@@ -154,6 +154,8 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 
 	/** Its ring's laid ([radius]: 0, it's gone), with nothing to drive it yet; and it's [given] a cavity at [at]. */
 	internal fun laid(radius: Int) {
+		// (Placed only just now, it isn't loaded till the next tick.)
+		level?.let { Synchrotron.load(it, worldPosition) }
 		this.radius = radius
 		fitted = 0
 		power = 0f
