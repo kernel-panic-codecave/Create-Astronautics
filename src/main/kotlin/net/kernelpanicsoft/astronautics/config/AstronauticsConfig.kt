@@ -316,6 +316,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.map.relief.comment"),
 				default = true,
 			)
+			var closeUp by boolean(
+				title = Component.translatable("config.astronautics.map.close_up"),
+				comment = Component.translatable("config.astronautics.map.close_up.comment"),
+				default = true,
+			)
 			var players by boolean(
 				title = Component.translatable("config.astronautics.map.players"),
 				comment = Component.translatable("config.astronautics.map.players.comment"),

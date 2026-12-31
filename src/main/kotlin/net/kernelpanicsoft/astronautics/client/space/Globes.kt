@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.SkyLenses
 import net.kernelpanicsoft.astronautics.client.lod.BlockColours
+import net.kernelpanicsoft.astronautics.client.map.Profile
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.GlobeFaces
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
@@ -52,6 +53,7 @@ import org.lwjgl.system.MemoryUtil
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -72,6 +74,14 @@ import kotlin.math.sqrt
  * painted one from near too: a smooth ball, its ground's relief in its light alone ([Slopes]).
  */
 object Globes {
+	/** How the map has globes: what of them's not been seen, and what has. */
+	interface Apart {
+		/** How much of [body] is in its unseen ground's greys, 0 to 1. */
+		fun unseen(body: PlayBody): Double
+		/** What's been seen of [body]'s ground drawn over those, [alpha] of it: at [centre], [radius] across (scaled space), turned [spin], [light]'s way to its star. */
+		fun seen(body: PlayBody, centre: DoubleArray, radius: Double, spin: Double, light: DoubleArray, alpha: Double, modelView: Matrix4f, projection: Matrix4f)
+	}
+
 	/** Where globes are put in scaled space: this far from the camera (inside SpaceSky's dome, 100). */
 	private const val SKY = 90.0
 
@@ -133,8 +143,10 @@ object Globes {
 	/**
 	 * [play]'s bodies at play time [t] round a camera at [cam] (the system's blocks; [modelView] its turn from the
 	 * system's axes): all but [under], the one it's on the ground of; its stars' light as much as comes [through] the air.
+	 * [apart]: seen from somewhere else than the world is (the map's), its voxels chosen by themselves, and no lens over it.
 	 */
-	fun draw(level: ClientLevel, play: PlaySystem, cam: DoubleArray, modelView: Matrix4f, projection: Matrix4f, t: Double, under: PlayBody? = null, through: DoubleArray? = null) {
+	fun draw(level: ClientLevel, play: PlaySystem, cam: DoubleArray, modelView: Matrix4f, projection: Matrix4f, t: Double, under: PlayBody? = null, through: DoubleArray? = null,
+			apart: Apart? = null) {
 		val places = play.bodies.map { body -> DoubleArray(3).also { play.position(body, t, it) } }
 		val sun = places[0]
 		val order = play.bodies.indices.sortedByDescending { i -> distance(places[i], cam) }
@@ -164,7 +176,7 @@ object Globes {
 			if (body.star >= 0) {
 				// (A black hole or neutron star near enough to bend what's seen round it: the lens's to draw, over all this.)
 				if (body.star == 0 && under == null) StarView.disk(play, cam, modelView, projection, t)
-				if (!SkyLenses.draws(body, d * SphereFrames.SYSTEM_GRID)) drawStar(play, body, centre, radius, modelView, projection, through, t)
+				if (apart != null || !SkyLenses.draws(body, d * SphereFrames.SYSTEM_GRID)) drawStar(play, body, centre, radius, modelView, projection, through, t)
 				continue
 			}
 			// (Too small to have a shape: a point of light, as planets are to the eye, by how much of its lit side's seen.)
@@ -193,16 +205,21 @@ object Globes {
 			val chart = GlobeChart(GlobeMaps.shapeOf(body).globe)
 			val toCamera = DoubleArray(3) { cam[it] - at[it] }
 			chart.follow(toCamera, spin)
-			val globe = if (voxels && across > VOXELS_FROM) voxels(play, body, chart, toCamera, spin, light, modelView, projection) else null
+			// (On the map, near by, the grey of what's not been seen; all that, and there's nothing of itself to draw.)
+			val grey = apart?.unseen(body) ?: 0.0
+			val globe = if (voxels && across > VOXELS_FROM && grey < 1.0) voxels(play, body, chart, toCamera, spin, light, modelView, projection, apart != null) else null
 			// (Under its voxels, painted, as big as it is, its air lying on it: seen where they're still to come, and never over them (it writes no depth). All there, only coarsely: just after
 			// a jump the GPU's choice of them is a moment behind, and the stars would show through.)
-			run {
-				RenderSystem.setShaderTexture(0, texture(play, body))
-				val bands = when { globe?.covered == true -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
+			fun painted(texture: ResourceLocation, covered: Boolean, alpha: Double = 1.0) {
+				RenderSystem.setShaderTexture(0, texture)
+				RenderSystem.setShaderColor(1f, 1f, 1f, alpha.toFloat())
+				val bands = when { covered -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
 				val slopes = slopes[name]
 				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
 				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, bands / 2, slopes)
+				RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
 			}
+			if (grey < 1.0) painted(texture(play, body), globe?.covered == true)
 			fun clouds(depth: Matrix4f?) = CloudShell.over(level, play.system.star.id, body, name, chart, toCamera, spin, light, modelView, projection, depth)
 			if (globe != null) {
 				RenderSystem.enableDepthTest()
@@ -216,8 +233,17 @@ object Globes {
 				RenderSystem.depthMask(false)
 				RenderSystem.disableCull()
 				RenderSystem.enableBlend()
-			} else clouds(null)
+			} else if (grey < 1.0) clouds(null)
 			SpaceAir.over(play.system.star.id, body, DoubleArray(3) { toCamera[it] * SphereFrames.SYSTEM_GRID / SphereFrames.trueRadius(body) }, light, modelView, projection)
+			// (Over its air and clouds too: they'd colour it.)
+			if (grey > 0.0) {
+				RenderSystem.disableDepthTest()
+				RenderSystem.enableBlend()
+				RenderSystem.defaultBlendFunc()
+				painted(unseen(play, body), false, grey)
+				apart!!.seen(body, centre, radius, spin, light, grey, modelView, projection)
+				RenderSystem.enableDepthTest()
+			}
 		}
 		RenderSystem.disableDepthTest()
 		FarShipView.points(level, play, cam, modelView, projection, t, SKY)
@@ -233,7 +259,7 @@ object Globes {
 	 * over the place [chart] has; null if it has no surface (or it isn't known yet), or its voxels are still to come.
 	 */
 	private fun voxels(play: PlaySystem, body: PlayBody, chart: GlobeChart, toCamera: DoubleArray, spin: Double, light: DoubleArray,
-			modelView: Matrix4f, projection: Matrix4f): VoxelLod.Globe? {
+			modelView: Matrix4f, projection: Matrix4f, apart: Boolean): VoxelLod.Globe? {
 		if (body.body?.let(GlobeMaps::mapped) != true) return null
 		val star = play.system.star.id
 		val surface = LodTiles.clientSurface(star, body.path) ?: return null
@@ -249,7 +275,7 @@ object Globes {
 			-f[6].toFloat(), -f[7].toFloat(), -f[8].toFloat(), 0f,
 			0f, 0f, 0f, 1f))
 		return VoxelLod.globe(surface, shape, turned, projection, (chart.u - 0.5) * shape.side, (chart.v - 0.5) * shape.sideZ,
-			height, radius, along(f, light, 1f))
+			height, radius, along(f, light, 1f), apart)
 	}
 
 	/** [light] (along the level's axes) along a chart's [frame]'s east, up and south, and [much] (LodGpu.View.sun). */
@@ -622,6 +648,53 @@ object Globes {
 	private const val WATER_OVER_DARK = 0.8
 
 	private fun shade(rgb: Int, by: Double): Int = mix(0, rgb, by)
+
+	/** [body]'s look with nobody having seen it: its ground's lie (Profile), in greys; plain grey till its map's come. */
+	private fun unseen(play: PlaySystem, body: PlayBody): ResourceLocation {
+		val name = "${play.system.star.id}/${body.path}"
+		val map = GlobeMaps.clientMap(play.system.star.id, body.path)
+		// (With its slopes: made with its own look.)
+		if (map != null) mapTexture(name, map, SphereFrames.trueRadius(body))
+		val key = if (map == null) "$name#blank" else "$name#unseen"
+		return textures.getOrPut(key) {
+			val plain = Profile.grey(0.0, 0.0).toInt()
+			val image = if (map == null) NativeImage(1, 1, false).also { it.setPixelRGBA(0, 0, (0xFF shl 24) or plain * 0x010101) }
+				else NativeImage(WITH_EDGE * FINER, WITH_EDGE * FINER * GlobeFaces.FACES, false).also { image ->
+					val texels = map.texels(); val t = GlobeMaps.TEXEL
+					val high = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES); val wet = FloatArray(high.size)
+					eachWithEdge { i, j, texel ->
+						high[j * WITH_EDGE + i] = (map.y(texels[texel * t + 1]) - map.seaLevel).toFloat()
+						wet[j * WITH_EDGE + i] = if (texels[texel * t + 2].toInt() != 0) 1f else 0f
+					}
+					// (Its cells' corners rounded off, as the painted ground's are: a cubic B-spline through them.)
+					val by = Array(FINER) { k -> val f = ((k + 0.5) / FINER + 0.5) % 1.0
+						doubleArrayOf((1 - f).pow(3) / 6, (3 * f * f * f - 6 * f * f + 4) / 6, (-3 * f * f * f + 3 * f * f + 3 * f + 1) / 6, f * f * f / 6) }
+					for (face in 0 until GlobeFaces.FACES) for (y in 0 until WITH_EDGE * FINER) for (x in 0 until WITH_EDGE * FINER) {
+						val x0 = floor((x + 0.5) / FINER - 0.5).toInt() - 1; val y0 = floor((y + 0.5) / FINER - 0.5).toInt() - 1
+						val bx = by[x % FINER]; val bz = by[y % FINER]
+						var h = 0.0; var w = 0.0
+						for (l in 0..3) for (k in 0..3) {
+							val at = (face * WITH_EDGE + (y0 + l).coerceIn(0, WITH_EDGE - 1)) * WITH_EDGE + (x0 + k).coerceIn(0, WITH_EDGE - 1)
+							h += bx[k] * bz[l] * high[at]; w += bx[k] * bz[l] * wet[at]
+						}
+						image.setPixelRGBA(x, face * WITH_EDGE * FINER + y, (0xFF shl 24) or Profile.grey(h, Profile.shore(w)).toInt().coerceIn(0, 255) * 0x010101)
+					}
+				}
+			CreateAstronautics.id("globe/unseen/${key.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}").also { id ->
+				Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.bind(); smaller(GL11.GL_LINEAR) })
+			}
+		}
+	}
+
+	/** How many texels of its unseen ground's greys one of a globe's map's is across. */
+	private const val FINER = 3
+
+	/** The one colour [body] is told by on a map. */
+	fun colour(play: PlaySystem, body: PlayBody): Int = when {
+		body.star == 0 -> play.system.star.colour
+		body.star > 0 -> play.system.star.companions[body.star - 1].colour
+		else -> Giants.of(play, body)?.plain ?: body.body?.let(::plain) ?: 0x909090
+	} and 0xFFFFFF
 
 	/** The one colour [planet] is as a point of light, or till its map's come: what its class looks like from afar. */
 	private fun plain(planet: Body): Int = SpaceAir.style(planet)?.colour ?: 0x84807B

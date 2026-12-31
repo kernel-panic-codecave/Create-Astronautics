@@ -1061,10 +1061,16 @@ with its volume and strength.
 
 One map and one screen, opened on a key (G by default, rebindable), at the scale of where you are, every view of it reached by zooming: a system's if you're in one (a
 frame in its space, a sphere of influence, a planet's surface), the galaxy's elsewhere; out of a system's onto the
-galaxy's, and into a star's from it (the galaxy map, built: GalaxyMapScreen).
-- **The system's,** KSP's map view: its star, planets and moons (globes near, markers far; one picked, the view
-  round it), each one's orbit from its rails (an ellipse, a colour each, moons' round their planets).
-- **Your trajectory:** from where you are and how you're going, round whatever's sphere of influence you're in (a
+galaxy's, and into a star's from it (GalaxyMapScreen). One scroll goes through them all: the ground close up, painted, its
+globe over the same place, the system round it, the galaxy.
+- **The system's** (built: client/map/SystemView), KSP's map view: its star, planets and moons, the very globes seen from space
+  (Globes, by voxels of a tree of their own) in their star's light, markers far; one clicked, the view's
+  round it; each one's orbit from its rails (an ellipse in its colour, brightest just behind it; moons' once their planet's near). Near a globe the view turns with it,
+  so its ground stays under it; backed off, it's raised over the orbits and the star comes to the middle. Scrolled back in on your own
+  planet it comes down where you left the ground's map.
+- **Ships** (the user's, 2026-12-30: "ship orbits too obviously"; built: space/ShipOrbits): every ship in space in the system, however far off or put away with its
+  chunks, on its orbit round the body whose sphere it's in; one clicked, how low and high it goes and its lap. Everyone sees all of them till GPS access says who may.
+- **Your trajectory** (the path ahead of you is drawn, OrbitTracker's; what's marked on it, and arcs in the next sphere, to come): from where you are and how you're going, round whatever's sphere of influence you're in (a
   frame's own orbit; in a sphere, your place and velocity round its body): patched conics, the next arc where it leaves
   a sphere or meets another, in that body's frame.
 - **Marked:** periapsis and apoapsis (heights, times), spheres of influence entered and left, closest approach to a
@@ -1077,7 +1083,7 @@ galaxy's, and into a star's from it (the galaxy map, built: GalaxyMapScreen).
 
 On a planet the same key opens the ground's map, Google Earth's way, laid out much as JourneyMap's and Xaero's are
 but with instruments of its own (the user's: not too much like theirs): round buttons lit amber, and a dial up the left side from the ground to the
-galaxy, for how high it's seen from (MapDial); the globe, the system and the galaxy are its other views. Agreed with the user, 2026-12-30:
+galaxy, for how high it's seen from (MapDial); the globe in its system and the galaxy are its other views. Agreed with the user, 2026-12-30:
 
 - **Your own map first.** Till there's a satellite everyone keeps their own, as with any mapping mod: the ground they've had loaded, and
   nothing else. A satellite's members have theirs merged (the newest look at each place kept), and routes over it.
@@ -1085,10 +1091,14 @@ galaxy, for how high it's seen from (MapDial); the globe, the system and the gal
   and trains live and guides turn by turn. Whoever launches one says who has it: players, a team, or everyone. What's been merged
   stays with whoever loses it.
 - **Painted far, real near:** colour and height tiles zoomed out and on the minimap; zoomed right in, where the map has the detail, the far
-  terrain's own voxels fade in, to tilt and turn. Ground nobody's seen: its profile, grey, without detail.
+  terrain's own voxels fade in, to tilt and turn. Ground nobody's seen: its profile, grey, without detail
+  (built: client/map/Profile): the lie of its land and seas from its globe's map, a cell some 12 000 blocks; so too its globe near by, what's been seen laid on it,
+  its colours coming as it's backed off, as anyone sees it in the sky.
+- **Lit as the globe is** (the user's, 2026-12-30): close up it's the same planet the system's view shows, so its star lights it, day and night, lamps at
+  night; zoomed out it goes on into the globe, and that into the system's view. Between them the painted map is in full light.
 - **Routes** weigh slopes (walking the long way round a hill if that's quicker) and take a train line players have registered if it's faster.
 - **One screen** (the user, 2026-12-30: the galaxy's is the same one, zoomed all the way out): the ground scrolled out is the galaxy, and the galaxy
-  scrolled in on where you are, the ground (built); the globe and the system come between them as they're built.
+  scrolled in on where you are, the ground, with the globe and the system between them (built).
 - **True north is up,** not the blocks' (Guyou's, above); the minimap turns with you or stays north up.
 - **In space, the navball** (the user's, 2026-12-30: "in space the map can have the ksp navball"; built: client/map/Navball): in the minimap's corner,
   and on the map screen at its foot, what the panel's module will be (Dampeners…, The navball): the nose the ship's if you fly it, else your own look; against
@@ -1098,8 +1108,8 @@ galaxy, for how high it's seen from (MapDial); the globe, the system and the gal
 - **Latitude and longitude** (the user's): told under the blocks' numbers, yours and the mouse's, and on the minimap; and their lines over the map
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
-**Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up; 3. the globe, unseen ground's profile;
-4. survey satellites; 5. access, merged maps, GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the system's view.
+**Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
+4. survey satellites; 5. access, merged maps, GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where

@@ -49,6 +49,8 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		/** [key]'s section; [ask]ing for what it's made of if it isn't here (else [Got.WAITING] without asking). */
 		fun section(key: LodKey, ask: Boolean = true): Got
 		fun kind(dimension: String, block: Int): LodMesher.Kind
+		/** Whether what there's none of is open air, the ground beside it cut down to its foot (else it isn't known, and nothing's walled off by it). */
+		val cut: Boolean get() = false
 	}
 
 	/** A section from its source: its voxels and child mask, and whether any of it's been seen (not only made); or none; or not yet. */
@@ -336,7 +338,9 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 		val span = LodFormat.SIZE.toLong() shl top
 		val ring = ceil(reach / span).toInt() + 1
 		val c = centre
-		if (c != null && ring == ringLast && (c.first - cx) * (c.first - cx) + (c.second - cz) * (c.second - cz) < RECENTRE * RECENTRE) return
+		// (Within the section more there is of them: a low cap's are small.)
+		val far = minOf(RECENTRE, span.toDouble())
+		if (c != null && ring == ringLast && (c.first - cx) * (c.first - cx) + (c.second - cz) * (c.second - cz) < far * far) return
 		centre = cx to cz
 		ringLast = ring
 		val sx = floor(cx / span).toInt(); val sz = floor(cz / span).toInt()
@@ -424,7 +428,7 @@ class LodTree(private val dimension: String, val top: Int, private val gpu: LodG
 			val there = border(key, f)
 			if (f >= 2 && there != null) besides[f - 2] = topBiomes(there)
 			if (f >= 2 && there != null && sloped) highs[f - 2] = topHeights(there)
-			val past = there ?: slice(voxels, f, own = true)
+			val past = there ?: if (source.cut && f > 0) LongArray(LodFormat.SIZE * LodFormat.SIZE) { LodFormat.OPEN_AIR } else slice(voxels, f, own = true)
 			if (f >= 2) {
 				val edge = slice(voxels, f, own = true)
 				val n = LodFormat.SIZE

@@ -8,6 +8,7 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.ShipOrbits
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.Util
@@ -55,6 +56,7 @@ object MapClient {
 			event.registerAboveAll(CreateAstronautics.id("minimap"), Minimap::render)
 		}
 		MapSurvey.init()
+		ShipOrbits.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.told(told) }
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick() }
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { leave(true) }
 		NeoForge.EVENT_BUS.addListener<RenderLevelStageEvent>(WaypointMarks::seen)

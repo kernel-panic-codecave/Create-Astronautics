@@ -10,6 +10,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.storage.LevelStorageSource
 import java.nio.file.Path
@@ -93,6 +94,7 @@ object GalaxyWorld {
 			async {
 				val galaxy = Galaxy(Data(preset, stars, seed, design).parameters(), classes)
 				client = galaxy
+				PlanetGravity.forgetClient()
 				galaxy.sectors.prepareNames()
 			}
 		}

@@ -239,7 +239,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		// (As a view of the map screen, only what a player wants to know.)
 		val told = if (inset == 0) lines else listOf("Sector ${focusSectorName()}, from ${if (distance < 1000.0) "%.3g" else "%,.0f"} light years".format(distance), lines[3],
 			"Left drag turns, right drag moves, scroll zooms", "Click a star or sector to go to it, H for home")
-		for ((n, line) in told.withIndex()) graphics.drawString(font, line, 6, 6 + inset + 10 * n, 0xFFC0C8D8.toInt())
+		// (As a view of the map, beside its buttons, down the left.)
+		for ((n, line) in told.withIndex()) graphics.drawString(font, line, if (inset == 0) 6 else 42, 6 + 10 * n, 0xFFC0C8D8.toInt())
 		super.render(graphics, mouseX, mouseY, partialTick)
 		drawResults(graphics, mouseX, mouseY)
 		hovered?.let { tooltip(graphics, it, mouseX, mouseY) }
@@ -773,6 +774,9 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		focus[0] = focusX; focus[1] = focusY; focus[2] = focusZ
 		this.distance = distance; this.pitch = pitch; this.yaw = yaw
 	}
+
+	/** Where [star] is now (light years). */
+	fun place(star: Star): DoubleArray = galaxy.position(star, years())
 
 	/** Whether its focus is within [reach] light years of [at]. */
 	fun looksAt(at: DoubleArray, reach: Double): Boolean =
