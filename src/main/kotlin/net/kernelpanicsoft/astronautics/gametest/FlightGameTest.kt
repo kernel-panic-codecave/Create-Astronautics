@@ -909,10 +909,12 @@ class FlightGameTest {
 		}
 	}
 
-	/** [test], if it's asked for: these take minutes, and `-Dastronautics.flightOnly=landsOnTheMoon,…` runs only those. */
+	/** [test], if it's asked for: these take minutes, and `-Dastronautics.flightOnly=landsOnTheMoon,…` runs only those (`-Dastronautics.testRate=100`: at so many ticks a second). */
 	private fun GameTestHelper.asked(name: String, test: () -> Unit) {
 		val only = System.getProperty("astronautics.flightOnly")?.split(',')
-		if (only == null || name in only) test() else succeed()
+		if (only != null && name !in only) return succeed()
+		System.getProperty("astronautics.testRate")?.toFloatOrNull()?.let { level.server.tickRateManager().setTickRate(it) }
+		test()
 	}
 
 	/** Whichever level [id]'s ship is in now, with it. */

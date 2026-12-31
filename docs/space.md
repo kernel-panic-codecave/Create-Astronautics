@@ -1282,6 +1282,13 @@ Up is straight up through the air, then over and round into the lowest circle. D
 it just outside the shell, let down upright on its engines. An engine that can't push 1.15 times the ship's weight there says so and stays put.
 A ship's drag on a planet is its air's: Sable's at Earth's sea, thinning with height, none on a world without air.
 
+**At warp with the autopilot** (Warps; what steers it is physics-core's Cruise): with the warp switch on, "Go to" flies a ship at warp to any world by its star, and to another
+star it always does. That star's map, come to from the galaxy's, sends it to one of its worlds, to a ship there, down to a world's ground, or to the star itself; it says how long
+that takes at the warp the drive gets to as it's set. It needs a drive with fuel for a quarter more than the way, a panel, and the computer's third program (the fourth from or to
+the ground). It turns the drive to face the way, goes as fast as has it a third as near every three seconds (so never past it), and goes wide of worlds and stars that are in between.
+It comes out of warp on the circle it was sent to, already going round, and by ordinary burns from there (a landing, coming alongside a ship). The yoke
+taken, the autopilot's paused as ever, the ship still at the warp it was.
+
 **Planned on the ground** (the user's, who found it hard to plan in real time): standing on a planet, the map draws the lowest circle the ship
 would come up to were it to take off now (Arrivals.lifted), and burns are put on it as in space. Their times are kept from when it's in orbit
 (FlightPlan.before). "Take Off" flies it up; or a hand on the yoke does. Once it's in orbit each burn is made as far round as it was drawn when it left,

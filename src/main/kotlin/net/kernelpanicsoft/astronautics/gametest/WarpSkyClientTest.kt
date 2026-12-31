@@ -34,6 +34,15 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.kernelpanicsoft.astronautics.client.map.MapClient
+import net.kernelpanicsoft.astronautics.client.map.MapScreen
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.plan.Goal
+import net.kernelpanicsoft.astronautics.space.ShipMotion
+import net.minecraft.client.Minecraft
+import org.joml.Vector3d
+import kotlin.math.pow
 import kotlin.math.abs
 
 /** Aboard a ship at warp, its pilot in their seat: by the Earth at rest, then faster and faster out of the system and between the stars, and dropping out; pictures ahead, aside and behind. */
@@ -109,7 +118,71 @@ class WarpSkyClientTest {
 		}
 	}
 
-	/** A deck with a helm at its fore and a warp drive of two tiers under it, over the Earth, facing north, and the player by it. */
+	/** Sent from by the Earth to a world of the nearest star with any, on that star's map: the pictures are what its map and its plan's screen say, before, on the way and there. */
+	@ClientGameTest
+	fun ClientGameTestContext.warpPilot() {
+		if (!ClientTestInput.selected("warpPilot")) return
+		withTestWorld(seed = "astronautics", ponderflat = false) {
+			command("gamemode creative @a")
+			onServer { server -> board(server) }
+			waitTicks(40)
+			onServer { server ->
+				val player = server.playerList.players.first()
+				val level = player.serverLevel()
+				for (pos in WarpDrive.loaded(level)) (level.getBlockEntity(pos) as WarpCoreBlockEntity).setting.setValue(90)
+				val box = LocalFrames.ships(level).single().plot.boundingBox
+				val seat = BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { level.getBlockState(it).`is`(AstronauticsBlocks.HELM_SEAT.get()) }.immutable()
+				SeatBlock.sitDown(level, seat, player)
+			}
+			for (i in 0 until 600) if (computeOnClient { SpaceSky.ready }) break else waitTick()
+			fun map(mc: Minecraft) = mc.screen as MapScreen
+			fun plan(server: MinecraftServer) = server.playerList.players.first().serverLevel().let { level -> Flight.loaded(level).firstNotNullOfOrNull { level.getBlockEntity(it) as? FlightComputerBlockEntity } }?.plan
+			var star = 0L
+			onServer { server ->
+				val galaxy = GalaxyWorld.of(server)
+				val home = galaxy.position(galaxy.home, 0.0)
+				star = galaxy.near(home[0], home[1], home[2], 20.0).filter { it.id != galaxy.home.id }.sortedBy { galaxy.position(it, 0.0).let { p -> (0..2).sumOf { k -> (p[k] - home[k]).pow(2) } } }
+					.first { SystemDimensions.play(galaxy.system(it)).bodies.any { b -> b.star < 0 } }.id
+			}
+			fun open(name: String) {
+				runOnClient { mc ->
+					mc.setScreen(MapScreen(MapClient.here))
+					map(mc).toSystem(GalaxyWorld.client!!.star(star)!!)
+					map(mc).system!!.let { v -> v.look(v.play.bodies.first { it.star < 0 }.also { b -> CreateAstronautics.LOGGER.info("Warp pilot: to {}", b.name) }, 0.9, 1.1, 6.0 * v.play.bodies.first { it.star < 0 }.radius) }
+				}
+				waitTicks(30)
+				takeScreenshot("pilot_map_$name")
+			}
+			open("before")
+			check(computeOnClient { map(it).system!!.plan.ready }) { "from another star's map there's no sending it there" }
+			runOnClient { map(it).system!!.plan.go() }
+			waitTicks(20)
+			var goal: Goal? = null
+			onServer { goal = plan(it)?.goal }
+			check(goal?.warp == true) { "told to go, its goal's $goal" }
+			fun look(name: String) {
+				runOnClient { it.setScreen(null); it.player!!.yRot = 200f; it.player!!.yRotO = 200f; it.player!!.xRot = 30f; it.player!!.xRotO = 30f }
+				waitTicks(4)
+				takeScreenshot("pilot_panel_$name")
+			}
+			look("turning")
+			for (i in 0 until 60) { if (computeOnClient { LocalFrames.looked()?.warp?.let { it.medium > 5.0 } == true }) break; waitTicks(10) }
+			look("warp")
+			open("warp")
+			runOnClient { it.setScreen(null) }
+			for (i in 0 until 1200) { onServer { goal = plan(it)?.goal }; if (goal?.warp != true) break; waitTicks(10) }
+			waitTicks(40)
+			var there = 0L
+			onServer { server -> server.playerList.players.first().serverLevel().let { level -> LocalFrames.ships(level).single().let { ship -> there = ShipMotion.of(level, ship, Vector3d())?.star ?: 0L } } }
+			CreateAstronautics.LOGGER.info("Warp pilot: by star {}, sent to {}, its goal {}", there, star, goal)
+			check(there == star) { "sent to $star, it's by $there" }
+			look("there")
+			open("there")
+			runOnClient { it.setScreen(null) }
+		}
+	}
+
+	/** A deck with a helm at its fore, a computer, what turns it, and a warp drive of two tiers under it, over the Earth, facing north, and the player by it. */
 	private fun board(server: MinecraftServer) {
 		val galaxy = GalaxyWorld.of(server)
 		val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
@@ -131,6 +204,10 @@ class WarpSkyClientTest {
 		val panel = BlockPos.ZERO.north()
 		put(panel, AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState())
 		(level.getBlockEntity(panel) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.YOKE.get()))
+		put(panel.east(), AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState())
+		(level.getBlockEntity(panel.east()) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.PLAN.get()))
+		put(BlockPos(2, 0, 2), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST))
+		put(BlockPos(-2, 0, 2), AstronauticsBlocks.GYROSCOPE.get().defaultBlockState())
 		val core = BlockPos(0, -4, 6)
 		put(core, AstronauticsBlocks.WARP_CORE.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.NORTH))
 		(level.getBlockEntity(core) as WarpCoreBlockEntity).fill()
