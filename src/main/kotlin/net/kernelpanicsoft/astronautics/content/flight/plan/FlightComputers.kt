@@ -462,6 +462,7 @@ object FlightComputers {
 		fun put(channel: ControlChannel, value: Float) { if (set[channel] != value) ShipPanels.set(level, panel, channel, value) }
 		// (Turned aside, it's out of warp till it's round to it.)
 		if (off < if (going == null) ALIGNED else AWRY) {
+			if (going != null) WarpFlight.hold(ship, level, guide.way, 0.0)
 			put(ControlChannels.WARP.get(), 0f)
 			put(ControlChannels.THROTTLE.get(), 0f)
 			return

@@ -57,6 +57,9 @@ import com.mojang.authlib.GameProfile
 import com.simibubi.create.AllItems
 import net.neoforged.neoforge.common.util.FakePlayerFactory
 import java.util.UUID
+import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlockEntity
+import net.kernelpanicsoft.astronautics.content.warp.WarpDrive
+import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.gametest.framework.GameTest
@@ -766,13 +769,15 @@ class FlightGameTest {
 
 	/**
 	 * A ship round Earth, its orbit as [start] has it (from Earth's middle, with how far ahead of everyone's time it is), sent to a circle [high] times
-	 * [goal]'s radius out, or to another ship ([other]: its orbit): its computer flies it there, run fast whenever it may be.
+	 * [goal]'s radius out, or to another ship ([other]: its orbit): its computer flies it there, run fast whenever it may be. With a [warp] drive aboard,
+	 * at that; or if it's [far], to the first world of the nearest star with any.
 	 */
-	private fun GameTestHelper.sentTo(goal: String, high: Double, longest: Int, other: ((PlayBody, Double) -> Falling)? = null, impulse: Boolean = false, start: (PlaySystem, PlayBody, Double) -> Falling) {
+	private fun GameTestHelper.sentTo(goal: String, high: Double, longest: Int, other: ((PlayBody, Double) -> Falling)? = null, impulse: Boolean = false, warp: Boolean = false, far: Boolean = false, start: (PlaySystem, PlayBody, Double) -> Falling) {
 		val server = level.server
 		lateinit var frame: LocalFrames.Frame
 		lateinit var inside: ServerLevel
 		lateinit var to: PlayBody
+		var star = 0L
 		val forced = HashSet<ChunkPos>()
 		var ship: ServerSubLevel? = null
 		var tick = 0
@@ -780,7 +785,8 @@ class FlightGameTest {
 		var was = ""
 		var beside: Pair<LocalFrames.Frame, ServerLevel>? = null
 		var met: ServerSubLevel? = null
-		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
+		// (Null between stars.)
+		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))
 		// (Burning it goes on past what's loaded round where it was: that goes with it.)
 		fun load() {
 			val at = ChunkPos(BlockPos.containing(ship!!.logicalPose().position().let { Vec3(it.x(), it.y(), it.z()) }))
@@ -795,7 +801,15 @@ class FlightGameTest {
 				val galaxy = GalaxyWorld.of(server)
 				val play = SystemDimensions.play(galaxy.system(galaxy.home))
 				val earth = play.bodies.single { it.body?.overworld == true }
-				to = play.bodies.single { it.name == goal }
+				star = galaxy.home.id
+				if (far) {
+					val home = galaxy.position(galaxy.home, 0.0)
+					val near = galaxy.near(home[0], home[1], home[2], 20.0).filter { it.id != galaxy.home.id }.sortedBy { s -> galaxy.position(s, 0.0).let { p -> (0..2).sumOf { (p[it] - home[it]).pow(2) } } }
+					val (at, world) = near.firstNotNullOf { s -> SystemDimensions.play(galaxy.system(s)).bodies.firstOrNull { it.star < 0 && it.parent?.let { p -> p.star >= 0 } != false }?.let { s to it } }
+					star = at.id
+					to = world
+					CreateAstronautics.LOGGER.info("To {} of {}, {} light years off", world.name, galaxy.fullName(at), galaxy.position(at, 0.0).let { p -> sqrt((0..2).sumOf { (p[it] - home[it]).pow(2) }) })
+				} else to = play.bodies.single { it.name == goal }
 				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
 				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
 				val now = SpaceClock.now(server)
@@ -809,7 +823,18 @@ class FlightGameTest {
 					inside.setBlock(engine, AstronauticsBlocks.IMPULSE_ENGINE.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL)
 					(inside.getBlockEntity(engine) as ThrusterBlockEntity).fuelled!!.insertItem(0, ItemStack(AstronauticsBlocks.DEGENERATE_MATTER.get(), 4), false)
 				}
-				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1), *(if (impulse) arrayOf(engine) else emptyArray()))
+				val more = ArrayList<BlockPos>()
+				if (impulse) more += engine
+				if (warp) {
+					// (Hung under it, one tier's: facing the other way than its thruster pushes, so it's turned to that.)
+					val core = origin.offset(1, -3, 1)
+					inside.setBlock(core, AstronauticsBlocks.WARP_CORE.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.SOUTH), Block.UPDATE_ALL)
+					val coils = WarpDrive.coils(core, Direction.Axis.Y, 1)
+					for (pos in coils) inside.setBlock(pos, AstronauticsBlocks.WARP_COIL.get().defaultBlockState(), Block.UPDATE_ALL)
+					inside.setBlock(origin.offset(1, -1, 1), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL)
+					more += coils + core + origin.offset(1, -1, 1)
+				}
+				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1), *more.toTypedArray())
 				if (other != null) {
 					val there = LocalFrames.make(server, key, DoubleArray(3) { from.r[it] * -k }, DoubleArray(3) { from.v[it] * -k }).also { beside = it }.second
 					for (x in -4..4) for (z in -4..4) there.setChunkForced(x, z, true)
@@ -832,14 +857,25 @@ class FlightGameTest {
 					f.fall = Conic(DoubleArray(3) { on.r[it] * k }, DoubleArray(3) { on.v[it] * k }, f.fall.gm, now)
 				}
 				if (impulse) set(inside, ship!!, ControlChannels.IMPULSE.get() to 1f)
+				if (warp) (WarpDrive.loaded(inside).firstNotNullOf { inside.getBlockEntity(it) as? WarpCoreBlockEntity }).let {
+					it.setting.value = 90
+					it.fill()
+					if (!far) set(inside, ship!!, ControlChannels.WARP.get() to 1f)
+					CreateAstronautics.LOGGER.info("To {}: at warp {} at the most", to.name, it.reach)
+				}
 				if (met != null) FlightComputers.meet(inside, at, met!!.uniqueId)?.let { fail(it.string) }
-				else FlightComputers.go(inside, at, galaxy.home.id, to.path, high * to.radius)?.let { fail(it.string) }
+				else FlightComputers.go(inside, at, star, to.path, high * to.radius)?.let { fail(it.string) }
 			}
 			if (tick < 14) return@onEachTick
 			load()
 			val computer = Flight.loaded(inside).firstNotNullOf { inside.getBlockEntity(it) as? FlightComputerBlockEntity }
-			val at = going()
 			val plan = computer.plan
+			val at = going()
+			if (at == null) {
+				if (tick % 200 == 0) CreateAstronautics.LOGGER.info("To {}: tick {}, between stars at {}, {} blocks to go, there in {} s", to.name, tick, frame.warp?.let { "${it.factor} x ${it.medium}" }, computer.guide?.left, computer.guide?.lasts)
+				assertTrue(plan.goal != null && tick < longest, "it's between the stars after $tick ticks, going to ${plan.goal}")
+				return@onEachTick
+			}
 			val left = FlightComputers.left(ship!!.uniqueId)
 			val told = "round ${at.body.name}, ${plan.burns.size} burns, ${computer.guide?.burning}"
 			if (told != was || tick % 200 == 0) {
@@ -868,7 +904,7 @@ class FlightGameTest {
 				succeed()
 				return@onEachTick
 			}
-			assertTrue(at.body === to && abs(orbit.periapsis / to.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / to.radius / high - 1.0) < 0.03, "it's $there")
+			assertTrue(at.star == star && at.body.path == to.path && abs(orbit.periapsis / to.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / to.radius / high - 1.0) < 0.03, "it's $there")
 			succeed()
 		}
 	}
@@ -1168,14 +1204,25 @@ class FlightGameTest {
 
 	/** To the Moon at impulse, from behind the Earth: aside till it's clear of that, there in some minutes, and round it. */
 	@GameTest(template = MEDIUM, batch = "astronautics_dash_to_moon", timeoutTicks = 14_000)
-	fun GameTestHelper.dashesToTheMoon() = asked("dashesToTheMoon") { sentTo("Moon", 1.2, 13_900, impulse = true) { play, earth, t ->
+	fun GameTestHelper.dashesToTheMoon() = asked("dashesToTheMoon") { sentTo("Moon", 1.2, 13_900, impulse = true, start = ::behind) }
+
+	/** The same at warp, its switch on: round the Earth, and out of it on its circle there. */
+	@GameTest(template = MEDIUM, batch = "astronautics_warp_to_moon", timeoutTicks = 8000)
+	fun GameTestHelper.warpsToTheMoon() = asked("warpsToTheMoon") { sentTo("Moon", 1.2, 7900, warp = true, start = ::behind) }
+
+	/** From round the Earth to a world of another star's, and into orbit round it. */
+	@GameTest(template = MEDIUM, batch = "astronautics_warp_to_star", timeoutTicks = 24_000)
+	fun GameTestHelper.warpsToAnotherStar() = asked("warpsToAnotherStar") { sentTo("another star's", 1.2, 23_900, warp = true, far = true) { _, earth, t -> circle(earth, 1.1, t) } }
+
+	/** Round the [earth], just where that hides the Moon. */
+	private fun behind(play: PlaySystem, earth: PlayBody, t: Double): Falling {
 		val moon = DoubleArray(3).also { play.position(play.bodies.single { it.name == "Moon" }, t, it) }
 		val at = DoubleArray(3).also { play.position(earth, t, it) }
 		val away = Vector3d(at[0] - moon[0], at[1] - moon[1], at[2] - moon[2]).normalize()
 		val r = 1.1 * earth.radius; val v = sqrt(earth.gm / r)
 		val along = Vector3d(away).cross(0.0, 1.0, 0.0).normalize()
-		Falling(earth, doubleArrayOf(away.x * r, away.y * r, away.z * r), doubleArrayOf(along.x * v, along.y * v, along.z * v), t)
-	} }
+		return Falling(earth, doubleArrayOf(away.x * r, away.y * r, away.z * r), doubleArrayOf(along.x * v, along.y * v, along.z * v), t)
+	}
 
 	/** To Mars at impulse: near light's speed on the way (several minutes: only when asked for by name). */
 	@GameTest(template = MEDIUM, batch = "astronautics_dash_to_mars", timeoutTicks = 40_000)
