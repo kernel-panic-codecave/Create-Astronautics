@@ -1014,8 +1014,12 @@ push that way. For KSP's flight, by roles:
 - So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
   shorten it (EndPortals), unless the config has them lead to the End.
 - **Mars first** (the user's, 2026-12-31): Mars is reached on ordinary engines with time warp, a long journey, and what makes impulse
-  engines possible is found there: a material, rarely found on planets and so a valuable commodity, that Mars is sure to have. (What
-  it is, and how rarely elsewhere: open.)
+  engines possible is found there: **aresite**, a natural room-temperature superconductor, a dark metallic crystal. The synchrotron's magnets
+  need it, and the impulse engine's, which hold its degenerate matter without touching it.
+  - **Rare, so a valuable commodity:** it forms only of the very heavy elements thrown out as two neutron stars collide, so only planets
+    caught in such debris have it. Mars is sure to: it was hit while it was forming, so there it's an ore all through the crust. How
+    many other planets have it: open.
+  - It could float above magnets, and later serve in warp coils and maglev's track.
 - **Time warp's limit** (Flight computer, below) is for this: a ship's run at most 1 000 times as fast, and never past a tenth of light
   altogether, so it brings the Moon and Mars near and leaves the far planets and the stars to impulse and warp.
 - **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it.
