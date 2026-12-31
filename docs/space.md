@@ -1046,6 +1046,9 @@ push that way. For KSP's flight, by roles:
   takes materials from the End.
 - **Feeding the accelerator** (the user's): its ring can be boosted with impulse parts, and fed by many synchrotrons round it, as real ones are by smaller
   rings. A ring's size sets the most it can put out; its synchrotrons and boosters bring it up to that.
+- **Both kinds of ring can be built in different sizes, and a full accelerator is the more efficient** (the user's, 2026-12-31). *Taken to mean:* for the same
+  power it makes more degenerate matter than a synchrotron does, whatever the size of either; so a synchrotron is how one starts, and an accelerator's
+  worth building even for degenerate matter alone, besides being the only one that makes exotic matter.
 - **How they look** (the user's picks; not built): the synchrotron a round ring of any size, laid like track. The accelerator a bigger one in the same style, its
   beam pipe held by sets of three containment rings that touch nothing, afloat over aresite as the maglev is and turning slowly as it runs; the beams meet
   in an open frame, in three rings one inside another.
