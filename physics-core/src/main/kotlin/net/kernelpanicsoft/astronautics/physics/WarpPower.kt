@@ -45,7 +45,7 @@ object WarpPower {
 	 * bead's as far at any warp, and as the root of its power, so it's about as far for a small drive as for a big one (some five light years between stars).
 	 */
 	fun takes(power: Double, warp: Double, reaches: Double): Double =
-		if (warp <= 0.0 || reaches <= 0.0) 0.0 else sqrt(power) / LASTS * (WarpScale.speed(minOf(warp, reaches)) / WarpScale.speed(reaches))
+		if (warp <= 0.0 || reaches <= 0.0) 0.0 else reaches.coerceAtMost(MOST).let { most -> sqrt(power) / LASTS * (WarpScale.speed(minOf(warp, most)) / WarpScale.speed(most)) }
 
 	/** How many times as far a warp takes a ship [out] astronomical units past the edge of the nearest star's system: once inside it, up to [most] times between the stars. */
 	fun medium(out: Double, most: Double): Double = 1.0 + (most - 1.0).coerceAtLeast(0.0) * out.coerceAtLeast(0.0).let { it / (it + OPENS) }

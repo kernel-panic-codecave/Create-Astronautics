@@ -39,6 +39,8 @@ class WarpPowerTest {
 		println("Light years to a bead of each, by tiers: ${each.map { "%.1f".format(it) }}, compact ${"%.1f".format(far(WarpPower.COMPACT))}")
 		assertTrue(each.all { it in 3.0..12.0 } && abs(far(5.0, 0.5) / far(5.0) - 1.0) < 1e-9)
 		assertEquals(0.0, WarpPower.takes(1.0, 0.0, 5.0))
+		// (One by itself, on no ship, is told it reaches 10.)
+		assertTrue(WarpPower.takes(1.0, 9.0, 10.0) in 0.0..1.0 / 600.0)
 	}
 
 	/** Four light years (73 days of light's own at the game's scale), a tick at a time, from one system's edge to the next's: minutes at a high warp, most of an hour on a compact drive. */
