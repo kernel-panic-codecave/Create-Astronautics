@@ -844,13 +844,16 @@ push that way. For KSP's flight, by roles:
     shape that looks good: swept and curved wings, lifting bodies, blended noses, not cylinders only.
     Its corners are points put on a frame, plates stretched between them; **locked to 16x** (the user's): the points on sixteenths of a
     block, the plates' textures at 16 pixels a block however they lean. Lift and drag go by the shape so made. Pictures first.
+  - **Hull panels are copycats** (the user's), taking on any block's look and about any tessellated shape, and cheap enough to be
+    **decorative blocks** in ordinary builds too. For that (to check): baked into their chunk's mesh as other blocks are, nothing
+    drawn each frame; a block's shape kept once for all that share it.
   - **How:** rather than a block for each angle, one whose corners are moved in by steps, its faces the planes between them;
     common ones ready made. And a tool that lays a whole ring, cone or taper of them: how wide, how many sides, how tall.
   - **For the air's sake** each piece knows its true faces (which way, how big), not its cube's: what drag, lift and entry's
     heat go by, only those open to the flow counted, so a pointed nose is worth building. Aerodynamics (step 10) needs these first.
   - **Control surfaces** (the user's): ailerons, elevators, rudders and flaps, hinged on a wing's back edge and shaped as hulls are,
     turned a few degrees either way; what they push goes by the air's thickness and the speed through it, so they do nothing in space.
-    Copycat blocks in essence, taking on another block's look. These and the controller wait for aerodynamics (step 10).
+    Copycats too, as the hull panels. These and the controller wait for aerodynamics (step 10).
   - **A flight controller for planes** (the user's): the yoke's turn shared out among whatever surfaces a ship has, by where each is
     and which way it turns the ship; it damps pitch, roll and yaw, trims for level flight, and holds heading, height and speed.
     SAS and the flight computer's steering go through it too: surfaces in thick air, gyroscopes, gimbals and jets out of it.
