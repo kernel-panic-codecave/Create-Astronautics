@@ -1,0 +1,19 @@
+# src/main/models/flare/thruster_obj.py
+newmtl casing
+Kd 1.00 1.00 1.00
+map_Kd #casing
+newmtl metal
+Kd 1.00 1.00 1.00
+map_Kd #metal
+newmtl copper
+Kd 1.00 1.00 1.00
+map_Kd #copper
+newmtl coil
+Kd 1.00 1.00 1.00
+map_Kd #coil
+newmtl glow
+Kd 0.62 0.88 1.00
+map_Kd #glow
+newmtl bead
+Kd 0.86 0.97 1.00
+map_Kd #bead
