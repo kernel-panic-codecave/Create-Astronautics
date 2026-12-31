@@ -1,0 +1,31 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "1": {
+      "item": "astronautics:hydrogen_thruster"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "T": {
+      "item": "create:fluid_tank"
+    }
+  },
+  "pattern": [
+    " SSS ",
+    "S1S1S",
+    "STCTS",
+    "S1T1S",
+    " CCC "
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:large_hydrogen_thruster"
+  },
+  "show_notification": false
+}

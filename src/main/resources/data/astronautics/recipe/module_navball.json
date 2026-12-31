@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "b": {
+      "tag": "c:dyes/blue"
+    },
+    "g": {
+      "tag": "c:glass_panes"
+    },
+    "o": {
+      "tag": "c:dyes/orange"
+    }
+  },
+  "pattern": [
+    " g ",
+    "bMo",
+    " S "
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:module_navball"
+  }
+}

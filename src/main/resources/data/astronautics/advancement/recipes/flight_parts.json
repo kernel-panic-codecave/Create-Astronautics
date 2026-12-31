@@ -1,0 +1,41 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_inconel": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "#c:ingots/inconel"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_inconel"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "astronautics:atmospheric_thruster",
+      "astronautics:hydrogen_thruster",
+      "astronautics:ion_thruster",
+      "astronautics:rcs_jet",
+      "astronautics:gyroscope",
+      "astronautics:control_panel",
+      "astronautics:helm_seat",
+      "astronautics:module_yoke",
+      "astronautics:module_throttle",
+      "astronautics:module_switches",
+      "astronautics:module_cutoff",
+      "astronautics:module_gauge",
+      "astronautics:module_navball",
+      "astronautics:module_plan",
+      "astronautics:flight_computer",
+      "astronautics:flight_program",
+      "astronautics:survey_scanner"
+    ]
+  }
+}

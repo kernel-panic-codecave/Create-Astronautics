@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": {
+      "tag": "c:ingots/inconel"
+    },
+    "L": {
+      "tag": "c:leathers"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "W": {
+      "item": "create:cogwheel"
+    }
+  },
+  "pattern": [
+    "L L",
+    "IWI",
+    " S "
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:module_yoke"
+  }
+}

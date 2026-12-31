@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "V": {
+      "item": "minecraft:lever"
+    }
+  },
+  "pattern": [
+    "VV",
+    "VV",
+    "ES"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:module_switches"
+  }
+}
