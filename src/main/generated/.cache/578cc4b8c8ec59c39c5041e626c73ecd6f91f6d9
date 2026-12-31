@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-31T05:15:52.255946819	Create: Astronautics/Block States
+// 1.21.1	2026-12-31T09:23:17.725993862	Create: Astronautics/Block States
 9f8bc3427ab2180e8e9ee2e6d57005e15ed9b6b2 assets/astronautics/blockstates/atmospheric_thruster.json
 ebeac94d55af20f3b2a1b406bbcde72d486271b0 assets/astronautics/blockstates/bounding.json
 69b04c96c3833a147c77ce35071e4e758f69b1f8 assets/astronautics/blockstates/compact_warp_drive.json
@@ -14,6 +14,9 @@ a5eef54a8a526b9c0a8a7d39dc361d29c910f2ec assets/astronautics/blockstates/helm_se
 52a4ce3c72cd9fc36a05d19d4152387f0e52a3fe assets/astronautics/blockstates/large_ion_thruster.json
 a4737970d3cb4982919f79db4c7631ec1bef3da8 assets/astronautics/blockstates/rcs_jet.json
 53cbacf4d982e0b13e6ce164550db8479c2f90a5 assets/astronautics/blockstates/survey_scanner.json
+8a426ab54fa965f4bbdb7c2d29e965bea44d93a1 assets/astronautics/blockstates/synchrotron_cavity.json
+c87d33be50b46c9065e1c63c428af7b1d5778e67 assets/astronautics/blockstates/synchrotron_chamber.json
+25abd53b30ce5025823b6176cc729fdd792b1708 assets/astronautics/blockstates/synchrotron_ring.json
 3819f90f583a51d94a35d0dd29415813f08929e4 assets/astronautics/blockstates/warp_coil.json
 9562cc1cb6a89e68c3ae867bdc4736d604cf3978 assets/astronautics/blockstates/warp_core.json
 3ca696c9bd77dee8c33ffcb62deaab81343efe12 assets/astronautics/models/block/atmospheric_thruster.json
@@ -26,6 +29,7 @@ a8c6a4e8c32abfa023b7cb684473f2793d1e7b86 assets/astronautics/models/block/large_
 ce7235c4d4c7dd750b3a9c9a0775aaf4cd167da0 assets/astronautics/models/block/large_ion_thruster.json
 29e089500aa278a124fd9779abc2c354c60f07a2 assets/astronautics/models/block/rcs_jet.json
 9ba37e6719fa1ae0ad16852ee1eeb7220060998f assets/astronautics/models/block/survey_scanner.json
+5c4d6cdb4c243eeb0f518806435173995d07831e assets/astronautics/models/block/synchrotron_ring.json
 3125b556cf716c6d768a737f7aac234ecf972fee assets/astronautics/models/block/warp_coil.json
 dfde629e7e3ced128184c73b2e6df4ecd89b91fc assets/astronautics/models/item/atmospheric_thruster.json
 eacd7f4a681762ee1cfe2560ead836164671c414 assets/astronautics/models/item/compact_warp_drive.json
@@ -41,5 +45,6 @@ b3292e34f0a3102fd64e27fea87733f703a20ff7 assets/astronautics/models/item/ion_thr
 a2c2c3ff8478fedfa547400d1d4b451f20b075fc assets/astronautics/models/item/large_ion_thruster.json
 6c354baf8e0625b9ade3387394fc94fc2d5de466 assets/astronautics/models/item/rcs_jet.json
 a78c98c46396b9a8a1e0220090f2e4fde6834d08 assets/astronautics/models/item/survey_scanner.json
+c3082d1ba6828706e2faa0cb607d0f4507525d96 assets/astronautics/models/item/synchrotron_chamber.json
 74352780ef3d4cd828f438704277098be3e1e71e assets/astronautics/models/item/warp_coil.json
 7f253111c7061e7a34ac553600c463d074c3c351 assets/astronautics/models/item/warp_core.json
