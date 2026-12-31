@@ -616,7 +616,7 @@ the weather's field on the surface, on the climb and as a shell round the globe,
   mod's or resource pack's assets (`assets/<namespace>/shader_patches/<name>/`): a `patch.json` that says which pack it's for (a
   file, and what's in it), what to find and what to put in its place, and the code it puts there beside it. Iris loads its pack
   before the game has its resource packs, so the mods' own are read out of their files first, and the pack's loaded again if a
-  resource pack's patch differs. Each edit has to match just as often as it says, or the patch is left out whole and that's logged;
+  resource pack's patch differs. Each edit has to match just as often as it says (or, marked `maybe`, not at all: what only some versions have), or the patch is left out whole and that's logged;
   one that won't compile, the pack's loaded without it. Complementary's is built (made for r5.9.3; r5.10.1's Reimagined and Unbound run with it too).
 - **Which packs are to have patches** (the user's wish: the ten most downloaded of Modrinth and of CurseForge, looked up on 27 December 2026; fourteen
   between them). Only Complementary's for now, Reimagined and Unbound (one patch); **the others later**, in this order: Rethinking Voxels (made from Complementary);
@@ -774,12 +774,34 @@ of it from the galaxy's design and seed, so a galaxy's own, and the same on ever
 
 ## Stars' lives
 
-A star's initial mass and age (from generation) fix its future along an evolution track: main sequence, giant,
-then white dwarf, neutron star or black hole. Transitions happen when they happen on the galactic clock; how often
-you see one depends on the galaxy's star count. Each sector indexes its stars with a transition coming, so upcoming
-events are found without generating every star. Supernovae: core collapse (II, Ib, Ic) leaving a neutron star or
-black hole; Ia from a white dwarf in a binary passing the Chandrasekhar limit, leaving nothing and flinging its
-companion. Seen where their light reaches: N light-years away, N years later.
+Approved by the user 2026-12-30, with pictures: https://claude.ai/artifact/1F2iCF1eVU3wEaeXWMzfx6. The Sun never changes.
+
+**Stages** (built: physics-core `Stellar.evolve`), by a star's birth mass and age: newborn, in its disk (3 million years at most); its main
+sequence, slowly brighter; its last tenth: a red giant (under 8 suns; the Sun out to Earth's orbit), a red supergiant (8 to 25; one of 15 suns
+to 4 AU), or a Wolf-Rayet star (over 25: its own light's stripped it to its hot inside); then a white dwarf, neutron star or black hole.
+- **Ages go by place** (built: `Stellar.age`): where stars are being born (`GalaxyShape.births`, the arms' glowing knots) many are a few
+  million years old, so blue and heavy ones are there; bulges and bars have had none new for over half the galaxy's life.
+- **Planets have been through what their star has** (built: `StarHistory`): laid out by the light it was born with; swallowed as it swells;
+  bare cinders where it's been over 900 K; seas boiled away; twice as far out round a white dwarf, by the mass it's lost. A newborn's are
+  half made, molten. A star that's exploded keeps none: the few round neutron stars and black holes are rock that fell back.
+
+**Supernovae** (to build). By the real odds a galaxy of a million stars has one each 630 000 hours of play, so they're made common, as pulsars are:
+about one each 40 hours somewhere in the galaxy, or the real odds if those are more often (a full Milky Way's: 3 hours). A config setting, or none.
+- **The calendar:** time cut into slots, back and ahead, each with one death from the galaxy's seed: when, where (by `births`), which sort.
+  Nothing's searched for, so the galaxy's size costs nothing, and all agree. Those past are the clouds to visit (some 250, up to 30 000 years old),
+  those ahead the doomed stars. One in four's a white dwarf that's taken too much from its companion: nothing's left, the companion's flung off.
+- **Light's own time:** seen N years later N light years off, 20 minutes of play a year. Glaring for some five minutes (a real one's 100
+  days), gone in about an hour. Outrun it by warp, and it's seen again.
+- **Its planets** (of 15 suns): a flash that takes the air off the day side, then the blast, 34 seconds an AU (slowed 60 times). Within 4 AU
+  they're swallowed before; to 14 AU rock's broken up into a debris field; to 100 AU molten, then black rock; past that bare of air and ice.
+  Giants lose up to a tenth. Nothing holds them then: they go on straight, rogue worlds.
+- **What's been built there is destroyed,** for good (the user's yes), never unwarned: the map marks a doomed star and counts down, once
+  it's been visited or scanned. None within 50 light years of Earth.
+- **Neighbours** within some 25 light years: an hour of radiation outdoors, nothing on the ground touched.
+
+**Order,** pictures from the game after each: (1) stages, ages by place, planets by history (built); (2) each stage's look, near and in the sky, plain and
+under a pack; (3) clouds and shells left by the dead, in the sky, near and on the map; (4) the calendar, and light's own time; (5) the explosion from
+inside its system, and its planets; (6) warnings, and radiation nearby.
 
 ## Sound
 
