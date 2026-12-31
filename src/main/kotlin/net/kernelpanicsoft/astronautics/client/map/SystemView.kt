@@ -516,7 +516,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	private class Moored(val track: ShipOrbits.Track, val x: Double, val y: Double)
 	private var moored: List<Moored> = emptyList()
 
-	private fun called(track: ShipOrbits.Track): Component = track.ship.name?.takeIf { it.isNotBlank() }?.let(Component::literal) ?: Component.translatable("map.astronautics.system.ship")
+	fun called(track: ShipOrbits.Track): Component = track.ship.name?.takeIf { it.isNotBlank() }?.let(Component::literal) ?: Component.translatable("map.astronautics.system.ship")
 
 	/** Whether [track]'s the ship [you]'re on, or right by. */
 	private fun mine(track: ShipOrbits.Track, you: InSystem?): Boolean {
@@ -558,7 +558,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** What's looked at: the ship picked, or the body. */
 	fun title(): Component = chosen()?.let(::called) ?: Component.literal(focus.name)
 
-	private fun chosen() = ships.firstOrNull { it.ship.id == picked && it.body === focus }
+	fun chosen() = ships.firstOrNull { it.ship.id == picked && it.body === focus }
 
 	/** What's told of what's looked at: a body's size, its day and its year; a ship's height at either end of its orbit, and its lap. */
 	fun told(): Component {

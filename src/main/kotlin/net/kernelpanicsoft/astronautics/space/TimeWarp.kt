@@ -67,6 +67,9 @@ object TimeWarp {
 
 	private val runs = HashMap<Long, Run>()
 
+	/** Why each frame last run was stopped. */
+	private val stops = HashMap<Long, Held>()
+
 	/** The most a ship may be run at, by the config (the server's). */
 	private fun most(): Double = AstronauticsConfig.Server.Flight.timeWarp.let { if (it.isFinite()) max(it, 1.0) else 1.0 }
 
@@ -132,9 +135,32 @@ object TimeWarp {
 
 	/** [frame] back at the game's pace, for [why]. */
 	fun stop(server: MinecraftServer, frame: LocalFrames.Frame, why: Held) {
-		runs.remove(frame.id)
+		if (runs.remove(frame.id) != null) stops[frame.id] = why
 		LocalFrames.run(server, frame, 1.0)
 		tell(server.getLevel(frame.key) ?: return, frame, 1.0, why)
+	}
+
+	/** Why [frame], if it's not run, was last stopped. */
+	fun stopped(frame: LocalFrames.Frame): Held = stops[frame.id] ?: Held.NONE
+
+	/** Whether [frame] may be run now. */
+	fun may(server: MinecraftServer, frame: LocalFrames.Frame): Boolean = server.getLevel(frame.key)?.let { refused(server, frame, it) } == Held.NONE
+
+	/** How long (seconds, everyone's) [frame] takes to coast [far] seconds of its own to a burn's turn, asked to be run at [times], from standing: quickening, and easing to it. */
+	fun takes(server: MinecraftServer, frame: LocalFrames.Frame, far: Double, times: Double): Double {
+		val top = minOf(times, most(), fastest(server, frame), max(LEAST_CAP, low(frame, SpaceClock.now(server))))
+		var left = far
+		var pace = 1.0
+		var took = 0.0
+		while (left > 0.0) {
+			val then = minOf(pace * QUICKENS + 0.2, top, max(left * 20.0 * EASE, 1.0)).coerceAtLeast(1.0)
+			// (At its fastest till it's to ease: all at once.)
+			if (then == pace) (left - top / (20.0 * EASE)).takeIf { it > 0.0 }?.let { took += it / top; left -= it }
+			pace = then
+			took += 0.05
+			left -= pace * 0.05
+		}
+		return took
 	}
 
 	private fun tell(level: ServerLevel, frame: LocalFrames.Frame, asked: Double, held: Held) =
@@ -176,6 +202,7 @@ object TimeWarp {
 				if (LocalFrames.ships(level).none { FlightComputers.planning(level, it.uniqueId) }) LocalFrames.rejoin(server, frame, SphereFrames.day(body))
 			}
 		}
+		stops.keys.retainAll { id -> LocalFrames.frames(server).any { it.id == id } }
 		runs.keys.retainAll { id -> LocalFrames.frames(server).any { it.id == id } }
 	}
 
@@ -210,6 +237,7 @@ object TimeWarp {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event -> (event.entity as? ServerPlayer)?.let { AstronauticsNetwork.toPlayer(it, Told(0L, 1.0, 0, most())) } }
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> {
 			runs.clear()
+			stops.clear()
 			told = Told(0L, 1.0, Held.NONE.ordinal, 1.0)
 		}
 	}

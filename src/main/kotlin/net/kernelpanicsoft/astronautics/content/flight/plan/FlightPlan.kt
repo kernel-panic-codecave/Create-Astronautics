@@ -30,6 +30,7 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 		goal?.let { to -> tag.put("goal", CompoundTag().also {
 			it.putString("body", to.body); it.putDouble("radius", to.radius)
 			to.arrives?.let { at -> it.putDouble("arrives", at) }
+			to.ship?.let { ship -> it.putUUID("ship", ship) }
 		}) }
 	}
 
@@ -40,6 +41,6 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 		fun load(tag: CompoundTag) = FlightPlan(tag.getLong("star"), tag.getList("burns", Tag.TAG_COMPOUND.toInt()).map {
 			it as CompoundTag
 			Burn(it.getDouble("time"), it.getDouble("prograde"), it.getDouble("normal"), it.getDouble("radial"))
-		}, tag.getInt("revision"), tag.getCompound("goal").takeIf { it.contains("body") }?.let { Goal(it.getString("body"), it.getDouble("radius"), if (it.contains("arrives")) it.getDouble("arrives") else null) })
+		}, tag.getInt("revision"), tag.getCompound("goal").takeIf { it.contains("body") }?.let { Goal(it.getString("body"), it.getDouble("radius"), if (it.contains("arrives")) it.getDouble("arrives") else null, if (it.hasUUID("ship")) it.getUUID("ship") else null) })
 	}
 }

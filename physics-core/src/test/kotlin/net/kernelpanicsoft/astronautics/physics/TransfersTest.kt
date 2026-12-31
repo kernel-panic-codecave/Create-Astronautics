@@ -207,14 +207,20 @@ class TransfersTest {
 			val from = low(earth, 1.04, 0.3)
 			val to = low(earth, high, part, tilt)
 			val other = Conic(to.r, to.v, earth.gm, 100.0)
-			val off = doubleArrayOf(0.0, 1e-4, 0.0)
-			val route = timed("ship $high $part $tilt", from) { ways.meet(from, other, off, 1.01, 1.0) }
-			val last = flown(from, route).arcs.last()
-			for (later in listOf(0.0, 0.01)) {
-				val r = DoubleArray(3); val v = DoubleArray(3); val r2 = DoubleArray(3); val v2 = DoubleArray(3)
-				last.conic.at(route.arrives + later, r, v)
-				other.at(route.arrives + later, r2, v2)
-				assertTrue(apart(r, DoubleArray(3) { r2[it] + off[it] }) < 1e-6 && apart(v, v2) < 1e-5, "${apart(r, r2)} off, going ${apart(v, v2)}")
+			val stand = 1e-3
+			for (fast in listOf(false, true)) {
+				// (Run a thousand times as fast as it coasts, all but the last tenth of a time unit; the other's not.)
+				val coast = { d: Double -> if (!fast || d < 0.1) d else 0.1 + (d - 0.1) / 1000.0 }
+				val route = timed("ship $high $part $tilt $fast", from) { ways.meet(from, Transfers.Mark(other, from.t, from.t, coast), stand, 1.01, 1.0) }
+				val last = flown(from, route).arcs.last()
+				val there = from.t + coast(route.burns[0].time - from.t) + coast(route.arrives - route.burns[0].time)
+				for (later in listOf(0.0, 0.01)) {
+					val r = DoubleArray(3); val v = DoubleArray(3); val r2 = DoubleArray(3); val v2 = DoubleArray(3)
+					last.conic.at(route.arrives + later, r, v)
+					other.at(there + later, r2, v2)
+					assertEquals(stand, apart(r, r2), 2e-5)
+					assertTrue(apart(v, v2) < 2e-3, "going ${apart(v, v2)}")
+				}
 			}
 		}
 	}

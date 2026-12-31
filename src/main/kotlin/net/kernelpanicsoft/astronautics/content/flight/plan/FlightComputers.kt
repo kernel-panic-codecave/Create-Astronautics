@@ -15,6 +15,7 @@ import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import net.kernelpanicsoft.astronautics.network.UuidSerializer
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
@@ -139,9 +140,9 @@ object FlightComputers {
 		change(computers, star, burns)
 	}
 
-	/** From a player aboard: the ship of the computer at [pos] is to go to a circle [radius] from the middle of the body at [body] in [star]'s system (null: nowhere any more). */
+	/** From a player aboard: the ship of the computer at [pos] is to go to a circle [radius] from the middle of the body at [body] in [star]'s system, or to [ship] (neither: nowhere any more). */
 	@Serializable
-	data class Go(val pos: Long, val star: Long, val body: String?, val radius: Double) : ServerboundPacket {
+	data class Go(val pos: Long, val star: Long, val body: String?, val radius: Double, @Serializable(with = UuidSerializer::class) val ship: UUID? = null) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val at = BlockPos.of(pos)
@@ -149,22 +150,31 @@ object FlightComputers {
 			if (player.isSpectator || !level.isLoaded(at) || !radius.isFinite()) return
 			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
 			val computers = aboard(level, at).ifEmpty { return }
-			if (body == null) return change(computers, star, emptyList())
-			go(level, at, star, body, radius)?.let { player.displayClientMessage(it, true) }
+			if (body == null && ship == null) return change(computers, star, emptyList())
+			(if (ship != null) meet(level, at, ship) else go(level, at, star, body!!, radius))?.let { player.displayClientMessage(it, true) }
 		}
 	}
 
 	/** The ship of the computer at [pos] sent to a circle [radius] from the middle of [body] in [star]'s system, its autopilot on; what's against it, if anything. */
 	fun go(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double): Component? {
+		val going = Voyages.motion(level.server, PilotInput.shipAt(level, pos) ?: return null)?.takeIf { it.star == star } ?: return Component.translatable("message.astronautics.computer.not_in_space")
+		val to = going.play.body(body)?.takeIf { it.star < 0 } ?: return null
+		return send(level, pos, star, Goal(body, radius.coerceIn(Voyages.low(to), Voyages.far(to))), Voyages.takes(going.body, to))
+	}
+
+	/** The ship of the computer at [pos] sent to [other], to stop by it. */
+	fun meet(level: ServerLevel, pos: BlockPos, other: UUID): Component? {
+		val id = PilotInput.shipAt(level, pos)?.takeIf { it != other } ?: return null
+		val going = Voyages.motion(level.server, id) ?: return Component.translatable("message.astronautics.computer.not_in_space")
+		val there = Voyages.motion(level.server, other)?.takeIf { it.star == going.star && it.body.star < 0 } ?: return Component.translatable("message.astronautics.computer.gone")
+		return send(level, pos, going.star, Voyages.to(there, other), Voyages.TRANSFERS)
+	}
+
+	private fun send(level: ServerLevel, pos: BlockPos, star: Long, goal: Goal, takes: Int): Component? {
 		val computers = aboard(level, pos).ifEmpty { return null }
 		val id = PilotInput.shipAt(level, pos) ?: return null
-		val ship = SubLevelContainer.getContainer(level)?.getSubLevel(id) as? ServerSubLevel ?: return null
-		val going = ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null)?.takeIf { it.star == star }
-			?: return Component.translatable("message.astronautics.computer.not_in_space")
-		val to = going.play.body(body)?.takeIf { it.star < 0 } ?: return null
-		val takes = Voyages.takes(going.body, to)
 		if (computers.maxOf { it.programs } < takes) return Component.translatable("message.astronautics.computer.needs", FlightComputerBlock.program(takes).description)
-		change(computers, star, emptyList(), Goal(body, radius.coerceIn(Voyages.low(to), Voyages.far(to))))
+		change(computers, star, emptyList(), goal)
 		Voyages.burnt(id)
 		panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.AUTOPILOT.get(), 1f) }
 		return null

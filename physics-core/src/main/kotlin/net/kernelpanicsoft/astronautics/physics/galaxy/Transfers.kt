@@ -220,33 +220,54 @@ class Transfers(private val system: PlaySystem) {
 	// --- To another ship ---
 
 	/**
-	 * To be [off] from what falls along [other] round the same body, going as it goes: to it and stopped
-	 * by it; the cheapest leaving within a lap and there within two, never nearer the middle than [floor].
+	 * Another ship to come to: falling along [other] round the same body, by everyone's time, which is [now] as it's [t] for the one to come to it.
+	 * That one may be run fast as it coasts, the other going on as it was: coasting so many seconds takes it [coast] of everyone's.
 	 */
-	fun meet(from: Falling, other: Conic, off: DoubleArray = DoubleArray(3), floor: Double = from.body.radius, lead: Double = 0.0): Route? {
+	class Mark(private val other: Conic, private val t: Double, private val now: Double = t, private val coast: (Double) -> Double = { it }) {
+		val period: Double get() = other.period
+
+		/** Where it is and how it's going, after coasting to each of [stops] in turn. */
+		fun at(r: DoubleArray, v: DoubleArray, vararg stops: Double) {
+			var from = t
+			var then = now
+			for (stop in stops) { then += coast(stop - from); from = stop }
+			other.at(then, r, v)
+		}
+	}
+
+	/** To be [stand] short of [other], going as it goes: to it and stopped by it; the cheapest leaving within a lap and there within one, never nearer the middle than [floor]. */
+	fun meet(from: Falling, other: Mark, stand: Double = 0.0, floor: Double = from.body.radius, lead: Double = 0.0): Route? {
 		val conic = Conic(from.r, from.v, from.body.gm, from.t)
 		val span = leaving(from, conic, lead) ?: return null
+		val lap = min(max(conic.period, if (other.period.isFinite()) other.period else 0.0), 50.0 * PI * sqrt(length(from.r).pow(3) / from.body.gm))
+		fun cost(at: Double, takes: Double): Double =
+			if (at < span.start || at > span.endInclusive || takes <= 0.0) Double.POSITIVE_INFINITY else between(from, conic, other, at, takes, 0.0, floor)?.cost ?: Double.POSITIVE_INFINITY
+		val (at, takes) = cheapest(span, 0.02 * lap, 0.98 * lap, ::cost) ?: return null
+		return between(from, conic, other, at, takes, stand, floor)?.route
+	}
+
+	/** From near [other], or on the way to it: leaving at [at], [stand] short of it [takes] seconds after and stopped there; null if that's through the ground. */
+	fun close(from: Falling, other: Mark, at: Double, takes: Double, stand: Double, floor: Double = from.body.radius): Route? =
+		between(from, Conic(from.r, from.v, from.body.gm, from.t), other, at, takes, stand, floor)?.route
+
+	private class Between(val route: Route, val cost: Double)
+
+	private fun between(from: Falling, conic: Conic, other: Mark, at: Double, takes: Double, stand: Double, floor: Double): Between? {
+		val r = DoubleArray(3); val v = DoubleArray(3); val there = DoubleArray(3); val going = DoubleArray(3)
+		conic.at(at, r, v)
+		other.at(there, going, at, at + takes)
 		val gm = from.body.gm
 		val north = north(from.r, from.v)
-		val lap = min(max(conic.period, if (other.period.isFinite()) other.period else 0.0), 50.0 * PI * sqrt(length(from.r).pow(3) / gm))
-		val there = DoubleArray(3)
-		val going = DoubleArray(3)
-		val r = DoubleArray(3)
-		val v = DoubleArray(3)
-		fun way(at: Double, takes: Double): Pair<DoubleArray, DoubleArray>? {
-			conic.at(at, r, v)
-			other.at(at + takes, there, going)
-			for (k in 0..2) there[k] += off[k]
-			return Lambert.solve(r, there, takes, gm, north)?.takeIf { !grounded(r, it.first, gm, takes, floor) }
+		var (v1, v2) = Lambert.solve(r, there, takes, gm, north) ?: return null
+		if (stand > 0.0) {
+			// (Short of it by the way it's come to.)
+			val by = DoubleArray(3) { v2[it] - going[it] }.let { d -> if (length(d) > 0.0) scaled(d, -stand) else DoubleArray(3) }
+			for (k in 0..2) there[k] += by[k]
+			val again = Lambert.solve(r, there, takes, gm, north) ?: return null
+			v1 = again.first; v2 = again.second
 		}
-		fun cost(at: Double, takes: Double): Double {
-			if (at < span.start || at > span.endInclusive || takes <= 0.0) return Double.POSITIVE_INFINITY
-			val (v1, v2) = way(at, takes) ?: return Double.POSITIVE_INFINITY
-			return apart(v1, v) + apart(v2, going)
-		}
-		val (at, takes) = cheapest(span, 0.02 * lap, 0.98 * lap, ::cost) ?: return null
-		val (v1, v2) = way(at, takes) ?: return null
-		return Route(listOf(burn(at, r, v, v1), burn(at + takes, there, v2, going)), at + takes, from.body)
+		if (grounded(r, v1, gm, takes, floor)) return null
+		return Between(Route(listOf(burn(at, r, v, v1), burn(at + takes, there, v2, going)), at + takes, from.body), apart(v1, v) + apart(v2, going))
 	}
 
 	// --- How they're found ---

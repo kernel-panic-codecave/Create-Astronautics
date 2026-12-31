@@ -83,6 +83,8 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.Grid
 import kotlin.math.pow
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -754,9 +756,9 @@ class FlightGameTest {
 
 	/**
 	 * A ship round Earth, its orbit as [start] has it (from Earth's middle, with how far ahead of everyone's time it is), sent to a circle [high] times
-	 * [goal]'s radius out: its computer flies it there, run fast whenever it may be.
+	 * [goal]'s radius out, or to another ship ([other]: its orbit): its computer flies it there, run fast whenever it may be.
 	 */
-	private fun GameTestHelper.sentTo(goal: String, high: Double, longest: Int, start: (PlaySystem, PlayBody, Double) -> Falling) {
+	private fun GameTestHelper.sentTo(goal: String, high: Double, longest: Int, other: ((PlayBody, Double) -> Falling)? = null, start: (PlaySystem, PlayBody, Double) -> Falling) {
 		val server = level.server
 		lateinit var frame: LocalFrames.Frame
 		lateinit var inside: ServerLevel
@@ -766,6 +768,8 @@ class FlightGameTest {
 		var tick = 0
 		var over = false
 		var was = ""
+		var beside: Pair<LocalFrames.Frame, ServerLevel>? = null
+		var met: ServerSubLevel? = null
 		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
 		// (Burning it goes on past what's loaded round where it was: that goes with it.)
 		fun load() {
@@ -791,6 +795,11 @@ class FlightGameTest {
 				val origin = BlockPos(0, 64, 0)
 				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
 				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
+				if (other != null) {
+					val there = LocalFrames.make(server, key, DoubleArray(3) { from.r[it] * -k }, DoubleArray(3) { from.v[it] * -k }).also { beside = it }.second
+					for (x in -4..4) for (z in -4..4) there.setChunkForced(x, z, true)
+					met = buildShipIn(there, origin, false)
+				}
 			}
 			if (tick == 10) {
 				// (On its orbit from here on; and told at once, before it's looked at whether its journey's done.)
@@ -803,7 +812,12 @@ class FlightGameTest {
 				frame.ahead = from.t - now
 				frame.since = now
 				val at = Flight.loaded(inside).first { inside.getBlockEntity(it) is FlightComputerBlockEntity }
-				FlightComputers.go(inside, at, galaxy.home.id, to.path, high * to.radius)?.let { fail(it.string) }
+				beside?.let { (f, _) ->
+					val on = other!!(play.bodies.single { it.body?.overworld == true }, now)
+					f.fall = Conic(DoubleArray(3) { on.r[it] * k }, DoubleArray(3) { on.v[it] * k }, f.fall.gm, now)
+				}
+				if (met != null) FlightComputers.meet(inside, at, met!!.uniqueId)?.let { fail(it.string) }
+				else FlightComputers.go(inside, at, galaxy.home.id, to.path, high * to.radius)?.let { fail(it.string) }
 			}
 			if (tick < 14) return@onEachTick
 			load()
@@ -827,7 +841,17 @@ class FlightGameTest {
 			val there = "round ${at.body.name}, ${orbit.periapsis / to.radius} to ${orbit.apoapsis / to.radius} of its radii for $high, after $tick ticks"
 			CreateAstronautics.LOGGER.info("To {}: {}", goal, there)
 			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			val by = met?.let { Voyages.motion(server, it.uniqueId) }
 			LocalFrames.remove(server, frame.id)
+			beside?.let { (f, l) -> for (x in -4..4) for (z in -4..4) l.setChunkForced(x, z, false); LocalFrames.remove(server, f.id) }
+			if (by != null) {
+				val off = sqrt((0..2).sumOf { (by.r[it] - at.r[it]).pow(2) }) * SphereFrames.SYSTEM_GRID
+				val past = sqrt((0..2).sumOf { (by.v[it] - at.v[it]).pow(2) }) * SphereFrames.SYSTEM_GRID
+				CreateAstronautics.LOGGER.info("To {}: {} blocks from the ship, going {} by it", goal, off, past)
+				assertTrue(off < 600.0 && past < 1.0, "it's $off from the ship going $past by it, after $tick ticks")
+				succeed()
+				return@onEachTick
+			}
 			assertTrue(at.body === to && abs(orbit.periapsis / to.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / to.radius / high - 1.0) < 0.03, "it's $there")
 			succeed()
 		}
@@ -852,6 +876,13 @@ class FlightGameTest {
 		coast.conic.at(at, r, v)
 		Falling(earth, r, DoubleArray(3) { v[it] * 1.002 }, at)
 	}
+
+	/** To another ship in orbit, a third of the way round ahead, higher and tilted: up to it and stopped by it. */
+	@GameTest(template = MEDIUM, batch = "astronautics_go_to_ship", timeoutTicks = 12_000)
+	fun GameTestHelper.meetsAnotherShip() = sentTo("Earth", 1.2, 11_900, { earth, t ->
+		val r = 1.2 * earth.radius; val v = sqrt(earth.gm / r); val a = 2.0
+		Falling(earth, doubleArrayOf(r * cos(a), 0.05 * r * sin(a), -r * sin(a)), doubleArrayOf(-v * sin(a), 0.05 * v * cos(a), -v * cos(a)), t)
+	}) { _, earth, t -> circle(earth, 1.1, t) }
 
 	/** The whole way from low orbit to [astronautics.goTo] (some minutes and more: only when asked for). */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_far", timeoutTicks = 100_000)

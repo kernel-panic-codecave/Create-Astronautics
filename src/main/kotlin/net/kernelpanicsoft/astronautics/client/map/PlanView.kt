@@ -285,7 +285,10 @@ class PlanView(private val view: SystemView) {
 		}
 	}
 
-	private val high get() = if (burns.getOrNull(picked) != null) TOP + rows.size * ROW + 3 * 11 + 22 else goes + if (to != null) GO else 0
+	private val high get() = if (burns.getOrNull(picked) != null) TOP + rows.size * ROW + 3 * 11 + 22 else goes + if (meets != null || to != null) GO else 0
+
+	/** The ship it's on its way to, or might be: the one picked. */
+	private val meets: ShipOrbits.Track? get() = goal?.let { to -> view.ships.firstOrNull { it.ship.id == to.ship } } ?: if (goal != null) null else view.chosen()?.takeIf { it.ship.id != ship && it.body.star < 0 }
 
 	// (Where it might be sent: what's looked at, how far out; and where it's on its way to.)
 	private val goal: Goal? get() = from?.goal?.takeIf { from?.star == play.system.star.id }
@@ -311,6 +314,10 @@ class PlanView(private val view: SystemView) {
 	/** The ship sent to what's looked at, as high up as it's been set; or, on its way somewhere, no more. */
 	fun go() {
 		val computer = computer ?: return
+		meets?.takeIf { goal == null }?.let { other ->
+			if (computer.programs >= Voyages.TRANSFERS) AstronauticsNetwork.toServer(FlightComputers.Go(computer.blockPos.asLong(), play.system.star.id, null, 0.0, other.ship.id))
+			return
+		}
 		val body = to ?: return
 		if (goal == null && lacks(body) != null) return
 		AstronauticsNetwork.toServer(FlightComputers.Go(computer.blockPos.asLong(), play.system.star.id, if (goal == null) body.path else null, radius(body)))
@@ -326,21 +333,28 @@ class PlanView(private val view: SystemView) {
 		graphics.drawCenteredString(Minecraft.getInstance().font, words, x + wide / 2, y + 3, colour)
 	}
 
-	private fun going(graphics: GuiGraphics, body: PlayBody) {
+	private fun going(graphics: GuiGraphics) {
+		val meets = meets
+		val body = meets?.body ?: to ?: return
 		val font = Minecraft.getInstance().font
 		val y = UP + goes
 		graphics.fill(left + 5, y, left + WIDE - 5, y + 1, MapLook.STEEL)
 		val goal = goal
 		if (goal != null) {
 			button(graphics, left + WIDE - 45, y + 4, 38, Component.translatable("map.astronautics.plan.stop"), BAD or (0xFF shl 24))
-			val words = font.split(Component.translatable("map.astronautics.plan.going", body.name, up(body, goal.radius)), WIDE - 58)
+			val words = font.split(if (goal.ship != null) Component.translatable("map.astronautics.plan.meeting", meets?.let(view::called) ?: Component.translatable("map.astronautics.system.ship"))
+				else Component.translatable("map.astronautics.plan.going", body.name, up(body, goal.radius)), WIDE - 58)
 			for ((k, line) in words.withIndex()) graphics.drawString(font, line, left + 7, y + 7 + k * 10, 0xFFFFD8A0.toInt())
 			if (burns.isEmpty() && goal.arrives == null) graphics.drawString(font, Component.translatable("map.astronautics.plan.finding"), left + 7, y + 7 + words.size * 10, 0xFFA8B4C0.toInt())
 			return
 		}
-		val lacks = lacks(body)
+		val lacks = if (meets == null) lacks(body) else if ((computer?.programs ?: 0) >= Voyages.TRANSFERS) null else FlightComputerBlock.program(Voyages.TRANSFERS).description
 		if (lacks != null) {
 			for ((k, line) in font.split(Component.translatable("map.astronautics.plan.needs", lacks), WIDE - 14).withIndex()) graphics.drawString(font, line, left + 7, y + 7 + k * 10, 0xFFA8B4C0.toInt())
+			return
+		}
+		if (meets != null) {
+			button(graphics, left + 7, y + 4, WIDE - 14, Component.translatable("map.astronautics.plan.meet", view.called(meets)), MapLook.AMBER)
 			return
 		}
 		button(graphics, left + 7, y + 4, WIDE - 14, Component.translatable(if (body === path!!.arcs[0].body) "map.astronautics.plan.circle" else "map.astronautics.plan.go", body.name), MapLook.AMBER)
@@ -353,11 +367,12 @@ class PlanView(private val view: SystemView) {
 
 	/** Pressed at ([px], [py]) in that part of its panel; whether it was. */
 	private fun pressedGoing(px: Double, py: Double): Boolean {
-		val body = to ?: return false
+		val body = meets?.body ?: to ?: return false
 		val y = py - UP - goes
 		if (y < 0) return false
 		val x = px - left
 		if (goal != null) { if (y < 18 && x > WIDE - 47) go() } else if (y < 18) go()
+		else if (meets != null) return true
 		else if (x in 5.0..21.0) raise(body, -1) else if (x >= PLUS - 2 && x <= PLUS + 14) raise(body, 1)
 		return true
 	}
@@ -380,7 +395,7 @@ class PlanView(private val view: SystemView) {
 				text(Component.literal("${n + 1}  " + FlightWords.clock(each.time - now)), x, UP + 20 + n * 12)
 				right(speed(each.size * SphereFrames.SYSTEM_GRID), left + WIDE - 7, UP + 20 + n * 12, FlightMark.BURN.colour)
 			}
-			to?.let { going(graphics, it) }
+			going(graphics)
 			return
 		}
 		text(Component.translatable("map.astronautics.plan.burn", picked + 1, burns.size), x, UP + 7, 0xFFFFFFA0.toInt())
@@ -510,7 +525,7 @@ class PlanView(private val view: SystemView) {
 
 	fun scrolled(px: Double, py: Double, by: Double): Boolean {
 		if (!inPanel(px, py)) return false
-		if (burns.getOrNull(picked) == null) { to?.takeIf { goal == null && py >= UP + goes }?.let { raise(it, if (by > 0) 1 else -1) }; return true }
+		if (burns.getOrNull(picked) == null) { to?.takeIf { goal == null && meets == null && py >= UP + goes }?.let { raise(it, if (by > 0) 1 else -1) }; return true }
 		val row = row(px, py) ?: return true
 		set(with(burns[picked], row, by * step(row)))
 		return true
