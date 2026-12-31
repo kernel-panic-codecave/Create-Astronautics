@@ -375,7 +375,15 @@ class StarsClientTest {
 	/** Whoever's on a world its star's blast comes to dies of it, by the light first in the open; so does one who'd left the game there, as they're back; one far enough off is only burnt. */
 	@ClientGameTest
 	fun ClientGameTestContext.starStrikes() {
-		if (!ClientTestInput.selected("starStrikes")) return
+		if (ClientTestInput.selected("starStrikes")) strikes()
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.starStrikesPack() {
+		if (ClientTestInput.selected("starStrikesPack") && ModList.get().isLoaded("iris")) strikes()
+	}
+
+	private fun ClientGameTestContext.strikes() {
 		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = false) {
 			val galaxy = computeOnClient { GalaxyWorld.client!! }
 			val (death, world) = galaxy.deaths.all.filter { it.sort === DeathSort.COLLAPSE && it.years > 5.0 }.sortedBy { it.years }.firstNotNullOf { death ->

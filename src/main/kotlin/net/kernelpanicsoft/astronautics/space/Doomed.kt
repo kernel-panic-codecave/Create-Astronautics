@@ -87,7 +87,10 @@ object Doomed {
 			val level = player.serverLevel()
 			val planet = PlanetGravity.of(level)
 			val here = (if (planet != null) galaxy.star(planet.star)?.let { galaxy.position(it, 0.0) } else SpaceDimensions.lyAt(galaxy, level, player.position())) ?: continue
+			val own = starAt(level, player.position())
 			for (death in lately) {
+				// (In its own system it's the light and the blast that kill: no cover's any help.)
+				if (death.star == own) continue
 				val way = DoubleArray(3) { death.place[it] - here[it] }
 				val far = sqrt(way.sumOf { it * it })
 				if (far > REACH || galaxy.years - death.years - far !in 0.0..LASTS) continue
