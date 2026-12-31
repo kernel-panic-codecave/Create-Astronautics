@@ -25,6 +25,7 @@ import net.minecraft.nbt.Tag
 import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.saveddata.SavedData
 import java.lang.Long.parseUnsignedLong
@@ -37,6 +38,7 @@ import net.kernelpanicsoft.astronautics.space.Doomed
 import net.kernelpanicsoft.astronautics.space.Supernovae
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.level.LevelEvent
 import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 
@@ -110,6 +112,8 @@ object GalaxyWorld {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { galaxy = null; server = null }
+		// (The galaxy's mostly made as the overworld's loaded, before there's an End to find its rift's place in.)
+		NeoForge.EVENT_BUS.addListener<LevelEvent.Load> { event -> (event.level as? ServerLevel)?.takeIf { it.dimension() == Level.END }?.let { end -> galaxy?.takeIf { server === end.server }?.let { rift(it, end) } } }
 		// (Stars die on their day.)
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { event -> if (event.server.tickCount % 20 == 0) galaxy?.takeIf { server === event.server }?.let { advance(event.server, it) } }
 		// (Joining players are told what the galaxy is made from: they build the same one themselves.)
@@ -230,13 +234,16 @@ object GalaxyWorld {
 		val made = Galaxy(data.parameters(), PlanetClassFiles.classes(server.registryAccess()))
 		for ((star, died) in data.dead) made.loose(star, died.first)
 		made.advance(years(server))
-		server.getLevel(Level.END)?.let { made.wormholes.endPlace = Rifts.place(made, it) }
+		server.getLevel(Level.END)?.let { rift(made, it) }
 		async { made.sectors.prepareNames() }
 		CreateAstronautics.LOGGER.info("Galaxy: {}, {} stars, radius {} ly", data.preset, "%.3g".format(data.stars), "%.0f".format(made.radius))
 		galaxy = made
 		this.server = server
 		return made
 	}
+
+	/** [galaxy]'s tear to the End put where it is in [end]. */
+	private fun rift(galaxy: Galaxy, end: ServerLevel) { galaxy.wormholes.endPlace = Rifts.place(galaxy, end) }
 
 	private fun data(server: MinecraftServer): Data = server.overworld().dataStorage.computeIfAbsent(SavedData.Factory({
 			// (New, and not made in Create World (GalaxyCreation writes those): from the config now and the world's seed.)
