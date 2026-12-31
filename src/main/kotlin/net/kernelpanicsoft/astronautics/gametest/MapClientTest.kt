@@ -32,6 +32,7 @@ import net.kernelpanicsoft.astronautics.client.map.MapSpot
 import net.kernelpanicsoft.astronautics.client.map.MapSurvey
 import net.kernelpanicsoft.astronautics.client.map.Minimap
 import net.kernelpanicsoft.astronautics.client.map.Navball
+import net.kernelpanicsoft.astronautics.client.map.Profile
 import net.kernelpanicsoft.astronautics.client.map.SystemView
 import net.kernelpanicsoft.astronautics.client.map.Waypoint
 import net.kernelpanicsoft.astronautics.client.map.WaypointScreen
@@ -293,13 +294,14 @@ class MapClientTest {
 	}
 
 	/** Which view the map's on. */
-	private fun ClientGameTestContext.shown(): String = computeOnClient { mc -> (mc.screen as MapScreen).let { if (it.galaxy != null) "galaxy" else if (it.system != null) "system" else "ground" } }
+	private fun ClientGameTestContext.shown(): String = computeOnClient { shown(it.screen as MapScreen) }
+	private fun shown(map: MapScreen): String = if (map.galaxy != null) "galaxy" else if (map.system != null) "system" else "ground"
 
 	/** Scrolled [by] at a time from view [from] till it's another, which has to be [to]. */
 	private fun ClientGameTestContext.scrolled(by: Double, from: String, to: String) {
 		check(shown() == from) { "it's the ${shown()}, not the $from" }
 		var times = 0
-		while (shown() == from && times < 200) { runOnClient { it.screen!!.mouseScrolled(100.0, 100.0, 0.0, by) }; times++; waitTicks(2) }
+		while (shown() == from && times < 200) { runOnClient { mc -> mc.screen!!.let { if (shown(it as MapScreen) == from) it.mouseScrolled(100.0, 100.0, 0.0, by) } }; times++; waitTicks(2) }
 		check(shown() == to) { "scrolled $times times by $by from the $from, it's the ${shown()}" }
 		CreateAstronautics.LOGGER.info("Map: columns apart, scrolled {} times from the {} to the {}", times, from, to)
 	}
@@ -339,6 +341,7 @@ class MapClientTest {
 				}
 				// (Over the same place either side of the change.)
 				runOnClient { (it.screen as MapScreen).look(from.first.toDouble(), from.second.toDouble(), 300.0) }
+				for (i in 0 until 60) { if (computeOnClient { mc -> Profile.of(PlanetGravity.of(mc.level!!)!!, true) != null }) break; waitTicks(20) }
 				waitTicks(40)
 				takeScreenshot("map_system_ground$under")
 				scrolled(-1.0, "ground", "system")
@@ -353,10 +356,10 @@ class MapClientTest {
 				}
 				CreateAstronautics.LOGGER.info("Map: columns apart, system: {} radii from over where the ground's map was, {} up", off, high)
 				check(off < 0.01) { "the globe's over $off radii from where the ground's map was" }
-				settled()
 				picture("globe")
 				val earth = view { it.focus }
 				val radii = { n: Double -> view { it.back(n * it.focus.radius) } }
+				radii(3.0); settled(); picture("greying")
 				radii(5.0); settled(); picture("earth")
 				radii(110.0); picture("moon")
 				view { v -> v.raised = 0.72 }; picture("inner")

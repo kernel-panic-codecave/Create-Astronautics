@@ -123,7 +123,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val body = if (mine != null) mine.ground ?: play.dominant(mine.at, t) else play.bodies.firstOrNull { of == null && it.body?.overworld == true } ?: play.bodies[0]
 		val view = SystemView(play, body)
 		val planet = planet()
-		if (planet != null && mine?.ground != null) view.home(planet, x, z)
+		if (planet != null && mine?.ground != null) { view.home(planet, x, z); view.ground = here?.let { it.textures to planet.shape } }
 		when {
 			far -> { view.start(Double.MAX_VALUE); changed = Util.getMillis() }
 			galaxy == null && system == null && mine?.ground != null && planet != null -> { view.over(highOf(blocks)); crossed = Util.getMillis() }
@@ -217,10 +217,12 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		view?.init(minecraft!!, width, height)
 		// (Its globe's painted map asked for now, to be there by the time it's gone out to.)
 		planet()?.let { GlobeMaps.clientMap(it.star, it.body.path) }
-		// (How high it's seen from, on the left: the dial, the ground at its foot and the galaxy at its head.)
-		button(4, MapDial.top() - s - 4, "galaxy", { galaxy != null }) { if (galaxy == null) GalaxyWorld.client?.let { toGalaxy(2.4 * it.radius) } }
-		button(4 + s + 4, MapDial.top() - s - 4, "system", { system != null }) { if (system == null) toSystem() }
-		if (here != null) button(4, height - s - 4, "ground", { galaxy == null && system == null }) { if (galaxy == null && system == null) follow() else toGround() }
+		// (How high it's seen from, down the left: the galaxy, the system, the dial and the ground.)
+		MapDial.ground = here != null
+		fun rung(n: Int, icon: String, on: () -> Boolean, press: () -> Unit) = MapDial.rung(n, height).let { button(MapDial.inward(it, height), it, icon, on, press) }
+		rung(0, "galaxy", { galaxy != null }) { if (galaxy == null) GalaxyWorld.client?.let { toGalaxy(2.4 * it.radius) } }
+		rung(1, "system", { system != null }) { if (system == null) toSystem() }
+		if (here != null) rung(2, "ground", { galaxy == null && system == null }) { if (galaxy == null && system == null) follow() else toGround() }
 		button(width - s - 4, 4, "close") { onClose() }
 		if (view != null || system != null) {
 			// (Beside the navball, in space.)
@@ -228,10 +230,10 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			return
 		}
 		compass = addRenderableWidget(MapCompass(width - s - 4, height - s - 4, { closeUp?.eye?.let { it.turn + MapClient.north(x, z) } ?: 0.0 }) { closeUp?.set(0.0, null) }.also { it.visible = false })
-		// (What's on the map, on the right, bowed as the dial is.)
+		// (What's on the map, on the right, bowed as the left's are.)
 		fun toggle(at: Int, icon: String, get: () -> Boolean, set: (Boolean) -> Unit) {
-			val u = at / 2.5 - 1.0
-			button(width - s - 5 - (13 * (1 - u * u)).roundToInt(), height / 2 - s / 2 + ((at - 2.5) * (s + 3)).roundToInt(), icon, get) { set(!get()); AstronauticsConfig.Client.save() }
+			val y = height / 2 - s / 2 + ((at - 2.5) * (s + 3)).roundToInt()
+			button(width - s - MapDial.inward(y, 6.0 * (s + 3) - 3, height), y, icon, get) { set(!get()); AstronauticsConfig.Client.save() }
 		}
 		toggle(0, "relief", { config.relief }) { config.relief = it }
 		toggle(1, "player", { config.players }) { config.players = it }
@@ -367,6 +369,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (come < 1.0) left!!.draw(graphics, game.level!!, partialTick, width, height, null) else left = null
 		graphics.fill(0, 0, width, height, MapLook.EMPTY and 0xFFFFFF or ((come * 255).toInt() shl 24))
 		val w = width.toDouble(); val h = height.toDouble()
+		planet()?.let { view.profile(graphics, it, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), come, closeUp?.light ?: 1.0) }
 		closeUp?.draw(graphics, game.level!!, mouseX.toDouble(), mouseY.toDouble())
 		if (painted > 0.0) view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), painted * come, closeUp?.light ?: 1.0)
 		// (Its lines are the painted map's: flat, they'd run through the hills.)
@@ -429,15 +432,16 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val level = minecraft!!.level!!
 		find(partial)
 		OrbitTracker.asked = true
+		here?.textures?.take()
 		view.draw(graphics, level, partial, width, height, you)
 		val gone = 1.0 - (Util.getMillis() - crossed) / CROSSING
 		val planet = planet()
 		if (gone > 0.0 && here != null && planet != null && view.focus === you?.ground) {
-			here.textures.take()
 			val (ux, uz) = view.under(planet)
 			val painted = MapView(ux, uz, view.high / highOf(1.0) / MapLook.scale(), -MapClient.north(ux, uz), width / 2.0, height / 2.0)
 			graphics.fill(0, 0, width, height, MapLook.EMPTY and 0xFFFFFF or ((gone * 255).toInt() shl 24))
 			val w = width.toDouble(); val h = height.toDouble()
+			painted.profile(graphics, planet, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), gone, 1.0)
 			painted.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), gone, 1.0)
 		}
 		MapLook.strip(graphics, width / 2, 7, view.title())
@@ -505,7 +509,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	// --- The list of waypoints ---
 
 	private val marks: List<Waypoint> get() = here?.waypoints?.all ?: emptyList()
-	private val listX get() = 74
+	private val listX get() = 96
 	private val listY get() = 36
 	private val rows get() = ((height - listY - 60) / ROW).coerceIn(1, 14)
 

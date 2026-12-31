@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.map.MapKey
 import net.kernelpanicsoft.astronautics.map.MapTile
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.client.Minecraft
@@ -148,6 +149,42 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 				}
 				BufferUploader.drawWithShader(buffer.buildOrThrow())
 			}
+		}
+		RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+		RenderSystem.enableCull()
+		RenderSystem.enableDepthTest()
+	}
+
+	/** What the ground nobody's seen is, under what's drawn of what has been: [planet]'s [Profile], as [draw] draws ([ask]ed for, if it's not here). */
+	fun profile(graphics: GuiGraphics, planet: PlanetGravity.Planet, clip: DoubleArray, alpha: Double = 1.0, light: Double = 1.0, ask: Boolean = true) {
+		val shape = planet.shape
+		val picture = Profile.of(planet, ask) ?: return
+		graphics.flush()
+		RenderSystem.setShader(GameRenderer::getPositionTexShader)
+		RenderSystem.setShaderTexture(0, picture)
+		RenderSystem.setShaderColor(light.toFloat(), light.toFloat(), light.toFloat(), alpha.toFloat())
+		RenderSystem.disableDepthTest()
+		RenderSystem.disableCull()
+		RenderSystem.enableBlend()
+		RenderSystem.defaultBlendFunc()
+		val pose = graphics.pose().last().pose()
+		val xs = clip.indices.filter { it % 2 == 0 }.map { clip[it] }; val ys = clip.indices.filter { it % 2 == 1 }.map { clip[it] }
+		for (move in moves(xs.min(), ys.min(), xs.max(), ys.max(), shape)) {
+			val back = move.back
+			val quad = DoubleArray(8)
+			for ((n, corner) in CORNERS.withIndex()) {
+				val wx = move.x((corner.first * 2 - 1) * shape.half.toDouble()); val wz = move.z((corner.second * 2 - 1) * shape.halfZ.toDouble())
+				quad[n * 2] = screenX(wx, wz); quad[n * 2 + 1] = screenY(wx, wz)
+			}
+			val part = clipped(quad, clip)
+			if (part.size < 6) continue
+			val buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_TEX)
+			for (i in part.indices step 2) {
+				val wx = worldX(part[i], part[i + 1]); val wz = worldZ(part[i], part[i + 1])
+				buffer.addVertex(pose, part[i].toFloat(), part[i + 1].toFloat(), 0f)
+					.setUv(((back.x(wx) + shape.half) / shape.side).toFloat(), ((back.z(wz) + shape.halfZ) / shape.sideZ).toFloat())
+			}
+			BufferUploader.drawWithShader(buffer.buildOrThrow())
 		}
 		RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
 		RenderSystem.enableCull()

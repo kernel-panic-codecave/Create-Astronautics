@@ -213,43 +213,64 @@ class MapCompass(x: Int, y: Int, private val turn: () -> Double, press: () -> Un
  */
 object MapDial {
 	/** Where the ground's part ends, the system's is, and the galaxy's begins. */
-	const val GROUND = 0.46
-	const val SYSTEM = 0.51
-	const val SYSTEM_END = 0.77
-	const val GALAXY = 0.82
-	private const val TOP = 98
-	private const val BOTTOM = 32
+	const val GROUND = 0.42
+	const val SYSTEM = 0.46
+	const val SYSTEM_END = 0.75
+	const val GALAXY = 0.79
+	/** How far in from its edge of the screen a side's bow comes, halfway down it. */
 	private const val BOW = 13.0
+	/** A button's room in a column; the most room the left's takes, and what's kept free over and under it. */
+	private const val ROOM = MapButton.SIZE + 3
+	private const val LONGEST = 210
+	private const val FREE = 30
+	private const val TICKS = 7
 	private const val PIECES = 14
 
-	fun top() = TOP
-	fun bottom(height: Int) = height - BOTTOM
-	private fun x(u: Double) = 14 + BOW * (1 - (2 * u - 1) * (2 * u - 1))
-	private fun y(u: Double, height: Int) = bottom(height) + (TOP - bottom(height)) * u
+	/** Whether there's ground to go down to, its button at the column's foot (in space there's none: the dial goes on down). */
+	var ground = true
+
+	/** The left's column, halfway down the screen: the galaxy's button, the system's under it, the dial, and the ground's: its top, and how long it is. */
+	private fun column(height: Int) = minOf(LONGEST, height - 2 * FREE)
+	private fun head(height: Int) = (height - column(height)) / 2.0
+	private fun top(height: Int) = head(height) + 2 * ROOM + 1
+	private fun bottom(height: Int) = head(height) + column(height) - if (ground) ROOM + 1 else 0
+
+	/** The top of the left's [n]th button (the last, 2, at its foot). */
+	fun rung(n: Int, height: Int): Int = (if (n < 2) head(height) + n * ROOM else head(height) + column(height) - MapButton.SIZE).roundToInt()
+
+	/** How far in from its edge a button is whose top's at [y], in a column [long] about the middle of the screen's [height]: either side's. */
+	fun inward(y: Int, long: Double, height: Int): Int = 5 + bow((y + MapButton.SIZE / 2.0 - height / 2.0) / (long - MapButton.SIZE)).roundToInt()
+	fun inward(y: Int, height: Int): Int = inward(y, column(height).toDouble(), height)
+
+	/** The bow [off] its middle, by its length. */
+	private fun bow(off: Double) = BOW * (1 - 4 * off * off)
+	private fun y(u: Double, height: Int) = bottom(height) + (top(height) - bottom(height)) * u
+	/** (Its ticks and it, together, under the buttons' middles.) */
+	private fun x(u: Double, height: Int) = 5 + (MapButton.SIZE + TICKS) / 2.0 + bow((y(u, height) - height / 2.0) / (column(height) - MapButton.SIZE))
 
 	/** The place at the height of [py]; null if ([px], [py]) isn't on the dial. */
 	fun at(px: Double, py: Double, height: Int): Double? =
-		if (px < 4 || px > 14 + BOW + 9 || py < TOP - 3 || py > bottom(height) + 3) null else along(py, height)
+		if (py < top(height) - 3 || py > bottom(height) + 3 || px - x(along(py, height), height) !in -11.0..9.0) null else along(py, height)
 
-	fun along(py: Double, height: Int): Double = ((bottom(height) - py) / (bottom(height) - TOP)).coerceIn(0.0, 1.0)
+	fun along(py: Double, height: Int): Double = ((bottom(height) - py) / (bottom(height) - top(height))).coerceIn(0.0, 1.0)
 
 	/** Its needle at [at], [told] beside it; [doublings] ticks in the ground's part (dim if there's no [ground]). */
 	fun draw(graphics: GuiGraphics, height: Int, at: Double, told: String, doublings: Int, ground: Boolean, held: Boolean) {
 		fun arc(from: Double, to: Double, ticks: Int, colour: Int) {
 			for ((wide, shade) in listOf(3f to 0xC0000000.toInt(), 1f to colour)) for (k in 0 until PIECES) {
 				val u = from + (to - from) * k / PIECES; val v = from + (to - from) * (k + 1) / PIECES
-				MapLook.line(graphics, x(u), y(u, height), x(v), y(v, height), wide, shade)
+				MapLook.line(graphics, x(u, height), y(u, height), x(v, height), y(v, height), wide, shade)
 			}
 			for (k in 0..ticks) {
 				val u = from + (to - from) * k / ticks
 				val long = if (k % 4 == 0) 6 else 3
-				MapLook.line(graphics, x(u) - long - 1, y(u, height), x(u) - 1, y(u, height), 1f, colour)
+				MapLook.line(graphics, x(u, height) - long - 1, y(u, height), x(u, height) - 1, y(u, height), 1f, colour)
 			}
 		}
 		arc(0.0, GROUND, doublings, if (ground) MapLook.STEEL else MapLook.DIM)
 		arc(SYSTEM, SYSTEM_END, 8, MapLook.STEEL)
 		arc(GALAXY, 1.0, 4, MapLook.STEEL)
-		val px = x(at); val py = y(at, height)
+		val px = x(at, height); val py = y(at, height)
 		val colour = if (held) 0xFFFFFFFF.toInt() else MapLook.AMBER
 		for (k in 0..4) graphics.fill((px + 2 + k).toInt(), (py - k).toInt(), (px + 3 + k).toInt(), (py + k + 1).toInt(), colour)
 		val font = Minecraft.getInstance().font
