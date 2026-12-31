@@ -145,7 +145,7 @@ class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = Plan
 
 	private fun star(id: Long, x: Double, y: Double, z: Double, random: SeededRandom): Star {
 		val initial = Stellar.initialMass(random)
-		val age = random.range(0.0, Stellar.GALAXY_AGE)
+		val age = Stellar.age(shape.youth(x / radius, y / radius, z / radius), shape.births(x / radius, y / radius, z / radius), random)
 		val now = Stellar.evolve(initial, age)
 		val wander = parameters.epicycle * radius * minOf(abs(random.gaussian()), 3.0)
 		val phase = 2.0 * PI * random.nextDouble()
@@ -251,6 +251,17 @@ class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = Plan
 		position(home, t, at)
 		if ((at[0] - x).pow(2) + (at[1] - y).pow(2) + (at[2] - z).pow(2) <= range * range) out += home
 		return out
+	}
+
+	/** The stars of the cells round [places] places in it, more of them where there are more stars: the same ones each time, each once. */
+	fun sample(places: Int): Sequence<Star> {
+		val random = SeededRandom(Hash.of(seed, 0x5A3BL))
+		val out = DoubleArray(4)
+		val seen = HashSet<Long>()
+		return generateSequence {
+			shape.sample(random, out)
+			IntArray(3) { floor(out[it] * radius / cellSize).toInt() }
+		}.take(places).filter { c -> c.all { it in -32768..32767 } && seen.add(StarId.of(c[0], c[1], c[2], 0)) }.flatMap { c -> cell(c[0], c[1], c[2]) }
 	}
 
 	private fun addCells(keys: MutableSet<Long>, x: Double, y: Double, z: Double, reach: Double) {

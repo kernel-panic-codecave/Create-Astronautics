@@ -187,10 +187,11 @@ class PlanetClasses(given: List<PlanetClass>) {
 	/**
 	 * The class of a body of [build] and [mass] (Earth masses) at [temperature] (its equilibrium temperature, K), with
 	 * [water] in [0, 1) (how wet it formed: its roll): of those it fits, the highest priority's; of several as high, one
-	 * by their weights and [pick], the body's own hash. (One that fits none, as a pack's changes may leave it, is what
+	 * by their weights and [pick], the body's own hash. One with ground its star's end has [burnt] is a bare cinder, whatever it was. (One that fits none, as a pack's changes may leave it, is what
 	 * the game's own would have it.)
 	 */
-	fun of(build: BodyBuild, mass: Double, temperature: Double, water: Double, pick: Long): PlanetClass {
+	fun of(build: BodyBuild, mass: Double, temperature: Double, water: Double, pick: Long, burnt: Boolean = false): PlanetClass {
+		if (burnt && !build.giant) return own(PlanetClass.D)
 		val surface = PlanetClass.surface(mass, temperature)
 		fun fitting(classes: List<PlanetClass>) = classes.filter { c -> c.found.any { it.fits(build, mass, surface, water) } }
 		val fits = fitting(all).ifEmpty { fitting(PlanetClass.ALL).map(::own) }.ifEmpty { listOf(own(if (build.giant) PlanetClass.J else PlanetClass.D)) }

@@ -36,6 +36,7 @@ import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
 import net.kernelpanicsoft.astronautics.client.map.MapClient
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevTrackModel
 import net.kernelpanicsoft.astronautics.client.ponder.AstronauticsPonderPlugin
+import net.kernelpanicsoft.astronautics.client.space.StarView
 import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
@@ -122,6 +123,7 @@ object AstronauticsClient {
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Giants::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, StarView::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, RingView::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, BeltView::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Clouds::registerShaders)

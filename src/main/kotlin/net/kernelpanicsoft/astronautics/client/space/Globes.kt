@@ -114,6 +114,10 @@ object Globes {
 		event.registerShader(ShaderInstance(event.resourceProvider, CreateAstronautics.id("globe"), DefaultVertexFormat.POSITION_TEX_COLOR)) { SHADER = it }
 	}
 
+	/** Drawn instead of the system the camera's in (for tests: a kind of star too rare to be found). */
+	@Volatile
+	var posing: PlaySystem? = null
+
 	/** Draws the globes round the camera (in SpaceSky's sky pass: [modelView] the camera's turn only). */
 	fun render(level: ClientLevel, camera: Camera, modelView: Matrix4f, projection: Matrix4f, partialTick: Float) {
 		Giants.within = null
@@ -123,7 +127,7 @@ object Globes {
 		// grid: SphereFrames.outward).)
 		val (key, cam) = SphereFrames.outward(level, t, doubleArrayOf(camera.position.x, camera.position.y, camera.position.z)) ?: return
 		val star = SystemDimensions.starOf(key)?.let { galaxy.star(it) } ?: return
-		draw(level, SystemDimensions.play(galaxy.system(star)), cam, modelView, projection, t)
+		draw(level, posing ?: SystemDimensions.play(galaxy.system(star)), cam, modelView, projection, t)
 	}
 
 	/**
@@ -159,7 +163,8 @@ object Globes {
 			val radius = body.radius * k
 			if (body.star >= 0) {
 				// (A black hole or neutron star near enough to bend what's seen round it: the lens's to draw, over all this.)
-				if (!SkyLenses.draws(body, d * SphereFrames.SYSTEM_GRID)) drawStar(play, body, centre, radius, modelView, projection, through)
+				if (body.star == 0 && under == null) StarView.disk(play, cam, modelView, projection, t)
+				if (!SkyLenses.draws(body, d * SphereFrames.SYSTEM_GRID)) drawStar(play, body, centre, radius, modelView, projection, through, t)
 				continue
 			}
 			// (Too small to have a shape: a point of light, as planets are to the eye, by how much of its lit side's seen.)
@@ -294,13 +299,17 @@ object Globes {
 		RenderSystem.depthFunc(GL11.GL_LEQUAL)
 	}
 
-	/** A star: its globe in its colour, unshaded, and a halo round it (added). */
-	private fun drawStar(play: PlaySystem, body: PlayBody, centre: DoubleArray, radius: Double, modelView: Matrix4f, projection: Matrix4f, through: DoubleArray?) {
+	/** A star: its face and its glow ([StarView]), or too far off for one, a point in its colour with a halo round it (added). */
+	private fun drawStar(play: PlaySystem, body: PlayBody, centre: DoubleArray, radius: Double, modelView: Matrix4f, projection: Matrix4f, through: DoubleArray?, t: Double) {
 		// (A black hole, with no lens to show it: its shadow, black.)
 		if (body.kind === StellarKind.BLACK_HOLE) {
 			RenderSystem.defaultBlendFunc()
 			RenderSystem.setShaderTexture(0, white())
 			drawSphere(centre, radius * SHADOW, null, 0.0, ambient = 1.0, modelView, projection, rgb = 0)
+			return
+		}
+		if (StarView.draw(play, body, centre, radius, modelView, projection, through, t)) {
+			RenderSystem.enableBlend()
 			return
 		}
 		val own = if (body.star == 0) play.system.star.colour else play.system.star.companions[body.star - 1].colour

@@ -177,6 +177,10 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 		 * Star [star]'s system, generated from its seed. With companions, its planets go where they'd stay: round the
 		 * close pair (all its stars' mass and light) from three times its separation out; or, with the nearest companion
 		 * wide, round the primary alone, inside a quarter of that separation.
+		 *
+		 * They're laid out by the light their star was born with, then as its life has left them ([StarHistory]): swallowed as it
+		 * swelled, burnt, or farther out round what's left. Of those round a star that's exploded none stay: what few a neutron star or a
+		 * black hole has, it made of what fell back, all rock.
 		 */
 		fun generate(galaxy: Galaxy, star: Star): StarSystem {
 			val random = SeededRandom(star.seed(galaxy.seed))
@@ -188,18 +192,21 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 			// (Where planets can orbit: out from the close pair, or in from the wide companion.)
 			val innermost = if (circumbinary) 3.0 * nearest!!.a * (1.0 + nearest.e) else 0.0
 			val outermost = if (nearest != null && !circumbinary) 0.25 * nearest.a * (1.0 - nearest.e) else Double.MAX_VALUE
+			val history = StarHistory(star, circumbinary)
+			val fallen = star.kind === StellarKind.NEUTRON_STAR || star.kind === StellarKind.BLACK_HOLE
+			val born = if (fallen) light else history.born
 			val count = random.poisson(star.kind.meanPlanets(star.initialMass))
-			val snow = 2.7 * sqrt(light)
-			val inner = maxOf(0.03 + 0.05 * sqrt(light), innermost)
+			val snow = 2.7 * sqrt(born)
+			val inner = maxOf(0.03 + 0.05 * sqrt(born), innermost)
 			val planets = ArrayList<Body>()
 			var a = inner * random.range(1.0, 2.0)
 			for (n in 0 until count) {
-				if (a > 80.0 * sqrt(light) + 50.0 || a > outermost) break
+				if (a > 80.0 * sqrt(born) + 50.0 || a > outermost) break
 				val build: BodyBuild
 				val mass: Double
-				if (a < snow) {
+				if (a < snow || fallen) {
 					// (Inside the snow line, rocky; now and then a giant migrated in.)
-					if (a < 0.1 && random.chance(0.04)) {
+					if (a < 0.1 && !fallen && random.chance(0.04)) {
 						build = BodyBuild.GAS_GIANT; mass = logUniform(random, 100.0, 1500.0)
 					} else {
 						build = BodyBuild.ROCKY
@@ -214,14 +221,21 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				}
 				val path = "${planets.size + 1}"
 				val bodyName = "$name ${('b' + planets.size)}"
-				val orbit = KeplerOrbit(a, minOf(abs(random.gaussian()) * 0.05, 0.3), random.gaussian() * 0.03, random.range(0.0, 2 * PI),
+				// (Out as its star's grown lighter: a white dwarf's go some twice as far out.)
+				val out = if (fallen) a else a * history.widened
+				val e = minOf(abs(random.gaussian()) * 0.05, 0.3)
+				val orbit = KeplerOrbit(out, e, random.gaussian() * 0.03, random.range(0.0, 2 * PI),
 					random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), primary, mass * EARTH_MASS)
-				val temperature = PlanetClass.equilibrium(light, a)
-				val water = random.nextDouble()
+				val temperature = PlanetClass.equilibrium(light, out)
+				val rolled = random.nextDouble()
+				val worst = if (fallen) 0.0 else history.hottest(a)
+				val water = history.water(rolled, mass, worst)
 				val radius = build.radius(mass)
-				val moons = moons(galaxy, star, random, path, bodyName, build, mass, radius, light, a, primary)
-				val planetClass = galaxy.classes.of(build, mass, temperature, water, Hash.of(star.seed(galaxy.seed), path.hashCode().toLong()))
-				planets += Body(path, bodyName, build, planetClass, mass, radius, orbit, moons, warmth = planetClass.warmth(mass, temperature), water = water)
+				val moons = moons(galaxy, star, random, path, bodyName, build, mass, radius, light, out, primary, history, worst)
+				val planetClass = history.classOf(galaxy.classes, build, mass, temperature, water, Hash.of(star.seed(galaxy.seed), path.hashCode().toLong()), worst)
+				// (Every draw's made, but one its star has swallowed isn't there, nor one gone out to where a wide companion took it; those after it
+				// are numbered as if it weren't.)
+				if (fallen || a * (1.0 - e) > history.swallowed && out <= outermost) planets += Body(path, bodyName, build, planetClass, mass, radius, orbit, moons, warmth = planetClass.warmth(mass, temperature), water = water)
 				a *= random.range(1.4, 2.1)
 			}
 			val belts = ArrayList<Belt>()
@@ -250,7 +264,7 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 		 * is the same either way.
 		 */
 		private fun moons(galaxy: Galaxy, star: Star, random: SeededRandom, path: String, planetName: String, build: BodyBuild, mass: Double, radius: Double, light: Double, a: Double,
-				primary: Double): List<Body> {
+				primary: Double, history: StarHistory, worst: Double): List<Body> {
 			val reach = a * (mass * EARTH_MASS / primary).pow(0.4)
 			val count = minOf(random.poisson(build.meanMoons * if (mass < 0.3) 0.3 else 1.0), 12)
 			val moons = ArrayList<Body>()
@@ -264,10 +278,10 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 				distance = maxOf(distance, MOON_ROOM * moonRadius * EARTH_RADIUS / ((1.0 - e) * (moonMass / mass).pow(0.4)))
 				val orbit = KeplerOrbit(distance, e, random.gaussian() * 0.05, random.range(0.0, 2 * PI),
 					random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), mass * EARTH_MASS, moonMass * EARTH_MASS)
-				val water = random.nextDouble()
+				val water = history.water(random.nextDouble(), moonMass, worst)
 				// (A moon's warmth: its planet's distance from the star; a giant's tides warm its inner moons a little.)
 				val temperature = PlanetClass.equilibrium(light, a) + if (build.giant && n < 2) 20.0 else 0.0
-				val planetClass = galaxy.classes.of(moonBuild, moonMass, temperature, water, Hash.of(star.seed(galaxy.seed), "$path.${n + 1}".hashCode().toLong()))
+				val planetClass = history.classOf(galaxy.classes, moonBuild, moonMass, temperature, water, Hash.of(star.seed(galaxy.seed), "$path.${n + 1}".hashCode().toLong()), worst)
 				if (distance * (1.0 + e) <= 0.5 * reach) moons += Body("$path.${moons.size + 1}", "$planetName ${roman(moons.size + 1)}", moonBuild,
 					planetClass, moonMass, moonRadius, orbit, emptyList(), warmth = planetClass.warmth(moonMass, temperature), water = water)
 				distance *= random.range(1.4, 2.2)
