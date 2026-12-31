@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "K": {
+      "tag": "c:plates/copper"
+    },
+    "P": {
+      "item": "create:propeller"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    }
+  },
+  "pattern": [
+    "S S",
+    "SPS",
+    "KCK"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:atmospheric_thruster"
+  }
+}

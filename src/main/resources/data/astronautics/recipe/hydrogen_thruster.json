@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "T": {
+      "item": "create:fluid_tank"
+    },
+    "U": {
+      "item": "create:mechanical_pump"
+    }
+  },
+  "pattern": [
+    "S S",
+    "STS",
+    "UCU"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:hydrogen_thruster"
+  }
+}

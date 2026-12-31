@@ -837,7 +837,9 @@ push that way. For KSP's flight, by roles:
 - **Inconel** (the user's; built: `AstronauticsBlocks`, `tools/inconel_textures.py`): the alloy the flight parts are made of, in brass's place in
   their look. 3 nickel, 1 chromium and 1 iron in a superheated mixer make 5; pressed into sheets; on industrial iron, its casing (dark plate framed
   in it, faces joined). Nickel's an ore, in the overworld as much as Create's zinc and on planets by how rich each is in it: it has to be had before
-  any flight. Chromium's crushed out of scorchia, in the nether and on volcanic ground. The parts' own recipes: to do.
+  any flight. Chromium's crushed out of scorchia, in the nether and on volcanic ground. The parts' own recipes (the user's yes): a crafting table's
+  for the small ones, Create's mechanical crafters for a large engine, of four small ones; only Create's and vanilla's things beside inconel, as
+  Aeronautics may be missing. Warp cores and coils, maglev and Krasnikov tracks: to do.
 - **Hull shapes** (the user's): rockets are cylinders that come to a point, so copycat blocks that make many-sided bodies,
   taking on any full block's look (Space Casing's to start; Copycat has the taking on and giving back).
   - **What they have to make:** a body's walls round it, eight sides (45°) and sixteen (22.5° between, slopes of one in two);

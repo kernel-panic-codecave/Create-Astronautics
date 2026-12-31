@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "H": {
+      "item": "create:shaft"
+    },
+    "I": {
+      "tag": "c:ingots/inconel"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    }
+  },
+  "pattern": [
+    "IHI",
+    "HMH",
+    "ICI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:gyroscope"
+  }
+}

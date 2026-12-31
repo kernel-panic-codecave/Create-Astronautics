@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "U": {
+      "item": "create:mechanical_pump"
+    }
+  },
+  "pattern": [
+    "S S",
+    " U ",
+    "SCS"
+  ],
+  "result": {
+    "count": 2,
+    "id": "astronautics:rcs_jet"
+  }
+}
