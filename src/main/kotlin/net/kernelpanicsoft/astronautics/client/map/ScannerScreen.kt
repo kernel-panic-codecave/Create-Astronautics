@@ -1,0 +1,57 @@
+package net.kernelpanicsoft.astronautics.client.map
+
+import net.kernelpanicsoft.astronautics.content.survey.SurveyScanner
+import net.kernelpanicsoft.astronautics.map.Satellites.Access
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.physics.galaxy.Survey
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.CycleButton
+import net.minecraft.network.chat.CommonComponents
+import net.minecraft.network.chat.Component
+
+/** A survey scanner's: what it's over and how much of that it's mapped; and, its owner's, who has the map. */
+class ScannerScreen(private val shown: SurveyScanner.Show) : MapPanel(null, Component.translatable("screen.astronautics.scanner"), 200, 178) {
+	private var access = shown.access
+	private val chosen = shown.chosen.mapTo(LinkedHashSet()) { it.id }
+	private var first = 0
+
+	override fun init() {
+		super.init()
+		val pick = addRenderableWidget(CycleButton.builder<Access> { Component.translatable("screen.astronautics.scanner.access.${it.name.lowercase()}") }
+			.withValues(Access.entries).withInitialValue(access).create(left + 8, top + 58, 184, 20, Component.translatable("screen.astronautics.scanner.access")) { _, to -> access = to; send(); rebuildWidgets() })
+		pick.active = shown.mine
+		if (access == Access.CHOSEN) for ((n, who) in shown.known.drop(first).take(ROWS).withIndex())
+			addRenderableWidget(CycleButton.onOffBuilder(who.id in chosen).create(left + 8, top + 80 + n * 21, 184, 20, Component.literal(who.name)) { _, on ->
+				if (on) chosen += who.id else chosen -= who.id
+				send()
+			}).active = shown.mine
+		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE) { onClose() }.bounds(left + 8, top + 150, 184, 20).build())
+	}
+
+	private fun send() = AstronauticsNetwork.toServer(SurveyScanner.Set(shown.pos, access, chosen.toList()))
+
+	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+		val to = (first - scrollY.toInt()).coerceIn(0, maxOf(0, shown.known.size - ROWS))
+		if (to != first) { first = to; rebuildWidgets() }
+		return true
+	}
+
+	override fun render(graphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+		super.render(graphics, mouseX, mouseY, partialTick)
+		fun line(n: Int, text: Component, colour: Int) = graphics.drawCenteredString(font, text, width / 2, top + 21 + n * 11, colour)
+		val high = WaypointMarks.distance(shown.high)
+		if (shown.owner.isNotEmpty()) line(0, Component.translatable("screen.astronautics.scanner.owner", shown.owner), 0xFFA0A0A0.toInt())
+		line(1, if (!shown.ship) Component.translatable("screen.astronautics.scanner.ground")
+			else if (shown.over.isEmpty()) Component.translatable("screen.astronautics.scanner.ship")
+			else Component.translatable(if (Survey.finest(shown.high) == null) "screen.astronautics.scanner.high" else "screen.astronautics.scanner.over", shown.over, high), 0xFFFFFFFF.toInt())
+		if (shown.over.isNotEmpty()) line(2, Component.translatable("screen.astronautics.scanner.share", "%.1f".format(100 * shown.share)), 0xFFFFB84D.toInt())
+		if (access == Access.CHOSEN && shown.known.isEmpty()) graphics.drawCenteredString(font, Component.translatable("screen.astronautics.scanner.nobody"), width / 2, top + 98, 0xFF808080.toInt())
+	}
+
+	companion object {
+		private const val ROWS = 3
+		fun open(shown: SurveyScanner.Show) = Minecraft.getInstance().setScreen(ScannerScreen(shown))
+	}
+}

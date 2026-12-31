@@ -270,6 +270,31 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				val gyroscope = blockModels().cubeBottomTop("gyroscope", mcLoc("block/gold_block"), mcLoc("block/lodestone_side"), mcLoc("block/lodestone_top"))
 				simpleBlock(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
 				simpleBlockItem(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
+				// (A dish on a foot, looking out of the face it's put on.)
+				val scanner = blockModels().getBuilder("survey_scanner").parent(blockModels().getExistingFile(mcLoc("block/block")))
+					.texture("body", mcLoc("block/iron_block")).texture("dark", mcLoc("block/polished_blackstone")).texture("lens", mcLoc("block/amethyst_block")).texture("gold", mcLoc("block/gold_block")).texture("particle", mcLoc("block/iron_block"))
+				fun part(x: Float, y: Float, z: Float, toX: Float, toY: Float, toZ: Float, texture: String) {
+					scanner.element().from(x, y, z).to(toX, toY, toZ).allFaces { side, face ->
+						when (side) {
+							Direction.DOWN -> face.uvs(x, 16 - toZ, toX, 16 - z)
+							Direction.UP -> face.uvs(x, z, toX, toZ)
+							Direction.NORTH -> face.uvs(16 - toX, 16 - toY, 16 - x, 16 - y)
+							Direction.SOUTH -> face.uvs(x, 16 - toY, toX, 16 - y)
+							Direction.WEST -> face.uvs(z, 16 - toY, toZ, 16 - y)
+							Direction.EAST -> face.uvs(16 - toZ, 16 - toY, 16 - z, 16 - y)
+						}
+						face.texture(texture)
+					}.end()
+				}
+				part(3f, 0f, 3f, 13f, 3f, 13f, "#dark")
+				part(5f, 3f, 5f, 11f, 6f, 11f, "#gold")
+				part(3f, 6f, 3f, 13f, 9f, 13f, "#body")
+				part(1f, 9f, 1f, 15f, 12f, 3f, "#body"); part(1f, 9f, 13f, 15f, 12f, 15f, "#body")
+				part(1f, 9f, 3f, 3f, 12f, 13f, "#body"); part(13f, 9f, 3f, 15f, 12f, 13f, "#body")
+				part(3f, 9f, 3f, 13f, 10f, 13f, "#dark")
+				part(6.5f, 10f, 6.5f, 9.5f, 14f, 9.5f, "#lens")
+				directionalBlock(AstronauticsBlocks.SURVEY_SCANNER.get(), scanner)
+				simpleBlockItem(AstronauticsBlocks.SURVEY_SCANNER.get(), scanner)
 				val cockpit = blockModels().slab("cockpit", mcLoc("block/polished_blackstone"), mcLoc("block/smooth_stone"), mcLoc("block/polished_blackstone"))
 				horizontalBlock(AstronauticsBlocks.CONTROL_SEAT.get(), cockpit)
 				simpleBlockItem(AstronauticsBlocks.CONTROL_SEAT.get(), cockpit)

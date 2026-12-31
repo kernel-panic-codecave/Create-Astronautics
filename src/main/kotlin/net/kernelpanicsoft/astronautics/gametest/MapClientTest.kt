@@ -33,6 +33,20 @@ import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapShape
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.map.Satellites
+import net.kernelpanicsoft.astronautics.content.survey.SurveyScanner
+import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
+import net.kernelpanicsoft.astronautics.client.map.ScannerScreen
+import net.kernelpanicsoft.astronautics.client.map.Surveyed
+import net.kernelpanicsoft.astronautics.map.MapKey
+import net.kernelpanicsoft.astronautics.map.MapTile
+import net.kernelpanicsoft.astronautics.map.SharedMaps
+import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
+import net.kernelpanicsoft.astronautics.space.FarShips
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import java.util.UUID
+import kotlin.math.sqrt
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -326,7 +340,7 @@ class MapClientTest {
 				}
 				// (Over the same place either side of the change.)
 				runOnClient { (it.screen as MapScreen).look(from.first.toDouble(), from.second.toDouble(), 300.0) }
-				for (i in 0 until 60) { if (computeOnClient { mc -> Profile.of(PlanetGravity.of(mc.level!!)!!, true) != null }) break; waitTicks(20) }
+				for (i in 0 until 60) { if (computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.let { Profile.of(Satellites.Planet(it.star, it.body.path), it.shape, true) } != null }) break; waitTicks(20) }
 				waitTicks(40)
 				takeScreenshot("map_system_ground$under")
 				scrolled(-1.0, "ground", "system")
@@ -370,6 +384,161 @@ class MapClientTest {
 				picture("other")
 			} finally { runOnClient { it.setScreen(null); it.options.framerateLimit().set(limit) } }
 		}
+	}
+
+	/**
+	 * A satellite: a ship with a survey scanner on it left round Earth over its poles goes on mapping with nobody near; the ground it's passed over is in
+	 * its colours on the map and the globe, and nowhere else; what those who share it have seen is in each one's map; and left out, they keep it.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.satellite() {
+		if (!ClientTestInput.selected("satellite")) return
+		val under = if (ModList.get().isLoaded("iris")) "_pack" else ""
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			val limit = computeOnClient { it.options.framerateLimit().get() }
+			try {
+				command("gamemode creative @a")
+				command("time set noon")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				var from = 0 to 0
+				onServer { from = start(it) }
+				val earth = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true } }
+				command("execute as @p at @p run astronautics planet orbit ${earth.path}")
+				for (i in 0 until 40) { if (computeOnClient { it.level?.dimension()?.let(LocalFrames::clientFrame) != null }) break; waitTicks(5) }
+				waitTicks(40)
+				var satellite: UUID? = null
+				onServer { server ->
+					val player = server.playerList.players.first()
+					val level = player.serverLevel()
+					// (Its orbit turned to go over the poles, and over where the map's looked at half a lap ago.)
+					val frame = LocalFrames.frame(server, level.dimension())!!
+					val t = LocalFrames.now(server)
+					val r = DoubleArray(3); val v = DoubleArray(3)
+					frame.at(t, r, v)
+					val far = sqrt(r.sumOf { it * it }); val fast = sqrt(v.sumOf { it * it })
+					val gm = frame.fall.gm
+					val shape = GlobeMaps.shapeOf(earth)
+					val chart = GlobeChart(shape.globe).also { it.startAt((from.first + shape.half) / shape.side.toDouble(), (from.second + shape.halfZ) / shape.sideZ.toDouble()) }
+					val play = SystemDimensions.play(GalaxyWorld.of(server).system(GalaxyWorld.of(server).home))
+					val lap = Conic(r, v, gm, t).period
+					val out = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, earth, t - lap / 2), it) }
+					val then = Conic(DoubleArray(3) { out[it] * far }, DoubleArray(3) { out[6 + it] * fast }, gm, t - lap / 2)
+					frame.fall = then.rebased(t)
+					val at = player.blockPosition().offset(6, 0, 0)
+					val all = ArrayList<BlockPos>()
+					for (dx in -1..1) for (dz in -1..1) at.offset(dx, 0, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
+					at.above().also { level.setBlock(it, AstronauticsBlocks.SURVEY_SCANNER.get().defaultBlockState(), Block.UPDATE_ALL); all += it }
+					(level.getBlockEntity(at.above()) as SurveyScannerBlockEntity).own(player)
+					SubLevelAssemblyHelper.assembleBlocks(level, at, all, BoundingBox3i(BlockPos(at.x - 1, at.y, at.z - 1), BlockPos(at.x + 1, at.y + 1, at.z + 1)))
+				}
+				waitTicks(20)
+				runOnClient { mc -> mc.player!!.yRot = -90f; mc.player!!.xRot = 0f }
+				waitTicks(100)
+				takeScreenshot("map_satellite_ship$under")
+				onServer { server ->
+					val player = server.playerList.players.first()
+					val level = player.serverLevel()
+					val box = LocalFrames.ships(level).single().plot.boundingBox
+					val scanner = BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { level.getBlockState(it).`is`(AstronauticsBlocks.SURVEY_SCANNER.get()) }.immutable()
+					val each = Satellites.data(server).satellites.values.singleOrNull() ?: error("no satellite of a ship with a scanner on it in orbit")
+					satellite = each.id
+					check(each.over?.path == earth.path && each.owner == player.uuid) { "it's over ${each.over}, ${each.ownerName}'s" }
+					// (As if it had been there an hour and a half.)
+					each.until -= 5400.0
+					SurveyScanner.show(player, scanner)
+				}
+				waitTicks(60)
+				onServer { server -> server.playerList.players.first().let { p -> LocalFrames.ships(p.serverLevel()).single().plot.boundingBox.let { box ->
+					SurveyScanner.show(p, BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { p.serverLevel().getBlockState(it).`is`(AstronauticsBlocks.SURVEY_SCANNER.get()) }.immutable()) } } }
+				waitTicks(20)
+				check(computeOnClient { it.screen is ScannerScreen }) { "the scanner's screen didn't open" }
+				takeScreenshot("map_satellite_screen$under")
+				runOnClient { it.setScreen(null) }
+
+				// (Left there: gone down to the ground it's passed over, and further on in time, nobody near it.)
+				command("gamemode spectator @a")
+				command("execute in minecraft:overworld run tp @a ${from.first + 60_000} 200 ${from.second} 30 35")
+				waitTicks(100)
+				if (under.isNotEmpty()) { PackSeen.reload(); waitTicks(60); check(computeOnClient { PackSeen.inUse() }) { "no shader pack in use" } }
+				val planet = Satellites.Planet(computeOnClient { GalaxyWorld.client!!.home.id }, earth.path)
+				fun share(): Double { var share = 0.0; onServer { share = Satellites.data(it).satellites[satellite]!!.seen[planet]!!.survey.share() }; return share }
+				val before = share()
+				waitTicks(400)
+				val alone = share()
+				onServer { Satellites.data(it).satellites[satellite]!!.until -= 7200.0 }
+				waitTicks(60)
+				var high = 0.0; var loaded = true
+				onServer { server -> Satellites.data(server).satellites[satellite]!!.let { each -> high = each.high; loaded = FarShips.data(server).known.values.firstNotNullOf { it.by[each.ship] }.let { ship -> server.tickCount - ship.loaded < 10 } } }
+				CreateAstronautics.LOGGER.info("Map: columns apart, satellite {} up, {}: {} of Earth, {} twenty seconds on alone, {} after two hours more", high, if (loaded) "still loaded" else "not loaded", before, alone, share())
+				check(!loaded) { "the satellite's still loaded: it's no test of one with nobody near" }
+				check(before > 0.0 && alone > before) { "left alone it saw nothing: $before, then $alone" }
+				mapped()
+
+				/** Looked at [blocks] a pixel round where it's passed over, all of what's seen come. */
+				fun look(name: String, blocks: Double, x: Double = from.first.toDouble(), z: Double = from.second.toDouble()) {
+					runOnClient { (it.screen as MapScreen).look(x, z, blocks) }
+					val start = System.nanoTime()
+					waitTicks(10)
+					takeScreenshot("map_satellite_${name}_first$under")
+					var still = 0
+					for (i in 0 until 600) { waitTicks(4); still = if (computeOnClient { Surveyed.coming } == 0) still + 1 else 0; if (still > 4) break }
+					CreateAstronautics.LOGGER.info("Map: columns apart, satellite {}: all there after {} s", name, (System.nanoTime() - start) / 1e9)
+					waitTicks(20)
+					takeScreenshot("map_satellite_$name$under")
+				}
+				runOnClient { it.options.framerateLimit().set(260); it.setScreen(MapScreen(MapClient.here!!)) }
+				for (i in 0 until 60) { if (computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.let { p -> Profile.of(planet, p.shape, true) != null && Satellites.client(planet)?.let { s -> Profile.land(planet, p.shape, s) } != null } }) break; waitTicks(20) }
+				look("wide", 260.0)
+				look("near", 64.0)
+				look("close", 20.0)
+				check(computeOnClient { Surveyed.spot(planet, from.first, from.second) } != null) { "the ground it's passed over isn't told of" }
+				val rates = (0 until 3).map { waitTicks(20); computeOnClient { mc -> mc.fps } }.average()
+				look("wide", 260.0)
+				scrolled(-1.0, "ground", "system")
+				waitTicks(200)
+				takeScreenshot("map_satellite_globe$under")
+				runOnClient { (it.screen as MapScreen).system!!.back(1.9 * earth.radius) }
+				waitTicks(400)
+				takeScreenshot("map_satellite_globe_far$under")
+				CreateAstronautics.LOGGER.info("Map: columns apart, satellite: {} frames a second on the ground, {} by the globe", rates, computeOnClient { it.fps })
+				runOnClient { it.setScreen(null) }
+				if (under.isEmpty()) shared(this, satellite!!, planet, from)
+			} finally { runOnClient { it.setScreen(null); it.options.framerateLimit().set(limit) } }
+		}
+	}
+
+	/** [satellite] shared with someone who isn't here: this player's map is the server's too, and what that one's seen comes to it; then not shared, what it saw is kept. */
+	private fun ClientGameTestContext.shared(world: TestSingleplayerContext, satellite: UUID, planet: Satellites.Planet, from: Pair<Int, Int>) {
+		val other = UUID(1, 2)
+		var level = ""
+		world.onServer { server ->
+			level = server.overworld().dimension().location().toString()
+			Satellites.data(server).satellites[satellite]!!.chosen = mapOf(other to "Someone")
+		}
+		val (px, pz) = computeOnClient { it.player!!.blockX to it.player!!.blockZ }
+		val mine = MapKey(0, px shr 8, pz shr 8)
+		var kept: MapTile? = null
+		for (i in 0 until 60) { waitTicks(20); world.onServer { kept = SharedMaps.kept(it, satellite, level, mine) }; if (kept != null) break }
+		val here = kept ?: error("the player's own map never came to the server")
+		val i = (pz and 255) * MapTile.SIZE + (px and 255)
+		check(here.seen(i) && here.height(i).toInt() == at(px, pz)!!.height) { "the server's map isn't the player's" }
+		// (Someone's been where this player hasn't.)
+		val away = MapKey(0, mine.x + 5, mine.z + 3)
+		val theirs = MapTile()
+		for (n in 0 until 16) for (m in 0 until 16) theirs.set((32 + n) * MapTile.SIZE + 48 + m, Blocks.GOLD_BLOCK.defaultBlockState(), Blocks.AIR.defaultBlockState(), 0, 77, "minecraft:plains")
+		theirs.seen(3, 2, 5)
+		check(at(away.blockX.toInt() + 50, away.blockZ.toInt() + 35) == null) { "that's been seen already" }
+		world.onServer { SharedMaps.give(it, satellite, level, away, theirs) }
+		var spot: MapSpot? = null
+		for (n in 0 until 30) { waitTicks(10); spot = at(away.blockX.toInt() + 50, away.blockZ.toInt() + 35); if (spot != null) break }
+		check(spot?.block?.`is`(Blocks.GOLD_BLOCK) == true && spot!!.height == 77) { "what someone else saw isn't in the player's map: ${spot?.block}" }
+		// (Taken by another who shares it with nobody: the ground it saw till then is still this player's.)
+		world.onServer { server -> Satellites.data(server).satellites[satellite]!!.let { it.owner = other; it.chosen = emptyMap() } }
+		waitTicks(120)
+		val left = computeOnClient { Satellites.client(planet)?.share() }
+		CreateAstronautics.LOGGER.info("Map: columns apart, satellite shared: {} of Earth kept once left out", left)
+		check((left ?: 0.0) > 0.0) { "left out, nothing it saw is left" }
+		world.onServer { server -> check(Satellites.data(server).kept.isNotEmpty()) { "nothing kept" } }
 	}
 
 	@ClientGameTest

@@ -54,25 +54,28 @@ object ShipOrbits {
 
 	/** The ships in space in [star]'s system now. */
 	fun of(server: MinecraftServer, star: Long): Told {
-		val galaxy = GalaxyWorld.of(server)
 		val t = LocalFrames.now(server)
-		val play = galaxy.star(star)?.let { SystemDimensions.play(galaxy.system(it)) } ?: return Told(star, t, emptyList())
-		val frames = { key: ResourceKey<Level> -> LocalFrames.frame(server, key) }
-		val ships = FarShips.data(server).known.filterKeys { LocalFrames.frame(server, it) != null }.flatMap { (key, there) ->
-			there.by.values.mapNotNull { ship ->
-				// (Where it'd be a moment either side, its level going as that does; and how it goes in that.)
-				fun at(t: Double) = Elsewhere.of(galaxy, frames, key, there.sea, ship.at, t)?.takeIf { it.star == star }?.at
-				val now = at(t) ?: return@mapNotNull null
-				val before = at(t - STEP) ?: return@mapNotNull null
-				val after = at(t + STEP) ?: return@mapNotNull null
-				val body = play.dominant(now, t)
-				val c = Array(3) { n -> DoubleArray(3).also { play.position(body, t + (n - 1) * STEP, it) } }
-				val own = ship.velocity
-				Ship(ship.id, ship.name, body.path, List(3) { now[it] - c[1][it] },
-					List(3) { ((after[it] - c[2][it]) - (before[it] - c[0][it])) / (2 * STEP) + own[it] / SphereFrames.SYSTEM_GRID }).takeIf { body.star <= 0 }
-			}
-		}
+		val ships = FarShips.data(server).known.flatMap { (key, there) -> there.by.values.mapNotNull { ship -> find(server, key, there.sea, ship, t)?.takeIf { it.first == star }?.second } }
 		return Told(star, t, ships)
+	}
+
+	/** Which star's system [ship] (in [level], whose sea's at [sea]) is in, at play time [t], and its orbit there; null if it's not in space, or falling to a star. */
+	fun find(server: MinecraftServer, level: ResourceKey<Level>, sea: Int, ship: FarShips.Known, t: Double): Pair<Long, Ship>? {
+		if (LocalFrames.frame(server, level) == null) return null
+		val galaxy = GalaxyWorld.of(server)
+		val frames = { key: ResourceKey<Level> -> LocalFrames.frame(server, key) }
+		// (Where it'd be a moment either side, its level going as that does; and how it goes in that.)
+		val (star, now) = Elsewhere.of(galaxy, frames, level, sea, ship.at, t)?.let { it.star to it.at } ?: return null
+		fun at(t: Double) = Elsewhere.of(galaxy, frames, level, sea, ship.at, t)?.takeIf { it.star == star }?.at
+		val before = at(t - STEP) ?: return null
+		val after = at(t + STEP) ?: return null
+		val play = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null))
+		val body = play.dominant(now, t)
+		if (body.star > 0) return null
+		val c = Array(3) { n -> DoubleArray(3).also { play.position(body, t + (n - 1) * STEP, it) } }
+		val own = ship.velocity
+		return star to Ship(ship.id, ship.name, body.path, List(3) { now[it] - c[1][it] },
+			List(3) { ((after[it] - c[2][it]) - (before[it] - c[0][it])) / (2 * STEP) + own[it] / SphereFrames.SYSTEM_GRID })
 	}
 
 	/** One told of, as [play]'s map has it: its orbit round [body], and the [points] along it from its middle (a lap; unbound, till it's out of its reach). */

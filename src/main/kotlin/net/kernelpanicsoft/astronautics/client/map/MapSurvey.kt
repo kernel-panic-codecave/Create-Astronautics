@@ -90,7 +90,7 @@ object MapSurvey {
 	private fun columns(level: ClientLevel, chunk: LevelChunk, y: Int): ChunkColumns {
 		val pos = chunk.pos
 		val move = PlanetGravity.of(level)?.shape?.onto(pos.minBlockX.toLong(), pos.minBlockZ.toLong()) ?: MapMove.NONE
-		val out = ChunkColumns((move.startX(pos.minBlockX.toLong(), 16) shr 4).toInt(), (move.startZ(pos.minBlockZ.toLong(), 16) shr 4).toInt())
+		val out = ChunkColumns((move.startX(pos.minBlockX.toLong(), 16) shr 4).toInt(), (move.startZ(pos.minBlockZ.toLong(), 16) shr 4).toInt(), (level.gameTime / 20).toInt() + 1)
 		val at = BlockPos.MutableBlockPos()
 		val roof = level.dimensionType().hasCeiling()
 		val low = level.minBuildHeight

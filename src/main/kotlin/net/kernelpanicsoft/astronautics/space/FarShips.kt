@@ -88,6 +88,8 @@ object FarShips {
 		var making: CompletableFuture<ByteArray>? = null
 		/** How long it hasn't been where it was, with that loaded (ticks). */
 		var missing = 0
+		/** When it was last there, loaded (the server's ticks). */
+		var loaded = Int.MIN_VALUE / 2
 	}
 
 	/** A level's ships, and how high its sea is. */
@@ -113,7 +115,7 @@ object FarShips {
 							putUUID("Id", ship.id)
 							putDouble("Size", ship.size)
 							ship.name?.let { putString("Name", it) }
-							put("Place", ListTag().apply { for (n in doubleArrayOf(ship.at.x, ship.at.y, ship.at.z, ship.turn.x, ship.turn.y, ship.turn.z, ship.turn.w, ship.about.x, ship.about.y, ship.about.z)) add(DoubleTag.valueOf(n)) })
+							put("Place", ListTag().apply { for (n in doubleArrayOf(ship.at.x, ship.at.y, ship.at.z, ship.turn.x, ship.turn.y, ship.turn.z, ship.turn.w, ship.about.x, ship.about.y, ship.about.z, ship.velocity.x, ship.velocity.y, ship.velocity.z)) add(DoubleTag.valueOf(n)) })
 							// (The states' ids are only this run's: their names beside them.)
 							ship.bytes?.let { bytes ->
 								putByteArray("Blocks", bytes)
@@ -138,6 +140,7 @@ object FarShips {
 						ship.at.set(n.getDouble(0), n.getDouble(1), n.getDouble(2))
 						ship.turn.set(n.getDouble(3), n.getDouble(4), n.getDouble(5), n.getDouble(6))
 						ship.about.set(n.getDouble(7), n.getDouble(8), n.getDouble(9))
+						ship.velocity.set(n.getDouble(10), n.getDouble(11), n.getDouble(12))
 						ship.size = it.getDouble("Size")
 						if (it.contains("Name")) ship.name = it.getString("Name")
 						if (it.contains("Blocks")) {
@@ -225,6 +228,7 @@ object FarShips {
 			val it = ships.getOrPut(ship.uniqueId) { Known(ship.uniqueId) }
 			val origin = origin(ship)
 			it.missing = 0
+			it.loaded = server.tickCount
 			it.at.set(ship.logicalPose().position())
 			it.turn.set(ship.logicalPose().orientation())
 			if (RigidBodyHandle.of(ship)?.getLinearVelocity(it.velocity) == null) it.velocity.zero()

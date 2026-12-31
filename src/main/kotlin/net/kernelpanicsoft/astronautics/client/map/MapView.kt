@@ -9,12 +9,14 @@ import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.map.MapKey
 import net.kernelpanicsoft.astronautics.map.MapTile
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.GameRenderer
+import net.minecraft.resources.ResourceLocation
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
 import kotlin.math.cos
@@ -23,7 +25,7 @@ import kotlin.math.log2
 import kotlin.math.sin
 
 /** A map's pictures on the graphics card, asked for as they're drawn and let go when long unused (render thread). */
-class MapTextures(val map: GroundMap) {
+class MapTextures(val map: MapPictures) {
 	private val textures = LinkedHashMap<MapKey, Int>(256, 0.75f, true)
 	/** Where there's nothing (till there is). */
 	private val nothing = HashSet<MapKey>()
@@ -89,8 +91,9 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 	fun worldZ(px: Double, py: Double): Double = z + (-(px - atX) * s + (py - atY) * c) * blocks
 
 	/** The ground as it's known ([alpha] of it, so bright: [light]), within [clip] (a convex outline on the screen: x, y, x, y…), folded past its edges as [shape] is. */
-	fun draw(graphics: GuiGraphics, textures: MapTextures, clip: DoubleArray, shape: PlanetNoise.Shape?, alpha: Double = 1.0, light: Double = 1.0) {
-		val level = floor(log2(blocks / scale) + 0.5).toInt().coerceIn(0, GroundMap.TOP)
+	fun draw(graphics: GuiGraphics, textures: MapTextures, clip: DoubleArray, shape: PlanetNoise.Shape?, alpha: Double = 1.0, light: Double = 1.0,
+			levels: IntRange = 0..GroundMap.TOP) {
+		val level = floor(log2(blocks / scale) + 0.5).toInt().coerceIn(levels)
 		val texel = (1L shl level) / blocks * scale
 		graphics.flush()
 		RenderSystem.setShader(GameRenderer::getPositionTexShader)
@@ -126,7 +129,7 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 				if (id == null) {
 					if (textures.isNothing(key)) continue
 					// (Not here yet: a coarser one's part of it till it is.)
-					while (id == null && from.level < GroundMap.TOP) { from = from.parent; id = textures.here(from) }
+					while (id == null && from.level < levels.last) { from = from.parent; id = textures.here(from) }
 				}
 				if (id == null) continue
 				val span = key.span.toDouble()
@@ -139,7 +142,7 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 				if (part.size < 6) continue
 				RenderSystem.setShaderTexture(0, id)
 				GlStateManager._bindTexture(id)
-				GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, if (texel > 1.01) GL11.GL_NEAREST else GL11.GL_LINEAR)
+				GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, if (texel > 1.01 && levels.first == 0) GL11.GL_NEAREST else GL11.GL_LINEAR)
 				GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR)
 				val buffer = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_TEX)
 				for (i in part.indices step 2) {
@@ -155,10 +158,18 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 		RenderSystem.enableDepthTest()
 	}
 
-	/** What the ground nobody's seen is, under what's drawn of what has been: [planet]'s [Profile], as [draw] draws ([ask]ed for, if it's not here). */
+	/** What the ground nobody's seen is, under what's drawn of what has been: [planet]'s [Profile], and over that what satellites have seen of it ([Surveyed]), as [draw] draws ([ask]ed for, if it's not here). */
 	fun profile(graphics: GuiGraphics, planet: PlanetGravity.Planet, clip: DoubleArray, alpha: Double = 1.0, light: Double = 1.0, ask: Boolean = true) {
 		val shape = planet.shape
-		val picture = Profile.of(planet, ask) ?: return
+		val at = Satellites.Planet(planet.star, planet.body.path)
+		Profile.of(at, shape, ask)?.let { whole(graphics, it, shape, clip, alpha, light) }
+		val layer = Surveyed.of(at, shape) ?: return
+		Profile.land(at, shape, layer.survey)?.let { whole(graphics, it, shape, clip, alpha, light) }
+		draw(graphics, layer.textures, clip, shape, alpha, light, SurveyMap.LEVELS)
+	}
+
+	/** [picture], all of the ground there is ([shape]) edge to edge, drawn as [draw] does. */
+	private fun whole(graphics: GuiGraphics, picture: ResourceLocation, shape: PlanetNoise.Shape, clip: DoubleArray, alpha: Double, light: Double) {
 		graphics.flush()
 		RenderSystem.setShader(GameRenderer::getPositionTexShader)
 		RenderSystem.setShaderTexture(0, picture)

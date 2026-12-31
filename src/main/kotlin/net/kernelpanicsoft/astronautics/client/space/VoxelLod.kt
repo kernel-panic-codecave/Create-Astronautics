@@ -644,6 +644,9 @@ object VoxelLod {
 
 	private fun generatedOf(dimension: String) = generated.computeIfAbsent(dimension) { LodGenerated(it) }
 
+	/** Whether [tile]'s one it's asked for. */
+	fun awaits(tile: LodTiles.Tile): Boolean = generated[tile.dimension]?.awaits(tile) == true
+
 	/** A far-terrain tile come (any thread): what's made from it, and the sections over it made again. */
 	fun tileArrived(tile: LodTiles.Tile) {
 		generatedOf(tile.dimension).arrived(tile)

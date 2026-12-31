@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.Grid
@@ -412,8 +413,9 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			MapLook.strip(graphics, width / 2, 20, Component.literal(MapDegrees.name(shape, player.blockX, player.blockZ, PLACES)))
 			MapLook.strip(graphics, width / 2, height - 54, Component.literal(MapDegrees.name(shape, askedX, askedZ, PLACES)))
 		}
-		val spot = under
-		MapLook.strip(graphics, width / 2, height - 41, if (spot != null && spot.x == askedX && spot.z == askedZ)
+		// (Not been to: as it's seen from orbit, if it is.)
+		val spot = under?.takeIf { it.x == askedX && it.z == askedZ } ?: planet()?.let { Surveyed.spot(Satellites.Planet(it.star, it.body.path), askedX, askedZ) }
+		MapLook.strip(graphics, width / 2, height - 41, if (spot != null)
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
 			else Component.translatable("map.astronautics.unseen", askedX, askedZ))
 		dial(graphics)

@@ -88,6 +88,8 @@ class LodGenerated(private val dimension: String) {
 	val count: Int get() = tiles.size
 	val pending: Int get() = wanted.size + inFlight.get()
 
+	fun awaits(tile: LodTiles.Tile): Boolean = TileKey(tile.level, tile.tx.toInt(), tile.tz.toInt()) in asked
+
 	/** A tile come from the server. */
 	fun arrived(tile: LodTiles.Tile) {
 		val key = TileKey(tile.level, tile.tx.toInt(), tile.tz.toInt())
