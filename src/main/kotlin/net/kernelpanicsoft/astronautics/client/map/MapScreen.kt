@@ -456,7 +456,14 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		MapLook.strip(graphics, width / 2, 20, view.told())
 		// (What satellites have found of the world it's looked at.)
 		val ores = Satellites.clientOres(Satellites.Planet(view.play.system.star.id, view.focus.body?.path ?: ""))
-		if (ores.isNotEmpty()) list.draw(graphics, width - OreList.WIDE - 5, height / 2, height - 60, ores, mouseX, mouseY) else list.gone()
+		if (ores.isNotEmpty()) {
+			// (Down the right, between the flight plan's panel and the time warp's; no room there, beside them.)
+			val plan = view.plan.covers(width); val warp = WarpBar.covers(width, height)
+			val high = list.high(height - 60, ores)
+			val from = (plan?.get(3)?.toInt() ?: 28) + 4; val to = (warp?.get(1)?.toInt()?.minus(16) ?: (height - 26)) - 4
+			if (to - from >= high) list.draw(graphics, width - OreList.WIDE - 5, (height / 2).coerceIn(from + high / 2, to - (high + 1) / 2), height - 60, ores, mouseX, mouseY)
+			else list.draw(graphics, minOf(plan?.get(0) ?: width.toDouble(), warp?.get(0) ?: width.toDouble()).toInt() - OreList.WIDE - 5, 32 + high / 2, height - 60, ores, mouseX, mouseY)
+		} else list.gone()
 		graphics.flush()
 		dial(graphics)
 		WarpBar.draw(graphics, width, height, mouseX, mouseY)

@@ -22,13 +22,18 @@ class OreList {
 	private var rows = 0
 	private var ores = emptyList<Ores.Amount>()
 
+	/** How high it is for [ores], at most [most]. */
+	fun high(most: Int, ores: List<Ores.Amount>): Int {
+		rows = minOf(ores.size, (most - HEAD - 6) / ROW)
+		return if (ores.none { it.id == picked }) HEAD + rows * ROW + 6 else PLOT_TOP + PLOT + 18
+	}
+
 	/** Drawn with its left side at [x] and its middle at [y], at most [most] high; what the mouse is over told. */
 	fun draw(graphics: GuiGraphics, x: Int, y: Int, most: Int, ores: List<Ores.Amount>, mouseX: Int, mouseY: Int) {
 		val one = ores.firstOrNull { it.id == picked }
 		this.x = x; this.ores = ores
-		rows = minOf(ores.size, (most - HEAD - 6) / ROW)
+		high = high(most, ores)
 		first = first.coerceIn(0, ores.size - rows)
-		high = if (one == null) HEAD + rows * ROW + 6 else PLOT_TOP + PLOT + 18
 		top = y - high / 2
 		MapLook.panel(graphics, x, top, WIDE, high)
 		val told = if (one == null) list(graphics, mouseX, mouseY) else plot(graphics, one, mouseX, mouseY)
