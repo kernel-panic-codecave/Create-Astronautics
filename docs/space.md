@@ -1046,6 +1046,9 @@ push that way. For KSP's flight, by roles:
   takes materials from the End.
 - **Feeding the accelerator** (the user's): its ring can be boosted with impulse parts, and fed by many synchrotrons round it, as real ones are by smaller
   rings. A ring's size sets the most it can put out; its synchrotrons and boosters bring it up to that.
+- **How they look** (the user's picks; not built): the synchrotron a round ring of any size, laid like track. The accelerator a bigger one in the same style, its
+  beam pipe held by sets of three containment rings that touch nothing, afloat over aresite as the maglev is and turning slowly as it runs; the beams meet
+  in an open frame, in three rings one inside another.
 - So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
   shorten it (EndPortals), unless the config has them lead to the End.
 - **Mars first** (the user's, 2026-12-31): Mars is reached on ordinary engines with time warp, a long journey, and what makes impulse
