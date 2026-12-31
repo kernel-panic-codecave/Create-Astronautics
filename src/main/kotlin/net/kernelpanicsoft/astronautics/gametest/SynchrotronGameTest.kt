@@ -18,6 +18,7 @@ import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
@@ -28,7 +29,7 @@ import kotlin.math.hypot
 @Suppress("unused")
 class SynchrotronGameTest {
 	/** Every ring's whole, block to block, even all round, its cavities' places among its blocks and its pieces of about a length. */
-	@GameTest(template = "empty", batch = "astronautics_synchrotron")
+	@GameTest(template = SMALL, batch = "astronautics_synchrotron")
 	fun GameTestHelper.ringsAreWhole() {
 		val chamber = BlockPos(7, 70, -3)
 		for (radius in Synchrotron.LEAST..Synchrotron.MOST) for (towards in Direction.Plane.HORIZONTAL) {
@@ -48,12 +49,15 @@ class SynchrotronGameTest {
 	}
 
 	/** Laid by a player from the magnets and cavities they carry; turned and fed, its beam comes up and it makes a bead; one block of it broken, it's all dropped. */
-	@GameTest(template = "empty", batch = "astronautics_synchrotron_runs", timeoutTicks = 3000)
+	@GameTest(template = SMALL, batch = "astronautics_synchrotron_runs", timeoutTicks = 3000)
 	fun GameTestHelper.laidFedAndTakenDown() {
 		val chamber = absolutePos(BlockPos(1, 60, 1))
 		val radius = 32
 		val player = makeMockPlayer(GameType.SURVIVAL)
 		val items = AABB(chamber).inflate(4.0 * radius)
+		// (It goes far out of the test's own chunks.)
+		val chunks = ChunkPos.rangeClosed(ChunkPos(chamber.offset(-16, 0, -radius - 16)), ChunkPos(chamber.offset(2 * radius + 16, 0, radius + 16))).toList()
+		for (at in chunks) level.setChunkForced(at.x, at.z, true)
 		level.setBlock(chamber, AstronauticsBlocks.SYNCHROTRON_CHAMBER.get().defaultBlockState(), Block.UPDATE_ALL)
 		val magnets = Synchrotron.pieces(radius) - 4
 		assertTrue(Synchrotron.lay(level, player, chamber, Direction.EAST, radius) != null) { "laid of nothing" }
@@ -94,13 +98,14 @@ class SynchrotronGameTest {
 			dropped.forEach { it.discard() }
 			level.setBlock(chamber, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
 			level.getEntitiesOfClass(ItemEntity::class.java, items).forEach { it.discard() }
+			for (at in chunks) level.setChunkForced(at.x, at.z, false)
 			assertTrue(entity.radius == 0 && standing == 0 && counts == magnets to 3) { "broken, $standing blocks stand, $counts dropped of $magnets and 3" }
 			succeed()
 		}
 	}
 
 	/** An impulse engine takes beads till it's full, and only beads; no other thruster takes any. */
-	@GameTest(template = "empty", batch = "astronautics_synchrotron")
+	@GameTest(template = SMALL, batch = "astronautics_synchrotron")
 	fun GameTestHelper.enginesTakeBeads() {
 		val at = BlockPos(1, 2, 1)
 		setBlock(at, AstronauticsBlocks.IMPULSE_ENGINE.get().defaultBlockState())

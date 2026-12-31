@@ -9,6 +9,7 @@ import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import qouteall.imm_ptl.core.portal.Portal
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
+import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.serialization.serializers.SResourceLocation
 import net.kernelpanicsoft.astronautics.CreateAstronautics
@@ -17,6 +18,7 @@ import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.network.QuaterniondSerializer
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.throat.Throats
 import net.kernelpanicsoft.astronautics.world.AstronauticsDimensions
@@ -156,6 +158,9 @@ object LocalFrames {
 		/** The belt's field it stays by, at its origin ([Belts]); null for most. */
 		var field: Field? = null
 
+		/** How it's going at warp, if it is ([WarpFlight]): [fall]'s along that then, nothing pulling it. */
+		var warp: WarpFlight.Going? = null
+
 		/** What it stays by, whichever it is. */
 		val beside: Beside? get() = mouth ?: this.field
 
@@ -178,7 +183,7 @@ object LocalFrames {
 	private class Seen(private val frame: Frame, private val by: Frame) : Frame(frame.id, frame.parent, frame.fall) {
 		init {
 			pace = frame.pace; ahead = frame.ahead; since = frame.since; gain = frame.gain
-			mouth = frame.mouth; field = frame.field; passage = frame.passage
+			mouth = frame.mouth; field = frame.field; passage = frame.passage; warp = frame.warp
 		}
 
 		override fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = frame.at(by.play(t), r, v)
@@ -200,6 +205,8 @@ object LocalFrames {
 				val v = DoubleArray(3)
 				val fall = frame.fall
 				fall.at(fall.epoch, r, v)
+				// (Out of warp as it's loaded again, till its drive's running.)
+				frame.warp?.rest?.forEachIndexed { k, each -> v[k] = each }
 				list += CompoundTag().apply {
 					putLong("Id", frame.id)
 					putString("Parent", frame.parent.location().toString())
@@ -266,7 +273,7 @@ object LocalFrames {
 	@Serializable
 	data class Sent(val id: Long, val parent: String, val r: List<Double>, val v: List<Double>, val gm: Double, val epoch: Double,
 			val mouth: Mouth? = null, val passage: Passage.Sent? = null, val field: Field? = null,
-			val pace: Double = 1.0, val ahead: Double = 0.0, val since: Double = 0.0, val gain: Double = 0.0) {
+			val pace: Double = 1.0, val ahead: Double = 0.0, val since: Double = 0.0, val gain: Double = 0.0, val warp: WarpFlight.Going? = null) {
 		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch)).also {
 			it.mouth = mouth
 			it.passage = passage?.passage(GalaxyWorld::client)
@@ -275,6 +282,7 @@ object LocalFrames {
 			it.ahead = ahead
 			it.since = since
 			it.gain = gain
+			it.warp = warp
 		}
 	}
 
@@ -305,7 +313,7 @@ object LocalFrames {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.fall.at(frame.fall.epoch, r, v)
-		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent(), frame.field, frame.pace, frame.ahead, frame.since, frame.gain)
+		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent(), frame.field, frame.pace, frame.ahead, frame.since, frame.gain, frame.warp)
 	}
 
 	private fun snapshot(server: MinecraftServer) = Synced(data(server).frames.values.map(::sent))
@@ -384,8 +392,12 @@ object LocalFrames {
 	 */
 	fun reparent(server: MinecraftServer, frame: Frame, parent: ResourceKey<Level>, r: DoubleArray, v: DoubleArray) {
 		CreateAstronautics.LOGGER.debug("Frame {}: from {} into {}", frame.id, frame.parent.location(), parent.location())
+		val k = 1.0 / Grid.ratio(GalaxyWorld.of(server), frame.parent, parent)
+		val was = DoubleArray(3).also { frame.at(now(server), null, it) }
+		// (What it'd go at without its warp there: as far from what it goes at with it.)
+		frame.warp = frame.warp?.let { it.copy(rest = List(3) { n -> v[n] + (it.rest[n] - was[n]) * k }) }
 		frame.parent = parent
-		frame.fall = Conic(r, v, pull(server, parent), now(server))
+		frame.fall = Conic(r, v, if (frame.warp != null) 0.0 else pull(server, parent), now(server))
 		changed(server)
 	}
 
@@ -439,7 +451,7 @@ object LocalFrames {
 	private fun merge(server: MinecraftServer, t: Double): Boolean {
 		val galaxy = GalaxyWorld.of(server)
 		// (Not those a mouth's seen from: nothing's ever in them. Nor in a throat, each on its own way through.)
-		val frames = data(server).frames.values.filter { it.passage == null && it.pace == 1.0 && it.ahead == 0.0 && !NaturalWormholes.isView(server, it.id) }
+		val frames = data(server).frames.values.filter { it.passage == null && it.warp == null && it.pace == 1.0 && it.ahead == 0.0 && !NaturalWormholes.isView(server, it.id) }
 		val ri = DoubleArray(3)
 		val vi = DoubleArray(3)
 		val rj = DoubleArray(3)
@@ -492,6 +504,8 @@ object LocalFrames {
 			val r = DoubleArray(3)
 			val v = DoubleArray(3)
 			frame.at(t, r, v)
+			// (Out of the bubble, out of its warp.)
+			frame.warp?.rest?.forEachIndexed { n, each -> v[n] = each }
 			val k = 1.0 / Grid.scale(galaxy, frame.parent)
 			// (Each loose entity not a member with the group nearest it.)
 			val others = loose.filter { e -> members.none { it.entity === e } }
@@ -594,7 +608,7 @@ object LocalFrames {
 			moving.subtract(was).scale(1.0 / 20.0))
 	}
 
-	/** Moves [frame] between a star's cell and its system as its orbit crosses the boundary; whether it did. */
+	/** Moves [frame] between a star's cell and its system as its orbit crosses the boundary, or from a cell into the next past its face; whether it did. */
 	private fun cross(server: MinecraftServer, frame: Frame, t: Double): Boolean {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
@@ -604,6 +618,7 @@ object LocalFrames {
 		// origin.)
 		val distance = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) * Grid.scale(galaxy, frame.parent)
 		val into: ResourceKey<Level> = SpaceDimensions.cellOf(frame.parent)?.let { id ->
+			if (neighbour(server, galaxy, frame, id, r, v)) return true
 			if (galaxy.spaceCells.isInterstellar(id)) return false
 			val star = galaxy.star(id) ?: return false
 			if (distance >= SystemDimensions.boundary(galaxy.system(star)) * Grid.scale(galaxy, SystemDimensions.key(id))) return false
@@ -616,9 +631,19 @@ object LocalFrames {
 		CreateAstronautics.LOGGER.debug("Frame {}: from {} into {}, {} true blocks from the star", frame.id, frame.parent.location(), into.location(), distance)
 		// (Its place and velocity in the other map's grid.)
 		val k = 1.0 / Grid.ratio(galaxy, frame.parent, into)
-		for (i in 0..2) { r[i] *= k; v[i] *= k }
-		frame.parent = into
-		frame.fall = Conic(r, v, pull(server, into), t)
+		reparent(server, frame, into, DoubleArray(3) { r[it] * k }, DoubleArray(3) { v[it] * k })
+		return true
+	}
+
+	/** [frame] at [r] going [v] in [cell]'s map into the next cell's, if it's past one of its faces: the same place, from the other's middle. */
+	private fun neighbour(server: MinecraftServer, galaxy: Galaxy, frame: Frame, cell: Long, r: DoubleArray, v: DoubleArray): Boolean {
+		val here = galaxy.spaceCells.cell(cell) ?: return false
+		val ly = SpaceDimensions.toLy(galaxy, here, Vec3(r[0], r[1], r[2]))
+		// (Past more than one, into that of the one it's farthest past.)
+		val past = here.faces.map { it to (0..2).sumOf { k -> it.normal[k] * ly[k] } - it.offset }.filter { it.second > 0.0 }.maxByOrNull { it.second }?.first ?: return false
+		val there = galaxy.spaceCells.cell(past.neighbour) ?: return false
+		val at = SpaceDimensions.toBlocks(galaxy, there, ly)
+		reparent(server, frame, SpaceDimensions.key(galaxy, past.neighbour), doubleArrayOf(at.x, at.y, at.z), v)
 		return true
 	}
 
@@ -728,6 +753,7 @@ object LocalFrames {
 		val k = 1.0 / Grid.scale(GalaxyWorld.of(level.server), frame.parent)
 		r[0] += centre.x * k; r[1] += centre.y * k; r[2] += centre.z * k
 		v[0] += velocity.x * k; v[1] += velocity.y * k; v[2] += velocity.z * k
+		frame.warp = frame.warp?.let { it.copy(rest = listOf(it.rest[0] + velocity.x * k, it.rest[1] + velocity.y * k, it.rest[2] + velocity.z * k)) }
 		frame.fall = Conic(r, v, frame.fall.gm, t)
 		recentres++
 		CreateAstronautics.LOGGER.debug("Frame {}: recentred by {} (velocity {}) at game time {}", frame.id, centre, velocity, level.gameTime)

@@ -155,7 +155,7 @@ class PlanetGravityGameTest {
 	}
 
 	/** A ship put together on the Moon, one that came there from another level, and ones that did far out over its ground: let fall, each comes to rest on it. */
-	@GameTest(template = "empty", batch = "astronautics_ships_stand", timeoutTicks = 1200)
+	@GameTest(template = SMALL, batch = "astronautics_ships_stand", timeoutTicks = 1200)
 	fun GameTestHelper.shipsStandOnTheMoon() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)

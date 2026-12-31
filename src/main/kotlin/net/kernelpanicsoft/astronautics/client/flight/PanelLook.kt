@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client.flight
 
 import com.mojang.blaze3d.vertex.PoseStack
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
+import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.map.Navball
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
@@ -336,7 +337,7 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 				on.write(text, 3.7f, 2.9f - down * sin(a) + 0.12f * cos(a), 0.2f + down * cos(a) + 0.12f * sin(a), 0.72f, 5.6f, colour, glow = true, lean = a)
 			}
 			line(0, at.body?.let { Component.literal(it.name) } ?: Component.translatable("panel.astronautics.ground"), GLOW)
-			line(1, ImpulseDrive.told(at.velocity?.length() ?: 0.0) { Component.translatable("panel.astronautics.speed", PanelReadings.number(it)) }, GLOW)
+			line(1, WarpFlight.told() ?: ImpulseDrive.told(at.velocity?.length() ?: 0.0) { Component.translatable("panel.astronautics.speed", PanelReadings.number(it)) }, GLOW)
 			line(2, Component.translatable("panel.astronautics.altitude", PanelReadings.number(at.altitude)), GLOW)
 			val pitch = asin(at.forward.dot(at.sky).coerceIn(-1.0, 1.0)) * 180 / PI
 			line(3, Component.translatable("panel.astronautics.heading", "%03d".format(effect.heading()), "%+d".format(pitch.toInt())), GLOW)

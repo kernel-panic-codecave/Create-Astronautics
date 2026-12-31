@@ -211,6 +211,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.flight.impulse_fuel.comment"),
 				default = 1.0,
 			)
+			val interstellarWarp by double(
+				title = Component.translatable("config.astronautics.flight.interstellar_warp"),
+				comment = Component.translatable("config.astronautics.flight.interstellar_warp.comment"),
+				default = 250.0,
+			)
 			val timeWarp by double(
 				title = Component.translatable("config.astronautics.flight.time_warp"),
 				comment = Component.translatable("config.astronautics.flight.time_warp.comment"),

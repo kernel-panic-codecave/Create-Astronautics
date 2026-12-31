@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import dev.ryanhcode.sable.Sable
 import dev.ryanhcode.sable.sublevel.ClientSubLevel
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
+import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
@@ -133,7 +134,7 @@ object Navball {
 			graphics.drawCenteredString(font, Component.translatable("map.astronautics.navball.nowhere"), 0, r + 10, 0xFFFFFFFF.toInt())
 			return
 		}
-		graphics.drawCenteredString(font, ImpulseDrive.told(speed) { Component.translatable("map.astronautics.navball.speed", "%,.0f".format(it)) }, 0, r + 10, 0xFFFFFFFF.toInt())
+		graphics.drawCenteredString(font, WarpFlight.told() ?: ImpulseDrive.told(speed) { Component.translatable("map.astronautics.navball.speed", "%,.0f".format(it)) }, 0, r + 10, 0xFFFFFFFF.toInt())
 		graphics.drawCenteredString(font, Component.translatable("map.astronautics.navball.over", body.name, WaypointMarks.distance(max(0.0, at.altitude))), 0, r + 21, 0xFFD0D0D0.toInt())
 	}
 

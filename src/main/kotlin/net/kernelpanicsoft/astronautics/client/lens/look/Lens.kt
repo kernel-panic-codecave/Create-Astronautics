@@ -7,6 +7,7 @@ import foundry.veil.forge.event.ForgeVeilPostProcessingEvent
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.spacetime.RiftKind
+import net.kernelpanicsoft.astronautics.sable.ShipWarp
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -93,7 +94,7 @@ object Lens {
 		// (Off, it bends nothing: only a tear's still drawn, what's through it with it.)
 		if (!enabled) return LensModules.pack(SpacetimeField.sources(level).filter { it.kind === RiftKind }, LensContext(camera, level, views), packer)
 		val sky = SkyLenses.seen(level, camera)
-		LensModules.pack(SpacetimeField.sources(level) + sky.sources, LensContext(camera, level, views, sky.holes), packer)
+		LensModules.pack(SpacetimeField.sources(level) + ShipWarp.shown(level) + sky.sources, LensContext(camera, level, views, sky.holes), packer)
 	}
 
 	/** Whether anything's drawn from the camera now in [level] ([LensModules.pack], no views). */

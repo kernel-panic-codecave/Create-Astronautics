@@ -112,7 +112,8 @@ object ImpulseDrive {
 		val frame = (if (level is ServerLevel) LocalFrames.frame(level.server, key) else LocalFrames.clientFrame(key)) ?: return DoubleArray(3)
 		if (frame.passage != null) return DoubleArray(3)
 		val v = DoubleArray(3)
-		frame.fall.at(frame.fall.epoch, null, v)
+		// (At warp it's its bubble that goes: in it, it's as it was.)
+		frame.warp?.rest?.forEachIndexed { k, each -> v[k] = each } ?: frame.fall.at(frame.fall.epoch, null, v)
 		val galaxy = (if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client) ?: return DoubleArray(3)
 		val k = Grid.scale(galaxy, frame.parent) / SystemDimensions.LIGHT
 		return DoubleArray(3) { v[it] * k }.also { b -> length(b).let { if (it > Relativity.NEAREST) for (n in 0..2) b[n] *= Relativity.NEAREST / it } }
@@ -127,7 +128,8 @@ object ImpulseDrive {
 		var moved = false
 		for (push in pushes) if (!push.ship.isRemoved && go(server, push)) moved = true
 		pushes.clear()
-		for (frame in LocalFrames.frames(server).toList()) if (guard(server, frame)) moved = true
+		// (Those at warp are looked out for as they go: WarpFlight.)
+		for (frame in LocalFrames.frames(server).toList()) if (frame.warp == null) guard(server, frame)?.let { told(server, frame, it); moved = true }
 		if (moved) LocalFrames.changed(server)
 	}
 
@@ -174,29 +176,29 @@ object ImpulseDrive {
 		LocalFrames.changed(server)
 	}
 
-	/** [frame], going so fast that it'd be into a world or a star by the tick after next, put in orbit round that instead; whether it was. */
-	private fun guard(server: MinecraftServer, frame: LocalFrames.Frame): Boolean {
-		if (frame.beside != null || frame.passage != null || frame.pace != 1.0) return false
+	/** [frame], going so fast that it'd be into a world or a star by the tick after next, put in orbit round that instead; what that is, if it was. */
+	internal fun guard(server: MinecraftServer, frame: LocalFrames.Frame): PlayBody? {
+		if (frame.beside != null || frame.passage != null || frame.pace != 1.0) return null
 		val galaxy = GalaxyWorld.of(server)
 		val grid = Grid.scale(galaxy, frame.parent)
 		val now = LocalFrames.now(server)
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.at(now, r, v)
-		if (length(v) * grid < FAST) return false
-		val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: return false
+		if (length(v) * grid < FAST) return null
+		val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: return null
 		val own = frame.own(now)
 		val zero = DoubleArray(3)
 		// (What its map's round, at its middle, and the bodies in it.)
-		val round = SphereFrames.body(galaxy, frame.parent)?.second ?: SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return false)).stars[0]
-		if (stopped(frame, round, r, v, zero, zero, grid, now)) return true.also { told(server, frame, round) }
+		val round = SphereFrames.body(galaxy, frame.parent)?.second ?: SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null)).stars[0]
+		if (stopped(frame, round, r, v, zero, zero, grid, now)) return round
 		val br = DoubleArray(3)
 		val bv = DoubleArray(3)
 		for (body in SphereFrames.inside(galaxy, frame.parent)?.second.orEmpty()) {
 			SphereFrames.origin(galaxy, { null }, SphereFrames.mapKey(star, body.path), own, br, bv) ?: continue
-			if (stopped(frame, body, r, v, br, bv, grid, now)) return true.also { told(server, frame, body) }
+			if (stopped(frame, body, r, v, br, bv, grid, now)) return body
 		}
-		return false
+		return null
 	}
 
 	/** Whether [frame] at [r] going [v] comes too near [body] at [br] going [bv] (its map's blocks) within two ticks: it's in orbit round it then. */

@@ -6,7 +6,13 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.SubLevel
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.content.warp.WarpDrive
+import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
+import net.kernelpanicsoft.astronautics.physics.WarpPower
+import net.kernelpanicsoft.astronautics.physics.WarpScale
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.spacetime.FieldSource
 import net.kernelpanicsoft.astronautics.spacetime.WarpBubble
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.world.level.ChunkPos
@@ -54,7 +60,7 @@ object ShipWarp {
 		val made = Cached(tick, drives, drives.mapNotNull { drive ->
 			// The bubble moves at the ship's spooled speed (not yet its drive's warp, spooling up).
 			val speed = synchronized(spool) { spool[drive.ship.uniqueId]?.speed } ?: return@mapNotNull null
-			bubble(drive, speed / c).takeIf { speed > 0.0 }
+			bubble(drive.ship, drive.direction, speed / c).takeIf { speed > 0.0 }
 		})
 		cache[level] = made
 		return made
@@ -77,17 +83,40 @@ object ShipWarp {
 		return byShip.values.toList()
 	}
 
-	/** The bubble round [drive]'s ship, moving at [speed] (times c): through its box's corners (√3 its half-extents), a block clear. */
-	private fun bubble(drive: Drive, speed: Double): WarpBubble {
-		val pose = drive.ship.logicalPose()
-		val box = drive.ship.plot.boundingBox
+	/** The highest warp [core] gets the ship it's aboard to; null aboard none. */
+	fun reach(core: WarpCoreBlockEntity): Double? {
+		val level = core.level ?: return null
+		val container = SubLevelContainer.getContainer(level)?.takeIf { it.inBounds(core.blockPos) } ?: return null
+		val ship = container.getPlot(ChunkPos(core.blockPos))?.subLevel?.takeUnless { it.isRemoved } ?: return null
+		val (a, b, c) = bubble(ship, Vector3d(1.0, 0.0, 0.0), 0.0).axes.map { it.length() }
+		return WarpPower.reaches(core.power, WarpPower.wall(a, b, c))
+	}
+
+	/** The warp drives aboard [ship] have its panels' [share] of the way up, off at nothing. */
+	fun ask(ship: ServerSubLevel, share: Double) {
+		val container = SubLevelContainer.getContainer(ship.level) ?: return
+		for (pos in WarpDrive.loaded(ship.level)) if (container.inBounds(pos) && container.getPlot(ChunkPos(pos))?.subLevel === ship)
+			(ship.level.getBlockEntity(pos) as? WarpCoreBlockEntity)?.ask(share.toFloat())
+	}
+
+	/** The bubbles round ships at warp in space, for the lens: its own flat inside's as if there were none, to all else in it (the ship's still in its frame, which is what goes). */
+	fun shown(level: Level): List<FieldSource<*>> {
+		val going = LocalFrames.clientFrame(level.dimension())?.warp ?: return emptyList()
+		val drive = drives(level).firstOrNull() ?: return emptyList()
+		return listOf(bubble(drive.ship, Vector3d(going.way[0], going.way[1], going.way[2]), WarpScale.speed(going.factor)).source())
+	}
+
+	/** The bubble round [ship], moving at [speed] (times c) along [direction]: through its box's corners (√3 its half-extents), a block clear. */
+	private fun bubble(ship: SubLevel, direction: Vector3dc, speed: Double): WarpBubble {
+		val pose = ship.logicalPose()
+		val box = ship.plot.boundingBox
 		val centre = Vector3d((box.minX() + box.maxX() + 1) / 2.0, (box.minY() + box.maxY() + 1) / 2.0, (box.minZ() + box.maxZ() + 1) / 2.0)
 		val halves = doubleArrayOf((box.maxX() + 1 - box.minX()) / 2.0, (box.maxY() + 1 - box.minY()) / 2.0, (box.maxZ() + 1 - box.minZ()) / 2.0)
 		val axes = (0..2).map { a ->
 			val unit = Vector3d(if (a == 0) 1.0 else 0.0, if (a == 1) 1.0 else 0.0, if (a == 2) 1.0 else 0.0)
 			pose.transformNormal(unit).normalize(halves[a])
 		}
-		return around(pose.transformPosition(centre), axes, drive.direction, speed)
+		return around(pose.transformPosition(centre), axes, direction, speed)
 	}
 
 	/**
@@ -122,6 +151,11 @@ object ShipWarp {
 		val tick = level.gameTime
 		val velocity = Vector3d()
 		val running = drives(level)
+		// (In space it's its frame that goes, not it: WarpFlight.)
+		if (LocalFrames.idOf(level.dimension()) != null) {
+			if (ImpulseDrive.may(level)) for (drive in running) if (!drive.ship.isRemoved) WarpFlight.order(drive.ship as ServerSubLevel, level, drive.direction, drive.core.warp)
+			return
+		}
 		synchronized(spool) {
 			spool.values.removeIf { tick - it.tick > FORGET_TICKS }
 			for (drive in running) {

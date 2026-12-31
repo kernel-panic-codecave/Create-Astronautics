@@ -31,7 +31,7 @@ import kotlin.math.abs
 /**
  * Flying a ship, its yoke in your hands ([Helm]): the keys are KSP's, and the mouse moves the yoke instead of your head
  * (EntityTurnMixin), springing back when you stop. W and S pitch, A and D yaw, Q and E roll; Shift and Ctrl push the throttle up and
- * down, Z full, X none; T is SAS, R the RCS jets, C the dampeners, V the impulse drive; H and N, J and L, I and K move it by its jets, forward and back, left
+ * down, Z full, X none; T is SAS, R the RCS jets, C the dampeners, V the impulse drive, B the warp drive; H and N, J and L, I and K move it by its jets, forward and back, left
  * and right, down and up. Sent to the server each tick ([PilotInput]). Escape lets go. Those keys do nothing else meanwhile. The hotbar's the
  * ship's actions ([HelmBar]).
  */
@@ -62,6 +62,7 @@ object FlightClient {
 	private val RCS = key("rcs", GLFW.GLFW_KEY_R)
 	private val DAMPENERS = key("dampeners", GLFW.GLFW_KEY_C)
 	private val IMPULSE = key("impulse", GLFW.GLFW_KEY_V)
+	private val WARP = key("warp", GLFW.GLFW_KEY_B)
 	private val FORWARD = key("forward", GLFW.GLFW_KEY_H)
 	private val BACK = key("back", GLFW.GLFW_KEY_N)
 	private val LEFT = key("left", GLFW.GLFW_KEY_J)
@@ -167,6 +168,7 @@ object FlightClient {
 		if (its(RCS)) set(ControlChannels.RCS.get(), null)
 		if (its(DAMPENERS)) set(ControlChannels.DAMPENERS.get(), null)
 		if (its(IMPULSE)) set(ControlChannels.IMPULSE.get(), null)
+		if (its(WARP)) set(ControlChannels.WARP.get(), null)
 		Minecraft.getInstance().options.keyHotbarSlots.indexOfFirst(::its).takeIf { it >= 0 }?.let(HelmBar::key)
 	}
 

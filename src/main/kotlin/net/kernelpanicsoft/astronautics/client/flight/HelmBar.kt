@@ -14,6 +14,7 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEn
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipSettings
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.content.warp.WarpDrive
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
@@ -36,7 +37,7 @@ import kotlin.math.sin
  */
 object HelmBar {
 	/** What the ship has, of what the actions are for. */
-	private class Has(val turns: Boolean, val jets: Boolean, val engines: Boolean, val marks: Set<FlightMark>, val flies: Boolean, val impulse: Boolean)
+	private class Has(val turns: Boolean, val jets: Boolean, val engines: Boolean, val marks: Set<FlightMark>, val flies: Boolean, val impulse: Boolean, val warp: Boolean)
 
 	/** One of them: its [name], whether it's on ([lit]), whether the ship has anything for it ([able]), its sign ([icon], about its middle), and what it does. */
 	private class Action(val name: () -> Component, val lit: (ShipSettings) -> Boolean = { false }, val able: (Has) -> Boolean = { true }, val icon: Sign.() -> Unit, val act: () -> Unit)
@@ -75,6 +76,7 @@ object HelmBar {
 			switch(ControlChannels.DAMPENERS.get(), Has::jets) { for ((dx, dy) in listOf(0.0 to -1.0, 1.0 to 0.0, 0.0 to 1.0, -1.0 to 0.0)) arrow(-dx, -dy, -7.0, -1.8) },
 			switch(ControlChannels.ENGINES.get(), Has::engines) { line(-2.0, -6.0, 2.0, -6.0); line(-2.0, -6.0, -4.5, 1.0); line(2.0, -6.0, 4.5, 1.0); line(-4.5, 1.0, 4.5, 1.0); line(-2.0, 3.0, 0.0, 7.0); line(2.0, 3.0, 0.0, 7.0) },
 			switch(ControlChannels.IMPULSE.get(), Has::impulse) { line(-6.0, -4.0, 6.0, -4.0); line(-6.0, 0.0, 6.0, 0.0); line(-6.0, -4.0, -6.0, 0.0); line(6.0, -4.0, 6.0, 0.0); for (x in listOf(-4.0, 0.0, 4.0)) line(x, 2.5, x, 6.5) },
+			switch(ControlChannels.WARP.get(), Has::warp) { for ((x, wide) in listOf(-6.5 to 5.0, -3.5 to 3.0, 3.5 to 3.0, 6.5 to 5.0)) line(x, -wide, x, wide); line(-1.5, 0.0, 0.0, -1.5); line(0.0, -1.5, 1.5, 0.0); line(1.5, 0.0, 0.0, 1.5); line(0.0, 1.5, -1.5, 0.0) },
 			Action(words("full"), { it[ControlChannels.THROTTLE.get()] >= 1f }, Has::engines, { for (y in listOf(-5.0, 0.0, 5.0)) { line(-5.0, y + 2, 0.0, y - 2); line(0.0, y - 2, 5.0, y + 2) } }) { send(ControlChannels.THROTTLE.get(), 1f) },
 			Action(words("cut"), { it[ControlChannels.THROTTLE.get()] <= 0f }, Has::engines, { line(-5.0, -5.0, 5.0, 5.0); line(-5.0, 5.0, 5.0, -5.0) }) { send(ControlChannels.THROTTLE.get(), 0f) },
 			switch(ControlChannels.AUTOPILOT.get(), Has::flies) { ring(2.0); for (n in 0 until 20) { val a = n * PI / 10; line(7 * cos(a), 4 * sin(a), 7 * cos(a + PI / 10), 4 * sin(a + PI / 10)) }; line(3.5, -6.0, 6.5, -6.0); line(5.0, -7.5, 5.0, -4.5) },
@@ -173,7 +175,7 @@ object HelmBar {
 		val kinds = parts.mapNotNull { (level.getBlockState(it).block as? ThrusterBlock)?.kind }
 		val jets = kinds.any { it.rcs }
 		val marks = (level.getBlockEntity(at) as? ControlPanelBlockEntity)?.let { (FlightEffects.of(it, PanelLook) as PanelEffect).attitude.marks }.orEmpty()
-		return Has(jets || parts.any { level.getBlockEntity(it) is GyroscopeBlockEntity }, jets, kinds.any { !it.rcs }, marks.mapTo(HashSet()) { it.first }, FlightComputers.aboard(level, at).any { it.flies }, kinds.any { it === ThrusterKind.IMPULSE }).also { has = it }
+		return Has(jets || parts.any { level.getBlockEntity(it) is GyroscopeBlockEntity }, jets, kinds.any { !it.rcs }, marks.mapTo(HashSet()) { it.first }, FlightComputers.aboard(level, at).any { it.flies }, kinds.any { it === ThrusterKind.IMPULSE }, ship != null && WarpDrive.loaded(level).any { PilotInput.shipAt(level, it) == ship }).also { has = it }
 	}
 
 	private const val SLOT = 20
@@ -184,14 +186,16 @@ object HelmBar {
 		val minecraft = Minecraft.getInstance()
 		val settings = settings() ?: return
 		val has = ship()
-		val left = graphics.guiWidth() / 2 - SLOT * 9 / 2
+		// (More than a hotbar's nine if it takes them: the last by the wheel alone.)
+		val slots = maxOf(9, shown.size)
+		val left = graphics.guiWidth() / 2 - SLOT * slots / 2
 		val top = graphics.guiHeight() - SLOT - 1
-		graphics.fill(left - 2, top - 2, left + SLOT * 9 + 2, top + SLOT + 1, MapLook.BLACK)
-		graphics.fill(left - 1, top - 1, left + SLOT * 9 + 1, top + SLOT, MapLook.STEEL)
+		graphics.fill(left - 2, top - 2, left + SLOT * slots + 2, top + SLOT + 1, MapLook.BLACK)
+		graphics.fill(left - 1, top - 1, left + SLOT * slots + 1, top + SLOT, MapLook.STEEL)
 		val now = current()
-		for (n in 0 until 9) {
+		for (n in 0 until slots) {
 			val x = left + n * SLOT
-			graphics.fill(x, top, x + SLOT - (if (n < 8) 1 else 0), top + SLOT - 1, MapLook.HULL or (0xFF shl 24))
+			graphics.fill(x, top, x + SLOT - (if (n < slots - 1) 1 else 0), top + SLOT - 1, MapLook.HULL or (0xFF shl 24))
 			val action = shown.getOrNull(n) ?: continue
 			val lit = action.lit(settings)
 			val able = action.able(has)

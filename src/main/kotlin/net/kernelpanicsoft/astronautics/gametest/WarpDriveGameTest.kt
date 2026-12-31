@@ -14,8 +14,15 @@ import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlock
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlockEntity
 import net.kernelpanicsoft.astronautics.content.warp.WarpDrive
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.WarpScale
+import net.kernelpanicsoft.astronautics.physics.galaxy.OrbitState
 import net.kernelpanicsoft.astronautics.sable.ShipWarp
+import net.kernelpanicsoft.astronautics.space.Grid
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.SpaceDimensions
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.kernelpanicsoft.astronautics.spacetime.WarpBubbleKind
 import net.kernelpanicsoft.astronautics.time.LocalClocks
@@ -24,6 +31,7 @@ import net.minecraft.core.Direction
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.kernelpanicsoft.astronautics.spacetime.ofKind
@@ -164,6 +172,83 @@ class WarpDriveGameTest {
 				SubLevelContainer.getContainer(level as ServerLevel)?.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
 				succeed()
 			}
+		}
+	}
+
+	/**
+	 * Out in space a drive carries its ship's frame, the ship at rest in it: no higher than its power takes a bubble that size; as it went before once it's
+	 * let down; over into the next cell past a face, a warp going farther out there; and stopped short of the Earth, in orbit round it.
+	 */
+	@GameTest(template = SMALL, batch = "astronautics_warp_space", timeoutTicks = 500)
+	fun GameTestHelper.carriesAFrame() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
+		val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+		val grid = Grid.scale(galaxy, key)
+		val radius = SphereFrames.trueRadius(earth)
+		val light = SystemDimensions.LIGHT
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		val (frame, inside) = LocalFrames.make(server, key, doubleArrayOf(20.0 * radius / grid, 0.0, 0.0), doubleArrayOf(0.0, 0.0, 900.0 / grid))
+		for (x in -4..4) for (z in -4..4) inside.setChunkForced(x, z, true)
+		val core = BlockPos(0, 64, 0)
+		val power = core.offset(0, 2, 0)
+		var ship: ServerSubLevel? = null
+		var tick = 0
+		fun drive() = WarpDrive.loaded(inside).firstNotNullOfOrNull { inside.getBlockEntity(it) as? WarpCoreBlockEntity }
+		fun redstone(on: Boolean) = drive()!!.blockPos.above(2).let { inside.setBlock(it, (if (on) Blocks.REDSTONE_BLOCK else Blocks.GLOWSTONE).defaultBlockState(), Block.UPDATE_ALL) }
+		fun speed() = frame.at(LocalFrames.now(server), r, v).let { sqrt(v.sumOf { it * it }) * Grid.scale(galaxy, frame.parent) / light }
+		onEachTick {
+			tick++
+			if (tick == 2) {
+				inside.setBlock(core, AstronauticsBlocks.WARP_CORE.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.SOUTH), Block.UPDATE_ALL)
+				val coils = WarpDrive.coils(core, Direction.Axis.Y, 1)
+				for (pos in coils) inside.setBlock(pos, AstronauticsBlocks.WARP_COIL.get().defaultBlockState(), Block.UPDATE_ALL)
+				inside.setBlock(power, Blocks.GLOWSTONE.defaultBlockState(), Block.UPDATE_ALL)
+				ship = SubLevelAssemblyHelper.assembleBlocks(inside, core, coils + core + power, BoundingBox3i(core.offset(-1, -1, -1), core.offset(1, 2, 1)))
+			}
+			if (tick == 40) {
+				drive()!!.setting.value = 90
+				redstone(true)
+			}
+			if (tick == 240) {
+				val reach = drive()!!.reach
+				val going = requireNotNull(frame.warp) { "Not at warp" }
+				val still = requireNotNull(RigidBodyHandle.of(ship!!)).getLinearVelocity(Vector3d()).length()
+				CreateAstronautics.LOGGER.info("Warp: at {} of {} it reaches, {} times light's speed, in {}; the ship going {} in its frame, its clock {}", going.factor, reach, speed(), frame.parent.location(), still, LocalClocks.rateAt(inside, drive()!!.blockPos))
+				assertTrue(reach in 5.5..7.5 && abs(going.factor - reach) < 0.02 && abs(speed() / WarpScale.speed(reach) - 1.0) < 0.02) { "At warp ${going.factor} of $reach, ${speed()} times light's speed" }
+				assertTrue(frame.parent == SystemDimensions.key(galaxy.home.id) && still < 0.5 && LocalClocks.rateAt(inside, drive()!!.blockPos) > 0.999) { "In ${frame.parent.location()}, the ship going $still in its frame" }
+				redstone(false)
+			}
+			if (tick == 270) {
+				// (As it went by the Earth, and with that round the Sun.)
+				val going = speed() * light
+				CreateAstronautics.LOGGER.info("Warp: let down, it's going {} blocks a second round the Sun", going)
+				assertTrue(frame.warp == null && going in 2000.0..6000.0) { "Let down, it's going $going blocks a second" }
+				// Just short of a face of the star's cell, looking at it.
+				val cell = requireNotNull(galaxy.spaceCells.cell(galaxy.home.id))
+				val face = cell.faces.maxBy { it.normal[2] }
+				val on = DoubleArray(3) { k -> face.corners.sumOf { it[k] } / face.corners.size }
+				val at = SpaceDimensions.toBlocks(galaxy, cell, DoubleArray(3) { on[it] - 1e-5 * face.normal[it] })
+				LocalFrames.reparent(server, frame, SpaceDimensions.key(galaxy, galaxy.home.id), doubleArrayOf(at.x, at.y, at.z), DoubleArray(3))
+				redstone(true)
+			}
+			if (tick == 420) {
+				val going = requireNotNull(frame.warp) { "Not at warp" }
+				CreateAstronautics.LOGGER.info("Warp: between the stars at {}, {} times as far, {} times light's speed, in {}", going.factor, going.medium, speed(), frame.parent.location())
+				assertTrue(going.medium > 200.0 && SpaceDimensions.cellOf(frame.parent).let { it != null && it != galaxy.home.id }) { "In ${frame.parent.location()}, a warp ${going.medium} times as far" }
+				// Now at the Earth.
+				LocalFrames.reparent(server, frame, key, doubleArrayOf(0.0, 0.0, -100.0 * radius / grid), DoubleArray(3))
+			}
+			if (tick < 430) return@onEachTick
+			frame.at(LocalFrames.now(server), r, v)
+			val orbit = OrbitState(r, v, SphereFrames.gm(earth) / (grid * grid * grid))
+			for (x in -4..4) for (z in -4..4) inside.setChunkForced(x, z, false)
+			LocalFrames.remove(server, frame.id)
+			CreateAstronautics.LOGGER.info("Warp: stopped {} to {} radii from the Earth's middle", orbit.periapsis * grid / radius, orbit.apoapsis * grid / radius)
+			assertTrue(frame.warp == null && frame.parent == key && orbit.periapsis * grid > 1.1 * radius && orbit.apoapsis * grid < 1.2 * radius) { "Run at the Earth, it's ${orbit.periapsis * grid / radius} to ${orbit.apoapsis * grid / radius} radii from its middle" }
+			succeed()
 		}
 	}
 }

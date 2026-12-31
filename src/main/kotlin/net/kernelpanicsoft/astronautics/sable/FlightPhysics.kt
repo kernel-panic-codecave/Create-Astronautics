@@ -134,7 +134,7 @@ object FlightPhysics {
 		for (t in ship.thrusters) t.thrust *= t.propulsion.efficiency(DimensionPhysicsData.getAirPressure(subLevel.level, pose.transformPosition(place.set(t.at))))
 
 		// (At impulse its impulse engines push its frame, not it (ImpulseDrive), and its others are off.)
-		val impulse = set.on(ControlChannels.IMPULSE.get()) && ImpulseDrive.may(subLevel.level)
+		val impulse = set.on(ControlChannels.IMPULSE.get()) && !set.on(ControlChannels.WARP.get()) && ImpulseDrive.may(subLevel.level)
 		if (impulse) {
 			val drive = Vector3d()
 			val engines = ArrayList<ThrusterBlockEntity>()
@@ -144,6 +144,13 @@ object FlightPhysics {
 			}
 			if (engines.isEmpty() && main > 0.0) ImpulseDrive.dry(subLevel, subLevel.level)
 			ImpulseDrive.push(subLevel, subLevel.level, pose.transformNormal(drive), main, engines, mass)
+		}
+
+		// (At warp its drives carry its frame, as far up as the throttle: WarpFlight; its engines are off.)
+		val warp = set.on(ControlChannels.WARP.get())
+		if (warp) {
+			ShipWarp.ask(subLevel, main)
+			for (t in ship.thrusters) if (!t.rcs) t.thrust = 0.0
 		}
 
 		// What's held to: moved since the dampeners took hold and turned since SAS did, let go along what the pilot moves
@@ -190,7 +197,7 @@ object FlightPhysics {
 			} else 0.0
 		}
 		for ((i, t) in ship.thrusters.withIndex()) {
-			if (!t.rcs) { throttle[i] = if (impulse && !ImpulseDrive.runs(t.entity.thruster)) 0.0 else main; continue }
+			if (!t.rcs) { throttle[i] = if (warp || impulse && !ImpulseDrive.runs(t.entity.thruster)) 0.0 else main; continue }
 			val f = wanted[t.axis] * t.sign
 			val cap = capacity[t.axis][if (t.sign > 0) 1 else 0]
 			throttle[i] = if (f > 0.0 && cap > 0.0) min(1.0, f / cap) else 0.0
