@@ -7,6 +7,7 @@ import com.simibubi.create.content.trains.track.TrackBlockEntity
 import dev.engine_room.flywheel.api.instance.Instance
 import dev.engine_room.flywheel.api.instance.InstancerProvider
 import dev.engine_room.flywheel.lib.instance.InstanceTypes
+import dev.engine_room.flywheel.lib.instance.TransformedInstance
 import dev.engine_room.flywheel.lib.model.baked.BakedModelBuilder
 import net.kernelpanicsoft.astronautics.content.maglev.Maglev
 import net.minecraft.client.Minecraft
@@ -187,6 +188,7 @@ object MaglevCurves {
 			byBlock.clear()
 			indexed = level
 		}
+		drawn.clear()
 		val old = byBlock.remove(pos) ?: emptyList()
 		for (curve in old) for (column in columns(bounds(curve))) byColumn[column]?.remove(curve)
 		val new = curves.filter { it.isPrimary && isMaglev(it) }
@@ -207,7 +209,7 @@ object MaglevCurves {
 		return quads
 	}
 
-	/** Flywheel instances of [entity]'s maglev curves (those it leads), at [visualPos]. */
+	/** Flywheel instances of [entity]'s maglev curves (those it leads), at [visualPos]: to be [delete]d. */
 	@JvmStatic
 	fun instances(provider: InstancerProvider, entity: TrackBlockEntity, visualPos: BlockPos): List<Instance> {
 		val level = entity.level ?: return emptyList()
@@ -216,11 +218,41 @@ object MaglevCurves {
 			provider.instancer(InstanceTypes.TRANSFORMED, model).createInstance().apply {
 				setIdentityTransform()
 				translate(visualPos.x.toFloat(), visualPos.y.toFloat(), visualPos.z.toFloat())
-				// (Lit as at its middle, as Create lights a curve's pieces each where it is.)
+				// (Lit as at its middle.)
 				val middle = curve.getPosition(0.5)
-				light(LevelRenderer.getLightColor(level, BlockPos.containing(middle.x, middle.y + 0.5, middle.z)))
+				val pos = BlockPos.containing(middle.x, middle.y + 0.5, middle.z)
+				val now = LevelRenderer.getLightColor(level, pos)
+				light(now)
 				setChanged()
+				lit[this] = Lit(level, pos, now)
 			}
+		}
+	}
+
+	@JvmStatic
+	fun delete(instances: List<Instance>) {
+		for (instance in instances) {
+			lit.remove(instance)
+			instance.delete()
+		}
+	}
+
+	/** Where a curve's instance takes its light from, and what it was. */
+	private class Lit(val level: Level, val pos: BlockPos, var light: Int)
+	private val lit = ConcurrentHashMap<Instance, Lit>()
+
+	/**
+	 * Lights curves anew where it's changed, now and then: Flywheel isn't told of it (a curve may be made before its
+	 * chunk's light has come).
+	 */
+	fun relight(level: Level) {
+		if (level.gameTime % 10 != 0L) return
+		for ((instance, at) in lit) {
+			if (at.level !== level) continue
+			val now = LevelRenderer.getLightColor(level, at.pos)
+			if (now == at.light) continue
+			at.light = now
+			(instance as TransformedInstance).light(now).setChanged()
 		}
 	}
 
@@ -229,6 +261,14 @@ object MaglevCurves {
 	fun render(level: Level, curve: BezierConnection, pose: PoseStack, buffer: VertexConsumer) {
 		if (!curve.isPrimary) return
 		val light = LevelRenderer.getLightColor(level, curve.bePositions.first.above())
-		for (quad in quads(level, curve)) buffer.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, OverlayTexture.NO_OVERLAY)
+		val now = level.gameTime
+		val key = key(curve)
+		val drawn = drawn[key]?.takeIf { it.level === level && now - it.time in 0 until KEPT } ?: Drawn(level, now, quads(level, curve)).also { drawn[key] = it }
+		for (quad in drawn.quads) buffer.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, OverlayTexture.NO_OVERLAY)
 	}
+
+	/** A curve's quads as drawn straight into a buffer, made at [time]: kept [KEPT] ticks, for the blocks through it may change. */
+	private class Drawn(val level: Level, val time: Long, val quads: List<BakedQuad>)
+	private const val KEPT = 40L
+	private val drawn = HashMap<Pair<BlockPos, BlockPos>, Drawn>()
 }

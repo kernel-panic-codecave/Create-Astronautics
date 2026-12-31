@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Where Flywheel is off: maglev curves drawn as the guideway trough too (MaglevCurves). */
+/** Where Flywheel is off: maglev curves drawn as the guideway too (MaglevCurves). */
 @Mixin(value = TrackRenderer.class, remap = false)
 public abstract class TrackRendererMixin {
 	@Inject(method = "renderBezierTurn", at = @At("HEAD"), cancellable = true)

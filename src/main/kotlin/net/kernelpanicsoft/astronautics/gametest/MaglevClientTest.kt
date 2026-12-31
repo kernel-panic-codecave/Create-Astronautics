@@ -65,6 +65,12 @@ class MaglevClientTest {
 				waitTicks(40)
 				takeScreenshot("${name}_slope")
 			}
+			// (A lamp put over a curve already drawn lights it.)
+			command("time set midnight")
+			command("setblock 12 ${FLOOR + 4} 7 minecraft:glowstone")
+			command("tp @p 13.5 -54 1.5 40 38")
+			waitTicks(40)
+			takeScreenshot("maglev_curve_lamp")
 		}
 	}
 
