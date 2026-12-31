@@ -16,7 +16,6 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
-import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.minecraft.world.level.ChunkPos
 import org.joml.Vector3d
@@ -191,7 +190,7 @@ object FlightPhysics {
 		// (The turn that brings its nose to the mark it's held to, about both; its pilot's own turn of it, but for a roll, comes first.)
 		val nose = guided?.nose ?: ship.panels.minWith(compareBy({ !it.flies }, { it.blockPos })).let { ControlPanelBlock.forward(it.blockState) }.let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
 		val steered = Vector3d(controls.turn).fma(-controls.turn.dot(nose), nose).lengthSquared() > 1e-6
-		val mark = if (guided == null && sas && !steered && SpaceClock.rate < TimeWarp.FROZEN) FlightMark.of(set[ControlChannels.SAS_MODE.get()]) else null
+		val mark = if (guided == null && sas && !steered && !TimeWarp.frozen(subLevel.level)) FlightMark.of(set[ControlChannels.SAS_MODE.get()]) else null
 		val way = guided?.let { pose.transformNormalInverse(Vector3d(it.way)) } ?: mark?.let { hold.aim(it, tick) { FlightMarks.of(subLevel.level, subLevel, handle.getLinearVelocity(Vector3d())) } }?.let { pose.transformNormalInverse(Vector3d(it)) }
 		val toMark = Vector3d()
 		var off = 0.0

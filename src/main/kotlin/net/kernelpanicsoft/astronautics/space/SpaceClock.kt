@@ -62,9 +62,6 @@ object SpaceClock {
 		return (level.gameTime + extra + partialTick * (1.0 + rate)) / 20.0
 	}
 
-	/** How many times the game's pace it's running at, on either side. */
-	fun pace(level: Level): Double = 1.0 + if (level is ServerLevel) rate else told.rate
-
 	/** Play time now (seconds) on [server]. */
 	fun now(server: MinecraftServer): Double = seconds(server.overworld())
 

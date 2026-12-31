@@ -131,7 +131,7 @@ object SleepWarp {
 		val left = (at - now) * 20.0
 		var rate = minOf(SpaceClock.rate * 1.15 + 1.0, left * EASE, FASTEST)
 		// (Not past a burn some ship's own autopilot is to fly, nor through one.)
-		FlightComputers.next(level.server)?.let { if (it > now) rate = minOf(rate, (it - now) * 20.0 * EASE) }
+		FlightComputers.left()?.let { if (it > 0.0) rate = minOf(rate, it * 20.0 * EASE) }
 		if (FlightComputers.flying(level.server)) rate = 0.0
 		while (rate >= 1.0 && !clear(level.server, now, rate)) rate *= 0.5
 		SpaceClock.run(level.server, if (rate < 1.0) 0.0 else rate)
@@ -163,43 +163,52 @@ object SleepWarp {
 	}
 
 	/** Whether every frame with something in it goes on clear of planets, and of the edges of their reach, for [AHEAD] ticks at [rate]. */
-	fun clear(server: MinecraftServer, now: Double, rate: Double): Boolean {
+	private fun clear(server: MinecraftServer, now: Double, rate: Double): Boolean =
+		LocalFrames.frames(server).all { !carries(server, it) || clear(server, it, now, rate, it.pace) }
+
+	/** Whether [frame] does, itself at [pace] times that. */
+	fun clear(server: MinecraftServer, frame: LocalFrames.Frame, now: Double, rate: Double, pace: Double): Boolean {
+		// (Not while something's in a wormhole: its way through's felt out a tick at a time.)
+		if (frame.passage != null) return false
 		val galaxy = GalaxyWorld.of(server)
 		val r = DoubleArray(3)
 		val b = DoubleArray(3)
 		val v = DoubleArray(3)
 		val u = DoubleArray(3)
-		for (frame in LocalFrames.frames(server)) {
-			if (!carries(server, frame)) continue
-			// (Not while something's in a wormhole: its way through's felt out a tick at a time.)
-			if (frame.passage != null) return false
-			val grid = Grid.scale(galaxy, frame.parent)
-			val round = SphereFrames.body(galaxy, frame.parent)?.second
-			val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: continue
-			// (Its shell, the ground's; a giant's, its globe.)
-			val low = round?.let { (SphereFrames.shell(server, star, it) ?: SphereFrames.trueRadius(it)) * 1.01 }
-			val high = round?.let { SphereFrames.reachTrue(it) * LEAVES }
-			val inside = SphereFrames.inside(galaxy, frame.parent)?.second.orEmpty()
-			// (Closer together as a body's edge is come up to: the smaller moons are passed in less than a look.)
-			val whole = AHEAD * (1.0 + rate) / 20.0
-			var ahead = 0.0
-			var looks = 0
-			while (true) {
-				var step = whole / LOOKS
-				frame.at(now + ahead, r, v)
-				val out = sqrt(r.sumOf { it * it }) * grid
-				if (ahead > 0.0 && (low != null && out < low || high != null && out > high)) return false
-				for (body in inside) {
-					SphereFrames.origin(galaxy, { null }, SphereFrames.mapKey(star, body.path), now + ahead, b, u) ?: continue
-					val off = sqrt((0..2).sumOf { (r[it] - b[it]) * (r[it] - b[it]) }) * grid - SphereFrames.reachTrue(body)
-					if (ahead > 0.0 && off < 0.0) return false
-					val closing = sqrt((0..2).sumOf { (v[it] - u[it]) * (v[it] - u[it]) }) * grid
-					if (off > 0.0 && closing > 0.0) step = minOf(step, maxOf(off / closing * SOONER, whole / MOST_LOOKS))
-				}
-				if (ahead >= whole || looks++ >= MOST_LOOKS) break
-				ahead = minOf(ahead + step, whole)
+		val from = frame.still(now).fall
+		val grid = Grid.scale(galaxy, frame.parent)
+		val round = SphereFrames.body(galaxy, frame.parent)?.second
+		val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: return true
+		// (Its shell, the ground's; a giant's, its globe.)
+		val low = round?.let { (SphereFrames.shell(server, star, it) ?: SphereFrames.trueRadius(it)) * 1.01 }
+		val high = round?.let { SphereFrames.reachTrue(it) * LEAVES }
+		val inside = SphereFrames.inside(galaxy, frame.parent)?.second.orEmpty()
+		val mouths = if (SystemDimensions.starOf(frame.parent) == null) emptyList() else galaxy.star(star)?.let { galaxy.system(it).wormholes }.orEmpty()
+		// (Closer together as a body's edge is come up to: the smaller moons are passed in less than a look.)
+		val whole = AHEAD * (1.0 + rate) / 20.0
+		var ahead = 0.0
+		var looks = 0
+		while (true) {
+			var step = whole / LOOKS
+			val t = now + ahead
+			from.at(now + ahead * pace, r, v)
+			val out = sqrt(r.sumOf { it * it }) * grid
+			if (ahead > 0.0 && (low != null && out < low || high != null && out > high)) return false
+			/** Whether it's within [reach] of what's at [b] going [u]; how soon it might be, reckoned with. */
+			fun met(reach: Double): Boolean {
+				val off = sqrt((0..2).sumOf { (r[it] - b[it]) * (r[it] - b[it]) }) * grid - reach
+				if (ahead > 0.0 && off < 0.0) return true
+				val closing = sqrt((0..2).sumOf { (v[it] * pace - u[it]) * (v[it] * pace - u[it]) }) * grid
+				if (off > 0.0 && closing > 0.0) step = minOf(step, maxOf(off / closing * SOONER, whole / MOST_LOOKS))
+				return false
 			}
+			for (body in inside) {
+				SphereFrames.origin(galaxy, { null }, SphereFrames.mapKey(star, body.path), t, b, u) ?: continue
+				if (met(SphereFrames.reachTrue(body))) return false
+			}
+			for (link in mouths) if (NaturalWormholes.at(galaxy, link, star, t, b, u) && met(NaturalWormholes.MAKE)) return false
+			if (ahead >= whole || looks++ >= MOST_LOOKS) return true
+			ahead = minOf(ahead + step, whole)
 		}
-		return true
 	}
 }

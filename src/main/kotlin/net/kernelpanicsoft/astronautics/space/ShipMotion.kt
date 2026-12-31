@@ -22,7 +22,8 @@ class ShipMotion(val star: Long, val play: PlaySystem, val body: PlayBody, val r
 		/** What's at [at] in [level] (its blocks; its sea at [sea]), going [own] there (blocks a second), at [t]; null if that's not in space. */
 		fun of(galaxy: Galaxy, frames: (ResourceKey<Level>) -> LocalFrames.Frame?, level: ResourceKey<Level>, sea: Int, at: Vector3d, own: Vector3d, t: Double): ShipMotion? {
 			// (Where it'd be a moment either side, its level going as that does; and how it goes in that.)
-			fun place(t: Double) = Elsewhere.of(galaxy, frames, level, sea, at, t)
+			// (Run fast, it's going no faster for that: as it'd go from here at its own pace.)
+			fun place(then: Double) = Elsewhere.of(galaxy, { frames(it)?.still(t) }, level, sea, at, then)
 			val now = place(t) ?: return null
 			val before = place(t - STEP)?.at ?: return null
 			val after = place(t + STEP)?.at ?: return null

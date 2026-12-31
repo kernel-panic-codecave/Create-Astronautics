@@ -26,9 +26,12 @@ import kotlin.math.sin
  * (client/map/SystemView) while it's looked at. As FarShips last saw each, so one whose place isn't loaded is on its orbit still.
  */
 object ShipOrbits {
-	/** A ship: round body [round] of its system ("" its star), at [r] from its middle going [v] (the system's blocks, a second). */
+	/**
+	 * A ship: round body [round] of its system ("" its star), at [r] from its middle going [v] (the system's blocks, a second); along that
+	 * [pace] times as fast as everything else ([TimeWarp]).
+	 */
 	@Serializable
-	data class Ship(@Serializable(with = UuidSerializer::class) val id: UUID, val name: String?, val round: String, val r: List<Double>, val v: List<Double>)
+	data class Ship(@Serializable(with = UuidSerializer::class) val id: UUID, val name: String?, val round: String, val r: List<Double>, val v: List<Double>, val pace: Double = 1.0)
 
 	/** To the server: which are in [star]'s system? */
 	@Serializable
@@ -57,7 +60,7 @@ object ShipOrbits {
 		val ships = FarShips.data(server).known.filterKeys { LocalFrames.frame(server, it) != null }.flatMap { (key, there) ->
 			there.by.values.mapNotNull { ship ->
 				val going = ShipMotion.of(galaxy, frames, key, there.sea, ship.at, ship.velocity, t)?.takeIf { it.star == star && it.body.star <= 0 } ?: return@mapNotNull null
-				Ship(ship.id, ship.name, going.body.path, going.r.toList(), going.v.toList())
+				Ship(ship.id, ship.name, going.body.path, going.r.toList(), going.v.toList(), LocalFrames.frame(server, key)?.pace ?: 1.0)
 			}
 		}
 		return Told(star, t, ships)
@@ -90,7 +93,7 @@ object ShipOrbits {
 		}
 
 		/** Where it is at play time [t], from its body's middle. */
-		fun at(t: Double, out: DoubleArray) = conic.at(t, out, null)
+		fun at(t: Double, out: DoubleArray) = conic.at(told + (t - told) * ship.pace, out, null)
 	}
 
 	private const val STEPS = 180

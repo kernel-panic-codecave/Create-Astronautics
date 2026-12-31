@@ -315,15 +315,15 @@ class MapClientTest {
 		// (Time run on to it, from the map; stopped in time to turn to it.)
 		runOnClient { it.setScreen(MapScreen(null)) }
 		waitTicks(30)
-		runOnClient { mc -> WarpBar.shown(5).let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0) } }
+		runOnClient { mc -> WarpBar.shown(6).let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0) } }
 		waitTicks(25)
-		check(computeOnClient { SpaceClock.pace(it.level!!) } > 5.0) { "time warp clicked, the clock's at the game's pace: ${computeOnClient { TimeWarp.told.held }}" }
+		check(computeOnClient { WarpBar.pace() } > 5.0) { "time warp clicked, the ship's at the game's pace: ${computeOnClient { TimeWarp.told.held }}" }
 		takeScreenshot("map_warp")
 		runOnClient { it.setScreen(null) }
 		waitTicks(5)
 		takeScreenshot("map_warp_over")
 		for (i in 0 until 200) { if (computeOnClient { TimeWarp.told.asked } <= 1.0) break; waitTicks(5) }
-		val before = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.let { it.from - SpaceClock.seconds(mc.level!!) } }
+		val before = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.let { it.from - TimeWarp.own(mc.level!!, SpaceClock.seconds(mc.level!!)) } }
 		CreateAstronautics.LOGGER.info("Map: columns apart, time warp stopped for {}, {} s before the burn", computeOnClient { TimeWarp.told.held }, before)
 		takeScreenshot("map_warp_burn")
 		check(before != null && before in 45.0..61.0) { "time warp stopped $before s before the burn" }

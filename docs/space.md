@@ -1013,8 +1013,13 @@ push that way. For KSP's flight, by roles:
   rings. A ring's size sets the most it can put out; its synchrotrons and boosters bring it up to that.
 - So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
   shorten it (EndPortals), unless the config has them lead to the End.
-- **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it. Time warp for
-  coasting (Order of work, 10) is the way over that already planned; it'd have to come before or with these.
+- **Mars first** (the user's, 2026-12-31): Mars is reached on ordinary engines with time warp, a long journey, and what makes impulse
+  engines possible is found there: a material, rarely found on planets and so a valuable commodity, that Mars is sure to have. (What
+  it is, and how rarely elsewhere: open.)
+- **Time warp's limit** (Flight computer, below) is for this: a ship's run at most 1 000 times as fast, and never past a tenth of light
+  altogether, so it brings the Moon and Mars near and leaves the far planets and the stars to impulse and warp.
+- **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it.
+  Time warp isn't the way over that: it's no use at impulse.
 
 First the controls and these roles; then **propellant and Δv**: tanks, each engine's propellant drawn by its Isp, a
 ship's mass falling as it burns (Tsiolkovsky), a Δv readout, which is what makes an orbit's plan mean something.
@@ -1141,7 +1146,7 @@ A level with a roof (the Nether) is mapped at the height you're at.
 
 ## Probes
 
-Before impulse, a crewed rocket reaches its own planet's orbit and moons; farther is real days away. An unmanned craft
+Before impulse, a crewed rocket reaches its own planet's orbit and moons, and by a long time warp Mars; farther is real days away. An unmanned craft
 doesn't mind: a probe flies a plan made before launch, and nobody waits on it.
 - **Its flight plan:** the autopilot's (flight computer, below), set before it goes and flown with nobody aboard.
 - **On rails, unattended:** with no player near it's data, its orbit closed form, each burn a change of its orbit (its
@@ -1167,6 +1172,14 @@ system view, burns as marks dragged on the ship's path. Taking the yoke gives th
 press hands it back. Time warp is built with the plans, not after: the coast to the Moon is 44 hours. In order: panels and flying
 (built); the hotbar and holds; plans, burns and time warp; going places (circularize, transfers, meeting ships, climbing to orbit, landing);
 holograms and ComputerCraft.
+
+**Time warp** (a ship's own: the user's, since others play in the same sky): it runs one coasting ship along its way faster, and nothing else. Its
+frame (LocalFrames.Frame.pace) goes along the same orbit at the same velocity, so many times as soon; planets, other ships and the clock go on as they
+were, so it meets a planet near where that was as it left, and paths are planned so (Trajectory). A ship not alone in its frame is given
+its own. What it's got ahead of the clock by is kept while it lasts (Frame.ahead), its plan's times by that, and taken off them after.
+Asked for by anyone aboard: on the map, or by , and . as KSP's. It stops a minute ahead of a burn, at a hand on the yoke or an engine
+lit, by a wormhole or among asteroids; slows to the game's pace across a sphere of influence's edge; and goes no faster than lets a low
+orbit be followed. At the limit (config, 1 000 times), on the cheapest way from low orbit: the Moon 3 minutes, Mars 2 ¾ hours, Jupiter 11, Neptune 5 days.
 
 **Flight plans:** what it flies is a plan, a list of steps: maneuver nodes (when, which way, how much Δv), its
 captures at spheres of influence, staging, entry and landing, holds, waits. One autopilot, whoever's aboard:
@@ -1223,8 +1236,7 @@ written as a plan.
 7. Gas and dust (galaxy model, map, sky; built).
 8. Stars' lives and supernovae.
 9. The flight computer, and with it the controls' rework: modular control panels based on Loconautics' (Ships: engines, RCS
-   and reaction wheels; Dampeners and orbital mechanics; the panels are built), with time warp for coasting (sleeping's clock, 4.1, run
-   by choice).
+   and reaction wheels; Dampeners and orbital mechanics; the panels are built), with time warp for a coasting ship.
 10. Hull shapes (Ships), then aerodynamics
     by their faces, Mach effects and sound; planets' surfaces.
 

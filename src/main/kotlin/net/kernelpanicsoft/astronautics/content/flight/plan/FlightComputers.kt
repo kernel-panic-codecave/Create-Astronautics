@@ -19,7 +19,10 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
+import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.ShipMotion
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
@@ -76,9 +79,9 @@ object FlightComputers {
 	private val guides = HashMap<UUID, BurnGuide>()
 	private val steering = HashMap<UUID, Steering>()
 
-	/** Ships whose autopilot flies their burns, and those someone's by. */
+	/** Ships whose autopilot flies their burns; and how long till each's next is to be turned to ([left]). */
 	private val flown = HashSet<UUID>()
-	private val crewed = HashSet<UUID>()
+	private val lefts = HashMap<UUID, Double>()
 
 	/** How [ship]'s next burn's to be flown (server). */
 	fun guide(ship: UUID): BurnGuide? = guides[ship]
@@ -114,9 +117,9 @@ object FlightComputers {
 	@Serializable
 	data class Sent(val time: Double, val prograde: Double, val normal: Double, val radial: Double)
 
-	/** From a player aboard: the plan of the ship of the computer at [pos] is these [burns], in [star]'s system. */
+	/** From a player aboard: the plan of the ship of the computer at [pos] is these [burns], in [star]'s system; its own time then [ahead] of play time. */
 	@Serializable
-	data class Edit(val pos: Long, val star: Long, val burns: List<Sent>) : ServerboundPacket {
+	data class Edit(val pos: Long, val star: Long, val burns: List<Sent>, val ahead: Double = 0.0) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val at = BlockPos.of(pos)
@@ -124,7 +127,9 @@ object FlightComputers {
 			if (player.isSpectator || !level.isLoaded(at) || burns.size > FlightPlan.MOST) return
 			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
 			if (burns.any { b -> listOf(b.time, b.prograde, b.normal, b.radial).any { !it.isFinite() } }) return
-			edit(level, at, star, burns.map { Burn(it.time, it.prograde, it.normal, it.radial) })
+			// (Made while its ship was run ahead, and come after that's been reckoned with.)
+			val late = ahead.takeIf { it.isFinite() && LocalFrames.frame(level.server, level.dimension())?.let { f -> f.pace == 1.0 && f.ahead == 0.0 } != false } ?: 0.0
+			edit(level, at, star, burns.map { Burn(it.time - late, it.prograde, it.normal, it.radial) })
 		}
 	}
 
@@ -140,7 +145,7 @@ object FlightComputers {
 
 	private fun tick(server: MinecraftServer) {
 		val seen = HashSet<UUID>()
-		flown.clear(); crewed.clear()
+		flown.clear()
 		for (level in server.allLevels) {
 			val loaded = Flight.loaded(level).ifEmpty { continue }
 			val container = SubLevelContainer.getContainer(level) ?: continue
@@ -152,13 +157,13 @@ object FlightComputers {
 			}
 			for ((ship, computers) in by) {
 				seen += ship.uniqueId
-				if (level.players().isNotEmpty()) crewed += ship.uniqueId
 				val guide = work(level, ship, computers)
 				if (guide == null) guides.remove(ship.uniqueId) else guides[ship.uniqueId] = guide
+				if (guide == null || guide.burning) lefts.remove(ship.uniqueId) else lefts[ship.uniqueId] = guide.from - TURNS - TimeWarp.own(level, SpaceClock.now(server))
 				for (computer in computers) computer.show(guide)
 			}
 		}
-		running.keys.retainAll(seen); guides.keys.retainAll(seen); steering.keys.retainAll(seen)
+		running.keys.retainAll(seen); guides.keys.retainAll(seen); lefts.keys.retainAll(seen); steering.keys.retainAll(seen)
 	}
 
 	/** [ship]'s next burn worked out, and flown if its autopilot's on. */
@@ -168,7 +173,8 @@ object FlightComputers {
 		val burn = plan.burns.firstOrNull() ?: return null.also { running.remove(id) }
 		val going = ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null) ?: return null
 		if (going.star != plan.star) return null
-		val now = going.t
+		// (By its own plan's time: ahead of play time, run fast.)
+		val now = TimeWarp.own(level, going.t)
 		val parts = ShipParts()
 		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.addTo(parts)
 		// (Its main engines all together: which way they push it, and how hard, in blocks a second a second.)
@@ -185,7 +191,8 @@ object FlightComputers {
 		if (run == null) {
 			// (Where the plan has it going, just after: the burn at its moment, or at once if that's past.)
 			val planned = if (burn.time > now) burn else burn.copy(time = now)
-			val path = Trajectory(going.play, going.body, going.r, going.v, now, listOf(planned), 0.takeIf { burn.time - now < 1.0 } ?: Trajectory.PATCHES)
+			val path = Trajectory(going.play, going.body, going.r, going.v, now, listOf(planned), 0.takeIf { burn.time - now < 1.0 } ?: Trajectory.PATCHES,
+				TimeWarp.planned(LocalFrames.frame(level.server, level.dimension())), going.t)
 			val n = path.arcs.indexOfFirst { it.end == Trajectory.End.BURN }
 			// (It never gets there: into the ground, or gone.)
 			if (n < 0) return null.also { running.remove(id) }
@@ -288,11 +295,22 @@ object FlightComputers {
 	private const val LEAST = 0.004
 	private const val NEAR = 32.0
 
-	/** When the next burn starts to be turned to, of ships that fly their own and those with someone aboard to (null: none is). */
-	fun next(server: MinecraftServer): Double? = minded(server).filter { !it.burning }.minOfOrNull { it.from - TURNS }
+	/** How long (seconds, its own) till [ship]'s next burn's to be turned to, below 0 past that; null with none to come, or once it's begun. */
+	fun left(ship: UUID): Double? = lefts[ship]
+
+	/** The same of whichever ship flown by its own autopilot comes to one first; null if none does. */
+	fun left(): Double? = lefts.filterKeys { it in flown }.values.minOrNull()
 
 	/** Whether any ship's own autopilot's turning or burning now. */
 	fun flying(server: MinecraftServer): Boolean = steering.values.any { abs(server.overworld().gameTime - it.tick) <= 2 }
 
-	private fun minded(server: MinecraftServer): List<BurnGuide> = guides.filter { (id, _) -> id in flown || id in crewed }.values.toList()
+	/** The plans of ships in [level] put [ahead] seconds sooner: what they've got ahead by, run fast ([TimeWarp]). */
+	fun reckon(level: ServerLevel, ahead: Double) {
+		for (ship in Flight.loaded(level).mapNotNull { PilotInput.shipAt(level, it) }.toSet()) {
+			val computers = of(level, ship)
+			val plan = agree(computers)
+			running.remove(ship); lefts.remove(ship)
+			if (plan.burns.isNotEmpty()) change(computers, plan.star, plan.burns.map { it.copy(time = it.time - ahead) })
+		}
+	}
 }

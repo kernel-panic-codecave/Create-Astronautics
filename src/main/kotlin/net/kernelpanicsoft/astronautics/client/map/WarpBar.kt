@@ -1,10 +1,8 @@
 package net.kernelpanicsoft.astronautics.client.map
 
 import com.mojang.blaze3d.platform.InputConstants
-import net.kernelpanicsoft.astronautics.client.flight.FlightWords
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.space.LocalFrames
-import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.minecraft.client.DeltaTracker
 import net.minecraft.client.KeyMapping
@@ -26,9 +24,9 @@ object WarpBar {
 	/** How long why it's stopped is told (ms). */
 	private const val TELLS = 6000L
 
-	private const val WIDE = 132
+	private const val WIDE = 160
 	private const val HIGH = 40
-	private const val STEP = 19
+	private const val STEP = 16
 	private const val ROW = 17
 	private val LIT = 0xFFFFB84D.toInt()
 
@@ -38,11 +36,18 @@ object WarpBar {
 	/** Whether there's any warping to be done here: in space, falling. */
 	private fun here(): Boolean = Minecraft.getInstance().level?.let { LocalFrames.clientFrame(it.dimension()) } != null
 
-	/** Which of the steps is asked for. */
-	private fun step(): Int = TimeWarp.STEPS.indexOfLast { it <= TimeWarp.told.asked + 0.5 }.coerceAtLeast(0)
+	/** What's told of the frame you're in; nothing, of one you've left. */
+	private fun told(): TimeWarp.Told = TimeWarp.told.let { if (it.frame == 0L || it.frame == Minecraft.getInstance().level?.let { l -> LocalFrames.clientFrame(l.dimension()) }?.id) it else it.copy(asked = 1.0, why = 0) }
+
+	/** The steps there are, as far as the server lets it. */
+	private fun steps(): List<Double> = TimeWarp.STEPS.filter { it <= TimeWarp.told.most + 0.5 }
+
+	/** Which of them is asked for. */
+	private fun step(): Int = steps().indexOfLast { it <= told().asked + 0.5 }.coerceAtLeast(0)
 
 	fun set(step: Int) {
-		if (here()) AstronauticsNetwork.toServer(TimeWarp.Ask(TimeWarp.STEPS[step.coerceIn(TimeWarp.STEPS.indices)]))
+		val steps = steps()
+		if (here()) AstronauticsNetwork.toServer(TimeWarp.Ask(steps[step.coerceIn(steps.indices)]))
 	}
 
 	/** Its keys, pressed over the world. */
@@ -64,28 +69,32 @@ object WarpBar {
 		return true
 	}
 
-	private fun pace(): Component {
-		val pace = Minecraft.getInstance().level?.let { SpaceClock.pace(it) } ?: 1.0
+	/** How many times as fast as everything else the player's ship goes now. */
+	fun pace(): Double = Minecraft.getInstance().level?.let { LocalFrames.clientFrame(it.dimension()) }?.pace ?: 1.0
+
+	private fun words(): Component {
+		val pace = pace()
 		return Component.translatable("map.astronautics.warp.pace", if (pace < 9.95 && pace > 1.0) "%.1f".format(pace) else "%,.0f".format(pace))
 	}
 
 	/** Why it's slower than asked for, or has stopped; null once that's been told. */
 	private fun why(): Component? {
-		val told = TimeWarp.told
+		val told = told()
 		if (told.held == TimeWarp.Held.NONE || told.asked <= 1.0 && System.currentTimeMillis() - TimeWarp.toldAt > TELLS) return null
 		return Component.translatable("map.astronautics.warp." + told.held.name.lowercase())
 	}
 
 	/** On the system's map, down in its right corner. */
 	fun draw(graphics: GuiGraphics, width: Int, height: Int, mouseX: Int, mouseY: Int) {
-		if (!here()) { left = width; return }
+		val steps = steps()
+		if (!here() || steps.size < 2) { left = width; return }
 		val font = Minecraft.getInstance().font
 		left = width - WIDE - 6
 		top = height - HIGH - 6
 		MapLook.panel(graphics, left, top, WIDE, HIGH)
 		val asked = step()
 		val over = at(mouseX.toDouble(), mouseY.toDouble())
-		for (n in TimeWarp.STEPS.indices) {
+		for (n in steps.indices) {
 			val x = left + 9 + n * STEP
 			val colour = if (n == over) 0xFFFFFFFF.toInt() else if (n in (if (asked == 0) 0..0 else 1..asked)) LIT else MapLook.STEEL
 			// (None: the bar the arrows start from.)
@@ -93,13 +102,13 @@ object WarpBar {
 			else for (k in 0 until 6) graphics.fill(x + 3 + k, top + 7 + k, x + 4 + k, top + ROW + 1 - k, colour)
 		}
 		val y = top + ROW + 7
-		val told = over?.let { Component.translatable("map.astronautics.warp.pace", "%,.0f".format(TimeWarp.STEPS[it])) } ?: pace()
+		val told = over?.let { Component.translatable("map.astronautics.warp.pace", "%,.0f".format(steps[it])) } ?: words()
 		graphics.drawString(font, Component.translatable("map.astronautics.warp"), left + 9, y, 0xFFA8B4C0.toInt())
 		graphics.drawString(font, told, left + WIDE - 9 - font.width(told), y, if (over == null && asked > 0) LIT else 0xFFE8EEF4.toInt())
 		why()?.let { MapLook.strip(graphics, minOf(left + WIDE / 2, width - 6 - font.width(it) / 2), top - 14, it, 0xFFB84D) }
 	}
 
-	private fun at(px: Double, py: Double): Int? = ((px - left - 6) / STEP).toInt().takeIf { px >= left + 6 && it in TimeWarp.STEPS.indices && py >= top + 4 && py < top + ROW + 4 }
+	private fun at(px: Double, py: Double): Int? = ((px - left - 6) / STEP).toInt().takeIf { px >= left + 6 && it in steps().indices && py >= top + 4 && py < top + ROW + 4 }
 
 	/** Clicked on the map; whether it was on this. */
 	fun pressed(px: Double, py: Double): Boolean {
@@ -117,10 +126,10 @@ object WarpBar {
 		val game = Minecraft.getInstance()
 		if (game.options.hideGui || game.screen is MapScreen || !here()) return
 		val why = why()
-		val running = TimeWarp.told.asked > 1.0
+		val running = told().asked > 1.0
 		if (!running && why == null) return
 		val x = graphics.guiWidth() / 2
-		if (running) MapLook.strip(graphics, x, 7, Component.translatable("map.astronautics.warp.running", pace(), FlightWords.date(SpaceClock.seconds(game.level!!))), 0xFFB84D)
+		if (running) MapLook.strip(graphics, x, 7, Component.translatable("map.astronautics.warp.running", words()), 0xFFB84D)
 		why?.let { MapLook.strip(graphics, x, if (running) 21 else 7, it) }
 	}
 }

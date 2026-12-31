@@ -107,7 +107,26 @@ object LocalFrames {
 	data class Rings(override val star: Long, val path: String) : Beside
 
 	/** A frame: its [id], the dimension it falls through ([parent]), and how ([fall]: its origin's, in the parent's blocks). */
-	class Frame(val id: Long, var parent: ResourceKey<Level>, var fall: Conic) {
+	class Frame(val id: Long, var parent: ResourceKey<Level>, fall: Conic) {
+		/** How it falls, by its own time ([own]) from [Conic.epoch] on. */
+		var fall = fall
+			set(value) {
+				// (Run fast, it's only ever a new one from then: what it's gone ahead by then's kept.)
+				if (pace != 1.0) ahead += (value.epoch - field.epoch) * (pace - 1.0)
+				field = value
+			}
+
+		/** How many times as fast as everything else it goes along its way ([TimeWarp]): [fall] is from when that was last changed. */
+		var pace = 1.0
+			internal set
+
+		/** How far (seconds) what's in it had got ahead of play time by then, for the plans made in it. */
+		var ahead = 0.0
+			internal set
+
+		/** Play time [t] as it's gone in it: ahead of everyone's while it's run fast, and till that's been reckoned with after. */
+		fun own(t: Double): Double = t + ahead + if (pace == 1.0) 0.0 else (t - fall.epoch) * (pace - 1.0)
+
 		val key: ResourceKey<Level> get() = key(id)
 
 		/** The natural wormhole's mouth it stays by, at its origin; null for most. */
@@ -123,7 +142,10 @@ object LocalFrames {
 		var passage: Passage? = null
 
 		/** Its origin's place and velocity in its parent at play time [t] (either may be null). */
-		fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = fall.at(t, r, v)
+		fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = fall.at(if (pace == 1.0) t else fall.epoch + (t - fall.epoch) * pace, r, v)
+
+		/** The same frame as it goes from [t] on with nothing run fast. */
+		fun still(t: Double): Frame = if (pace == 1.0) this else Frame(id, parent, DoubleArray(3).let { r -> val v = DoubleArray(3); at(t, r, v); Conic(r, v, fall.gm, t) })
 	}
 
 	class Data : SavedData() {
@@ -146,6 +168,8 @@ object LocalFrames {
 					}
 					putDouble("Pull", fall.gm)
 					putDouble("Epoch", fall.epoch)
+					putDouble("Pace", frame.pace)
+					putDouble("Ahead", frame.ahead)
 					frame.mouth?.let { putLong("MouthLink", it.link); putLong("MouthStar", it.star) }
 					frame.field?.let { putLong("FieldStar", it.star); putInt("FieldBelt", it.belt); putLong("FieldId", it.id) }
 					frame.passage?.let { put("Passage", it.sent().save()) }
@@ -167,6 +191,7 @@ object LocalFrames {
 					val parent = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(f.getString("Parent")))
 					val id = f.getLong("Id")
 					data.frames[id] = Frame(id, parent, Conic(r, v, f.getDouble("Pull"), f.getDouble("Epoch"))).apply {
+						if (f.contains("Pace")) { pace = f.getDouble("Pace"); ahead = f.getDouble("Ahead") }
 						if (f.contains("MouthLink")) mouth = Mouth(f.getLong("MouthLink"), f.getLong("MouthStar"))
 						if (f.contains("FieldId")) field = Field(f.getLong("FieldStar"), f.getInt("FieldBelt"), f.getLong("FieldId"))
 						if (f.contains("Passage")) passage = Passage.Sent.load(f.getCompound("Passage")).passage { ServerLifecycleHooks.getCurrentServer()?.let(GalaxyWorld::of) }
@@ -197,11 +222,14 @@ object LocalFrames {
 	/** A frame as sent: its id, parent dimension, and its origin's place and velocity at [epoch] round a pull of [gm]. */
 	@Serializable
 	data class Sent(val id: Long, val parent: String, val r: List<Double>, val v: List<Double>, val gm: Double, val epoch: Double,
-			val mouth: Mouth? = null, val passage: Passage.Sent? = null, val field: Field? = null) {
+			val mouth: Mouth? = null, val passage: Passage.Sent? = null, val field: Field? = null,
+			val pace: Double = 1.0, val ahead: Double = 0.0) {
 		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch)).also {
 			it.mouth = mouth
 			it.passage = passage?.passage(GalaxyWorld::client)
 			it.field = field
+			it.pace = pace
+			it.ahead = ahead
 		}
 	}
 
@@ -232,7 +260,7 @@ object LocalFrames {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.fall.at(frame.fall.epoch, r, v)
-		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent(), frame.field)
+		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent(), frame.field, frame.pace, frame.ahead)
 	}
 
 	private fun snapshot(server: MinecraftServer) = Synced(data(server).frames.values.map(::sent))
@@ -340,7 +368,7 @@ object LocalFrames {
 	private fun merge(server: MinecraftServer, t: Double): Boolean {
 		val galaxy = GalaxyWorld.of(server)
 		// (Not those a mouth's seen from: nothing's ever in them. Nor in a throat, each on its own way through.)
-		val frames = data(server).frames.values.filter { it.passage == null && !NaturalWormholes.isView(server, it.id) }
+		val frames = data(server).frames.values.filter { it.passage == null && it.pace == 1.0 && it.ahead == 0.0 && !NaturalWormholes.isView(server, it.id) }
 		val ri = DoubleArray(3)
 		val vi = DoubleArray(3)
 		val rj = DoubleArray(3)
@@ -524,15 +552,50 @@ object LocalFrames {
 	/** Under this (blocks a second) what's in a frame's at rest in it. */
 	private const val STILL = 0.02
 
-	/** Each frame's orbit made that of what's in it, however little that's been moving in it: what's in it goes on by its frame's alone, the clock run fast. */
-	fun settle(server: MinecraftServer) {
+	/** [frame]'s orbit made that of what's in it, however little that's been moving in it: what's in it goes on by its frame's alone, run fast. */
+	fun settle(server: MinecraftServer, frame: Frame) {
+		val level = server.getLevel(frame.key) ?: return
+		if (frame.beside == null && frame.passage == null && recentre(level, frame, now(server), true)) changed(server)
+	}
+
+	/** [frame] along its way [pace] times as fast as everything else from here on. */
+	fun run(server: MinecraftServer, frame: Frame, pace: Double) {
+		if (frame.pace == pace) return
 		val t = now(server)
-		var moved = false
-		for (frame in frames(server)) {
-			val level = server.getLevel(frame.key) ?: continue
-			if (frame.beside == null && frame.passage == null && recentre(level, frame, t, true)) moved = true
-		}
-		if (moved) changed(server)
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		frame.at(t, r, v)
+		frame.fall = Conic(r, v, frame.fall.gm, t)
+		frame.pace = pace
+		changed(server)
+	}
+
+	/** What [frame]'s got ahead by reckoned with: its plans are by play time again. */
+	fun reckoned(server: MinecraftServer, frame: Frame) {
+		frame.ahead = 0.0
+		changed(server)
+	}
+
+	/**
+	 * [ship] with all who are aboard it in a frame with nothing and nobody else: the one it's in, if it is; else one of its own, made where it is and going
+	 * as it does. With the others' own way through a throat or by a mouth, none: null.
+	 */
+	fun alone(server: MinecraftServer, frame: Frame, level: ServerLevel, ship: ServerSubLevel): Frame? {
+		if (frame.beside != null || frame.passage != null) return null
+		val loose = loose(level)
+		val aboard = loose.filter { Throats.shipOf(it) === ship }
+		if (own(level).all { it === ship } && loose.none { it is ServerPlayer && it !in aboard }) return frame
+		val centre = Vector3d(ship.logicalPose().position())
+		val velocity = RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		frame.at(now(server), r, v)
+		val k = 1.0 / Grid.scale(GalaxyWorld.of(server), frame.parent)
+		val (made, there) = make(server, frame.parent, doubleArrayOf(r[0] + centre.x * k, r[1] + centre.y * k, r[2] + centre.z * k),
+			doubleArrayOf(v[0] + velocity.x * k, v[1] + velocity.y * k, v[2] + velocity.z * k))
+		carry(level, there, listOf(ship), aboard, Vec3(-centre.x, -centre.y, -centre.z), Vec3(-velocity.x, -velocity.y, -velocity.z))
+		CreateAstronautics.LOGGER.info("Frames: {} apart from {}, for a ship to go on faster", made.id, frame.id)
+		return made
 	}
 
 	/**

@@ -144,6 +144,31 @@ class TrajectoryTest {
 		assertEquals(earth.radius, length(down.arcs[0].conic.r(down.arcs[0].to)), 1e-6)
 	}
 
+	/** Run a thousand times as fast as the bodies: the Moon's met near where it was as it left; the way there's the same orbit. */
+	@Test
+	fun runFastMeetsTheMoonWhereItWas() {
+		val transfer = sqrt(2.0 * earth.gm * (1 / 2.0 - 1 / (2.0 + moon.orbit!!.a)))
+		var met = 0
+		for (n in 0 until 24) {
+			val (r, v) = low(n / 24.0)
+			val path = Trajectory(sol, earth, r, v, 50.0, listOf(Burn(50.0, prograde = transfer - length(v))), pace = 1000.0, t0 = 7.0)
+			assertEquals(7.0, path.clock(50.0))
+			val arc = path.arcs[1]
+			if (arc.end != Trajectory.End.IN) continue
+			met++
+			val was = DoubleArray(3).also { moon.orbit!!.position(7.0, it) }
+			val at = arc.conic.r(arc.to)
+			assertTrue(length(DoubleArray(3) { at[it] - was[it] }) < 1.05 * moon.reach, "$n: met away from where it was")
+			// (On round it from the same place, going as it did.)
+			val there = DoubleArray(3).also { moon.orbit!!.position(path.clock(arc.to), it) }
+			val on = path.arcs[2].conic.r(arc.to)
+			assertTrue(length(DoubleArray(3) { at[it] - there[it] - on[it] }) < 1e-6)
+			assertEquals(moon.reach, length(on), 1e-3 * moon.reach)
+		}
+		println("Moon met, run fast, from $met of 24 places")
+		assertTrue(met in 1..23)
+	}
+
 	/** Each stretch of [path] starts where the last ended, going as it did (but for a burn). */
 	private fun unbroken(path: Trajectory) {
 		for ((a, b) in path.arcs.zipWithNext()) {

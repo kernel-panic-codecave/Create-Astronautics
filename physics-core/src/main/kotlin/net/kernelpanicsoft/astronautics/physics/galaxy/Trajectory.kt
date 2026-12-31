@@ -40,13 +40,21 @@ data class Burn(val time: Double, val prograde: Double = 0.0, val normal: Double
  * ([Arc]) a [Conic] in closed form, till it's past its body's reach or within a smaller one's, where it goes on round that
  * from the same place at the same velocity. Followed through every burn it gets to, and after the last for a lap, or till
  * it's changed what it's round [patches] times since its last burn.
+ *
+ * It may go along its way [pace] times as fast as everything else (time warp): its times are its own then, the bodies' ([clock]) from [t0] on.
  */
-class Trajectory(private val system: PlaySystem, round: PlayBody, r: DoubleArray, v: DoubleArray, t: Double, burns: List<Burn> = emptyList(), patches: Int = PATCHES) {
+class Trajectory(private val system: PlaySystem, round: PlayBody, r: DoubleArray, v: DoubleArray, t: Double, burns: List<Burn> = emptyList(), patches: Int = PATCHES,
+		private val pace: Double = 1.0, private val t0: Double = t) {
 	/** How a stretch ends: a burn, out past its body's reach, into a smaller one's, on its globe, a lap done, or past the system's edge. */
 	enum class End { BURN, OUT, IN, HIT, LAP, GONE }
 
 	/** A stretch round [body], from time [from] to [to], along [conic] (from its middle); [next]: the body it's round after. */
 	class Arc(val body: PlayBody, val conic: Conic, val from: Double, val to: Double, val end: End, val next: PlayBody?)
+
+	private val start = t
+
+	/** When it is for everything else, its own time being [t]. */
+	fun clock(t: Double): Double = t0 + (t - start) / pace
 
 	val arcs: List<Arc>
 
@@ -98,7 +106,7 @@ class Trajectory(private val system: PlaySystem, round: PlayBody, r: DoubleArray
 	/** The stretch it's on at time [t] (the last, after them all). */
 	fun arcAt(t: Double): Arc = arcs.firstOrNull { t < it.to } ?: arcs.last()
 
-	private fun place(body: PlayBody, t: Double) = DoubleArray(3).also { system.position(body, t, it) } to DoubleArray(3).also { system.velocity(body, t, it) }
+	private fun place(body: PlayBody, t: Double) = DoubleArray(3).also { system.position(body, clock(t), it) } to DoubleArray(3).also { system.velocity(body, clock(t), it) }
 
 	/** The stretch from [from], up to a burn at [burn] if it gets that far. */
 	private fun arc(body: PlayBody, conic: Conic, from: Double, burn: Double?): Arc {
@@ -135,13 +143,13 @@ class Trajectory(private val system: PlaySystem, round: PlayBody, r: DoubleArray
 		if (conic.periapsis > outer || conic.apoapsis < inner) return Double.POSITIVE_INFINITY
 		// (The fastest either goes there: by its energy, as near in as it gets.)
 		val nearest = max(max(inner, conic.periapsis), 1e-9)
-		val fastest = sqrt(max(conic.gm * (2.0 / nearest - conic.alpha), 0.0)) + orbit.motion * orbit.a * sqrt((1.0 + orbit.e) / (1.0 - orbit.e))
+		val fastest = sqrt(max(conic.gm * (2.0 / nearest - conic.alpha), 0.0)) + orbit.motion * orbit.a * sqrt((1.0 + orbit.e) / (1.0 - orbit.e)) / pace
 		val least = LEAST * child.reach / fastest
 		val at = DoubleArray(3)
 		val there = DoubleArray(3)
 		fun gap(t: Double): Double {
 			conic.at(t, at, null)
-			orbit.position(t, there)
+			orbit.position(clock(t), there)
 			for (k in 0..2) at[k] -= there[k]
 			return length(at) - child.reach
 		}

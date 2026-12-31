@@ -13,6 +13,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
 import net.kernelpanicsoft.astronautics.space.ShipOrbits
 import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -65,6 +66,14 @@ class PlanView(private val view: SystemView) {
 	private var held: FlightMark? = null
 	private var moving = false
 
+	/** What time it is by its ship's plan, at play time [t]; and now. */
+	private fun own(t: Double): Double = Minecraft.getInstance().level?.let { TimeWarp.own(it, t) } ?: t
+	private val now: Double get() = own(view.now)
+
+	/** How fast it's taken to be coasted along (TimeWarp): as it's run now, or as it may be; and its own time as its ship was told of, last followed from. */
+	private val pace: Double get() = TimeWarp.told.let { if (it.asked > 1.0) it.asked else it.most }
+	private var followed = 0.0 to 0.0
+
 	/** Whether there's a plan to be made here: a computer aboard, and its ship in this system's space. */
 	val here: Boolean get() = path != null
 
@@ -105,13 +114,15 @@ class PlanView(private val view: SystemView) {
 		}
 		val told = view.ships.firstOrNull { it.ship.id == ship }
 		if (told !== track) { track = told; changed = true }
+		if (track != null && followed != own(track!!.told) to pace) changed = true
 		if (changed) follow()
 	}
 
 	private fun follow() {
 		val track = track
 		if (track == null) { path = null; drawn = emptyList(); return }
-		val path = Trajectory(play, track.body, track.ship.r.toDoubleArray(), track.ship.v.toDoubleArray(), track.told, burns)
+		val path = Trajectory(play, track.body, track.ship.r.toDoubleArray(), track.ship.v.toDoubleArray(), own(track.told), burns, Trajectory.PATCHES, pace, track.told)
+		followed = own(track.told) to pace
 		this.path = path
 		var burnt = 0
 		drawn = path.arcs.mapIndexed { n, arc ->
@@ -138,7 +149,7 @@ class PlanView(private val view: SystemView) {
 	private fun length(a: DoubleArray) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
 
 	/** Where the middle of what [arc]'s round is drawn: where it is, if it's round it now, or it's what's looked at; else where it'll be as it's come to. */
-	private fun centre(arc: Trajectory.Arc): DoubleArray = if (now(arc)) view.place(arc.body) else DoubleArray(3).also { play.position(arc.body, arc.from, it) }
+	private fun centre(arc: Trajectory.Arc): DoubleArray = if (now(arc)) view.place(arc.body) else DoubleArray(3).also { play.position(arc.body, path!!.clock(arc.from), it) }
 
 	private fun now(arc: Trajectory.Arc): Boolean = arc.body === path!!.arcs[0].body || arc.body === view.focus || arc.body.star >= 0
 
@@ -194,7 +205,7 @@ class PlanView(private val view: SystemView) {
 	fun marks(graphics: GuiGraphics, width: Int, claim: (String, Double, Double) -> Boolean) {
 		if (!here) return
 		val scale = MapLook.scale()
-		val t = view.now
+		val t = now
 		fun word(x: Double, y: Double, text: Component, colour: Int) {
 			if (claim(text.string, x, y + 8 * scale)) MapLook.scaled(graphics, x, y, scale) { MapLook.strip(graphics, 0, 8, text, colour) }
 		}
@@ -271,7 +282,7 @@ class PlanView(private val view: SystemView) {
 	private fun with(burn: Burn, row: Int, by: Double): Burn {
 		val d = by / SphereFrames.SYSTEM_GRID
 		return when (row) {
-			0 -> burn.copy(time = max(burn.time + by, view.now + 1.0))
+			0 -> burn.copy(time = max(burn.time + by, now + 1.0))
 			1 -> burn.copy(prograde = burn.prograde + d)
 			2 -> burn.copy(normal = burn.normal + d)
 			else -> burn.copy(radial = burn.radial + d)
@@ -292,7 +303,7 @@ class PlanView(private val view: SystemView) {
 			text(Component.translatable("map.astronautics.plan"), x, UP + 7, 0xFFFFFFA0.toInt())
 			if (burns.isEmpty()) text(Component.translatable("map.astronautics.plan.hint"), x, UP + 20, 0xFFA8B4C0.toInt())
 			for ((n, each) in burns.withIndex()) {
-				text(Component.literal("${n + 1}  " + FlightWords.clock(each.time - view.now)), x, UP + 20 + n * 12)
+				text(Component.literal("${n + 1}  " + FlightWords.clock(each.time - now)), x, UP + 20 + n * 12)
 				right(speed(each.size * SphereFrames.SYSTEM_GRID), left + WIDE - 7, UP + 20 + n * 12, FlightMark.BURN.colour)
 			}
 			return
@@ -307,7 +318,7 @@ class PlanView(private val view: SystemView) {
 				graphics.fill(left + side + 1, y + 1, left + side + 11, y + 11, MapLook.HULL or (0xFF shl 24))
 				graphics.drawCenteredString(font, sign, left + side + 6, y + 2, 0xFFFFFFFF.toInt())
 			}
-			val words = if (k == 0) Component.literal(FlightWords.clock(burn.time - view.now)) else speed(value(burn, k))
+			val words = if (k == 0) Component.literal(FlightWords.clock(burn.time - now)) else speed(value(burn, k))
 			graphics.drawCenteredString(font, words, left + (MINUS + 12 + PLUS) / 2, y + 2, 0xFFFFFFFF.toInt())
 		}
 		var y = UP + TOP + rows.size * ROW + 3
@@ -364,7 +375,7 @@ class PlanView(private val view: SystemView) {
 		}
 		if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || burns.size >= FlightPlan.MOST) return false
 		val t = along(px, py, 5 * MapLook.scale()) ?: return false
-		add(Burn(max(t, view.now + 5.0)))
+		add(Burn(max(t, now + 5.0)))
 		moving = true
 		return true
 	}
@@ -411,7 +422,7 @@ class PlanView(private val view: SystemView) {
 		}
 		if (!moving) return false
 		// (Along the way before it only: what's after it is its own doing.)
-		along(px, py, 40 * MapLook.scale(), picked)?.let { set(burn.copy(time = max(it, view.now + 1.0))) }
+		along(px, py, 40 * MapLook.scale(), picked)?.let { set(burn.copy(time = max(it, now + 1.0))) }
 		return true
 	}
 
@@ -468,7 +479,7 @@ class PlanView(private val view: SystemView) {
 		if (!unsent) return
 		unsent = false
 		sent = Util.getMillis(); edited = sent
-		AstronauticsNetwork.toServer(FlightComputers.Edit(computer.blockPos.asLong(), play.system.star.id, burns.map { FlightComputers.Sent(it.time, it.prograde, it.normal, it.radial) }))
+		AstronauticsNetwork.toServer(FlightComputers.Edit(computer.blockPos.asLong(), play.system.star.id, burns.map { FlightComputers.Sent(it.time, it.prograde, it.normal, it.radial) }, now - view.now))
 	}
 
 	private companion object {
