@@ -8,27 +8,41 @@ import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
+import net.kernelpanicsoft.astronautics.content.flight.FlightMarks
+import net.kernelpanicsoft.astronautics.content.flight.Gimbals
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
+import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.minecraft.world.level.ChunkPos
 import org.joml.Vector3d
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
- * Ships flown from a cockpit, each physics substep, the way Space Engineers' ships fly:
+ * Ships flown from their control panels, each physics substep, as KSP's are, by how the panels are set (ShipSettings) and what
+ * whoever has the yoke is doing (Flight.Controls):
  *
- * - Thrusters fire by which way they push: along each of the ship's axes, the force the controls want (full thrust where
- *   there's input, shared by the thrusters pushing that way; with the dampeners on and no input, what cancels the
- *   ship's drift and holds it against gravity, as far as the RCS jets alone can: a fine hold, for docking and landing).
- *   Dampeners are off to start: flight's Newton's, KSP's. Each pushes at its own block, so thrust off the centre of mass turns the
- *   ship.
- * - Gyroscopes turn it toward the turn the controls want (or hold its heading, SAS on), cancelling the thrusters'
- *   own torque, with up to their torque together; RCS jets add what they can't.
+ * - The main engines push along their own nozzles only, all of them, as far as the throttle's set, whether anyone's there or
+ *   not. Each pushes at its own block, so thrust off the centre of mass turns the ship.
+ * - RCS jets, when they're on, move the ship along its axes as its pilot wants. With the dampeners on they hold it still where
+ *   it is on the axes nobody's moving it along: what cancels its drift and gravity, as far as they can (a fine hold, for
+ *   docking and landing). Dampeners are off to start: flight's Newton's.
+ * - Gyroscopes turn it toward the turn its pilot wants (or hold its heading, SAS on), cancelling the thrusters'
+ *   own torque, with up to their torque together; RCS jets in use add what they can't. SAS may hold its nose to one of the
+ *   navball's marks instead (FlightMarks): turned there and kept there as it moves, but while its pilot turns it away.
  *
- * A ship with no cockpit, or whose controls are neutral with the dampeners off, coasts.
+ * A flight computer flying its plan (FlightComputers) turns it to its burns before anything SAS is set to.
+ *
+ * A ship with no control panel coasts.
  */
 object FlightPhysics {
 	private val DEBUG = System.getProperty("astronautics.flightDebug") != null
@@ -41,6 +55,16 @@ object FlightPhysics {
 	private class Hold(var tick: Long) {
 		val offset = Vector3d()
 		val turned = Vector3d()
+
+		/** The way of the mark it's held to (the level's axes), as it was worked out this tick. */
+		private var aimed = Long.MIN_VALUE
+		private var mark: FlightMark? = null
+		private var way: Vector3d? = null
+
+		fun aim(mark: FlightMark, tick: Long, marks: () -> List<Pair<FlightMark, Vector3d>>): Vector3d? {
+			if (aimed != tick || this.mark != mark) { aimed = tick; this.mark = mark; way = marks().firstOrNull { it.first == mark }?.second }
+			return way
+		}
 	}
 
 	private val holds = HashMap<UUID, Hold>()
@@ -48,6 +72,12 @@ object FlightPhysics {
 	/** The most the dampeners pull a ship back: blocks, and radians. */
 	private const val MAX_HOLD_OFFSET = 2.0
 	private const val MAX_HOLD_TURN = 0.3
+
+	/** A spin less than this (radians a second) isn't one. */
+	private const val STILL = 2e-3
+
+	/** Its nose this near a mark (radians) is on it. */
+	private const val ON_MARK = 5e-3
 
 	/** A hold not used this long (ticks) is dropped: its ship gone or no longer flown. */
 	private const val FORGET_TICKS = 40L
@@ -73,9 +103,16 @@ object FlightPhysics {
 	}
 
 	private fun fly(subLevel: ServerSubLevel, ship: ShipParts, tick: Long, dt: Double, system: SubLevelPhysicsSystem) {
-		val idle = { ship.thrusters.forEach { it.entity.fire(0.0) }; ship.gyroscopes.forEach { it.drive(0f) } }
-		if (ship.cockpits == 0) return idle()
-		val controls = Flight.controls(subLevel.uniqueId, tick) ?: return idle()
+		val idle = { ship.thrusters.forEach { it.entity.fire(0.0) }; ship.gyroscopes.forEach { it.drive() } }
+		if (ship.panels.isEmpty()) return idle()
+		val set = ShipPanels.agree(ship.panels)
+		val controls = Flight.controls(subLevel.uniqueId, tick)
+		val rcs = set.on(ControlChannels.RCS.get())
+		val dampeners = set.on(ControlChannels.DAMPENERS.get())
+		// (Its computer turning it to a burn comes before what SAS is set to.)
+		val guided = FlightComputers.steering(subLevel.uniqueId, tick)
+		val sas = guided != null || set.on(ControlChannels.SAS.get())
+		val main = if (set.on(ControlChannels.ENGINES.get())) set[ControlChannels.THROTTLE.get()].toDouble() else 0.0
 		val massData = subLevel.massTracker
 		if (massData.isInvalid) return idle()
 		val com = massData.centerOfMass ?: return idle()
@@ -96,14 +133,19 @@ object FlightPhysics {
 		// or turns.
 		val hold = holds.getOrPut(subLevel.uniqueId) { Hold(tick) }.also { it.tick = tick }
 		// (Held only while piloted: an empty ship hovers, but is anyone's to move or turn: a wand, a crane.)
-		if (!controls.dampeners || !controls.piloted) hold.offset.zero()
-		if (!controls.sas || !controls.piloted) hold.turned.zero()
+		if (!dampeners || !controls.piloted) hold.offset.zero()
+		if (!sas || !controls.piloted) hold.turned.zero()
 		hold.offset.add(handle.getLinearVelocity(Vector3d()).mul(dt))
 		hold.turned.add(handle.getAngularVelocity(Vector3d()).mul(dt))
 		val offset = pose.transformNormalInverse(Vector3d(hold.offset))
 		val turned = pose.transformNormalInverse(Vector3d(hold.turned))
+		// (Where the main engines push, or its pilot moves it by its jets, the dampeners leave it be.)
+		val pushed = Vector3d()
+		if (main > 0.0) for (t in ship.thrusters) if (!t.rcs) pushed.fma(t.thrust * main, t.direction)
+		val moved = BooleanArray(3) { rcs && abs(controls.move[it]) > 1e-3 }
+		val held = BooleanArray(3) { dampeners && !moved[it] && abs(pushed[it]) < 1e-3 * mass }
 		for (axis in 0..2) {
-			if (abs(controls.move[axis]) > 1e-3) offset.setComponent(axis, 0.0)
+			if (!held[axis]) offset.setComponent(axis, 0.0)
 			if (abs(controls.turn[axis]) > 1e-3) turned.setComponent(axis, 0.0)
 		}
 		// (Dragged further than this, it holds where it's been left rather than snapping all the way back.)
@@ -111,37 +153,29 @@ object FlightPhysics {
 		if (turned.length() > MAX_HOLD_TURN) turned.normalize(MAX_HOLD_TURN)
 		val tau = flight.dampenerTime
 
-		// Thrust: the force wanted along each axis, shared by the thrusters pushing that way: all of them for the pilot's
-		// input; the RCS jets alone for the dampeners (a fine hold, for docking and landing: a ship's main thrust is the
-		// pilot's, and flight's otherwise Newton's, coasting on its orbit).
+		// The RCS jets: the force wanted along each axis, shared by those pushing that way.
 		val capacity = Array(3) { DoubleArray(2) } // [axis][0 negative, 1 positive]
-		val rcsCapacity = Array(3) { DoubleArray(2) }
-		for (t in ship.thrusters) {
-			capacity[t.axis][if (t.sign > 0) 1 else 0] += t.thrust
-			if (t.rcs) rcsCapacity[t.axis][if (t.sign > 0) 1 else 0] += t.thrust
-		}
+		for (t in ship.thrusters) if (t.rcs) capacity[t.axis][if (t.sign > 0) 1 else 0] += t.thrust
 		val throttle = DoubleArray(ship.thrusters.size)
 		val wanted = DoubleArray(3)
-		val held = BooleanArray(3)
 		for (axis in 0..2) {
 			val input = controls.move[axis]
-			wanted[axis] = if (abs(input) > 1e-3) {
+			wanted[axis] = if (moved[axis]) {
 				input * capacity[axis][if (input > 0) 1 else 0]
-			} else if (controls.dampeners) {
-				held[axis] = true
+			} else if (held[axis]) {
 				// (Back to where it took hold, critically damped over the dampener time; gravity held, as far as the RCS
 				// jets can.)
 				val pull = -2.0 * velocity[axis] / tau - offset[axis] / (tau * tau)
 				// (No winding up past what it can push back: the hold slides along instead.)
-				val most = rcsCapacity[axis][if (pull > 0) 1 else 0] / mass
+				val most = capacity[axis][if (pull > 0) 1 else 0] / mass
 				if (abs(pull) > most + abs(gravity[axis])) offset.setComponent(axis, offset[axis] * (most + abs(gravity[axis])) / abs(pull))
 				mass * (-2.0 * velocity[axis] / tau - offset[axis] / (tau * tau) - gravity[axis])
 			} else 0.0
 		}
 		for ((i, t) in ship.thrusters.withIndex()) {
-			if (held[t.axis] && !t.rcs) continue
+			if (!t.rcs) { throttle[i] = main; continue }
 			val f = wanted[t.axis] * t.sign
-			val cap = (if (held[t.axis]) rcsCapacity else capacity)[t.axis][if (t.sign > 0) 1 else 0]
+			val cap = capacity[t.axis][if (t.sign > 0) 1 else 0]
 			throttle[i] = if (f > 0.0 && cap > 0.0) min(1.0, f / cap) else 0.0
 		}
 
@@ -152,12 +186,32 @@ object FlightPhysics {
 		val inertia = massData.inertiaTensor
 		val turning = controls.turn.lengthSquared() > 1e-6
 		val torque = Vector3d()
-		if (turning || controls.sas) {
-			val target = Vector3d(controls.turn).mul(flight.turnRate)
-			val turnTime = max(tau * 0.5, 0.05)
+		val gyroLimit = ship.gyroscopes.size * flight.gyroTorque
+		val turnTime = max(tau * 0.5, 0.05)
+		// (The turn that brings its nose to the mark it's held to, about both; its pilot's own turn of it, but for a roll, comes first.)
+		val nose = guided?.nose ?: ship.panels.minWith(compareBy({ !it.flies }, { it.blockPos })).let { ControlPanelBlock.forward(it.blockState) }.let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
+		val steered = Vector3d(controls.turn).fma(-controls.turn.dot(nose), nose).lengthSquared() > 1e-6
+		val mark = if (guided == null && sas && !steered && !TimeWarp.frozen(subLevel.level)) FlightMark.of(set[ControlChannels.SAS_MODE.get()]) else null
+		val way = guided?.let { pose.transformNormalInverse(Vector3d(it.way)) } ?: mark?.let { hold.aim(it, tick) { FlightMarks.of(subLevel.level, subLevel, handle.getLinearVelocity(Vector3d())) } }?.let { pose.transformNormalInverse(Vector3d(it)) }
+		val toMark = Vector3d()
+		var off = 0.0
+		if (way != null) {
+			val about = Vector3d(nose).cross(way)
+			off = atan2(about.length(), nose.dot(way))
+			// (Right behind it: over the top, as well as any.)
+			if (about.length() < 1e-6) about.set(if (abs(nose.y) < 0.9) Vector3d(-nose.z, 0.0, nose.x).normalize() else Vector3d(1.0, 0.0, 0.0)) else about.normalize()
+			// (No faster than it can stop from.)
+			val slows = if (gyroLimit > 0.0) gyroLimit / max(about.dot(inertia.transform(Vector3d(about))), 1e-9) else flight.turnRate
+			toMark.set(about).mul(minOf(flight.turnRate, off * 0.5 / turnTime, 0.7 * sqrt(2.0 * slows * off)))
+			hold.turned.zero(); turned.zero()
+		}
+		// (Nobody aboard, and it's at rest: let it sleep.)
+		val still = !controls.piloted && main <= 0.0 && !dampeners && spin.length() < STILL && off < ON_MARK
+		if (turning || sas && !still) {
+			val target = Vector3d(controls.turn).mul(flight.turnRate).add(toMark)
 			val error = Vector3d(target).sub(spin).mul(2.0 / turnTime)
 			// (And back to its heading, on axes it isn't turned about.)
-			if (controls.sas) error.sub(Vector3d(turned).div(turnTime * turnTime))
+			if (sas) error.sub(Vector3d(turned).div(turnTime * turnTime))
 			inertia.transform(error, torque)
 			// (Less what the thrusters' pushes off the centre of mass already give.)
 			val arm = Vector3d()
@@ -169,12 +223,13 @@ object FlightPhysics {
 				torque.sub(arm.cross(force))
 			}
 		}
+		// (Its engines first, firing: they tilt their nozzles.)
+		Gimbals.steer(ship.thrusters, throttle, com, torque)
 		// (The gyroscopes give what they can; the RCS jets fire for the rest, each by how well it turns the ship that way.)
-		val gyroLimit = ship.gyroscopes.size * flight.gyroTorque
 		val gyro = Vector3d(torque)
 		if (gyro.length() > gyroLimit) gyro.normalize(gyroLimit)
 		val rest = Vector3d(torque).sub(gyro)
-		if (rest.lengthSquared() > 1e-9) {
+		if (rest.lengthSquared() > 1e-9 && (rcs || dampeners)) {
 			val arm = Vector3d()
 			val lever = Vector3d()
 			val restLength = rest.length()
@@ -196,9 +251,9 @@ object FlightPhysics {
 		}
 		if (DEBUG && tick % 10 == 0L) CreateAstronautics.LOGGER.info("Flight {}: v {} spin {} g {}; wanted {}; throttles {}; torque {} gyro {} (limit {}); inertia {}",
 			subLevel.uniqueId, velocity, spin, gravity, wanted.toList(), throttle.toList(), torque, gyro, gyroLimit, inertia)
-		// (Each gyroscope shows its share: how hard, and which way, by the torque's sum of parts.)
-		val effort = if (gyroLimit > 0.0) (gyro.length() / gyroLimit).toFloat() * (if (gyro.x + gyro.y + gyro.z < 0.0) -1f else 1f) else 0f
-		for (g in ship.gyroscopes) g.drive(effort)
+		// (Each gyroscope shows its share about each axis: its wheels spin by it.)
+		val share = if (gyroLimit > 0.0) 1.0 / gyroLimit else 0.0
+		for (g in ship.gyroscopes) g.drive((gyro.x * share).toFloat(), (gyro.y * share).toFloat(), (gyro.z * share).toFloat())
 		if (gyro.lengthSquared() > 0.0) forces.forceTotal.applyTorqueImpulse(gyro.mul(dt))
 		// (Awake while it pushes: Sable wakes a body only when its forces change, and a held thrust doesn't.)
 		if (throttle.any { it > 0.0 } || gyro.lengthSquared() > 0.0) handle?.applyLinearAndAngularImpulse(Vector3d(), Vector3d(), true)

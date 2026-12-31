@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.NovaFlash
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.toRadians
@@ -51,13 +52,17 @@ object MapClient {
 		private set
 
 	fun init() {
-		MOD_BUS.addListener<RegisterKeyMappingsEvent> { event -> for (key in listOf(MAP, WAYPOINT, MINIMAP, ZOOM_IN, ZOOM_OUT)) event.register(key) }
+		MOD_BUS.addListener<RegisterKeyMappingsEvent> { event -> for (key in listOf(MAP, WAYPOINT, MINIMAP, ZOOM_IN, ZOOM_OUT, WarpBar.FASTER, WarpBar.SLOWER, WarpBar.NONE)) event.register(key) }
 		MOD_BUS.addListener<RegisterGuiLayersEvent> { event ->
 			event.registerBelowAll(CreateAstronautics.id("nova_flash"), NovaFlash::render)
 			event.registerBelowAll(CreateAstronautics.id("waypoints"), WaypointMarks::render)
 			event.registerAboveAll(CreateAstronautics.id("minimap"), Minimap::render)
+			event.registerAboveAll(CreateAstronautics.id("time_warp"), WarpBar::render)
 		}
+		NovaFlash.init()
 		MapSurvey.init()
+		FlightComputerBlock.onOpen = { open() }
+		MapSharing.init()
 		ShipOrbits.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.told(told) }
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick() }
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { leave(true) }
@@ -87,8 +92,10 @@ object MapClient {
 		here?.let {
 			it.map.relief(AstronauticsConfig.Client.Map.relief)
 			MapSurvey.tick(level, it.map)
+			MapSharing.tick(it)
 		}
 		while (MAP.consumeClick()) open()
+		WarpBar.tick()
 		while (WAYPOINT.consumeClick()) here?.let { game.setScreen(WaypointScreen(null, it.waypoints, null, newWaypoint())) }
 		while (MINIMAP.consumeClick()) {
 			AstronauticsConfig.Client.Map.minimap = !AstronauticsConfig.Client.Map.minimap

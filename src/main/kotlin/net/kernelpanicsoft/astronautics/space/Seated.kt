@@ -9,6 +9,7 @@ import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.serialization.serializers.SResourceLocation
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
@@ -39,6 +40,7 @@ object Seated {
 	/** [ship] from [from] into [to] at [at], turned [turn], moving [velocity]: what Aeronautics' own move gives (null: it stayed). */
 	fun move(ship: ServerSubLevel, from: ServerLevel, to: ServerLevel, at: Vec3, turn: Quaterniond?, velocity: IPSableBridge.Velocity): IPSableBridge.Moved? {
 		val seated = seated(from, ship)
+		val flown = Helm.aboard(from, ship.uniqueId)
 		val moved = IPSableBridge.moveThroughPortal(ship, from, to, at, turn, velocity) ?: return null
 		for ((id, was) in seated) {
 			val rider = to.getEntity(id) ?: continue
@@ -48,6 +50,7 @@ object Seated {
 			if (rider is ServerPlayer && rider.isPassenger) AstronauticsNetwork.toPlayer(rider, Kept(to.dimension().location()))
 			if (!rider.isPassenger) CreateAstronautics.LOGGER.warn("Crossing: {} couldn't be sat back down at {}", rider.scoreboardName, seat)
 		}
+		Helm.carried(flown, to, moved.shift())
 		return moved
 	}
 

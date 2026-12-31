@@ -43,7 +43,7 @@ object FrameCrossing {
 		val grid = Grid.scale(galaxy, map)
 		val t = LocalFrames.now(server)
 		val at = DoubleArray(3)
-		for (frame in LocalFrames.frames(server).filter { it.parent == map }) {
+		for (frame in LocalFrames.frames(server).filter { it.parent == map && it.pace == 1.0 }) {
 			frame.at(t, at, null)
 			if (sqrt((0..2).sumOf { (at[it] - r[it]) * (at[it] - r[it]) }) * grid >= JOIN) continue
 			val level = server.getLevel(frame.key) ?: continue

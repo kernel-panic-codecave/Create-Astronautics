@@ -22,19 +22,38 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.content.flight.Gimbals
+import net.kernelpanicsoft.astronautics.content.flight.ShipThruster
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlock
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
-import com.simibubi.create.content.contraptions.actors.seat.SeatEntity
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannel
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModuleItem
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.panel.PanelSlot
+import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import com.mojang.authlib.GameProfile
+import com.simibubi.create.AllItems
+import net.neoforged.neoforge.common.util.FakePlayerFactory
+import java.util.UUID
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.block.DirectionalBlock
 import net.minecraft.world.level.block.HorizontalDirectionalBlock
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.state.properties.StairsShape
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.item.Items
@@ -42,39 +61,51 @@ import org.joml.Quaterniond
 import org.joml.Vector3d
 import kotlin.math.PI
 import kotlin.math.abs
+import org.joml.Vector3f
+import kotlin.math.max
 import kotlin.math.floor
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
+import net.kernelpanicsoft.astronautics.physics.galaxy.OrbitState
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.ShipMotion
+import net.kernelpanicsoft.astronautics.space.TimeWarp
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.Grid
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
- * Ships flown from a cockpit (FlightPhysics): a stone platform with four hydrogen thrusters at its corners pushing up, one
- * at its back pushing forward and one at its front pushing back, a gyroscope and a cockpit facing north, flown by
- * controls set as its pilot's would be.
+ * Ships flown from their control panels (FlightPhysics): a stone platform with a hydrogen thruster at its back pushing it
+ * forward, a gyroscope and a panel facing north, flown by its settings and by hands as its pilot's would be. And the panels
+ * themselves: their corners, slots and modules, and one ship's all set as one.
  */
 @Suppress("unused")
 class FlightGameTest {
 	/**
-	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], an RCS jet
-	 * pushing each way along each of its axes too.
+	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], RCS
+	 * blocks on its sides, top and bottom too, pushing each way along each of its axes.
 	 */
-	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean): ServerSubLevel {
+	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean, vararg more: BlockPos): ServerSubLevel {
 		val placed = HashMap<BlockPos, BlockState>()
 		fun at(x: Int, y: Int, z: Int) = origin.offset(x, y, z)
 		fun thruster(nozzle: Direction) = AstronauticsBlocks.HYDROGEN_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
-		fun jet(nozzle: Direction) = AstronauticsBlocks.RCS_JET.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
+		fun jet(off: Direction) = AstronauticsBlocks.RCS_JET.get().defaultBlockState().setValue(DirectionalBlock.FACING, off)
 		for (x in 0..2) for (z in 0..2) placed[at(x, 0, z)] = Blocks.STONE.defaultBlockState()
-		for ((x, z) in listOf(0 to 0, 2 to 0, 0 to 2, 2 to 2)) placed[at(x, 0, z)] = thruster(Direction.DOWN)
 		placed[at(1, 0, 3)] = thruster(Direction.SOUTH)
-		placed[at(1, 0, -1)] = thruster(Direction.NORTH)
-		placed[at(-1, 0, 1)] = thruster(Direction.WEST)
-		placed[at(3, 0, 1)] = thruster(Direction.EAST)
 		placed[at(0, 1, 1)] = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
-		placed[at(1, 1, 1)] = AstronauticsBlocks.CONTROL_SEAT.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
+		placed[at(1, 1, 1)] = AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
 		if (rcs) {
 			placed[at(2, 1, 0)] = jet(Direction.NORTH); placed[at(2, 1, 2)] = jet(Direction.SOUTH)
 			placed[at(0, 1, 0)] = jet(Direction.WEST); placed[at(2, 1, 1)] = jet(Direction.EAST)
 			placed[at(0, 1, 2)] = jet(Direction.UP); placed[at(1, -1, 1)] = jet(Direction.DOWN)
 		}
 		for ((pos, state) in placed) level.setBlock(pos, state, Block.UPDATE_ALL)
-		val all = placed.keys.toMutableList()
+		val all = (placed.keys + more).toMutableList()
 		for ((pos, state) in placed) (state.block as? MultiblockMain)?.let { main ->
 			main.build(level, pos, state)
 			all += main.spaces(pos, state)
@@ -84,7 +115,7 @@ class FlightGameTest {
 		return SubLevelAssemblyHelper.assembleBlocks(level, at(1, 0, 1), all, BoundingBox3i(min, max))
 	}
 
-	private fun GameTestHelper.buildShip(): ServerSubLevel {
+	private fun GameTestHelper.buildShip(gyroscope: Boolean = true): ServerSubLevel {
 		keepChunksLoaded()
 		val level = level as ServerLevel
 		val placed = HashMap<BlockPos, BlockState>()
@@ -93,13 +124,9 @@ class FlightGameTest {
 		fun at(x: Int, y: Int, z: Int) = BlockPos(x + 8, y + 6, z + 8)
 		fun thruster(nozzle: Direction) = AstronauticsBlocks.HYDROGEN_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
 		for (x in 0..2) for (z in 0..2) placed[at(x, 12, z)] = Blocks.STONE.defaultBlockState()
-		for ((x, z) in listOf(0 to 0, 2 to 0, 0 to 2, 2 to 2)) placed[at(x, 12, z)] = thruster(Direction.DOWN)
 		placed[at(1, 12, 3)] = thruster(Direction.SOUTH)
-		placed[at(1, 12, -1)] = thruster(Direction.NORTH)
-		placed[at(-1, 12, 1)] = thruster(Direction.WEST)
-		placed[at(3, 12, 1)] = thruster(Direction.EAST)
-		placed[at(0, 13, 1)] = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
-		placed[at(1, 13, 1)] = AstronauticsBlocks.CONTROL_SEAT.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
+		if (gyroscope) placed[at(0, 13, 1)] = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
+		placed[at(1, 13, 1)] = AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
 		for ((pos, state) in placed) setBlock(pos, state)
 		val absolute = placed.keys.map(::absolutePos).toMutableList()
 		// (Thrusters fill their footprints, as placing them would.)
@@ -119,11 +146,23 @@ class FlightGameTest {
 
 	private fun handle(ship: ServerSubLevel) = requireNotNull(RigidBodyHandle.of(ship)) { "Ship has no physics body" }
 
-	/** Flies [ship] with [input] (the cockpit's frame) each tick for [ticks], then [check]. */
-	private fun GameTestHelper.fly(ship: ServerSubLevel, input: PilotInput, ticks: Int, check: () -> Unit) {
+	/** Sets [ship]'s controls, as its panel would. */
+	private fun set(level: ServerLevel, ship: ServerSubLevel, vararg settings: Pair<ControlChannel, Float>) {
+		val panel = Flight.loaded(level).first { PilotInput.shipAt(level, it) == ship.uniqueId && level.getBlockEntity(it) is ControlPanelBlockEntity }
+		for ((channel, value) in settings) ShipPanels.set(level, panel, channel, value)
+	}
+
+	private val throttle get() = ControlChannels.THROTTLE.get()
+	private val rcsJets get() = ControlChannels.RCS.get()
+	private val dampeners get() = ControlChannels.DAMPENERS.get()
+
+	/** Flies [ship], set as [settings], with [input] (its panel's frame) each tick for [ticks], then [check]. */
+	private fun GameTestHelper.fly(ship: ServerSubLevel, input: PilotInput, ticks: Int, vararg settings: Pair<ControlChannel, Float>, check: () -> Unit) {
 		var tick = 0
 		onEachTick {
 			tick++
+			// (Its panel's known the tick after it's put together.)
+			if (tick == 2) set(level as ServerLevel, ship, *settings)
 			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, input, level.gameTime))
 			if (tick == ticks) {
 				try {
@@ -174,6 +213,31 @@ class FlightGameTest {
 		succeed()
 	}
 
+	/** An RCS block stands on whichever face it's put on, its four nozzles along it, each firing alone and pushing its own way. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_rcs", timeoutTicks = 40)
+	fun GameTestHelper.rcsPushesFourWays() {
+		val level = level as ServerLevel
+		val middle = BlockPos(8, 8, 8)
+		setBlock(middle, Blocks.STONE)
+		val player = makeMockPlayer(GameType.CREATIVE)
+		for (face in Direction.entries) {
+			val stack = ItemStack(AstronauticsBlocks.RCS_JET_ITEM.get())
+			player.setItemInHand(InteractionHand.MAIN_HAND, stack)
+			val at = absolutePos(middle)
+			val hit = BlockHitResult(Vec3.atCenterOf(at).relative(face, 0.5), face, at, false)
+			stack.useOn(UseOnContext(level, player, InteractionHand.MAIN_HAND, stack, hit))
+			val jet = level.getBlockEntity(at.relative(face)) as? ThrusterBlockEntity
+			assertTrue(jet != null && jet.blockState.getValue(DirectionalBlock.FACING) == face) { "An RCS block put on a block's $face stands ${jet?.blockState}" }
+			val nozzles = ShipParts().also(jet!!::addTo).thrusters
+			val ways = nozzles.map { Direction.getNearest(it.direction.x, it.direction.y, it.direction.z) }
+			assertTrue(ways.toSet() == Direction.entries.filter { it.axis != face.axis }.toSet() && ways.size == 4) { "On a block's $face it pushes $ways" }
+			nozzles[2].entity.fire(0.5)
+			assertTrue((0..3).map(jet::throttle) == listOf(0.0, 0.0, 0.5, 0.0)) { "One nozzle fired: ${(0..3).map(jet::throttle)}" }
+			assertTrue(jet.nozzleDirection(2) == ways[2].opposite) { "Its nozzle points ${jet.nozzleDirection(2)}, pushing ${ways[2]}" }
+		}
+		succeed()
+	}
+
 	/** A large thruster used on a block's top: it sits on it (main block two up, its 3 x 3 x 3 all filled), not refused. */
 	@GameTest(template = MEDIUM, batch = "astronautics_flight_place", timeoutTicks = 40)
 	fun GameTestHelper.largeThrusterPlacesAgainstWhatsClicked() {
@@ -191,26 +255,6 @@ class FlightGameTest {
 		assertTrue(level.getBlockState(main).`is`(AstronauticsBlocks.LARGE_HYDROGEN_THRUSTER.get())) { "Large thruster isn't two above what was clicked: ${level.getBlockState(main)}" }
 		val block = AstronauticsBlocks.LARGE_HYDROGEN_THRUSTER.get()
 		assertTrue(block.spaces(main, level.getBlockState(main)).all { level.getBlockState(it).`is`(AstronauticsBlocks.BOUNDING.get()) }) { "Placed large thruster's spaces aren't all filled" }
-		succeed()
-	}
-
-	/** Using a control seat's other spaces sits you in it (forwarded to the seat), not round and round. */
-	@GameTest(template = MEDIUM, batch = "astronautics_flight_sit", timeoutTicks = 40)
-	fun GameTestHelper.usingASeatsSpaceSitsYouInIt() {
-		val level = level as ServerLevel
-		val block = AstronauticsBlocks.CONTROL_SEAT.get()
-		val state = block.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
-		val seat = absolutePos(BlockPos(10, 2, 10))
-		level.setBlock(seat, state, Block.UPDATE_ALL)
-		block.build(level, seat, state)
-		val above = seat.above()
-		assertTrue(level.getBlockState(above).`is`(AstronauticsBlocks.BOUNDING.get())) { "Control seat's space above isn't taken" }
-		val player = makeMockPlayer(GameType.SURVIVAL)
-		player.moveTo(Vec3.atCenterOf(seat.south(2)))
-		val hit = BlockHitResult(Vec3.atCenterOf(above), Direction.SOUTH, above, false)
-		// (Create's seat sits you from its item use, which the game tries first, empty hand too.)
-		level.getBlockState(above).useItemOn(ItemStack.EMPTY, level, player, InteractionHand.MAIN_HAND, hit)
-		assertTrue(player.vehicle is SeatEntity) { "Using the space over a control seat didn't sit the player in it (riding ${player.vehicle})" }
 		succeed()
 	}
 
@@ -238,6 +282,28 @@ class FlightGameTest {
 		succeed()
 	}
 
+	/** A ship yawed: its gyroscope gives its turn about the ship's upright axis, more than about the others, and says which way. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_wheels", timeoutTicks = 60)
+	fun GameTestHelper.gyroscopeSaysWhichAxisItTurns() {
+		clearHoles()
+		val ship = buildShip()
+		var most = Vector3f()
+		var tick = 0
+		onEachTick {
+			val level = level as ServerLevel
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0)), level.gameTime))
+			val wheel = Flight.loaded(level).filter { ship.plot.contains(Vec3.atCenterOf(it)) }.firstNotNullOfOrNull { level.getBlockEntity(it) as? GyroscopeBlockEntity }
+			if (wheel != null && abs(wheel.effort.y()) > abs(most.y)) most = Vector3f(wheel.effort)
+			if (++tick == 30) {
+				remove(ship)
+				// (Nose right is clockwise from above: about down.)
+				assertTrue(most.y < -0.1f) { "A ship yawed right had its gyroscope give $most" }
+				assertTrue(abs(most.y) > 2f * max(abs(most.x), abs(most.z))) { "A ship yawed had its gyroscope give more about other axes: $most" }
+				succeed()
+			}
+		}
+	}
+
 	/**
 	 * Dampeners on, no input, and no RCS jets: it doesn't hold itself up. The dampeners fire the RCS jets alone (a fine
 	 * hold, for docking and landing); a ship's main thrust is its pilot's, so it falls.
@@ -247,7 +313,7 @@ class FlightGameTest {
 		clearHoles()
 		val ship = buildShip()
 		val start = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
-		fly(ship, PilotInput(Vector3d(), Vector3d(), true), 60) {
+		fly(ship, PilotInput(Vector3d(), Vector3d()), 60, dampeners to 1f) {
 			val now = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
 			assertTrue(now.y - start.y < -1.0) { "A ship with no RCS jets held itself up on its dampeners (moved ${now.y - start.y} blocks)" }
 		}
@@ -278,7 +344,8 @@ class FlightGameTest {
 				ship = buildShipIn(cell, BlockPos(x0, 64, 0), rcs = true)
 			}
 			if (tick < 3) return@onEachTick
-			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d(), true, sas = true), cell.gameTime))
+			if (tick == 5) set(cell, ship, dampeners to 1f)
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d()), cell.gameTime))
 			if (tick == 20) {
 				heading = Quaterniond(ship.logicalPose().orientation())
 				handle(ship).addLinearAndAngularVelocity(Vector3d(1.5, 0.0, -1.0), Vector3d(0.0, 0.3, 0.0))
@@ -341,7 +408,7 @@ class FlightGameTest {
 		var tick = 0
 		onEachTick {
 			tick++
-			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d(), false, sas = true), level.gameTime))
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d()), level.gameTime))
 			if (tick == 20) {
 				heading = Quaterniond(ship.logicalPose().orientation())
 				handle(ship).addLinearAndAngularVelocity(Vector3d(), Vector3d(0.0, 0.6, 0.0))
@@ -358,14 +425,14 @@ class FlightGameTest {
 		}
 	}
 
-	/** Forward: it speeds up along the cockpit's forward (north, −z). */
+	/** The throttle open: it speeds up along its panel's forward (north, −z), the way its engine pushes. */
 	@GameTest(template = MEDIUM, batch = "astronautics_flight_forward", timeoutTicks = 120)
 	fun GameTestHelper.fliesForward() {
 		clearHoles()
 		val ship = buildShip()
 		// (Read before it can come down on the template: nothing holds it up (its dampeners fire RCS jets, and it has
 		// none), so gravity has it falling meanwhile.)
-		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), true), 15) {
+		fly(ship, PilotInput(Vector3d(), Vector3d()), 15, throttle to 1f) {
 			val v = handle(ship).getLinearVelocity(Vector3d())
 			assertTrue(v.z < -1.0) { "Ship flying forward (north) has velocity $v" }
 		}
@@ -384,7 +451,7 @@ class FlightGameTest {
 		// (Read before it can come down on the template, its fall taken off: nothing holds it up (no RCS jets for its
 		// dampeners), so gravity has it falling meanwhile.)
 		val ticks = 15
-		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), false, sas = true), ticks) {
+		fly(ship, PilotInput(Vector3d(), Vector3d()), ticks, throttle to 1f) {
 			val v = handle(ship).getLinearVelocity(Vector3d())
 			val centre = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
 			val gained = Vector3d(v).sub(DimensionPhysicsData.getGravity(level, centre, Vector3d()).mul(ticks / 20.0))
@@ -401,7 +468,7 @@ class FlightGameTest {
 		clearHoles()
 		val ship = buildShip()
 		handle(ship).teleport(Vector3d(ship.logicalPose().position()), Quaterniond().rotateX(0.5).rotateZ(-0.4))
-		fly(ship, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0), true), 30) {
+		fly(ship, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0)), 30) {
 			val spin = handle(ship).getAngularVelocity(Vector3d())
 			val up = ship.logicalPose().transformNormal(Vector3d(0.0, 1.0, 0.0))
 			val about = spin.dot(up)
@@ -419,7 +486,7 @@ class FlightGameTest {
 		val ship = buildShip()
 		handle(ship).teleport(Vector3d(ship.logicalPose().position()), Quaterniond().rotateX(pitch))
 		val ticks = 15
-		fly(ship, PilotInput(Vector3d(0.0, 0.0, 1.0), Vector3d(), false, sas = true), ticks) {
+		fly(ship, PilotInput(Vector3d(), Vector3d()), ticks, throttle to 1f) {
 			val v = handle(ship).getLinearVelocity(Vector3d())
 			val centre = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
 			val fall = DimensionPhysicsData.getGravity(level, centre, Vector3d()).mul(ticks / 20.0)
@@ -442,9 +509,500 @@ class FlightGameTest {
 	fun GameTestHelper.turnsRight() {
 		clearHoles()
 		val ship = buildShip()
-		fly(ship, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0), true), 30) {
+		fly(ship, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0)), 30) {
 			val spin = handle(ship).getAngularVelocity(Vector3d())
 			assertTrue(spin.y < -0.2) { "Ship yawing right spins at $spin" }
 		}
+	}
+
+	/** SAS holding a mark: going east, it turns its nose (north to begin with) there for prograde, back for retrograde, and up for radial out. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_marks", timeoutTicks = 420)
+	fun GameTestHelper.sasHoldsMarks() {
+		clearHoles()
+		val ship = buildShip()
+		val level = level as ServerLevel
+		val marks = listOf(FlightMark.PROGRADE to Vector3d(1.0, 0.0, 0.0), FlightMark.RETROGRADE to Vector3d(-1.0, 0.0, 0.0), FlightMark.RADIAL_OUT to Vector3d(0.0, 1.0, 0.0))
+		val each = 120
+		var tick = 0
+		onEachTick {
+			// (Kept going east, slowly, neither falling nor pushed.)
+			handle(ship).addLinearAndAngularVelocity(Vector3d(1.0, 0.0, 0.0).sub(handle(ship).getLinearVelocity(Vector3d())), Vector3d())
+			if (tick > 0 && tick % each == 0) {
+				val (mark, way) = marks[tick / each - 1]
+				val nose = ship.logicalPose().transformNormal(Vector3d(0.0, 0.0, -1.0))
+				val spin = handle(ship).getAngularVelocity(Vector3d()).length()
+				val last = tick / each == marks.size
+				if (nose.dot(way) < 0.995 || spin > 0.05 || last) remove(ship)
+				assertTrue(nose.dot(way) >= 0.995 && spin <= 0.05) { "Held to $mark ($way), its nose is $nose, spinning at $spin" }
+				if (last) { succeed(); return@onEachTick }
+			}
+			if (tick % each == 2) set(level, ship, ControlChannels.SAS_MODE.get() to marks[tick / each].first.mode.toFloat())
+			tick++
+		}
+	}
+
+	/**
+	 * A ship in orbit flies its plan: its computer, the program in it and the autopilot on, turns it from where it's pointing to a burn that
+	 * raises and tilts its orbit, burns, and stops; and it's then on the orbit the plan had, its plan done with, its engines off.
+	 */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_plan", timeoutTicks = 1400)
+	fun GameTestHelper.computerFliesItsPlan() {
+		val server = level.server
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		val forced = ArrayList<ChunkPos>()
+		var ship: ServerSubLevel? = null
+		var wanted: Trajectory.Arc? = null
+		var tick = 0
+		var done = 0
+		fun computer() = Flight.loaded(inside).firstNotNullOf { inside.getBlockEntity(it) as? FlightComputerBlockEntity }
+		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
+		fun finish() {
+			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			LocalFrames.remove(server, frame.id)
+		}
+		onEachTick {
+			tick++
+			if (tick == 2) {
+				val galaxy = GalaxyWorld.of(server)
+				val play = SystemDimensions.play(galaxy.system(galaxy.home))
+				val earth = play.bodies.single { it.body?.overworld == true }
+				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				// (A circle over the equator, three of its radii out: its map's blocks.)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				val r = 3.0 * earth.radius
+				LocalFrames.make(server, key, doubleArrayOf(r * k, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -sqrt(earth.gm / r) * k)).let { (f, l) -> frame = f; inside = l }
+				// (Room for how far it gets, burning.)
+				for (x in -4..8) for (z in -26..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				val origin = BlockPos(0, 64, 0)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL)
+				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
+			}
+			if (tick == 12) {
+				val at = going()
+				val metre = 1.0 / SphereFrames.SYSTEM_GRID
+				val burn = Burn(at.t + 25.0, prograde = 60.0 * metre, normal = -40.0 * metre, radial = 15.0 * metre)
+				wanted = Trajectory(at.play, at.body, at.r, at.v, at.t, listOf(burn)).arcs[1]
+				set(inside, ship!!, ControlChannels.AUTOPILOT.get() to 1f)
+				FlightComputers.edit(inside, computer().blockPos, at.star, listOf(burn))
+			}
+			if (tick < 20 || done < 0) return@onEachTick
+			if (tick % 40 == 0) CreateAstronautics.LOGGER.info("Flight plan: tick {}, {}", tick, computer().guide?.let { "burning ${it.burning}, ${it.left} left, lasts ${it.lasts}, way ${it.way}" })
+			if (computer().plan.burns.isEmpty()) done++
+			if (done < 20 && tick < 1300) return@onEachTick
+			val at = going()
+			val then = OrbitState(at.r, at.v, at.body.gm)
+			val aim = wanted!!.conic
+			val told = "burnt $done, energy ${then.a / (1 / aim.alpha)} of the plan's, e ${then.e} for ${aim.eccentricity}, tilt ${then.inclination}"
+			val tilt = DoubleArray(3).let { r -> val v = DoubleArray(3); aim.at(at.t, r, v); OrbitState(r, v, at.body.gm).inclination }
+			val throttled = ShipPanels.of(inside, Flight.loaded(inside).first { inside.getBlockEntity(it) is ControlPanelBlockEntity })[throttle]
+			CreateAstronautics.LOGGER.info("Flight plan: {} for {}, throttle {}", told, tilt, throttled)
+			finish()
+			val over = done
+			done = -1
+			assertTrue(over >= 20, "it hasn't flown its plan")
+			assertTrue(throttled == 0f, "its burn done, its throttle's $throttled")
+			assertTrue(abs(then.a * aim.alpha - 1.0) < 0.002 && abs(then.e - aim.eccentricity) < 0.002 && abs(then.inclination - tilt) < 0.002, told)
+			succeed()
+		}
+	}
+
+	/**
+	 * Time warp: a ship drifting in its frame, on its way out of Earth's pull, goes the way planned for it, slowed as it crosses into the
+	 * Sun's, and the clock's as it was; its engine lit, or a burn it's to fly come up to, it stops.
+	 */
+	@GameTest(template = MEDIUM, batch = "astronautics_time_warp", timeoutTicks = 2400)
+	fun GameTestHelper.warpFollowsItsPath() {
+		val server = level.server
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		lateinit var path: Trajectory
+		val forced = ArrayList<ChunkPos>()
+		var ship: ServerSubLevel? = null
+		var tick = 0
+		var stage = 0
+		var fastest = 0.0
+		var since = 0
+		var stopped = 0
+		var from = 0.0
+		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
+		fun finish() {
+			TimeWarp.stop(server, frame, TimeWarp.Held.NONE)
+			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			LocalFrames.remove(server, frame.id)
+		}
+		onEachTick {
+			tick++
+			if (tick > 2) fastest = maxOf(fastest, frame.pace)
+			if (tick == 2) {
+				val galaxy = GalaxyWorld.of(server)
+				val play = SystemDimensions.play(galaxy.system(galaxy.home))
+				val earth = play.bodies.single { it.body?.overworld == true }
+				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				// (Off north, over its moon's way, faster than Earth lets go of.)
+				val r = 4.0 * earth.radius
+				LocalFrames.make(server, key, doubleArrayOf(0.0, r * k, 0.0), doubleArrayOf(0.2 * sqrt(earth.gm / r) * k, 6.0 * sqrt(earth.gm / r) * k, 0.0)).let { (f, l) -> frame = f; inside = l }
+				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				val origin = BlockPos(0, 64, 0)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL)
+				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
+			}
+			if (tick == 12) handle(ship!!).addLinearAndAngularVelocity(Vector3d(6.0, 2.0, 0.0), Vector3d())
+			if (tick < 14) return@onEachTick
+			val at = going()
+			val own = TimeWarp.own(inside, at.t)
+			if (stage == 0) {
+				path = Trajectory(at.play, at.body, at.r, at.v, at.t, emptyList(), Trajectory.PATCHES, 1000.0)
+				from = at.t
+				assertTrue(path.arcs[0].end == Trajectory.End.OUT, "it's on its way out: ${path.arcs[0].end}")
+				assertTrue(TimeWarp.ask(server, frame, 1000.0), "coasting, it's not let run")
+				stage = 1
+			}
+			if (stage == 1) {
+				val out = path.arcs[1]
+				if (own < out.from + 0.5 * (out.from - path.arcs[0].from) && tick < 1600) return@onEachTick
+				val arc = path.arcAt(own)
+				val aim = DoubleArray(3).also { arc.conic.at(own, it, null) }
+				val off = sqrt((0..2).sumOf { (at.r[it] - aim[it]).pow(2) })
+				val gone = sqrt((0..2).sumOf { (at.r[it] - DoubleArray(3).also { a -> arc.conic.at(arc.from, a, null) }[it]).pow(2) })
+				CreateAstronautics.LOGGER.info("Time warp: tick {}, round {} for {}, {} off after {} (in its blocks), {} s on, at most {} times", tick, at.body.name, arc.body.name, off, gone, own - path.arcs[0].from, fastest)
+				val passed = at.t - from
+				val right = at.body === arc.body && off < 0.01 * gone && fastest > 900.0 && abs(passed - (tick - 14) / 20.0) < 1.0
+				if (!right) finish()
+				assertTrue(abs(passed - (tick - 14) / 20.0) < 1.0, "$passed s went by for everyone in ${tick - 14} ticks")
+				assertTrue(at.body === arc.body, "it's round ${at.body.name}, and should be round ${arc.body.name}")
+				assertTrue(off < 0.01 * gone, "it's $off from where it'd have been, $gone on")
+				assertTrue(fastest > 900.0, "it was never faster than $fastest")
+				// (Its engine lit.)
+				set(inside, ship!!, throttle to 0.2f, ControlChannels.ENGINES.get() to 1f)
+				stage = 2; since = tick
+			}
+			if (stage == 2 && tick == since + 10) {
+				val asked = TimeWarp.asked(frame)
+				set(inside, ship!!, throttle to 0f, ControlChannels.AUTOPILOT.get() to 1f)
+				val computer = Flight.loaded(inside).first { inside.getBlockEntity(it) is FlightComputerBlockEntity }
+				FlightComputers.edit(inside, computer, at.star, listOf(Burn(own + 20_000.0, prograde = 5.0 / SphereFrames.SYSTEM_GRID)))
+				if (asked > 1.0 || frame.pace > 1.0) finish()
+				assertTrue(asked <= 1.0 && frame.pace == 1.0 && frame.ahead == 0.0, "its engine burning, it still runs")
+			}
+			if (stage == 2 && tick == since + 40) { val let = TimeWarp.ask(server, frame, 1000.0); stage = 3; since = tick; if (!let) { finish(); fail("coasting to a burn, it's not let run") } }
+			// (A few ticks after: its guide's worked out again by play time.)
+			if (stage == 3 && !(TimeWarp.asked(frame) <= 1.0 && frame.ahead == 0.0)) stopped = tick
+			if (stage == 3 && tick > since + 5 && (tick > stopped + 3 || tick > since + 700)) {
+				val left = FlightComputers.guide(ship!!.uniqueId)?.let { it.from - own }
+				CreateAstronautics.LOGGER.info("Time warp: stopped in {} ticks, {} s before its burn", tick - since, left)
+				finish()
+				assertTrue(left != null && left in FlightComputers.TURNS - 5.0..FlightComputers.TURNS + 1.0, "stopped $left s before its burn")
+				stage = 4
+				succeed()
+			}
+		}
+	}
+
+
+	/** Two ships by each other in one frame: the one to be run fast is given its own, where it was and going as it did; the other's left where it is. */
+	@GameTest(template = MEDIUM, batch = "astronautics_time_warp_alone", timeoutTicks = 200)
+	fun GameTestHelper.warpTakesOneShip() {
+		val server = level.server
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		val forced = ArrayList<ChunkPos>()
+		val ships = ArrayList<ServerSubLevel>()
+		var tick = 0
+		onEachTick {
+			tick++
+			if (tick == 2) {
+				val galaxy = GalaxyWorld.of(server)
+				val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
+				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				val r = 5.0 * earth.radius
+				LocalFrames.make(server, key, doubleArrayOf(r * k, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -sqrt(earth.gm / r) * k)).let { (f, l) -> frame = f; inside = l }
+				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				ships += buildShipIn(inside, BlockPos(-20, 64, 0), false)
+				ships += buildShipIn(inside, BlockPos(20, 64, 0), false)
+			}
+			if (tick != 30) return@onEachTick
+			val before = ShipMotion.of(inside, ships[0], handle(ships[0]).getLinearVelocity(Vector3d()))!!
+			val id = ships[0].uniqueId
+			val made = LocalFrames.alone(server, frame, inside, ships[0])
+			val there = made?.let { server.getLevel(it.key) }
+			val moved = there?.let { LocalFrames.ships(it).singleOrNull() }
+			val after = moved?.let { ShipMotion.of(there, it, handle(it).getLinearVelocity(Vector3d())) }
+			val left = LocalFrames.ships(inside).map { it.uniqueId }
+			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			made?.let { LocalFrames.remove(server, it.id) }
+			if (made !== frame) LocalFrames.remove(server, frame.id)
+			assertTrue(made != null && made !== frame && moved?.uniqueId == id, "it's not been given a frame of its own")
+			assertTrue(left == listOf(ships[1].uniqueId), "left behind: $left")
+			val off = sqrt((0..2).sumOf { (after!!.r[it] - before.r[it]).pow(2) }) * SphereFrames.SYSTEM_GRID
+			assertTrue(off < 2.0, "it's $off blocks from where it was")
+			succeed()
+		}
+	}
+
+	/** The engines switched off, or its engine cut: the throttle open pushes nothing. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_engines_off", timeoutTicks = 120)
+	fun GameTestHelper.enginesOffPushNothing() {
+		clearHoles()
+		val ship = buildShip()
+		fly(ship, PilotInput(Vector3d(), Vector3d()), 15, throttle to 1f, ControlChannels.ENGINES.get() to 0f) {
+			val v = handle(ship).getLinearVelocity(Vector3d())
+			assertTrue(abs(v.z) < 0.2) { "Ship with its engines off flew forward: $v" }
+		}
+	}
+
+	/** The RCS jets move it the way its pilot wants, once they're switched on; and the main engine takes no part. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_jets", timeoutTicks = 200)
+	fun GameTestHelper.jetsMoveItSideways() {
+		clearHoles()
+		keepChunksLoaded()
+		val level = level as ServerLevel
+		val ship = buildShipIn(level, absolutePos(BlockPos(8, 18, 8)), rcs = true)
+		var off = 0.0
+		var tick = 0
+		onEachTick {
+			tick++
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(1.0, 0.0, 0.0), Vector3d()), level.gameTime))
+			if (tick == 8) { off = handle(ship).getLinearVelocity(Vector3d()).x; set(level, ship, rcsJets to 1f) }
+			if (tick == 16) {
+				val v = handle(ship).getLinearVelocity(Vector3d())
+				remove(ship)
+				assertTrue(abs(off) < 0.05) { "Jets switched off moved the ship at $off" }
+				assertTrue(v.x > off + 0.1 && abs(v.z) < 0.3) { "Jets to the right moved the ship at $v" }
+				succeed()
+			}
+		}
+	}
+
+	// --- Panels ---
+
+	private fun GameTestHelper.panel(at: BlockPos, facing: Direction): BlockPos {
+		// (As placed by hand: its corners worked out, its settings those by it.)
+		val block = AstronauticsBlocks.CONTROL_PANEL.get()
+		val pos = absolutePos(at)
+		level.setBlock(pos, Block.updateFromNeighbourShapes(block.defaultBlockState().setValue(ControlPanelBlock.FACING, facing), level, pos), Block.UPDATE_ALL)
+		block.setPlacedBy(level, pos, level.getBlockState(pos), null, ItemStack.EMPTY)
+		return pos
+	}
+
+	/** Someone to work the panels. */
+	private fun GameTestHelper.hand(): ServerPlayer = FakePlayerFactory.get(level as ServerLevel, GameProfile(UUID.randomUUID(), "Hand"))
+
+	/** [stack] used on the panel at [pos], ([x], [z]) across its block (0 to 1), from above. */
+	private fun GameTestHelper.use(player: ServerPlayer, stack: ItemStack, pos: BlockPos, x: Double, z: Double) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, stack)
+		val hit = BlockHitResult(Vec3(pos.x + x, pos.y + 0.75, pos.z + z), Direction.UP, pos, false)
+		level.getBlockState(pos).useItemOn(stack, level, player, InteractionHand.MAIN_HAND, hit)
+	}
+
+	private fun GameTestHelper.panelAt(pos: BlockPos) = level.getBlockEntity(pos) as ControlPanelBlockEntity
+
+	private fun item(module: String) = ItemStack(ControlModules.items.first { it.id.path == "module_$module" }.get())
+
+	/** Panels round whoever sits there turn their corners inward, each with a slot more, its middle for small modules only; an outer corner has one. A wide one goes across two panels as well as on one. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_panel_corners", timeoutTicks = 40)
+	fun GameTestHelper.panelsTurnCorners() {
+		// (A U open to the south: whoever sits in it looks north; at each side a panel to their left, looked at west, and right, east.)
+		val left = panel(BlockPos(8, 2, 9), Direction.WEST)
+		val right = panel(BlockPos(10, 2, 9), Direction.EAST)
+		val ahead = panel(BlockPos(9, 2, 8), Direction.NORTH)
+		val cornerLeft = panel(BlockPos(8, 2, 8), Direction.NORTH)
+		val cornerRight = panel(BlockPos(10, 2, 8), Direction.NORTH)
+		fun shape(pos: BlockPos) = level.getBlockState(pos).getValue(ControlPanelBlock.SHAPE)
+		assertTrue(shape(cornerLeft) == StairsShape.INNER_LEFT) { "The left corner's ${shape(cornerLeft)}" }
+		assertTrue(shape(cornerRight) == StairsShape.INNER_RIGHT) { "The right corner's ${shape(cornerRight)}" }
+		for (pos in listOf(left, right, ahead)) assertTrue(shape(pos) == StairsShape.STRAIGHT) { "A panel in the U's ${shape(pos)}" }
+		// (An outer corner: the one ahead of it faces across.)
+		val outer = panel(BlockPos(14, 2, 9), Direction.NORTH)
+		panel(BlockPos(14, 2, 8), Direction.WEST)
+		assertTrue(shape(outer) == StairsShape.OUTER_LEFT) { "The outer corner's ${shape(outer)}" }
+
+		val player = hand()
+		// (A wide one never goes on a corner's middle.)
+		use(player, item("yoke"), cornerLeft, 0.2, 0.2)
+		assertTrue(panelAt(cornerLeft).modules.isEmpty() && panelAt(ahead).modules.isEmpty()) { "A yoke went on a corner's middle" }
+		// (On a corner's arm it goes across to the next panel: the one ahead's, its left half on the corner. Used on either half it's the same one.)
+		use(player, item("yoke"), cornerLeft, 0.8, 0.2)
+		assertTrue(panelAt(cornerLeft).modules.singleOrNull()?.slot == PanelSlot.FAR_RIGHT) { "The yoke across two panels: ${panelAt(cornerLeft).modules.map { it.slot }}" }
+		assertTrue(panelAt(ahead).on(PanelSlot.FAR_LEFT)?.panel === panelAt(cornerLeft)) { "The panel ahead doesn't know half a yoke's on it" }
+		use(player, item("gauge"), ahead, 0.2, 0.2)
+		assertTrue(panelAt(ahead).modules.isEmpty()) { "A gauge went where half a yoke is" }
+		use(player, AllItems.WRENCH.asStack(), ahead, 0.2, 0.2)
+		assertTrue(panelAt(cornerLeft).modules.isEmpty()) { "The wrench on the yoke's other half left it on" }
+		// (On a side arm of a corner, across to the panel at the side.)
+		use(player, item("yoke"), cornerLeft, 0.2, 0.8)
+		assertTrue(panelAt(left).modules.singleOrNull()?.slot == PanelSlot.FAR_RIGHT && panelAt(cornerLeft).on(PanelSlot.NEAR_LEFT) != null) { "No yoke across the side arm: ${panelAt(left).modules.map { it.slot }}" }
+		use(player, AllItems.WRENCH.asStack(), cornerLeft, 0.2, 0.8)
+		// (A straight panel with one stays straight; its half goes with either panel.)
+		val wide = panel(BlockPos(4, 2, 8), Direction.NORTH)
+		use(player, item("yoke"), wide, 0.4, 0.2)
+		panel(BlockPos(4, 2, 9), Direction.WEST)
+		assertTrue(panelAt(wide).flies && shape(wide) == StairsShape.STRAIGHT) { "A panel with a yoke on it bent: ${shape(wide)}" }
+		val one = panel(BlockPos(4, 2, 13), Direction.NORTH)
+		val two = panel(BlockPos(5, 2, 13), Direction.NORTH)
+		use(player, item("yoke"), two, 0.1, 0.2)
+		assertTrue(panelAt(one).modules.singleOrNull()?.slot == PanelSlot.FAR_RIGHT) { "Used by the seam, the yoke isn't across it" }
+		level.destroyBlock(two, false)
+		assertTrue(panelAt(one).modules.isEmpty()) { "Half a yoke hangs where its other panel was" }
+		// (All three of a corner's take a small one.)
+		for ((x, z) in listOf(0.2 to 0.2, 0.8 to 0.2, 0.8 to 0.8)) use(player, item("gauge"), cornerRight, x, z)
+		assertTrue(panelAt(cornerRight).modules.map { it.slot }.toSet() == setOf(PanelSlot.FAR_LEFT, PanelSlot.FAR_RIGHT, PanelSlot.NEAR_RIGHT)) { "The corner took ${panelAt(cornerRight).modules.map { it.slot }}" }
+		for ((x, z) in listOf(0.2 to 0.2, 0.8 to 0.2, 0.8 to 0.8)) use(player, AllItems.WRENCH.asStack(), cornerRight, x, z)
+		// (The left corner's nearer slot, on its left: there only as it turns.)
+		use(player, item("gauge"), cornerLeft, 0.2, 0.8)
+		assertTrue(panelAt(cornerLeft).on(PanelSlot.NEAR_LEFT) != null) { "No gauge on the corner's near slot" }
+		use(player, item("gauge"), cornerLeft, 0.8, 0.8)
+		assertTrue(panelAt(cornerLeft).modules.size == 1) { "A gauge went where the panel has no slot" }
+		// (With it there, the panel keeps its corner when the one that made it goes; the other corner straightens.)
+		level.destroyBlock(left, false); level.destroyBlock(right, false)
+		assertTrue(shape(cornerLeft) == StairsShape.INNER_LEFT) { "The corner straightened under its gauge: ${shape(cornerLeft)}" }
+		assertTrue(shape(cornerRight) == StairsShape.STRAIGHT) { "The bare corner didn't straighten: ${shape(cornerRight)}" }
+		player.discard()
+		succeed()
+	}
+
+	/** Modules go on the slots they're used on, two for a wide one; a wrench takes them off; breaking the panel drops them. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_panel_modules", timeoutTicks = 60)
+	fun GameTestHelper.panelsTakeModules() {
+		// (Facing east: far is east, left is north.)
+		val pos = panel(BlockPos(9, 2, 9), Direction.EAST)
+		val player = hand()
+		player.setGameMode(GameType.SURVIVAL)
+		use(player, item("throttle"), pos, 0.75, 0.25)
+		assertTrue(panelAt(pos).on(PanelSlot.FAR_LEFT)?.fitted?.module === ControlModules.THROTTLE.get()) { "No lever on the far left: ${panelAt(pos).modules.map { it.id to it.slot }}" }
+		assertTrue(player.mainHandItem.isEmpty) { "The lever's still in hand" }
+		use(player, item("yoke"), pos, 0.75, 0.75)
+		assertTrue(panelAt(pos).modules.size == 1) { "A yoke went where only one slot's free" }
+		use(player, AllItems.WRENCH.asStack(), pos, 0.75, 0.25)
+		assertTrue(panelAt(pos).modules.isEmpty()) { "The wrench left the lever on" }
+		assertTrue(player.inventory.items.any { (it.item as? ControlModuleItem)?.module === ControlModules.THROTTLE.get() }) { "The lever wasn't given back" }
+		use(player, item("yoke"), pos, 0.75, 0.75)
+		assertTrue(panelAt(pos).flies) { "No yoke on two free slots" }
+		level.destroyBlock(pos, true)
+		assertItemEntityPresent(ControlModules.items.first { it.id.path == "module_yoke" }.get(), BlockPos(9, 2, 9), 2.0)
+		player.discard()
+		succeed()
+	}
+
+	/** Panels that touch are one: what's set on one's set on all, a new one's set as they are; and it's all there loaded again. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_panel_settings", timeoutTicks = 40)
+	fun GameTestHelper.panelsAreSetAsOne() {
+		val a = panel(BlockPos(8, 2, 9), Direction.NORTH)
+		val b = panel(BlockPos(9, 2, 9), Direction.NORTH)
+		val player = hand()
+		use(player, item("throttle"), a, 0.25, 0.25)
+		use(player, item("switches"), b, 0.25, 0.25)
+		// (The far end of the lever's track is full; the near end nothing.)
+		use(player, ItemStack.EMPTY, a, 0.25, 0.06)
+		assertTrue(panelAt(b).settings[throttle] > 0.9f) { "The lever pushed on one panel left the other's throttle at ${panelAt(b).settings[throttle]}" }
+		// (The second switch, far right of the bank: the jets.)
+		use(player, ItemStack.EMPTY, b, 0.38, 0.12)
+		assertTrue(panelAt(a).settings.on(rcsJets) && panelAt(a).settings.on(ControlChannels.SAS.get())) { "The switch thrown on one panel isn't on the other" }
+		val c = panel(BlockPos(10, 2, 9), Direction.NORTH)
+		assertTrue(panelAt(c).settings.same(panelAt(a).settings) && panelAt(c).settings.on(rcsJets)) { "A panel put by them isn't set as they are" }
+		// (Sneaking, an empty hand puts a switch on the next thing; saved and loaded, it's as it was.)
+		player.isShiftKeyDown = true
+		use(player, ItemStack.EMPTY, b, 0.12, 0.12)
+		val changed = panelAt(b).modules.single().channels
+		assertTrue(changed[0] != ControlChannels.SAS.get().id) { "The first switch is still on SAS" }
+		val copy = ControlPanelBlockEntity(b, level.getBlockState(b))
+		copy.loadWithComponents(panelAt(b).saveWithFullMetadata(level.registryAccess()), level.registryAccess())
+		assertTrue(copy.modules.single().channels == changed && copy.settings.same(panelAt(b).settings)) { "Loaded, the panel's ${copy.modules.map { it.channels }}, ${copy.settings.revision}" }
+		player.discard()
+		succeed()
+	}
+
+	/** A yoke across two panels stays so as they're made a ship, nothing falling off; and the one with only half of it doesn't bend. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_panel_ship", timeoutTicks = 60)
+	fun GameTestHelper.wideModuleGoesAboard() {
+		val level = level as ServerLevel
+		val one = panel(BlockPos(8, 4, 8), Direction.NORTH)
+		val two = panel(BlockPos(9, 4, 8), Direction.NORTH)
+		val player = hand()
+		use(player, item("yoke"), two, 0.1, 0.2)
+		player.discard()
+		// (Ahead of it one facing left: it would turn an outer corner, its only slot the bend's, under half the yoke.)
+		val side = panel(BlockPos(9, 4, 7), Direction.WEST)
+		val ship = SubLevelAssemblyHelper.assembleBlocks(level, one, listOf(side, two, one), BoundingBox3i(one.north(), two))
+		runAfterDelay(10) {
+			val aboard = Flight.loaded(level).mapNotNull { level.getBlockEntity(it) as? ControlPanelBlockEntity }
+				.filter { PilotInput.shipAt(level, it.blockPos) == ship.uniqueId }
+			assertTrue(aboard.size == 3) { "${aboard.size} panels aboard, not 3" }
+			val has = aboard.singleOrNull { it.flies }
+			assertTrue(has != null) { "The yoke isn't aboard" }
+			val half = aboard.single { it.blockPos == has!!.blockPos.east() }
+			assertTrue(half.on(PanelSlot.FAR_LEFT)?.panel === has) { "The yoke's other half isn't on the panel beside it" }
+			assertTrue(half.blockState.getValue(ControlPanelBlock.SHAPE) == StairsShape.STRAIGHT) { "The panel with half a yoke bent" }
+			remove(ship)
+			succeed()
+		}
+	}
+
+	/** The thrusters aboard [ship]. */
+	private fun thrusters(ship: ServerSubLevel): List<ThrusterBlockEntity> {
+		val container = SubLevelContainer.getContainer(ship.level) ?: return emptyList()
+		return Flight.loaded(ship.level).filter { container.inBounds(it) && container.getPlot(ChunkPos(it))?.subLevel === ship }
+			.mapNotNull { ship.level.getBlockEntity(it) as? ThrusterBlockEntity }
+	}
+
+	/** With no gyroscope and no RCS, yawing right under thrust: its engines tilt their nozzles, within their gimbals, and turn it. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_gimbal", timeoutTicks = 120)
+	fun GameTestHelper.enginesTiltToTurn() {
+		clearHoles()
+		val ship = buildShip(gyroscope = false)
+		var tilted = 0f
+		onEachTick { tilted = maxOf(tilted, thrusters(ship).filter { it.throttle > 0.0 }.maxOfOrNull { it.tilt.length() } ?: 0f) }
+		fly(ship, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0)), 15, throttle to 1f) {
+			val spin = handle(ship).getAngularVelocity(Vector3d())
+			assertTrue(tilted in 0.5f..5.05f) { "Its engines tilted $tilted degrees" }
+			assertTrue(spin.dot(ship.logicalPose().transformNormal(Vector3d(0.0, 1.0, 0.0))) < -0.2) { "Yawing right on its gimbals it spins at $spin" }
+		}
+	}
+
+	/** Gimbals alone: four engines in a square give the torque asked for about each axis, and no more tilt than theirs; one can't roll; an ion engine is fixed. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_gimbals", timeoutTicks = 40)
+	fun GameTestHelper.gimbalsGiveWhatsAsked() {
+		val level = level as ServerLevel
+		fun engines(block: ThrusterBlock, vararg at: Pair<Int, Int>): List<ShipThruster> = at.map { (x, z) ->
+			val pos = absolutePos(BlockPos(x, 4, z))
+			level.setBlock(pos, block.defaultBlockState().setValue(DirectionalBlock.FACING, Direction.DOWN), Block.UPDATE_ALL)
+			ShipParts().also((level.getBlockEntity(pos) as ThrusterBlockEntity)::addTo).thrusters.single()
+		}
+		/** What [engines], firing, give more of about [centre] for being asked for [torque]; and what's left of it. */
+		fun steer(engines: List<ShipThruster>, centre: Vector3d, torque: Vector3d): Pair<Vector3d, Vector3d> {
+			fun sum() = engines.fold(Vector3d()) { sum, t -> sum.add(Vector3d(t.at).sub(centre).cross(Vector3d(t.direction).mul(t.thrust))) }
+			for (t in engines) t.direction.set(0.0, 1.0, 0.0)
+			val before = sum()
+			val rest = Vector3d(torque)
+			Gimbals.steer(engines, DoubleArray(engines.size) { 1.0 }, centre, rest)
+			val given = sum().sub(before)
+			assertTrue(Vector3d(given).add(rest).distance(torque) < 1e-6 * torque.length() + 1e-6) { "Gave $given of $torque, but left $rest" }
+			for (t in engines) assertTrue(t.direction.angle(Vector3d(0.0, 1.0, 0.0)) <= 5.001 * PI / 180) { "Tilted ${t.direction}" }
+			return given to rest
+		}
+		val axes = listOf(Vector3d(1.0, 0.0, 0.0), Vector3d(0.0, 1.0, 0.0), Vector3d(0.0, 0.0, 1.0))
+		val hydrogen = AstronauticsBlocks.HYDROGEN_THRUSTER.get()
+		val four = engines(hydrogen, 4 to 4, 8 to 4, 4 to 8, 8 to 8)
+		val above = four.fold(Vector3d()) { sum, t -> sum.add(t.at) }.div(4.0).add(0.0, 6.0, 0.0)
+		val thrust = four[0].thrust
+		for (axis in axes) for (way in listOf(1.0, -1.0)) {
+			val small = Vector3d(axis).mul(way * 0.2 * thrust)
+			val (given, _) = steer(four, above, small)
+			assertTrue(given.distance(small) < 0.05 * small.length()) { "Asked for $small, four engines gave $given" }
+			val (most, _) = steer(four, above, Vector3d(axis).mul(way * 1000.0 * thrust))
+			assertTrue(most.dot(axis) * way > 0.8 * thrust && most.angle(Vector3d(axis).mul(way)) < 0.1) { "Asked for all they have about $axis ($way), four engines gave $most" }
+		}
+		steer(four, above, Vector3d(0.0, 0.0, 0.0))
+		assertTrue(four.all { it.entity.thruster.tilt.length() == 0f }) { "Asked for nothing, they're tilted" }
+		// (One, under the middle: it pitches and yaws its ship, and can't roll it.)
+		val one = engines(hydrogen, 12 to 12)
+		val over = Vector3d(one[0].at).add(0.0, 6.0, 0.0)
+		assertTrue(steer(one, over, Vector3d(0.3 * thrust, 0.0, 0.0)).first.x > 0.28 * thrust) { "One engine doesn't turn its ship over" }
+		assertTrue(steer(one, over, Vector3d(0.0, 0.3 * thrust, 0.0)).first.length() < 1e-3 * thrust) { "One engine, under the middle, rolls its ship" }
+		val ion = engines(AstronauticsBlocks.ION_THRUSTER.get(), 15 to 4)
+		assertTrue(steer(ion, Vector3d(ion[0].at).add(0.0, 6.0, 0.0), Vector3d(thrust, 0.0, 0.0)).first.length() == 0.0) { "An ion engine tilts" }
+		succeed()
 	}
 }

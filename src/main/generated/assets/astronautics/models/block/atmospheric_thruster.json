@@ -59,9 +59,9 @@
     }
   ],
   "textures": {
-    "back": "minecraft:block/smooth_stone",
-    "nozzle": "minecraft:block/iron_trapdoor",
-    "particle": "minecraft:block/iron_block",
-    "side": "minecraft:block/iron_block"
+    "back": "astronautics:block/inconel_casing",
+    "nozzle": "create:block/dark_metal_block",
+    "particle": "astronautics:block/inconel_casing",
+    "side": "create:block/industrial_iron_block"
   }
 }

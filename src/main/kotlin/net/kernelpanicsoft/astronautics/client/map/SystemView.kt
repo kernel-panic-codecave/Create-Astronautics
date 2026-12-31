@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
@@ -22,6 +23,7 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.Util
+import net.kernelpanicsoft.astronautics.throat.Throats
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.multiplayer.ClientLevel
@@ -90,6 +92,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	private var asked = 0L
 	private var picked: UUID? = null
 
+	/** The flight plan of the ship you're aboard. */
+	val plan = PlanView(this)
+
 	/** The body looked at before, and since when it hasn't been (ms): gone from it in a while. */
 	private var before: DoubleArray? = null
 	private var since = 0L
@@ -129,9 +134,17 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 			else 1.0 - ease(ln(maxOf(distance(places[body]!!) / body.radius - 1.0, 1e-6) / GREY) / ln(COLOUR / GREY))
 
 		override fun seen(body: PlayBody, centre: DoubleArray, radius: Double, spin: Double, light: DoubleArray, alpha: Double, modelView: Matrix4f, projection: Matrix4f) {
-			val (textures, shape) = ground?.takeIf { home?.first === body } ?: return
 			val off = distance(places[body]!!) - body.radius
-			Profile.seen(textures, shape, centre, radius, spin, light, alpha, focal * Minecraft.getInstance().window.guiScale / (off / body.radius * SphereFrames.trueRadius(body)), modelView, projection)
+			val pixel = focal * Minecraft.getInstance().window.guiScale / (off / body.radius * SphereFrames.trueRadius(body))
+			val planet = Satellites.Planet(play.system.star.id, body.path)
+			val whole = GlobeMaps.shapeOf(body)
+			Profile.of(planet, whole, true)
+			Surveyed.of(planet, whole)?.let { layer ->
+				Profile.land(planet, whole, layer.survey)?.let { Profile.whole(it, centre, radius, spin, light, alpha, modelView, projection) }
+				Profile.seen(layer.textures, whole, centre, radius, spin, light, alpha, pixel, modelView, projection, SurveyMap.LEVELS)
+			}
+			val (textures, shape) = ground?.takeIf { home?.first === body } ?: return
+			Profile.seen(textures, shape, centre, radius, spin, light, alpha, pixel, modelView, projection)
 		}
 	}
 
@@ -276,7 +289,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	}
 
 	/** Where [p] is on the screen, x and y, and how far in front (into [out]); false if it's behind. */
-	private fun screen(p: DoubleArray, out: DoubleArray): Boolean {
+	fun screen(p: DoubleArray, out: DoubleArray): Boolean {
 		val dx = p[0] - cam[0]; val dy = p[1] - cam[1]; val dz = p[2] - cam[2]
 		val depth = dx * look[0] + dy * look[1] + dz * look[2]
 		if (depth <= 1e-4 * distance) return false
@@ -289,7 +302,12 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** Those big enough on the screen to hide what's behind them. */
 	private var hiding: List<PlayBody> = emptyList()
 
-	private fun hidden(p: DoubleArray, own: PlayBody? = null): Boolean {
+	/** Where [body] is this frame, play time now, and how many pixels [size] is, [depth] off. */
+	fun place(body: PlayBody): DoubleArray = places[body]!!
+	val now: Double get() = t
+	fun pixels(size: Double, depth: Double): Double = size * focal / depth
+
+	fun hidden(p: DoubleArray, own: PlayBody? = null): Boolean {
 		val dx = p[0] - cam[0]; val dy = p[1] - cam[1]; val dz = p[2] - cam[2]
 		val far = sqrt(dx * dx + dy * dy + dz * dz)
 		for (body in hiding) {
@@ -341,6 +359,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 
 		fun seen(body: PlayBody) = body.radius * focal / maxOf(distance(places[body]!!), body.radius)
 		hiding = play.bodies.filter { seen(it) > 1.5 }
+		plan.update()
 		orbits(graphics, you)
 		mark(graphics, you, ::seen)
 	}
@@ -401,7 +420,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		}
 		// (Ships', but the one you're by, whose way ahead is yours; brightest just ahead of them.)
 		for (track in ships) {
-			if (mine(track, you)) continue
+			if (mine(track, you) || plan.draws(track.ship.id)) continue
 			val centre = places[track.body]!!
 			val size = track.points.maxOf { hypot(hypot(it[0], it[1]), it[2]) } * focal / maxOf(distance(centre), 1e-9)
 			val shows = ease((size - 6) / 14) * if (track.ship.id == picked) 1.0 else 0.7
@@ -420,7 +439,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		}
 		// (The way ahead of you: OrbitTracker's.)
 		val ahead = OrbitTracker.current
-		if (you != null && you.ground == null && you.play === play && ahead != null && ahead.reference in play.bodies) {
+		if (!plan.here && you != null && you.ground == null && you.play === play && ahead != null && ahead.reference in play.bodies) {
 			val centre = places[ahead.reference]!!
 			var last: DoubleArray? = null
 			for (point in ahead.points) {
@@ -431,6 +450,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 				last = now
 			}
 		}
+		plan.lines(::quad)
 		val mesh = buffer.build()
 		if (any && mesh != null) BufferUploader.drawWithShader(mesh) else mesh?.close()
 		RenderSystem.enableCull()
@@ -443,6 +463,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		val scale = MapLook.scale()
 		val placed = ArrayList<Mark>()
 		words.clear()
+		plan.covers(width)?.let(words::keep)
+		WarpBar.covers(width, height)?.let(words::keep)
 		val mine = DoubleArray(3).takeIf { you != null && you.play === play && screen(you.at, it) }
 		mine?.let { words.claim(Component.translatable("map.astronautics.system.you").string, it[0], it[1] - 15 * scale, scale) }
 		val at = DoubleArray(3)
@@ -487,6 +509,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 			MapLook.diamond(graphics, 0, 0, YOU and 0xFFFFFF, 4)
 			MapLook.strip(graphics, 0, -15, Component.translatable("map.astronautics.system.you"), YOU and 0xFFFFFF)
 		}
+		graphics.flush()
+		plan.marks(graphics, width) { text, x, y -> words.claim(text, x, y, scale) }
 	}
 
 	/** A ship as it's marked. */
@@ -498,6 +522,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** Whether [track]'s the ship [you]'re on, or right by. */
 	private fun mine(track: ShipOrbits.Track, you: InSystem?): Boolean {
 		if (you == null || you.ground != null || you.play !== play) return false
+		if (Minecraft.getInstance().player?.let(Throats::shipOf)?.uniqueId == track.ship.id) return true
 		val p = DoubleArray(3).also { track.at(t, it) }
 		val c = places[track.body] ?: return false
 		return (0..2).sumOf { (p[it] + c[it] - you.at[it]).pow(2) } < (BY / SphereFrames.SYSTEM_GRID).pow(2)
@@ -511,6 +536,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	private val words = object {
 		private val taken = ArrayList<DoubleArray>()
 		fun clear() = taken.clear()
+
+		/** No words on [box]: its left and top, its right and bottom. */
+		fun keep(box: DoubleArray) { taken += box }
 
 		/** Whether there's room for [text], its middle at [x] and its top at [y], [scale] as big: it's its own if so. */
 		fun claim(text: String, x: Double, y: Double, scale: Double): Boolean {

@@ -6,6 +6,13 @@
     "astronautics:maglev_bogey",
     "astronautics:maglev_track",
     "astronautics:warp_coil",
-    "astronautics:warp_core"
+    "astronautics:warp_core",
+    "astronautics:inconel_block",
+    "astronautics:inconel_casing",
+    "astronautics:nickel_block",
+    "astronautics:raw_nickel_block",
+    "astronautics:chromium_block",
+    "astronautics:nickel_ore",
+    "astronautics:deepslate_nickel_ore"
   ]
 }

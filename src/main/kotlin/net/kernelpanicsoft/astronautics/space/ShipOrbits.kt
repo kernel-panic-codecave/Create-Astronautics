@@ -26,12 +26,12 @@ import kotlin.math.sin
  * (client/map/SystemView) while it's looked at. As FarShips last saw each, so one whose place isn't loaded is on its orbit still.
  */
 object ShipOrbits {
-	/** How long either side of now a ship's speed is taken over (seconds). */
-	private const val STEP = 0.5
-
-	/** A ship: round body [round] of its system ("" its star), at [r] from its middle going [v] (the system's blocks, a second). */
+	/**
+	 * A ship: round body [round] of its system ("" its star), at [r] from its middle going [v] (the system's blocks, a second); along that
+	 * [pace] times as fast as everything else ([TimeWarp]).
+	 */
 	@Serializable
-	data class Ship(@Serializable(with = UuidSerializer::class) val id: UUID, val name: String?, val round: String, val r: List<Double>, val v: List<Double>)
+	data class Ship(@Serializable(with = UuidSerializer::class) val id: UUID, val name: String?, val round: String, val r: List<Double>, val v: List<Double>, val pace: Double = 1.0)
 
 	/** To the server: which are in [star]'s system? */
 	@Serializable
@@ -54,31 +54,22 @@ object ShipOrbits {
 
 	/** The ships in space in [star]'s system now. */
 	fun of(server: MinecraftServer, star: Long): Told {
-		val galaxy = GalaxyWorld.of(server)
 		val t = LocalFrames.now(server)
-		val play = galaxy.star(star)?.let { SystemDimensions.play(galaxy.system(it)) } ?: return Told(star, t, emptyList())
-		val frames = { key: ResourceKey<Level> -> LocalFrames.frame(server, key) }
-		val ships = FarShips.data(server).known.filterKeys { LocalFrames.frame(server, it) != null }.flatMap { (key, there) ->
-			there.by.values.mapNotNull { ship ->
-				// (Where it'd be a moment either side, its level going as that does; and how it goes in that.)
-				fun at(t: Double) = Elsewhere.of(galaxy, frames, key, there.sea, ship.at, t)?.takeIf { it.star == star }?.at
-				val now = at(t) ?: return@mapNotNull null
-				val before = at(t - STEP) ?: return@mapNotNull null
-				val after = at(t + STEP) ?: return@mapNotNull null
-				val body = play.dominant(now, t)
-				val c = Array(3) { n -> DoubleArray(3).also { play.position(body, t + (n - 1) * STEP, it) } }
-				val own = ship.velocity
-				Ship(ship.id, ship.name, body.path, List(3) { now[it] - c[1][it] },
-					List(3) { ((after[it] - c[2][it]) - (before[it] - c[0][it])) / (2 * STEP) + own[it] / SphereFrames.SYSTEM_GRID }).takeIf { body.star <= 0 }
-			}
-		}
+		val ships = FarShips.data(server).known.flatMap { (key, there) -> there.by.values.mapNotNull { ship -> find(server, key, there.sea, ship, t)?.takeIf { it.first == star }?.second } }
 		return Told(star, t, ships)
 	}
 
+	/** Which star's system [ship] (in [level], whose sea's at [sea]) is in, at play time [t], and its orbit there; null if it's not in space, or falling to a star. */
+	fun find(server: MinecraftServer, level: ResourceKey<Level>, sea: Int, ship: FarShips.Known, t: Double): Pair<Long, Ship>? {
+		val frame = LocalFrames.frame(server, level) ?: return null
+		val going = ShipMotion.of(GalaxyWorld.of(server), { key -> LocalFrames.frame(server, key) }, level, sea, ship.at, ship.velocity, t)?.takeIf { it.body.star <= 0 } ?: return null
+		return going.star to Ship(ship.id, ship.name, going.body.path, going.r.toList(), going.v.toList(), frame.pace)
+	}
+
 	/** One told of, as [play]'s map has it: its orbit round [body], and the [points] along it from its middle (a lap; unbound, till it's out of its reach). */
-	class Track(play: PlaySystem, val ship: Ship, t: Double) {
+	class Track(play: PlaySystem, val ship: Ship, val told: Double) {
 		val body: PlayBody = play.body(ship.round) ?: play.bodies[0]
-		private val conic = Conic(ship.r.toDoubleArray(), ship.v.toDoubleArray(), body.gm, t)
+		private val conic = Conic(ship.r.toDoubleArray(), ship.v.toDoubleArray(), body.gm, told)
 		val state = OrbitState(ship.r.toDoubleArray(), ship.v.toDoubleArray(), body.gm)
 		val points: List<DoubleArray>
 
@@ -86,8 +77,8 @@ object ShipOrbits {
 			val lap = conic.period
 			val far = minOf(body.reach, play.boundary)
 			// (Evenly in time, as many again for a long thin one; unbound, in ever longer steps, going out.)
-			points = if (lap.isFinite()) (0..STEPS).map { n -> DoubleArray(3).also { conic.at(t + warped(n / STEPS.toDouble(), lap), it, null) } }
-			else generateSequence(0.0) { it * 1.08 + state.distance / maxOf(state.speed, 1e-9) / 40 }.map { dt -> DoubleArray(3).also { conic.at(t + dt, it, null) } }
+			points = if (lap.isFinite()) (0..STEPS).map { n -> DoubleArray(3).also { conic.at(told + warped(n / STEPS.toDouble(), lap), it, null) } }
+			else generateSequence(0.0) { it * 1.08 + state.distance / maxOf(state.speed, 1e-9) / 40 }.map { dt -> DoubleArray(3).also { conic.at(told + dt, it, null) } }
 				.take(STEPS).takeWhile { Vector3d(it).length() < far }.toList()
 		}
 
@@ -102,7 +93,7 @@ object ShipOrbits {
 		}
 
 		/** Where it is at play time [t], from its body's middle. */
-		fun at(t: Double, out: DoubleArray) = conic.at(t, out, null)
+		fun at(t: Double, out: DoubleArray) = conic.at(told + (t - told) * ship.pace, out, null)
 	}
 
 	private const val STEPS = 180

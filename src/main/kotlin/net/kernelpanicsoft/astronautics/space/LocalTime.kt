@@ -158,6 +158,19 @@ object LocalTime {
 		return Time(clock, if (east > 0.0 && down > 0.0) 1.0 - down else down, round(t / abs(sun.solar) - clock).toLong().coerceAtLeast(0L))
 	}
 
+	/** Which way [level]'s star is from ([x], [z]) now, by the level's own axes (x, up, z), or null if it goes by the game's day. */
+	fun toward(level: Level, x: Double, z: Double): Vec3? {
+		val sun = sun(level) ?: return null
+		val way = sun.way(SpaceClock.seconds(level))
+		val lambda = -PI - sun.planet.longitude(x, z)
+		val phi = sun.planet.latitude(x, z)
+		val out = way[0] * cos(lambda) + way[2] * sin(lambda)
+		val east = way[0] * sin(lambda) - way[2] * cos(lambda)
+		val north = way[1] * cos(phi) - out * sin(phi)
+		val turned = sun.planet.north(x, z)
+		return Vec3(east * cos(turned) + north * sin(turned), out * cos(phi) + way[1] * sin(phi), east * sin(turned) - north * cos(turned))
+	}
+
 	/** When it's next day at ([x], [z]) in [level], no storm over it (play time, to a second), or null if it isn't within [within] seconds. */
 	fun morning(level: Level, x: Double, z: Double, within: Double): Double? {
 		val now = SpaceClock.seconds(level)

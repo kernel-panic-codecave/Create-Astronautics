@@ -1,0 +1,30 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "astronautics:block/survey_scanner",
+      "x": 180
+    },
+    "facing=east": {
+      "model": "astronautics:block/survey_scanner",
+      "x": 90,
+      "y": 90
+    },
+    "facing=north": {
+      "model": "astronautics:block/survey_scanner",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "astronautics:block/survey_scanner",
+      "x": 90,
+      "y": 180
+    },
+    "facing=up": {
+      "model": "astronautics:block/survey_scanner"
+    },
+    "facing=west": {
+      "model": "astronautics:block/survey_scanner",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

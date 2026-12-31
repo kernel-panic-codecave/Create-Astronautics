@@ -43,12 +43,12 @@
         "rotationOffset": [
           0.0,
           0.0,
-          0.0
+          -0.0
         ],
         "scaleOffset": [
-          2.1130435,
-          2.1130435,
-          2.1130435
+          1.7975683,
+          1.7975683,
+          1.7975683
         ]
       },
       "modifiers": [
@@ -149,36 +149,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.9375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.9375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -194,36 +194,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.9375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.9375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -239,37 +239,37 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.9375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.9375
               }
             ]
           ],
@@ -279,7 +279,7 @@
         },
         {
           "type": "veil:vec3",
-          "controller": "flame",
+          "controller": "throttle",
           "curves": [
             [
               {
@@ -387,12 +387,12 @@
         "rotationOffset": [
           0.0,
           0.0,
-          0.0
+          -0.0
         ],
         "scaleOffset": [
-          2.1130435,
-          2.1130435,
-          2.1130435
+          1.7975683,
+          1.7975683,
+          1.7975683
         ]
       },
       "modifiers": [
@@ -493,36 +493,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.9375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.9375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -538,36 +538,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.9375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.9375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -583,37 +583,37 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.9375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.9375
               }
             ]
           ],
@@ -623,7 +623,7 @@
         },
         {
           "type": "veil:vec3",
-          "controller": "flame",
+          "controller": "throttle",
           "curves": [
             [
               {

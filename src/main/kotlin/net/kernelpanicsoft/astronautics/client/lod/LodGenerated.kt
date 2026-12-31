@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -37,6 +38,7 @@ class LodGenerated(private val dimension: String) {
 	/** A tile as it's drawn from: its samples, and per voxel column (32 × 32) what's there, in [mapper]'s ids. */
 	private class Gen(val samples: LodTiles.Samples, val tile: LodTiles.Tile) {
 		@Volatile var columns: Columns? = null
+		@Volatile var sampled: Sampled? = null
 		@Volatile var used = 0L
 	}
 
@@ -55,6 +57,9 @@ class LodGenerated(private val dimension: String) {
 		/** Column [n]'s surface: its fluid's, or its ground's. */
 		fun surface(n: Int): Int = if (fluid[n] != 0) maxOf(top[n], fluidTop[n]) else top[n]
 	}
+
+	/** A tile's samples ([LodTiles.SAMPLES] a side) in a mapper's ids: how high each's surface is (its fluid's, or its ground's) and its ground, its fluid (0: dry), biome, and blocks as [Columns] has them. */
+	private class Sampled(val surface: IntArray, val floor: IntArray, val fluid: IntArray, val biome: IntArray, val blocks: Array<IntArray>)
 
 	private val tiles = ConcurrentHashMap<TileKey, Gen>()
 	/** Tiles wanted, not yet asked for: asked for the nearest first (see [tick]), not as they came. */
@@ -87,6 +92,8 @@ class LodGenerated(private val dimension: String) {
 	/** How many tiles are here, and wanted or on their way (for tests). */
 	val count: Int get() = tiles.size
 	val pending: Int get() = wanted.size + inFlight.get()
+
+	fun awaits(tile: LodTiles.Tile): Boolean = TileKey(tile.level, tile.tx.toInt(), tile.tz.toInt()) in asked
 
 	/** A tile come from the server. */
 	fun arrived(tile: LodTiles.Tile) {
@@ -238,6 +245,75 @@ class LodGenerated(private val dimension: String) {
 		if (g == null) { if (ask && tk !in asked) wanted += tk; return null }
 		g.used = clock
 		return g
+	}
+
+	/**
+	 * [key]'s voxels as seen from orbit ([finest]: how finely what's at a place has been, null: it hasn't; [skip]: columns not wanted), however fine it is itself: each
+	 * column's from the tile of the level it's been seen at, its height between its samples' (a slope, not steps as wide as they're apart), all else the
+	 * nearest's. Its child mask what's to be seen of it, none past the level [SMOOTH] (nothing more to see). Null if a tile's not here yet (asked for, if [ask]);
+	 * no voxels if none of it's been seen.
+	 */
+	fun surveyed(key: LodKey, mapper: LodMapper, ask: Boolean, skip: BooleanArray?, finest: (Long, Long) -> Int?): Surveyed? {
+		val v = 1L shl key.level
+		val span = SIZE * v
+		val c = Columns()
+		val known = BooleanArray(SIZE * SIZE)
+		var missing = false
+		for (j in 0 until SIZE) for (i in 0 until SIZE) {
+			val k = j * SIZE + i
+			if (skip != null && skip[k]) continue
+			val bx = key.x * span + i * v + v / 2; val bz = key.z * span + j * v + v / 2
+			val move = shape?.onto(bx, bz) ?: MapMove.NONE
+			val x = move.blockX(bx); val z = move.blockZ(bz)
+			val level = maxOf(finest(x, z) ?: continue, key.level)
+			val wide = SIZE.toLong() shl level
+			val tk = TileKey(level, x.floorDiv(wide).toInt(), z.floorDiv(wide).toInt())
+			val s = gen(tk, ask)?.let { sampled(it, mapper) }
+			if (s == null) { missing = true; continue }
+			known[k] = true
+			val fx = x.mod(wide).toDouble() / (1L shl level); val fz = z.mod(wide).toDouble() / (1L shl level)
+			val ix = fx.toInt(); val iz = fz.toInt()
+			val at = iz * LodTiles.SAMPLES + ix
+			val near = at + (if (fx - ix >= 0.5) 1 else 0) + if (fz - iz >= 0.5) LodTiles.SAMPLES else 0
+			val north = s.surface[at] + (s.surface[at + 1] - s.surface[at]) * (fx - ix)
+			val south = s.surface[at + LodTiles.SAMPLES] + (s.surface[at + LodTiles.SAMPLES + 1] - s.surface[at + LodTiles.SAMPLES]) * (fx - ix)
+			c.fluid[k] = s.fluid[near]
+			if (s.fluid[near] != 0) { c.fluidTop[k] = s.surface[near]; c.top[k] = s.floor[near] } else c.top[k] = (north + (south - north) * (fz - iz)).roundToInt()
+			c.biome[k] = s.biome[near]
+			for (l in 0 until 3) c.blocks[l][k] = s.blocks[l][near]
+		}
+		if (missing) return null
+		if (known.none { it }) return Surveyed(null, known, 0)
+		val y0 = key.y * span
+		val voxels = LongArray(LodFormat.VOLUME) { LodFormat.OPEN_AIR }
+		var lowest = Int.MAX_VALUE
+		for (k in known.indices) if (known[k]) {
+			lowest = minOf(lowest, c.top[k])
+			for (y in 0 until SIZE) voxels[LodFormat.index(k % SIZE, y, k / SIZE)] = voxel(c, k, y0 + y * v, v.toInt())
+		}
+		// (What's not known as low as the lowest beside it: its children there, if any, are those of what's seen.)
+		for (k in known.indices) if (!known[k]) c.top[k] = lowest
+		return Surveyed(voxels, known, if (key.level > SMOOTH || skip != null) mask(c, key.level, y0, v.toInt()) else 0)
+	}
+
+	/** A section as [surveyed]: its voxels (null: none of it's been), which of its columns have, and its child mask. */
+	class Surveyed(val voxels: LongArray?, val known: BooleanArray, val mask: Int)
+
+	private fun sampled(g: Gen, mapper: LodMapper): Sampled {
+		g.sampled?.let { return it }
+		val s = g.samples
+		val n = LodTiles.SAMPLES * LodTiles.SAMPLES
+		val fluids = g.tile.fluids.map { mapper.block(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState()) }
+		val states = g.tile.blocks.map { mapper.block(Block.stateById(it)) }
+		val biomes = g.tile.palette.map { mapper.biome(it) }
+		val fluid = IntArray(n) { k -> if (s.fluidTops[k] > s.heights[k]) fluids.getOrElse((s.fluids[k].toInt() and 0xFF) - 1) { 0 } else 0 }
+		val blocks = Array(3) { l -> IntArray(n) { k ->
+			val stands = if (l == 0 && fluid[k] == 0) s.canopy[k].toInt() and 0xFF else 0
+			val at = if (stands != 0) stands else s.surface[l][k].toInt() and 0xFF
+			if (at != 0) states[at - 1] else mapper.block(fallback(l, fluid[k] != 0))
+		} }
+		return Sampled(IntArray(n) { (if (fluid[it] != 0) s.fluidTops[it] else s.heights[it]).toInt() }, IntArray(n) { s.heights[it].toInt() }, fluid,
+			IntArray(n) { biomes.getOrElse(s.biomes[it].toInt() and 0xFF) { 0 } }, blocks).also { g.sampled = it }
 	}
 
 	/** [key]'s generated voxels and child mask, in [mapper]'s ids; null if its tile isn't here yet (asked for, if [ask]). */
@@ -472,6 +548,9 @@ class LodGenerated(private val dimension: String) {
 		/** The highest ground reckoned to show over a horizon (blocks), and how many times as long what's past it waits. */
 		private const val PEAKS = 1500.0
 		private const val UNSEEN = 10.0
+
+		/** The finest level what's been [surveyed] is drawn at: voxels of 4 blocks, its slopes' steps. */
+		private const val SMOOTH = 2
 
 		/** How many tiles' middles are kept at most. */
 		private const val MIDDLES = 20_000

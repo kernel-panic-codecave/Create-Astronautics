@@ -1,0 +1,517 @@
+package net.kernelpanicsoft.astronautics.client.map
+
+import dev.ryanhcode.sable.Sable
+import net.kernelpanicsoft.astronautics.client.flight.FlightWords
+import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
+import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightPlan
+import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
+import net.kernelpanicsoft.astronautics.space.ShipOrbits
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.TimeWarp
+import net.minecraft.Util
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import net.minecraft.world.phys.Vec3
+import org.lwjgl.glfw.GLFW
+import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * A ship's flight plan on its system's map ([view]; docs/space.md: flight plans), for whoever's aboard with a flight computer: the way it goes,
+ * burn by burn, on into whatever pulls it next. Its way clicked, a burn's put there; one picked is dragged along it, pulled by its six
+ * marks (or set in its panel: clicked or scrolled, a metre a second at a time, ten with Shift, a tenth with Ctrl), and everything after it
+ * follows. What's past into another body's pull is drawn round that where it'll be then; round it as it is, while it's looked at.
+ */
+class PlanView(private val view: SystemView) {
+	private val play = view.play
+
+	/** The computer whose plan it is, and its ship. */
+	private var computer: FlightComputerBlockEntity? = null
+	private var ship: UUID? = null
+	private var looked = 0L
+
+	/** The plan as it is here (ahead of the server's word for it while it's being changed), and what it was made from. */
+	private var burns: List<Burn> = emptyList()
+	private var from: FlightPlan? = null
+	private var edited = 0L
+	private var sent = 0L
+	private var unsent = false
+
+	/** The way it goes, from where its ship was told to be. */
+	var path: Trajectory? = null
+		private set
+	private var track: ShipOrbits.Track? = null
+	private var drawn: List<Drawn> = emptyList()
+
+	/** The burn picked, or −1. */
+	var picked = -1
+		private set
+
+	/** What's held by the mouse: the burn itself, or one of its marks. */
+	private var held: FlightMark? = null
+	private var moving = false
+
+	/** What time it is by its ship's plan, at play time [t]; and now. */
+	private fun own(t: Double): Double = Minecraft.getInstance().level?.let { TimeWarp.own(it, t) } ?: t
+	private val now: Double get() = own(view.now)
+
+	/** How fast it's taken to be coasted along (TimeWarp): as it's run now, or as it may be; and its own time as its ship was told of, last followed from. */
+	private val pace: Double get() = TimeWarp.told.let { if (it.asked > 1.0) it.asked else it.most }
+	private var followed = 0.0 to 0.0
+
+	/** Whether there's a plan to be made here: a computer aboard, and its ship in this system's space. */
+	val here: Boolean get() = path != null
+
+	/** Whether [id]'s way is drawn by this. */
+	fun draws(id: UUID) = here && id == ship
+
+	/** A stretch as it's drawn: its [points] (from its body's middle) and when each is; where they are on the screen this frame. */
+	private class Drawn(val arc: Trajectory.Arc, val n: Int, val burns: Int, val points: List<DoubleArray>, val times: DoubleArray) {
+		val x = DoubleArray(points.size)
+		val y = DoubleArray(points.size) { Double.NaN }
+	}
+
+	private fun find() {
+		if (Util.getMillis() - looked < 500 && computer?.isRemoved != true) return
+		looked = Util.getMillis()
+		val game = Minecraft.getInstance()
+		val level = game.level ?: return
+		val at = game.player?.position() ?: return
+		computer = Flight.loaded(level).mapNotNull { level.getBlockEntity(it) as? FlightComputerBlockEntity }
+			.map { it to Sable.HELPER.distanceSquaredWithSubLevels(level, at, Vec3.atCenterOf(it.blockPos)) }.filter { it.second < REACH * REACH }.minByOrNull { it.second }?.first
+			?.let { near -> FlightComputers.guiding(level, near.blockPos) }
+		ship = computer?.let { PilotInput.shipAt(level, it.blockPos) }
+	}
+
+	/** Brought up to now: the plan as told, and the way it goes as its ship's told to be. */
+	fun update() {
+		find()
+		val now = computer?.plan
+		if (now == null) { burns = emptyList(); path = null; drawn = emptyList(); picked = -1; from = null; track = null; return }
+		if (unsent && Util.getMillis() - sent > SENDS) send()
+		var changed = false
+		if (now !== from && !moving && held == null && !unsent && Util.getMillis() - edited > SETTLES) {
+			val was = burns.getOrNull(picked)
+			from = now
+			burns = if (now.star == play.system.star.id) now.burns else emptyList()
+			picked = if (was == null) -1 else burns.indices.minByOrNull { abs(burns[it].time - was.time) }?.takeIf { abs(burns[it].time - was.time) < 1.0 } ?: -1
+			changed = true
+		}
+		val told = view.ships.firstOrNull { it.ship.id == ship }
+		if (told !== track) { track = told; changed = true }
+		if (track != null && followed != own(track!!.told) to pace) changed = true
+		if (changed) follow()
+	}
+
+	private fun follow() {
+		val track = track
+		if (track == null) { path = null; drawn = emptyList(); return }
+		val path = Trajectory(play, track.body, track.ship.r.toDoubleArray(), track.ship.v.toDoubleArray(), own(track.told), burns, Trajectory.PATCHES, pace, track.told)
+		followed = own(track.told) to pace
+		this.path = path
+		var burnt = 0
+		drawn = path.arcs.mapIndexed { n, arc ->
+			val times = ArrayList<Double>()
+			// (Closer together where it turns faster: near in.)
+			val at = DoubleArray(3); val v = DoubleArray(3)
+			val lap = arc.conic.period
+			val least = (min(arc.to, arc.from + (if (lap.isFinite()) lap else Double.MAX_VALUE)) - arc.from) / MOST
+			// (Waiting for a burn many laps off, a lap's drawn.)
+			val last = if (lap.isFinite()) max(arc.from, arc.to - lap) else arc.from
+			var t = if (n == 0) arc.from else last
+			val end = if (n == 0 && lap.isFinite()) min(arc.to, arc.from + lap) else arc.to
+			while (t < end && times.size < MOST) {
+				times += t
+				arc.conic.at(t, at, v)
+				t += max(TURN * length(at) / max(length(v), 1e-30), least)
+			}
+			times += end
+			val points = times.map { s -> DoubleArray(3).also { arc.conic.at(s, it, null) } }
+			Drawn(arc, n, burnt, points, times.toDoubleArray()).also { if (arc.end == Trajectory.End.BURN) burnt++ }
+		}
+	}
+
+	private fun length(a: DoubleArray) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+
+	/** Where the middle of what [arc]'s round is drawn: where it is, if it's round it now, or it's what's looked at; else where it'll be as it's come to. */
+	private fun centre(arc: Trajectory.Arc): DoubleArray = if (now(arc)) view.place(arc.body) else DoubleArray(3).also { play.position(arc.body, path!!.clock(arc.from), it) }
+
+	private fun now(arc: Trajectory.Arc): Boolean = arc.body === path!!.arcs[0].body || arc.body === view.focus || arc.body.star >= 0
+
+	/** Its lines, each [quad] from one place on the screen to the next in a colour. */
+	fun lines(quad: (DoubleArray, DoubleArray, Int, Int) -> Unit) {
+		val p = DoubleArray(3)
+		for (part in drawn) {
+			val centre = centre(part.arc)
+			val colour = if (part.burns == 0) COAST else AFTER[(part.burns - 1) % AFTER.size]
+			var last: DoubleArray? = null
+			for ((k, point) in part.points.withIndex()) {
+				for (c in 0..2) p[c] = centre[c] + point[c]
+				val at = DoubleArray(3)
+				if (!view.screen(p, at) || view.hidden(p)) { part.y[k] = Double.NaN; last = null; continue }
+				part.x[k] = at[0]; part.y[k] = at[1]
+				last?.let { quad(it, at, colour, colour) }
+				last = at
+			}
+		}
+	}
+
+	// --- Its burns ---
+
+	/** Where burn [n] is on the screen, and its marks' places round it; null out of sight, or never come to. */
+	private class Node(val x: Double, val y: Double, val marks: List<Triple<FlightMark, Double, Double>>, val r: DoubleArray, val v: DoubleArray)
+
+	private fun node(n: Int): Node? {
+		val part = drawn.filter { it.arc.end == Trajectory.End.BURN }.getOrNull(n) ?: return null
+		val r = DoubleArray(3); val v = DoubleArray(3)
+		part.arc.conic.at(part.arc.to, r, v)
+		val centre = centre(part.arc)
+		val p = DoubleArray(3) { centre[it] + r[it] }
+		val at = DoubleArray(3)
+		if (!view.screen(p, at) || view.hidden(p)) return null
+		val scale = MapLook.scale()
+		val (pro, normal, out) = Burn.axes(r, v)
+		// (Each a little way along its own way, as it's seen; one coming straight at you still has a way to be pulled.)
+		val step = view.distance * 1e-3
+		fun mark(mark: FlightMark, axis: DoubleArray, sign: Double): Triple<FlightMark, Double, Double> {
+			val there = DoubleArray(3)
+			view.screen(DoubleArray(3) { p[it] + sign * step * axis[it] }, there)
+			val dx = there[0] - at[0]; val dy = there[1] - at[1]
+			val full = view.pixels(step, at[2])
+			val l = hypot(dx, dy).coerceAtLeast(1e-9)
+			val long = ARM * scale * (0.45 + 0.55 * min(l / full, 1.0))
+			return Triple(mark, at[0] + dx / l * long, at[1] + dy / l * long)
+		}
+		return Node(at[0], at[1], listOf(mark(FlightMark.PROGRADE, pro, 1.0), mark(FlightMark.RETROGRADE, pro, -1.0), mark(FlightMark.NORMAL, normal, 1.0),
+			mark(FlightMark.ANTINORMAL, normal, -1.0), mark(FlightMark.RADIAL_OUT, out, 1.0), mark(FlightMark.RADIAL_IN, out, -1.0)), r, v)
+	}
+
+	/** Its marks and words over the lines, and its panel. */
+	fun marks(graphics: GuiGraphics, width: Int, claim: (String, Double, Double) -> Boolean) {
+		if (!here) return
+		val scale = MapLook.scale()
+		val t = now
+		fun word(x: Double, y: Double, text: Component, colour: Int) {
+			if (claim(text.string, x, y + 8 * scale)) MapLook.scaled(graphics, x, y, scale) { MapLook.strip(graphics, 0, 8, text, colour) }
+		}
+		for (part in drawn) {
+			val arc = part.arc
+			val end = part.points.lastIndex
+			// (Where it goes in or out of another's pull, or into the ground; and how near it comes to what it goes to.)
+			val told = when (arc.end) {
+				Trajectory.End.IN -> Component.translatable("map.astronautics.plan.in", arc.next!!.name, FlightWords.clock(arc.to - t))
+				Trajectory.End.OUT -> Component.translatable("map.astronautics.plan.out", arc.body.name, FlightWords.clock(arc.to - t))
+				Trajectory.End.HIT -> Component.translatable("map.astronautics.plan.hit", arc.body.name, FlightWords.clock(arc.to - t))
+				else -> null
+			}
+			if (told != null && !part.y[end].isNaN()) {
+				MapLook.scaled(graphics, part.x[end], part.y[end], scale) { MapLook.diamond(graphics, 0, 0, if (arc.end == Trajectory.End.HIT) BAD else CROSS, 3) }
+				word(part.x[end], part.y[end], told, if (arc.end == Trajectory.End.HIT) BAD else 0xFFFFFF)
+			}
+			if (part.n > 0 && !now(arc)) {
+				val at = DoubleArray(3)
+				val centre = centre(arc)
+				if (view.screen(centre, at) && !view.hidden(centre)) {
+					val r = max(view.pixels(arc.body.radius, at[2]), 3.0 * scale)
+					for (k in 0 until 24) MapLook.line(graphics, at[0] + r * cos(k * RING), at[1] + r * sin(k * RING), at[0] + r * cos((k + 0.6) * RING), at[1] + r * sin((k + 0.6) * RING), 1f, GHOST)
+					word(at[0], at[1] + r, Component.translatable("map.astronautics.plan.then", arc.body.name), 0xB8C4D0)
+				}
+			}
+			// (Its nearest and farthest, after the last burn that's planned.)
+			if (part.burns > 0 && part.burns == path!!.burnt) apsis(arc, true)?.let { (x, y, text) -> word(x, y, text, 0xFFD8A0) }
+			if (part.burns > 0 && part.burns == path!!.burnt) apsis(arc, false)?.let { (x, y, text) -> word(x, y, text, 0xFFD8A0) }
+		}
+		graphics.flush()
+		for (n in burns.indices) {
+			val node = node(n) ?: continue
+			MapLook.scaled(graphics, node.x, node.y, scale) {
+				MapLook.disk(graphics, -5, -5, 10, MapLook.BLACK)
+				MapLook.disk(graphics, -4, -4, 8, if (n == picked) MapLook.AMBER else FlightMark.BURN.colour)
+				MapLook.disk(graphics, -2, -2, 4, MapLook.BLACK)
+			}
+			if (n != picked) continue
+			graphics.flush()
+			for ((mark, x, y) in node.marks) {
+				MapLook.line(graphics, node.x + (x - node.x) * 0.25, node.y + (y - node.y) * 0.25, node.x + (x - node.x) * 0.75, node.y + (y - node.y) * 0.75, 1f, (mark.colour and 0xFFFFFF) or 0x90000000.toInt())
+				Navball.mark(graphics, mark, x, y, scale * if (mark == held) 1.0 else 0.75)
+			}
+		}
+		graphics.flush()
+		panel(graphics, width)
+	}
+
+	/** Where [arc] is nearest ([near]) or farthest from what it's round, if it gets there, and what that is above its ground. */
+	private fun apsis(arc: Trajectory.Arc, near: Boolean): Triple<Double, Double, Component>? {
+		val conic = arc.conic
+		val high = (if (near) conic.periapsis else conic.apoapsis) - arc.body.radius
+		if (!high.isFinite() || high < 0.0 || conic.eccentricity < 1e-3) return null
+		val lap = conic.period
+		var at = conic.periapsisAt + if (near) 0.0 else lap / 2
+		if (lap.isFinite()) while (at < arc.from) at += lap
+		if (at < arc.from || at > arc.to) return null
+		val centre = centre(arc)
+		val p = DoubleArray(3).also { conic.at(at, it, null) }
+		for (k in 0..2) p[k] += centre[k]
+		val on = DoubleArray(3)
+		if (!view.screen(p, on) || view.hidden(p)) return null
+		return Triple(on[0], on[1], Component.translatable(if (near) "map.astronautics.plan.near" else "map.astronautics.plan.far", WaypointMarks.distance(high * SphereFrames.SYSTEM_GRID)))
+	}
+
+	// --- Its panel ---
+
+	private var left = 0
+	private val rows = listOf("time", "prograde", "normal", "radial")
+
+	private fun value(burn: Burn, row: Int) = when (row) { 1 -> burn.prograde; 2 -> burn.normal; else -> burn.radial } * SphereFrames.SYSTEM_GRID
+
+	private fun with(burn: Burn, row: Int, by: Double): Burn {
+		val d = by / SphereFrames.SYSTEM_GRID
+		return when (row) {
+			0 -> burn.copy(time = max(burn.time + by, now + 1.0))
+			1 -> burn.copy(prograde = burn.prograde + d)
+			2 -> burn.copy(normal = burn.normal + d)
+			else -> burn.copy(radial = burn.radial + d)
+		}
+	}
+
+	private val high get() = if (burns.getOrNull(picked) != null) TOP + rows.size * ROW + 3 * 11 + 22 else if (burns.isEmpty()) 34 else 20 + burns.size * 12 + 4
+
+	/** What its panel covers of the map: its left and top, its right and bottom; null if there's none. */
+	fun covers(width: Int): DoubleArray? = if (!here) null else doubleArrayOf(width - WIDE - 6.0, UP.toDouble(), width - 6.0, UP.toDouble() + high)
+
+	private fun panel(graphics: GuiGraphics, width: Int) {
+		val font = Minecraft.getInstance().font
+		left = width - WIDE - 6
+		MapLook.panel(graphics, left, UP, WIDE, high)
+		val x = left + 7
+		val burn = burns.getOrNull(picked)
+		fun text(words: Component, x: Int, y: Int, colour: Int = 0xFFE8EEF4.toInt()) = graphics.drawString(font, words, x, y, colour)
+		fun right(words: Component, to: Int, y: Int, colour: Int = 0xFFE8EEF4.toInt()) = graphics.drawString(font, words, to - font.width(words), y, colour)
+		if (burn == null) {
+			text(Component.translatable("map.astronautics.plan"), x, UP + 7, 0xFFFFFFA0.toInt())
+			if (burns.isEmpty()) text(Component.translatable("map.astronautics.plan.hint"), x, UP + 20, 0xFFA8B4C0.toInt())
+			for ((n, each) in burns.withIndex()) {
+				text(Component.literal("${n + 1}  " + FlightWords.clock(each.time - now)), x, UP + 20 + n * 12)
+				right(speed(each.size * SphereFrames.SYSTEM_GRID), left + WIDE - 7, UP + 20 + n * 12, FlightMark.BURN.colour)
+			}
+			return
+		}
+		text(Component.translatable("map.astronautics.plan.burn", picked + 1, burns.size), x, UP + 7, 0xFFFFFFA0.toInt())
+		right(Component.translatable("map.astronautics.plan.delete"), left + WIDE - 7, UP + 7, BAD or (0xFF shl 24))
+		for ((k, row) in rows.withIndex()) {
+			val y = UP + TOP + k * ROW
+			text(Component.translatable("map.astronautics.plan.$row"), x, y + 3, when (k) { 0 -> 0xFFA8B4C0.toInt(); 1 -> FlightMark.PROGRADE.colour; 2 -> FlightMark.NORMAL.colour; else -> FlightMark.RADIAL_OUT.colour })
+			for ((side, sign) in listOf(MINUS to "-", PLUS to "+")) {
+				graphics.fill(left + side, y, left + side + 12, y + 12, MapLook.STEEL)
+				graphics.fill(left + side + 1, y + 1, left + side + 11, y + 11, MapLook.HULL or (0xFF shl 24))
+				graphics.drawCenteredString(font, sign, left + side + 6, y + 2, 0xFFFFFFFF.toInt())
+			}
+			val words = if (k == 0) Component.literal(FlightWords.clock(burn.time - now)) else speed(value(burn, k))
+			graphics.drawCenteredString(font, words, left + (MINUS + 12 + PLUS) / 2, y + 2, 0xFFFFFFFF.toInt())
+		}
+		var y = UP + TOP + rows.size * ROW + 3
+		text(Component.translatable("map.astronautics.plan.total"), x, y, 0xFFA8B4C0.toInt())
+		right(speed(burn.size * SphereFrames.SYSTEM_GRID), left + WIDE - 7, y, FlightMark.BURN.colour)
+		y += 11
+		// (How long it burns: by what the server's found its engines to give, for the first.)
+		val pull = computer?.guide?.takeIf { it.lasts.isFinite() && it.lasts > 0 }?.let { it.left / it.lasts }
+		text(Component.translatable("map.astronautics.plan.lasts"), x, y, 0xFFA8B4C0.toInt())
+		right(Component.literal(pull?.let { FlightWords.clock(burn.size * SphereFrames.SYSTEM_GRID / it) } ?: "—"), left + WIDE - 7, y)
+		y += 11
+		drawn.lastOrNull { it.burns == picked + 1 }?.let { outcome(it) }?.let { for ((k, line) in font.split(it, WIDE - 14).withIndex()) graphics.drawString(font, line, x, y + k * 10, 0xFFFFD8A0.toInt()) }
+	}
+
+	private fun speed(v: Double): Component = Component.translatable("map.astronautics.plan.speed", "%,.1f".format(v + 0.0).let { if (it == "-0.0") "0.0" else it })
+
+	/** What comes of a burn: where [part], its last stretch, has it end up. */
+	private fun outcome(part: Drawn): Component? {
+		val conic = part.arc.conic
+		val r = part.arc.body.radius
+		fun high(d: Double) = WaypointMarks.distance((d - r) * SphereFrames.SYSTEM_GRID)
+		return if (conic.periapsis < r) Component.translatable("map.astronautics.plan.hits", part.arc.body.name)
+			else if (conic.apoapsis.isInfinite()) Component.translatable("map.astronautics.plan.passes", part.arc.body.name, high(conic.periapsis))
+			else Component.translatable("map.astronautics.plan.orbit", part.arc.body.name, high(conic.periapsis), high(conic.apoapsis))
+	}
+
+	// --- The mouse ---
+
+	private fun inPanel(px: Double, py: Double) = here && px >= left && px < left + WIDE && py >= UP && py < UP + high
+
+	private fun row(px: Double, py: Double): Int? = ((py - UP - TOP) / ROW).toInt().takeIf { burns.getOrNull(picked) != null && py >= UP + TOP && it in rows.indices && px >= left }
+
+	private fun step(row: Int): Double = (if (Screen.hasShiftDown()) 10.0 else if (Screen.hasControlDown()) 0.1 else 1.0) * if (row == 0) 10.0 else 1.0
+
+	/** Pressed at ([px], [py]); whether it was on any of this. */
+	fun pressed(px: Double, py: Double, button: Int): Boolean {
+		if (!here) return false
+		if (inPanel(px, py)) {
+			val burn = burns.getOrNull(picked)
+			if (burn == null) { ((py - UP - 20) / 12).toInt().takeIf { py >= UP + 20 && it in burns.indices }?.let { picked = it }; return true }
+			if (py < UP + TOP - 2) { if (px > left + WIDE - 50) remove(picked) else picked = -1; return true }
+			val row = row(px, py) ?: return true
+			val at = px - left
+			if (at >= MINUS && at < MINUS + 12) set(with(burn, row, -step(row))) else if (at >= PLUS && at < PLUS + 12) set(with(burn, row, step(row)))
+			return true
+		}
+		val near = 8 * MapLook.scale()
+		node(picked)?.let { node ->
+			node.marks.filter { hypot(it.second - px, it.third - py) < near }.minByOrNull { hypot(it.second - px, it.third - py) }?.let { if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) { held = it.first; return true } }
+		}
+		for (n in burns.indices) node(n)?.takeIf { hypot(it.x - px, it.y - py) < near }?.let {
+			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) remove(n) else { picked = n; moving = true }
+			return true
+		}
+		if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || burns.size >= FlightPlan.MOST) return false
+		val t = along(px, py, 5 * MapLook.scale()) ?: return false
+		add(Burn(max(t, now + 5.0)))
+		moving = true
+		return true
+	}
+
+	/** A burn put into the plan, and picked. */
+	fun add(burn: Burn) {
+		burns = (burns + burn).sortedBy { it.time }
+		picked = burns.indexOf(burn)
+		changed()
+	}
+
+	private fun remove(n: Int) {
+		if (n !in burns.indices) return
+		burns = burns.filterIndexed { k, _ -> k != n }
+		picked = -1
+		changed()
+	}
+
+	/** The picked one made [burn]. */
+	fun set(burn: Burn) {
+		if (picked !in burns.indices) return
+		burns = burns.toMutableList().also { it[picked] = burn }.sortedBy { it.time }
+		picked = burns.indexOf(burn)
+		changed()
+	}
+
+	fun dragged(px: Double, py: Double, dx: Double, dy: Double): Boolean {
+		val burn = burns.getOrNull(picked) ?: return held != null || moving
+		held?.let { mark ->
+			val node = node(picked) ?: return true
+			val (_, x, y) = node.marks.first { it.first == mark }
+			val l = hypot(x - node.x, y - node.y).coerceAtLeast(1e-9)
+			// (A pixel's a five-hundredth of how fast it's going: finer with Shift or Ctrl.)
+			val by = (dx * (x - node.x) + dy * (y - node.y)) / l / MapLook.scale() * length(node.v) / 500 * SphereFrames.SYSTEM_GRID * (if (Screen.hasShiftDown() || Screen.hasControlDown()) 0.05 else 1.0)
+			set(when (mark) {
+				FlightMark.PROGRADE -> with(burn, 1, by)
+				FlightMark.RETROGRADE -> with(burn, 1, -by)
+				FlightMark.NORMAL -> with(burn, 2, by)
+				FlightMark.ANTINORMAL -> with(burn, 2, -by)
+				FlightMark.RADIAL_OUT -> with(burn, 3, by)
+				else -> with(burn, 3, -by)
+			})
+			return true
+		}
+		if (!moving) return false
+		// (Along the way before it only: what's after it is its own doing.)
+		along(px, py, 40 * MapLook.scale(), picked)?.let { set(burn.copy(time = max(it, now + 1.0))) }
+		return true
+	}
+
+	fun released(): Boolean {
+		val was = held != null || moving
+		held = null; moving = false
+		if (was) send()
+		return was
+	}
+
+	fun scrolled(px: Double, py: Double, by: Double): Boolean {
+		if (!inPanel(px, py)) return false
+		val row = row(px, py) ?: return true
+		set(with(burns[picked], row, by * step(row)))
+		return true
+	}
+
+	/** When its ship's nearest ([px], [py]) on the screen, within [reach] of it; along the stretch before burn [only] if given. */
+	private fun along(px: Double, py: Double, reach: Double, only: Int? = null): Double? {
+		var best = reach
+		var at: Double? = null
+		for (part in drawn) {
+			if (only != null && part.burns != only) continue
+			for (k in 1 until part.points.size) {
+				if (part.y[k].isNaN() || part.y[k - 1].isNaN()) continue
+				val x = part.x[k - 1]; val y = part.y[k - 1]
+				val dx = part.x[k] - x; val dy = part.y[k] - y
+				val s = (((px - x) * dx + (py - y) * dy) / max(dx * dx + dy * dy, 1e-9)).coerceIn(0.0, 1.0)
+				val off = hypot(x + s * dx - px, y + s * dy - py)
+				if (off < best) { best = off; at = part.times[k - 1] + s * (part.times[k] - part.times[k - 1]) }
+			}
+		}
+		return at
+	}
+
+	/** Where its ship'll be at [t], on the screen (tests). */
+	fun shown(t: Double): Pair<Double, Double>? {
+		val part = drawn.firstOrNull { t >= it.times.first() && t <= it.times.last() } ?: return null
+		val centre = centre(part.arc)
+		val p = DoubleArray(3).also { part.arc.conic.at(t, it, null) }
+		for (k in 0..2) p[k] += centre[k]
+		val at = DoubleArray(3)
+		return if (view.screen(p, at)) at[0] to at[1] else null
+	}
+
+	private fun changed() {
+		edited = Util.getMillis()
+		unsent = true
+		follow()
+	}
+
+	private fun send() {
+		val computer = computer ?: return
+		if (!unsent) return
+		unsent = false
+		sent = Util.getMillis(); edited = sent
+		AstronauticsNetwork.toServer(FlightComputers.Edit(computer.blockPos.asLong(), play.system.star.id, burns.map { FlightComputers.Sent(it.time, it.prograde, it.normal, it.radial) }, now - view.now))
+	}
+
+	private companion object {
+		/** How far off a computer may be (blocks): aboard its ship. */
+		const val REACH = 64.0
+
+		/** How often what's being changed is sent, and how long after that the server's word for it is taken again (ms). */
+		const val SENDS = 150L
+		const val SETTLES = 700L
+
+		/** The most points a stretch is drawn by, and how far round it goes between two (radians or so). */
+		const val MOST = 400
+		const val TURN = 0.04
+
+		/** How far off a burn its marks are (the map's pixels). */
+		const val ARM = 30.0
+
+		const val WIDE = 168
+		const val UP = 34
+		const val TOP = 20
+		const val ROW = 15
+		const val MINUS = 62
+		const val PLUS = 149
+
+		val COAST = 0xFF60FF80.toInt()
+		val AFTER = intArrayOf(0xFFFFB84D.toInt(), 0xFFE070F0.toInt(), 0xFF50E0F0.toInt(), 0xFFFF8A5C.toInt())
+		const val CROSS = 0xB0C8E0
+		const val BAD = 0xFF6050
+		val GHOST = 0xA0B8C4D0.toInt()
+		const val RING = PI / 12
+	}
+}

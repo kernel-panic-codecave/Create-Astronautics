@@ -68,7 +68,8 @@ object Belts {
 		val t = LocalFrames.now(server)
 		val r = DoubleArray(3)
 		for (frame in LocalFrames.frames(server)) {
-			if (frame.beside != null || frame.passage != null || NaturalWormholes.isView(server, frame.id)) continue
+			// (Run fast, it's past them before they'd be there.)
+			if (frame.beside != null || frame.passage != null || frame.pace != 1.0 || NaturalWormholes.isView(server, frame.id)) continue
 			val star = SystemDimensions.starOf(frame.parent) ?: continue
 			val level = server.getLevel(frame.key) ?: continue
 			if (level.players().isEmpty() && LocalFrames.ships(level).isEmpty()) continue
@@ -80,7 +81,7 @@ object Belts {
 
 	/** [frame], if it's come within reach of [field]: by it from now on, all that's in it where it was. */
 	private fun come(server: MinecraftServer, frame: LocalFrames.Frame, level: ServerLevel, field: LocalFrames.Field, orbit: Conic, t: Double) {
-		if (frame.beside != null || frame.parent != SystemDimensions.key(field.star)) return
+		if (frame.beside != null || frame.pace != 1.0 || frame.parent != SystemDimensions.key(field.star)) return
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		val m = DoubleArray(3)

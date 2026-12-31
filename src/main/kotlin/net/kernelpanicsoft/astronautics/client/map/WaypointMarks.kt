@@ -56,6 +56,6 @@ object WaypointMarks {
 		}
 	}
 
-	/** [blocks] as it's told: m, or km past a thousand. */
-	fun distance(blocks: Double): String = if (blocks < 1000.0) "${blocks.roundToInt()} m" else "%.1f km".format(blocks / 1000.0)
+	/** [blocks] as it's told: m, or km past a thousand (whole ones, past ten thousand of those). */
+	fun distance(blocks: Double): String = if (blocks < 1000.0) "${blocks.roundToInt()} m" else if (blocks < 1e7) "%.1f km".format(blocks / 1000.0) else "%,.0f km".format(blocks / 1000.0)
 }

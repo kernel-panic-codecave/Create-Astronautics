@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.Grid
@@ -371,6 +372,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val w = width.toDouble(); val h = height.toDouble()
 		planet()?.let { view.profile(graphics, it, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), come, closeUp?.light ?: 1.0) }
 		closeUp?.draw(graphics, game.level!!, mouseX.toDouble(), mouseY.toDouble())
+		// (What's been seen from orbit as well, painted over its own ground till that's all there is.)
+		if (painted > 0.0 && eye != null) planet()?.let { view.surveyed(graphics, it, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), painted * come, closeUp?.light ?: 1.0) }
 		if (painted > 0.0) view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), painted * come, closeUp?.light ?: 1.0)
 		// (Its lines are the painted map's: flat, they'd run through the hills.)
 		if (config.grid && painted > 0.5) grid(graphics, view)
@@ -412,8 +415,9 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			MapLook.strip(graphics, width / 2, 20, Component.literal(MapDegrees.name(shape, player.blockX, player.blockZ, PLACES)))
 			MapLook.strip(graphics, width / 2, height - 54, Component.literal(MapDegrees.name(shape, askedX, askedZ, PLACES)))
 		}
-		val spot = under
-		MapLook.strip(graphics, width / 2, height - 41, if (spot != null && spot.x == askedX && spot.z == askedZ)
+		// (Not been to: as it's seen from orbit, if it is.)
+		val spot = under?.takeIf { it.x == askedX && it.z == askedZ } ?: planet()?.let { Surveyed.spot(Satellites.Planet(it.star, it.body.path), askedX, askedZ) }
+		MapLook.strip(graphics, width / 2, height - 41, if (spot != null)
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
 			else Component.translatable("map.astronautics.unseen", askedX, askedZ))
 		dial(graphics)
@@ -448,6 +452,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		MapLook.strip(graphics, width / 2, 20, view.told())
 		graphics.flush()
 		dial(graphics)
+		WarpBar.draw(graphics, width, height, mouseX, mouseY)
 		navball(graphics)
 		super.render(graphics, mouseX, mouseY, partial)
 		dawn(graphics)
@@ -555,7 +560,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) MapDial.at(mouseX, mouseY, height)?.let { dialing = true; raise(it); return true }
 		if (super.mouseClicked(mouseX, mouseY, button)) return true
 		galaxy?.let { return it.mouseClicked(mouseX, mouseY, button) }
-		if (system != null) { pressX = mouseX; pressY = mouseY; dragging = true; return true }
+		if (system != null && WarpBar.pressed(mouseX, mouseY)) return true
+		system?.let { view -> pressX = mouseX; pressY = mouseY; dragging = !view.plan.pressed(mouseX, mouseY, button); return true }
 		if (inList(mouseX, mouseY)) {
 			val waypoint = rowAt(mouseX, mouseY)?.let { marks[it] } ?: return true
 			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) edit(waypoint) else MapClient.nearest(waypoint, x, z).let { (wx, wz) -> following = false; x = wx; z = wz; home() }
@@ -580,6 +586,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	}
 
 	override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
+		if (system?.plan?.released() == true) return true
 		// (A click on a body, not a drag: that's looked at.)
 		if (dragging && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hypot(mouseX - pressX, mouseY - pressY) < 3) system?.let { view ->
 			extra = 0.0
@@ -595,7 +602,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
 		if (dialing) { raise(MapDial.along(mouseY, height)); return true }
 		galaxy?.let { return it.mouseDragged(mouseX, mouseY, button, dragX, dragY) }
-		system?.let { if (dragging) it.turn(dragX, dragY); return true }
+		system?.let { if (!it.plan.dragged(mouseX, mouseY, dragX, dragY) && dragging) it.turn(dragX, dragY); return true }
 		if (turning != null) { turning = true; closeUp?.turn(dragX, -dragY); return true }
 		if (!dragging) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY)
 		following = false
@@ -608,7 +615,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
 		if (galaxy != null) { scrollGalaxy(scrollY); return true }
-		if (system != null) { zoomSystem(-scrollY / 2); return true }
+		system?.let { if (!it.plan.scrolled(mouseX, mouseY, scrollY)) zoomSystem(-scrollY / 2); return true }
 		if (inList(mouseX, mouseY)) { listed -= scrollY.roundToInt(); return true }
 		zoom(2.0.pow(-scrollY / 2), mouseX, mouseY)
 		return true
@@ -628,6 +635,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		when {
 			MapClient.MAP.matches(keyCode, scanCode) -> onClose()
+			system != null && WarpBar.key(keyCode, scanCode) -> Unit
 			system != null && (MapClient.ZOOM_IN.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_ADD) -> zoomSystem(-1.0)
 			system != null && (MapClient.ZOOM_OUT.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) -> zoomSystem(1.0)
 			MapClient.ZOOM_IN.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_ADD -> zoom(0.5, width / 2.0, height / 2.0)

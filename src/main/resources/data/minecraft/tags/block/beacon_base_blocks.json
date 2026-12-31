@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "astronautics:inconel_block",
+    "astronautics:nickel_block",
+    "astronautics:chromium_block"
+  ]
+}

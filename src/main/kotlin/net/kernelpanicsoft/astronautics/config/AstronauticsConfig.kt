@@ -206,6 +206,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.flight.dampener_time.comment"),
 				default = 0.6,
 			)
+			val timeWarp by double(
+				title = Component.translatable("config.astronautics.flight.time_warp"),
+				comment = Component.translatable("config.astronautics.flight.time_warp.comment"),
+				default = 1000.0,
+			)
 		}
 
 		/** The galaxy a new world gets (saved with it once made: changing these later leaves existing worlds' alone). */

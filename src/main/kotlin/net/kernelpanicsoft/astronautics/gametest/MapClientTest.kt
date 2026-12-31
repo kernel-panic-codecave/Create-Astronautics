@@ -5,12 +5,25 @@ import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
-import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.level.block.HorizontalDirectionalBlock
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.Vec3
 import org.joml.Quaterniond
 import org.joml.Vector3d
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlock
-import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.client.flight.FlightClient
+import net.kernelpanicsoft.astronautics.client.flight.NavballPick
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
+import net.minecraft.client.Minecraft
+import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightMark
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.panel.FittedModule
+import net.kernelpanicsoft.astronautics.content.flight.panel.PanelSlot
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
@@ -33,8 +46,26 @@ import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapShape
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.physics.toDegrees
+import net.kernelpanicsoft.astronautics.map.Satellites
+import net.kernelpanicsoft.astronautics.content.survey.SurveyScanner
+import net.kernelpanicsoft.astronautics.physics.galaxy.Survey
+import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
+import net.kernelpanicsoft.astronautics.client.map.ScannerScreen
+import net.kernelpanicsoft.astronautics.client.map.Surveyed
+import net.kernelpanicsoft.astronautics.map.MapKey
+import net.kernelpanicsoft.astronautics.map.MapTile
+import net.kernelpanicsoft.astronautics.map.SharedMaps
+import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
+import net.kernelpanicsoft.astronautics.space.FarShips
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import java.util.UUID
+import kotlin.math.sqrt
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.TimeWarp
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.client.map.WarpBar
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetLand
@@ -54,6 +85,14 @@ import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.random.Random
+import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
+import net.minecraft.world.level.block.DirectionalBlock
+import kotlin.math.sqrt
 
 /**
  * The ground's map (client/map): what's loaded round the player is mapped as it is, what's built shows, ground that isn't loaded any more
@@ -109,18 +148,18 @@ class MapClientTest {
 				waitTicks(80)
 				val at = computeOnClient { Navball.attitude() } ?: error("no attitude in space")
 				val marks = at.marks.toMap()
-				val prograde = marks[Navball.Mark.PROGRADE] ?: error("no prograde: going ${at.velocity}")
+				val prograde = marks[FlightMark.PROGRADE] ?: error("no prograde: going ${at.velocity}")
 				CreateAstronautics.LOGGER.info("Map: columns apart, navball: over {}, {} up, {} a second, prograde {} of the nose, {} of up, {} of east", at.body?.name, at.altitude,
 					at.velocity!!.length(), prograde.dot(at.forward), prograde.dot(at.sky), prograde.dot(at.east))
 				check(at.body?.name == earth.name) { "it's over ${at.body?.name}" }
 				check(abs(prograde.dot(at.sky)) < 0.02) { "on a round orbit, prograde's ${prograde.dot(at.sky)} up" }
 				check(prograde.dot(at.east) > 0.7) { "an orbit going east, prograde's ${prograde.dot(at.east)} east" }
-				check(abs(marks[Navball.Mark.NORMAL]!!.dot(at.sky)) < 0.02 && marks[Navball.Mark.RADIAL_OUT]!!.dot(at.sky) > 0.99) { "its marks aren't at right angles" }
+				check(abs(marks[FlightMark.NORMAL]!!.dot(at.sky)) < 0.02 && marks[FlightMark.RADIAL_OUT]!!.dot(at.sky) > 0.99) { "its marks aren't at right angles" }
 				takeScreenshot("map_navball$under")
 				// (Looking along the way it goes.)
 				runOnClient { mc -> mc.player!!.let { it.yRot = toDegrees(atan2(-prograde.x, prograde.z)).toFloat(); it.xRot = -toDegrees(asin(prograde.y)).toFloat() } }
 				waitTicks(20)
-				val along = computeOnClient { Navball.attitude()!!.let { now -> now.marks.toMap()[Navball.Mark.PROGRADE]!!.dot(now.forward) } }
+				val along = computeOnClient { Navball.attitude()!!.let { now -> now.marks.toMap()[FlightMark.PROGRADE]!!.dot(now.forward) } }
 				check(along > 0.98) { "looking prograde, its mark's $along of the nose" }
 				takeScreenshot("map_navball_prograde$under")
 				runOnClient { it.setScreen(MapScreen(null)) }
@@ -147,7 +186,8 @@ class MapClientTest {
 	private fun ClientGameTestContext.flown(world: TestSingleplayerContext) {
 		world.command("gamemode creative @a")
 		waitTicks(10)
-		val seat = AstronauticsBlocks.COCKPIT.get().defaultBlockState()
+		val seat = AstronauticsBlocks.HELM_SEAT.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
+		val panel = AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState().setValue(ControlPanelBlock.FACING, Direction.NORTH)
 		world.onServer { server ->
 			val player = server.playerList.players.first()
 			val level = player.serverLevel()
@@ -155,20 +195,41 @@ class MapClientTest {
 			val all = ArrayList<BlockPos>()
 			for (dx in -2..2) for (dz in -2..2) at.offset(dx, -1, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
 			level.setBlock(at, seat, Block.UPDATE_ALL)
-			all += at
-			(seat.block as? MultiblockMain)?.let { main -> main.build(level, at, seat); all += main.spaces(at, seat) }
+			level.setBlock(at.north(), panel, Block.UPDATE_ALL)
+			(level.getBlockEntity(at.north()) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.YOKE.get()))
+			// (A navball beside it, and what turns it.)
+			level.setBlock(at.north().east(), panel, Block.UPDATE_ALL)
+			(level.getBlockEntity(at.north().east()) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.NAVBALL.get()))
+			// (And a flight plan's screen, its computer, and an engine for it.)
+			level.setBlock(at.north().west(), panel, Block.UPDATE_ALL)
+			(level.getBlockEntity(at.north().west()) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.PLAN.get()))
+			all += at.north().west()
+			at.south(2).let { level.setBlock(it, AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL); all += it }
+			at.offset(0, -1, 3).let { pos ->
+				val engine = AstronauticsBlocks.ION_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH)
+				level.setBlock(pos, engine, Block.UPDATE_ALL)
+				val main = engine.block as MultiblockMain
+				main.build(level, pos, engine)
+				all += pos; all += main.spaces(pos, engine)
+			}
+			for (side in listOf(at.west(2), at.east(2))) level.setBlock(side, AstronauticsBlocks.GYROSCOPE.get().defaultBlockState(), Block.UPDATE_ALL).also { all += side }
+			all += at; all += at.north(); all += at.north().east()
 			SubLevelAssemblyHelper.assembleBlocks(level, at.below(), all, BoundingBox3i(BlockPos(all.minOf { it.x }, all.minOf { it.y }, all.minOf { it.z }), BlockPos(all.maxOf { it.x }, all.maxOf { it.y }, all.maxOf { it.z })))
 		}
 		waitTicks(40)
+		var helm = BlockPos.ZERO
 		world.onServer { server ->
 			val player = server.playerList.players.first()
 			val level = player.serverLevel()
-			val box = LocalFrames.ships(level).single().plot.boundingBox
-			val cockpit = BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { level.getBlockState(it).`is`(seat.block) }.immutable()
-			SeatBlock.sitDown(level, cockpit, player)
+			helm = Flight.loaded(level).first { (level.getBlockEntity(it) as? ControlPanelBlockEntity)?.flies == true }
+			SeatBlock.sitDown(level, helm.south(), player)
 		}
 		waitTicks(20)
-		val ahead = CockpitBlock.forward(seat).let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
+		// (Their own click takes the yoke.)
+		runOnClient { mc -> mc.gameMode!!.useItemOn(mc.player!!, InteractionHand.MAIN_HAND, BlockHitResult(Vec3.atLowerCornerOf(helm).add(0.5, 0.75, 0.25), Direction.UP, helm, false)) }
+		waitTicks(10)
+		check(computeOnClient { FlightClient.helm } == helm) { "clicked, the yoke isn't in hand" }
+		val ahead = ControlPanelBlock.forward(panel).let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
 		for ((n, turn) in listOf(Quaterniond(), Quaterniond().rotateYXZ(1.1, 0.5, 0.3)).withIndex()) {
 			world.onServer { server ->
 				val ship = LocalFrames.ships(server.playerList.players.first().serverLevel()).single()
@@ -181,15 +242,126 @@ class MapClientTest {
 			val pose = Quaterniond()
 			world.onServer { server -> pose.set(LocalFrames.ships(server.playerList.players.first().serverLevel()).single().logicalPose().orientation()) }
 			val nose = pose.transform(Vector3d(ahead))
-			val now = computeOnClient { mc -> check(PilotInput.cockpit(mc.player!!) != null) { "not sat in the cockpit" }; Navball.attitude()!! }
+			val now = computeOnClient { mc -> check(mc.player!!.isPassenger && FlightClient.helm != null) { "not at the helm" }; Navball.attitude()!! }
 			CreateAstronautics.LOGGER.info("Map: columns apart, navball flown: the ship's nose {}, the ball's {}, over {}, going {}", nose, now.forward, now.body?.name, now.velocity)
 			check(now.altitude < 1.0e6) { "from a ship's seat it's said to be ${now.altitude} up" }
 			check(now.forward.dot(nose) > 0.999) { "the ship's nose is $nose, the navball's ${now.forward}" }
 			check(n == 0 || nose.dot(ahead) < 0.9) { "the ship wasn't turned" }
 			takeScreenshot("map_navball_ship$n")
 		}
+		marked(world)
+		planned(world)
 		world.onServer { server -> server.playerList.players.first().stopRiding() }
 		shipOrbits(world)
+	}
+
+	/** Marks clicked on the panel's navball, one after another as they come into sight: SAS turns the ship's nose to each, and keeps it there round its orbit. */
+	private fun ClientGameTestContext.marked(world: TestSingleplayerContext) {
+		fun ball(mc: Minecraft) = (mc.level!!.getBlockEntity(FlightClient.helm!!.east()) as ControlPanelBlockEntity).let { it to it.modules.single() }
+		for (n in 0 until 3) {
+			val (mark, at) = computeOnClient { mc -> ball(mc).let { (panel, fitted) ->
+				FlightMark.entries.filter { it != (FlightMark.of(panel.settings[ControlChannels.SAS_MODE.get()])) }.firstNotNullOfOrNull { mark -> NavballPick.where(panel, fitted, mark)?.let { mark to it } }
+			} } ?: error("no mark in sight on the navball")
+			// (Where a look at it from their eye meets the panel's shape, as the game has it.)
+			val done = computeOnClient { mc ->
+				val (panel, fitted) = ball(mc)
+				val eye = NavballPick.eye(panel)!!.let { Vec3(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }.add(Vec3.atLowerCornerOf(panel.blockPos))
+				val hit = panel.blockState.getShape(mc.level!!, panel.blockPos).clip(eye, eye.lerp(at, 1.5), panel.blockPos) ?: error("a look at $mark on the ball misses the panel")
+				"${mc.gameMode!!.useItemOn(mc.player!!, InteractionHand.MAIN_HAND, hit)}, picked ${NavballPick.mark(panel, fitted, hit.location)}"
+			}
+			waitTicks(5)
+			val set = computeOnClient { mc -> FlightMark.of(ball(mc).first.settings[ControlChannels.SAS_MODE.get()]) }
+			check(set == mark) { "$mark clicked on the navball, SAS holds $set ($done)" }
+			waitTicks(160)
+			val off = computeOnClient { Navball.attitude()!!.let { now -> now.marks.toMap()[mark]!!.dot(now.forward) } }
+			CreateAstronautics.LOGGER.info("Map: columns apart, navball's {} clicked: the nose is {} of it", mark, off)
+			check(off > 0.995) { "SAS held to $mark, the nose is $off of it" }
+			// (Turned a bit off it, so the next is in sight.)
+			runOnClient { it.player!!.xRot = 45f; it.player!!.yRot += 35f }
+			waitTicks(5)
+			takeScreenshot("map_navball_held$n")
+			runOnClient { it.player!!.yRot -= 35f }
+			if (n < 2) { nudge(world); waitTicks(4) }
+		}
+	}
+
+	/**
+	 * A flight planned on the map: its path clicked, a burn's there; pulled by its marks and set in its panel, the way on goes with it, out
+	 * to the Moon's; and the panel's screen and navball have it too.
+	 */
+	private fun ClientGameTestContext.planned(world: TestSingleplayerContext) {
+		fun plan(mc: Minecraft) = (mc.screen as MapScreen).system!!.plan
+		runOnClient { it.setScreen(MapScreen(null)) }
+		for (i in 0 until 60) { if (computeOnClient { plan(it).here }) break; waitTicks(5) }
+		check(computeOnClient { plan(it).here }) { "a computer aboard, there's no plan to be made" }
+		runOnClient { mc -> (mc.screen as MapScreen).system!!.let { it.look(it.focus, 0.9, 1.1, 5.0 * it.focus.radius) } }
+		waitTicks(20)
+		takeScreenshot("map_plan_none")
+		// (Clicked a bit on along it, wherever that's in sight.)
+		val (t, at) = computeOnClient { mc ->
+			val now = (mc.screen as MapScreen).system!!.now
+			val lap = plan(mc).path!!.arcs[0].conic.period
+			(4..36).firstNotNullOfOrNull { n -> (now + lap * n / 40).let { t -> plan(mc).shown(t)?.let { t to it } } }
+		} ?: error("none of its path's in sight")
+		runOnClient { mc -> mc.screen!!.let { it.mouseClicked(at.first, at.second, 0); it.mouseReleased(at.first, at.second, 0) } }
+		waitTicks(20)
+		val burn = computeOnClient { mc -> plan(mc).path!!.arcs[0] }
+		check(burn.end == Trajectory.End.BURN && abs(burn.to - t) < 0.05 * burn.conic.period) { "clicked at $t, the burn's at ${burn.to} (${burn.end})" }
+		// (A bit, and enough to get to the Moon's distance.)
+		for ((name, part) in listOf("raised" to 0.12, "moon" to 0.405)) {
+			runOnClient { mc -> plan(mc).let { p -> p.set(Burn(burn.to, prograde = part * sqrt(burn.body.gm / (burn.body.radius + burn.conic.periapsis) * 2))) } }
+			waitTicks(30)
+			if (name == "moon") runOnClient { mc -> (mc.screen as MapScreen).system!!.let { it.back(170.0 * it.focus.radius) } }
+			waitTicks(40)
+			CreateAstronautics.LOGGER.info("Map: columns apart, plan {}: {}", name, computeOnClient { mc -> plan(mc).path!!.arcs.joinToString { "${it.body} ${it.end} ${it.conic.periapsis / it.body.radius} to ${it.conic.apoapsis / it.body.radius}" } })
+			takeScreenshot("map_plan_$name")
+		}
+		// (The server has it, and tells of it.)
+		val far = computeOnClient { mc -> plan(mc).path!!.arcs[1].conic.apoapsis / burn.body.radius }
+		check(far > 10.0) { "burnt, its orbit's farthest is $far radii" }
+		runOnClient { it.setScreen(null) }
+		waitTicks(30)
+		val (left, marked) = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.left to Navball.attitude()!!.marks.toMap()[FlightMark.BURN] }
+		CreateAstronautics.LOGGER.info("Map: columns apart, plan told: {} a second left, its mark {}", left, marked)
+		check(left != null && left > 10.0 && marked != null) { "the plan made, the ship's told nothing of it: $left, $marked" }
+		runOnClient { it.player!!.xRot = 40f; it.player!!.yRot -= 25f }
+		waitTicks(10)
+		takeScreenshot("map_plan_panel")
+		// (A lap on, time enough to turn to it. Time run on to it, from the map; stopped in time to turn to it.)
+		runOnClient { it.setScreen(MapScreen(null)) }
+		waitTicks(30)
+		world.onServer { server ->
+			val level = server.playerList.players.first().serverLevel()
+			val computer = Flight.loaded(level).firstNotNullOf { level.getBlockEntity(it) as? FlightComputerBlockEntity }
+			FlightComputers.edit(level, computer.blockPos, computer.plan.star, listOf(Burn(burn.to + 1.5 * burn.conic.period, prograde = 0.02 * sqrt(burn.body.gm / burn.body.radius))))
+		}
+		waitTicks(30)
+		runOnClient { mc -> WarpBar.shown(6).let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0) } }
+		waitTicks(25)
+		check(computeOnClient { WarpBar.pace() } > 5.0) { "time warp clicked, the ship's at the game's pace: ${computeOnClient { TimeWarp.told.held }}" }
+		takeScreenshot("map_warp")
+		runOnClient { it.setScreen(null) }
+		waitTicks(5)
+		takeScreenshot("map_warp_over")
+		for (i in 0 until 200) { if (computeOnClient { TimeWarp.told.asked } <= 1.0) break; waitTicks(5) }
+		waitTicks(10)
+		val before = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.let { it.from - TimeWarp.own(mc.level!!, SpaceClock.seconds(mc.level!!)) } }
+		CreateAstronautics.LOGGER.info("Map: columns apart, time warp stopped for {}, {} s before the burn", computeOnClient { TimeWarp.told.held }, before)
+		takeScreenshot("map_warp_burn")
+		check(before != null && before in 45.0..61.0) { "time warp stopped $before s before the burn" }
+		world.onServer { server ->
+			val level = server.playerList.players.first().serverLevel()
+			val computer = Flight.loaded(level).first { level.getBlockEntity(it) is FlightComputerBlockEntity }
+			FlightComputers.edit(level, computer, 0L, emptyList())
+		}
+		waitTicks(10)
+	}
+
+	/** SAS back to its heading, and the ship put askew of its marks. */
+	private fun nudge(world: TestSingleplayerContext) = world.onServer { server ->
+		val level = server.playerList.players.first().serverLevel()
+		val ship = LocalFrames.ships(level).single()
+		RigidBodyHandle.of(ship)?.let { h -> h.teleport(Vector3d(ship.logicalPose().position()), Quaterniond(ship.logicalPose().orientation()).rotateYXZ(0.7, 0.5, 0.0)) }
 	}
 
 	/** The ship left behind, round Earth, seen on the map from the Moon: its orbit is where it is, and it's to be clicked. */
@@ -326,7 +498,7 @@ class MapClientTest {
 				}
 				// (Over the same place either side of the change.)
 				runOnClient { (it.screen as MapScreen).look(from.first.toDouble(), from.second.toDouble(), 300.0) }
-				for (i in 0 until 60) { if (computeOnClient { mc -> Profile.of(PlanetGravity.of(mc.level!!)!!, true) != null }) break; waitTicks(20) }
+				for (i in 0 until 60) { if (computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.let { Profile.of(Satellites.Planet(it.star, it.body.path), it.shape, true) } != null }) break; waitTicks(20) }
 				waitTicks(40)
 				takeScreenshot("map_system_ground$under")
 				scrolled(-1.0, "ground", "system")
@@ -370,6 +542,179 @@ class MapClientTest {
 				picture("other")
 			} finally { runOnClient { it.setScreen(null); it.options.framerateLimit().set(limit) } }
 		}
+	}
+
+	/**
+	 * A satellite: a ship with a survey scanner on it left round Earth over its poles goes on mapping with nobody near; the ground it's passed over is in
+	 * its colours on the map and the globe, and nowhere else; what those who share it have seen is in each one's map; and left out, they keep it.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.satellite() {
+		if (!ClientTestInput.selected("satellite")) return
+		val under = if (ModList.get().isLoaded("iris")) "_pack" else ""
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			val limit = computeOnClient { it.options.framerateLimit().get() }
+			try {
+				command("gamemode creative @a")
+				command("time set noon")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				var from = 0 to 0
+				onServer { from = start(it) }
+				val earth = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true } }
+				command("execute as @p at @p run astronautics planet orbit ${earth.path}")
+				for (i in 0 until 40) { if (computeOnClient { it.level?.dimension()?.let(LocalFrames::clientFrame) != null }) break; waitTicks(5) }
+				waitTicks(40)
+				var satellite: UUID? = null
+				onServer { server ->
+					val player = server.playerList.players.first()
+					val level = player.serverLevel()
+					// (Its orbit turned to go over the poles, and over where the map's looked at half a lap ago.)
+					val frame = LocalFrames.frame(server, level.dimension())!!
+					val t = LocalFrames.now(server)
+					val r = DoubleArray(3); val v = DoubleArray(3)
+					frame.at(t, r, v)
+					val far = sqrt(r.sumOf { it * it }); val fast = sqrt(v.sumOf { it * it })
+					val gm = frame.fall.gm
+					val shape = GlobeMaps.shapeOf(earth)
+					val chart = GlobeChart(shape.globe).also { it.startAt((from.first + shape.half) / shape.side.toDouble(), (from.second + shape.halfZ) / shape.sideZ.toDouble()) }
+					val play = SystemDimensions.play(GalaxyWorld.of(server).system(GalaxyWorld.of(server).home))
+					val lap = Conic(r, v, gm, t).period
+					val out = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, earth, t - lap / 2), it) }
+					val then = Conic(DoubleArray(3) { out[it] * far }, DoubleArray(3) { out[6 + it] * fast }, gm, t - lap / 2)
+					frame.fall = then.rebased(t)
+					// (How long one takes to see it all, by how high it is.)
+					if (under.isEmpty()) for (high in listOf(52_000.0, 200_000.0, 500_000.0)) {
+						val off = earth.radius + high / SphereFrames.SYSTEM_GRID
+						val round = Conic(DoubleArray(3) { out[it] * off }, DoubleArray(3) { out[6 + it] * sqrt(earth.gm / off) }, earth.gm, 0.0)
+						val seen = Survey()
+						var hours = 0; var most = 0
+						while (hours < 200 && seen.share() < 0.995) { seen.sweep(round, earth.radius, SphereFrames.SYSTEM_GRID, hours * 3600.0, (hours + 1) * 3600.0) { SphereFrames.spin(play, earth, it) }; hours++; if (seen.share() < 0.9) most = hours }
+						CreateAstronautics.LOGGER.info("Map: columns apart, a satellite over the poles {} up goes round in {} h, has seen 90% in {} h and {} in {} h", high, round.period / 3600, most + 1, seen.share(), hours)
+					}
+					val at = player.blockPosition().offset(6, 0, 0)
+					val all = ArrayList<BlockPos>()
+					for (dx in -1..1) for (dz in -1..1) at.offset(dx, 0, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
+					at.above().also { level.setBlock(it, AstronauticsBlocks.SURVEY_SCANNER.get().defaultBlockState(), Block.UPDATE_ALL); all += it }
+					(level.getBlockEntity(at.above()) as SurveyScannerBlockEntity).own(player)
+					SubLevelAssemblyHelper.assembleBlocks(level, at, all, BoundingBox3i(BlockPos(at.x - 1, at.y, at.z - 1), BlockPos(at.x + 1, at.y + 1, at.z + 1)))
+				}
+				waitTicks(20)
+				runOnClient { mc -> mc.player!!.yRot = -90f; mc.player!!.xRot = 0f }
+				waitTicks(100)
+				takeScreenshot("map_satellite_ship$under")
+				onServer { server ->
+					val player = server.playerList.players.first()
+					val level = player.serverLevel()
+					val box = LocalFrames.ships(level).single().plot.boundingBox
+					val scanner = BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { level.getBlockState(it).`is`(AstronauticsBlocks.SURVEY_SCANNER.get()) }.immutable()
+					val each = Satellites.data(server).satellites.values.singleOrNull() ?: error("no satellite of a ship with a scanner on it in orbit")
+					satellite = each.id
+					check(each.over?.path == earth.path && each.owner == player.uuid) { "it's over ${each.over}, ${each.ownerName}'s" }
+					// (As if it had been there an hour and a half.)
+					each.until -= 5400.0
+					SurveyScanner.show(player, scanner)
+				}
+				waitTicks(60)
+				onServer { server -> server.playerList.players.first().let { p -> LocalFrames.ships(p.serverLevel()).single().plot.boundingBox.let { box ->
+					SurveyScanner.show(p, BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { p.serverLevel().getBlockState(it).`is`(AstronauticsBlocks.SURVEY_SCANNER.get()) }.immutable()) } } }
+				waitTicks(20)
+				check(computeOnClient { it.screen is ScannerScreen }) { "the scanner's screen didn't open" }
+				takeScreenshot("map_satellite_screen$under")
+				runOnClient { it.setScreen(null) }
+
+				// (Left there: gone down to the ground it's passed over, and further on in time, nobody near it.)
+				command("gamemode spectator @a")
+				command("execute in minecraft:overworld run tp @a ${from.first + 60_000} 200 ${from.second} 30 35")
+				waitTicks(100)
+				if (under.isNotEmpty()) { PackSeen.reload(); waitTicks(60); check(computeOnClient { PackSeen.inUse() }) { "no shader pack in use" } }
+				val planet = Satellites.Planet(computeOnClient { GalaxyWorld.client!!.home.id }, earth.path)
+				fun share(): Double { var share = 0.0; onServer { share = Satellites.data(it).satellites[satellite]!!.seen[planet]!!.survey.share() }; return share }
+				val before = share()
+				waitTicks(400)
+				val alone = share()
+				onServer { Satellites.data(it).satellites[satellite]!!.until -= 7200.0 }
+				waitTicks(60)
+				var high = 0.0; var loaded = true
+				onServer { server -> Satellites.data(server).satellites[satellite]!!.let { each -> high = each.high; loaded = FarShips.data(server).known.values.firstNotNullOf { it.by[each.ship] }.let { ship -> server.tickCount - ship.loaded < 10 } } }
+				CreateAstronautics.LOGGER.info("Map: columns apart, satellite {} up, {}: {} of Earth, {} twenty seconds on alone, {} after two hours more", high, if (loaded) "still loaded" else "not loaded", before, alone, share())
+				check(!loaded) { "the satellite's still loaded: it's no test of one with nobody near" }
+				check(before > 0.0 && alone > before) { "left alone it saw nothing: $before, then $alone" }
+				mapped()
+
+				/** Looked at [blocks] a pixel round where it's passed over, all of what's seen come. */
+				fun look(name: String, blocks: Double, x: Double = from.first.toDouble(), z: Double = from.second.toDouble()) {
+					runOnClient { (it.screen as MapScreen).look(x, z, blocks) }
+					val start = System.nanoTime()
+					waitTicks(10)
+					takeScreenshot("map_satellite_${name}_first$under")
+					var still = 0
+					for (i in 0 until 600) { waitTicks(4); still = if (computeOnClient { Surveyed.coming } == 0) still + 1 else 0; if (still > 4) break }
+					CreateAstronautics.LOGGER.info("Map: columns apart, satellite {}: all there after {} s", name, (System.nanoTime() - start) / 1e9)
+					waitTicks(20)
+					takeScreenshot("map_satellite_$name$under")
+				}
+				runOnClient { it.options.framerateLimit().set(260); it.setScreen(MapScreen(MapClient.here!!)) }
+				for (i in 0 until 60) { if (computeOnClient { mc -> PlanetGravity.of(mc.level!!)!!.let { p -> Profile.of(planet, p.shape, true) != null && Satellites.client(planet)?.let { s -> Profile.land(planet, p.shape, s) } != null } }) break; waitTicks(20) }
+				look("wide", 260.0)
+				look("near", 64.0)
+				look("close", 20.0)
+				check(computeOnClient { Surveyed.spot(planet, from.first, from.second) } != null) { "the ground it's passed over isn't told of" }
+				look("lean", 0.24)
+				for (i in 0 until 100) { if (computeOnClient { mc -> VoxelLod.mapProgress(mc.level!!).let { it.first > 0 && it.second == 0 } }) break; waitTicks(5) }
+				waitTicks(20)
+				takeScreenshot("map_satellite_lean$under")
+				CreateAstronautics.LOGGER.info("Map: columns apart, satellite's ground close up: {} (drawn, to come, quads)", computeOnClient { mc -> VoxelLod.mapProgress(mc.level!!) })
+				check(computeOnClient { mc -> VoxelLod.mapProgress(mc.level!!).first } > 0) { "none of the ground it's passed over is there close up" }
+				val leant = (0 until 3).map { waitTicks(20); computeOnClient { mc -> mc.fps } }.average()
+				look("half", 0.55)
+				val rates = (0 until 3).map { waitTicks(20); computeOnClient { mc -> mc.fps } }.average()
+				look("wide", 260.0)
+				scrolled(-1.0, "ground", "system")
+				fun all() { var still = 0; var n = 0; while (n++ < 300) { waitTicks(4); still = if (computeOnClient { Surveyed.coming } == 0) still + 1 else 0; if (still > 9) break }; CreateAstronautics.LOGGER.info("Map: columns apart, satellite's globe: {} to come after {} ticks", computeOnClient { Surveyed.coming }, 100 + 4 * n) }
+				waitTicks(100); all()
+				takeScreenshot("map_satellite_globe$under")
+				runOnClient { (it.screen as MapScreen).system!!.back(1.9 * earth.radius) }
+				waitTicks(100); all()
+				takeScreenshot("map_satellite_globe_far$under")
+				CreateAstronautics.LOGGER.info("Map: columns apart, satellite: {} frames a second on the ground, {} close up, {} by the globe", rates, leant, computeOnClient { it.fps })
+				runOnClient { it.setScreen(null) }
+				if (under.isEmpty()) shared(this, satellite!!, planet, from)
+			} finally { runOnClient { it.setScreen(null); it.options.framerateLimit().set(limit) } }
+		}
+	}
+
+	/** [satellite] shared with someone who isn't here: this player's map is the server's too, and what that one's seen comes to it; then not shared, what it saw is kept. */
+	private fun ClientGameTestContext.shared(world: TestSingleplayerContext, satellite: UUID, planet: Satellites.Planet, from: Pair<Int, Int>) {
+		val other = UUID(1, 2)
+		var level = ""
+		world.onServer { server ->
+			level = server.overworld().dimension().location().toString()
+			Satellites.data(server).satellites[satellite]!!.chosen = mapOf(other to "Someone")
+		}
+		val (px, pz) = computeOnClient { it.player!!.blockX to it.player!!.blockZ }
+		val mine = MapKey(0, px shr 8, pz shr 8)
+		var kept: MapTile? = null
+		for (i in 0 until 60) { waitTicks(20); world.onServer { kept = SharedMaps.kept(it, satellite, level, mine) }; if (kept != null) break }
+		val here = kept ?: error("the player's own map never came to the server")
+		val i = (pz and 255) * MapTile.SIZE + (px and 255)
+		check(here.seen(i) && here.height(i).toInt() == at(px, pz)!!.height) { "the server's map isn't the player's" }
+		// (Someone's been where this player hasn't.)
+		val away = MapKey(0, mine.x + 5, mine.z + 3)
+		val theirs = MapTile()
+		for (n in 0 until 16) for (m in 0 until 16) theirs.set((32 + n) * MapTile.SIZE + 48 + m, Blocks.GOLD_BLOCK.defaultBlockState(), Blocks.AIR.defaultBlockState(), 0, 77, "minecraft:plains")
+		theirs.seen(3, 2, 5)
+		check(at(away.blockX.toInt() + 50, away.blockZ.toInt() + 35) == null) { "that's been seen already" }
+		world.onServer { SharedMaps.give(it, satellite, level, away, theirs) }
+		var spot: MapSpot? = null
+		for (n in 0 until 30) { waitTicks(10); spot = at(away.blockX.toInt() + 50, away.blockZ.toInt() + 35); if (spot != null) break }
+		check(spot?.block?.`is`(Blocks.GOLD_BLOCK) == true && spot!!.height == 77) { "what someone else saw isn't in the player's map: ${spot?.block}" }
+		// (Taken by another who shares it with nobody: the ground it saw till then is still this player's.)
+		world.onServer { server -> Satellites.data(server).satellites[satellite]!!.let { it.owner = other; it.chosen = emptyMap() } }
+		waitTicks(120)
+		val left = computeOnClient { Satellites.client(planet)?.share() }
+		CreateAstronautics.LOGGER.info("Map: columns apart, satellite shared: {} of Earth kept once left out", left)
+		check((left ?: 0.0) > 0.0) { "left out, nothing it saw is left" }
+		world.onServer { server -> check(Satellites.data(server).kept.isNotEmpty()) { "nothing kept" } }
 	}
 
 	@ClientGameTest

@@ -29,6 +29,8 @@ import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.minecraft.core.Registry
+import net.minecraft.world.level.biome.Biome
 import net.minecraft.client.Camera
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -603,27 +605,9 @@ object Globes {
 	 */
 	private fun mapTexture(name: String, map: GlobeMaps.Map, radius: Double): ResourceLocation {
 		textures["$name#map"]?.let { return it }
-		val biomes = Minecraft.getInstance().level!!.registryAccess().registryOrThrow(Registries.BIOME)
 		val texels = map.texels()
 		val t = GlobeMaps.TEXEL
-		val palette = map.palette.map { key -> biomes.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(key))).orElse(null) ?: biomes.holders().findFirst().get() }
-		fun states(names: List<String>) = names.map { BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState() }
-		val fluids = states(map.fluids)
-		val blocks = states(map.blocks)
-		val wooded = palette.map { b -> listOf(Tags.Biomes.IS_FOREST, Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_TAIGA, Tags.Biomes.IS_DENSE_VEGETATION).any { b.`is`(it) } }
-		val known = HashMap<Int, Int>()
-		fun colour(texel: Int): Int {
-			val biome = texels[texel * t].toInt() and 0xFF
-			val fluid = texels[texel * t + 2].toInt() and 0xFF
-			val block = texels[texel * t + 4].toInt() and 0xFF
-			return known.getOrPut((biome shl 16) or (fluid shl 8) or block) {
-				val at = palette[biome]
-				// (Water's seen through, to its dark floor: that much darker, as the voxels have it.)
-				if (fluid != 0) return@getOrPut BlockColours.above(fluids[fluid - 1], at).let { if (fluids[fluid - 1].`is`(Blocks.WATER)) shade(it, WATER_OVER_DARK) else it }
-				val ground = blocks.getOrNull(block - 1)?.let { BlockColours.above(it, at) } ?: 0x7F7F7F
-				if (wooded[biome]) mix(ground, shade(at.value().foliageColor, 0.45), 0.5) else ground
-			}
-		}
+		val colour = colours(map, texels)
 		val colours = Array(GlobeFaces.FACES) { IntArray(WITH_EDGE * WITH_EDGE) }
 		val heights = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES)
 		val glows = FloatArray(heights.size)
@@ -646,6 +630,29 @@ object Globes {
 		Minecraft.getInstance().textureManager.register(lie, Slopes(heights, glows, radius))
 		slopes[name] = lie
 		return id
+	}
+
+	/** What colour each of [map]'s [texels] is, by its place among them (RGB). */
+	fun colours(map: GlobeMaps.Map, texels: ByteArray, biomes: Registry<Biome> = Minecraft.getInstance().level!!.registryAccess().registryOrThrow(Registries.BIOME)): (Int) -> Int {
+		val t = GlobeMaps.TEXEL
+		val palette = map.palette.map { key -> biomes.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(key))).orElse(null) ?: biomes.holders().findFirst().get() }
+		fun states(names: List<String>) = names.map { BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState() }
+		val fluids = states(map.fluids)
+		val blocks = states(map.blocks)
+		val wooded = palette.map { b -> listOf(Tags.Biomes.IS_FOREST, Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_TAIGA, Tags.Biomes.IS_DENSE_VEGETATION).any { b.`is`(it) } }
+		val known = HashMap<Int, Int>()
+		return { texel ->
+			val biome = texels[texel * t].toInt() and 0xFF
+			val fluid = texels[texel * t + 2].toInt() and 0xFF
+			val block = texels[texel * t + 4].toInt() and 0xFF
+			known.getOrPut((biome shl 16) or (fluid shl 8) or block) {
+				val at = palette[biome]
+				// (Water's seen through, to its dark floor: that much darker, as the voxels have it.)
+				if (fluid != 0) return@getOrPut BlockColours.above(fluids[fluid - 1], at).let { if (fluids[fluid - 1].`is`(Blocks.WATER)) shade(it, WATER_OVER_DARK) else it }
+				val ground = blocks.getOrNull(block - 1)?.let { BlockColours.above(it, at) } ?: 0x7F7F7F
+				if (wooded[biome]) mix(ground, shade(at.value().foliageColor, 0.45), 0.5) else ground
+			}
+		}
 	}
 
 	/** How bright water is over its floor, too deep for light, against its own colour (measured from the voxels'). */

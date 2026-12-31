@@ -27,10 +27,13 @@ import net.kernelpanicsoft.astronautics.space.Supernovae
 import net.kernelpanicsoft.astronautics.space.Belts
 import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.space.Debris
+import net.kernelpanicsoft.astronautics.map.Satellites
+import net.kernelpanicsoft.astronautics.map.SharedMaps
 import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SleepWarp
+import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.gametest.AstronauticsGameTest
@@ -42,6 +45,10 @@ import net.kernelpanicsoft.astronautics.portal.SpherePortalShape
 import net.kernelpanicsoft.astronautics.sable.AstronauticsForceGroups
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.sable.FlightPhysics
 import net.kernelpanicsoft.astronautics.sable.SableSpacetimeForces
 import net.kernelpanicsoft.astronautics.sable.ShipWarp
@@ -111,7 +118,11 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(WarpTrainSync::onServerTick)
 		NeoForge.EVENT_BUS.addListener(SpacetimeSync::onStartTracking)
 		AstronauticsEntities.register()
+		ControlChannels.init()
+		ControlModules.init()
 		AstronauticsBlocks.register()
+		Helm.init()
+		FlightComputers.init()
 		PonderflatGenerator.register()
 		PlanetBiomeSource.register()
 		Craters.register()
@@ -140,6 +151,7 @@ object CreateAstronautics {
 		SpaceClock.init()
 		Weather.init()
 		SleepWarp.init()
+		TimeWarp.init()
 		LocalFrames.init()
 		AstronauticsNetwork.init()
 		Wormholes.init()
@@ -151,6 +163,8 @@ object CreateAstronautics {
 		Belts.init()
 		Debris.init()
 		FarShips.init()
+		Satellites.init()
+		SharedMaps.init()
 		EndPortals.init()
 		GlobeMaps.init()
 		LodTiles.init()

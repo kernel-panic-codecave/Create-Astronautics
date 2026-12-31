@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    }
+  },
+  "pattern": [
+    "S",
+    "E",
+    "C"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:control_panel"
+  }
+}

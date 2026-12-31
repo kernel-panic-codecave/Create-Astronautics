@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": {
+      "item": "minecraft:stone_button"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "r": {
+      "tag": "c:dyes/red"
+    }
+  },
+  "pattern": [
+    "B",
+    "r",
+    "S"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:module_cutoff"
+  }
+}

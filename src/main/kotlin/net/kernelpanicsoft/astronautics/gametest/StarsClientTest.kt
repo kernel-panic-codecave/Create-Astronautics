@@ -23,6 +23,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Stellar
 import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
 import net.kernelpanicsoft.astronautics.physics.galaxy.Wreck
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
@@ -36,6 +37,8 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.phys.Vec3
 import net.neoforged.fml.ModList
 import kotlin.math.abs
@@ -394,8 +397,21 @@ class StarsClientTest {
 			then(0.8 * comes)
 			waitTicks(45)
 			onServer { server -> server.playerList.players.first().let { check(it.isAlive && it.health == it.maxHealth) { "Hurt under rock before it came: ${it.health}" } } }
-			then(1.02 * comes)
-			waitTicks(45)
+			// (Out in the open for its last seconds, spared its light, and in pictures.)
+			then(comes - 10 * 20 * yearly)
+			onServer { server ->
+				val player = server.playerList.players.first()
+				val level = player.serverLevel()
+				player.addEffect(MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 400, 4, false, false))
+				val to = LocalTime.toward(level, player.x, player.z)!!
+				val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, player.blockX, player.blockZ)
+				player.teleportTo(level, player.x, top + 1.0, player.z, setOf(), 0f, 0f)
+				player.lookAt(EntityAnchorArgument.Anchor.EYES, player.eyePosition.add(to.x * 100.0, 12.0, to.z * 100.0))
+			}
+			waitTicks(80)
+			for (n in 0 until 9) { takeScreenshot("strike_$n"); waitTicks(if (n < 5) 20 else 14) }
+			waitTicks(60)
+			takeScreenshot("strike_dead")
 			val key = PlanetSurfaces.key("${death.star.toULong().toString(16)}_${world.path}")
 			onServer { server ->
 				check(server.getLevel(key) == null) { "${world.name}'s ground's still there" }
