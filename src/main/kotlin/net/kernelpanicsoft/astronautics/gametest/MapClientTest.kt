@@ -251,6 +251,7 @@ class MapClientTest {
 		}
 		marked(world)
 		planned(world)
+		sentOff(world)
 		world.onServer { server -> server.playerList.players.first().stopRiding() }
 		shipOrbits(world)
 	}
@@ -355,6 +356,36 @@ class MapClientTest {
 			FlightComputers.edit(level, computer, 0L, emptyList())
 		}
 		waitTicks(10)
+	}
+
+	/** The Moon picked on the map and gone to: the way there's found and shown, and stopped again. */
+	private fun ClientGameTestContext.sentOff(world: TestSingleplayerContext) {
+		fun view(mc: Minecraft) = (mc.screen as MapScreen).system!!
+		runOnClient { it.setScreen(MapScreen(null)) }
+		for (i in 0 until 60) { if (computeOnClient { view(it).plan.here }) break; waitTicks(5) }
+		waitTicks(20)
+		takeScreenshot("map_go_here")
+		runOnClient { mc -> view(mc).let { v -> v.go(v.play.bodies.single { it.name == "Moon" }) } }
+		waitTicks(50)
+		runOnClient { mc -> view(mc).plan.higher().let { (x, y) -> repeat(2) { mc.screen!!.mouseClicked(x, y, 0); mc.screen!!.mouseReleased(x, y, 0) } } }
+		waitTicks(10)
+		takeScreenshot("map_go_moon")
+		runOnClient { mc -> view(mc).plan.goes().let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0); mc.screen!!.mouseReleased(x, y, 0) } }
+		for (i in 0 until 40) { if (computeOnClient { view(it).plan.path?.burnt ?: 0 } > 0) break; waitTicks(5) }
+		waitTicks(20)
+		val arcs = computeOnClient { mc -> view(mc).plan.path!!.arcs.joinToString { "${it.body} ${it.end} ${it.conic.periapsis / it.body.radius} to ${it.conic.apoapsis / it.body.radius}" } }
+		CreateAstronautics.LOGGER.info("Map: columns apart, sent to the Moon: {}", arcs)
+		takeScreenshot("map_go_there")
+		runOnClient { mc -> view(mc).let { v -> v.look(v.play.bodies.single { it.body?.overworld == true }, 0.9, 1.1, 170.0 * v.play.bodies.single { it.body?.overworld == true }.radius) } }
+		waitTicks(40)
+		takeScreenshot("map_go_way")
+		check("Moon LAP" in arcs) { "sent to the Moon, its way's $arcs" }
+		runOnClient { mc -> view(mc).plan.go() }
+		waitTicks(20)
+		val left = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)!!.plan }
+		check(left.empty) { "stopped, there's still ${left.goal} and ${left.burns.size} burns" }
+		runOnClient { it.setScreen(null) }
+		waitTicks(5)
 	}
 
 	/** SAS back to its heading, and the ship put askew of its marks. */
