@@ -1,6 +1,7 @@
-// 1.21.1	2026-12-31T00:57:40.137986474	Thruster Flare effects
+// 1.21.1	2026-12-31T05:15:52.255691491	Thruster Flare effects
 d70ebcd48d787faf13515658ec9188972bf811f5 assets/astronautics/flare/templates/thruster/atmospheric_thruster.json
 8f580ad84574f9dd0fac42ea95cde9ffec2b5e9f assets/astronautics/flare/templates/thruster/hydrogen_thruster.json
+fe96493564a6581138413e4d8ed4eb9669027971 assets/astronautics/flare/templates/thruster/impulse_engine.json
 7702631e3626c774005ca26dc69973daa21ce990 assets/astronautics/flare/templates/thruster/ion_thruster.json
 dd2116b32cd7991752f4da64bd504454a9af0cb7 assets/astronautics/flare/templates/thruster/large_atmospheric_thruster.json
 82ee0f75afa55f759e83f9e8a653c8b444795c47 assets/astronautics/flare/templates/thruster/large_hydrogen_thruster.json

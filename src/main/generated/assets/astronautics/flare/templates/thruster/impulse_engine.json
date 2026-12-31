@@ -1,0 +1,78 @@
+{
+  "layers": [
+    {
+      "model": {
+        "materials": [
+          {
+            "class": "flame",
+            "properties": {
+              "Brightness": {
+                "type": "float",
+                "value": 0.55
+              },
+              "Diamonds": {
+                "type": "float",
+                "value": 0.0
+              },
+              "FlameColor": {
+                "type": "vec3",
+                "value": [
+                  1.0,
+                  0.34,
+                  0.12
+                ]
+              },
+              "FlameSpan": {
+                "type": "float",
+                "value": 0.5
+              },
+              "Throttle": {
+                "type": "float",
+                "value": 0.0
+              }
+            },
+            "renderType": "astronautics:flare/thruster_flame"
+          }
+        ],
+        "path": "astronautics:impulse_deck/halo",
+        "positionOffset": [
+          0.5,
+          0.9375,
+          0.5
+        ],
+        "rotationOffset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scaleOffset": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "modifiers": [
+        {
+          "type": "veil:float",
+          "controller": "throttle",
+          "curve": [
+            {
+              "easing": "linear",
+              "time": 0.0,
+              "value": 0.0
+            },
+            {
+              "easing": "linear",
+              "time": 1.0,
+              "value": 1.0
+            }
+          ],
+          "mode": "replace",
+          "name": "throttle",
+          "property": "Throttle"
+        }
+      ],
+      "name": "halo"
+    }
+  ]
+}

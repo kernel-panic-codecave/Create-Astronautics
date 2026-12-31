@@ -1,0 +1,212 @@
+{
+  "variants": {
+    "facing=down,left=false,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=down,left=false,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=down,left=false,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=down,left=false,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=down,left=true,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=down,left=true,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=down,left=true,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=down,left=true,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 180
+    },
+    "facing=east,left=false,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,left=false,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,left=false,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,left=false,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,left=true,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,left=true,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,left=true,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,left=true,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 90
+    },
+    "facing=north,left=false,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=north,left=false,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=north,left=false,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=north,left=false,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=north,left=true,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=north,left=true,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=north,left=true,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=north,left=true,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90
+    },
+    "facing=south,left=false,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,left=false,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,left=false,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,left=false,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,left=true,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,left=true,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,left=true,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,left=true,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 180
+    },
+    "facing=up,left=false,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=up,left=false,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=up,left=false,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=up,left=false,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=up,left=true,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=up,left=true,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=up,left=true,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=up,left=true,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine"
+    },
+    "facing=west,left=false,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,left=false,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,left=false,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,left=false,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,left=true,right=false,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,left=true,right=false,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,left=true,right=true,turned=false": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,left=true,right=true,turned=true": {
+      "model": "astronautics:block/impulse_engine",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

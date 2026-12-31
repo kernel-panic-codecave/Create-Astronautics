@@ -1,32 +1,77 @@
 {
   "variants": {
-    "facing=east,program=false": {
+    "facing=east,program=0": {
       "model": "astronautics:block/flight_computer",
       "y": 90
     },
-    "facing=east,program=true": {
+    "facing=east,program=1": {
       "model": "astronautics:block/flight_computer_program",
       "y": 90
     },
-    "facing=north,program=false": {
+    "facing=east,program=2": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 90
+    },
+    "facing=east,program=3": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 90
+    },
+    "facing=east,program=4": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 90
+    },
+    "facing=north,program=0": {
       "model": "astronautics:block/flight_computer"
     },
-    "facing=north,program=true": {
+    "facing=north,program=1": {
       "model": "astronautics:block/flight_computer_program"
     },
-    "facing=south,program=false": {
+    "facing=north,program=2": {
+      "model": "astronautics:block/flight_computer_program"
+    },
+    "facing=north,program=3": {
+      "model": "astronautics:block/flight_computer_program"
+    },
+    "facing=north,program=4": {
+      "model": "astronautics:block/flight_computer_program"
+    },
+    "facing=south,program=0": {
       "model": "astronautics:block/flight_computer",
       "y": 180
     },
-    "facing=south,program=true": {
+    "facing=south,program=1": {
       "model": "astronautics:block/flight_computer_program",
       "y": 180
     },
-    "facing=west,program=false": {
+    "facing=south,program=2": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 180
+    },
+    "facing=south,program=3": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 180
+    },
+    "facing=south,program=4": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 180
+    },
+    "facing=west,program=0": {
       "model": "astronautics:block/flight_computer",
       "y": 270
     },
-    "facing=west,program=true": {
+    "facing=west,program=1": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 270
+    },
+    "facing=west,program=2": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 270
+    },
+    "facing=west,program=3": {
+      "model": "astronautics:block/flight_computer_program",
+      "y": 270
+    },
+    "facing=west,program=4": {
       "model": "astronautics:block/flight_computer_program",
       "y": 270
     }
