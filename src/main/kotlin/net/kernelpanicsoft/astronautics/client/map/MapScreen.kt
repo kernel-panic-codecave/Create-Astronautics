@@ -183,7 +183,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			view == null -> if (more > 0.0) { if (blocks >= 0.97 * farthestGround()) { toSystem(); if (system != null) extra = system!!.zoom(more) } } else extra = 0.0
 			more > 0.0 -> if (view.far) { extra = 0.0; toGalaxy(GALAXY_IN * 1.05); galaxy?.mouseScrolled(0.0, 0.0, 0.0, -more * ln(2.0) / ln(1.2)) }
 			here == null || view.focus !== you?.ground -> extra = 0.0
-			view.low -> toGround(true)
+			view.low && view.overHome -> toGround(true)
 		}
 	}
 

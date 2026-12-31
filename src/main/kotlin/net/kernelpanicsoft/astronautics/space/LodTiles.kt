@@ -165,12 +165,12 @@ object LodTiles {
 		}
 	}
 
-	/** The star whose system [player]'s in, out in space (null: in none, or on a surface). */
-	private fun starOf(player: ServerPlayer): Long? =
+	/** The star whose system [player]'s in, out in space or on one of its planets (null: in none). */
+	private fun starOf(player: ServerPlayer): Long? = PlanetSurfaces.bodyOf(player.server, player.level().dimension())?.first ?:
 		SphereFrames.outward(player.serverLevel(), SystemBodies.seconds(player.serverLevel()), doubleArrayOf(player.x, player.y, player.z))
 			?.let { (key, _) -> SystemDimensions.starOf(key) }
 
-	/** A client's request, out in space, for what planet [path] of star [star]'s surface is ([Surface]), to draw its globe from. */
+	/** A client's request, in its system, for what planet [path] of star [star]'s surface is ([Surface]), to draw its globe from. */
 	@Serializable
 	data class Find(val star: Long, val path: String) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
@@ -196,12 +196,19 @@ object LodTiles {
 
 	/** On the client: the surfaces it's been told of, and those it's asked for. */
 	private val surfaces = ConcurrentHashMap<Pair<Long, String>, Surface>()
-	private val asked = ConcurrentHashMap.newKeySet<Pair<Long, String>>()
+	private val asked = ConcurrentHashMap<Pair<Long, String>, Long>()
 
-	/** On the client: planet [path] of star [star]'s surface, asked for (once) if it isn't known yet. */
+	/** How long before a surface not told of is asked for again (nanoseconds). */
+	private const val ASK_AGAIN = 5_000_000_000L
+
+	/** On the client: planet [path] of star [star]'s surface, asked for if it isn't known yet; and again now and then, for it isn't told of from another star's system (the map looks at those too). */
 	fun clientSurface(star: Long, path: String): Surface? {
 		surfaces[star to path]?.let { return it }
-		if (asked.add(star to path)) AstronauticsNetwork.toServer(Find(star, path))
+		val now = System.nanoTime()
+		if (asked[star to path]?.let { now - it > ASK_AGAIN } != false) {
+			asked[star to path] = now
+			AstronauticsNetwork.toServer(Find(star, path))
+		}
 		return null
 	}
 

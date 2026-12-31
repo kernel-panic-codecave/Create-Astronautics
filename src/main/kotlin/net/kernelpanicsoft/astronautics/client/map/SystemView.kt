@@ -55,7 +55,7 @@ class InSystem(val play: PlaySystem, val at: DoubleArray, val ground: PlayBody?)
 					.frame(SphereFrames.spin(play, planet.body, t), out)
 				val at = DoubleArray(3).also { play.position(planet.body, t, it) }
 				for (k in 0..2) at[k] += out[k] * planet.body.radius * (1.0 + (pos.y - planet.sea) / planet.radius)
-				return InSystem(play, at, planet.body)
+				return InSystem(play, at, play.body(planet.body.path))
 			}
 			val (key, at) = SphereFrames.outward(level, t, doubleArrayOf(pos.x, pos.y, pos.z)) ?: return null
 			return InSystem(SystemDimensions.play(galaxy.system(galaxy.star(SystemDimensions.starOf(key) ?: return null) ?: return null)), at, null)
@@ -94,7 +94,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** Whether the way it's looked at from was chosen by hand since it was opened: else it's raised over the orbits as it's backed off. */
 	private var byHand = false
 
-	private var t = 0.0
+	private var t = Minecraft.getInstance().level?.let { SpaceClock.seconds(it) } ?: 0.0
 	private val places = HashMap<PlayBody, DoubleArray>()
 	private val cam = DoubleArray(3)
 	private val look = DoubleArray(3)
@@ -142,6 +142,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	val high: Double get() = distance / focus.radius - 1.0
 	/** Whether it's come as near as it goes, or as far. */
 	val low: Boolean get() = distance - focus.radius <= 1.05 * (nearest(focus) - focus.radius)
+	/** Whether it's over its [home], coming down on it with nobody's hand on it; so too with none to come down to. */
+	val overHome: Boolean get() = byHand || home?.takeIf { it.first === focus }?.let { (_, east, north) -> fixed && abs((east - round).IEEErem(2 * PI)) < 0.002 && abs(north - up) < 0.002 } != false
 	val far: Boolean get() = distance >= 0.95 * farthest
 
 	/** Where between those it is, 0 to 1, by doublings (the dial's); put there. */

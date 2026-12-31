@@ -1046,6 +1046,8 @@ globe over the same place, the system round it, the galaxy.
   round it; each one's orbit from its rails (an ellipse in its colour, brightest just behind it; moons' once their planet's near). Near a globe the view turns with it,
   so its ground stays under it; backed off, it's raised over the orbits and the star comes to the middle. Scrolled back in on your own
   planet it comes down where you left the ground's map.
+- **Ships** (the user's, 2026-12-30: "ship orbits too obviously"; built: space/ShipOrbits): every ship in space in the system, however far off or put away with its
+  chunks, on its orbit round the body whose sphere it's in; one clicked, how low and high it goes and its lap. Everyone sees all of them till GPS access says who may.
 - **Your trajectory** (the path ahead of you is drawn, OrbitTracker's; what's marked on it, and arcs in the next sphere, to come): from where you are and how you're going, round whatever's sphere of influence you're in (a
   frame's own orbit; in a sphere, your place and velocity round its body): patched conics, the next arc where it leaves
   a sphere or meets another, in that body's frame.

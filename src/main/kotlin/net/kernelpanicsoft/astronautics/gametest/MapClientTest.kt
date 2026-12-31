@@ -360,7 +360,7 @@ class MapClientTest {
 				scrolled(1.0, "system", "ground")
 				val back = computeOnClient { mc -> (mc.screen as MapScreen).middle.let { (x, z) -> hypot(x - left.first, z - left.second) / PlanetGravity.of(mc.level!!)!!.radius } }
 				CreateAstronautics.LOGGER.info("Map: columns apart, system: back on the ground {} radii from where it was left", back)
-				check(back < 0.05) { "come back down $back radii from where it was left" }
+				check(back < 0.01) { "come back down $back radii from where it was left" }
 				// (Another star's.)
 				runOnClient { mc -> val galaxy = GalaxyWorld.client!!; val home = galaxy.position(galaxy.home, 0.0)
 					(mc.screen as MapScreen).toSystem(galaxy.near(home[0], home[1], home[2], 15.0, 0.0).filter { it.id != galaxy.home.id }.maxBy { galaxy.system(it).planets.size }, far = true) }

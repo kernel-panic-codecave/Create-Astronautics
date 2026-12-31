@@ -74,12 +74,14 @@ object OrbitTracker {
 	/** Where you are in your [system]'s map at play time [t], and how fast (its blocks a second, over the last few ticks). */
 	class State(val system: PlaySystem, val t: Double, val x: DoubleArray, val v: DoubleArray)
 
-	/** That now; null outside a system, or only just in it. */
-	fun state(): State? {
+	/** That now, or a moment ago while the clock's being put right (the server's told it back behind the last few ticks); null outside a system, or only just in it. */
+	fun state(): State? = last
+	private var last: State? = null
+
+	private fun reckon(): State? {
 		val system = predictedIn ?: return null
-		if (history.size < 2) return null
+		if (history.size < 2) return last
 		val (then, before) = history.first(); val (t, x) = history.last()
-		if (t <= then) return null
 		return State(system, t, x, DoubleArray(3) { (x[it] - before[it]) / (t - then) })
 	}
 
@@ -96,17 +98,21 @@ object OrbitTracker {
 		val t = level?.let { SpaceClock.seconds(it) } ?: 0.0
 		val (system, x) = (if (level == null || player == null) null else within(level, placeOf(level, player.vehicle ?: player), t)) ?: run {
 			history.clear()
+			last = null
 			prediction = null
 			predictedIn = null
 			return
 		}
 		if (predictedIn !== system) {
 			history.clear()
+			last = null
 			prediction = null
 			predictedIn = system
 		}
+		if (history.isNotEmpty() && t <= history.last().first) history.clear()
 		history.addLast(t to x)
 		while (history.size > SPAN + 1) history.removeFirst()
+		last = reckon()
 		if (level!!.gameTime % EVERY != 0L || history.size < 2 || job?.isDone == false) return
 		if (!shown && !asked && !minecraft.debugOverlay.showDebugScreen()) return
 		val (then, before) = history.first()
