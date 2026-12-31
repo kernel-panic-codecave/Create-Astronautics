@@ -163,6 +163,13 @@ class MapView(val x: Double, val z: Double, val blocks: Double, val turn: Double
 		val shape = planet.shape
 		val at = Satellites.Planet(planet.star, planet.body.path)
 		Profile.of(at, shape, ask)?.let { whole(graphics, it, shape, clip, alpha, light) }
+		surveyed(graphics, planet, clip, alpha, light)
+	}
+
+	/** What satellites have seen of [planet]'s ground, as [draw] draws. */
+	fun surveyed(graphics: GuiGraphics, planet: PlanetGravity.Planet, clip: DoubleArray, alpha: Double, light: Double) {
+		val shape = planet.shape
+		val at = Satellites.Planet(planet.star, planet.body.path)
 		val layer = Surveyed.of(at, shape) ?: return
 		Profile.land(at, shape, layer.survey)?.let { whole(graphics, it, shape, clip, alpha, light) }
 		draw(graphics, layer.textures, clip, shape, alpha, light, SurveyMap.LEVELS)

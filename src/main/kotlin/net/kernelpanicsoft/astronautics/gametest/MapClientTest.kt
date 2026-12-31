@@ -35,6 +35,7 @@ import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.content.survey.SurveyScanner
+import net.kernelpanicsoft.astronautics.physics.galaxy.Survey
 import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
 import net.kernelpanicsoft.astronautics.client.map.ScannerScreen
 import net.kernelpanicsoft.astronautics.client.map.Surveyed
@@ -424,6 +425,15 @@ class MapClientTest {
 					val out = DoubleArray(9).also { chart.frame(SphereFrames.spin(play, earth, t - lap / 2), it) }
 					val then = Conic(DoubleArray(3) { out[it] * far }, DoubleArray(3) { out[6 + it] * fast }, gm, t - lap / 2)
 					frame.fall = then.rebased(t)
+					// (How long one takes to see it all, by how high it is.)
+					if (under.isEmpty()) for (high in listOf(52_000.0, 200_000.0, 500_000.0)) {
+						val off = earth.radius + high / SphereFrames.SYSTEM_GRID
+						val round = Conic(DoubleArray(3) { out[it] * off }, DoubleArray(3) { out[6 + it] * sqrt(earth.gm / off) }, earth.gm, 0.0)
+						val seen = Survey()
+						var hours = 0; var most = 0
+						while (hours < 200 && seen.share() < 0.995) { seen.sweep(round, earth.radius, SphereFrames.SYSTEM_GRID, hours * 3600.0, (hours + 1) * 3600.0) { SphereFrames.spin(play, earth, it) }; hours++; if (seen.share() < 0.9) most = hours }
+						CreateAstronautics.LOGGER.info("Map: columns apart, a satellite over the poles {} up goes round in {} h, has seen 90% in {} h and {} in {} h", high, round.period / 3600, most + 1, seen.share(), hours)
+					}
 					val at = player.blockPosition().offset(6, 0, 0)
 					val all = ArrayList<BlockPos>()
 					for (dx in -1..1) for (dz in -1..1) at.offset(dx, 0, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
@@ -492,15 +502,24 @@ class MapClientTest {
 				look("near", 64.0)
 				look("close", 20.0)
 				check(computeOnClient { Surveyed.spot(planet, from.first, from.second) } != null) { "the ground it's passed over isn't told of" }
+				look("lean", 0.24)
+				for (i in 0 until 100) { if (computeOnClient { mc -> VoxelLod.mapProgress(mc.level!!).let { it.first > 0 && it.second == 0 } }) break; waitTicks(5) }
+				waitTicks(20)
+				takeScreenshot("map_satellite_lean$under")
+				CreateAstronautics.LOGGER.info("Map: columns apart, satellite's ground close up: {} (drawn, to come, quads)", computeOnClient { mc -> VoxelLod.mapProgress(mc.level!!) })
+				check(computeOnClient { mc -> VoxelLod.mapProgress(mc.level!!).first } > 0) { "none of the ground it's passed over is there close up" }
+				val leant = (0 until 3).map { waitTicks(20); computeOnClient { mc -> mc.fps } }.average()
+				look("half", 0.55)
 				val rates = (0 until 3).map { waitTicks(20); computeOnClient { mc -> mc.fps } }.average()
 				look("wide", 260.0)
 				scrolled(-1.0, "ground", "system")
-				waitTicks(200)
+				fun all() { var still = 0; var n = 0; while (n++ < 300) { waitTicks(4); still = if (computeOnClient { Surveyed.coming } == 0) still + 1 else 0; if (still > 9) break }; CreateAstronautics.LOGGER.info("Map: columns apart, satellite's globe: {} to come after {} ticks", computeOnClient { Surveyed.coming }, 100 + 4 * n) }
+				waitTicks(100); all()
 				takeScreenshot("map_satellite_globe$under")
 				runOnClient { (it.screen as MapScreen).system!!.back(1.9 * earth.radius) }
-				waitTicks(400)
+				waitTicks(100); all()
 				takeScreenshot("map_satellite_globe_far$under")
-				CreateAstronautics.LOGGER.info("Map: columns apart, satellite: {} frames a second on the ground, {} by the globe", rates, computeOnClient { it.fps })
+				CreateAstronautics.LOGGER.info("Map: columns apart, satellite: {} frames a second on the ground, {} close up, {} by the globe", rates, leant, computeOnClient { it.fps })
 				runOnClient { it.setScreen(null) }
 				if (under.isEmpty()) shared(this, satellite!!, planet, from)
 			} finally { runOnClient { it.setScreen(null); it.options.framerateLimit().set(limit) } }

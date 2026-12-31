@@ -172,6 +172,12 @@ class SurveyMap(private val dimension: String, private val shape: PlanetNoise.Sh
 		return Ground(colours, heights, tops, biomes)
 	}
 
+	/** How finely what's at ([x], [z]) has been seen (null: it hasn't), its edges as they're drawn, and no finer than there are pictures of (any thread). */
+	fun seenAt(x: Long, z: Long): Int? {
+		if (Profile.cover(survey, (x + shape.half) / shape.side.toDouble(), (z + shape.halfZ) / shape.sideZ.toDouble()) < 0.5) return null
+		return finest(x, z, 1L)?.coerceAtLeast(LEVELS.first)
+	}
+
 	/** How finely the ground from ([x], [z]), [span] blocks a side, has been seen at its best (null: none of it has). */
 	private fun finest(x: Long, z: Long, span: Long): Int? {
 		val seen = survey.cells

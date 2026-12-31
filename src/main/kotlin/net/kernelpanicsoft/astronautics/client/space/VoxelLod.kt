@@ -22,6 +22,9 @@ import net.kernelpanicsoft.astronautics.lod.LodStore
 import net.kernelpanicsoft.astronautics.mixin.client.VisibleSectionsAccessor
 import net.kernelpanicsoft.astronautics.physics.galaxy.GuyouMap
 import net.kernelpanicsoft.astronautics.space.LodTiles
+import net.kernelpanicsoft.astronautics.client.map.Surveyed
+import net.kernelpanicsoft.astronautics.map.Satellites
+import net.kernelpanicsoft.astronautics.physics.galaxy.Survey
 import net.kernelpanicsoft.astronautics.world.MapMove
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
@@ -68,6 +71,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -229,6 +233,8 @@ object VoxelLod {
 		/** When it was last drawn; whether its globe's been all there to see. */
 		var last = System.nanoTime()
 		var shown = false
+		/** For a map, what'd been seen from orbit as it was made. */
+		var survey: Survey? = null
 
 		init { CreateAstronautics.LOGGER.info("Voxel LOD: {} chosen and drawn on the {} ({} blocks known)", name, if (walk != null) "GPU" else "CPU", place.mapper.blockCount) }
 
@@ -371,7 +377,7 @@ object VoxelLod {
 		val closing = places.values.mapNotNull { it.store }
 		places.clear()
 		io.submit { closing.forEach { runCatching { it.close() }.onFailure { e -> CreateAstronautics.LOGGER.warn("Voxel LOD: a store not closed", e) } } }.get()
-		sections.clear(); changed.clear(); absent.clear(); generated.clear()
+		sections.clear(); changed.clear(); absent.clear(); generated.clear(); orbits.clear()
 		RenderSystem.recordRenderCall {
 			drawings.values.forEach { it.close() }
 			drawings.clear()
@@ -629,12 +635,25 @@ object VoxelLod {
 		}
 	}
 
-	/** What's been seen and nothing else, cut off where that ends: a map's. */
+	/** What's been seen from orbit of a level's ground, for its map: its tiles, how finely each place of it has been, and what that's of ([map]'s). */
+	private class Orbit(val made: LodGenerated, @Volatile var layer: Surveyed.Layer?)
+	private val orbits = ConcurrentHashMap<String, Orbit>()
+
+	/** What's been seen and nothing else, cut off where that ends: a map's. Where only from orbit, no finer than it was. */
 	private val seenOnly = object : LodTree.Source {
 		override val cut get() = true
 		override fun section(key: Key, ask: Boolean): LodTree.Got {
-			val (voxels, mask) = places[key.dimension]?.let { seen(key, it) } ?: return LodTree.Got.NONE
-			return LodTree.Got(voxels, mask, seen = true)
+			val place = places[key.dimension] ?: return LodTree.Got.NONE
+			val own = seen(key, place)
+			val orbit = orbits[key.dimension]
+			val layer = orbit?.layer ?: return if (own == null) LodTree.Got.NONE else LodTree.Got(own.first, own.second, seen = true)
+			val out = own?.first
+			val had = out?.let { voxels -> BooleanArray(SIZE * SIZE) { k -> (0 until SIZE).any { LodFormat.block(voxels[LodFormat.index(k % SIZE, it, k / SIZE)]) != 0 } } }
+			val far = orbit.made.surveyed(key, place.mapper, ask, had) { x, z -> layer.map.seenAt(x, z) } ?: return LodTree.Got.WAITING
+			val voxels = far.voxels ?: return if (own == null) LodTree.Got.NONE else LodTree.Got(own.first, own.second, seen = true)
+			if (out == null) return LodTree.Got(voxels, far.mask, seen = true)
+			for (k in far.known.indices) if (far.known[k]) for (y in 0 until SIZE) LodFormat.index(k % SIZE, y, k / SIZE).let { out[it] = voxels[it] }
+			return LodTree.Got(out, own.second or far.mask, seen = true)
 		}
 		override fun kind(dimension: String, block: Int): LodMesher.Kind = source.kind(dimension, block)
 	}
@@ -645,10 +664,11 @@ object VoxelLod {
 	private fun generatedOf(dimension: String) = generated.computeIfAbsent(dimension) { LodGenerated(it) }
 
 	/** Whether [tile]'s one it's asked for. */
-	fun awaits(tile: LodTiles.Tile): Boolean = generated[tile.dimension]?.awaits(tile) == true
+	fun awaits(tile: LodTiles.Tile): Boolean = generated[tile.dimension]?.awaits(tile) == true || orbits[tile.dimension]?.made?.awaits(tile) == true
 
 	/** A far-terrain tile come (any thread): what's made from it, and the sections over it made again. */
 	fun tileArrived(tile: LodTiles.Tile) {
+		orbits[tile.dimension]?.made?.takeIf { it.awaits(tile) }?.let { it.arrived(tile); if (generated[tile.dimension]?.awaits(tile) != true) return }
 		generatedOf(tile.dimension).arrived(tile)
 		for (key in arrayOf(tile.dimension, tile.dimension + GLOBE)) drawings[key]?.let { it.tilesIn += tile }
 	}
@@ -866,10 +886,20 @@ object VoxelLod {
 		val place = placeOf(level)
 		val name = level.dimension().location().toString()
 		val planet = PlanetGravity.of(level)!!
-		val d = drawings.getOrPut(name + MAP) { Drawing(name, place, LodFormat.LEVELS - 1, seenOnly) }
-		d.last = System.nanoTime()
 		val shape = planet.shape.takeIf { PlanetSurfaces.wraps(level) }
 		generatedOf(name).shape = shape
+		// (What's been seen from orbit: more of what's in reach since, and all of it's made again.)
+		val layer = Surveyed.of(Satellites.Planet(planet.star, planet.body.path), planet.shape)
+		val orbit = orbits.computeIfAbsent(name) { Orbit(LodGenerated(name), null) }
+		orbit.made.shape = shape
+		val survey = layer?.survey
+		drawings[name + MAP]?.let { if (it.survey !== survey) {
+			if (orbit.layer !== layer || !same(it.survey, survey, planet.shape, cx, cz)) { drawings.remove(name + MAP); it.close() } else it.survey = survey
+		} }
+		orbit.layer = layer
+		val d = drawings.getOrPut(name + MAP) { Drawing(name, place, LodFormat.LEVELS - 1, seenOnly).also { it.survey = survey } }
+		d.last = System.nanoTime()
+		if (layer != null) orbit.made.tick(cx, cz, -1, cy - level.seaLevel, 0, planet.radius, Vector3f(-modelView.m02(), -modelView.m12(), -modelView.m22()))
 		d.follow(cx, cz, shape)
 		d.gpu.models.update(place.mapper.blockCount + 1, place.mapper::state, place.mapper.biomeCount, place.mapper::biomeName)
 		d.gpu.colours(place.mapper.blockCount + 1) { id -> if (id == 0) 0 else colourOf(place.mapper.state(id)) }
@@ -880,6 +910,14 @@ object VoxelLod {
 		d.tree.prepare(view, level.minBuildHeight, level.maxBuildHeight, MAP_REACH)
 		d.tree.draw(view, focal(projection))
 		d.tree.drawTranslucent(view)
+	}
+
+	/** Whether [a] and [b] have the ground a map shows from ([x], [z]) seen alike. */
+	private fun same(a: Survey?, b: Survey?, shape: PlanetNoise.Shape, x: Double, z: Double): Boolean {
+		if (a == null || b == null) return a === b
+		val i0 = floor((x + shape.half) / shape.side * Survey.WIDE).toInt(); val j0 = floor((z + shape.halfZ) / shape.sideZ * Survey.HIGH).toInt()
+		val wide = ceil(2 * MAP_REACH / shape.side * Survey.WIDE).toInt() + 2; val high = ceil(2 * MAP_REACH / shape.sideZ * Survey.HIGH).toInt() + 2
+		return (-high..high).all { j -> (-wide..wide).all { i -> Survey.beside(i0 + i, j0 + j).let { a.cells[it] == b.cells[it] } } }
 	}
 
 	/** [progress] of [level]'s map (for tests): sections drawn, those to come, and quads kept. */

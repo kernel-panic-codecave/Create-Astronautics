@@ -22,6 +22,7 @@ import net.minecraft.core.Registry
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.biome.Biome
+import org.joml.FrustumIntersection
 import org.joml.Matrix4f
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
@@ -120,12 +121,13 @@ object Profile {
 
 	/** How much ([u], [v]) (0 to 1 across the ground and down it) is in [survey], its cells' corners rounded off: 0 to 1. */
 	fun cover(survey: Survey, u: Double, v: Double): Double {
-		val x = u * Survey.WIDE - 0.5; val y = v * Survey.HIGH - 0.5
+		val x = u * Survey.WIDE; val y = v * Survey.HIGH
 		val i = floor(x).toInt(); val j = floor(y).toInt()
-		if (i < -1 || j < -1 || i >= Survey.WIDE || j >= Survey.HIGH) return 0.0
-		fun at(i: Int, j: Int) = if (survey.cells[Survey.beside(i, j)].toInt() != 0) 1.0 else 0.0
-		val fx = x - i; val fy = y - j
-		val c = (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy
+		if (i < -1 || j < -1 || i > Survey.WIDE || j > Survey.HIGH) return 0.0
+		// (A curve through the nine round it: a strip aslant hasn't its cells' steps.)
+		fun by(f: Double, at: Int) = when (at) { -1 -> 0.5 * (1 - f) * (1 - f); 0 -> 0.75 - (f - 0.5) * (f - 0.5); else -> 0.5 * f * f }
+		var c = 0.0
+		for (dj in -1..1) for (di in -1..1) if (survey.cells[Survey.beside(i + di, j + dj)].toInt() != 0) c += by(x - i, di) * by(y - j, dj)
 		val t = ((c - 0.3) / 0.4).coerceIn(0.0, 1.0)
 		return t * t * (3 - 2 * t)
 	}
@@ -227,24 +229,29 @@ object Profile {
 		val out = DoubleArray(3)
 		val at = DoubleArray((CELLS + 1) * (CELLS + 1) * 3)
 		val lit = DoubleArray((CELLS + 1) * (CELLS + 1))
-		// (Whether any of a tile's on the near side, the camera at the origin: what isn't is not asked for.)
-		fun near(key: MapKey): Boolean {
+		// (Whether any of a tile's on the near side and in view, the camera at the origin: what isn't is not asked for.)
+		val view = FrustumIntersection(Matrix4f(projection).mul(modelView))
+		val nine = DoubleArray(27)
+		fun shows(key: MapKey): Boolean {
 			var most = -1.0
 			for (k in 0 until 9) {
 				shape.globe.toGlobe(key.blockX + key.span * (k % 3) / 2.0, key.blockZ + key.span * (k / 3) / 2.0, out)
 				val x = -out[0]; val y = out[2]; val z = out[1]
 				val wx = x * c + z * s; val wz = z * c - x * s
-				most = maxOf(most, -(wx * (centre[0] + wx * radius) + y * (centre[1] + y * radius) + wz * (centre[2] + wz * radius)))
+				nine[k * 3] = centre[0] + wx * radius; nine[k * 3 + 1] = centre[1] + y * radius; nine[k * 3 + 2] = centre[2] + wz * radius
+				most = maxOf(most, -(wx * nine[k * 3] + y * nine[k * 3 + 1] + wz * nine[k * 3 + 2]))
 			}
-			return most > 0.0
+			if (most <= 0.0) return false
+			val round = (0 until 9).maxOf { k -> sqrt((0..2).sumOf { (nine[k * 3 + it] - nine[12 + it]).let { d -> d * d } }) }
+			return view.testSphere(nine[12].toFloat(), nine[13].toFloat(), nine[14].toFloat(), (1.1 * round).toFloat())
 		}
 		fun lay(key: MapKey) {
-			if (levels.first > 0 && !near(key)) return
+			if (levels.first > 0 && !shows(key)) return
 			val id = textures.of(key) ?: return
 			// (Finer, where a pixel of it's more than one of the screen's, once all of that's here.)
 			if (key.level > levels.first && (1L shl key.level) * pixel > 1.5) {
 				val under = (0 until 4).map { MapKey(key.level - 1, key.x * 2 + (it and 1), key.z * 2 + (it shr 1)) }
-				if (under.count { textures.of(it) == null && !textures.isNothing(it) } == 0) { under.forEach(::lay); return }
+				if (under.count { (levels.first == 0 || shows(it)) && textures.of(it) == null && !textures.isNothing(it) } == 0) { under.forEach(::lay); return }
 			}
 			for (i in 0..CELLS) for (j in 0..CELLS) {
 				val k = i * (CELLS + 1) + j
