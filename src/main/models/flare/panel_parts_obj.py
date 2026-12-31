@@ -18,13 +18,14 @@ LOW, HIGH = 10.0, 14.0  # the slope's near and far edges
 MODEL = "panel"
 
 
-def write(name, build, pivot=(0, 0, 0), uv=False):
+def write(name, build, pivot=(0, 0, 0), uv=False, tex=(8, 8, 8)):
+    """[tex]: where on a block (pixels) its texture's from: the part's own middle at the texture's, if it isn't said."""
     m = Mesh()
     build(m)
     m.v = [(x / 16, y / 16, z / 16) for x, y, z in m.v]
     path = os.path.join(OUT, MODEL, name + ".obj")
     m.write(path, tuple(p / 16 for p in pivot))
-    text = open(path).read().replace("# Thruster shell part (src/main/models/flare/thruster_obj.py)", "# Control panel part (src/main/models/flare/panel_parts_obj.py)" + ("\n# uv" if uv else ""))
+    text = open(path).read().replace("# Thruster shell part (src/main/models/flare/thruster_obj.py)", "# Control panel part (src/main/models/flare/panel_parts_obj.py)" + ("\n# uv" if uv else "\n# from %.4f %.4f %.4f" % tuple(t / 16 for t in tex)))
     open(path, "w").write(text)
 
 
@@ -59,13 +60,34 @@ def slope(kind, left):
     return h
 
 
-write("quarter", lambda m: height(m, slope("quarter", True)))
-for side in ("left", "right"):
-    for kind in ("bend", "point"):
-        write("%s_%s" % (kind, side), lambda m, k=kind, s=side: height(m, slope(k, s == "left")))
+def end(m, s):
+    """The frame round a row's end (s: −1 its left, 1 its right): up its back, down its slope, down its front and along its foot."""
+    outer = [(-4.05, 1), (-4.05, 14.1), (-3.2, 14.1), (4.3, 10.35), (4.3, 1)]
+    inner = [(-3, 2.1), (-3, 12.7), (-3, 12.7), (3.2, 9.6), (3.2, 2.1)]
+    x0, x1 = sorted((s * 3.0, s * 4.05))
+    n = len(outer)
+    ids = [[[m.vert(x, y, z) for z, y in ring] for ring in (outer, inner)] for x in (x0, x1)]
+    for i in range(n):
+        j = (i + 1) % n
+        m.quad(ids[0][0][i], ids[0][0][j], ids[1][0][j], ids[1][0][i])
+        m.quad(ids[0][1][i], ids[0][1][j], ids[1][1][j], ids[1][1][i])
+        for x in (0, 1):
+            m.quad(ids[x][0][i], ids[x][0][j], ids[x][1][j], ids[x][1][i])
+
+
+for side, u in (("left", 4), ("right", 12)):
+    s = 1 if side == "right" else -1
+    for kind in ("quarter", "bend", "point"):
+        write("%s_%s" % (kind, side), lambda m, k=kind, l=side == "left": height(m, slope(k, l)), tex=(u, 0, 4))
+    write("end_" + side, lambda m, s=s: end(m, s), tex=(8, 0, 8))
+    # (The corners' posts: outside a bend's back, and at a point's front.)
+    write("post_back_" + side, boxes((min(s * 3, s * 4.05), 1, -4.05, max(s * 3, s * 4.05), 14.15, -3)), tex=(8, 0, 8))
+    write("post_front_" + side, boxes((min(-s * 3.3, -s * 4.35), 1, 3.3, max(-s * 3.3, -s * 4.35), 10.4, 4.35)), tex=(8, 0, 8))
 write("foot", boxes((-4, 0, -4, 4, 1, 4)))
-write("lip", boxes((-4, 9.55, 3.9, 4, 10.05, 4.25)))
-write("strip", boxes((-3.4, 8.6, 4.0, 3.4, 8.95, 4.08)))
+# (Its frame along the front, high and low, and along the back.)
+write("front", boxes((-4, 9.2, 3.5, 4, 10.35, 4.3), (-4, 1, 3.8, 4, 2.1, 4.3)), tex=(8, 0, 8))
+write("back", boxes((-4, 13, -4.05, 4, 14.1, -3.2), (-4, 1, -4.05, 4, 2.1, -3.2)), tex=(8, 0, 8))
+write("strip", boxes((-3.4, 8.7, 4.0, 3.4, 9.05, 4.1)))
 write("plate", boxes((-3.7, -0.1, -4.1, 3.7, 0.3, 4.1)))
 write("plate_wide", boxes((-7.7, -0.1, -4.1, 7.7, 0.3, 4.1)))
 write("plinth", boxes((-3.2, -0.6, -3.2, 3.2, 1.0, 3.2)))
@@ -114,8 +136,8 @@ YOKE = (0, 0.8, 0)
 write("yoke_column", boxes((-0.65, 0, -0.65, 0.65, 6.0, 0.65)), YOKE)
 write("yoke_collar", boxes((-0.95, 1.3, -0.95, 0.95, 2.1, 0.95)), YOKE)
 WHEEL = (0, 6.6, 0)  # from the column's own pivot; faces +Z
-write("yoke_wheel", boxes((-1.4, -1.0, -0.8, 1.4, 1.1, 0.8), (-4.2, -0.75, -0.5, -1.4, 0.15, 0.5), (1.4, -0.75, -0.5, 4.2, 0.15, 0.5),
-                          (-4.6, -1.1, -0.6, -3.6, 2.8, 0.6), (3.6, -1.1, -0.6, 4.6, 2.8, 0.6)))
+write("yoke_wheel", boxes((-1.4, -1.0, -0.8, 1.4, 1.1, 0.8), (-4.2, -0.75, -0.5, -1.4, 0.15, 0.5), (1.4, -0.75, -0.5, 4.2, 0.15, 0.5)))
+write("yoke_grips", boxes((-4.6, -1.1, -0.6, -3.6, 2.8, 0.6), (3.6, -1.1, -0.6, 4.6, 2.8, 0.6)))
 write("yoke_trim", boxes((-0.8, -0.5, 0.8, 0.8, 0.5, 0.95), (-4.65, -1.4, -0.65, -3.55, -0.7, 0.65), (3.55, -1.4, -0.65, 4.65, -0.7, 0.65)))
 write("yoke_buttons", boxes((-4.35, 1.7, 0.6, -3.85, 2.2, 0.85), (3.85, 1.7, 0.6, 4.35, 2.2, 0.85)))
 
@@ -255,9 +277,28 @@ def model(name, textures, elements, **more):
     json.dump({"parent": "block/block", "textures": textures, "elements": elements, **more}, open(path, "w"), indent=1)
 
 
-dark = {"particle": "minecraft:block/polished_deepslate", "body": "minecraft:block/polished_deepslate", "top": "minecraft:block/smooth_basalt", "foot": "minecraft:block/black_concrete"}
-model("control_panel", dark, [element((0, 0, 0, 16, 1, 16), "#foot")] + [element((0, 1, 2 * k, 16, 13.5 - k, 2 * k + 2), "#body", up="#top") for k in range(4)])
-model("helm_seat", {"particle": "minecraft:block/red_wool", "cloth": "minecraft:block/red_wool", "metal": "minecraft:block/iron_block", "dark": "minecraft:block/polished_deepslate"}, [
-    element((5, 0, 5, 11, 4, 11), "#dark"), element((1.5, 4, 1.5, 14.5, 5, 14.5), "#metal"), element((2, 5, 2, 14, 8, 14), "#cloth"),
-    element((2, 8, 12, 14, 21, 15), "#cloth"), element((4, 21, 12.5, 12, 24, 14.5), "#cloth"), element((1.5, 5, 14.5, 14.5, 18, 15.5), "#metal")])
+# (In Create's train casing, as PanelLook's: a tile of its sheet, no frame on it; framed in the trim's metal.)
+SHEET = [12, 12, 14, 14]
+TRIM = "create:block/brass_block"
+panel = {"particle": "create:block/railway_casing", "body": "create:block/railway_casing_connected", "trim": TRIM, "foot": "create:block/dark_metal_block"}
+
+
+def sheet(e):
+    for f in e["faces"].values():
+        if f["texture"] == "#body":
+            f["uv"] = SHEET
+    return e
+
+
+model("control_panel", panel, [element((0, 0, 0, 16, 1, 16), "#foot")]
+      + [sheet(element((0.05, 1, 2 * k, 15.95, 13.4 - k, 2 * k + 2), "#body")) for k in range(4)]
+      + [element(b, "#trim") for b in ((0, 13, 0, 16, 14.1, 0.9), (0, 9.2, 7.5, 16, 10.35, 8.3), (0, 1, 7.5, 16, 2.1, 8.3), (0, 1, 0, 16, 2.1, 0.9),
+                                       (0, 2.1, 0, 1, 13, 1), (15, 2.1, 0, 16, 13, 1), (0, 2.1, 7.3, 1, 9.2, 8.3), (15, 2.1, 7.3, 16, 9.2, 8.3))])
+model("helm_seat", {"particle": "create:block/seat/top_red", "cloth": "create:block/seat/top_red", "body": "create:block/railway_casing_connected", "trim": TRIM, "dark": "create:block/dark_metal_block"}, [
+    element((3, 0, 3, 13, 1, 13), "#trim"), element((5, 1, 5, 11, 4, 11), "#dark"),
+    sheet(element((1.5, 3.5, 1.5, 14.5, 5, 14.5), "#body")), element((1.2, 4, 1.2, 14.8, 4.6, 14.8), "#trim"),
+    element((2, 5, 2, 14, 8, 13), "#cloth"), element((2.5, 7, 12, 13.5, 21, 14), "#cloth"), element((4, 21.5, 12, 12, 24.5, 14), "#cloth"),
+    sheet(element((2, 5, 13.9, 14, 20.5, 15.2), "#body")), element((1.5, 5, 13, 2.5, 21.5, 15.4), "#trim"), element((13.5, 5, 13, 14.5, 21.5, 15.4), "#trim"), element((1.5, 20.5, 13.2, 14.5, 21.5, 15.4), "#trim"),
+    element((5, 21.5, 13.8, 6, 24, 14.8), "#dark"), element((10, 21.5, 13.8, 11, 24, 14.8), "#dark"),
+    element((0.6, 8.5, 5, 2.2, 9.5, 14), "#dark"), element((13.8, 8.5, 5, 15.4, 9.5, 14), "#dark"), element((0.9, 4, 5.5, 1.9, 8.5, 6.5), "#trim"), element((14.1, 4, 5.5, 15.1, 8.5, 6.5), "#trim")])
 print("written control panel parts")

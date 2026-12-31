@@ -56,15 +56,30 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 	private const val MODEL = "panel"
 	private const val DEGREES = (PI / 180.0).toFloat()
 
-	val BODY = Vector3f(0.42f, 0.46f, 0.53f)
-	val PLATE = Vector3f(0.26f, 0.29f, 0.34f)
-	val DARK = Vector3f(0.13f, 0.14f, 0.17f)
-	val STEEL = Vector3f(0.72f, 0.76f, 0.82f)
-	val BRASS = Vector3f(0.95f, 0.7f, 0.33f)
+	/** Create's train casing without its frame, its bodies' sheet metal; and what it's framed and trimmed in. */
+	private val CASING = create("railway_casing_connected")
+	private val SHEET = SheetTile(6, 6)
+	private val TRIM = create("brass_block")
+	private val DARK_METAL = create("dark_metal_block")
+	private val IRON = create("industrial_iron_block")
+	private val WOOD = ResourceLocation.withDefaultNamespace("block/stripped_spruce_log")
+
+	private val PLAIN = Vector3f(1f)
 	val CREAM = Vector3f(1.0f, 0.97f, 0.88f)
+	val STEEL = Vector3f(0.72f, 0.76f, 0.82f)
 	val RED = Vector3f(0.95f, 0.2f, 0.16f)
 	val AMBER = Vector3f(1.0f, 0.68f, 0.25f)
 	val UNLIT = Vector3f(0.28f, 0.2f, 0.12f)
+
+	private fun create(name: String) = ResourceLocation.fromNamespaceAndPath("create", "block/$name")
+
+	/** A part in one of its metals (or wood), as they are. */
+	private fun of(texture: ResourceLocation, name: String, place: Matrix4f, tint: Vector3f = PLAIN, tile: SheetTile? = null, styleable: Boolean = false, move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) =
+		SolidPart(part(name), tint, styleable, place, texture, tile = tile, move = move)
+
+	fun trim(name: String, place: Matrix4f, move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) = of(TRIM, name, place, move = move)
+	fun dark(name: String, place: Matrix4f, move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) = of(DARK_METAL, name, place, move = move)
+	fun iron(name: String, place: Matrix4f) = of(IRON, name, place)
 
 	/** Each kind of module's look (another mod's put in with ours). */
 	val looks = HashMap<ResourceLocation, ModuleLook>()
@@ -88,25 +103,53 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 
 	override fun effect(entity: ControlPanelBlockEntity) = PanelEffect(entity)
 
-	override fun key(entity: ControlPanelBlockEntity): Any = entity.modules to entity.blockState
+	override fun key(entity: ControlPanelBlockEntity): Any = Triple(entity.modules, entity.blockState, ends(entity))
+
+	/** Which ends of a straight panel are a row's, with none beside them there: its left, its right. */
+	private fun ends(entity: ControlPanelBlockEntity): Pair<Boolean, Boolean> {
+		val state = entity.blockState
+		val level = entity.level
+		if (level == null || state.getValue(ControlPanelBlock.SHAPE) != StairsShape.STRAIGHT) return false to false
+		fun end(right: Boolean): Boolean {
+			val facing = ControlPanelBlock.forward(state)
+			return level.getBlockState(entity.blockPos.relative(if (right) facing.clockWise else facing.counterClockWise)).block !is ControlPanelBlock
+		}
+		return end(false) to end(true)
+	}
 
 	override fun parts(entity: ControlPanelBlockEntity): List<SolidPart> {
 		val shape = entity.blockState.getValue(ControlPanelBlock.SHAPE)
 		val parts = ArrayList<SolidPart>()
-		for (x in listOf(-4f, 4f)) for (z in listOf(-4f, 4f)) parts += SolidPart(part("foot"), DARK, place = Matrix4f().translate(0.5f + x / 16f, 0f, 0.5f + z / 16f))
+		for (x in listOf(-4f, 4f)) for (z in listOf(-4f, 4f)) parts += dark("foot", Matrix4f().translate(0.5f + x / 16f, 0f, 0.5f + z / 16f))
+		val (left, right) = ends(entity)
 		for (place in PanelSlots.places(shape)) {
 			val at = Matrix4f().translate(0.5f + place.slot.right / 4f, 0f, 0.5f + place.slot.near / 4f)
 			val side = if (place.slot.right < 0) "left" else "right"
-			if (place.top == PanelTop.SLOPE) {
-				at.rotateY(place.turn * DEGREES)
-				parts += SolidPart(part("quarter"), BODY, styleable = true, place = at)
-				parts += SolidPart(part("lip"), BRASS, place = at)
-				parts += SolidPart(part("strip"), AMBER, place = at, glow = true)
-			} else parts += SolidPart(part((if (place.top == PanelTop.VALLEY) "bend_" else "point_") + side), BODY, styleable = true, place = at)
+			fun turned(turn: Float) = Matrix4f(at).rotateY(turn * DEGREES)
+			// (Its frame: along the front and back of each quarter, and round the ends of a row.)
+			fun front(turn: Float) = turned(turn).let { listOf(trim("front", it), SolidPart(part("strip"), AMBER, place = it, glow = true)) }
+			when (place.top) {
+				PanelTop.SLOPE -> {
+					parts += of(CASING, "quarter_$side", turned(place.turn), tile = SHEET, styleable = true)
+					parts += front(place.turn)
+					parts += trim("back", turned(place.turn))
+					if (if (place.slot.right < 0) left else right) parts += trim("end_$side", at)
+				}
+				PanelTop.VALLEY -> {
+					parts += of(CASING, "bend_$side", at, tile = SHEET, styleable = true)
+					for (turn in listOf(0f, place.turn * 2)) parts += trim("back", turned(turn))
+					parts += trim("post_back_$side", at)
+				}
+				PanelTop.RIDGE -> {
+					parts += of(CASING, "point_$side", at, tile = SHEET, styleable = true)
+					for (turn in listOf(0f, place.turn * 2)) parts += front(turn)
+					parts += trim("post_front_$side", at)
+				}
+			}
 		}
 		for (fitted in entity.modules) {
 			val frame = PanelSlots.frame(shape, fitted.slot, fitted.wide)
-			if (PanelSlots.bent(shape, fitted.slot)) parts += SolidPart(part("plinth"), DARK, place = Matrix4f(frame).translate(0f, -PanelSlots.PLINTH / 16f, 0f))
+			if (PanelSlots.bent(shape, fitted.slot)) parts += dark("plinth", Matrix4f(frame).translate(0f, -PanelSlots.PLINTH / 16f, 0f))
 			parts += look(fitted).parts(fitted, frame)
 		}
 		return parts
@@ -124,7 +167,7 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 
 	/** An unknown module: a blank plate. */
 	private object BlankLook : ModuleLook() {
-		override fun parts(fitted: FittedModule, place: Matrix4f) = listOf(SolidPart(part(if (fitted.wide) "plate_wide" else "plate"), PLATE, place = place), SolidPart(part("blank"), DARK, place = place))
+		override fun parts(fitted: FittedModule, place: Matrix4f) = listOf(iron(if (fitted.wide) "plate_wide" else "plate", place), dark("blank", place))
 	}
 
 	private object YokeLook : ModuleLook() {
@@ -144,13 +187,14 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 		}
 
 		override fun parts(fitted: FittedModule, place: Matrix4f) = listOf(
-			SolidPart(part("plate_wide"), PLATE, place = place),
+			iron("plate_wide", place),
 			SolidPart(part("yoke_base"), STEEL, place = place),
-			SolidPart(part("yoke_gaiter"), DARK, place = place),
+			dark("yoke_gaiter", place),
 			SolidPart(part("yoke_column"), STEEL, place = place) { e, m -> column(e as PanelEffect, m) },
-			SolidPart(part("yoke_collar"), BRASS, place = place) { e, m -> column(e as PanelEffect, m) },
-			SolidPart(part("yoke_wheel"), DARK, place = place, move = ::wheel),
-			SolidPart(part("yoke_trim"), BRASS, place = place, move = ::wheel),
+			trim("yoke_collar", place) { e, m -> column(e as PanelEffect, m) },
+			dark("yoke_wheel", place, ::wheel),
+			of(WOOD, "yoke_grips", place, move = ::wheel),
+			trim("yoke_trim", place, ::wheel),
 			SolidPart(part("yoke_buttons"), RED, place = place, glow = true, move = ::wheel),
 		)
 	}
@@ -161,11 +205,11 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 		private fun swing(fitted: FittedModule): (FlareEffect<*>, Matrix4f) -> Unit = { e, m -> m.rotateX((1f - 2f * (e as PanelEffect).channel(fitted, 0)) * SWING * DEGREES) }
 
 		override fun parts(fitted: FittedModule, place: Matrix4f) = listOf(
-			SolidPart(part("plate"), PLATE, place = place),
-			SolidPart(part("lever_slot"), DARK, place = place),
+			iron("plate", place),
+			dark("lever_slot", place),
 			SolidPart(part("lever_marks"), CREAM, place = place),
 			SolidPart(part("lever_arm"), STEEL, place = place, move = swing(fitted)),
-			SolidPart(part("lever_knob"), BRASS, place = place, move = swing(fitted)),
+			trim("lever_knob", place, swing(fitted)),
 		)
 
 		override fun words(fitted: FittedModule, effect: PanelEffect, on: PanelWords) {
@@ -179,11 +223,11 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 		private fun at(place: Matrix4f, k: Int) = Matrix4f(place).translate((if (k % 2 == 0) -1.85f else 1.85f) / 16f, 0f, (if (k < 2) -2.05f else 2.05f) / 16f)
 
 		override fun parts(fitted: FittedModule, place: Matrix4f): List<SolidPart> {
-			val parts = mutableListOf(SolidPart(part("plate"), DARK, place = place))
+			val parts = mutableListOf(dark("plate", place))
 			for (k in fitted.channels.indices.take(4)) {
 				val at = at(place, k)
-				parts += SolidPart(part("switch_plate"), PLATE, place = at)
-				parts += SolidPart(part("switch_base"), DARK, place = at)
+				parts += iron("switch_plate", at)
+				parts += dark("switch_base", at)
 				parts += SolidPart(part("switch_toggle"), STEEL, place = at) { e, m -> m.rotateX((1f - 2f * (e as PanelEffect).channel(fitted, k)) * TIP * DEGREES) }
 				parts += SolidPart(part("switch_lamp"), AMBER, place = at, glow = true) { e, m -> show(m, (e as PanelEffect).channel(fitted, k) > 0.5f) }
 				parts += SolidPart(part("switch_lamp"), UNLIT, place = at) { e, m -> show(m, (e as PanelEffect).channel(fitted, k) <= 0.5f) }
@@ -199,8 +243,8 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 
 	private object CutLook : ModuleLook() {
 		override fun parts(fitted: FittedModule, place: Matrix4f) = listOf(
-			SolidPart(part("plate"), PLATE, place = place),
-			SolidPart(part("button_stripes_dark"), DARK, place = place),
+			iron("plate", place),
+			dark("button_stripes_dark", place),
 			SolidPart(part("button_stripes"), Vector3f(1f, 0.75f, 0.16f), place = place),
 			SolidPart(part("button_base"), STEEL, place = place),
 			SolidPart(part("button_cap"), RED, place = place) { e, m -> m.translate(0f, -0.5f / 16f * (e as PanelEffect).pressed, 0f) },
@@ -215,12 +259,12 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 		private const val SWEEP = 135f
 
 		override fun parts(fitted: FittedModule, place: Matrix4f) = listOf(
-			SolidPart(part("plate"), PLATE, place = place),
-			SolidPart(part("gauge_rim"), BRASS, place = place),
+			iron("plate", place),
+			trim("gauge_rim", place),
 			SolidPart(part("gauge_face"), CREAM, place = place),
-			SolidPart(part("gauge_ticks"), DARK, place = place),
+			dark("gauge_ticks", place),
 			SolidPart(part("gauge_needle"), RED, place = place) { e, m -> m.rotateY(-(2f * (e as PanelEffect).needle(fitted) - 1f) * SWEEP * DEGREES) },
-			SolidPart(part("gauge_hub"), DARK, place = place),
+			dark("gauge_hub", place),
 		)
 
 		override fun words(fitted: FittedModule, effect: PanelEffect, on: PanelWords) {
@@ -250,11 +294,11 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 			val ball = ball(place)
 			val screen = screen(place)
 			val parts = mutableListOf(
-				SolidPart(part("plate_wide"), PLATE, place = place),
-				SolidPart(part("ball_stand"), DARK, place = place),
-				SolidPart(part("readout_stand"), DARK, place = place),
+				iron("plate_wide", place),
+				dark("ball_stand", place),
+				dark("readout_stand", place),
 				SolidPart(part("ball_cup"), STEEL, place = ball),
-				SolidPart(part("ball_ring"), BRASS, place = ball),
+				trim("ball_ring", ball),
 				SolidPart(part("ball_nose"), AMBER, place = ball, glow = true),
 				SolidPart(part("ball"), SKY, place = ball, texture = PICTURE, glow = true) { e, m ->
 					val at = (e as PanelEffect).attitude

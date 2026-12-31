@@ -24,7 +24,8 @@ class SolidMesh(val pivot: Vector3f, val quads: List<SolidQuad>)
  * low-poly OBJ files as their Flare shells (`flare/obj/<model>/<part>`, each with its `# pivot`). Each face cut on the
  * block grid, in the plane it mostly faces, its pieces given uv across their block face, so a texture (the metal, or a
  * block a part's styled as: Copycat) tiles once a block face and lines up with blocks round it; and given a back, so a
- * surface shows from either side. One marked `# uv` keeps its own uv, uncut (a navball's sphere, in its own picture).
+ * surface shows from either side. One marked `# from` has its texture from that place on the block, not its pivot (something small, fitted
+ * anywhere: from the texture's middle); one marked `# uv` keeps its own uv, uncut (a navball's sphere, in its own picture).
  */
 object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, SolidMesh>>() {
 	@Volatile
@@ -53,8 +54,9 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 	}
 
 	private fun mesh(lines: List<String>): SolidMesh {
-		val pivot = lines.firstOrNull { it.startsWith("# pivot") }?.trim()?.split(Regex("\\s+"))?.drop(2)?.map { it.toFloat() }
-			?.let { Vector3f(it[0], it[1], it[2]) } ?: Vector3f()
+		fun place(name: String) = lines.firstOrNull { it.startsWith("# $name ") }?.trim()?.split(Regex("\\s+"))?.drop(2)?.map { it.toFloat() }?.let { Vector3f(it[0], it[1], it[2]) }
+		val pivot = place("pivot") ?: Vector3f()
+		val from = place("from") ?: pivot
 		val own = lines.any { it.trim() == "# uv" }
 		val uvs = ArrayList<Pair<Float, Float>>()
 		val positions = ArrayList<Vector3f>()
@@ -69,7 +71,7 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 						val index = corner.substringBefore('/').toInt()
 						positions[if (index < 0) positions.size + index else index - 1]
 					}
-					cut(polygon, pivot, quads)
+					cut(polygon, from, quads)
 				}
 			}
 		}

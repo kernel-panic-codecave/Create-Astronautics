@@ -23,7 +23,6 @@ import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.texture.OverlayTexture
-import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.state.BlockState
@@ -59,7 +58,7 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 		val parts = if (SolidParts.drawnByRenderer(entity)) emptyList() else look.parts(entity)
 		instances = parts.mapNotNull { part ->
 			val mesh = FlightMeshes.meshes[part.mesh] ?: return@mapNotNull null
-			val instance = instancerProvider().instancer(InstanceTypes.TRANSFORMED, model(part.mesh, mesh, SolidParts.sprite(entity, part), part.glow)).createInstance()
+			val instance = instancerProvider().instancer(InstanceTypes.TRANSFORMED, model(part.mesh, mesh, SolidParts.skin(entity, part), part.glow)).createInstance()
 			val tint = SolidParts.tint(entity, part)
 			instance.color((tint.x * 255).toInt(), (tint.y * 255).toInt(), (tint.z * 255).toInt())
 			instance.light(if (part.glow) LightTexture.FULL_BRIGHT else light)
@@ -105,19 +104,21 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 		/** The same, lit from within: as bright whichever way it faces, and in the dark. */
 		private val GLOWING = SimpleMaterial.builderOf(Materials.SOLID_BLOCK).cardinalLightingMode(CardinalLightingMode.OFF).build()
 
-		/** Each mesh in each texture, as a model (made once; let go when resources reload: FlightMeshes). */
-		private val models = ConcurrentHashMap<Triple<ResourceLocation, ResourceLocation, Boolean>, Model>()
+		private data class ModelKey(val mesh: ResourceLocation, val texture: ResourceLocation, val tile: SheetTile?, val glow: Boolean)
 
-		private fun model(id: ResourceLocation, mesh: SolidMesh, sprite: TextureAtlasSprite, glow: Boolean): Model =
-			models.computeIfAbsent(Triple(id, sprite.contents().name(), glow)) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, sprite), id.toString()), if (glow) GLOWING else MATERIAL) }
+		/** Each mesh in each texture, as a model (made once; let go when resources reload: FlightMeshes). */
+		private val models = ConcurrentHashMap<ModelKey, Model>()
+
+		private fun model(id: ResourceLocation, mesh: SolidMesh, skin: Skin, glow: Boolean): Model =
+			models.computeIfAbsent(ModelKey(id, skin.sprite.contents().name(), skin.tile, glow)) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, skin), id.toString()), if (glow) GLOWING else MATERIAL) }
 
 		fun forget() {
 			models.clear()
 		}
 	}
 
-	/** A mesh's corners as Flywheel reads them: in its part's frame, uv into [sprite], white, its faces' normals. */
-	private class Vertices(private val mesh: SolidMesh, private val sprite: TextureAtlasSprite) : VertexList {
+	/** A mesh's corners as Flywheel reads them: in its part's frame, uv into [skin], white, its faces' normals. */
+	private class Vertices(private val mesh: SolidMesh, private val skin: Skin) : VertexList {
 		private fun quad(i: Int) = mesh.quads[i / 4]
 
 		override fun x(index: Int) = quad(index).corners[index % 4].x
@@ -127,8 +128,8 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 		override fun g(index: Int) = 1f
 		override fun b(index: Int) = 1f
 		override fun a(index: Int) = 1f
-		override fun u(index: Int) = sprite.getU(quad(index).uvs[(index % 4) * 2])
-		override fun v(index: Int) = sprite.getV(quad(index).uvs[(index % 4) * 2 + 1])
+		override fun u(index: Int) = skin.u(quad(index).uvs[(index % 4) * 2])
+		override fun v(index: Int) = skin.v(quad(index).uvs[(index % 4) * 2 + 1])
 		override fun overlay(index: Int) = OverlayTexture.NO_OVERLAY
 		override fun light(index: Int) = 0
 		override fun normalX(index: Int) = quad(index).normal.x

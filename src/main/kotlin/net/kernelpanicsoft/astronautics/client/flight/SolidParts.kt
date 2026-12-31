@@ -14,7 +14,6 @@ import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
-import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.world.inventory.InventoryMenu
 import org.joml.Matrix3f
 import org.joml.Matrix4f
@@ -44,10 +43,11 @@ object SolidParts {
 		(Sable.HELPER.getContaining(entity) as? ClientSubLevel)?.takeIf { SableDynamicDirectionalShading.isEnabled() }
 
 	/** [part]'s texture on [entity]: the block it's styled as, if it takes it, or the metal. */
-	fun sprite(entity: FlightPartBlockEntity, part: SolidPart): TextureAtlasSprite {
+	fun skin(entity: FlightPartBlockEntity, part: SolidPart): Skin {
 		val minecraft = Minecraft.getInstance()
 		val material = entity.material.takeIf { part.styleable }
-		return material?.let { minecraft.blockRenderer.blockModelShaper.getParticleIcon(it) } ?: minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(part.texture ?: METAL)
+		if (material != null) return Skin(minecraft.blockRenderer.blockModelShaper.getParticleIcon(material), null)
+		return Skin(minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(part.texture ?: METAL), part.tile)
 	}
 
 	/** [part]'s colour on [entity] (white when styled: the block's own). */
@@ -82,7 +82,7 @@ object SolidParts {
 			val local = placement(entity, look, part, mesh, effect)
 			val toView = Matrix4f(pose.pose()).mul(local)
 			val normals = Matrix3f(pose.normal()).mul(Matrix3f(local))
-			val sprite = sprite(entity, part)
+			val skin = skin(entity, part)
 			val tint = tint(entity, part)
 			for (quad in mesh.quads) {
 				local.transformDirection(n.set(quad.normal)).normalize()
@@ -104,7 +104,7 @@ object SolidParts {
 				for ((i, c) in quad.corners.withIndex()) {
 					buffer.addVertex(toView, c.x, c.y, c.z)
 						.setColor(tint.x * shade, tint.y * shade, tint.z * shade, 1f)
-						.setUv(sprite.getU(quad.uvs[i * 2]), sprite.getV(quad.uvs[i * 2 + 1]))
+						.setUv(skin.u(quad.uvs[i * 2]), skin.v(quad.uvs[i * 2 + 1]))
 						.setLight(light)
 						.setNormal(view.x, view.y, view.z)
 				}

@@ -4,6 +4,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
+import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.DirectionalBlock
 import org.joml.Matrix4f
@@ -14,14 +15,28 @@ import kotlin.math.PI
  * A solid part of a flight part's look: its [mesh] (FlightMeshes), its colour ([tint], over the metal texture), whether
  * the block its part's styled as (Copycat) takes its place ([styleable]: casings), and how it moves ([move]: turns
  * [transform], about its pivot, by its effect's values). A part of something fitted to a block is put where that is
- * ([place]: the frame its pivot's in, from the block's). It may have a [texture] of its own (a block atlas sprite), and be lit
+ * ([place]: the frame its pivot's in, from the block's). It may have a [texture] of its own (a block atlas sprite, or a [tile] of one), and be lit
  * from within ([glow]: a lamp, a screen).
  */
 class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val place: Matrix4f? = null, val texture: ResourceLocation? = null,
-	val glow: Boolean = false, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
+	val glow: Boolean = false, val tile: SheetTile? = null, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
 	fun transform(effect: FlareEffect<*>?, into: Matrix4f): Matrix4f {
 		if (effect != null) move(effect, into)
 		return into
+	}
+}
+
+/** One of the eight by eight tiles of a sheet of connected textures (Create's casings'): the [x]th across, the [y]th down. */
+data class SheetTile(val x: Int, val y: Int)
+
+/** What a mesh is drawn in: a block atlas [sprite], or a [tile] of it. */
+data class Skin(val sprite: TextureAtlasSprite, val tile: SheetTile?) {
+	fun u(u: Float): Float = sprite.getU(if (tile == null) u else (tile.x + u.coerceIn(INSET, 1f - INSET)) / 8f)
+	fun v(v: Float): Float = sprite.getV(if (tile == null) v else (tile.y + v.coerceIn(INSET, 1f - INSET)) / 8f)
+
+	private companion object {
+		/** How far in from a tile's edge it's kept: never its neighbour's. */
+		const val INSET = 0.01f
 	}
 }
 
