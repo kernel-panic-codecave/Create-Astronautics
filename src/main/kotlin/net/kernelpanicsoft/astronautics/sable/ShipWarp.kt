@@ -12,7 +12,6 @@ import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
 import net.kernelpanicsoft.astronautics.physics.WarpPower
 import net.kernelpanicsoft.astronautics.physics.WarpScale
 import net.kernelpanicsoft.astronautics.space.LocalFrames
-import net.kernelpanicsoft.astronautics.spacetime.FieldSource
 import net.kernelpanicsoft.astronautics.spacetime.WarpBubble
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.world.level.ChunkPos
@@ -102,9 +101,6 @@ object ShipWarp {
 		for (pos in WarpDrive.loaded(ship.level)) if (container.inBounds(pos) && container.getPlot(ChunkPos(pos))?.subLevel === ship)
 			(ship.level.getBlockEntity(pos) as? WarpCoreBlockEntity)?.ask(share.toFloat())
 	}
-
-	/** The bubbles round ships at warp in space, for the lens: its own flat inside's as if there were none, to all else in it (the ship's still in its frame, which is what goes). */
-	fun shown(level: Level): List<FieldSource<*>> = listOfNotNull(bubble(level)?.source())
 
 	/** On the client: the bubble of the ship whose frame [level] is, if it's at warp. */
 	fun bubble(level: Level): WarpBubble? {

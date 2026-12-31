@@ -8,6 +8,11 @@
 		{ "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
 		{ "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
 		{ "name": "Swift", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 1.0 ] },
-		{ "name": "Faces", "type": "float", "count": 2, "values": [ 1024.0, 1.01 ] }
+		{ "name": "Faces", "type": "float", "count": 2, "values": [ 1024.0, 1.01 ] },
+		{ "name": "Bubble", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
+		{ "name": "BubbleWay", "type": "float", "count": 4, "values": [ 1.0, 0.0, 0.0, 0.4 ] },
+		{ "name": "BubbleX", "type": "float", "count": 4, "values": [ 1.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "BubbleY", "type": "float", "count": 3, "values": [ 0.0, 1.0, 0.0 ] },
+		{ "name": "BubbleZ", "type": "float", "count": 3, "values": [ 0.0, 0.0, 1.0 ] }
 	]
 }

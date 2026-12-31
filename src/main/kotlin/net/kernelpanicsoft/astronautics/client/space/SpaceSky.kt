@@ -104,7 +104,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			}
 			val hidden = air?.let { 2.0 * it.colour.max() * it.about } ?: 0.0
 			// (As it's seen going so fast.)
-			SwiftSky.draw(level, modelViewMatrix, projectionMatrix) { modelView, projection ->
+			SwiftSky.draw(level, camera.position, modelViewMatrix, projectionMatrix) { modelView, projection ->
 				stars(galaxy, at, modelView, projection, (1.0 - hidden).coerceIn(0.0, 1.0).toFloat(), SkyLenses.drawsCore(galaxy, at))
 				// (In a star system: its bodies, in front of the stars.)
 				Globes.render(level, camera, modelView, projection, partialTick)

@@ -7,22 +7,27 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.physics.galaxy.Relativity
+import net.kernelpanicsoft.astronautics.sable.ShipWarp
+import net.kernelpanicsoft.astronautics.spacetime.WarpBubble
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.ShaderInstance
+import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import org.joml.Matrix4f
+import org.joml.Vector3d
 import org.joml.Vector3f
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL30
 import kotlin.math.abs
+import kotlin.math.ln
 
 /**
  * Space's sky as it's seen from a ship near light's speed (docs/space.md: the impulse engine): all that's out there, drawn as it's seen by one at rest
  * where the ship is, all round (six faces, three a row, those of them wanted), then every way looked given the light that comes from there for one going
  * so fast: from nearer behind, so everything crowds round where it's going, and bluer and brighter ahead, redder and darker behind (swift_sky.fsh;
  * [Relativity] has the same on the processor). A world's outline stays round so: that it's shorter along the way, and that light from its far side left
- * sooner, come to a turn of it.
+ * sooner, come to a turn of it. From in a warp bubble it's drawn all round the same way, and light followed out through the bubble's wall.
  */
 object SwiftSky {
 	/** Slower than this (of light) there's nothing to see of it. */
@@ -50,12 +55,13 @@ object SwiftSky {
 		event.registerShader(ShaderInstance(event.resourceProvider, CreateAstronautics.id("swift_sky"), DefaultVertexFormat.POSITION)) { SHADER = it }
 	}
 
-	/** [draw] (a sky, by a view's turn and its projection) as it's seen from [level], however fast that goes. */
-	fun draw(level: ClientLevel, modelView: Matrix4f, projection: Matrix4f, draw: (Matrix4f, Matrix4f) -> Unit) {
+	/** [draw] (a sky, by a view's turn and its projection) as it's seen from [camera] in [level], however fast that goes. */
+	fun draw(level: ClientLevel, camera: Vec3, modelView: Matrix4f, projection: Matrix4f, draw: (Matrix4f, Matrix4f) -> Unit) {
 		val shader = SHADER ?: return draw(modelView, projection)
+		val bubble = if (posing == null) ShipWarp.bubble(level)?.takeIf { it.speed > SLOW } else null
 		val going = posing ?: ImpulseDrive.beta(level)
 		val beta = Relativity.length(going)
-		if (beta < SLOW) return draw(modelView, projection)
+		if (bubble == null && beta < SLOW) return draw(modelView, projection)
 		val side = Minecraft.getInstance().mainRenderTarget.height.coerceIn(LEAST, MOST)
 		val into = faces?.takeIf { it.height == 2 * side } ?: run {
 			faces?.destroyBuffers()
@@ -66,7 +72,7 @@ object SwiftSky {
 		into.clear(Minecraft.ON_OSX)
 		drawing = true
 		try {
-			for (face in wanted(going, modelView, projection)) {
+			for (face in if (bubble != null) ALL else wanted(going, modelView, projection)) {
 				into.bindWrite(false)
 				RenderSystem.viewport(face % 3 * side, face / 3 * side, side, side)
 				draw(turned(face), Matrix4f().frustum(-PAST * NEAR, PAST * NEAR, -PAST * NEAR, PAST * NEAR, NEAR, FAR))
@@ -78,6 +84,7 @@ object SwiftSky {
 		}
 		shader.safeGetUniform("Swift").set(going[0].toFloat(), going[1].toFloat(), going[2].toFloat(), Relativity.gamma(beta).toFloat())
 		shader.safeGetUniform("Faces").set(side.toFloat(), PAST)
+		round(shader, bubble, camera)
 		RenderSystem.setShader { shader }
 		RenderSystem.setShaderTexture(0, into.colorTextureId)
 		RenderSystem.disableBlend()
@@ -89,6 +96,29 @@ object SwiftSky {
 		RenderSystem.enableCull()
 		RenderSystem.enableDepthTest()
 	}
+
+	/** The [bubble] it's seen from in, if it's one, on [shader]. */
+	private fun round(shader: ShaderInstance, bubble: WarpBubble?, camera: Vec3) {
+		if (bubble == null) return shader.safeGetUniform("Bubble").set(0f, 0f, 0f, 0f)
+		val from = Vector3d(camera.x, camera.y, camera.z).sub(bubble.center)
+		shader.safeGetUniform("Bubble").set(from.x.toFloat(), from.y.toFloat(), from.z.toFloat(), drawn(bubble.speed).toFloat())
+		shader.safeGetUniform("BubbleWay").set(bubble.direction.x().toFloat(), bubble.direction.y().toFloat(), bubble.direction.z().toFloat(), FLAT.toFloat())
+		// (Its flat inside as big as the whole of the ship's: its wall's drawn thicker, so there's more to see of it.)
+		val axes = bubble.axes.map { axis -> Vector3d(axis).div(FLAT).let { it.div(it.lengthSquared()) } }
+		shader.safeGetUniform("BubbleX").set(axes[0].x.toFloat(), axes[0].y.toFloat(), axes[0].z.toFloat(), (bubble.axes.minOf { it.length() } / FLAT).toFloat())
+		shader.safeGetUniform("BubbleY").set(axes[1].x.toFloat(), axes[1].y.toFloat(), axes[1].z.toFloat())
+		shader.safeGetUniform("BubbleZ").set(axes[2].x.toFloat(), axes[2].y.toFloat(), axes[2].z.toFloat())
+	}
+
+	/** How fast (times light) a bubble at [speed] is drawn as going: as it is up to light's speed, then ever less of it, or all there is to see is squeezed into one thin ring. */
+	private fun drawn(speed: Double): Double = if (speed <= 1.0) speed else 1.0 + SQUEEZE * ln(speed)
+
+	private const val SQUEEZE = 0.3
+
+	/** A bubble's flat inside, of its whole, as drawn. */
+	private const val FLAT = 0.4
+
+	private val ALL = (0..5).toSet()
 
 	private const val NEAR = 0.05f
 	private const val FAR = 1000f
