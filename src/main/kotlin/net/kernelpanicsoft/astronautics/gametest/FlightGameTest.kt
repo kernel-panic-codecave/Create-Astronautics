@@ -30,6 +30,9 @@ import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
+import net.minecraft.core.SectionPos
+import net.minecraft.world.level.levelgen.Heightmap
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
@@ -1129,6 +1132,7 @@ class FlightGameTest {
 			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}; to push {} off straight up, its nose {} off that", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
 				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning, FlightComputers.steering(id!!, inside.gameTime)?.let { acos(it.way.y.coerceIn(-1.0, 1.0)) },
 				FlightComputers.steering(id!!, inside.gameTime)?.let { acos(ship.logicalPose().transformNormal(Vector3d(it.nose)).dot(it.way).coerceIn(-1.0, 1.0)) })
+			if (ship.logicalPose().position().y() < 200.0 && tick % 20 == 0) grounds(inside, ship)
 			if (computer.plan.goal != null && tick < (if (high == null) 19_900 else 3_900)) {
 				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
@@ -1144,6 +1148,26 @@ class FlightGameTest {
 			assertTrue(planet?.body?.path == moon.path && off < 40.0 && speed.length() < 1.0, stands)
 			succeed()
 		}
+	}
+
+	private var probe: UUID? = null
+
+	private fun grounds(level: ServerLevel, ship: ServerSubLevel) {
+		val container = SubLevelContainer.getContainer(level)!!
+		val at = BlockPos.containing(ship.logicalPose().position().let { Vec3(it.x(), it.y(), it.z()) })
+		val tickets = SubLevelPhysicsSystem.get(level)!!.ticketManager.let { m -> m.javaClass.getDeclaredField("physicsChunks").also { it.isAccessible = true }.get(m) as Map<*, *> }
+		val under = (at.y - 40..at.y + 8 step 8).map { SectionPos.of(BlockPos(at.x, it, at.z)) }.distinct()
+		val ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING, at.x, at.z)
+		val aside = probe?.let { container.getSubLevel(it) as? ServerSubLevel }
+		if (probe == null) {
+			val base = BlockPos(at.x + 10, 300, at.z)
+			level.setBlock(base, Blocks.IRON_BLOCK.defaultBlockState(), 3)
+			val block = SubLevelAssemblyHelper.assembleBlocks(level, base, listOf(base), BoundingBox3i(base, base))
+			probe = block.uniqueId
+			RigidBodyHandle.of(block)!!.teleport(Vector3d(at.x + 10.5, ground + 10.0, at.z + 0.5), Quaterniond())
+		}
+		CreateAstronautics.LOGGER.info("Ground: ship at {} box {}, ground {} of {}, chunk there {}, ticking {}, sections {}; {} ships; block beside at {}, ground there {}", ship.logicalPose().position(), ship.boundingBox(), ground, level.getBlockState(BlockPos(at.x, ground - 1, at.z)),
+			level.hasChunk(at.x shr 4, at.z shr 4), level.isPositionEntityTicking(at), under.joinToString { "${it.y()}: ${it in tickets}" }, container.allSubLevels.size, aside?.logicalPose()?.position(), level.getHeight(Heightmap.Types.MOTION_BLOCKING, at.x + 10, at.z))
 	}
 
 	/** A circle over [body]'s equator, [high] of its radii out, at [t]. */
