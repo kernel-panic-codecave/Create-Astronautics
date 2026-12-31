@@ -11,6 +11,7 @@ import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
@@ -129,9 +130,17 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 			else 1.0 - ease(ln(maxOf(distance(places[body]!!) / body.radius - 1.0, 1e-6) / GREY) / ln(COLOUR / GREY))
 
 		override fun seen(body: PlayBody, centre: DoubleArray, radius: Double, spin: Double, light: DoubleArray, alpha: Double, modelView: Matrix4f, projection: Matrix4f) {
-			val (textures, shape) = ground?.takeIf { home?.first === body } ?: return
 			val off = distance(places[body]!!) - body.radius
-			Profile.seen(textures, shape, centre, radius, spin, light, alpha, focal * Minecraft.getInstance().window.guiScale / (off / body.radius * SphereFrames.trueRadius(body)), modelView, projection)
+			val pixel = focal * Minecraft.getInstance().window.guiScale / (off / body.radius * SphereFrames.trueRadius(body))
+			val planet = Satellites.Planet(play.system.star.id, body.path)
+			val whole = GlobeMaps.shapeOf(body)
+			Profile.of(planet, whole, true)
+			Surveyed.of(planet, whole)?.let { layer ->
+				Profile.land(planet, whole, layer.survey)?.let { Profile.whole(it, centre, radius, spin, light, alpha, modelView, projection) }
+				Profile.seen(layer.textures, whole, centre, radius, spin, light, alpha, pixel, modelView, projection, SurveyMap.LEVELS)
+			}
+			val (textures, shape) = ground?.takeIf { home?.first === body } ?: return
+			Profile.seen(textures, shape, centre, radius, spin, light, alpha, pixel, modelView, projection)
 		}
 	}
 

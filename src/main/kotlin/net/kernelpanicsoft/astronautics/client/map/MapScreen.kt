@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.Grid
@@ -371,6 +372,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val w = width.toDouble(); val h = height.toDouble()
 		planet()?.let { view.profile(graphics, it, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), come, closeUp?.light ?: 1.0) }
 		closeUp?.draw(graphics, game.level!!, mouseX.toDouble(), mouseY.toDouble())
+		// (What's been seen from orbit as well, painted over its own ground till that's all there is.)
+		if (painted > 0.0 && eye != null) planet()?.let { view.surveyed(graphics, it, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), painted * come, closeUp?.light ?: 1.0) }
 		if (painted > 0.0) view.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), painted * come, closeUp?.light ?: 1.0)
 		// (Its lines are the painted map's: flat, they'd run through the hills.)
 		if (config.grid && painted > 0.5) grid(graphics, view)
@@ -412,8 +415,9 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			MapLook.strip(graphics, width / 2, 20, Component.literal(MapDegrees.name(shape, player.blockX, player.blockZ, PLACES)))
 			MapLook.strip(graphics, width / 2, height - 54, Component.literal(MapDegrees.name(shape, askedX, askedZ, PLACES)))
 		}
-		val spot = under
-		MapLook.strip(graphics, width / 2, height - 41, if (spot != null && spot.x == askedX && spot.z == askedZ)
+		// (Not been to: as it's seen from orbit, if it is.)
+		val spot = under?.takeIf { it.x == askedX && it.z == askedZ } ?: planet()?.let { Surveyed.spot(Satellites.Planet(it.star, it.body.path), askedX, askedZ) }
+		MapLook.strip(graphics, width / 2, height - 41, if (spot != null)
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
 			else Component.translatable("map.astronautics.unseen", askedX, askedZ))
 		dial(graphics)

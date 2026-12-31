@@ -22,6 +22,11 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.content.flight.Gimbals
+import net.kernelpanicsoft.astronautics.content.flight.ShipThruster
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlock
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
@@ -66,14 +71,14 @@ import kotlin.math.floor
 @Suppress("unused")
 class FlightGameTest {
 	/**
-	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], an RCS jet
-	 * pushing each way along each of its axes too.
+	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], RCS
+	 * blocks on its sides, top and bottom too, pushing each way along each of its axes.
 	 */
 	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean): ServerSubLevel {
 		val placed = HashMap<BlockPos, BlockState>()
 		fun at(x: Int, y: Int, z: Int) = origin.offset(x, y, z)
 		fun thruster(nozzle: Direction) = AstronauticsBlocks.HYDROGEN_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
-		fun jet(nozzle: Direction) = AstronauticsBlocks.RCS_JET.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
+		fun jet(off: Direction) = AstronauticsBlocks.RCS_JET.get().defaultBlockState().setValue(DirectionalBlock.FACING, off)
 		for (x in 0..2) for (z in 0..2) placed[at(x, 0, z)] = Blocks.STONE.defaultBlockState()
 		placed[at(1, 0, 3)] = thruster(Direction.SOUTH)
 		placed[at(0, 1, 1)] = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
@@ -94,7 +99,7 @@ class FlightGameTest {
 		return SubLevelAssemblyHelper.assembleBlocks(level, at(1, 0, 1), all, BoundingBox3i(min, max))
 	}
 
-	private fun GameTestHelper.buildShip(): ServerSubLevel {
+	private fun GameTestHelper.buildShip(gyroscope: Boolean = true): ServerSubLevel {
 		keepChunksLoaded()
 		val level = level as ServerLevel
 		val placed = HashMap<BlockPos, BlockState>()
@@ -104,7 +109,7 @@ class FlightGameTest {
 		fun thruster(nozzle: Direction) = AstronauticsBlocks.HYDROGEN_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
 		for (x in 0..2) for (z in 0..2) placed[at(x, 12, z)] = Blocks.STONE.defaultBlockState()
 		placed[at(1, 12, 3)] = thruster(Direction.SOUTH)
-		placed[at(0, 13, 1)] = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
+		if (gyroscope) placed[at(0, 13, 1)] = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
 		placed[at(1, 13, 1)] = AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH)
 		for ((pos, state) in placed) setBlock(pos, state)
 		val absolute = placed.keys.map(::absolutePos).toMutableList()
@@ -189,6 +194,31 @@ class FlightGameTest {
 		level.destroyBlock(spaces.first { it.y == main.y + 1 }, false)
 		assertTrue(level.getBlockState(main).isAir) { "Breaking a large thruster's space left its main block" }
 		assertTrue(spaces.all { level.getBlockState(it).isAir }) { "Breaking a large thruster's space left others standing" }
+		succeed()
+	}
+
+	/** An RCS block stands on whichever face it's put on, its four nozzles along it, each firing alone and pushing its own way. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_rcs", timeoutTicks = 40)
+	fun GameTestHelper.rcsPushesFourWays() {
+		val level = level as ServerLevel
+		val middle = BlockPos(8, 8, 8)
+		setBlock(middle, Blocks.STONE)
+		val player = makeMockPlayer(GameType.CREATIVE)
+		for (face in Direction.entries) {
+			val stack = ItemStack(AstronauticsBlocks.RCS_JET_ITEM.get())
+			player.setItemInHand(InteractionHand.MAIN_HAND, stack)
+			val at = absolutePos(middle)
+			val hit = BlockHitResult(Vec3.atCenterOf(at).relative(face, 0.5), face, at, false)
+			stack.useOn(UseOnContext(level, player, InteractionHand.MAIN_HAND, stack, hit))
+			val jet = level.getBlockEntity(at.relative(face)) as? ThrusterBlockEntity
+			assertTrue(jet != null && jet.blockState.getValue(DirectionalBlock.FACING) == face) { "An RCS block put on a block's $face stands ${jet?.blockState}" }
+			val nozzles = ShipParts().also(jet!!::addTo).thrusters
+			val ways = nozzles.map { Direction.getNearest(it.direction.x, it.direction.y, it.direction.z) }
+			assertTrue(ways.toSet() == Direction.entries.filter { it.axis != face.axis }.toSet() && ways.size == 4) { "On a block's $face it pushes $ways" }
+			nozzles[2].entity.fire(0.5)
+			assertTrue((0..3).map(jet::throttle) == listOf(0.0, 0.0, 0.5, 0.0)) { "One nozzle fired: ${(0..3).map(jet::throttle)}" }
+			assertTrue(jet.nozzleDirection(2) == ways[2].opposite) { "Its nozzle points ${jet.nozzleDirection(2)}, pushing ${ways[2]}" }
+		}
 		succeed()
 	}
 
@@ -669,5 +699,71 @@ class FlightGameTest {
 			remove(ship)
 			succeed()
 		}
+	}
+
+	/** The thrusters aboard [ship]. */
+	private fun thrusters(ship: ServerSubLevel): List<ThrusterBlockEntity> {
+		val container = SubLevelContainer.getContainer(ship.level) ?: return emptyList()
+		return Flight.loaded(ship.level).filter { container.inBounds(it) && container.getPlot(ChunkPos(it))?.subLevel === ship }
+			.mapNotNull { ship.level.getBlockEntity(it) as? ThrusterBlockEntity }
+	}
+
+	/** With no gyroscope and no RCS, yawing right under thrust: its engines tilt their nozzles, within their gimbals, and turn it. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_gimbal", timeoutTicks = 120)
+	fun GameTestHelper.enginesTiltToTurn() {
+		clearHoles()
+		val ship = buildShip(gyroscope = false)
+		var tilted = 0f
+		onEachTick { tilted = maxOf(tilted, thrusters(ship).filter { it.throttle > 0.0 }.maxOfOrNull { it.tilt.length() } ?: 0f) }
+		fly(ship, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0)), 15, throttle to 1f) {
+			val spin = handle(ship).getAngularVelocity(Vector3d())
+			assertTrue(tilted in 0.5f..5.05f) { "Its engines tilted $tilted degrees" }
+			assertTrue(spin.dot(ship.logicalPose().transformNormal(Vector3d(0.0, 1.0, 0.0))) < -0.2) { "Yawing right on its gimbals it spins at $spin" }
+		}
+	}
+
+	/** Gimbals alone: four engines in a square give the torque asked for about each axis, and no more tilt than theirs; one can't roll; an ion engine is fixed. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_gimbals", timeoutTicks = 40)
+	fun GameTestHelper.gimbalsGiveWhatsAsked() {
+		val level = level as ServerLevel
+		fun engines(block: ThrusterBlock, vararg at: Pair<Int, Int>): List<ShipThruster> = at.map { (x, z) ->
+			val pos = absolutePos(BlockPos(x, 4, z))
+			level.setBlock(pos, block.defaultBlockState().setValue(DirectionalBlock.FACING, Direction.DOWN), Block.UPDATE_ALL)
+			ShipParts().also((level.getBlockEntity(pos) as ThrusterBlockEntity)::addTo).thrusters.single()
+		}
+		/** What [engines], firing, give more of about [centre] for being asked for [torque]; and what's left of it. */
+		fun steer(engines: List<ShipThruster>, centre: Vector3d, torque: Vector3d): Pair<Vector3d, Vector3d> {
+			fun sum() = engines.fold(Vector3d()) { sum, t -> sum.add(Vector3d(t.at).sub(centre).cross(Vector3d(t.direction).mul(t.thrust))) }
+			for (t in engines) t.direction.set(0.0, 1.0, 0.0)
+			val before = sum()
+			val rest = Vector3d(torque)
+			Gimbals.steer(engines, DoubleArray(engines.size) { 1.0 }, centre, rest)
+			val given = sum().sub(before)
+			assertTrue(Vector3d(given).add(rest).distance(torque) < 1e-6 * torque.length() + 1e-6) { "Gave $given of $torque, but left $rest" }
+			for (t in engines) assertTrue(t.direction.angle(Vector3d(0.0, 1.0, 0.0)) <= 5.001 * PI / 180) { "Tilted ${t.direction}" }
+			return given to rest
+		}
+		val axes = listOf(Vector3d(1.0, 0.0, 0.0), Vector3d(0.0, 1.0, 0.0), Vector3d(0.0, 0.0, 1.0))
+		val hydrogen = AstronauticsBlocks.HYDROGEN_THRUSTER.get()
+		val four = engines(hydrogen, 4 to 4, 8 to 4, 4 to 8, 8 to 8)
+		val above = four.fold(Vector3d()) { sum, t -> sum.add(t.at) }.div(4.0).add(0.0, 6.0, 0.0)
+		val thrust = four[0].thrust
+		for (axis in axes) for (way in listOf(1.0, -1.0)) {
+			val small = Vector3d(axis).mul(way * 0.2 * thrust)
+			val (given, _) = steer(four, above, small)
+			assertTrue(given.distance(small) < 0.05 * small.length()) { "Asked for $small, four engines gave $given" }
+			val (most, _) = steer(four, above, Vector3d(axis).mul(way * 1000.0 * thrust))
+			assertTrue(most.dot(axis) * way > 0.8 * thrust && most.angle(Vector3d(axis).mul(way)) < 0.1) { "Asked for all they have about $axis ($way), four engines gave $most" }
+		}
+		steer(four, above, Vector3d(0.0, 0.0, 0.0))
+		assertTrue(four.all { it.entity.thruster.tilt.length() == 0f }) { "Asked for nothing, they're tilted" }
+		// (One, under the middle: it pitches and yaws its ship, and can't roll it.)
+		val one = engines(hydrogen, 12 to 12)
+		val over = Vector3d(one[0].at).add(0.0, 6.0, 0.0)
+		assertTrue(steer(one, over, Vector3d(0.3 * thrust, 0.0, 0.0)).first.x > 0.28 * thrust) { "One engine doesn't turn its ship over" }
+		assertTrue(steer(one, over, Vector3d(0.0, 0.3 * thrust, 0.0)).first.length() < 1e-3 * thrust) { "One engine, under the middle, rolls its ship" }
+		val ion = engines(AstronauticsBlocks.ION_THRUSTER.get(), 15 to 4)
+		assertTrue(steer(ion, Vector3d(ion[0].at).add(0.0, 6.0, 0.0), Vector3d(thrust, 0.0, 0.0)).first.length() == 0.0) { "An ion engine tilts" }
+		succeed()
 	}
 }
