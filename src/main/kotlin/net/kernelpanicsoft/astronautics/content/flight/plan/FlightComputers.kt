@@ -462,12 +462,12 @@ object FlightComputers {
 		fun put(channel: ControlChannel, value: Float) { if (set[channel] != value) ShipPanels.set(level, panel, channel, value) }
 		// (Turned aside, it's out of warp till it's round to it.)
 		if (off < if (going == null) ALIGNED else AWRY) {
-			if (going != null) WarpFlight.hold(ship, level, guide.way, 0.0)
+			if (going != null) WarpFlight.hold(ship, level, guide.way, 0.0, warp.past)
 			put(ControlChannels.WARP.get(), 0f)
 			put(ControlChannels.THROTTLE.get(), 0f)
 			return
 		}
-		WarpFlight.hold(ship, level, guide.way, fastest)
+		WarpFlight.hold(ship, level, guide.way, fastest, warp.past)
 		put(ControlChannels.ENGINES.get(), 1f)
 		put(ControlChannels.WARP.get(), 1f)
 		// (As far up as it needs, by what it's going at: a little over, for how fast it goes is held to just that.)

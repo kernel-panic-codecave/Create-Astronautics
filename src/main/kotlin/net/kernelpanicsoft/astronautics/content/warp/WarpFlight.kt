@@ -48,14 +48,22 @@ object WarpFlight {
 	/** How long what an autopilot's said holds (ticks). */
 	private const val HOLDS = 2L
 
-	/** What an autopilot has a ship going at warp: just that [way], and no faster than [fastest] (blocks a second), as of game time [tick]. */
-	private class Held(val way: Vector3d, val fastest: Double, val tick: Long)
+	/** What an autopilot has a ship going at warp: just that [way], and no faster than [fastest] (blocks a second), past what goes [with] (its map's blocks a second), as of game time [tick]. */
+	private class Held(val way: Vector3d, val fastest: Double, val with: DoubleArray?, val tick: Long)
 
 	private val held = HashMap<UUID, Held>()
 
-	/** [ship] at warp goes just [way] (unit, the level's axes) for now, near enough the way its drive faces, and no faster than [fastest] (blocks a second): its autopilot's hand. */
-	fun hold(ship: ServerSubLevel, level: ServerLevel, way: Vector3d, fastest: Double) {
-		held[ship.uniqueId] = Held(Vector3d(way), fastest, level.gameTime)
+	/**
+	 * [ship] at warp goes just [way] (unit, the level's axes) for now, near enough the way its drive faces, and no faster than [fastest] (blocks a second): its autopilot's hand. That's past
+	 * where it's going, if that's going [past] what the ship does now (blocks a second): else, near it, it'd only keep up with it, as far off as it goes in the time it'd take to be there.
+	 */
+	fun hold(ship: ServerSubLevel, level: ServerLevel, way: Vector3d, fastest: Double, past: Vector3d? = null) {
+		val with = past?.let { LocalFrames.frame(level.server, level.dimension()) }?.let { frame ->
+			val k = 1.0 / Grid.scale(GalaxyWorld.of(level.server), frame.parent)
+			val v = DoubleArray(3).also { frame.at(LocalFrames.now(level.server), DoubleArray(3), it) }
+			doubleArrayOf(v[0] + past!!.x * k, v[1] + past.y * k, v[2] + past.z * k)
+		}
+		held[ship.uniqueId] = Held(Vector3d(way), fastest, with, level.gameTime)
 	}
 
 	private class Order(val ship: ServerSubLevel, val level: ServerLevel, val way: Vector3d, val factor: Double)
@@ -122,7 +130,7 @@ object WarpFlight {
 		val fast = going.speed * SystemDimensions.LIGHT / Grid.scale(GalaxyWorld.of(server), frame.parent)
 		frame.warp = going
 		// (Nothing pulls on it: its bubble's space is flat, and goes along.)
-		frame.fall = Conic(r, DoubleArray(3) { going.rest[it] + way[it] * fast }, 0.0, now)
+		frame.fall = Conic(r, DoubleArray(3) { (hand?.with?.get(it) ?: going.rest[it]) + way[it] * fast }, 0.0, now)
 	}
 
 	/** How many times as far a warp takes [frame] at [r] in its map: between the stars, by how far it is past the nearest's system. */

@@ -100,8 +100,8 @@ object Warps {
 		return if (takes > has) Component.translatable("message.astronautics.warp.short", "%.2f".format(takes), "%.2f".format(has)) else null
 	}
 
-	/** What's to be done now: [guide] for those aboard, its drive [core] facing [nose] (the ship's axes); null [guide]: it's there. */
-	class Flown(val guide: BurnGuide?, val core: WarpCoreBlockEntity?, val nose: Vector3d, val far: Double)
+	/** What's to be done now: [guide] for those aboard, its drive [core] facing [nose] (the ship's axes), with [far] left to go, to what goes [past] what the ship does (blocks a second; null: another star's); null [guide]: it's there. */
+	class Flown(val guide: BurnGuide?, val core: WarpCoreBlockEntity?, val nose: Vector3d, val far: Double, val past: Vector3d? = null)
 
 	/** What [ship] at [pos] is to do for [plan]'s goal, [going] so if it's in a star's system at all; null if there's no going there so, or no more, which those aboard are [told]. */
 	fun fly(level: ServerLevel, ship: ServerSubLevel, plan: FlightPlan, going: ShipMotion?, told: (Component) -> Unit): Flown? {
@@ -129,18 +129,22 @@ object Warps {
 		val side = Vector3d(comes).cross(north).let { if (it.length() > 1e-6) it.normalize() else Vector3d(comes).cross(Vector3d(1.0, 0.0, 0.0)).normalize() }
 		val off = Vector3d(middle).fma(radius, side)
 		val nose = core.facing.let { Vector3d(it.stepX.toDouble(), it.stepY.toDouble(), it.stepZ.toDouble()) }
-		if (here != null && off.length() < NEAR * radius) {
+		// (How the world goes, past how the ship does.)
+		val past = here?.let {
+			val its = DoubleArray(3).also { v -> play.velocity(to, t, v) }
+			val moves = DoubleArray(3).also { v -> play.velocity(here.body, t, v) }
+			Vector3d(its[0] - moves[0] - here.v[0], its[1] - moves[1] - here.v[1], its[2] - moves[2] - here.v[2]).mul(grid)
+		}
+		if (past != null && off.length() < NEAR * radius) {
 			ways.remove(id)
-			val past = DoubleArray(3).also { play.velocity(to, t, it) }
-			val moves = DoubleArray(3).also { play.velocity(here.body, t, it) }
 			val circles = sqrt(SphereFrames.gm(to) / radius)
-			WarpFlight.leave(level, ship, off, Vector3d(comes.x * circles + (past[0] - moves[0] - here.v[0]) * grid, comes.y * circles + (past[1] - moves[1] - here.v[1]) * grid, comes.z * circles + (past[2] - moves[2] - here.v[2]) * grid))
+			WarpFlight.leave(level, ship, off, Vector3d(past).fma(circles, comes))
 			CreateAstronautics.LOGGER.info("Warp: {} is at {}, {} blocks from its middle", id, to.name, radius)
 			return Flown(null, core, nose, 0.0)
 		}
 		val order = way.cruise.next(doubleArrayOf(off.x, off.y, off.z), going?.let(::rounds).orEmpty())
 		val left = takes(core, off.length(), here == null)
-		return Flown(BurnGuide(Vector3d(order.way[0], order.way[1], order.way[2]), off.length(), left, t, true), core, nose, order.far)
+		return Flown(BurnGuide(Vector3d(order.way[0], order.way[1], order.way[2]), off.length(), left, t, true), core, nose, order.far, past)
 	}
 
 	/** The middle of [to] from [ship] (blocks): in its star's system, or from wherever it is by the galaxy's map. */
