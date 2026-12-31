@@ -56,10 +56,10 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 	private const val MODEL = "panel"
 	private const val DEGREES = (PI / 180.0).toFloat()
 
-	/** Create's train casing without its frame, its bodies' sheet metal; and what it's framed and trimmed in. */
-	private val CASING = create("railway_casing_connected")
+	/** Inconel casing without its frame, its bodies' sheet metal; and what it's framed and trimmed in. */
+	private val CASING = CreateAstronautics.id("block/inconel_casing_connected")
 	private val SHEET = SheetTile(6, 6)
-	private val TRIM = create("brass_block")
+	private val TRIM = CreateAstronautics.id("block/inconel_block")
 	private val DARK_METAL = create("dark_metal_block")
 	private val IRON = create("industrial_iron_block")
 	private val WOOD = ResourceLocation.withDefaultNamespace("block/stripped_spruce_log")

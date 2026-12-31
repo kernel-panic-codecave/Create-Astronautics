@@ -87,7 +87,7 @@ write("foot", boxes((-4, 0, -4, 4, 1, 4)))
 # (Its frame along the front, high and low, and along the back.)
 write("front", boxes((-4, 9.2, 3.5, 4, 10.35, 4.3), (-4, 1, 3.8, 4, 2.1, 4.3)), tex=(8, 0, 8))
 write("back", boxes((-4, 13, -4.05, 4, 14.1, -3.2), (-4, 1, -4.05, 4, 2.1, -3.2)), tex=(8, 0, 8))
-write("strip", boxes((-3.4, 8.7, 4.0, 3.4, 9.05, 4.1)))
+write("strip", boxes((-4, 8.6, 3.95, 4, 9.2, 4.22)))
 write("plate", boxes((-3.7, -0.1, -4.1, 3.7, 0.3, 4.1)))
 write("plate_wide", boxes((-7.7, -0.1, -4.1, 7.7, 0.3, 4.1)))
 write("plinth", boxes((-3.2, -0.6, -3.2, 3.2, 1.0, 3.2)))
@@ -240,7 +240,7 @@ for h in range(0, 360, 90):
 im.convert("RGBA").save(RES + "/textures/block/navball.png")
 
 # Modules' icons.
-P = {".": None, "k": (24, 27, 33), "d": (52, 60, 74), "s": (139, 150, 165), "l": (190, 198, 208), "b": (214, 158, 70), "B": (150, 104, 40), "r": (205, 50, 42),
+P = {".": None, "k": (24, 27, 33), "d": (52, 60, 74), "s": (139, 150, 165), "l": (190, 198, 208), "b": (0xe2, 0xd5, 0xc0), "B": (0x7a, 0x74, 0x9e), "r": (205, 50, 42),
      "c": (226, 221, 206), "a": (255, 182, 72), "u": (79, 155, 217), "g": (160, 104, 54), "w": (250, 250, 250), "y": (224, 165, 31)}
 ICONS = {
     "yoke": ["................", "................", ".kk..........kk.", ".rk..........kr.", ".kk...kkkk...kk.", ".kk...kbbk...kk.", ".kkkkkkbbkkkkkk.", ".kkkkkkkkkkkkkk.",
@@ -268,7 +268,11 @@ for name, rows in ICONS.items():
 
 # --- Block models: the panel's (its item's) and the seat's ---
 def element(b, texture, **faces):
-    return {"from": list(b[:3]), "to": list(b[3:]), "faces": {f: {"texture": faces.get(f, texture)} for f in ("down", "up", "north", "south", "west", "east")}}
+    e = {"from": list(b[:3]), "to": list(b[3:]), "faces": {f: {"texture": faces.get(f, texture)} for f in ("down", "up", "north", "south", "west", "east")}}
+    if b[4] > 16:  # (Up past its block, the sides' texture is from its own foot: the game would take the next one's on the atlas.)
+        for side, (u0, u1) in {"north": (16 - b[3], 16 - b[0]), "south": (b[0], b[3]), "west": (b[2], b[5]), "east": (16 - b[5], 16 - b[2])}.items():
+            e["faces"][side]["uv"] = [u0, max(16 - (b[4] - b[1]), 0), u1, 16]
+    return e
 
 
 def model(name, textures, elements, **more):
@@ -277,10 +281,10 @@ def model(name, textures, elements, **more):
     json.dump({"parent": "block/block", "textures": textures, "elements": elements, **more}, open(path, "w"), indent=1)
 
 
-# (In Create's train casing, as PanelLook's: a tile of its sheet, no frame on it; framed in the trim's metal.)
+# (In inconel casing, as PanelLook's: a tile of its sheet, no frame on it; framed in the trim's metal.)
 SHEET = [12, 12, 14, 14]
-TRIM = "create:block/brass_block"
-panel = {"particle": "create:block/railway_casing", "body": "create:block/railway_casing_connected", "trim": TRIM, "foot": "create:block/dark_metal_block"}
+TRIM = "astronautics:block/inconel_block"
+panel = {"particle": "astronautics:block/inconel_casing", "body": "astronautics:block/inconel_casing_connected", "trim": TRIM, "foot": "create:block/dark_metal_block"}
 
 
 def sheet(e):
@@ -294,7 +298,7 @@ model("control_panel", panel, [element((0, 0, 0, 16, 1, 16), "#foot")]
       + [sheet(element((0.05, 1, 2 * k, 15.95, 13.4 - k, 2 * k + 2), "#body")) for k in range(4)]
       + [element(b, "#trim") for b in ((0, 13, 0, 16, 14.1, 0.9), (0, 9.2, 7.5, 16, 10.35, 8.3), (0, 1, 7.5, 16, 2.1, 8.3), (0, 1, 0, 16, 2.1, 0.9),
                                        (0, 2.1, 0, 1, 13, 1), (15, 2.1, 0, 16, 13, 1), (0, 2.1, 7.3, 1, 9.2, 8.3), (15, 2.1, 7.3, 16, 9.2, 8.3))])
-model("helm_seat", {"particle": "create:block/seat/top_red", "cloth": "create:block/seat/top_red", "body": "create:block/railway_casing_connected", "trim": TRIM, "dark": "create:block/dark_metal_block"}, [
+model("helm_seat", {"particle": "create:block/seat/top_red", "cloth": "create:block/seat/top_red", "body": "astronautics:block/inconel_casing_connected", "trim": TRIM, "dark": "create:block/dark_metal_block"}, [
     element((3, 0, 3, 13, 1, 13), "#trim"), element((5, 1, 5, 11, 4, 11), "#dark"),
     sheet(element((1.5, 3.5, 1.5, 14.5, 5, 14.5), "#body")), element((1.2, 4, 1.2, 14.8, 4.6, 14.8), "#trim"),
     element((2, 5, 2, 14, 8, 13), "#cloth"), element((2.5, 7, 12, 13.5, 21, 14), "#cloth"), element((4, 21.5, 12, 12, 24.5, 14), "#cloth"),

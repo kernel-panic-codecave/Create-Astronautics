@@ -1,9 +1,9 @@
 {
  "parent": "block/block",
  "textures": {
-  "particle": "create:block/railway_casing",
-  "body": "create:block/railway_casing_connected",
-  "trim": "create:block/brass_block",
+  "particle": "astronautics:block/inconel_casing",
+  "body": "astronautics:block/inconel_casing_connected",
+  "trim": "astronautics:block/inconel_block",
   "foot": "create:block/dark_metal_block"
  },
  "elements": [

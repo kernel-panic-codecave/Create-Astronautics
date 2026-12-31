@@ -2,9 +2,13 @@ package net.kernelpanicsoft.astronautics.physics.galaxy
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.acosh
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.cosh
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.sqrt
@@ -55,6 +59,45 @@ class Conic(r0: DoubleArray, v0: DoubleArray, val gm: Double, val epoch: Double)
 			val gDot = 1.0 - chi * chi / rn * c
 			for (k in 0..2) v[k] = fDot * r0[k] + gDot * v0[k]
 		}
+	}
+
+	/** Its eccentricity, and how near and far it goes (blocks; infinite unbound). */
+	val eccentricity: Double
+	val periapsis: Double
+	val apoapsis: Double
+
+	/** When it's at its nearest: the last time or the next, whichever way it's going now (NaN with no pull). */
+	val periapsisAt: Double
+
+	init {
+		// (From its angular momentum: e² = 1 − α h²/GM, q = (h²/GM)/(1 + e).)
+		val p = if (gm > 0.0) max(dot(r0, r0) * dot(v0, v0) - dot(r0, v0) * dot(r0, v0), 0.0) / gm else 0.0
+		eccentricity = sqrt(max(1.0 - alpha * p, 0.0))
+		periapsis = p / (1.0 + eccentricity)
+		apoapsis = if (alpha > 0.0) (1.0 + eccentricity) / alpha else Double.POSITIVE_INFINITY
+		periapsisAt = if (gm > 0.0) epoch - (if (radial < 0.0) -1.0 else 1.0) * sincePeriapsis(radius) else Double.NaN
+	}
+
+	/** How long after its nearest it's [distance] out, on its way out (s): r = q + e χ² C(αχ²) there, χ counted from its nearest. */
+	private fun sincePeriapsis(distance: Double): Double {
+		if (eccentricity < 1e-12) return 0.0
+		val w = max(distance - periapsis, 0.0) / eccentricity
+		val z = alpha * w
+		val chi = when {
+			z > 1e-8 -> acos((1.0 - z).coerceIn(-1.0, 1.0)) / sqrt(alpha)
+			z < -1e-8 -> acosh(1.0 - z) / sqrt(-alpha)
+			else -> sqrt(2.0 * w) * (1.0 + z / 12.0)
+		}
+		return (periapsis * chi + eccentricity * chi * chi * chi * stumpffS(alpha * chi * chi)) / sqrt(gm)
+	}
+
+	/** When it's next [distance] out after time [after], going outwards or in ([outwards]): infinite if it never is. */
+	fun reaches(distance: Double, after: Double, outwards: Boolean): Double {
+		if (gm <= 0.0 || distance < periapsis || distance > apoapsis) return Double.POSITIVE_INFINITY
+		val at = periapsisAt + (if (outwards) 1.0 else -1.0) * sincePeriapsis(distance)
+		if (!period.isFinite()) return if (at > after) at else Double.POSITIVE_INFINITY
+		val next = at + ceil((after - at) / period) * period
+		return if (next > after) next else next + period
 	}
 
 	/** The same fall, re-anchored at [t] (its place and velocity there as the new start). */
