@@ -1128,6 +1128,11 @@ behind it, besides what else relativity does there. From aboard:
   gas and dust, by what the galaxy has there, and faint in empty space.
 - What's gathered at the bubble's front comes out as a burst ahead as the ship drops out of warp.
 
+**The sky from in the bubble** (built: SwiftSky, swift_sky.fsh): light's followed out through the bubble's wall in the ship's own frame, where the
+bubble's a still thing with space streaming back past it. So the sky's swept round the wall, brighter and bluer ahead, and there's black behind, where
+nothing outside keeps up; the wake shines there. It's drawn as though it went slower than it does (1 + 0.3 ln of its speed): at hundreds of times
+light's speed all there is to see would be squeezed into one thin ring.
+
 *Still proposed:* a ship it sweeps over is shaken; long-range sensors (Space-time anomalies) pick it up; it's seen from outside.
 
 ## Ship gravity
