@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics
 
 import dev.architectury.platform.Mod as ArchitecturyMod
 import dev.architectury.platform.Platform
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.archie.data.platform.ADataGeneratorPlatform
 import net.kernelpanicsoft.archie.events.datagen.ADatagenEvents
 import net.kernelpanicsoft.archie.events.gametest.AGametestEvents
@@ -151,6 +152,7 @@ object CreateAstronautics {
 		Weather.init()
 		SleepWarp.init()
 		TimeWarp.init()
+		ImpulseDrive.init()
 		LocalFrames.init()
 		AstronauticsNetwork.init()
 		Wormholes.init()

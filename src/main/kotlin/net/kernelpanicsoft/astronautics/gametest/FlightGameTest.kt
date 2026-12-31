@@ -1,5 +1,8 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.time.LocalClocks
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterKind
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.minecraft.server.MinecraftServer
@@ -978,6 +981,75 @@ class FlightGameTest {
 			fun ends(pos: BlockPos) = getBlockState(pos).let { s -> (if (s.getValue(ImpulseEngineBlock.LEFT)) 1 else 0) + (if (s.getValue(ImpulseEngineBlock.RIGHT)) 1 else 0) }
 			assertTrue(row.map(::ends) == listOf(1, 2, 1) && ends(other) == 0, "in a row they go on at ${row.map(::ends)} ends, one pointing elsewhere at ${ends(other)}")
 			assertTrue(stack.map(::ends) == listOf(1, 1), "one over another they go on at ${stack.map(::ends)} ends")
+			succeed()
+		}
+	}
+
+	/**
+	 * Switched to impulse in space, an impulse engine pushes the ship's frame with it at rest in it, by momentum and so never to light's speed, its clocks
+	 * running slower as it goes; and run at the Earth, it's stopped short and in orbit round it.
+	 */
+	@GameTest(template = MEDIUM, batch = "astronautics_impulse", timeoutTicks = 300)
+	fun GameTestHelper.impulseNearsLight() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
+		val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+		val grid = Grid.scale(galaxy, key)
+		val radius = SphereFrames.trueRadius(earth)
+		val light = SystemDimensions.LIGHT
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		var made: Pair<LocalFrames.Frame, ServerLevel>? = null
+		lateinit var ship: ServerSubLevel
+		var pull = 0.0
+		var tick = 0
+		var began = 0.0
+		onEachTick {
+			tick++
+			if (tick == 2) {
+				made = LocalFrames.make(server, key, doubleArrayOf(20.0 * radius / grid, 0.0, 0.0), DoubleArray(3))
+				val inside = made!!.second
+				for (x in -4..4) for (z in -4..4) inside.setChunkForced(x, z, true)
+				val origin = BlockPos(0, 64, 0)
+				inside.setBlock(origin.offset(0, 0, 3), AstronauticsBlocks.IMPULSE_ENGINE.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL)
+				ship = buildShipIn(inside, origin, false, origin.offset(0, 0, 3))
+			}
+			val (frame, inside) = made ?: return@onEachTick
+			if (tick == 20) {
+				pull = ThrusterKind.IMPULSE.thrust / ship.massTracker.mass
+				set(inside, ship, throttle to 1f, ControlChannels.IMPULSE.get() to 1f)
+			}
+			if (tick == 40) { frame.at(LocalFrames.now(server), r, v); began = -v[2] * grid / light }
+			if (tick == 60) {
+				frame.at(LocalFrames.now(server), r, v)
+				val beta = -v[2] * grid / light
+				val by = (beta - began) * light / ImpulseDrive.hardest(pull)
+				val still = handle(ship).getLinearVelocity(Vector3d()).length()
+				CreateAstronautics.LOGGER.info("Impulse: {} m/s2 as a thruster; {} of light after 40 ticks, {} s' worth of its push in the last 20, the ship going {} in its frame", pull, beta, by, still)
+				assertTrue(abs(by - 1.0) < 0.06 && still < 0.5, "pushed $by seconds' worth in one, the ship going $still in its frame")
+				// (At nine tenths of light: as much again is worth far less.)
+				LocalFrames.turn(frame, doubleArrayOf(20.0 * radius / grid, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -0.9 * light / grid), LocalFrames.now(server))
+				LocalFrames.changed(server)
+			}
+			if (tick == 66) {
+				frame.at(LocalFrames.now(server), r, v)
+				val beta = sqrt(v.sumOf { it * it }) * grid / light
+				val slowed = ImpulseDrive.slowed(inside)
+				val clock = LocalClocks.rateAt(inside, Flight.loaded(inside).first { PilotInput.shipAt(inside, it) == ship.uniqueId })
+				CreateAstronautics.LOGGER.info("Impulse: {} of light, time {} as fast, its parts' {}", beta, slowed, clock)
+				assertTrue(beta > 0.9 && beta < 0.95 && abs(slowed - sqrt(1.0 - beta * beta)) < 1e-6 && abs(clock - slowed) < 0.01, "at $beta of light its time goes $slowed as fast, its parts' $clock")
+				set(inside, ship, throttle to 0f)
+				LocalFrames.turn(frame, doubleArrayOf(4.0 * light * 0.05 / grid, 0.3 * radius / grid, 0.0), doubleArrayOf(-0.9 * light / grid, 0.0, 0.0), LocalFrames.now(server))
+				LocalFrames.changed(server)
+			}
+			if (tick < 76) return@onEachTick
+			frame.at(LocalFrames.now(server), r, v)
+			val orbit = OrbitState(r, v, SphereFrames.gm(earth) / (grid * grid * grid))
+			for (x in -4..4) for (z in -4..4) inside.setChunkForced(x, z, false)
+			LocalFrames.remove(server, frame.id)
+			CreateAstronautics.LOGGER.info("Impulse: stopped {} to {} radii from the Earth's middle", orbit.periapsis * grid / radius, orbit.apoapsis * grid / radius)
+			assertTrue(frame.parent == key && orbit.periapsis * grid > 1.1 * radius && orbit.apoapsis * grid < 1.2 * radius, "run at the Earth, it's ${orbit.periapsis * grid / radius} to ${orbit.apoapsis * grid / radius} radii from its middle")
 			succeed()
 		}
 	}

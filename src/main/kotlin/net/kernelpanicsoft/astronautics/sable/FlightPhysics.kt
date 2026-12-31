@@ -5,6 +5,8 @@ import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
+import net.kernelpanicsoft.astronautics.content.flight.Propulsion
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.Flight
@@ -39,6 +41,8 @@ import kotlin.math.sqrt
  * - Gyroscopes turn it toward the turn its pilot wants (or hold its heading, SAS on), cancelling the thrusters'
  *   own torque, with up to their torque together; RCS jets in use add what they can't. SAS may hold its nose to one of the
  *   navball's marks instead (FlightMarks): turned there and kept there as it moves, but while its pilot turns it away.
+ *
+ * - Impulse engines switched to impulse push the space round the ship instead of it (ImpulseDrive).
  *
  * A flight computer flying its plan (FlightComputers) turns it to its burns before anything SAS is set to.
  *
@@ -129,6 +133,14 @@ object FlightPhysics {
 		val place = Vector3d()
 		for (t in ship.thrusters) t.thrust *= t.propulsion.efficiency(DimensionPhysicsData.getAirPressure(subLevel.level, pose.transformPosition(place.set(t.at))))
 
+		// (At impulse its impulse engines push its frame, not it (ImpulseDrive), and its others are off.)
+		val impulse = set.on(ControlChannels.IMPULSE.get()) && ImpulseDrive.may(subLevel.level)
+		if (impulse) {
+			val drive = Vector3d()
+			for (t in ship.thrusters) if (!t.rcs) { if (t.propulsion === Propulsion.IMPULSE) drive.fma(t.thrust / mass, t.direction); t.thrust = 0.0 }
+			ImpulseDrive.push(subLevel, subLevel.level, pose.transformNormal(drive), main)
+		}
+
 		// What's held to: moved since the dampeners took hold and turned since SAS did, let go along what the pilot moves
 		// or turns.
 		val hold = holds.getOrPut(subLevel.uniqueId) { Hold(tick) }.also { it.tick = tick }
@@ -173,7 +185,7 @@ object FlightPhysics {
 			} else 0.0
 		}
 		for ((i, t) in ship.thrusters.withIndex()) {
-			if (!t.rcs) { throttle[i] = main; continue }
+			if (!t.rcs) { throttle[i] = if (impulse && t.propulsion !== Propulsion.IMPULSE) 0.0 else main; continue }
 			val f = wanted[t.axis] * t.sign
 			val cap = capacity[t.axis][if (t.sign > 0) 1 else 0]
 			throttle[i] = if (f > 0.0 && cap > 0.0) min(1.0, f / cap) else 0.0

@@ -24,6 +24,9 @@ object FrameCrossing {
 	/** How near a frame (true blocks) something coming into a map joins it instead of making its own. */
 	const val JOIN = 4096.0
 
+	/** Nor one going past it faster than this (blocks a second). */
+	private const val PASSING = 1e4
+
 	/** How many frames have changed maps (since the game started): for tests. */
 	@Volatile
 	var crossings = 0
@@ -43,9 +46,10 @@ object FrameCrossing {
 		val grid = Grid.scale(galaxy, map)
 		val t = LocalFrames.now(server)
 		val at = DoubleArray(3)
+		val going = DoubleArray(3)
 		for (frame in LocalFrames.frames(server).filter { it.parent == map && it.pace == 1.0 && it.ahead == 0.0 }) {
-			frame.at(t, at, null)
-			if (sqrt((0..2).sumOf { (at[it] - r[it]) * (at[it] - r[it]) }) * grid >= JOIN) continue
+			frame.at(t, at, going)
+			if (sqrt((0..2).sumOf { (at[it] - r[it]) * (at[it] - r[it]) }) * grid >= JOIN || sqrt((0..2).sumOf { (going[it] - v[it]) * (going[it] - v[it]) }) * grid > PASSING) continue
 			val level = server.getLevel(frame.key) ?: continue
 			if (LocalFrames.ships(level).isNotEmpty() || LocalFrames.loose(level).isNotEmpty()) return frame to level
 		}

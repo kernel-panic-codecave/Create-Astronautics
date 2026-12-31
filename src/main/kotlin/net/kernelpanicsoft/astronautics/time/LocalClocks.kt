@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.time
 import dev.ryanhcode.sable.companion.SableCompanion
 import dev.ryanhcode.sable.companion.SubLevelAccess
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.spacetime.SpacetimeField
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
@@ -104,7 +105,8 @@ object LocalClocks {
 		val position = Vector3d(pose.position())
 		// Sable takes the point in the ship's plot coordinates; its pivot moves at the ship's linear velocity.
 		val velocity = SableCompanion.INSTANCE.getVelocity(level, ship, Vector3d(pose.rotationPoint()))
-		val rate = clean(SpacetimeField.properTimeRate(level, position, velocity))
+		// (And as its frame goes, at impulse.)
+		val rate = clean(SpacetimeField.properTimeRate(level, position, velocity) * ImpulseDrive.slowed(level))
 		if (shipRates.size > 4096) shipRates.clear()
 		shipRates[ship.uniqueId] = ShipRate(time, rate)
 		return rate

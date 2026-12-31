@@ -359,6 +359,8 @@ object FlightComputers {
 		val was = set[throttle]
 		val to = if (thrust != null) (if (off < LEANT) 0.0 else (thrust / pull).coerceIn(0.0, 1.0)) else if (off < AWRY || off < ALIGNED && was <= 0f) 0.0 else (guide.left / (pull * EASED)).coerceIn(LEAST, 1.0)
 		if (!set.on(ControlChannels.ENGINES.get())) ShipPanels.set(level, panel, ControlChannels.ENGINES.get(), 1f)
+		// (Its burns are ones for thrusters.)
+		if (set.on(ControlChannels.IMPULSE.get())) ShipPanels.set(level, panel, ControlChannels.IMPULSE.get(), 0f)
 		if (abs(to - was) > 0.02 * to || to == 0.0) ShipPanels.set(level, panel, throttle, to.toFloat())
 	}
 

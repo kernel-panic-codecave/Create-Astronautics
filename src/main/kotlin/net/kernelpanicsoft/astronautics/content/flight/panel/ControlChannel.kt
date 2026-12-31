@@ -81,6 +81,9 @@ object ControlChannels {
 	/** The main engines may fire at all. */
 	val ENGINES = channel("engines", ControlChannel.Kind.SWITCH, 1f)
 
+	/** Impulse engines push the space the ship's in, not the ship: what takes it near light's speed (ImpulseDrive). */
+	val IMPULSE = channel("impulse", ControlChannel.Kind.SWITCH)
+
 	/** Its flight computer flies the plan's burns, if it has the program to (FlightComputers). */
 	val AUTOPILOT = channel("autopilot", ControlChannel.Kind.SWITCH)
 

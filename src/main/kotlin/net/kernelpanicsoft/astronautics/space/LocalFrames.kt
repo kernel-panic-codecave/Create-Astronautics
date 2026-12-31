@@ -81,6 +81,9 @@ object LocalFrames {
 	@Volatile
 	var splitDistance = 8192.0
 
+	/** Two frames going past each other faster than this (blocks a second) aren't merged. */
+	private const val PASSING = 1e4
+
 	/** How many times frames have been merged, and split (since the game started): for tests to wait on. */
 	@Volatile
 	var merges = 0
@@ -447,6 +450,8 @@ object LocalFrames {
 			a.at(t, ri, vi)
 			b.at(t, rj, vj)
 			if (sqrt((0..2).sumOf { (ri[it] - rj[it]) * (ri[it] - rj[it]) }) * grid >= mergeDistance) continue
+			// (Going past each other so fast, they're gone again before there's anything to it.)
+			if (sqrt((0..2).sumOf { (vi[it] - vj[it]) * (vi[it] - vj[it]) }) * grid > PASSING) continue
 			val la = server.getLevel(a.key) ?: continue
 			val lb = server.getLevel(b.key) ?: continue
 			val (keep, gone, from) = if (a.beside != null || b.beside == null && weight(la) >= weight(lb)) Triple(a, b, lb) else Triple(b, a, la)
@@ -615,6 +620,11 @@ object LocalFrames {
 		frame.parent = into
 		frame.fall = Conic(r, v, pull(server, into), t)
 		return true
+	}
+
+	/** [frame] at [r] in its parent and going [v] there (its blocks, a second) from [t] on, what's in it with it and none the wiser; the clients are still to be told ([changed]). */
+	fun turn(frame: Frame, r: DoubleArray, v: DoubleArray, t: Double) {
+		frame.fall = Conic(r, v, frame.fall.gm, t)
 	}
 
 	/** Under this (blocks a second) what's in a frame's at rest in it. */
