@@ -267,7 +267,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				thruster(AstronauticsBlocks.RCS_JET.get(), modLoc("block/inconel_casing"), dark)
 				val bounding = blockModels().getBuilder("bounding").texture("particle", mcLoc("block/iron_block"))
 				simpleBlock(AstronauticsBlocks.BOUNDING.get(), bounding)
-				val gyroscope = blockModels().cubeBottomTop("gyroscope", mcLoc("block/gold_block"), mcLoc("block/lodestone_side"), mcLoc("block/lodestone_top"))
+				// (Made with its meshes, src/main/models/flare/reaction_wheel_obj.py: whole, its wheels still, for its item and
+				// its broken bits; in the world it's GyroscopeLook that's drawn.)
+				val gyroscope = blockModels().getExistingFile(modLoc("block/reaction_wheel"))
 				simpleBlock(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
 				simpleBlockItem(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
 				// (A dish on a foot, looking out of the face it's put on.)

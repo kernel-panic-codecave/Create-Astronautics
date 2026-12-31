@@ -67,10 +67,13 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 		if (!built || entity.material != builtFor) build()
 		val effect = FlightEffects.of(entity, look)
 		effect.step(1f, context.partialTick())
+		// (Looked up each frame: Flywheel isn't told, here, of a lamp put down or taken away beside it, nor are its sections'.)
+		val light = LevelRenderer.getLightColor(level, entity.blockPos)
 		for ((part, instance) in instances) {
 			val mesh = FlightMeshes.meshes[part.mesh] ?: continue
 			instance.setTransform(Matrix4f().translate(visualPos.x.toFloat(), visualPos.y.toFloat(), visualPos.z.toFloat())
 				.mul(SolidParts.placement(entity, look, part, mesh, effect)))
+			instance.light(light)
 			instance.setChanged()
 		}
 	}

@@ -862,6 +862,10 @@ push that way. For KSP's flight, by roles:
   full block used on an engine closes it, its machinery in a casing of that block (Copycat; sneak with an empty hand to open it).
 - **Gyroscopes** are reaction wheels: turning, and holding an attitude (SAS: prograde, retrograde, normal, radial, a
   target).
+  - **Their look** (the user's pick of three; built), "Reaction Wheel" in game: a full block of inconel casing (or styled as
+    another block, by Copycat), a round window in each face and an inconel flywheel in each window, those either side on one
+    shaft: a pair for each axis. Each pair idles, and speeds up with the turn it's giving about its axis, the other way
+    round from it. The same from every side, so it has no facing. Its item's the same model, its wheels still.
 - **SAS** (built: X, on to start): the gyroscopes, and the RCS jets for what they can't, hold the ship's heading about
   axes the pilot isn't turning; apart from the dampeners (Z, off to start: holding still where it is). What keeps a
   rocket pointing up through its ascent (engines' gimbals help keep it there under thrust).

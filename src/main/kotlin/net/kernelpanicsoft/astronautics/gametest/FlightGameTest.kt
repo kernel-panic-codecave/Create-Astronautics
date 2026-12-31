@@ -47,6 +47,8 @@ import org.joml.Quaterniond
 import org.joml.Vector3d
 import kotlin.math.PI
 import kotlin.math.abs
+import org.joml.Vector3f
+import kotlin.math.max
 import kotlin.math.floor
 
 /**
@@ -266,6 +268,28 @@ class FlightGameTest {
 		assertTrue(part.material == null) { "Gyroscope still styled as ${part.material}" }
 		assertTrue(player.inventory.countItem(Items.BRICKS) == 2) { "The brick wasn't given back (${player.inventory.countItem(Items.BRICKS)} held)" }
 		succeed()
+	}
+
+	/** A ship yawed: its gyroscope gives its turn about the ship's upright axis, more than about the others, and says which way. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_wheels", timeoutTicks = 60)
+	fun GameTestHelper.gyroscopeSaysWhichAxisItTurns() {
+		clearHoles()
+		val ship = buildShip()
+		var most = Vector3f()
+		var tick = 0
+		onEachTick {
+			val level = level as ServerLevel
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d(0.0, 1.0, 0.0), false), level.gameTime))
+			val wheel = Flight.loaded(level).filter { ship.plot.contains(Vec3.atCenterOf(it)) }.firstNotNullOfOrNull { level.getBlockEntity(it) as? GyroscopeBlockEntity }
+			if (wheel != null && abs(wheel.effort.y()) > abs(most.y)) most = Vector3f(wheel.effort)
+			if (++tick == 30) {
+				remove(ship)
+				// (Nose right is clockwise from above: about down.)
+				assertTrue(most.y < -0.1f) { "A ship yawed right had its gyroscope give $most" }
+				assertTrue(abs(most.y) > 2f * max(abs(most.x), abs(most.z))) { "A ship yawed had its gyroscope give more about other axes: $most" }
+				succeed()
+			}
+		}
 	}
 
 	/**
