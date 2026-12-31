@@ -100,10 +100,13 @@ object ShipWarp {
 	}
 
 	/** The bubbles round ships at warp in space, for the lens: its own flat inside's as if there were none, to all else in it (the ship's still in its frame, which is what goes). */
-	fun shown(level: Level): List<FieldSource<*>> {
-		val going = LocalFrames.clientFrame(level.dimension())?.warp ?: return emptyList()
-		val drive = drives(level).firstOrNull() ?: return emptyList()
-		return listOf(bubble(drive.ship, Vector3d(going.way[0], going.way[1], going.way[2]), WarpScale.speed(going.factor)).source())
+	fun shown(level: Level): List<FieldSource<*>> = listOfNotNull(bubble(level)?.source())
+
+	/** On the client: the bubble of the ship whose frame [level] is, if it's at warp. */
+	fun bubble(level: Level): WarpBubble? {
+		val going = LocalFrames.clientFrame(level.dimension())?.warp ?: return null
+		val drive = drives(level).firstOrNull() ?: return null
+		return bubble(drive.ship, Vector3d(going.way[0], going.way[1], going.way[2]), WarpScale.speed(going.factor))
 	}
 
 	/** The bubble round [ship], moving at [speed] (times c) along [direction]: through its box's corners (√3 its half-extents), a block clear. */

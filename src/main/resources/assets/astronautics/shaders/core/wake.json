@@ -1,0 +1,12 @@
+{
+	"vertex": "astronautics:sky",
+	"fragment": "astronautics:wake",
+	"samplers": [],
+	"uniforms": [
+		{ "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+		{ "name": "WakeFrom", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.2 ] },
+		{ "name": "WakeWay", "type": "float", "count": 4, "values": [ 0.0, 0.0, 1.0, 0.5 ] },
+		{ "name": "WakeLook", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] }
+	]
+}

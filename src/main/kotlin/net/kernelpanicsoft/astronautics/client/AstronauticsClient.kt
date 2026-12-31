@@ -34,6 +34,7 @@ import net.kernelpanicsoft.astronautics.client.space.LodTerrain
 import net.kernelpanicsoft.astronautics.client.space.SpaceAir
 import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.client.space.SwiftSky
+import net.kernelpanicsoft.astronautics.client.space.WarpWake
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterLook
 import net.kernelpanicsoft.astronautics.client.flight.GyroscopeLook
 import net.kernelpanicsoft.astronautics.client.flight.FlightPartVisual
@@ -153,6 +154,7 @@ object AstronauticsClient {
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SwiftSky::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, WarpWake::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Giants::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, StarView::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, RingView::registerShaders)

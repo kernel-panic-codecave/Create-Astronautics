@@ -109,6 +109,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 				// (In a star system: its bodies, in front of the stars.)
 				Globes.render(level, camera, modelView, projection, partialTick)
 			}
+			WarpWake.draw(level, galaxy, at, camera.position, modelViewMatrix, projectionMatrix)
 		}
 		// (Under a shader pack that takes our sky, its own to draw: there's no air, and always day.)
 		if (SurfaceSky.packed() && PackSky.takes()) {
