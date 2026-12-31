@@ -646,6 +646,7 @@ class FlightGameTest {
 		}
 	}
 
+
 	/** Two ships by each other in one frame: the one to be run fast is given its own, where it was and going as it did; the other's left where it is. */
 	@GameTest(template = MEDIUM, batch = "astronautics_time_warp_alone", timeoutTicks = 200)
 	fun GameTestHelper.warpTakesOneShip() {
