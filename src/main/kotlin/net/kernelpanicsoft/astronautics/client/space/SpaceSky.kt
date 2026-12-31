@@ -103,9 +103,12 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 				RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX)
 			}
 			val hidden = air?.let { 2.0 * it.colour.max() * it.about } ?: 0.0
-			stars(galaxy, at, modelViewMatrix, projectionMatrix, (1.0 - hidden).coerceIn(0.0, 1.0).toFloat(), SkyLenses.drawsCore(galaxy, at))
-			// (In a star system: its bodies, in front of the stars.)
-			Globes.render(level, camera, modelViewMatrix, projectionMatrix, partialTick)
+			// (As it's seen going so fast.)
+			SwiftSky.draw(level, modelViewMatrix, projectionMatrix) { modelView, projection ->
+				stars(galaxy, at, modelView, projection, (1.0 - hidden).coerceIn(0.0, 1.0).toFloat(), SkyLenses.drawsCore(galaxy, at))
+				// (In a star system: its bodies, in front of the stars.)
+				Globes.render(level, camera, modelView, projection, partialTick)
+			}
 		}
 		// (Under a shader pack that takes our sky, its own to draw: there's no air, and always day.)
 		if (SurfaceSky.packed() && PackSky.takes()) {

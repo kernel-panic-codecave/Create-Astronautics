@@ -48,5 +48,5 @@ object Relativity {
 	/** How many times higher that light's frequency is seen ([from] as one at rest sees it): bluer ahead, redder behind. A star's as hot by it as it's times as hot. */
 	fun shift(from: DoubleArray, v: DoubleArray): Double = gamma(length(v)) * (1.0 + from[0] * v[0] + from[1] * v[1] + from[2] * v[2])
 
-	private fun length(a: DoubleArray) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+	fun length(a: DoubleArray) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
 }

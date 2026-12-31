@@ -203,7 +203,7 @@ object Globes {
 			val name = "${play.system.star.id}/${body.path}"
 			// (Finer the bigger it looks: its edge round.)
 			val across = body.radius / d
-			val voxels = VoxelLod.on
+			val voxels = VoxelLod.on && !SwiftSky.drawing
 			val chart = GlobeChart(GlobeMaps.shapeOf(body).globe)
 			val toCamera = DoubleArray(3) { cam[it] - at[it] }
 			chart.follow(toCamera, spin)

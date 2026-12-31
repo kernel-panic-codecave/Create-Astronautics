@@ -79,17 +79,18 @@ object ImpulseDrive {
 	fun throttle(pull: Double, push: Double): Double = (push / hardest(pull)).coerceIn(0.0, 1.0).pow(1.0 / EASES)
 
 	/** How many times slower time goes in [level] for how fast its frame goes: 1 anywhere else, and to no more than a hair's breadth at any ordinary speed. */
-	fun slowed(level: Level): Double = 1.0 / Relativity.gamma((speed(level) / SystemDimensions.LIGHT).coerceAtMost(Relativity.NEAREST))
+	fun slowed(level: Level): Double = 1.0 / Relativity.gamma(length(beta(level)))
 
-	/** How fast (blocks a second) [level]'s frame goes in the map it's in; 0 for what's none's. */
-	fun speed(level: Level): Double {
+	/** How fast (of light's speed, along the level's axes) [level]'s frame goes in the map it's in; nothing for what's none's. */
+	fun beta(level: Level): DoubleArray {
 		val key = level.dimension()
-		val frame = (if (level is ServerLevel) LocalFrames.frame(level.server, key) else LocalFrames.clientFrame(key)) ?: return 0.0
-		if (frame.passage != null) return 0.0
+		val frame = (if (level is ServerLevel) LocalFrames.frame(level.server, key) else LocalFrames.clientFrame(key)) ?: return DoubleArray(3)
+		if (frame.passage != null) return DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.fall.at(frame.fall.epoch, null, v)
-		val galaxy = (if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client) ?: return 0.0
-		return length(v) * Grid.scale(galaxy, frame.parent)
+		val galaxy = (if (level is ServerLevel) GalaxyWorld.of(level.server) else GalaxyWorld.client) ?: return DoubleArray(3)
+		val k = Grid.scale(galaxy, frame.parent) / SystemDimensions.LIGHT
+		return DoubleArray(3) { v[it] * k }.also { b -> length(b).let { if (it > Relativity.NEAREST) for (n in 0..2) b[n] *= Relativity.NEAREST / it } }
 	}
 
 	fun init() {
