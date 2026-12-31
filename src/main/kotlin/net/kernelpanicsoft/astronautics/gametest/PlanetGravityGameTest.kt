@@ -10,7 +10,6 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
-import dev.ryanhcode.sable.physics.impl.rapier.Rapier3D
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
 import net.minecraft.core.SectionPos
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
@@ -189,7 +188,7 @@ class PlanetGravityGameTest {
 				val chunk = surface.getChunk(drop.x shr 4, drop.z shr 4)
 				val top = BlockPos(drop.x, drop.ground - 1, drop.z)
 				val section = chunk.getSection(chunk.getSectionIndex(top.y))
-				CreateAstronautics.LOGGER.info("Stands: {} at {}, ground {} of {}, section only air {}, tracked {}; ids {}", drop.name, ship.logicalPose().position(), drop.ground, surface.getBlockState(top), section.hasOnlyAir(), SectionPos.of(top) in tickets, Rapier3D.getID(ship))
+				CreateAstronautics.LOGGER.info("Stands: {} at {}, ground {} of {}, section only air {}, tracked {}", drop.name, ship.logicalPose().position(), drop.ground, surface.getBlockState(top), section.hasOnlyAir(), SectionPos.of(top) in tickets)
 				if (tick == 400 && ship.logicalPose().position().y() < drop.ground - 3) {
 					// Its ground put in again, and it dropped on it again.
 					for (dy in -1..1) SectionPos.of(top).let { at -> if (chunk.getSectionIndexFromSectionY(at.y + dy) in chunk.sections.indices) system.pipeline.handleChunkSectionAddition(chunk.getSection(chunk.getSectionIndexFromSectionY(at.y + dy)), at.x, at.y + dy, at.z, false) }

@@ -1,0 +1,10 @@
+# src/main/models/flare/thruster_obj.py
+newmtl metal
+Kd 1.00 1.00 1.00
+map_Kd #metal
+newmtl copper
+Kd 1.00 1.00 1.00
+map_Kd #copper
+newmtl glow
+Kd 0.62 0.88 1.00
+map_Kd #glow

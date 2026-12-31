@@ -375,16 +375,17 @@ def framed(f, height):
 
 # ---- Writing them.
 
-def write_parts(model, m):
+def write_parts(model, m, middle=False):
+    """[m]'s parts; made about (8, 0, 8), its own [middle], for a look to turn and place by that."""
     folder = os.path.join(OUT, model)
     shutil.rmtree(folder, ignore_errors=True); os.makedirs(folder)
     for part in dict.fromkeys(f.part for f in m.faces):
         faces = [f for f in m.faces if f.part == part]
         # (What tilts together turns about one place: its nozzle's lowest.)
         tilts = part.startswith(NOZZLE) or part in (HEAT, HEAT_INNER)
-        base = 0 if part == JET else min(p[1] for f in m.faces if f.part == part or tilts and f.part == NOZZLE for p in f.corners)
+        base = 0 if part == JET or middle else min(p[1] for f in m.faces if f.part == part or tilts and f.part == NOZZLE for p in f.corners)
         with open(os.path.join(folder, part + ".obj"), "w") as out:
-            out.write("# Thruster part (src/main/models/flare/thruster_obj.py)\n# pivot 0.5000 %.4f 0.5000\n# uv own\n# closed\n" % ((HUB if part == JET else base) / 16))
+            out.write("# Thruster part (src/main/models/flare/thruster_obj.py)\n# pivot %.4f %.4f %.4f\n# uv own\n# closed\n" % ((0, 0, 0) if middle else (.5, (HUB if part == JET else base) / 16, .5)))
             count = uvs = 0
             for f in faces:
                 for x, y, z in f.corners: out.write("v %.4f %.4f %.4f\n" % ((x - 8) / 16, (y - base) / 16, (z - 8) / 16))

@@ -48,10 +48,15 @@ import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlock
 import net.kernelpanicsoft.astronautics.content.synchrotron.Synchrotron
 import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronCavityBlock
 import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronCavityBlockEntity
-import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronCavityItem
+import net.kernelpanicsoft.astronautics.content.synchrotron.RingPartItem
+import net.kernelpanicsoft.astronautics.content.synchrotron.RingItem
+import net.kernelpanicsoft.astronautics.content.synchrotron.BeamLineItem
+import net.kernelpanicsoft.astronautics.content.synchrotron.Accelerator
+import net.kernelpanicsoft.astronautics.content.synchrotron.AcceleratorChamberBlock
+import net.kernelpanicsoft.astronautics.content.synchrotron.AcceleratorChamberBlockEntity
+import net.kernelpanicsoft.astronautics.content.synchrotron.AcceleratorRingBlock
 import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronChamberBlock
 import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronChamberBlockEntity
-import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronMagnetItem
 import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronRingBlock
 import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
 import net.kernelpanicsoft.astronautics.map.Satellites
@@ -187,11 +192,27 @@ object AstronauticsBlocks {
 		BlockEntityType.Builder.of({ pos, state -> SynchrotronCavityBlockEntity(SYNCHROTRON_CAVITY_ENTITY.get(), pos, state) }, SYNCHROTRON_CAVITY.get()).build(null)
 	}
 	val SYNCHROTRON_CHAMBER_ITEM = ITEMS.register("synchrotron_chamber") { -> BlockItem(SYNCHROTRON_CHAMBER.get(), Item.Properties()) }
-	val SYNCHROTRON_MAGNET: DeferredItem<SynchrotronMagnetItem> = ITEMS.register("synchrotron_magnet") { -> SynchrotronMagnetItem(Item.Properties()) }
-	val SYNCHROTRON_CAVITY_ITEM: DeferredItem<SynchrotronCavityItem> = ITEMS.register("synchrotron_cavity") { -> SynchrotronCavityItem(Item.Properties()) }
+	val SYNCHROTRON_MAGNET: DeferredItem<RingItem> = ITEMS.register("synchrotron_magnet") { -> RingItem(Synchrotron, Item.Properties()) }
+	val SYNCHROTRON_CAVITY_ITEM: DeferredItem<RingPartItem> = ITEMS.register("synchrotron_cavity") { -> RingPartItem(Synchrotron::add, Item.Properties()) }
+
+	/** The accelerator ([Accelerator]): its chamber, and what its ring passes through; what that's laid with, what boosts it, and what beams are led into it by. */
+	val ACCELERATOR_CHAMBER: DeferredBlock<AcceleratorChamberBlock> = BLOCKS.register("accelerator_chamber") { ->
+		AcceleratorChamberBlock(ring().requiresCorrectToolForDrops().lightLevel { 10 })
+	}
+	val ACCELERATOR_RING: DeferredBlock<AcceleratorRingBlock> = BLOCKS.register("accelerator_ring") { -> AcceleratorRingBlock(ring().noLootTable()) }
+	val ACCELERATOR_CHAMBER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<AcceleratorChamberBlockEntity>> = BLOCK_ENTITY_TYPES.register("accelerator_chamber") { ->
+		BlockEntityType.Builder.of({ pos, state -> AcceleratorChamberBlockEntity(ACCELERATOR_CHAMBER_ENTITY.get(), pos, state) }, ACCELERATOR_CHAMBER.get()).build(null)
+	}
+	val ACCELERATOR_CHAMBER_ITEM = ITEMS.register("accelerator_chamber") { -> BlockItem(ACCELERATOR_CHAMBER.get(), Item.Properties()) }
+	val CONTAINMENT_RING: DeferredItem<RingItem> = ITEMS.register("containment_ring") { -> RingItem(Accelerator, Item.Properties()) }
+	val ACCELERATOR_BOOSTER: DeferredItem<RingPartItem> = ITEMS.register("accelerator_booster") { -> RingPartItem(Accelerator::add, Item.Properties().stacksTo(16)) }
+	val BEAM_LINE: DeferredItem<BeamLineItem> = ITEMS.register("beam_line") { -> BeamLineItem(Item.Properties()) }
 
 	/** Matter pressed till its electrons can be no nearer one another, a bead of it held in a field: what impulse engines run on. */
 	val DEGENERATE_MATTER: DeferredItem<Item> = ITEMS.register("degenerate_matter") { -> Item(Item.Properties().stacksTo(16)) }
+
+	/** Matter that pushes space out instead of drawing it in, held as that is: what warp drives run on, with that. */
+	val EXOTIC_MATTER: DeferredItem<Item> = ITEMS.register("exotic_matter") { -> Item(Item.Properties().stacksTo(16)) }
 
 	private fun ring(): BlockBehaviour.Properties =
 		BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).strength(4.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK)
@@ -308,6 +329,11 @@ object AstronauticsBlocks {
 				output.accept(SYNCHROTRON_MAGNET.get())
 				output.accept(SYNCHROTRON_CAVITY_ITEM.get())
 				output.accept(DEGENERATE_MATTER.get())
+				output.accept(ACCELERATOR_CHAMBER_ITEM.get())
+				output.accept(CONTAINMENT_RING.get())
+				output.accept(ACCELERATOR_BOOSTER.get())
+				output.accept(BEAM_LINE.get())
+				output.accept(EXOTIC_MATTER.get())
 				output.accept(ION_THRUSTER_ITEM.get())
 				output.accept(HYDROGEN_THRUSTER_ITEM.get())
 				output.accept(ATMOSPHERIC_THRUSTER_ITEM.get())
@@ -343,6 +369,9 @@ object AstronauticsBlocks {
 		}
 		MOD_BUS.addListener(RegisterCapabilitiesEvent::class.java) { event ->
 			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, SYNCHROTRON_CHAMBER_ENTITY.get()) { chamber, _ -> chamber.piped }
+			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ACCELERATOR_CHAMBER_ENTITY.get()) { chamber, _ -> chamber.piped }
+			// (Its frame's floor and posts are its own.)
+			event.registerBlock(Capabilities.ItemHandler.BLOCK, { level, pos, state, _, _ -> if (state.getValue(AcceleratorRingBlock.PART) == AcceleratorRingBlock.RING) null else Accelerator.of(level, pos)?.piped }, ACCELERATOR_RING.get())
 			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, THRUSTER_ENTITY.get()) { thruster, _ -> thruster.fuelled }
 		}
 	}

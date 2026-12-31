@@ -269,13 +269,14 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				thruster(AstronauticsBlocks.RCS_JET.get(), modLoc("block/inconel_casing"), dark)
 				thruster(AstronauticsBlocks.IMPULSE_ENGINE.get(), modLoc("block/inconel_casing"), dark)
 				// (Drawn whole by their renderer, WarpLook; made with its meshes, src/main/models/flare/drive_obj.py, for their items and broken bits.)
-				for (block in listOf(AstronauticsBlocks.WARP_CORE.get(), AstronauticsBlocks.COMPACT_WARP_DRIVE.get(), AstronauticsBlocks.SYNCHROTRON_CHAMBER.get())) {
+				for (block in listOf(AstronauticsBlocks.WARP_CORE.get(), AstronauticsBlocks.COMPACT_WARP_DRIVE.get(), AstronauticsBlocks.SYNCHROTRON_CHAMBER.get(), AstronauticsBlocks.ACCELERATOR_CHAMBER.get())) {
 					val model = blockModels().getExistingFile(modLoc("block/thruster/${BuiltInRegistries.BLOCK.getKey(block).path}"))
 					simpleBlock(block, model)
 					simpleBlockItem(block, model)
 				}
 				simpleBlock(AstronauticsBlocks.SYNCHROTRON_CAVITY.get(), blockModels().getExistingFile(modLoc("block/thruster/synchrotron_cavity")))
 				simpleBlock(AstronauticsBlocks.SYNCHROTRON_RING.get(), blockModels().getBuilder("synchrotron_ring").texture("particle", modLoc("block/aresite_coil")))
+				simpleBlock(AstronauticsBlocks.ACCELERATOR_RING.get(), blockModels().getBuilder("accelerator_ring").texture("particle", modLoc("block/aresite_coil")))
 				simpleBlockWithItem(AstronauticsBlocks.WARP_COIL.get(), cubeAll(AstronauticsBlocks.WARP_COIL.get()))
 				val bounding = blockModels().getBuilder("bounding").texture("particle", mcLoc("block/iron_block"))
 				simpleBlock(AstronauticsBlocks.BOUNDING.get(), bounding)

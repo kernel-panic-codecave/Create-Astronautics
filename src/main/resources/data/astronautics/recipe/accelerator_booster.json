@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "R": {
+      "item": "minecraft:end_rod"
+    },
+    "H": {
+      "item": "minecraft:shulker_shell"
+    },
+    "I": {
+      "item": "astronautics:impulse_engine"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    }
+  },
+  "pattern": [
+    "SRS",
+    "HIH",
+    "SCS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:accelerator_booster"
+  }
+}

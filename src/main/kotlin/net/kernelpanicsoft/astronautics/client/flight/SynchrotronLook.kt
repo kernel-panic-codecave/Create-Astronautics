@@ -6,17 +6,16 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer
 import net.createmod.catnip.outliner.Outliner
 import net.createmod.catnip.render.CachedBuffers
 import net.createmod.catnip.render.SuperByteBuffer
-import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.content.synchrotron.Synchrotron
 import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronCavityBlockEntity
 import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronChamberBlockEntity
-import net.kernelpanicsoft.astronautics.content.synchrotron.SynchrotronMagnetItem
+import net.kernelpanicsoft.astronautics.content.synchrotron.Accelerator
+import net.kernelpanicsoft.astronautics.content.synchrotron.RingItem
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
-import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
@@ -148,8 +147,8 @@ class SynchrotronCavityRenderer(context: BlockEntityRendererProvider.Context) : 
 	override fun getRotatedModel(entity: SynchrotronCavityBlockEntity, state: BlockState): SuperByteBuffer = CachedBuffers.partialFacing(AllPartialModels.SHAFT_HALF, state, Direction.UP)
 }
 
-/** Where a synchrotron's ring would be laid, shown to whoever's laying one, and what's against it. */
-object SynchrotronLaying {
+/** Where a ring would be laid (a synchrotron's, an accelerator's), shown to whoever's laying one, and what's against it. */
+object RingLaying {
 	private const val FITS = 0x68C5FF
 	private const val NOT = 0xEA5C2B
 
@@ -157,18 +156,19 @@ object SynchrotronLaying {
 		val minecraft = Minecraft.getInstance()
 		val player = minecraft.player ?: return
 		val level = minecraft.level ?: return
-		if (player.mainHandItem.item !== AstronauticsBlocks.SYNCHROTRON_MAGNET.get()) return
-		val chamber = SynchrotronMagnetItem.from(player) ?: return
+		val kind = KINDS.firstOrNull { player.mainHandItem.item === it.piece } ?: return
+		val chamber = RingItem.from(player, kind) ?: return
 		val hit = (minecraft.hitResult as? BlockHitResult)?.takeIf { it.type == HitResult.Type.BLOCK } ?: return
 		if (hit.blockPos == chamber) return
-		val (towards, radius) = Synchrotron.reach(chamber, SynchrotronMagnetItem.across(level, hit))
-		if (radius !in 1..2 * Synchrotron.MOST) return
-		val why = Synchrotron.why(level, player, chamber, towards, radius)
-		val cells = Synchrotron.cells(chamber, towards, radius.coerceAtMost(Synchrotron.MOST))
+		val (towards, radius) = kind.reach(chamber, RingItem.across(level, hit))
+		if (radius !in 1..2 * kind.most) return
+		val why = kind.why(level, player, chamber, towards, radius)
+		val cells = kind.cells(chamber, towards, radius.coerceAtMost(kind.most))
 		Outliner.getInstance().showCluster(this, cells).colored(if (why == null) FITS else NOT).lineWidth(1f / 16f)
-		val blocked = if (why == null) emptyList() else Synchrotron.blocked(level, cells)
-		if (blocked.isNotEmpty()) Outliner.getInstance().showCluster("synchrotron_blocked", blocked).colored(NOT).lineWidth(1f / 8f)
-		val (magnets, cavities) = Synchrotron.made(player, radius)
-		player.displayClientMessage(why ?: Component.translatable("message.astronautics.synchrotron.lays", 2 * radius, magnets, cavities), true)
+		val blocked = if (why == null) emptyList() else kind.blocked(level, cells)
+		if (blocked.isNotEmpty()) Outliner.getInstance().showCluster("ring_blocked", blocked).colored(NOT).lineWidth(1f / 8f)
+		player.displayClientMessage(why ?: kind.told(player, radius), true)
 	}
+
+	private val KINDS = listOf(Synchrotron, Accelerator)
 }

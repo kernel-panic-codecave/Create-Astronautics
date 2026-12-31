@@ -95,9 +95,11 @@ class SynchrotronChamberBlock(properties: Properties) : Block(properties), IBE<S
  * A synchrotron's working: its cavities, the faster they're turned, bring its beam up ([beam]); that presses the metal it's fed into beads, the
  * wider its ring the faster.
  */
-class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockState) : SmartBlockEntity(type, pos, state), IHaveGoggleInformation {
+class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockState) : SmartBlockEntity(type, pos, state), IHaveGoggleInformation, BeamRing {
+	override val at: BlockPos get() = worldPosition
+
 	/** How far its ring's middle is from it (blocks), or 0 with none laid. */
-	var radius = 0
+	override var radius = 0
 		private set
 
 	/** How hard its cavities are turned, 0..1: all three at Create's top speed. */
@@ -105,7 +107,7 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 		private set
 
 	/** How far up its beam is, 0..1. */
-	var beam = 0f
+	override var beam = 0f
 		private set
 
 	/** How far on its next bead is, 0..1. */
@@ -116,7 +118,7 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 	var fed = 0
 		private set
 
-	val facing: Direction get() = blockState.getValue(BlockStateProperties.HORIZONTAL_FACING)
+	override val facing: Direction get() = blockState.getValue(BlockStateProperties.HORIZONTAL_FACING)
 
 	val items = object : ItemStackHandler(2) {
 		override fun isItemValid(slot: Int, stack: ItemStack): Boolean = slot == METAL && Synchrotron.worth(stack) > 0
@@ -129,13 +131,13 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 		override fun extractItem(slot: Int, amount: Int, simulate: Boolean): ItemStack = if (slot == BEADS) items.extractItem(slot, amount, simulate) else ItemStack.EMPTY
 	}
 
-	override fun addBehaviours(behaviours: MutableList<BlockEntityBehaviour>) = setLazyTickRate(EVERY)
+	override fun addBehaviours(behaviours: MutableList<BlockEntityBehaviour>) = setLazyTickRate(EVERY - 1) // (It waits so many ticks between, and one.)
 
 	private var cells: Set<BlockPos> = emptySet()
 	private var cellsFor: Pair<Direction, Int>? = null
 
 	/** The blocks its ring passes through. */
-	fun cells(): Set<BlockPos> {
+	override fun cells(): Set<BlockPos> {
 		val now = facing to radius
 		if (now != cellsFor) {
 			cells = if (radius > 0) Synchrotron.cells(worldPosition, facing, radius) else emptySet()
@@ -155,7 +157,7 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 	/** Its ring's laid ([radius]: 0, it's gone), with nothing to drive it yet; and it's [given] a cavity at [at]. */
 	internal fun laid(radius: Int) {
 		// (Placed only just now, it isn't loaded till the next tick.)
-		level?.let { Synchrotron.load(it, worldPosition) }
+		level?.let { Synchrotron.loaded.load(it, worldPosition) }
 		this.radius = radius
 		fitted = 0
 		power = 0f
@@ -167,6 +169,14 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 	internal fun given(at: BlockPos) {
 		quarters().indexOf(at).takeIf { it >= 0 }?.let { fitted = fitted or (1 shl it) }
 		notifyUpdate()
+	}
+
+	/** When its beam was last sent into an accelerator (the level's time). */
+	private var sent = Long.MIN_VALUE / 2
+	override val feeds: Boolean get() = (level?.gameTime ?: 0L) - sent < SENT
+
+	override fun sent() {
+		sent = level?.gameTime ?: return
 	}
 
 	/** How many times running it's found some of its ring gone. */
@@ -183,7 +193,7 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 		val dt = EVERY / 20f
 		power = (cavities().sumOf { abs((level.getBlockEntity(it) as? SynchrotronCavityBlockEntity)?.speed ?: 0f).toDouble() } / (TOP * 3)).toFloat().coerceIn(0f, 1f)
 		beam += (power - beam).coerceIn(-dt / BUILDS, dt / BUILDS)
-		if (beam > 0f) work(dt)
+		if (beam > 0f && !feeds) work(dt)
 		if (was != listOf(power, beam, progress)) notifyUpdate()
 	}
 
@@ -207,17 +217,17 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 	// (Known as soon as it's loaded: on a ship just made, its first tick can be a while coming.)
 	override fun onLoad() {
 		super.onLoad()
-		level?.let { Synchrotron.load(it, worldPosition) }
+		level?.let { Synchrotron.loaded.load(it, worldPosition) }
 	}
 
 	override fun onChunkUnloaded() {
 		super.onChunkUnloaded()
-		level?.let { Synchrotron.unload(it, worldPosition) }
+		level?.let { Synchrotron.loaded.unload(it, worldPosition) }
 	}
 
 	override fun remove() {
 		super.remove()
-		level?.let { Synchrotron.unload(it, worldPosition) }
+		level?.let { Synchrotron.loaded.unload(it, worldPosition) }
 	}
 
 	override fun write(tag: CompoundTag, registries: HolderLookup.Provider, clientPacket: Boolean) {
@@ -272,6 +282,9 @@ class SynchrotronChamberBlockEntity(type: BlockEntityType<*>, pos: BlockPos, sta
 		private const val BUILDS = 20f
 		private const val EVERY = 10
 		private const val MISSES = 6
+
+		/** How long after its beam was last sent on it's its own again (ticks). */
+		private const val SENT = 40L
 	}
 }
 

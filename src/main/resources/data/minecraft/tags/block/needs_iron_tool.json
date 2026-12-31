@@ -10,6 +10,7 @@
     "astronautics:chromium_block",
     "astronautics:nickel_ore",
     "astronautics:deepslate_nickel_ore",
-    "astronautics:synchrotron_chamber"
+    "astronautics:synchrotron_chamber",
+    "astronautics:accelerator_chamber"
   ]
 }
