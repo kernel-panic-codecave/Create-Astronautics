@@ -113,8 +113,8 @@ object FlightComputers {
 		return latest
 	}
 
-	private fun change(computers: List<FlightComputerBlockEntity>, star: Long, burns: List<Burn>, goal: Goal? = null) {
-		val next = agree(computers).with(star, burns, goal)
+	private fun change(computers: List<FlightComputerBlockEntity>, star: Long, burns: List<Burn>, goal: Goal? = null, before: Boolean = false) {
+		val next = agree(computers).with(star, burns, goal, before)
 		for (computer in computers) computer.adopt(next)
 	}
 
@@ -122,9 +122,9 @@ object FlightComputers {
 	@Serializable
 	data class Sent(val time: Double, val prograde: Double, val normal: Double, val radial: Double)
 
-	/** From a player aboard: the plan of the ship of the computer at [pos] is these [burns], in [star]'s system; its own time then [ahead] of everyone's. */
+	/** From a player aboard: the plan of the ship of the computer at [pos] is these [burns], in [star]'s system; its own time then [ahead] of everyone's; or, on the ground ([before]), their times are from when it's come up to orbit. */
 	@Serializable
-	data class Edit(val pos: Long, val star: Long, val burns: List<Sent>, val ahead: Double = 0.0) : ServerboundPacket {
+	data class Edit(val pos: Long, val star: Long, val burns: List<Sent>, val ahead: Double = 0.0, val before: Boolean = false) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val at = BlockPos.of(pos)
@@ -132,6 +132,7 @@ object FlightComputers {
 			if (player.isSpectator || !level.isLoaded(at) || burns.size > FlightPlan.MOST) return
 			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
 			if (burns.any { b -> listOf(b.time, b.prograde, b.normal, b.radial).any { !it.isFinite() } }) return
+			if (before) return edit(level, at, star, burns.map { Burn(it.time, it.prograde, it.normal, it.radial) }, true)
 			// (By its ship's time as it was as they were made; as it's to be by when they're flown.)
 			val frame = LocalFrames.frame(level.server, level.dimension())
 			val late = if (ahead.isFinite() && (frame == null || frame.settling || frame.ahead == 0.0 && frame.gain == 0.0)) ahead else 0.0
@@ -139,15 +140,15 @@ object FlightComputers {
 		}
 	}
 
-	/** The plan of the ship of the computer at [pos] is [burns] now, in [star]'s system. */
-	fun edit(level: ServerLevel, pos: BlockPos, star: Long, burns: List<Burn>) {
+	/** The plan of the ship of the computer at [pos] is [burns] now, in [star]'s system; for after it's gone up, if it's [before] that (it's on its way up already, or not). */
+	fun edit(level: ServerLevel, pos: BlockPos, star: Long, burns: List<Burn>, before: Boolean = false) {
 		val computers = aboard(level, pos).ifEmpty { return }
-		change(computers, star, burns)
+		change(computers, star, burns, if (before) agree(computers).takeIf { it.before }?.goal else null, before)
 	}
 
-	/** From a player aboard: the ship of the computer at [pos] is to go to a circle [radius] from the middle of the body at [body] in [star]'s system, to the ground there at [land], or to [ship] (neither: nowhere any more). */
+	/** From a player aboard: the ship of the computer at [pos] is to go to a circle [radius] from the middle of the body at [body] in [star]'s system, to the ground there at [land], or to [ship] (neither: nowhere any more); or only up to orbit, for the burns that are planned ([up]). */
 	@Serializable
-	data class Go(val pos: Long, val star: Long, val body: String?, val radius: Double, @Serializable(with = UuidSerializer::class) val ship: UUID? = null, val land: List<Double>? = null) : ServerboundPacket {
+	data class Go(val pos: Long, val star: Long, val body: String?, val radius: Double, @Serializable(with = UuidSerializer::class) val ship: UUID? = null, val land: List<Double>? = null, val up: Boolean = false) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val at = BlockPos.of(pos)
@@ -155,8 +156,8 @@ object FlightComputers {
 			if (player.isSpectator || !level.isLoaded(at) || !radius.isFinite()) return
 			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
 			val computers = aboard(level, at).ifEmpty { return }
-			if (body == null && ship == null) return change(computers, star, emptyList())
-			(if (ship != null) meet(level, at, ship) else go(level, at, star, body!!, radius, land?.takeIf { l -> l.size == 3 && l.all { it.isFinite() } }))?.let { player.displayClientMessage(it, true) }
+			if (body == null && ship == null) return agree(computers).let { change(computers, star, if (it.before) it.burns else emptyList(), null, it.before) }
+			(if (up) up(level, at) else if (ship != null) meet(level, at, ship) else go(level, at, star, body!!, radius, land?.takeIf { l -> l.size == 3 && l.all { it.isFinite() } }))?.let { player.displayClientMessage(it, true) }
 		}
 	}
 
@@ -169,6 +170,13 @@ object FlightComputers {
 		return send(level, pos, star, Goal(body, if (far != null) Voyages.low(to) else radius.coerceIn(Voyages.low(to), Voyages.far(to)), land = land?.map { it / far!! }), if (far != null || grounded(level)) Voyages.ARRIVALS else Voyages.takes(going.body, to))
 	}
 
+	/** The ship of the computer at [pos] sent up off the ground to orbit, there to fly what's planned. */
+	fun up(level: ServerLevel, pos: BlockPos): Component? {
+		val body = Voyages.motion(level.server, PilotInput.shipAt(level, pos) ?: return null, true)?.body?.takeIf { grounded(level) } ?: return null
+		val plan = agree(aboard(level, pos).ifEmpty { return null }).takeIf { it.before } ?: return null
+		return send(level, pos, plan.star, Goal(body.path, Voyages.low(body)), Voyages.ARRIVALS, plan.burns)
+	}
+
 	private fun grounded(level: ServerLevel) = PlanetGravity.of(level) != null
 
 	/** The ship of the computer at [pos] sent to [other], to stop by it. */
@@ -179,11 +187,11 @@ object FlightComputers {
 		return send(level, pos, going.star, Voyages.to(there, other), if (grounded(level)) Voyages.ARRIVALS else Voyages.TRANSFERS)
 	}
 
-	private fun send(level: ServerLevel, pos: BlockPos, star: Long, goal: Goal, takes: Int): Component? {
+	private fun send(level: ServerLevel, pos: BlockPos, star: Long, goal: Goal, takes: Int, then: List<Burn>? = null): Component? {
 		val computers = aboard(level, pos).ifEmpty { return null }
 		val id = PilotInput.shipAt(level, pos) ?: return null
 		if (computers.maxOf { it.programs } < takes) return Component.translatable("message.astronautics.computer.needs", FlightComputerBlock.program(takes).description)
-		change(computers, star, emptyList(), goal)
+		change(computers, star, then ?: emptyList(), goal, then != null)
 		Voyages.burnt(id)
 		panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.AUTOPILOT.get(), 1f) }
 		return null
@@ -224,9 +232,10 @@ object FlightComputers {
 		var plan = agree(computers)
 		if (plan.empty) return null.also { running.remove(id) }
 		val velocity = RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null
-		val local = if (plan.goal != null) Arrivals.local(level, Vector3d(ship.logicalPose().position()), velocity) else null
+		val local = if (plan.goal != null || plan.before) Arrivals.local(level, Vector3d(ship.logicalPose().position()), velocity) else null
 		val going = local?.going ?: ShipMotion.of(level, ship, velocity) ?: return null
 		val now = going.t
+		if (plan.before && local != null) Arrivals.waits(id, local)
 		val parts = ShipParts()
 		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.addTo(parts)
 		// (Its main engines all together: which way they push it, and how hard, in blocks a second a second.)
@@ -241,8 +250,15 @@ object FlightComputers {
 			running.remove(id)
 			val thrust = flown.thrust ?: return null.also { if (steering.remove(id) != null) panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.THROTTLE.get(), 0f) } }
 			val guide = BurnGuide(Vector3d(thrust).normalize(), max(flown.speed, 0.0), flown.left, flown.from, now >= flown.from)
+			if (local == null && !guide.burning) Voyages.waits(level, ship)
 			fly(level, ship, computers, push, pull, guide, now, thrust.length())
 			return guide
+		}
+		if (plan.before) {
+			// (Not up yet: what's planned waits. In orbit, it's to be flown as any plan is.)
+			val set = (if (local == null) Arrivals.settled(id, going, plan.burns) else null) ?: return null.also { running.remove(id) }
+			plan = plan.with(plan.star, set)
+			for (computer in computers) computer.adopt(plan)
 		}
 		val next = Voyages.follow(level, ship, plan, going, pull, running[id]?.let { it.began && it.burn == plan.burns.firstOrNull() } == true) { aboardTold(level, computers, it) }
 		if (next !== plan) { for (computer in computers) computer.adopt(next); plan = next }

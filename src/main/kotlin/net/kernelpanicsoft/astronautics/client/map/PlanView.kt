@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.client.flight.FlightWords
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.content.flight.plan.Arrivals
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
@@ -13,6 +14,7 @@ import net.kernelpanicsoft.astronautics.content.flight.plan.Goal
 import net.kernelpanicsoft.astronautics.content.flight.plan.Voyages
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.Falling
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
@@ -81,6 +83,16 @@ class PlanView(private val view: SystemView) {
 	/** The body whose ground its ship's on, in this system; null in space. */
 	private var ground: PlayBody? = null
 
+	/** On the ground, the orbit it'd be come up to, were it to go up now: what's planned there is from then on. When that was worked out (ms). */
+	private var lift: Falling? = null
+	private var lifted = 0L
+
+	/** Whether what's planned is waiting for its ship to have come up to orbit. */
+	private val rising: Boolean get() = from?.before == true && lift == null
+
+	/** Sent somewhere while the game's held still: it's not been seen to yet. */
+	private var waits = false
+
 	/** What it's round, or on; and whether it's there to be sent anywhere: a computer aboard, its ship in this system. */
 	private val on: PlayBody? get() = path?.arcs?.get(0)?.body ?: ground
 	val ready: Boolean get() = on != null
@@ -111,13 +123,14 @@ class PlanView(private val view: SystemView) {
 	fun update() {
 		find()
 		val now = computer?.plan
-		if (now == null) { burns = emptyList(); path = null; drawn = emptyList(); picked = -1; from = null; track = null; return }
+		if (!Minecraft.getInstance().isPaused) waits = false
+		if (now == null) { burns = emptyList(); lift = null; path = null; drawn = emptyList(); picked = -1; from = null; track = null; return }
 		if (unsent && Util.getMillis() - sent > SENDS) send()
-		var changed = false
+		var changed = lift(now)
 		if (now !== from && !moving && held == null && !unsent && Util.getMillis() - edited > SETTLES) {
 			val was = burns.getOrNull(picked)
 			from = now
-			burns = if (now.star == play.system.star.id) now.burns else emptyList()
+			burns = if (now.star == play.system.star.id && now.before == (lift != null)) now.burns.map { it.copy(time = it.time + (lift?.t ?: 0.0)) } else emptyList()
 			picked = if (was == null) -1 else burns.indices.minByOrNull { abs(burns[it].time - was.time) }?.takeIf { abs(burns[it].time - was.time) < 1.0 } ?: -1
 			changed = true
 		}
@@ -126,10 +139,29 @@ class PlanView(private val view: SystemView) {
 		if (changed) follow()
 	}
 
+	/** Where it'd come up to orbit from the ground brought up to now, its burns with it, for [plan]; whether that's changed. */
+	private fun lift(plan: FlightPlan): Boolean {
+		val was = lift
+		val level = Minecraft.getInstance().level
+		val body = ground
+		if (track != null || level == null || body == null || plan.goal != null && !plan.before) { lift = null; if (was != null) { burns = emptyList(); from = null }; return was != null }
+		// (On its way up already, it's as it was left; and it's let be while a burn's held.)
+		if (was != null && (plan.goal != null || held != null || moving || Util.getMillis() - lifted < LIFTS || abs(was.t - now) < 1e-9)) return false
+		lifted = Util.getMillis()
+		val at = InSystem.now(level, Minecraft.getInstance().player!!.position(), now)?.at ?: return false
+		val centre = DoubleArray(3).also { play.position(body, now, it) }
+		val next = Arrivals.lifted(body, DoubleArray(3) { at[it] - centre[it] }, now)
+		lift = next
+		if (was == null) { burns = emptyList(); from = null } else burns = burns.map { it.copy(time = it.time - was.t + next.t) }
+		return true
+	}
+
 	private fun follow() {
+		val lift = lift
 		val track = track
-		if (track == null) { path = null; drawn = emptyList(); return }
-		val path = Trajectory(play, track.body, track.ship.r.toDoubleArray(), track.ship.v.toDoubleArray(), track.told, burns)
+		val path = if (track != null) Trajectory(play, track.body, track.ship.r.toDoubleArray(), track.ship.v.toDoubleArray(), track.told, burns)
+			else if (lift != null) Trajectory(play, lift.body, lift.r, lift.v, lift.t, burns)
+			else { path = null; drawn = emptyList(); return }
 		this.path = path
 		var burnt = 0
 		drawn = path.arcs.mapIndexed { n, arc ->
@@ -285,12 +317,15 @@ class PlanView(private val view: SystemView) {
 	private var left = 0
 	private val rows = listOf("time", "prograde", "normal", "radial")
 
+	/** As soon as there may be a burn: from now on, or from when it's come up to orbit. */
+	private val soonest: Double get() = (lift?.t ?: now) + 1.0
+
 	private fun value(burn: Burn, row: Int) = when (row) { 1 -> burn.prograde; 2 -> burn.normal; else -> burn.radial } * SphereFrames.SYSTEM_GRID
 
 	private fun with(burn: Burn, row: Int, by: Double): Burn {
 		val d = by / SphereFrames.SYSTEM_GRID
 		return when (row) {
-			0 -> burn.copy(time = max(burn.time + by, now + 1.0))
+			0 -> burn.copy(time = max(burn.time + by, soonest))
 			1 -> burn.copy(prograde = burn.prograde + d)
 			2 -> burn.copy(normal = burn.normal + d)
 			else -> burn.copy(radial = burn.radial + d)
@@ -326,6 +361,13 @@ class PlanView(private val view: SystemView) {
 	/** The ship sent to what's looked at, as high up as it's been set; or, on its way somewhere, no more. */
 	fun go() {
 		val computer = computer ?: return
+		waits = Minecraft.getInstance().isPaused
+		if (goal == null && lift != null && burns.isNotEmpty()) {
+			if (computer.programs < Voyages.ARRIVALS) return
+			send()
+			AstronauticsNetwork.toServer(FlightComputers.Go(computer.blockPos.asLong(), play.system.star.id, null, 0.0, up = true))
+			return
+		}
 		meets?.takeIf { goal == null }?.let { other ->
 			if (computer.programs >= Voyages.TRANSFERS) AstronauticsNetwork.toServer(FlightComputers.Go(computer.blockPos.asLong(), play.system.star.id, null, 0.0, other.ship.id))
 			return
@@ -342,6 +384,7 @@ class PlanView(private val view: SystemView) {
 	fun land() {
 		val computer = computer ?: return
 		val body = to?.takeIf(::lands) ?: return
+		waits = Minecraft.getInstance().isPaused
 		AstronauticsNetwork.toServer(FlightComputers.Go(computer.blockPos.asLong(), play.system.star.id, body.path, radius(body), land = view.middleGround().toList()))
 	}
 
@@ -380,18 +423,26 @@ class PlanView(private val view: SystemView) {
 		val font = Minecraft.getInstance().font
 		val y = UP + goes
 		graphics.fill(left + 5, y, left + WIDE - 5, y + 1, MapLook.STEEL)
+		if (waits) {
+			graphics.drawString(font, Component.translatable("map.astronautics.plan.paused"), left + 7, y + 7, 0xFFFFD8A0.toInt())
+			return
+		}
 		val goal = goal
 		if (goal != null) {
 			button(graphics, left + WIDE - 45, y + 4, 38, Component.translatable("map.astronautics.plan.stop"), BAD or (0xFF shl 24))
-			val words = font.split(if (goal.land != null) Component.translatable("map.astronautics.plan.landing", body.name) else if (goal.ship != null) Component.translatable("map.astronautics.plan.meeting", meets?.let(view::called) ?: Component.translatable("map.astronautics.system.ship"))
+			val words = font.split(if (from?.before == true) Component.translatable("map.astronautics.plan.up") else if (goal.land != null) Component.translatable("map.astronautics.plan.landing", body.name) else if (goal.ship != null) Component.translatable("map.astronautics.plan.meeting", meets?.let(view::called) ?: Component.translatable("map.astronautics.system.ship"))
 				else Component.translatable("map.astronautics.plan.going", body.name, up(body, goal.radius)), WIDE - 58)
 			for ((k, line) in words.withIndex()) graphics.drawString(font, line, left + 7, y + 7 + k * 10, 0xFFFFD8A0.toInt())
-			if (burns.isEmpty() && goal.arrives == null) graphics.drawString(font, Component.translatable("map.astronautics.plan.finding"), left + 7, y + 7 + words.size * 10, 0xFFA8B4C0.toInt())
+			if (burns.isEmpty() && goal.arrives == null && from?.before != true) graphics.drawString(font, Component.translatable("map.astronautics.plan.finding"), left + 7, y + 7 + words.size * 10, 0xFFA8B4C0.toInt())
 			return
 		}
 		val lacks = if (meets == null) lacks(body) else (if (ground != null) Voyages.ARRIVALS else Voyages.TRANSFERS).let { if ((computer?.programs ?: 0) >= it) null else FlightComputerBlock.program(it).description }
 		if (lacks != null) {
 			for ((k, line) in font.split(Component.translatable("map.astronautics.plan.needs", lacks), WIDE - 14).withIndex()) graphics.drawString(font, line, left + 7, y + 7 + k * 10, 0xFFA8B4C0.toInt())
+			return
+		}
+		if (lift != null && burns.isNotEmpty()) {
+			button(graphics, left + 7, y + 4, WIDE - 14, Component.translatable("map.astronautics.plan.lift"), MapLook.AMBER)
 			return
 		}
 		if (meets != null) {
@@ -414,7 +465,7 @@ class PlanView(private val view: SystemView) {
 		if (y < 0) return false
 		val x = px - left
 		if (goal != null) { if (y < 18 && x > WIDE - 47) go() } else if (y < 18) go()
-		else if (meets != null) return true
+		else if (meets != null || lift != null && burns.isNotEmpty()) return true
 		else if (y >= 35) { if (lands(body)) land() }
 		else if (x in 5.0..21.0) raise(body, -1) else if (x >= PLUS - 2 && x <= PLUS + 14) raise(body, 1)
 		return true
@@ -432,8 +483,8 @@ class PlanView(private val view: SystemView) {
 		fun text(words: Component, x: Int, y: Int, colour: Int = 0xFFE8EEF4.toInt()) = graphics.drawString(font, words, x, y, colour)
 		fun right(words: Component, to: Int, y: Int, colour: Int = 0xFFE8EEF4.toInt()) = graphics.drawString(font, words, to - font.width(words), y, colour)
 		if (burn == null) {
-			text(Component.translatable("map.astronautics.plan"), x, UP + 7, 0xFFFFFFA0.toInt())
-			if (burns.isEmpty() && here) text(Component.translatable("map.astronautics.plan.hint"), x, UP + 20, 0xFFA8B4C0.toInt())
+			text(Component.translatable(if (lift != null || rising) "map.astronautics.plan.before" else "map.astronautics.plan"), x, UP + 7, 0xFFFFFFA0.toInt())
+			if (burns.isEmpty() && here) text(Component.translatable(if (rising) "map.astronautics.plan.rising" else "map.astronautics.plan.hint"), x, UP + 20, 0xFFA8B4C0.toInt())
 			for ((n, each) in burns.withIndex()) {
 				text(Component.literal("${n + 1}  " + FlightWords.clock(each.time - now)), x, UP + 20 + n * 12)
 				right(speed(each.size * SphereFrames.SYSTEM_GRID), left + WIDE - 7, UP + 20 + n * 12, FlightMark.BURN.colour)
@@ -508,13 +559,14 @@ class PlanView(private val view: SystemView) {
 		}
 		if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT || burns.size >= FlightPlan.MOST) return false
 		val t = along(px, py, 5 * MapLook.scale()) ?: return false
-		add(Burn(max(t, now + 5.0)))
+		add(Burn(max(t, soonest + 4.0)))
 		moving = true
 		return true
 	}
 
 	/** A burn put into the plan, and picked. */
 	fun add(burn: Burn) {
+		if (rising) return
 		burns = (burns + burn).sortedBy { it.time }
 		picked = burns.indexOf(burn)
 		changed()
@@ -555,7 +607,7 @@ class PlanView(private val view: SystemView) {
 		}
 		if (!moving) return false
 		// (Along the way before it only: what's after it is its own doing.)
-		along(px, py, 40 * MapLook.scale(), picked)?.let { set(burn.copy(time = max(it, now + 1.0))) }
+		along(px, py, 40 * MapLook.scale(), picked)?.let { set(burn.copy(time = max(it, soonest))) }
 		return true
 	}
 
@@ -613,7 +665,7 @@ class PlanView(private val view: SystemView) {
 		if (!unsent) return
 		unsent = false
 		sent = Util.getMillis(); edited = sent
-		AstronauticsNetwork.toServer(FlightComputers.Edit(computer.blockPos.asLong(), play.system.star.id, burns.map { FlightComputers.Sent(it.time, it.prograde, it.normal, it.radial) }, Minecraft.getInstance().level?.let { SpaceClock.seconds(it) - SpaceClock.everyones(it) } ?: 0.0))
+		AstronauticsNetwork.toServer(FlightComputers.Edit(computer.blockPos.asLong(), play.system.star.id, burns.map { FlightComputers.Sent(it.time - (lift?.t ?: 0.0), it.prograde, it.normal, it.radial) }, Minecraft.getInstance().level?.let { SpaceClock.seconds(it) - SpaceClock.everyones(it) } ?: 0.0, lift != null))
 	}
 
 	private companion object {
@@ -623,6 +675,9 @@ class PlanView(private val view: SystemView) {
 		/** How often what's being changed is sent, and how long after that the server's word for it is taken again (ms). */
 		const val SENDS = 150L
 		const val SETTLES = 700L
+
+		/** How often where it'd come up to orbit from the ground is worked out again (ms). */
+		const val LIFTS = 500L
 
 		/** The most points a stretch is drawn by, and how far round it goes between two (radians or so). */
 		const val MOST = 400

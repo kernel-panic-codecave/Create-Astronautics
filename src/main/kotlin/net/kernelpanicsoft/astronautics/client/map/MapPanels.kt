@@ -22,7 +22,7 @@ abstract class MapPanel(private val parent: MapScreen?, title: Component, privat
 	protected val left get() = (width - wide) / 2
 	protected val top get() = (height - high) / 2
 
-	override fun isPauseScreen() = false
+	override fun isPauseScreen() = parent?.isPauseScreen() == true
 	override fun onClose() { minecraft?.setScreen(parent) }
 
 	override fun init() { parent?.init(minecraft!!, width, height) }

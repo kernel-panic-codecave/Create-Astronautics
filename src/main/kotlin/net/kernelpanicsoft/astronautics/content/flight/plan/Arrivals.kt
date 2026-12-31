@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.Falling
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.Guidance
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
@@ -62,6 +63,15 @@ object Arrivals {
 	private val rising = HashSet<UUID>()
 	private val landings = HashMap<UUID, Landing>()
 
+	/** The orbit each ship on the ground with something planned for after would be come up to, were it to go up now. */
+	private val lifts = HashMap<UUID, Falling>()
+
+	/** How hard a ship's taken to push as that's worked out (of its weight): it only says roughly how soon it's round. */
+	private const val PUSHES = 2.5
+
+	/** Going over the ground faster than this (blocks a second), it's left. */
+	private const val LEAVES = 3.0
+
 	/** How far over the shell it's flown straight up to, as a share of the body's radius; and how far over it braking ends. */
 	private const val CLEAR = 0.0025
 	private const val OVER = 0.0015
@@ -84,7 +94,7 @@ object Arrivals {
 	private const val NEAR = 3.0
 	private const val RESTS = 15
 
-	fun forget(but: Set<UUID>) { rising.retainAll(but); landings.keys.retainAll(but) }
+	fun forget(but: Set<UUID>) { rising.retainAll(but); landings.keys.retainAll(but); lifts.keys.retainAll(but) }
 
 	/** What [ship] at [at] going [velocity] in [level] is as from space, if that's a planet's surface. */
 	fun local(level: ServerLevel, at: Vector3d, velocity: Vector3d): Local? {
@@ -103,6 +113,42 @@ object Arrivals {
 		val k = 1.0 / SphereFrames.SYSTEM_GRID
 		return Local(planet, ShipMotion(planet.star, play, body, DoubleArray(3) { r[it] * k }, doubleArrayOf((v.x + ground[0]) * k, (v.y + ground[1]) * k, (v.z + ground[2]) * k), t), axes)
 	}
+
+	/** Where a ship on [body]'s ground at [r] (from its middle, the system's blocks) would come up to orbit and when, were it to go up at [t]. */
+	fun lifted(body: PlayBody, r: DoubleArray, t: Double): Falling {
+		val grid = SphereFrames.SYSTEM_GRID
+		val radius = SphereFrames.trueRadius(body)
+		val from = DoubleArray(3) { r[it] * grid }
+		val d = length(from)
+		val (after, there, going) = guidance(body).risen(from, PUSHES * SphereFrames.gm(body) / (d * d), Voyages.low(body) * grid, radius * (1.0 + PlanetGravity.BOUNDARY_SHARE + CLEAR))
+		return Falling(body, DoubleArray(3) { there[it] / grid }, DoubleArray(3) { going[it] / grid }, t + after)
+	}
+
+	/** [ship], with burns planned for after it's gone up, is on the ground as [local] has it. */
+	fun waits(ship: UUID, local: Local) {
+		val going = local.going
+		if (ship in rising && ship in lifts) return
+		val ground = guidance(going.body).ground(going.r)
+		if (ship !in lifts || length(DoubleArray(3) { going.v[it] - ground[it] }) * SphereFrames.SYSTEM_GRID < LEAVES) lifts[ship] = lifted(going.body, going.r, going.t)
+	}
+
+	/** [burns] planned on the ground, now [ship]'s up and [going]: each as far round as it was planned, the next time it's there. Null till it's in orbit. */
+	fun settled(ship: UUID, going: ShipMotion, burns: List<Burn>): List<Burn>? {
+		val body = going.body
+		val conic = Conic(going.r, going.v, body.gm, going.t)
+		if (ship in rising || conic.periapsis < body.radius * (1.0 + PlanetGravity.BOUNDARY_SHARE)) return null
+		val first = burns.firstOrNull()?.time ?: return burns
+		val soonest = going.t + FlightComputers.TURNS + READY
+		val lift = lifts.remove(ship)?.takeIf { it.body === body }
+		val at = if (lift == null) max(going.t + first, soonest) else {
+			val planned = lift.after(first)
+			guidance(body).again(conic, planned.r, soonest, planned.t)
+		}
+		return burns.map { it.copy(time = it.time - first + at) }
+	}
+
+	/** How long's left over to turn to the first of those burns (seconds). */
+	private const val READY = 10.0
 
 	private fun guidance(body: PlayBody) = Guidance(SphereFrames.gm(body), 2.0 * PI / SphereFrames.day(body))
 
@@ -132,7 +178,7 @@ object Arrivals {
 		val landing = land?.let { site -> landings[id]?.takeIf { it.site == site } ?: Landing(site) }
 		if (landing == null) landings.remove(id)
 		val guidance = guidance(body)
-		fun over(told: Component): Flown { rising.remove(id); landings.remove(id); tell(told); return Flown(plan.with(plan.star, emptyList()), null, going.t, 0.0, 0.0) }
+		fun over(told: Component): Flown { rising.remove(id); landings.remove(id); tell(told); return Flown(plan.with(plan.star, if (plan.before) plan.burns else emptyList(), null, plan.before), null, going.t, 0.0, 0.0) }
 		fun turned(a: DoubleArray) = Vector3d(a[0], a[1], a[2]).also { local?.axes?.transform(it) }
 		val conic = Conic(r, v, SphereFrames.gm(body), going.t)
 		val low = Voyages.low(body) * grid

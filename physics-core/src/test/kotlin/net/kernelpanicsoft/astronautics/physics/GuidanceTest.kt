@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.physics
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.Guidance
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -47,6 +48,41 @@ class GuidanceTest {
 			val conic = Conic(r, v, gm, 0.0)
 			println("risen with $most from $latitude in $t s: ${conic.periapsis / radius} to ${conic.apoapsis / radius}")
 			assertTrue(conic.periapsis > 1.03 * radius && conic.apoapsis < 1.05 * radius, "${conic.periapsis / radius} to ${conic.apoapsis / radius} after $t")
+		}
+	}
+
+	@Test
+	fun plansTheOrbitItRisesTo() {
+		for (most in listOf(15.0, 24.5, 40.0)) for (latitude in listOf(0.0, 0.8)) {
+			val r = at(latitude, 1.0, radius)
+			val to = 1.04 * radius
+			val (after, there, going) = guidance.risen(r, 24.5, to, 1.002 * shell)
+			val planned = Conic(there, going, gm, after)
+			val v = guidance.ground(r)
+			var t = 0.0
+			while (t < 3000.0) {
+				val push = guidance.rise(r, v, most, to, 1.002 * shell) ?: break
+				if (push.left < 0.05) break
+				fly(r, v, push.thrust)
+				t += 0.05
+			}
+			val conic = Conic(r, v, gm, t)
+			val p = DoubleArray(3); val q = DoubleArray(3)
+			// (Where it'd be then, a lap on: ahead of or behind where it is, and out of its plane.)
+			planned.at(t, p, q)
+			val apart = length(DoubleArray(3) { p[it] / length(p) - r[it] / length(r) })
+			println("with $most from $latitude: planned in $after s, there in $t; $apart round")
+			assertTrue(apart < if (most == 24.5) 0.05 else 0.35, "$apart")
+			// (A burn planned a lap and a bit on is over the same place.)
+			val burn = after + 1.3 * planned.period
+			planned.at(burn, p, null)
+			val again = guidance.again(conic, p, t + 70.0, burn)
+			conic.at(again, q, null)
+			val off = length(DoubleArray(3) { p[it] / length(p) - q[it] / length(q) })
+			println("   burn at $burn made at $again, $off off")
+			assertTrue(off < 0.06 && abs(again - burn) < 0.1 * planned.period && again > t + 70.0)
+			// (One so soon that it'd be past goes a lap on.)
+			assertTrue(guidance.again(conic, r, t + 70.0, t) > t + 0.9 * conic.period)
 		}
 	}
 

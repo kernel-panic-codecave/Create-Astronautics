@@ -11,6 +11,7 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.block.HorizontalDirectionalBlock
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
+import org.lwjgl.glfw.GLFW
 import org.joml.Quaterniond
 import org.joml.Vector3d
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
@@ -71,6 +72,7 @@ import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.levelgen.Heightmap
@@ -179,6 +181,63 @@ class MapClientTest {
 			} finally {
 				runOnClient { it.setScreen(null); config.minimap = kept; Minimap.hidden = true }
 			}
+		}
+	}
+
+	/** Burns planned standing on the ground, the game held still meanwhile: they go on the orbit it'd be come up to, and are kept for when it has. */
+	@ClientGameTest
+	fun ClientGameTestContext.groundPlan() {
+		if (!ClientTestInput.selected("groundPlan")) return
+		withTestWorld {
+			command("gamemode creative @a")
+			waitTicks(40)
+			onServer { server ->
+				val player = server.playerList.players.first()
+				val level = player.serverLevel()
+				val at = player.blockPosition().offset(4, 2, 0)
+				val all = ArrayList<BlockPos>()
+				for (dx in -1..1) for (dz in -1..1) at.offset(dx, 0, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
+				level.setBlock(at.above(), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
+				all += at.above()
+				SubLevelAssemblyHelper.assembleBlocks(level, at, all, BoundingBox3i(at.offset(-1, 0, -1), at.offset(1, 1, 1)))
+			}
+			waitTicks(40)
+			fun computer(level: Level) = Flight.loaded(level).firstNotNullOf { level.getBlockEntity(it) as? FlightComputerBlockEntity }
+			fun map(mc: Minecraft) = mc.screen as MapScreen
+			fun clicked(at: (MapScreen) -> Pair<Double, Double>) = runOnClient { mc -> at(map(mc)).let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0); mc.screen!!.mouseReleased(x, y, 0) } }
+			runOnClient { it.setScreen(MapScreen(null)); map(it).toSystem() }
+			for (i in 0 until 60) { if (computeOnClient { map(it).system!!.plan.here }) break; waitTicks(5) }
+			check(computeOnClient { map(it).system!!.plan.here }) { "from the ground there's no way to plan on" }
+			runOnClient { mc -> map(mc).system!!.let { v -> v.look(v.focus, 0.9, 1.1, 5.0 * v.focus.radius) } }
+			waitTicks(30)
+			takeScreenshot("map_ground_orbit")
+			val was = computeOnClient { mc -> map(mc).system!!.plan.path!!.arcs[0].let { it.conic.periapsis / it.body.radius } }
+			check(abs(was - 1.04) < 0.01) { "it'd be come up to $was radii" }
+			// (Held still: nothing goes on, but it's still planned.)
+			runOnClient { map(it).keyPressed(GLFW.GLFW_KEY_SPACE, 0, 0) }
+			waitTicks(10)
+			val then = computeOnClient { it.level!!.gameTime }
+			waitTicks(20)
+			check(computeOnClient { it.isPaused && it.level!!.gameTime == then }) { "paused on the map, the game goes on" }
+			clicked { map -> map.system!!.plan.let { plan -> plan.shown(plan.path!!.arcs[0].let { it.from + 0.6 * it.conic.period })!! } }
+			runOnClient { mc -> map(mc).system!!.plan.let { plan -> plan.set(plan.path!!.arcs[0].let { Burn(it.to, prograde = 0.06 * sqrt(it.body.gm / it.body.radius)) }) } }
+			waitTicks(20)
+			takeScreenshot("map_ground_paused")
+			runOnClient { map(it).pause() }
+			waitTicks(40)
+			check(computeOnClient { !it.isPaused && it.level!!.gameTime > then }) { "let on again, the game's still held" }
+			var told = ""
+			onServer { server -> computer(server.playerList.players.first().serverLevel()).plan.let { told = "${it.before} ${it.burns.size} ${it.burns.firstOrNull()?.time}" } }
+			val lap = computeOnClient { mc -> map(mc).system!!.plan.path!!.arcs[0].conic.period }
+			CreateAstronautics.LOGGER.info("Map: columns apart, planned on the ground: {}, a lap {} s", told, lap)
+			onServer { server -> computer(server.playerList.players.first().serverLevel()).plan.let { plan -> check(plan.before && abs(plan.burns.single().time / lap - 0.6) < 0.05) { "planned on the ground: $told, a lap $lap s" } } }
+			check(computeOnClient { map(it).system!!.plan.path!!.burnt } == 1) { "what's planned isn't on the way that's drawn" }
+			// (It's too heavy to fly: told so, its plan's kept.)
+			runOnClient { map(it).system!!.plan.go() }
+			waitTicks(20)
+			takeScreenshot("map_ground_up")
+			check(computeOnClient { mc -> computer(mc.level!!).plan.let { it.before && it.burns.size == 1 } }) { "sent up, its burns are gone" }
+			runOnClient { it.setScreen(null) }
 		}
 	}
 

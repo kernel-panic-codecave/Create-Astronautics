@@ -206,7 +206,15 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		this.blocks = blocks; toBlocks = blocks
 	}
 
-	override fun isPauseScreen() = false
+	/** Whether the game's held still while the map's looked at (by its button, or Space): only where nobody else is in it. */
+	var paused = false
+		private set
+	private val alone get() = minecraft?.singleplayerServer?.isPublished == false
+
+	/** Held still, or let on again (tests too). */
+	fun pause(on: Boolean = !paused) { paused = on && alone }
+
+	override fun isPauseScreen() = paused && alone
 	override fun renderBackground(graphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {}
 
 	override fun init() {
@@ -225,6 +233,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		rung(1, "system", { system != null }) { if (system == null) toSystem() }
 		if (here != null) rung(2, "ground", { galaxy == null && system == null }) { if (galaxy == null && system == null) follow() else toGround() }
 		button(width - s - 4, 4, "close") { onClose() }
+		if (alone) button(width - 2 * s - 7, 4, "pause", { paused }) { pause() }
 		if (view != null || system != null) {
 			// (Beside the navball, in space.)
 			button(if (here == null) width / 2 + ((BALL + 8) * MapLook.scale()).toInt() + 4 else (width - s) / 2, height - s - 4, "follow") { if (galaxy != null) galaxyToYou(GALAXY_NEAR) else toSystem() }
@@ -470,6 +479,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	private fun dawn(graphics: GuiGraphics) {
 		val left = 1.0 - (Util.getMillis() - changed) / DAWN
 		if (left > 0.0) graphics.fill(0, 0, width, height, (left * 255).toInt() shl 24)
+		if (isPauseScreen) Component.translatable("map.astronautics.paused").let { MapLook.strip(graphics, width - 2 * MapButton.SIZE - 14 - font.width(it) / 2, 11, it, 0xFFB84D) }
 	}
 
 	/** How far in it is: blocks a pixel past one, pixels a block under. */
@@ -630,11 +640,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		galaxy?.let { view ->
 			// (Its search box has the keys while it's typed in.)
 			val typing = (view.focused as? EditBox)?.isFocused == true
-			if (keyCode == GLFW.GLFW_KEY_ESCAPE || !typing && MapClient.MAP.matches(keyCode, scanCode)) onClose() else view.keyPressed(keyCode, scanCode, modifiers)
+			if (keyCode == GLFW.GLFW_KEY_ESCAPE || !typing && MapClient.MAP.matches(keyCode, scanCode)) onClose()
+			else if (!typing && keyCode == GLFW.GLFW_KEY_SPACE && alone) pause() else view.keyPressed(keyCode, scanCode, modifiers)
 			return true
 		}
 		when {
 			MapClient.MAP.matches(keyCode, scanCode) -> onClose()
+			keyCode == GLFW.GLFW_KEY_SPACE && alone -> pause()
 			system != null && WarpBar.key(keyCode, scanCode) -> Unit
 			system != null && (MapClient.ZOOM_IN.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_ADD) -> zoomSystem(-1.0)
 			system != null && (MapClient.ZOOM_OUT.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) -> zoomSystem(1.0)

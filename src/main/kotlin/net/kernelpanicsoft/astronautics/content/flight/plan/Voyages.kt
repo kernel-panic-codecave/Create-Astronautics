@@ -123,6 +123,13 @@ object Voyages {
 
 	private fun again(way: Way) { way.stale = true; way.tries = 0; way.lead = FlightComputers.TURNS + SPARE }
 
+	/** [ship]'s way down is known, and it's only waiting for when that begins: run fast till then, if it was before. */
+	fun waits(level: ServerLevel, ship: ServerSubLevel) {
+		val way = ways[ship.uniqueId] ?: return
+		way.stale = false; way.job = null
+		haste(level, way, ship)
+	}
+
 	/** Whether [ship]'s way's being found now. */
 	fun finding(ship: UUID): Boolean = ways[ship]?.let { it.stale || it.job != null } == true
 

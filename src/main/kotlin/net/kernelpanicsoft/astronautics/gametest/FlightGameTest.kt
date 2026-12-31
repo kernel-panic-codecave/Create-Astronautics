@@ -74,6 +74,7 @@ import kotlin.math.abs
 import org.joml.Vector3f
 import kotlin.math.max
 import kotlin.math.floor
+import net.kernelpanicsoft.astronautics.content.flight.plan.Arrivals
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
@@ -877,13 +878,24 @@ class FlightGameTest {
 
 	/** Off the ground on Earth and up into orbit: the autopilot flies it all, through the top of the air's level and round. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_up", timeoutTicks = 40_000)
-	fun GameTestHelper.takesOffToOrbit() {
+	fun GameTestHelper.takesOffToOrbit() = up(null)
+
+	/** A burn planned on the ground, and then up: in orbit it's flown, as far round as it was planned. */
+	@GameTest(template = MEDIUM, batch = "astronautics_go_up_planned", timeoutTicks = 40_000)
+	fun GameTestHelper.fliesWhatWasPlannedOnTheGround() = up(400.0)
+
+	/** Sent up from the ground on Earth; with a burn planned there for [then] seconds after it's up, only as far as for that. */
+	private fun GameTestHelper.up(then: Double?) {
 		val server = level.server
 		val overworld = server.overworld()
 		val galaxy = GalaxyWorld.of(server)
 		val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
 		val forced = HashMap<ServerLevel, HashSet<ChunkPos>>()
 		val high = 1.1
+		val low = if (then == null) high else Voyages.low(earth) / earth.radius
+		// (From the lowest circle's height to that.)
+		val faster = sqrt(earth.gm * (2.0 / low - 2.0 / (low + high)) / earth.radius) - sqrt(earth.gm / low / earth.radius)
+		var planned: Falling? = null
 		var id: UUID? = null
 		var tick = 0
 		var over = false
@@ -899,6 +911,12 @@ class FlightGameTest {
 			val (inside, ship) = find(server, id!!) ?: return@onEachTick
 			keep(forced, inside, ship)
 			val at = Flight.loaded(inside).firstOrNull { inside.getBlockEntity(it) is FlightComputerBlockEntity && PilotInput.shipAt(inside, it) == id } ?: return@onEachTick
+			if (tick == 5 && then != null) {
+				FlightComputers.edit(inside, at, galaxy.home.id, listOf(Burn(then, faster)), true)
+				planned = Voyages.motion(server, id!!, true)!!.let { Arrivals.lifted(earth, it.r, it.t).after(then) }
+			}
+			if (tick == 8 && then != null) FlightComputers.up(inside, at)?.let { fail(it.string) }
+			if (tick < 10 && then != null) return@onEachTick
 			if (tick == 5) FlightComputers.go(inside, at, galaxy.home.id, earth.path, high * earth.radius)?.let { fail(it.string) }
 			val computer = inside.getBlockEntity(at) as FlightComputerBlockEntity
 			val going = Voyages.motion(server, id!!, true) ?: return@onEachTick
@@ -906,7 +924,8 @@ class FlightGameTest {
 			val far = sqrt(going.r.sumOf { it * it }) / going.body.radius
 			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Up: tick {} in {}, {} radii out, {} to {}, going {}; {} burns, {} s left, {}", tick, inside.dimension().location(), far, orbit.periapsis / earth.radius, orbit.apoapsis / earth.radius,
 				handle(ship).getLinearVelocity(Vector3d()), computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning)
-			if (computer.plan.goal != null && tick < 39_900) {
+			if (!computer.plan.empty && tick < 39_900) {
+				assertTrue(then == null || computer.plan.burns.isNotEmpty(), "what was planned is gone after $tick ticks")
 				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
 				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
@@ -915,8 +934,16 @@ class FlightGameTest {
 			over = true
 			for ((l, kept) in forced) for (c in kept) l.setChunkForced(c.x, c.z, false)
 			LocalFrames.frame(server, inside.dimension())?.let { LocalFrames.remove(server, it.id) }
-			assertTrue(LocalFrames.ships(overworld).none { it.uniqueId == id } && abs(orbit.periapsis / earth.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / earth.radius / high - 1.0) < 0.03,
+			assertTrue(LocalFrames.ships(overworld).none { it.uniqueId == id } && abs(orbit.periapsis / earth.radius / low - 1.0) < 0.03 && abs(orbit.apoapsis / earth.radius / high - 1.0) < 0.03,
 				"it's in ${inside.dimension().location()}, ${orbit.periapsis / earth.radius} to ${orbit.apoapsis / earth.radius} radii, after $tick ticks")
+			planned?.let { plan ->
+				val conic = Conic(going.r, going.v, going.body.gm, going.t)
+				val nearest = DoubleArray(3).also { conic.at(conic.periapsisAt, it, null) }
+				fun length(a: DoubleArray) = sqrt(a.sumOf { it * it })
+				val apart = length(DoubleArray(3) { nearest[it] / length(nearest) - plan.r[it] / length(plan.r) })
+				CreateAstronautics.LOGGER.info("Up: what was planned on the ground was flown {} round from there", apart)
+				assertTrue(apart < 0.1, "it was flown $apart round from where it was planned")
+			}
 			succeed()
 		}
 	}

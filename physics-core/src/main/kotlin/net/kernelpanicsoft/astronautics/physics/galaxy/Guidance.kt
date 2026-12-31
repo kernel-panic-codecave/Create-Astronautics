@@ -2,8 +2,10 @@ package net.kernelpanicsoft.astronautics.physics.galaxy
 
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -63,6 +65,39 @@ class Guidance(private val gm: Double, private val turn: Double) {
 		}
 		val along = sqrt(most * most - lift * lift)
 		return Push(DoubleArray(3) { lift * up[it] + along * way[it] }, left)
+	}
+
+	/**
+	 * About how [rise] would leave what's on the ground at [r], to plan by before it's flown: in how many seconds it'd be round, where it'd be then,
+	 * and how it'd go. How hard it's really pushed changes when and how far round that is a little; [again] puts that right.
+	 */
+	fun risen(r: DoubleArray, most: Double, radius: Double, clear: Double): Triple<Double, DoubleArray, DoubleArray> {
+		val d = length(r)
+		// (Straight up out of the shell, sped up and then falling free; the ground going round under it.)
+		val enough = sqrt(2.0 * gm * max(1.0 / d - 1.0 / radius, 0.0)) * CLIMB
+		val first = if (d < clear && enough > 0.0) enough / (most - gm / (d * d)) / 2 + (clear - d) / enough else 0.0
+		val from = turned(r, first)
+		val up = DoubleArray(3) { from[it] / d }
+		val over = ground(from)
+		val fast = length(over)
+		val way = if (fast > 1e-12) DoubleArray(3) { over[it] / fast } else doubleArrayOf(up[2], 0.0, -up[0])
+		val round = sqrt(gm / radius)
+		val then = max(round - fast, 0.0) / most * SLANTS
+		val angle = (fast + round) / 2 * then / radius
+		val c = cos(angle); val s = sin(angle)
+		return Triple(first + then, DoubleArray(3) { radius * (c * up[it] + s * way[it]) }, DoubleArray(3) { round * (c * way[it] - s * up[it]) })
+	}
+
+	/** When what's falling along [orbit] is next out the way [toward] is (or nearest that) from [from] on, of its laps the one nearest [near]. */
+	fun again(orbit: Conic, toward: DoubleArray, from: Double, near: Double): Double {
+		val lap = orbit.period
+		if (!lap.isFinite()) return max(near, from)
+		val r = DoubleArray(3)
+		fun off(t: Double): Double { orbit.at(t, r, null); return -dot(r, toward) / length(r) }
+		var at = (0 until LOOKS).map { from + lap * it / LOOKS }.minBy(::off)
+		var by = lap / LOOKS
+		repeat(30) { by /= 2; if (off(at - by) < off(at)) at -= by else if (off(at + by) < off(at)) at += by }
+		return at + lap * max(ceil((from - at) / lap - 1e-9), round((near - at) / lap))
 	}
 
 	/** To be at [there] going [going] in [left] seconds, from [r] going [v]: how to push now, and at the end. */
@@ -164,6 +199,10 @@ class Guidance(private val gm: Double, private val turn: Double) {
 		const val LEAN = 0.2
 		const val STOPS = 4.0
 		const val LIFTS = 0.9
+
+		/** How much longer it takes to get round for part of its push holding it up; and how many places round a lap are looked at. */
+		const val SLANTS = 1.15
+		const val LOOKS = 72
 
 		/** How much of its push braking's planned with: what's over is for what goes wrong. */
 		const val EASY = 0.8
