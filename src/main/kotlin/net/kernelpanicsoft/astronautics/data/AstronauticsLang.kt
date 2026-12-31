@@ -270,6 +270,8 @@ internal object AstronauticsLang {
 		add("config.astronautics.galaxy.stars.comment", "How many stars new worlds' galaxies have, at most 200 billion (the Milky Way). Stars are generated only where they're looked at, so a big galaxy costs no more than a small one. Its size scales to keep the stars' spacing.")
 		add("config.astronautics.galaxy.years_per_tick", "Galactic Years per Tick")
 		add("config.astronautics.galaxy.years_per_tick.comment", "How fast the galactic clock (stars' motion through the galaxy) runs against the overworld's game time. 1/24000 is a year a day. Orbits inside a star system have their own clock (System Year).")
+		add("config.astronautics.galaxy.supernova_hours", "Hours between Supernovae")
+		add("config.astronautics.galaxy.supernova_hours.comment", "How many hours of play apart stars explode, somewhere in the galaxy. A galaxy of very many stars has them more often, as it would in truth. 0: none do. Saved with a new world's galaxy.")
 		add("config.astronautics.trains.maglev_top_speed", "Maglev Top Speed")
 		add("config.astronautics.trains.maglev_top_speed.comment", "How many times Create's train top speed a train on maglev bogeys reaches (no wheels, no rolling friction).")
 		add("config.astronautics.trains.maglev_turning_speed", "Maglev Turning Speed")

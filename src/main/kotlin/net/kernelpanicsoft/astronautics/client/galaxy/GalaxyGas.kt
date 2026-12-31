@@ -14,7 +14,9 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GalaxyVolume
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.ShaderInstance
 import net.neoforged.neoforge.client.event.RegisterShadersEvent
+import org.joml.Matrix3f
 import org.joml.Matrix4f
+import org.joml.Vector3f
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
 import org.lwjgl.opengl.GL30
@@ -81,11 +83,16 @@ object GalaxyGas {
 	/** Those in use, the last used last: the world's, and one looked at on the map. */
 	private val volumes = ArrayList<Volume>()
 	private var grain = 0
+
+	/** Its grain's texture (galaxy.glsl reads it), or 0 till it's made. */
+	val noise: Int get() = grain
 	private var grainMaking: CompletableFuture<ShortBuffer>? = null
 
 	/** A sky seen from [at] (radii) in [galaxy]: how many of its pieces are made, and when the last was (nanoseconds): since when it's whole. */
 	private class Sky(val galaxy: Galaxy, val at: DoubleArray, val target: TextureTarget) {
 		val used = used(galaxy, at)
+		/** The clouds dead stars have left that are part of it: not those near, drawn as they are. */
+		val clouds = Novas.seen(galaxy, DoubleArray(3) { at[it] * galaxy.radius }, true).filter { !it.near }
 		var pieces = 0
 		var since = System.nanoTime()
 	}
@@ -150,6 +157,7 @@ object GalaxyGas {
 		val before = if (come < 1.0) skies.lastOrNull { it !== near && it.galaxy === galaxy && it.since < near.since && distance(it.at, near.at) < 20.0 * MOVE } else null
 		skies.remove(near)
 		skies += near
+		val live = Novas.seen(galaxy, at, true).filter { it.near && near.clouds.none { baked -> baked.death === it.death } }
 		RenderSystem.depthMask(false)
 		RenderSystem.disableDepthTest()
 		RenderSystem.disableCull()
@@ -163,12 +171,53 @@ object GalaxyGas {
 		}
 		if (before != null) draw(before, 1.0 - come)
 		draw(near, come)
+		if (live.isNotEmpty()) near(live, modelView, projection, shine)
 		RenderSystem.defaultBlendFunc()
 		RenderSystem.disableBlend()
 		RenderSystem.enableCull()
 		RenderSystem.enableDepthTest()
 		RenderSystem.depthMask(true)
 	}
+
+	private var beside: TextureTarget? = null
+
+	/** The [clouds] near by, at half the screen's size: they may fill it. */
+	private fun near(clouds: List<Novas.Cloud>, modelView: Matrix4f, projection: Matrix4f, shine: Float) {
+		val over = OVER ?: return
+		val port = IntArray(4).also { GL11.glGetIntegerv(GL11.GL_VIEWPORT, it) }
+		val wide = (port[2] / 2).coerceAtLeast(1)
+		val high = (port[3] / 2).coerceAtLeast(1)
+		val into = beside?.also { if (it.width != wide || it.height != high) it.resize(wide, high, Minecraft.ON_OSX) }
+			?: TextureTarget(wide, high, false, Minecraft.ON_OSX).also { beside = it }
+		into.setFilterMode(GL11.GL_LINEAR)
+		aside(into) {
+			RenderSystem.clearColor(0f, 0f, 0f, 0f)
+			RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX)
+			Novas.into(clouds, modelView, projection, shine.toDouble(), own = true)
+		}
+		RenderSystem.depthMask(false)
+		RenderSystem.enableBlend()
+		RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE)
+		over(over, into, port)
+	}
+
+	/** [from] by [shader] over all of what's drawn to, its corner and size [port]. */
+	private fun over(shader: ShaderInstance, from: TextureTarget, port: IntArray) {
+		shader.safeGetUniform("OverSize").set(port[0].toFloat(), port[1].toFloat(), port[2].toFloat(), port[3].toFloat())
+		RenderSystem.disableDepthTest()
+		RenderSystem.disableCull()
+		RenderSystem.setShader { shader }
+		RenderSystem.setShaderTexture(0, from.colorTextureId)
+		val quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION)
+		quad.addVertex(-1f, -1f, 0f)
+		quad.addVertex(1f, -1f, 0f)
+		quad.addVertex(1f, 1f, 0f)
+		quad.addVertex(-1f, 1f, 0f)
+		SurfaceSky.drawn(quad, Matrix4f(), Matrix4f())
+	}
+
+	/** How bright dead stars' clouds are on the map. */
+	private const val ON_MAP = 1.0
 
 	/** Some more of the sky from [here] (radii) made, if there's none from near enough. */
 	private fun work(galaxy: Galaxy, here: DoubleArray) {
@@ -190,10 +239,12 @@ object GalaxyGas {
 		}
 		sky.since = System.nanoTime()
 		aside(sky.target) {
-			look(shader, volume, sky.at, WITHIN, sky.used)
 			val count = if (skies.any { it.galaxy === galaxy }) STEADY else HURRIED
 			repeat(count) {
-				if (sky.pieces < 6 * PIECES * PIECES) piece(sky.pieces++)
+				if (sky.pieces >= 6 * PIECES * PIECES) return@repeat
+				// (Each time: the clouds are another shader's.)
+				look(shader, volume, sky.at, WITHIN, sky.used)
+				piece(sky.pieces++, sky.clouds)
 			}
 		}
 		if (sky.pieces < 6 * PIECES * PIECES) return
@@ -203,7 +254,7 @@ object GalaxyGas {
 	}
 
 	/** Piece [n] of a sky's picture: its face looked at through a window of its own (galaxy_sky.fsh reads them the same way). */
-	private fun piece(n: Int) {
+	private fun piece(n: Int, clouds: List<Novas.Cloud>) {
 		val face = n / (PIECES * PIECES)
 		val i = n % PIECES
 		val j = n / PIECES % PIECES
@@ -217,7 +268,14 @@ object GalaxyGas {
 			else -> rows(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, -way)
 		}
 		fun edge(k: Int) = (PAST * (2.0 * k / PIECES - 1.0)).toFloat()
-		SurfaceSky.cube(turned, Matrix4f().frustum(edge(i), edge(i + 1), edge(j), edge(j + 1), 1f, 1000f))
+		val window = Matrix4f().frustum(edge(i), edge(i + 1), edge(j), edge(j + 1), 1f, 1000f)
+		SurfaceSky.cube(turned, window)
+		// (Its middle's way: its rows' sums, against its way ahead.)
+		val u = (2.0 * i + 1.0) / PIECES - 1.0
+		val v = (2.0 * j + 1.0) / PIECES - 1.0
+		val middle = Vector3f(u.toFloat(), v.toFloat(), -1f).normalize().mulTranspose(Matrix3f(turned))
+		Novas.into(clouds, turned, window, toward = middle, wide = 1.6 / PIECES)
+		RenderSystem.disableBlend()
 	}
 
 	private fun rows(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, g: Float, h: Float, i: Float) =
@@ -302,20 +360,11 @@ object GalaxyGas {
 				val at = DoubleArray(3) { from[it] / galaxy.radius }
 				look(shader, volume, at, how, if (out < 1.0) used(galaxy, at).pow(1.0 - out) else 1.0)
 				SurfaceSky.cube(modelView, projection)
+				Novas.into(Novas.seen(galaxy, from, false), modelView, projection, ON_MAP)
 			}
 		}
-		over.safeGetUniform("OverSize").set(0f, 0f, window.width.toFloat(), window.height.toFloat())
-		RenderSystem.disableDepthTest()
 		RenderSystem.disableBlend()
-		RenderSystem.disableCull()
-		RenderSystem.setShader { over }
-		RenderSystem.setShaderTexture(0, into.colorTextureId)
-		val quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION)
-		quad.addVertex(-1f, -1f, 0f)
-		quad.addVertex(1f, -1f, 0f)
-		quad.addVertex(1f, 1f, 0f)
-		quad.addVertex(-1f, 1f, 0f)
-		SurfaceSky.drawn(quad, Matrix4f(), Matrix4f())
+		over(over, into, intArrayOf(0, 0, window.width, window.height))
 		RenderSystem.enableBlend()
 	}
 

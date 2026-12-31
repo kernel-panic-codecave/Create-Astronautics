@@ -162,7 +162,7 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	}
 
 	// (Outside a world (a new world's preview) its start: there's no clock, nor the server config that runs it.)
-	private fun years(): Double = minecraft?.level?.gameTime?.let { it * AstronauticsConfig.Server.Galaxy.yearsPerTick } ?: 0.0
+	private fun years(): Double = minecraft?.level?.let(GalaxyWorld::years) ?: 0.0
 
 	// The camera: at the focus plus distance along (yaw, pitch), looking at the focus.
 	private val camera = DoubleArray(3)

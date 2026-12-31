@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.client
 
 import dev.engine_room.flywheel.lib.visualization.VisualizationHelper
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.minecraft.client.Minecraft
 import net.neoforged.neoforge.client.event.ClientTickEvent
@@ -14,6 +15,7 @@ object ClientClocks {
 
 	fun onClientTick(event: ClientTickEvent.Post) {
 		val level = Minecraft.getInstance().level ?: return
+		GalaxyWorld.client?.advance(GalaxyWorld.years(level))
 		while (true) {
 			val blockEntity = LocalClocks.pendingChecks.poll() ?: break
 			if (blockEntity.level === level && !blockEntity.isRemoved) LocalClocks.clockFor(blockEntity, level)

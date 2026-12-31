@@ -30,6 +30,7 @@
     "client.GameRendererPickMixin",
     "client.flywheel.LightDataCollectorMixin",
     "client.LightTextureAccessor",
+    "client.NightLightMixin",
     "client.SpriteContentsAccessor",
     "client.VisibleSectionsAccessor",
     "client.MouseHandlerMixin",

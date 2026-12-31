@@ -3,23 +3,35 @@ package net.kernelpanicsoft.astronautics.gametest
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyGas
+import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
+import net.kernelpanicsoft.astronautics.client.galaxy.Novas
 import net.kernelpanicsoft.astronautics.client.pack.PackPatches
 import net.kernelpanicsoft.astronautics.client.space.Globes
+import net.kernelpanicsoft.astronautics.client.space.SpaceSky
+import net.kernelpanicsoft.astronautics.client.space.SurfaceSky
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Death
+import net.kernelpanicsoft.astronautics.physics.galaxy.DeathSort
 import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.Star
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarSystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.Stellar
+import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.commands.arguments.EntityAnchorArgument
 import net.minecraft.world.phys.Vec3
 import net.neoforged.fml.ModList
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Stars of every age from space (StarView): a picture of each, near and farther. */
 @Suppress("unused")
@@ -94,6 +106,157 @@ class StarsClientTest {
 		if (!ClientTestInput.selected("starStagesPack") || !ModList.get().isLoaded("iris")) return
 		val problems = ArrayList<String>()
 		pictures("pack_stars", problems, true)
+		check(problems.isEmpty()) { problems.joinToString("; ") }
+	}
+
+	/** What dead stars leave, seen from other stars' systems, from in it, from the ground at night, and on the map. */
+	private fun ClientGameTestContext.clouds(prefix: String, problems: MutableList<String>, pack: Boolean) = withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+		command("gamemode spectator @a")
+		if (pack) { PackSeen.reload(); waitTicks(60) }
+		fun sky() {
+			for (i in 0 until 1200) { if (computeOnClient { SpaceSky.ready }) break; waitTick() }
+			waitTicks(30)
+		}
+		fun away(a: DoubleArray, b: DoubleArray) = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
+		val galaxy = computeOnClient { GalaxyWorld.client!! }
+		fun past(sort: DeathSort, from: Double, to: Double) = galaxy.deaths.all.filter { it.sort === sort && -it.years in from..to }.maxBy { it.years }
+		val young = past(DeathSort.COLLAPSE, 300.0, 6000.0)
+		val old = past(DeathSort.COLLAPSE, 9000.0, 20000.0)
+		val shed = past(DeathSort.SHED, 2000.0, 12000.0)
+		for ((name, death, reaches) in listOf(Triple("a_young", young, 2.2), Triple("c_young_in", young, 0.0), Triple("d_old", old, 2.2), Triple("e_old_in", old, 0.0), Triple("f_shed", shed, 2.5))) {
+			val reach = death.reach(-death.years)
+			// (From round a star about that far off.)
+			val star = if (reaches == 0.0) galaxy.star(death.star)!! else galaxy.near(death.place[0], death.place[1], death.place[2], maxOf(reaches * reach * 1.4, 9.0)).filter { it.kind === StellarKind.MAIN_SEQUENCE }
+				.minBy { abs(away(galaxy.position(it, 0.0), death.place) - reaches * reach) }
+			val at = galaxy.position(star, 0.0)
+			val far = away(at, death.place)
+			CreateAstronautics.LOGGER.info("Stars: {}: {} of {} suns, {} years ago, {} ly wide, seen from {} at {} ly", name, death.sort, death.mass, -death.years, 2.0 * reach, galaxy.fullName(star), far)
+			val way = if (reaches == 0.0) Vec3(0.3, 0.1, 1.0) else Vec3(death.place[0] - at[0], death.place[1] - at[1], death.place[2] - at[2])
+			onServer { server ->
+				val away = SystemDimensions.play(GalaxyWorld.of(server).system(star)).boundary * 0.6
+				val out = way.normalize().scale(-away)
+				val (frame, level) = LocalFrames.make(server, SystemDimensions.key(star.id), doubleArrayOf(out.x, out.y + 0.55 * away, out.z), DoubleArray(3))
+				LocalFrames.hold(server, frame, doubleArrayOf(out.x, out.y + 0.55 * away, out.z), DoubleArray(3))
+				server.playerList.players.first().let { it.teleportTo(level, 0.0, 0.0, 0.0, setOf(), 0f, 0f); it.lookAt(EntityAnchorArgument.Anchor.EYES, way.normalize().scale(1000.0)) }
+			}
+			waitTicks(if (pack) 100 else 40)
+			sky()
+			onServer { server -> server.playerList.players.first().lookAt(EntityAnchorArgument.Anchor.EYES, way.normalize().scale(1000.0)) }
+			waitTicks(20)
+			if (pack && !computeOnClient { PackSeen.inUse() && PackPatches.patched != null }) problems += "$name: no pack in use, or it's not patched"
+			CreateAstronautics.LOGGER.info("Stars: {}: {} fps, {} clouds seen", name, computeOnClient { it.fps }, computeOnClient { Novas.seen(galaxy, at, true).size })
+			takeScreenshot("${prefix}_$name")
+		}
+		if (pack) return@withTestWorld
+		val home = galaxy.position(galaxy.home, 0.0)
+		fun map(name: String, x: Double, y: Double, z: Double, far: Double, pitch: Double) {
+			runOnClient { (it.screen as GalaxyMapScreen).look(x, y, z, far, pitch) }
+			waitTicks(60)
+			takeScreenshot("${prefix}_$name")
+		}
+		runOnClient { it.setScreen(GalaxyMapScreen(galaxy)) }
+		for (i in 0 until 400) { if (computeOnClient { GalaxyGas.shows(galaxy) }) break; waitTick() }
+		map("g_map", 0.0, 0.0, 0.0, 2.0 * galaxy.radius, 1.2)
+		map("h_map_home", home[0], home[1], home[2], 260.0, 0.6)
+		map("i_map_young", young.place[0], young.place[1], young.place[2], 6.0 * young.reach(-young.years), 0.5)
+		runOnClient { it.setScreen(null) }
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.starClouds() {
+		if (!ClientTestInput.selected("starClouds")) return
+		val problems = ArrayList<String>()
+		clouds("clouds_stars", problems, false)
+		check(problems.isEmpty()) { problems.joinToString("; ") }
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.starCloudsPack() {
+		if (!ClientTestInput.selected("starCloudsPack") || !ModList.get().isLoaded("iris")) return
+		val problems = ArrayList<String>()
+		clouds("pack_clouds_stars", problems, true)
+		check(problems.isEmpty()) { problems.joinToString("; ") }
+	}
+
+	/** A star exploding, as its light comes to Earth: before, at its brightest by night and by day, months after; then from a system much nearer. */
+	private fun ClientGameTestContext.blast(prefix: String, problems: MutableList<String>, pack: Boolean) = withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+		command("gamemode spectator @a")
+		if (pack) { PackSeen.reload(); waitTicks(60) }
+		val galaxy = computeOnClient { GalaxyWorld.client!! }
+		val home = galaxy.position(galaxy.home, 0.0)
+		fun away(a: DoubleArray, b: DoubleArray) = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
+		val spot = computeOnClient { it.player!!.position() }
+		val eye = spot.add(0.0, 41.6, 0.0)
+		val now = computeOnClient { SpaceClock.seconds(it.level!!) }
+		/** The first time from now the way to [death] is well up, and the Sun is as [sun] asks. */
+		fun hour(death: Death, sun: (Double) -> Boolean): Double? = computeOnClient { mc ->
+			val way = DoubleArray(3) { death.place[it] - home[it] }
+			(0 until 2000).map { now + 20.0 * it }.firstOrNull { t -> SurfaceSky.wayOut(mc.level!!, eye, t, way)!![1] in 0.3..0.85 && sun(SurfaceSky.wayToStar(mc.level!!, eye, t)!![1]) }
+		}
+		val night = { up: Double -> up < -0.35 }
+		val noon = { up: Double -> up > 0.45 }
+		val death = galaxy.deaths.all.filter { it.sort === DeathSort.COLLAPSE && it.years + away(it.place, home) > 10.0 }.sortedByDescending { Novas.through(galaxy, home, it)[1] / away(it.place, home) }
+			.first { hour(it, night) != null && hour(it, noon) != null }
+		val far = away(death.place, home)
+		val star = galaxy.near(death.place[0], death.place[1], death.place[2], 12.0).filter { it.kind === StellarKind.MAIN_SEQUENCE && it.id != death.star }.minBy { abs(away(galaxy.position(it, 0.0), death.place) - 6.0) }
+		val by = galaxy.position(star, 0.0)
+		CreateAstronautics.LOGGER.info("Stars: blast of {} suns at {} years, {} ly from Earth ({} of its light comes through), {} ly from {}", death.mass, death.years, far, Novas.through(galaxy, home, death)[1], away(by, death.place), galaxy.fullName(star))
+		/** The clock [since] years after its light has come [from] light years. */
+		fun then(from: Double, since: Double) {
+			onServer { server -> server.worldData.overworldData().setGameTime(((death.years + from + since) / AstronauticsConfig.Server.Galaxy.yearsPerTick).toLong()) }
+			waitTicks(45)
+		}
+		fun shot(name: String, look: () -> Unit) {
+			for (i in 0 until 1200) { if (computeOnClient { SpaceSky.ready }) break; waitTick() }
+			look()
+			waitTicks(6)
+			if (pack && !computeOnClient { PackSeen.inUse() && PackPatches.patched != null }) problems += "$name: no pack in use, or it's not patched"
+			CreateAstronautics.LOGGER.info("Stars: {}: {} years since, {} fps", name, galaxy.years - death.years, computeOnClient { it.fps })
+			takeScreenshot("${prefix}_$name")
+		}
+		// (From another star's system, light years off.)
+		val way = Vec3(death.place[0] - by[0], death.place[1] - by[1], death.place[2] - by[2]).normalize()
+		then(away(by, death.place), -0.2)
+		onServer { server ->
+			val out = way.scale(-0.6 * SystemDimensions.play(GalaxyWorld.of(server).system(star)).boundary)
+			val at = doubleArrayOf(out.x, out.y - 0.4 * out.length(), out.z)
+			val (frame, level) = LocalFrames.make(server, SystemDimensions.key(star.id), at, DoubleArray(3))
+			LocalFrames.hold(server, frame, at, DoubleArray(3))
+			server.playerList.players.first().teleportTo(level, 0.0, 0.0, 0.0, setOf(), 0f, 0f)
+		}
+		waitTicks(if (pack) 100 else 40)
+		for ((name, since) in listOf("a_near_before" to -0.2, "b_near_brightest" to 0.1, "c_near_months" to 0.5, "d_near_years" to 3.0)) {
+			then(away(by, death.place), since)
+			shot(name) { onServer { server -> server.playerList.players.first().lookAt(EntityAnchorArgument.Anchor.EYES, way.scale(1000.0)) } }
+		}
+		// (Then from Earth, its light still on the way: the clock never goes back. From high up, clear of the hills.)
+		onServer { server -> server.playerList.players.first().teleportTo(server.overworld(), spot.x, spot.y + 40.0, spot.z, setOf(), 0f, 0f) }
+		waitTicks(100)
+		for ((name, since, sun) in listOf(Triple("e_night_before", -0.2, night), Triple("f_night_brightest", 0.1, night), Triple("g_day_brightest", 0.1, noon), Triple("h_night_after", 0.7, night))) {
+			then(far, since)
+			val t = hour(death, sun)!!
+			onServer { server -> SpaceClock.skip(server, (t - SpaceClock.now(server)) * 20.0) }
+			waitTicks(40)
+			shot(name) {
+				val way = computeOnClient { mc -> SurfaceSky.wayOut(mc.level!!, eye, SpaceClock.seconds(mc.level!!), DoubleArray(3) { death.place[it] - home[it] })!! }
+				onServer { server -> server.playerList.players.first().let { it.lookAt(EntityAnchorArgument.Anchor.EYES, it.eyePosition.add(way[0] * 1000.0, way[1] * 1000.0 - 250.0, way[2] * 1000.0)) } }
+			}
+		}
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.starBlast() {
+		if (!ClientTestInput.selected("starBlast")) return
+		val problems = ArrayList<String>()
+		blast("blast_stars", problems, false)
+		check(problems.isEmpty()) { problems.joinToString("; ") }
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.starBlastPack() {
+		if (!ClientTestInput.selected("starBlastPack") || !ModList.get().isLoaded("iris")) return
+		val problems = ArrayList<String>()
+		blast("pack_blast_stars", problems, true)
 		check(problems.isEmpty()) { problems.joinToString("; ") }
 	}
 }

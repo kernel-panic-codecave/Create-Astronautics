@@ -127,6 +127,16 @@ object SurfaceSky {
 	/** Which way [level]'s planet's star is from [pos] at play time [t], and how wide it looks: as [wayTo]. */
 	fun wayToStar(level: ClientLevel, pos: Vec3, t: Double): List<Double>? = wayTo(level, pos, t) { it.star == 0 }
 
+	/** Which way (east, up, south) [way], along the galaxy's axes, is from [pos] on [level]'s planet at play time [t] (tests). */
+	fun wayOut(level: ClientLevel, pos: Vec3, t: Double, way: DoubleArray): List<Double>? {
+		val planet = PlanetGravity.of(level) ?: return null
+		val galaxy = GalaxyWorld.client ?: return null
+		val f = frame(planet, SystemDimensions.play(galaxy.system(galaxy.star(planet.star) ?: return null)), pos, t)
+		val far = sqrt(way.sumOf { it * it })
+		fun along(k: Int) = (way[0] * f[k] + way[1] * f[k + 1] + way[2] * f[k + 2]) / far
+		return listOf(along(3), along(0), -along(6))
+	}
+
 	private fun wayTo(level: ClientLevel, pos: Vec3, t: Double, which: (PlayBody) -> Boolean): List<Double>? {
 		val planet = PlanetGravity.of(level) ?: return null
 		val galaxy = GalaxyWorld.client ?: return null
@@ -165,6 +175,16 @@ object SurfaceSky {
 		val far = planet.body?.orbit?.a ?: return 1.0
 		return star.totalLuminosity / (far * far)
 	}
+
+	/** What light stars exploding cast on the ground, and in which level: as its sky was last drawn. */
+	private var cast: Pair<ClientLevel, Float>? = null
+
+	/** The sky's light in [level] (its shade by the time of day, [own]) with that of stars exploding. */
+	@JvmStatic
+	fun lit(level: ClientLevel, own: Float): Float = cast?.takeIf { it.first === level }?.let { minOf(1f, maxOf(own, NIGHT + it.second)) } ?: own
+
+	/** The game's sky's light by night. */
+	private const val NIGHT = 0.2f
 
 	/** The sky drawn round [camera] in [level] ([modelView] the camera's turn only); false if it's the game's to draw. */
 	@JvmStatic
@@ -213,11 +233,13 @@ object SurfaceSky {
 		// (And by its star, while it's up: under air, however thin, eyes are closed to them. Not from over most of it.)
 		val day = if (now == null) 0.0 else smooth((high + 0.06) / 0.10) * (1.0 - smooth(height / (6.0 * now.air.scale)))
 		val shine = (1.0 - rain) * (1.0 - day) / (1.0 + (overhead * 60.0).pow(2))
+		cast = level to (SpaceSky.cast(galaxy, galaxy.position(star, 0.0), doubleArrayOf(f[0], f[1], f[2])) * (1.0 - 0.8 * rain)).toFloat()
 		val passed = doubleArrayOf(1.0, 1.0, 1.0)
 		now?.air?.through(now.air.radius + height, sunY, passed)
 		val beyond = {
 			black()
 			if (shine > 0.004) SpaceSky.stars(galaxy, galaxy.position(star, 0.0), turned, projection, shine.toFloat())
+			if (shine < 0.99) SpaceSky.byDay(galaxy, galaxy.position(star, 0.0), turned, projection, shine, 1.0 - rain)
 			Globes.draw(level, play, cam, turned, projection, t, planet.body, passed)
 			ShipLods.beyond(level, camera.position, modelView, projection)
 		}

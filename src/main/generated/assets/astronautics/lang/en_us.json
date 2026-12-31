@@ -193,6 +193,8 @@
   "config.astronautics.galaxy.preset.comment": "The kind of galaxy new worlds get: milky_way, grand_design, barred_spiral, flocculent, elliptical, lenticular, ring or irregular. Saved with each world when it's made.",
   "config.astronautics.galaxy.stars": "Stars",
   "config.astronautics.galaxy.stars.comment": "How many stars new worlds' galaxies have, at most 200 billion (the Milky Way). Stars are generated only where they're looked at, so a big galaxy costs no more than a small one. Its size scales to keep the stars' spacing.",
+  "config.astronautics.galaxy.supernova_hours": "Hours between Supernovae",
+  "config.astronautics.galaxy.supernova_hours.comment": "How many hours of play apart stars explode, somewhere in the galaxy. A galaxy of very many stars has them more often, as it would in truth. 0: none do. Saved with a new world's galaxy.",
   "config.astronautics.galaxy.years_per_tick": "Galactic Years per Tick",
   "config.astronautics.galaxy.years_per_tick.comment": "How fast the galactic clock (stars' motion through the galaxy) runs against the overworld's game time. 1/24000 is a year a day. Orbits inside a star system have their own clock (System Year).",
   "config.astronautics.giants": "Giants",

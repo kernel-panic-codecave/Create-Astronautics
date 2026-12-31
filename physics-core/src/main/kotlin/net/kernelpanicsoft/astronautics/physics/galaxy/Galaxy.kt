@@ -25,9 +25,16 @@ class GalaxyParameters(
 	radius: Double? = null,
 	val rotationPeriod: Double = 2.3e8,
 	val epicycle: Double = 0.0,
+	/** How often (years) a star explodes somewhere in it, if not oftener by the real odds; 0: none do ([Deaths]). */
+	val deathsEvery: Double = DEATHS_EVERY,
 ) {
 	val stars: Double = stars.coerceIn(1.0, GalaxyPresets.MILKY_WAY_STARS)
 	val radius: Double = radius ?: (GalaxyPresets.MILKY_WAY_RADIUS_LY * (this.stars / GalaxyPresets.MILKY_WAY_STARS).pow(1.0 / 3.0))
+
+	companion object {
+		/** 40 hours of play, at 20 minutes a year. */
+		const val DEATHS_EVERY = 120.0
+	}
 }
 
 /**
@@ -82,6 +89,28 @@ class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = Plan
 	/** Stars per cubic light year at (x, y, z). */
 	fun density(x: Double, y: Double, z: Double): Double = parameters.stars * shape.density(x / radius, y / radius, z / radius) / (radius * radius * radius)
 
+	/** Its stars' deaths, past and to come. */
+	val deaths: Deaths by lazy { Deaths(this) }
+
+	/** Its clock, as far as it's been told ([advance]): which of [deaths] have been. */
+	@Volatile
+	var years = 0.0
+		private set
+
+	/** The clock on to [t] years: those that have died since are as they are now. They're returned. */
+	@Synchronized
+	fun advance(t: Double): List<Death> {
+		val before = years
+		if (t <= before) return emptyList()
+		years = t
+		val died = deaths.between(before, t)
+		for (death in died) {
+			cells.remove(StarId.cell(death.star))
+			systems.remove(death.star)
+		}
+		return died
+	}
+
 	private val cells = ConcurrentHashMap<Long, List<Star>>()
 
 	/** The stars of cell ([sx], [sy], [sz]) (cached). */
@@ -115,6 +144,17 @@ class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = Plan
 		minOf(SeededRandom(Hash.of(seed, sx.toLong(), sy.toLong(), sz.toLong())).poisson(cellDensity(sx, sy, sz)[0]), Designation.MOST_INDEX)
 
 	private fun generate(sx: Int, sy: Int, sz: Int): List<Star> {
+		val stars = born(sx, sy, sz)
+		val deaths = deaths.inCell(StarId.of(sx, sy, sz, 0))
+		if (deaths.isEmpty()) return stars
+		return stars.map { star -> deaths.firstOrNull { it.star == star.id }?.star(star, years) ?: star }
+	}
+
+	/** Where star [id] is, whatever's become of it (light years). */
+	internal fun placeIn(id: Long): DoubleArray = position(born(StarId.cellX(id), StarId.cellY(id), StarId.cellZ(id))[StarId.index(id)], 0.0)
+
+	/** The cell's stars as if none were to die ([deaths]). */
+	private fun born(sx: Int, sy: Int, sz: Int): List<Star> {
 		val random = SeededRandom(Hash.of(seed, sx.toLong(), sy.toLong(), sz.toLong()))
 		val s = cellSize
 		val x0 = sx * s
@@ -306,7 +346,10 @@ class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = Plan
 	fun system(star: Star): StarSystem {
 		systems[star.id]?.let { return it }
 		if (systems.size > SYSTEM_CACHE) systems.clear()
-		val made = if (star.id == StarId.HOME) HomeSystem.of(this) else if (star.id == StarId.CORE) StarSystem(star, CORE_NAME, emptyList(), emptyList(), this)
+		val death = deaths.of(star.id)
+		// (A white dwarf's burst leaves nothing round what was its companion.)
+		val made = if (death != null && death.sort === DeathSort.BURST && death.years <= years) StarSystem(star, sectors.starName(star.id), emptyList(), emptyList(), this)
+			else if (star.id == StarId.HOME) HomeSystem.of(this) else if (star.id == StarId.CORE) StarSystem(star, CORE_NAME, emptyList(), emptyList(), this)
 			else StarSystem.generate(this, star)
 		systems[star.id] = made
 		return made

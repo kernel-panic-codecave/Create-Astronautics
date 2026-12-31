@@ -66,11 +66,12 @@ object SystemDimensions {
 	fun play(system: StarSystem): PlaySystem {
 		val galaxy = system.galaxy
 		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
-		return ofGalaxy.computeIfAbsent(system.star.id) {
-			PlaySystem(system, PlayScale(blocksPerAu = Grid.AU / SphereFrames.SYSTEM_GRID, earthGlobe = Grid.EARTH_RADIUS / SphereFrames.SYSTEM_GRID,
+		return ofGalaxy.compute(system.star.id) { _, was ->
+			// (Another once its star's died.)
+			was?.takeIf { it.system.star.kind === system.star.kind } ?: PlaySystem(system, PlayScale(blocksPerAu = Grid.AU / SphereFrames.SYSTEM_GRID, earthGlobe = Grid.EARTH_RADIUS / SphereFrames.SYSTEM_GRID,
 				surfaceGravity = SphereFrames.SYSTEM_GRAVITY, c = LIGHT / SphereFrames.SYSTEM_GRID, helio = SphereFrames.HELIO,
 				trueLayout = true, grid = SphereFrames.SYSTEM_GRID))
-		}
+		}!!
 	}
 
 	/** The boundary's radius (its map's blocks): its play layout's (its farthest orbit, with a margin). */
