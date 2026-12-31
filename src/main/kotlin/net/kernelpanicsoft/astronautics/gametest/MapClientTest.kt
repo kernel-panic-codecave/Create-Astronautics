@@ -23,6 +23,8 @@ import net.kernelpanicsoft.astronautics.client.flight.FlightClient
 import net.kernelpanicsoft.astronautics.client.flight.NavballPick
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.minecraft.client.Minecraft
+import java.nio.file.Path
+import net.minecraft.client.Screenshot
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
@@ -227,7 +229,8 @@ class MapClientTest {
 			clicked { map -> map.system!!.plan.let { plan -> plan.shown(plan.path!!.arcs[0].let { it.from + 0.6 * it.conic.period })!! } }
 			runOnClient { mc -> map(mc).system!!.plan.let { plan -> plan.set(plan.path!!.arcs[0].let { Burn(it.to, prograde = 0.06 * sqrt(it.body.gm / it.body.radius)) }) } }
 			Thread.sleep(1000)
-			takeScreenshot("map_ground_paused")
+			// (Taken here: the harness's waits for ticks.)
+			runOnClient { mc -> Screenshot.takeScreenshot(mc.mainRenderTarget).use { it.writeToFile(Path.of("build/gametests/screenshots/captures/astronautics_mapclienttest.groundplan_map_ground_paused.png").also { to -> Files.createDirectories(to.parent) }) } }
 			runOnClient { map(it).pause() }
 			waitTicks(40)
 			check(computeOnClient { !it.isPaused && it.level!!.gameTime > then }) { "let on again, the game's still held" }
