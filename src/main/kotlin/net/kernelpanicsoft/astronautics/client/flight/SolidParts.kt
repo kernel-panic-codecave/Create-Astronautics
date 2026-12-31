@@ -47,7 +47,7 @@ object SolidParts {
 	fun sprite(entity: FlightPartBlockEntity, part: SolidPart): TextureAtlasSprite {
 		val minecraft = Minecraft.getInstance()
 		val material = entity.material.takeIf { part.styleable }
-		return material?.let { minecraft.blockRenderer.blockModelShaper.getParticleIcon(it) } ?: minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(METAL)
+		return material?.let { minecraft.blockRenderer.blockModelShaper.getParticleIcon(it) } ?: minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(part.texture ?: METAL)
 	}
 
 	/** [part]'s colour on [entity] (white when styled: the block's own). */

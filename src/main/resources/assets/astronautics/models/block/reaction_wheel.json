@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "astronautics:models/block/reaction_wheel.obj",
+  "textures": {
+    "casing": "create:block/railway_casing",
+    "dark": "create:block/dark_metal_block",
+    "brass": "create:block/brass_block",
+    "steel": "astronautics:block/flight_metal",
+    "particle": "create:block/railway_casing"
+  }
+}

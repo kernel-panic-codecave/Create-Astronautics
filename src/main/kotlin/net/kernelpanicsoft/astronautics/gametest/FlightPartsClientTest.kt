@@ -29,7 +29,7 @@ import java.nio.file.Path
 /**
  * Cockpits' and the gyroscope's Flare effects: a console cockpit and a pod, each sat in (an armor stand: its holograms
  * on) with its pilot pulling back, rolling right and thrusting forward (its yoke turned and pushed), and a gyroscope
- * working hard (its gimbal swung, its rotor spinning); seen from behind the seats, idle and moving. They drew.
+ * working hard (its wheels spinning); seen from behind the seats, idle and moving. They drew.
  */
 @Suppress("unused")
 class FlightPartsClientTest {
