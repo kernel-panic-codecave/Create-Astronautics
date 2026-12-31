@@ -12,6 +12,10 @@ import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
+import net.kernelpanicsoft.astronautics.content.flight.Propulsion
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.ThrusterKind
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
@@ -191,9 +195,12 @@ object FlightComputers {
 		val computers = aboard(level, pos).ifEmpty { return null }
 		val id = PilotInput.shipAt(level, pos) ?: return null
 		if (computers.maxOf { it.programs } < takes) return Component.translatable("message.astronautics.computer.needs", FlightComputerBlock.program(takes).description)
-		change(computers, star, then ?: emptyList(), goal, then != null)
+		// (Its engines switched to impulse, it's to go so.)
+		val panel = panel(level, id)
+		val impulse = panel != null && ShipPanels.of(level, panel).on(ControlChannels.IMPULSE.get()) && Flight.loaded(level).any { PilotInput.shipAt(level, it) == id && (level.getBlockEntity(it) as? ThrusterBlockEntity)?.kind === ThrusterKind.IMPULSE }
+		change(computers, star, then ?: emptyList(), goal.copy(impulse = impulse), then != null)
 		Voyages.burnt(id)
-		panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.AUTOPILOT.get(), 1f) }
+		panel?.let { ShipPanels.set(level, it, ControlChannels.AUTOPILOT.get(), 1f) }
 		return null
 	}
 
@@ -224,6 +231,7 @@ object FlightComputers {
 		running.keys.retainAll(seen); guides.keys.retainAll(seen); lefts.keys.retainAll(seen); steering.keys.retainAll(seen)
 		Voyages.forget(seen)
 		Arrivals.forget(seen)
+		Dashes.forget(seen)
 	}
 
 	/** [ship]'s next burn worked out, and flown if its autopilot's on. */
@@ -244,6 +252,24 @@ object FlightComputers {
 		for (t in parts.thrusters) if (!t.rcs) push.fma(t.thrust * t.propulsion.efficiency(air), t.direction)
 		val mass = ship.massTracker.takeIf { !it.isInvalid }?.mass ?: return null
 		val pull = push.length() / mass
+		// (To another world at impulse, once it's in space.)
+		if (local == null && !Arrivals.rises(id) && plan.goal?.impulse == true) {
+			val drive = Vector3d()
+			for (t in parts.thrusters) if (t.propulsion === Propulsion.IMPULSE) drive.fma(t.thrust / mass, t.direction)
+			val dash = Dashes.fly(level, ship, plan, going, ImpulseDrive.hardest(drive.length()))
+			val guide = dash?.guide
+			if (guide != null) {
+				running.remove(id)
+				fly(level, ship, computers, drive, drive.length(), guide, now, dash.push, true)
+				return guide
+			}
+			// (There, or not to be gone to so: by ordinary burns from here on.)
+			plan = plan.with(plan.star, emptyList(), plan.goal!!.copy(impulse = false))
+			for (computer in computers) computer.adopt(plan)
+			if (steering.remove(id) != null) panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.THROTTLE.get(), 0f); ShipPanels.set(level, it, ControlChannels.IMPULSE.get(), 0f) }
+			Voyages.burnt(id)
+			return null
+		}
 		// (Up from the ground, or down to it.)
 		Arrivals.fly(level, ship, plan, going, local, pull) { aboardTold(level, computers, it) }?.let { flown ->
 			if (flown.plan !== plan) for (computer in computers) computer.adopt(flown.plan)
@@ -331,8 +357,8 @@ object FlightComputers {
 
 	private fun panel(level: ServerLevel, ship: UUID): BlockPos? = Flight.loaded(level).firstOrNull { PilotInput.shipAt(level, it) == ship && level.getBlockState(it).block === AstronauticsBlocks.CONTROL_PANEL.get() }
 
-	/** [ship] turned to its burn and its engines run (to push just [thrust], if it's given), if its autopilot's on and has the program for it. */
-	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double, thrust: Double? = null) {
+	/** [ship] turned to its burn and its engines run (to push just [thrust], if it's given; at [impulse]), if its autopilot's on and has the program for it. */
+	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double, thrust: Double? = null, impulse: Boolean = false) {
 		val id = ship.uniqueId
 		val panel = panel(level, id) ?: return
 		val set = ShipPanels.of(level, panel)
@@ -357,11 +383,11 @@ object FlightComputers {
 		val off = ship.logicalPose().transformNormal(Vector3d(nose)).dot(guide.way)
 		val throttle = ControlChannels.THROTTLE.get()
 		val was = set[throttle]
-		val to = if (thrust != null) (if (off < LEANT) 0.0 else (thrust / pull).coerceIn(0.0, 1.0)) else if (off < AWRY || off < ALIGNED && was <= 0f) 0.0 else (guide.left / (pull * EASED)).coerceIn(LEAST, 1.0)
+		val to = if (impulse) (if (off < LEANT) 0.0 else ImpulseDrive.throttle(pull, thrust ?: 0.0)) else if (thrust != null) (if (off < LEANT) 0.0 else (thrust / pull).coerceIn(0.0, 1.0)) else if (off < AWRY || off < ALIGNED && was <= 0f) 0.0 else (guide.left / (pull * EASED)).coerceIn(LEAST, 1.0)
 		if (!set.on(ControlChannels.ENGINES.get())) ShipPanels.set(level, panel, ControlChannels.ENGINES.get(), 1f)
-		// (Its burns are ones for thrusters.)
-		if (set.on(ControlChannels.IMPULSE.get())) ShipPanels.set(level, panel, ControlChannels.IMPULSE.get(), 0f)
-		if (abs(to - was) > 0.02 * to || to == 0.0) ShipPanels.set(level, panel, throttle, to.toFloat())
+		// (Any others of its burns are ones for thrusters.)
+		if (set.on(ControlChannels.IMPULSE.get()) != impulse) ShipPanels.set(level, panel, ControlChannels.IMPULSE.get(), if (impulse) 1f else 0f)
+		if (abs(to - was) > (if (impulse) 0.003 else 0.02) * to || to == 0.0) ShipPanels.set(level, panel, throttle, to.toFloat())
 	}
 
 	/** Everyone near [computers] told. */

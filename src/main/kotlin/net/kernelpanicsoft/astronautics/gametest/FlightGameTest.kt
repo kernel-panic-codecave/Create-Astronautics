@@ -768,7 +768,7 @@ class FlightGameTest {
 	 * A ship round Earth, its orbit as [start] has it (from Earth's middle, with how far ahead of everyone's time it is), sent to a circle [high] times
 	 * [goal]'s radius out, or to another ship ([other]: its orbit): its computer flies it there, run fast whenever it may be.
 	 */
-	private fun GameTestHelper.sentTo(goal: String, high: Double, longest: Int, other: ((PlayBody, Double) -> Falling)? = null, start: (PlaySystem, PlayBody, Double) -> Falling) {
+	private fun GameTestHelper.sentTo(goal: String, high: Double, longest: Int, other: ((PlayBody, Double) -> Falling)? = null, impulse: Boolean = false, start: (PlaySystem, PlayBody, Double) -> Falling) {
 		val server = level.server
 		lateinit var frame: LocalFrames.Frame
 		lateinit var inside: ServerLevel
@@ -804,7 +804,9 @@ class FlightGameTest {
 				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
 				val origin = BlockPos(0, 64, 0)
 				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
-				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
+				val engine = origin.offset(0, 0, 3)
+				if (impulse) inside.setBlock(engine, AstronauticsBlocks.IMPULSE_ENGINE.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH), Block.UPDATE_ALL)
+				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1), *(if (impulse) arrayOf(engine) else emptyArray()))
 				if (other != null) {
 					val there = LocalFrames.make(server, key, DoubleArray(3) { from.r[it] * -k }, DoubleArray(3) { from.v[it] * -k }).also { beside = it }.second
 					for (x in -4..4) for (z in -4..4) there.setChunkForced(x, z, true)
@@ -826,6 +828,7 @@ class FlightGameTest {
 					val on = other!!(play.bodies.single { it.body?.overworld == true }, now)
 					f.fall = Conic(DoubleArray(3) { on.r[it] * k }, DoubleArray(3) { on.v[it] * k }, f.fall.gm, now)
 				}
+				if (impulse) set(inside, ship!!, ControlChannels.IMPULSE.get() to 1f)
 				if (met != null) FlightComputers.meet(inside, at, met!!.uniqueId)?.let { fail(it.string) }
 				else FlightComputers.go(inside, at, galaxy.home.id, to.path, high * to.radius)?.let { fail(it.string) }
 			}
@@ -1154,6 +1157,21 @@ class FlightGameTest {
 		coast.conic.at(at, r, v)
 		Falling(earth, r, DoubleArray(3) { v[it] * 1.002 }, at)
 	} }
+
+	/** To the Moon at impulse, from behind the Earth: aside till it's clear of that, there in some minutes, and round it. */
+	@GameTest(template = MEDIUM, batch = "astronautics_dash_to_moon", timeoutTicks = 14_000)
+	fun GameTestHelper.dashesToTheMoon() = asked("dashesToTheMoon") { sentTo("Moon", 1.2, 13_900, impulse = true) { play, earth, t ->
+		val moon = DoubleArray(3).also { play.position(play.bodies.single { it.name == "Moon" }, t, it) }
+		val at = DoubleArray(3).also { play.position(earth, t, it) }
+		val away = Vector3d(at[0] - moon[0], at[1] - moon[1], at[2] - moon[2]).normalize()
+		val r = 1.1 * earth.radius; val v = sqrt(earth.gm / r)
+		val along = Vector3d(away).cross(0.0, 1.0, 0.0).normalize()
+		Falling(earth, doubleArrayOf(away.x * r, away.y * r, away.z * r), doubleArrayOf(along.x * v, along.y * v, along.z * v), t)
+	} }
+
+	/** To Mars at impulse: near light's speed on the way (several minutes: only when asked for by name). */
+	@GameTest(template = MEDIUM, batch = "astronautics_dash_to_mars", timeoutTicks = 40_000)
+	fun GameTestHelper.dashesToMars() = if (System.getProperty("astronautics.flightOnly")?.contains("dashesToMars") == true) sentTo("Mars", 1.2, 39_900, impulse = true) { _, earth, t -> circle(earth, 1.1, t) } else succeed()
 
 	/** To another ship in orbit, a third of the way round ahead, higher and tilted: up to it and stopped by it. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_to_ship", timeoutTicks = 12_000)

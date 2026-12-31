@@ -31,8 +31,9 @@ import kotlin.math.sqrt
 /**
  * Where a ship's plan is to take it: to a circle [radius] (the system's blocks) from the middle of the body at [body] in its system, or to
  * [ship], round that, or to the ground there at [land] (a way out from its middle, turning with it); and when it comes to that, or to the next on its way, if it's been found ([arrives], its own time).
+ * At [impulse], it's to go to that body so ([Dashes]).
  */
-data class Goal(val body: String, val radius: Double, val arrives: Double? = null, val ship: UUID? = null, val land: List<Double>? = null) {
+data class Goal(val body: String, val radius: Double, val arrives: Double? = null, val ship: UUID? = null, val land: List<Double>? = null, val impulse: Boolean = false) {
 	fun same(other: Goal) = ship == other.ship && (ship != null || body == other.body && radius == other.radius && land == other.land)
 }
 

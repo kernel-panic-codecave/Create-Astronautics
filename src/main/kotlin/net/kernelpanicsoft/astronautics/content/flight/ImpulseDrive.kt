@@ -124,6 +124,20 @@ object ImpulseDrive {
 		return true
 	}
 
+	/** What's left of a stop [ship] has made, less than its engines give in a tick: it's going [by] (the level's axes, blocks a second) differently now. */
+	fun settle(level: ServerLevel, ship: ServerSubLevel, by: Vector3d) {
+		val server = level.server
+		pushes.removeIf { it.ship === ship }
+		val frame = LocalFrames.alone(server, LocalFrames.frame(server, level.dimension())?.takeIf { it.pace == 1.0 } ?: return, level, ship) ?: return
+		val grid = Grid.scale(GalaxyWorld.of(server), frame.parent)
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		val now = LocalFrames.now(server)
+		frame.at(now, r, v)
+		LocalFrames.turn(frame, r, doubleArrayOf(v[0] + by.x / grid, v[1] + by.y / grid, v[2] + by.z / grid), now)
+		LocalFrames.changed(server)
+	}
+
 	/** [frame], going so fast that it'd be into a world or a star by the tick after next, put in orbit round that instead; whether it was. */
 	private fun guard(server: MinecraftServer, frame: LocalFrames.Frame): Boolean {
 		if (frame.beside != null || frame.passage != null || frame.pace != 1.0) return false

@@ -31,7 +31,7 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 			})
 		})
 		goal?.let { to -> tag.put("goal", CompoundTag().also {
-			it.putString("body", to.body); it.putDouble("radius", to.radius)
+			it.putString("body", to.body); it.putDouble("radius", to.radius); it.putBoolean("impulse", to.impulse)
 			to.arrives?.let { at -> it.putDouble("arrives", at) }
 			to.ship?.let { ship -> it.putUUID("ship", ship) }
 			to.land?.let { way -> it.put("land", ListTag().also { l -> for (k in way) l.add(DoubleTag.valueOf(k)) }) }
@@ -46,6 +46,6 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 			it as CompoundTag
 			Burn(it.getDouble("time"), it.getDouble("prograde"), it.getDouble("normal"), it.getDouble("radial"))
 		}, tag.getInt("revision"), tag.getCompound("goal").takeIf { it.contains("body") }?.let { Goal(it.getString("body"), it.getDouble("radius"), if (it.contains("arrives")) it.getDouble("arrives") else null, if (it.hasUUID("ship")) it.getUUID("ship") else null,
-			if (it.contains("land")) it.getList("land", Tag.TAG_DOUBLE.toInt()).let { l -> List(l.size, l::getDouble) } else null) }, tag.getBoolean("before"))
+			if (it.contains("land")) it.getList("land", Tag.TAG_DOUBLE.toInt()).let { l -> List(l.size, l::getDouble) } else null, it.getBoolean("impulse")) }, tag.getBoolean("before"))
 	}
 }

@@ -99,6 +99,9 @@ object Arrivals {
 
 	fun forget(but: Set<UUID>) { rising.keys.retainAll(but); landings.keys.retainAll(but); lifts.keys.retainAll(but) }
 
+	/** Whether [ship]'s on its way up. */
+	fun rises(ship: UUID): Boolean = ship in rising
+
 	/** What [ship] at [at] going [velocity] in [level] is as from space, if that's a planet's surface. */
 	fun local(level: ServerLevel, at: Vector3d, velocity: Vector3d): Local? {
 		val planet = PlanetGravity.of(level) ?: return null
