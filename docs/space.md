@@ -1074,6 +1074,10 @@ push that way. For KSP's flight, by roles:
     field out and floats without locking; what locks one in place is its flaws holding the field (flux pinning), so for that it's
     doped (the user's), with zinc, Create's own (agreed). Doped, it's what the synchrotron's and the impulse engine's coils take too:
     pinning's what lets one carry a big current in a strong field. Perhaps warp coils too, later.
+  - **How the tracks look** (the user's picks): an open ladder of ties between two inconel rails, standing on copper coils with red and blue
+    poles for the maglev, on violet and teal cells for Krasnikov track, which has a glowing channel down its middle too. Every part's sliced
+    where tracks meet (client/maglev/MaglevGuideway). The bogey: two inconel skids with aresite clamped in them, Create's slime window in its
+    top, a drawbar box at each end for the coupling. Its recipe's still Create's: a train casing on the track.
 - **Time warp's limit** (Flight computer, below) is for this: a ship's run at most 1 000 times as fast, and never past a tenth of light
   altogether, so it brings the Moon and Mars near and leaves the far planets and the stars to impulse and warp.
 - **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it.

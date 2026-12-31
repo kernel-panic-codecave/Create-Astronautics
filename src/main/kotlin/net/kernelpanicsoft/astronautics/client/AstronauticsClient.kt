@@ -38,7 +38,6 @@ import net.kernelpanicsoft.astronautics.client.flight.GyroscopeRenderer
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterRenderer
 import net.kernelpanicsoft.astronautics.client.deform.NoodleRenderer
 import net.kernelpanicsoft.astronautics.client.light.LightDelay
-import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
 import net.kernelpanicsoft.astronautics.client.map.MapClient
 import net.kernelpanicsoft.astronautics.client.map.Surveyed
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevTrackModel
@@ -158,7 +157,6 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, CutGround::colour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
-		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)
 		MOD_BUS.addListener(EntityRenderersEvent.RegisterRenderers::class.java) {
 			// Holes draw nothing themselves: the lens shows them (Lens).
 			it.registerEntityRenderer(AstronauticsEntities.BLACK_HOLE.get(), ::NoopRenderer)
@@ -178,7 +176,7 @@ object AstronauticsClient {
 				FlightPartVisual(context, entity, partialTick, PanelLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.GYROSCOPE_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, GyroscopeLook) }.skipVanillaRender { false }.apply()
-			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { true }.apply()
 		}
 	}
 }

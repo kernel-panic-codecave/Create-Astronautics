@@ -13,89 +13,99 @@ import dev.engine_room.flywheel.lib.material.LightShaders
 import dev.engine_room.flywheel.lib.material.SimpleMaterial
 import dev.engine_room.flywheel.lib.model.ModelUtil
 import dev.engine_room.flywheel.lib.model.baked.BakedModelBuilder
-import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.block.model.BakedQuad
-import net.minecraft.client.renderer.block.model.ItemOverrides
-import net.minecraft.client.renderer.block.model.ItemTransforms
-import net.minecraft.client.renderer.texture.TextureAtlasSprite
-import net.minecraft.client.resources.model.Material
 import net.minecraft.core.Direction
 import net.minecraft.nbt.CompoundTag
-import net.minecraft.util.RandomSource
-import net.minecraft.world.inventory.InventoryMenu
-import net.minecraft.world.level.block.state.BlockState
-import net.neoforged.neoforge.client.ChunkRenderTypeSet
-import net.neoforged.neoforge.client.event.ModelEvent
-import net.neoforged.neoforge.client.model.IDynamicBakedModel
-import net.neoforged.neoforge.client.model.data.ModelData
-import net.neoforged.neoforge.client.model.pipeline.QuadBakingVertexConsumer
 import java.util.function.Consumer
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
- * The maglev bogey below Create's top plate: a 2 x 2 of magnets hovering in the guideway (2 px over its floor), north
- * poles forward (+z: red faces forward, blue back, coils red-then-blue along the sides), under a steel chassis plate
- * and a column up to the top plate. Coordinates as Create's bogeys': x across, z along, from the bottom of the track's
- * block (its floor is 1 px up), in pixels.
+ * The maglev bogey below its top (models/block/maglev_bogey_top): two inconel skids, blocks of aresite clamped in them by
+ * copper bands, hovering in the guideway 2 px over its ladder; beams across to a pivot under the top; and at each end a
+ * drawbar box, where Create's coupling between carriages takes hold. Coordinates as Create's bogeys': x across, z along,
+ * from the bottom of the track's block, in pixels. Within 15 px of the middle: that's the track's room for it.
  */
 object MaglevBogeyRender {
-	private lateinit var sprite: TextureAtlasSprite
+	/** The bogey's quads (once the textures are baked). */
+	private val quads: List<BakedQuad> by lazy { ArrayList<BakedQuad>().apply(::build) }
 
-	/** The bogey's quads (once the texture's baked). */
-	private val quads: List<BakedQuad> by lazy { build() }
-
-	/** A box, each face textured from a region of the bogey's texture (pixels: u0, v0, u1, v1), none for faces left out. */
-	private class Box(val x0: Float, val y0: Float, val z0: Float, val x1: Float, val y1: Float, val z1: Float, val faces: Map<Direction, FloatArray>)
-
-	private fun build(): List<BakedQuad> {
-		val boxes = ArrayList<Box>()
-		val north = floatArrayOf(0f, 0f, 16f, 16f)
-		val south = floatArrayOf(16f, 0f, 32f, 16f)
-		val coil = floatArrayOf(0f, 16f, 16f, 24f)
-		val cap = floatArrayOf(16f, 16f, 32f, 24f)
-		// The magnets: two across, two along; each north (red) face forward (+z).
-		for (x in listOf(-14f to -1f, 1f to 14f)) for (z in listOf(-16f to -2f, 2f to 16f)) {
-			boxes += Box(x.first, 3f, z.first, x.second, 11f, z.second, mapOf(
-				Direction.SOUTH to north, Direction.NORTH to south,
-				Direction.EAST to coil, Direction.WEST to coil, Direction.UP to cap, Direction.DOWN to cap,
-			))
+	private fun build(out: MutableList<BakedQuad>) {
+		for (side in listOf(-1.0, 1.0)) {
+			// The skids: a shoe turned up at its ends, a rail, and what they hold.
+			prism(out, Direction.Axis.X, side * 8.4, side * 14.6, PartSkin.INCONEL, 1.0, -17.0 to 5.4, -14.5 to 3.0, 14.5 to 3.0, 17.0 to 5.4, 17.0 to 6.4, -17.0 to 6.4)
+			prism(out, Direction.Axis.X, side * 8.4, side * 14.6, PartSkin.INCONEL, 1.0, -17.0 to 10.6, 17.0 to 10.6, 16.0 to 12.6, -16.0 to 12.6)
+			for (z in listOf(-10.6, 0.0, 10.6)) {
+				box(out, side * 8.8, 6.4, z - 4.1, side * 14.2, 10.6, z + 4.1, PartSkin.ARESITE)
+				for (band in listOf(z - 3.0, z + 1.6)) box(out, side * 8.35, 6.1, band, side * 14.8, 10.9, band + 1.4, PartSkin.COPPER)
+			}
+			for (z in listOf(-16.2, -5.95, 4.65, 14.9)) box(out, side * 9.6, 6.4, z, side * 13.4, 10.6, z + 1.3, PartSkin.DARK)
+			for (z in listOf(-9.0, 9.0)) {
+				prism(out, Direction.Axis.Z, z * 0.28 - 1, z * 0.28 + 1, PartSkin.STEEL, 0.0, side * 9.0 to 11.0, side * 9.0 to 12.6, side * 3.0 to 17.4, side * 3.0 to 15.6)
+			}
+			// The drawbar box, its pin on it.
+			fun end(x: Double, y0: Double, z0: Double, y1: Double, z1: Double, skin: PartSkin, row: Double = 0.0) = box(out, -x, y0, side * z0, x, y1, side * z1, skin, row)
+			end(4.5, 6.0, 12.4, 13.0, 21.7, PartSkin.DARK)
+			for (z in listOf(12.8, 19.6)) end(5.0, 5.6, z, 13.4, z + 1.8, PartSkin.INCONEL, 1.0)
+			end(1.8, 8.0, 21.7, 11.0, 22.2, PartSkin.STEEL)
+			end(2.4, 13.0, 14.2, 13.8, 18.2, PartSkin.COPPER)
+			end(1.8, 13.8, 14.8, 17.0, 17.6, PartSkin.STEEL)
 		}
-		val plate = floatArrayOf(0f, 24f, 16f, 32f)
-		val column = floatArrayOf(16f, 24f, 32f, 32f)
-		val all = { region: FloatArray -> Direction.entries.associateWith { region } }
-		boxes += Box(-15f, 11f, -17f, 15f, 14f, 17f, all(plate))
-		boxes += Box(-4f, 14f, -4f, 4f, 21f, 4f, all(column))
-		return boxes.flatMap { box -> Direction.entries.mapNotNull { face -> box.faces[face]?.let { quad(box, face, it) } } }
+		for (z in listOf(-10.5, 10.5)) box(out, -8.6, 8.0, z - 2, 8.6, 11.0, z + 2, PartSkin.INCONEL, 1.0)
+		box(out, -3.0, 8.4, -8.5, 3.0, 11.0, 8.5, PartSkin.DARK)
+		// The pivot, up to the top.
+		drum(out, 5.7, 11.0, 12.6, PartSkin.INCONEL)
+		drum(out, 4.5, 12.6, 14.2, PartSkin.COPPER)
+		drum(out, 3.7, 14.2, 19.4, PartSkin.DARK)
+		drum(out, 5.7, 19.4, 21.0, PartSkin.STEEL)
 	}
 
-	private fun quad(b: Box, face: Direction, uv: FloatArray): BakedQuad {
-		val (x0, y0, z0) = Triple(b.x0 / 16f, b.y0 / 16f, b.z0 / 16f)
-		val (x1, y1, z1) = Triple(b.x1 / 16f, b.y1 / 16f, b.z1 / 16f)
-		// Corners counter-clockwise seen from outside, with (u, v) running across then down the face.
-		val corners: List<FloatArray> = when (face) {
-			Direction.SOUTH -> listOf(floatArrayOf(x0, y1, z1), floatArrayOf(x0, y0, z1), floatArrayOf(x1, y0, z1), floatArrayOf(x1, y1, z1))
-			Direction.NORTH -> listOf(floatArrayOf(x1, y1, z0), floatArrayOf(x1, y0, z0), floatArrayOf(x0, y0, z0), floatArrayOf(x0, y1, z0))
-			Direction.EAST -> listOf(floatArrayOf(x1, y1, z1), floatArrayOf(x1, y0, z1), floatArrayOf(x1, y0, z0), floatArrayOf(x1, y1, z0))
-			Direction.WEST -> listOf(floatArrayOf(x0, y1, z0), floatArrayOf(x0, y0, z0), floatArrayOf(x0, y0, z1), floatArrayOf(x0, y1, z1))
-			Direction.UP -> listOf(floatArrayOf(x0, y1, z0), floatArrayOf(x0, y1, z1), floatArrayOf(x1, y1, z1), floatArrayOf(x1, y1, z0))
-			Direction.DOWN -> listOf(floatArrayOf(x0, y0, z1), floatArrayOf(x0, y0, z0), floatArrayOf(x1, y0, z0), floatArrayOf(x1, y0, z1))
+	private fun box(out: MutableList<BakedQuad>, x0: Double, y0: Double, z0: Double, x1: Double, y1: Double, z1: Double, skin: PartSkin, row: Double = 0.0) =
+		prism(out, Direction.Axis.Z, z0, z1, skin, row, x0 to y0, x1 to y0, x1 to y1, x0 to y1)
+
+	/** An eight-sided drum about the middle. */
+	private fun drum(out: MutableList<BakedQuad>, radius: Double, y0: Double, y1: Double, skin: PartSkin) = prism(
+		out, Direction.Axis.Y, y0, y1, skin, 0.0,
+		*Array(8) { k -> (radius * cos((k + 0.5) * PI / 4)) to (radius * sin((k + 0.5) * PI / 4)) },
+	)
+
+	/**
+	 * A convex [outline] (across [axis]: z and y for X, x and z for Y, x and y for Z), from [a] to [b] along it. The
+	 * texture's from [row] at its low corner and its edges.
+	 */
+	private fun prism(out: MutableList<BakedQuad>, axis: Direction.Axis, a: Double, b: Double, skin: PartSkin, row: Double, vararg outline: Pair<Double, Double>) {
+		fun at(p: Pair<Double, Double>, w: Double, u: Double, v: Double) = when (axis) {
+			Direction.Axis.X -> PartQuads.Corner(w / 16, p.second / 16, p.first / 16, u, v)
+			Direction.Axis.Y -> PartQuads.Corner(p.first / 16, w / 16, p.second / 16, u, v)
+			Direction.Axis.Z -> PartQuads.Corner(p.first / 16, p.second / 16, w / 16, u, v)
 		}
-		// (East faces run from the front: the coil's red half forward there, mirrored on the west.)
-		val us = if (face == Direction.WEST) listOf(uv[2], uv[2], uv[0], uv[0]) else listOf(uv[0], uv[0], uv[2], uv[2])
-		val vs = listOf(uv[1], uv[3], uv[3], uv[1])
-		val baker = QuadBakingVertexConsumer()
-		baker.setSprite(sprite)
-		baker.setDirection(face)
-		baker.setShade(true)
-		baker.setHasAmbientOcclusion(false)
-		for (i in 0..3) {
-			val c = corners[i]
-			baker.addVertex(c[0], c[1], c[2])
-			baker.setColor(255, 255, 255, 255)
-			baker.setUv(sprite.getU(us[i] / 32f), sprite.getV(vs[i] / 32f))
-			baker.setNormal(face.stepX.toFloat(), face.stepY.toFloat(), face.stepZ.toFloat())
+		fun way(p: Double, q: Double, w: Double) = when (axis) {
+			Direction.Axis.X -> doubleArrayOf(w, q, p)
+			Direction.Axis.Y -> doubleArrayOf(p, w, q)
+			Direction.Axis.Z -> doubleArrayOf(p, q, w)
 		}
-		return baker.bakeQuad()
+		val low = outline.minOf { it.first }
+		val bottom = outline.minOf { it.second }
+		val middle = outline.sumOf { it.first } / outline.size to outline.sumOf { it.second } / outline.size
+		for ((end, out1) in listOf(a to a - b, b to b - a)) {
+			PartQuads.face(outline.map { at(it, end, it.first - low + row, it.second - bottom + row) }, way(0.0, 0.0, out1), skin, out)
+		}
+		for ((k, p) in outline.withIndex()) {
+			val q = outline[(k + 1) % outline.size]
+			val dx = q.first - p.first
+			val dy = q.second - p.second
+			val length = hypot(dx, dy)
+			val outward = if (dy * (p.first - middle.first) - dx * (p.second - middle.second) < 0) -1.0 else 1.0
+			val along = abs(b - a)
+			PartQuads.face(
+				listOf(at(p, a, 0.0, row), at(q, a, 0.0, row + length), at(q, b, along, row + length), at(p, b, along, row)),
+				way(dy * outward, -dx * outward, 0.0), skin, out,
+			)
+		}
 	}
 
 	/** The style's renderers: straight into a buffer, or as a Flywheel instance. */
@@ -132,25 +142,5 @@ object MaglevBogeyRender {
 		override fun collectCrumblingInstances(consumer: Consumer<Instance?>) = consumer.accept(instance)
 
 		override fun delete() = instance.delete()
-	}
-
-	/** Takes the bogey's texture once models are baked. */
-	fun onModifyBakingResult(event: ModelEvent.ModifyBakingResult) {
-		sprite = event.textureGetter.apply(Material(InventoryMenu.BLOCK_ATLAS, CreateAstronautics.id("block/maglev_bogey")))
-	}
-
-	/** A model of given quads, to make a Flywheel model of. */
-	private class QuadsModel(private val quads: List<BakedQuad>) : IDynamicBakedModel {
-		override fun getQuads(state: BlockState?, side: Direction?, rand: RandomSource, data: ModelData, renderType: RenderType?): List<BakedQuad> =
-			if (side == null) quads else emptyList()
-		override fun useAmbientOcclusion() = false
-		override fun isGui3d() = false
-		override fun usesBlockLight() = true
-		override fun isCustomRenderer() = false
-		@Deprecated("Deprecated in Java")
-		override fun getParticleIcon(): TextureAtlasSprite = sprite
-		override fun getTransforms(): ItemTransforms = ItemTransforms.NO_TRANSFORMS
-		override fun getOverrides(): ItemOverrides = ItemOverrides.EMPTY
-		override fun getRenderTypes(state: BlockState, rand: RandomSource, data: ModelData): ChunkRenderTypeSet = ChunkRenderTypeSet.of(RenderType.solid())
 	}
 }
