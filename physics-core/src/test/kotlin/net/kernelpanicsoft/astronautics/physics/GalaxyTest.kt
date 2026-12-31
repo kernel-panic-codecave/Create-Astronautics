@@ -686,6 +686,8 @@ class GalaxyTest {
 		assertTrue(rare.count { it > 0.0 } in 270..400 && rare.all { it == 0.0 || it in 1.0..2.0 }, "aresite on ${rare.count { it > 0.0 }} of 4000")
 		val dry = all(PlanetClass.M, "c:ores/coal", 0.4).average(); val wet = all(PlanetClass.M, "c:ores/coal", 0.8).average()
 		assertTrue(wet > 1.3 * dry, "coal on dry worlds $dry, on wet $wet")
+		val lifts = (1..4000).map { world(PlanetClass.K, it).lift(7L, "c:ores/copper") }.sorted()
+		assertTrue(earth.lift(galaxy.home.id, "c:ores/copper") == 0.0 && lifts.first() < -0.99 && lifts.last() < 1.0 && lifts.last() > 0.99 && abs(lifts[1000] + 0.5) < 0.05 && abs(lifts[3000] - 0.5) < 0.05, "copper's lifts ${lifts[0]}, ${lifts[1000]}, ${lifts[3000]}")
 		assertTrue(world(PlanetClass.K, 3).richness(7L, "c:ores/iron") == world(PlanetClass.K, 3).richness(7L, "c:ores/iron"))
 	}
 }

@@ -77,6 +77,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	/** The star's system, while that's what's shown; where the player is in it. */
 	var system: SystemView? = null
 		private set
+	/** The ores of the world it's looked at, once satellites have found them. */
+	val list = OreList()
 	private var you: InSystem? = null
 	/** Zoomed on past where the view shown ends (doublings), for the next one, once this has come to its end. */
 	private var extra = 0.0
@@ -242,15 +244,16 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		compass = addRenderableWidget(MapCompass(width - s - 4, height - s - 4, { closeUp?.eye?.let { it.turn + MapClient.north(x, z) } ?: 0.0 }) { closeUp?.set(0.0, null) }.also { it.visible = false })
 		// (What's on the map, on the right, bowed as the left's are.)
 		fun toggle(at: Int, icon: String, get: () -> Boolean, set: (Boolean) -> Unit) {
-			val y = height / 2 - s / 2 + ((at - 2.5) * (s + 3)).roundToInt()
-			button(width - s - MapDial.inward(y, 6.0 * (s + 3) - 3, height), y, icon, get) { set(!get()); AstronauticsConfig.Client.save() }
+			val y = height / 2 - s / 2 + (at - 3) * (s + 3)
+			button(width - s - MapDial.inward(y, 7.0 * (s + 3) - 3, height), y, icon, get) { set(!get()); AstronauticsConfig.Client.save() }
 		}
 		toggle(0, "relief", { config.relief }) { config.relief = it }
 		toggle(1, "player", { config.players }) { config.players = it }
 		toggle(2, "way", { config.waypoints }) { config.waypoints = it }
-		toggle(3, "grid", { config.grid }) { config.grid = it }
-		toggle(4, "degrees", { config.degrees }) { config.degrees = it }
-		toggle(5, "close_up", { config.closeUp }) { config.closeUp = it }
+		toggle(3, "structures", { config.structures }) { config.structures = it }
+		toggle(4, "grid", { config.grid }) { config.grid = it }
+		toggle(5, "degrees", { config.degrees }) { config.degrees = it }
+		toggle(6, "close_up", { config.closeUp }) { config.closeUp = it }
 		button(width / 2 - s / 2 - s - 3, height - s - 4, "follow", { following }) { follow() }
 		addRenderableWidget(MapButton(width / 2 - s / 2, height - s - 7, "list", Component.translatable("map.astronautics.waypoints"), { listing }) { listing = !listing })
 		button(width / 2 + s / 2 + 3, height - s - 4, "options") { minecraft?.setScreen(MapOptionsScreen(this)) }
@@ -399,6 +402,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 				MapLook.strip(graphics, 0, 8, other.displayName ?: other.name)
 			}
 		}
+		if (config.structures && blocks <= StructureMarks.FARTHEST) planet()?.let { StructureMarks.draw(graphics, it, blocks, width, height, mouseX, mouseY, ::place) { wx, wy, wz -> screen(view, wx, wy, wz) } }
 		if (config.waypoints) for (waypoint in here.waypoints.all) {
 			if (!waypoint.shown) continue
 			val (px, py) = placeOf(waypoint, view) ?: continue
@@ -459,6 +463,16 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		MapLook.strip(graphics, width / 2, 7, view.title())
 		MapLook.strip(graphics, width / 2, 20, view.told())
+		// (What satellites have found of the world it's looked at.)
+		val ores = Satellites.clientOres(Satellites.Planet(view.play.system.star.id, view.focus.body?.path ?: ""))
+		if (ores.isNotEmpty()) {
+			// (Down the right, between the flight plan's panel and the time warp's; no room there, beside them.)
+			val plan = view.plan.covers(width); val warp = WarpBar.covers(width, height)
+			val high = list.high(height - 60, ores)
+			val from = (plan?.get(3)?.toInt() ?: 28) + 4; val to = (warp?.get(1)?.toInt()?.minus(16) ?: (height - 26)) - 4
+			if (to - from >= high) list.draw(graphics, width - OreList.WIDE - 5, (height / 2).coerceIn(from + high / 2, to - (high + 1) / 2), height - 60, ores, mouseX, mouseY)
+			else list.draw(graphics, minOf(plan?.get(0) ?: width.toDouble(), warp?.get(0) ?: width.toDouble()).toInt() - OreList.WIDE - 5, 32 + high / 2, height - 60, ores, mouseX, mouseY)
+		} else list.gone()
 		graphics.flush()
 		dial(graphics)
 		WarpBar.draw(graphics, width, height, mouseX, mouseY)
@@ -570,7 +584,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) MapDial.at(mouseX, mouseY, height)?.let { dialing = true; raise(it); return true }
 		if (super.mouseClicked(mouseX, mouseY, button)) return true
 		galaxy?.let { return it.mouseClicked(mouseX, mouseY, button) }
-		if (system != null && WarpBar.pressed(mouseX, mouseY)) return true
+		if (system != null && (WarpBar.pressed(mouseX, mouseY) || list.clicked(mouseX, mouseY))) return true
 		system?.let { view -> pressX = mouseX; pressY = mouseY; dragging = !view.plan.pressed(mouseX, mouseY, button); return true }
 		if (inList(mouseX, mouseY)) {
 			val waypoint = rowAt(mouseX, mouseY)?.let { marks[it] } ?: return true
@@ -625,7 +639,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
 		if (galaxy != null) { scrollGalaxy(scrollY); return true }
-		system?.let { if (!it.plan.scrolled(mouseX, mouseY, scrollY)) zoomSystem(-scrollY / 2); return true }
+		system?.let { if (!list.scrolled(mouseX, mouseY, scrollY) && !it.plan.scrolled(mouseX, mouseY, scrollY)) zoomSystem(-scrollY / 2); return true }
 		if (inList(mouseX, mouseY)) { listed -= scrollY.roundToInt(); return true }
 		zoom(2.0.pow(-scrollY / 2), mouseX, mouseY)
 		return true

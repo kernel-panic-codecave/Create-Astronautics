@@ -19,7 +19,10 @@ import kotlin.math.roundToInt
 
 /** A small panel over the map (or the world, [parent] null), closed back to it. */
 abstract class MapPanel(private val parent: MapScreen?, title: Component, private val wide: Int, private val high: Int) : Screen(title) {
-	protected val left get() = (width - wide) / 2
+	/** How far to the right of the middle it is. */
+	protected open val aside get() = 0
+	protected val left get() = (width - wide) / 2 + aside
+	protected val middle get() = left + wide / 2
 	protected val top get() = (height - high) / 2
 
 	override fun isPauseScreen() = parent?.isPauseScreen() == true
@@ -37,7 +40,7 @@ abstract class MapPanel(private val parent: MapScreen?, title: Component, privat
 			graphics.fill(0, 0, width, height, 0x60000000)
 		}
 		MapLook.panel(graphics, left, top, wide, high)
-		graphics.drawCenteredString(font, title, width / 2, top + 8, 0xFFFFFFA0.toInt())
+		graphics.drawCenteredString(font, title, middle, top + 8, 0xFFFFFFA0.toInt())
 	}
 }
 

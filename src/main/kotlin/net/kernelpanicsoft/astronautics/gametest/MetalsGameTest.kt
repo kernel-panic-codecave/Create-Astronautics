@@ -87,6 +87,9 @@ class MetalsGameTest {
 		assertTrue(Ores.ore(AstronauticsBlocks.ARESITE_ORE.get()) == Body.ARESITE && Ores.ore(AstronauticsBlocks.DEEPSLATE_ARESITE_ORE.get()) == Body.ARESITE) { "aresite's ore isn't ${Body.ARESITE}" }
 		assertTrue((found[Body.ARESITE] ?: 0) in 40 until (found[NICKEL] ?: 0) / 2) { "aresite in sixteen of Mars's chunks: ${found[Body.ARESITE]}" }
 		assertTrue(Ores.richness(server.overworld(), Body.ARESITE) == 0.0 && Ores.richness(server.overworld(), NICKEL) == 1.0) { "aresite on Earth: ${Ores.richness(server.overworld(), Body.ARESITE)}" }
+		// (And so a survey has it.)
+		val (mars, earth) = galaxy.system(galaxy.home).bodies.let { all -> all.single { it.name == "Mars" } to all.single { it.overworld } }.toList().map { Ores.common(server, galaxy.home.id, it) }
+		assertTrue(mars.any { it.id == Body.ARESITE } && earth.none { it.id == Body.ARESITE } && earth.any { it.id == NICKEL }) { "surveyed, Mars has ${mars.map { it.id }}, Earth ${earth.map { it.id }}" }
 		succeed()
 	}
 

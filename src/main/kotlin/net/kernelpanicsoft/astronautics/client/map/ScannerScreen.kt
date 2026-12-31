@@ -16,6 +16,10 @@ class ScannerScreen(private val shown: SurveyScanner.Show) : MapPanel(null, Comp
 	private var access = shown.access
 	private val chosen = shown.chosen.mapTo(LinkedHashSet()) { it.id }
 	private var first = 0
+	val list = OreList()
+
+	/** (Beside the ores it's found, the two of them in the middle.) */
+	override val aside get() = if (shown.ores.isEmpty()) 0 else -(OreList.WIDE + 6) / 2
 
 	override fun init() {
 		super.init()
@@ -32,7 +36,10 @@ class ScannerScreen(private val shown: SurveyScanner.Show) : MapPanel(null, Comp
 
 	private fun send() = AstronauticsNetwork.toServer(SurveyScanner.Set(shown.pos, access, chosen.toList()))
 
+	override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean = list.clicked(mouseX, mouseY) || super.mouseClicked(mouseX, mouseY, button)
+
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+		if (list.scrolled(mouseX, mouseY, scrollY)) return true
 		val to = (first - scrollY.toInt()).coerceIn(0, maxOf(0, shown.known.size - ROWS))
 		if (to != first) { first = to; rebuildWidgets() }
 		return true
@@ -40,14 +47,15 @@ class ScannerScreen(private val shown: SurveyScanner.Show) : MapPanel(null, Comp
 
 	override fun render(graphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
 		super.render(graphics, mouseX, mouseY, partialTick)
-		fun line(n: Int, text: Component, colour: Int) = graphics.drawCenteredString(font, text, width / 2, top + 21 + n * 11, colour)
+		fun line(n: Int, text: Component, colour: Int) = graphics.drawCenteredString(font, text, middle, top + 21 + n * 11, colour)
+		if (shown.ores.isNotEmpty()) list.draw(graphics, left + 206, height / 2, 178, shown.ores, mouseX, mouseY)
 		val high = WaypointMarks.distance(shown.high)
 		if (shown.owner.isNotEmpty()) line(0, Component.translatable("screen.astronautics.scanner.owner", shown.owner), 0xFFA0A0A0.toInt())
 		line(1, if (!shown.ship) Component.translatable("screen.astronautics.scanner.ground")
 			else if (shown.over.isEmpty()) Component.translatable("screen.astronautics.scanner.ship")
 			else Component.translatable(if (Survey.finest(shown.high) == null) "screen.astronautics.scanner.high" else "screen.astronautics.scanner.over", shown.over, high), 0xFFFFFFFF.toInt())
 		if (shown.over.isNotEmpty()) line(2, Component.translatable("screen.astronautics.scanner.share", "%.1f".format(100 * shown.share)), 0xFFFFB84D.toInt())
-		if (access == Access.CHOSEN && shown.known.isEmpty()) graphics.drawCenteredString(font, Component.translatable("screen.astronautics.scanner.nobody"), width / 2, top + 98, 0xFF808080.toInt())
+		if (access == Access.CHOSEN && shown.known.isEmpty()) graphics.drawCenteredString(font, Component.translatable("screen.astronautics.scanner.nobody"), middle, top + 98, 0xFF808080.toInt())
 	}
 
 	companion object {
