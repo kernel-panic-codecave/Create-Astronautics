@@ -418,6 +418,16 @@ object PlanetStyles {
 	}
 
 	/**
+	 * Class E's biomes, the molten style's (`planet_style/molten.json`): what's left of a world its star's blast has melted
+	 * (Supernovae). Seas of lava, black crust with it showing through between them, heaps of slag; no air, so the stars and what's left of its own over it.
+	 */
+	object MoltenBiomes {
+		val CRUST = biome("molten_crust")
+		val SEA = biome("molten_sea")
+		val SLAG = biome("molten_slag")
+	}
+
+	/**
 	 * Class D's biomes, the planetoid style's (`planet_style/planetoid.json`): airless rock under a black sky, as the
 	 * Moon. Pale grey highlands, dark maria of old lava in its craters' biggest basins (Craters: not where an overworld's
 	 * seas would be; there are none), bare grey mountains, a little ice and frost where it's cold.

@@ -17,6 +17,7 @@ import dev.nyon.klf.MOD_BUS
 import net.createmod.ponder.foundation.PonderIndex
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyGas
+import net.kernelpanicsoft.astronautics.client.galaxy.Novas
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
@@ -153,6 +154,7 @@ object AstronauticsClient {
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, LodTerrain::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SurfaceSky::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, GalaxyGas::registerShaders)
+		MOD_BUS.addListener(RegisterShadersEvent::class.java, Novas::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SpaceAir::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, Globes::registerShaders)
 		MOD_BUS.addListener(RegisterShadersEvent::class.java, SwiftSky::registerShaders)

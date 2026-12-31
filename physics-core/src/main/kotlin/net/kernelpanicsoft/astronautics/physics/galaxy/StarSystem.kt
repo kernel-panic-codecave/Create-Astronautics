@@ -107,20 +107,28 @@ class Body(
 
 /**
  * A belt of small bodies from [inner] to [outer] AU: rocky asteroids or icy ones. Its members are bodies in the system's
- * space, any size from a few blocks to a small moon, not a level of their own.
+ * space, any size from a few blocks to a small moon, not a level of their own. [flung]: what's left of a world broken up (Wreck).
  */
-class Belt(val name: String, val inner: Double, val outer: Double, val icy: Boolean)
+class Belt(val name: String, val inner: Double, val outer: Double, val icy: Boolean, val flung: Boolean = false)
 
 /**
  * A star's system: its [planets] (each with its moons), [belts], and the natural wormholes' mouths here
  * ([wormholes]). Everything on Kepler rails round the star: [position] gives any body's place at a time.
  */
-class StarSystem(val star: Star, val name: String, val planets: List<Body>, val belts: List<Belt>, val galaxy: Galaxy) {
+class StarSystem(
+	val star: Star, val name: String, val planets: List<Body>, val belts: List<Belt>, val galaxy: Galaxy,
+	/** What it was till its star died, if that's been since the world began ([Wreck]). */
+	private val was: StarSystem? = null,
+	/** When (play time, seconds) nothing held its planets any more; NaN while it's held. */
+	val loosed: Double = Double.NaN,
+	/** How many of its planets its star's blast has come to. */
+	val stage: Int = 0,
+) {
 	/** The natural wormholes with a mouth here. */
 	val wormholes: List<WormholeLink> by lazy { galaxy.wormholes.of(star) }
 
 	/** How far out its planets go, AU (the last one's orbit; 30 with none). */
-	val extent: Double get() = planets.maxOfOrNull { it.orbit.a * (1.0 + it.orbit.e) } ?: 30.0
+	val extent: Double get() = was?.extent ?: planets.maxOfOrNull { it.orbit.a * (1.0 + it.orbit.e) } ?: 30.0
 
 	/** How far out its planets and belts go, AU (0 with none). */
 	val extentAu: Double get() = maxOf(planets.maxOfOrNull { it.orbit.a * (1.0 + it.orbit.e) } ?: 0.0, belts.maxOfOrNull { it.outer } ?: 0.0)
@@ -171,6 +179,7 @@ class StarSystem(val star: Star, val name: String, val planets: List<Body>, val 
 
 	/** Link [link]'s mouth's orbit here. */
 	fun mouthOrbit(link: WormholeLink): KeplerOrbit {
+		was?.let { return it.mouthOrbit(link) }
 		val random = SeededRandom(Hash.of(link.id, star.id))
 		return KeplerOrbit(extent * random.range(1.3, 2.0), random.range(0.0, 0.2), random.gaussian() * 0.2, random.range(0.0, 2 * PI),
 			random.range(0.0, 2 * PI), random.range(0.0, 2 * PI), maxOf(star.mass, 0.05))

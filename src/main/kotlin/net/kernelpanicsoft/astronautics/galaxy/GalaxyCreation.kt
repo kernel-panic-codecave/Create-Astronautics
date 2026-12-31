@@ -40,6 +40,6 @@ object GalaxyCreation {
 		val file = GalaxyWorld.dataFile(access)
 		Files.createDirectories(file.parent)
 		// (Saved data writes itself only when dirty.)
-		GalaxyWorld.Data.of(GalaxyParameters(seed, preset, stars)).apply { setDirty() }.save(file.toFile(), registries)
+		GalaxyWorld.Data.of(GalaxyParameters(seed, preset, stars, deathsEvery = runCatching { GalaxyWorld.deathsEvery() }.getOrDefault(GalaxyParameters.DEATHS_EVERY))).apply { setDirty() }.save(file.toFile(), registries)
 	}
 }

@@ -245,6 +245,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.galaxy.years_per_tick.comment"),
 				default = 1.0 / 24000.0,
 			)
+			val supernovaHours by double(
+				title = Component.translatable("config.astronautics.galaxy.supernova_hours"),
+				comment = Component.translatable("config.astronautics.galaxy.supernova_hours.comment"),
+				default = 40.0,
+			)
 		}
 	}
 

@@ -38,6 +38,8 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 	fun init() {
 		clientbound(
 			GalaxyWorld.Made::class,
+			GalaxyWorld.Died::class,
+			GalaxyWorld.Known::class,
 			DynamicDimensions.Changed::class,
 			LocalFrames.Synced::class,
 			LocalFrames.Shifted::class,

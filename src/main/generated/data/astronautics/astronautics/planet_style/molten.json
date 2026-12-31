@@ -1,0 +1,101 @@
+{
+  "classes": [
+    "astronautics:e"
+  ],
+  "colour": "#9A3A12",
+  "default": "astronautics:molten_crust",
+  "fluid": "minecraft:lava",
+  "generator": "minecraft:overworld",
+  "layers": {
+    "astronautics:molten_crust": {
+      "deep": "minecraft:basalt",
+      "top": [
+        {
+          "block": "minecraft:magma_block",
+          "share": 0.12
+        },
+        {
+          "block": "minecraft:blackstone",
+          "share": 0.33
+        },
+        {
+          "block": "minecraft:basalt",
+          "share": 0.25
+        },
+        {
+          "block": "minecraft:smooth_basalt",
+          "share": 0.3
+        }
+      ],
+      "under": "minecraft:blackstone"
+    },
+    "astronautics:molten_sea": {
+      "deep": "minecraft:basalt",
+      "top": [
+        {
+          "block": "minecraft:magma_block",
+          "share": 0.35
+        },
+        {
+          "block": "minecraft:blackstone",
+          "share": 0.65
+        }
+      ],
+      "under": "minecraft:magma_block"
+    },
+    "astronautics:molten_slag": {
+      "top": [
+        {
+          "block": "minecraft:magma_block",
+          "share": 0.04
+        },
+        {
+          "block": "minecraft:blackstone",
+          "share": 0.4
+        },
+        {
+          "block": "minecraft:tuff",
+          "share": 0.2
+        },
+        {
+          "block": "minecraft:basalt",
+          "share": 0.36
+        }
+      ],
+      "under": "minecraft:basalt"
+    }
+  },
+  "relief": 0.35,
+  "rules": [
+    {
+      "biome": "astronautics:molten_sea",
+      "tags": [
+        "c:is_ocean",
+        "c:is_deep_ocean",
+        "c:is_river",
+        "c:is_beach"
+      ]
+    },
+    {
+      "biome": "astronautics:molten_slag",
+      "tags": [
+        "c:is_mountain",
+        "c:is_mountain/peak",
+        "c:is_mountain/slope",
+        "c:is_hill",
+        "c:is_windswept",
+        "c:is_stony_shores"
+      ]
+    }
+  ],
+  "shifts": {
+    "minecraft:continentalness": 0.02
+  },
+  "strata": {
+    "crumple": 1.5,
+    "fold": 0.0,
+    "rocks": "#astronautics:strata/greenhouse",
+    "thick": 1.5,
+    "tilt": 0.1
+  }
+}

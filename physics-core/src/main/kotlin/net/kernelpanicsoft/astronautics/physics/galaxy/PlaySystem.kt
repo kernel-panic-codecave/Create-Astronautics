@@ -127,6 +127,9 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 		/** A newborn's disk's reach beside its farthest planet's, and the least (AU). */
 		private const val DISK = 1.15
 		private const val LEAST_DISK = 5.0
+
+		/** How far (AU) planets let go may drift in its bounds: a thousand hours of play and more. */
+		private const val DRIFT = 1000.0
 	}
 
 	/** Its stars (the primary first) and then each planet and its moons. */
@@ -151,7 +154,8 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 		val farthest = maxOf(if (newborn) maxOf(DISK * system.extentAu, LEAST_DISK) else system.extentAu, if (star.kind === StellarKind.BLACK_HOLE) sqrt(star.mass) else 1.0, 1.0)
 		compression = if (farthest <= 1.0 || scale.room == Double.MAX_VALUE) 1.0
 			else minOf(1.0, ln(scale.room / (PlayScale.MARGIN * scale.blocksPerAu)) / ln(farthest)).coerceAtLeast(0.2)
-		boundary = PlayScale.MARGIN * distance(farthest)
+		// (Let go, its planets are on their way out: room for them.)
+		boundary = PlayScale.MARGIN * distance(farthest) + if (system.loosed.isNaN()) 0.0 else distance(DRIFT)
 		disk = if (newborn) distance(farthest) else 0.0
 		val list = ArrayList<PlayBody>()
 		val starMasses = listOf(star.mass) + star.companions.map { it.mass }
@@ -280,15 +284,26 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 		return 2.0 * PI * (turns - floor(turns))
 	}
 
+	/** Whether [body]'s a planet its star's death has let go of, at play time [t]. */
+	fun adrift(body: PlayBody, t: Double): Boolean = t > system.loosed && body.star < 0 && body.parent?.star == 0
+
 	/** [body]'s place at play time [t] (seconds), blocks, into [out]. */
 	fun position(body: PlayBody, t: Double, out: DoubleArray) {
 		if (body.star >= 0) {
 			starPosition(body.star, t, out)
 			return
 		}
+		val parent = body.parent
+		if (adrift(body, t)) {
+			// (Straight on from where it was let go.)
+			val v = DoubleArray(3)
+			body.orbit!!.position(system.loosed, out)
+			body.orbit.velocity(system.loosed, v)
+			for (k in 0..2) out[k] += v[k] * (t - system.loosed)
+			return
+		}
 		body.orbit!!.position(t, out)
-		val parent = body.parent ?: return
-		if (parent.star == 0) return
+		if (parent == null || parent.star == 0) return
 		val at = DoubleArray(3)
 		position(parent, t, at)
 		for (k in 0..2) out[k] += at[k]
@@ -326,7 +341,7 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			for (k in 0..2) out[k] = (b[k] - a[k]) / (2.0 * dt)
 			return
 		}
-		body.orbit!!.velocity(t, out)
+		body.orbit!!.velocity(if (adrift(body, t)) system.loosed else t, out)
 		val parent = body.parent ?: return
 		if (parent.star == 0) return
 		val at = DoubleArray(3)

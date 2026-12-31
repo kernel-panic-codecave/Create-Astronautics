@@ -132,7 +132,7 @@ object DynamicDimensions {
 		return level
 	}
 
-	/** Removes dimension [key] at the end of this tick (its files too, if [delete]). False if it isn't a dynamic one. */
+	/** Removes dimension [key] at the end of this tick, or once none of its players is dead there (its files too, if [delete]). False if it isn't a dynamic one. */
 	fun remove(server: MinecraftServer, key: ResourceKey<Level>, delete: Boolean): Boolean {
 		if (!isDynamic(server, key)) return false
 		removing[key] = delete
@@ -191,8 +191,10 @@ object DynamicDimensions {
 	private fun onServerTick(event: ServerTickEvent.Post) {
 		if (removing.isEmpty()) return
 		val server = event.server
-		val now = LinkedHashMap(removing)
-		removing.clear()
+		// (One with someone dead in it once they're back from it: moved now, they'd see where to over their shoulder, and not be told what they died of.)
+		val now = removing.filterKeys { key -> server.getLevel(key)?.players()?.none { it.isDeadOrDying } ?: true }
+		if (now.isEmpty()) return
+		removing.keys -= now.keys
 		for ((key, delete) in now) unload(server, key, delete)
 		AstronauticsNetwork.toPlayers(server.playerList.players, Changed(emptyList(), now.keys.map { it.location() }))
 		levelsChanged(server)

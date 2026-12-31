@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.BufferUploader
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.SkyLenses
 import net.kernelpanicsoft.astronautics.client.lod.BlockColours
@@ -39,6 +40,8 @@ import net.minecraft.client.renderer.ShaderInstance
 import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.block.Blocks
@@ -217,7 +220,7 @@ object Globes {
 				RenderSystem.setShaderColor(1f, 1f, 1f, alpha.toFloat())
 				val bands = when { covered -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
 				val slopes = slopes[name]
-				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
+				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = if (body.body?.planetClass == PlanetClass.E) 0.8 else 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
 				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, bands / 2, slopes)
 				RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
 			}
@@ -471,11 +474,11 @@ object Globes {
 
 	/**
 	 * Which way a globe's ground is up at each texel of its map's faces (their edges with them), along the globe's own axes, as a
-	 * texture: its normal map, from its ground's (or the fluid on it's) [heights] in blocks, on a world [radius] blocks to its middle. Its slopes [STEEPER] than they are, as the voxels' are from afar.
+	 * texture: its normal map, from its ground's (or the fluid on it's) [heights] in blocks, and how much each [glows], on a world [radius] blocks to its middle. Its slopes [STEEPER] than they are, as the voxels' are from afar.
 	 */
-	private class Slopes(heights: FloatArray, radius: Double) : AbstractTexture() {
+	private class Slopes(heights: FloatArray, glows: FloatArray, radius: Double) : AbstractTexture() {
 		init {
-			val pixels = MemoryUtil.memAllocFloat(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES * 3)
+			val pixels = MemoryUtil.memAllocFloat(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES * 4)
 			val n = DoubleArray(3); val a = DoubleArray(3); val b = DoubleArray(3)
 			val step = 2.0 / GlobeFaces.SIZE
 			for (face in 0 until GlobeFaces.FACES) for (j in 0 until WITH_EDGE) for (i in 0 until WITH_EDGE) {
@@ -497,6 +500,7 @@ object Globes {
 				for (k in 0..2) n[k] -= alongA * a[k] + alongB * b[k]
 				normalise(n)
 				for (k in 0..2) pixels.put(n[k].toFloat())
+				pixels.put(glows[(face * WITH_EDGE + j) * WITH_EDGE + i])
 			}
 			pixels.flip()
 			bind()
@@ -504,7 +508,7 @@ object Globes {
 			GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_ROWS, 0)
 			GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_PIXELS, 0)
 			GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, 4)
-			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGB16F, WITH_EDGE, WITH_EDGE * GlobeFaces.FACES, 0, GL11.GL_RGB, GL11.GL_FLOAT, pixels)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, WITH_EDGE, WITH_EDGE * GlobeFaces.FACES, 0, GL11.GL_RGBA, GL11.GL_FLOAT, pixels)
 			MemoryUtil.memFree(pixels)
 			smaller(GL11.GL_LINEAR)
 		}
@@ -609,7 +613,12 @@ object Globes {
 		val colour = colours(map, texels)
 		val colours = Array(GlobeFaces.FACES) { IntArray(WITH_EDGE * WITH_EDGE) }
 		val heights = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES)
+		val glows = FloatArray(heights.size)
+		val fluids = states(map.fluids)
+		val blocks = states(map.blocks)
 		eachWithEdge { i, j, texel ->
+			val lies = fluids.getOrNull((texels[texel * t + 2].toInt() and 0xFF) - 1) ?: blocks.getOrNull((texels[texel * t + 4].toInt() and 0xFF) - 1)
+			glows[j * WITH_EDGE + i] = (lies?.let { it.getLightEmission(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) } ?: 0) / 15f
 			colours[j / WITH_EDGE][(j % WITH_EDGE) * WITH_EDGE + i] = colour(texel)
 			// (A fluid's flat at its top; ground stands as high as it is (a dry basin sunk below the sea).)
 			val surface = map.y(texels[texel * t + if (texels[texel * t + 2].toInt() != 0) 3 else 1])
@@ -623,16 +632,17 @@ object Globes {
 		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.bind(); smaller(GL11.GL_NEAREST) })
 		textures["$name#map"] = id
 		val lie = CreateAstronautics.id("globe/slopes/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
-		Minecraft.getInstance().textureManager.register(lie, Slopes(heights, radius))
+		Minecraft.getInstance().textureManager.register(lie, Slopes(heights, glows, radius))
 		slopes[name] = lie
 		return id
 	}
+
+	private fun states(names: List<String>) = names.map { BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState() }
 
 	/** What colour each of [map]'s [texels] is, by its place among them (RGB). */
 	fun colours(map: GlobeMaps.Map, texels: ByteArray, biomes: Registry<Biome> = Minecraft.getInstance().level!!.registryAccess().registryOrThrow(Registries.BIOME)): (Int) -> Int {
 		val t = GlobeMaps.TEXEL
 		val palette = map.palette.map { key -> biomes.getHolder(ResourceKey.create(Registries.BIOME, ResourceLocation.parse(key))).orElse(null) ?: biomes.holders().findFirst().get() }
-		fun states(names: List<String>) = names.map { BuiltInRegistries.BLOCK.get(ResourceLocation.parse(it)).defaultBlockState() }
 		val fluids = states(map.fluids)
 		val blocks = states(map.blocks)
 		val wooded = palette.map { b -> listOf(Tags.Biomes.IS_FOREST, Tags.Biomes.IS_JUNGLE, Tags.Biomes.IS_TAIGA, Tags.Biomes.IS_DENSE_VEGETATION).any { b.`is`(it) } }

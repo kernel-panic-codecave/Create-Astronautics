@@ -98,6 +98,8 @@ void main() {
 	}
 	float out1 = max(0.0, q - 1.0);
 	float fade = 1.0 - smoothstep(0.6 * StarLook.z, StarLook.z, r);
+	// (Within its glow it's all round you: gone by square to it, not cut off there.)
+	fade *= smoothstep(0.0, 0.7, along / length(StarFrom.xyz));
 	vec3 glow = StarLight.rgb * StarLight.w * (0.55 * exp(-5.0 * out1) + 0.09 / (1.0 + 6.0 * out1 * out1)) * fade;
 	vec3 sum = light * cover + glow * (1.0 - cover);
 	fragColor = vec4(pow(1.0 - exp(-1.15 * sum), vec3(1.0 / 2.2)), cover);

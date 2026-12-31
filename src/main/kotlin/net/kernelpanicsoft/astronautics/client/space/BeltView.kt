@@ -39,6 +39,10 @@ object BeltView {
 	/** How bright the band gets, seen through all of a belt. */
 	private const val BAND = 0.13
 
+	/** How much of that one of a world broken up has, and how much thicker it looks. */
+	private const val FLUNG = 0.3
+	private const val WIDER = 4.0
+
 	private class Fields(val at: DoubleArray, val t: Double, val near: List<Conic>)
 
 	/** What's kept of a belt: its fields near you. */
@@ -126,8 +130,10 @@ object BeltView {
 		val shader = SHADER ?: return
 		shader.safeGetUniform("BeltFrom").set((cam[0] / belt.outer).toFloat(), (cam[1] / belt.outer).toFloat(), (cam[2] / belt.outer).toFloat(), (belt.inner / belt.outer).toFloat())
 		val colour = if (belt.belt.icy) ICE else DUST
-		shader.safeGetUniform("BeltColour").set((colour[0] * BAND).toFloat(), (colour[1] * BAND).toFloat(), (colour[2] * BAND).toFloat(), 1f)
-		shader.safeGetUniform("BeltThick").set((BeltFields.TIP * BeltFields.THICK).toFloat(), 0f, 0f, 0f)
+		// (A world just broken up: flung wide, and thin.)
+		val much = if (belt.belt.flung) BAND * FLUNG else BAND
+		shader.safeGetUniform("BeltColour").set((colour[0] * much).toFloat(), (colour[1] * much).toFloat(), (colour[2] * much).toFloat(), 1f)
+		shader.safeGetUniform("BeltThick").set((BeltFields.TIP * BeltFields.THICK * if (belt.belt.flung) WIDER else 1.0).toFloat(), 0f, 0f, 0f)
 		RenderSystem.setShader { shader }
 		SurfaceSky.cube(modelView, projection)
 	}

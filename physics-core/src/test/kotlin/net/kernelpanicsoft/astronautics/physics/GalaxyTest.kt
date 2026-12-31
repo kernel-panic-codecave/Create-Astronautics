@@ -196,7 +196,7 @@ class GalaxyTest {
 			assertEquals(before(build, mass, temperature, water), found, "${build.id} of $mass at $temperature, $water wet")
 			counts.merge(found, 1, Int::plus)
 		}
-		assertEquals(PlanetClass.ALL.size, counts.size, "every class found: $counts")
+		assertEquals(PlanetClass.ALL.count { it.found.isNotEmpty() }, counts.size, "every class found: $counts")
 	}
 
 	/** Another class where M's found shares its worlds by weight, or has them all by priority; nothing else changes, and the same galaxy comes out the same. */

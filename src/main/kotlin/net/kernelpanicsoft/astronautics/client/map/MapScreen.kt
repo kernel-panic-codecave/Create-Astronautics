@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.client.map
 
 import com.mojang.blaze3d.systems.RenderSystem
+import net.kernelpanicsoft.astronautics.client.space.NovaFlash
 import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyMapScreen
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
@@ -463,6 +464,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		MapLook.strip(graphics, width / 2, 7, view.title())
 		MapLook.strip(graphics, width / 2, 20, view.told())
+		NovaFlash.warning(level, view.play.system.star.id)?.let { MapLook.strip(graphics, width / 2, 33, it, 0xFF6050) }
 		// (What satellites have found of the world it's looked at.)
 		val ores = Satellites.clientOres(Satellites.Planet(view.play.system.star.id, view.focus.body?.path ?: ""))
 		if (ores.isNotEmpty()) {

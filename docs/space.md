@@ -772,7 +772,6 @@ of it from the galaxy's design and seed, so a galaxy's own, and the same on ever
   some seconds). The sky's a picture of six faces, made a piece a frame, again as you move, each new one faded in over the last; the faint
   countless stars are points in it, so dust hides them too. It's in every sky there is: space's, a planet's by night, through wormholes,
   under a shader pack. The map's the same from outside, or from in it close to.
-- **To come:** supernovas' remnants and dying stars' shells, with stars' lives.
 
 ## Stars' lives
 
@@ -787,23 +786,35 @@ to 4 AU), or a Wolf-Rayet star (over 25: its own light's stripped it to its hot 
   bare cinders where it's been over 900 K; seas boiled away; twice as far out round a white dwarf, by the mass it's lost. A newborn's are
   half made, molten. A star that's exploded keeps none: the few round neutron stars and black holes are rock that fell back.
 
-**Supernovae** (to build). By the real odds a galaxy of a million stars has one each 630 000 hours of play, so they're made common, as pulsars are:
-about one each 40 hours somewhere in the galaxy, or the real odds if those are more often (a full Milky Way's: 3 hours). A config setting, or none.
-- **The calendar:** time cut into slots, back and ahead, each with one death from the galaxy's seed: when, where (by `births`), which sort.
+**Supernovae** (all built). By the real odds a galaxy of a million stars has one each 630 000 hours of play, so they're made common, as pulsars are:
+about one each 40 hours somewhere in the galaxy, or the real odds if those are more often (a full Milky Way's: 3 hours). A config setting (`supernovaHours`, kept with a new world's galaxy), 0 for none.
+- **The calendar** (built: `Deaths`): time cut into slots, back and ahead, each with one death from the galaxy's seed: when, where (by `births`), which sort.
   Nothing's searched for, so the galaxy's size costs nothing, and all agree. Those past are the clouds to visit (some 250, up to 30 000 years old),
   those ahead the doomed stars. One in four's a white dwarf that's taken too much from its companion: nothing's left, the companion's flung off.
-- **Light's own time:** seen N years later N light years off, 20 minutes of play a year. Glaring for some five minutes (a real one's 100
-  days), gone in about an hour. Outrun it by warp, and it's seen again.
-- **Its planets** (of 15 suns): a flash that takes the air off the day side, then the blast, 34 seconds an AU (slowed 60 times). Within 4 AU
-  they're swallowed before; to 14 AU rock's broken up into a debris field; to 100 AU molten, then black rock; past that bare of air and ice.
-  Giants lose up to a tenth. Nothing holds them then: they go on straight, rogue worlds.
-- **What's been built there is destroyed,** for good (the user's yes), never unwarned: the map marks a doomed star and counts down, once
-  it's been visited or scanned. None within 50 light years of Earth.
-- **Neighbours** within some 25 light years: an hour of radiation outdoors, nothing on the ground touched.
+  It dies on the galactic clock (the game's time, never back; time warp doesn't hurry it). Its star's one the galaxy has anyway, changed.
+- **Their clouds** (built: `Novas`, nova.fsh): some thousand years of what the star was made of, red and blue, then a thin torn front of teal and red, faded at
+  30 000 years; a lighter star's shell, teal in orange, 20 000. In a galaxy smaller than the Milky Way they're smaller (by the root of its size), and
+  supernovae are kept 3% of its radius apart, or they'd fill its arms and wash out the sky. Far ones are part of the sky's picture, near ones drawn live at half size; all on the map.
+- **Light's own time** (built: `SpaceSky`): seen N years later N light years off, 20 minutes of play a year. Glaring for some five minutes (a real one's 100
+  days), gone in about an hour. Outrun it by warp, and it's seen again. As bright as some 5 full moons
+  100 light years off: seen by day too, and by night it lights the ground (not yet under a shader pack, which lights its own nights).
+- **Its planets** (built: physics-core `Wreck`; of 15 suns): a flash that takes the air off the day side, then the blast, 34 seconds an AU (slowed
+  60 times). Within 4 AU they're swallowed before; to 14 AU rock's broken up into a belt of debris, flung out; to 100 AU molten: class E, seas of
+  lava and glowing slag under an open sky, seen glowing by night and from space; past that scorched, bare of air and ice (class D). Giants
+  lose up to a tenth. Nothing holds them then: they go on straight, rogue worlds.
+- **What's been built there is destroyed,** for good (the user's yes), never unwarned (`Supernovae`). A struck world's dimension is deleted, and it's a
+  new one under a new path ("3" is "3w"): no ruins are kept, not even far out (the user's word, 2026-12-31).
+- **Dying of it** (`Supernovae.Ending`, `NovaFlash`): it shakes from 40 seconds before, embers from 12, a wall of fire comes over the horizon from 6, in the
+  last 5 the ground's torn up and players thrown; then white, then black. Its own death messages, by how. Totems don't help; creative and
+  spectators are spared. Whoever left the game there dies of it as they come back. A dimension with someone dead in it is only removed once they've respawned.
+- **Warnings** (`Doomed`): a doomed star's known to all once a player's been in its system; they're told in chat, and all are at 10 hours, an hour, 10 minutes and one. The
+  galaxy's map rings it in red, that and its system's map count down; there, the screen does for the last 10 minutes, and till the blast comes.
+- **Neighbours** within 25 light years (`Doomed.radiation`): from when its light comes, an hour of radiation under open sky (1 to 5 damage each 4 seconds, by
+  how near); any roof keeps it off, and nothing on the ground's touched.
 
 **Order,** pictures from the game after each: (1) stages, ages by place, planets by history (built); (2) each stage's look, near and in the sky, plain and
-under a pack; (3) clouds and shells left by the dead, in the sky, near and on the map; (4) the calendar, and light's own time; (5) the explosion from
-inside its system, and its planets; (6) warnings, and radiation nearby.
+under a pack; (3) clouds and shells left by the dead, in the sky, near and on the map (built); (4) the calendar, and light's own time (built); (5) the explosion from
+inside its system, and its planets (built); (6) warnings, and radiation nearby (built).
 
 ## Sound
 

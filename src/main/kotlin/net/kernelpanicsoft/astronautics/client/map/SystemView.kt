@@ -396,6 +396,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		val p = DoubleArray(3)
 		for (body in play.bodies) {
 			val orbit = body.orbit ?: continue
+			// (Let go of, it goes round nothing.)
+			if (play.adrift(body, t)) continue
 			// (Round its parent, or a companion star's the middle of those before it: from where it is, back along its orbit.)
 			orbit.position(t, p)
 			val centre = DoubleArray(3) { places[body]!![it] - p[it] }

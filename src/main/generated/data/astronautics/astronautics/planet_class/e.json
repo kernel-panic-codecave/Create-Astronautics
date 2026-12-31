@@ -1,0 +1,27 @@
+{
+  "hazards": [
+    "airless",
+    "heat",
+    "radiation"
+  ],
+  "letter": "E",
+  "ores": {
+    "c:ores/coal": 0.0,
+    "c:ores/copper": 1.4,
+    "c:ores/emerald": 0.2,
+    "c:ores/gold": 1.8,
+    "c:ores/lapis": 0.0,
+    "c:ores/nickel": 1.4,
+    "c:ores/platinum": 1.8,
+    "c:ores/redstone": 0.5,
+    "c:ores/uranium": 2.0
+  },
+  "volcanoes": {
+    "active": 0.9,
+    "chains": 0.0,
+    "lakes": false,
+    "lone": 0.1,
+    "shields": 0.8,
+    "size": 1.3
+  }
+}

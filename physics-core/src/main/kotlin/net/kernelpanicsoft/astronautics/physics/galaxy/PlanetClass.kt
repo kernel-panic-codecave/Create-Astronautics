@@ -105,6 +105,12 @@ class PlanetClass(
 			volcanoes = Volcanism(arcs = 0.02, lone = 0.02, chains = 0.0, shields = 0.7, active = 0.0, lakes = false),
 			// (What fell on it: iron, nickel and what goes with them; nothing water would have gathered, nor life.)
 			ores = ores("coal" to 0.0, "iron" to 1.6, "nickel" to 1.8, "gold" to 1.3, "platinum" to 1.6, "copper" to 0.6, "zinc" to 0.7, "redstone" to 0.6, "lapis" to 0.3, "emerald" to 0.3, "diamond" to 0.5))
+		// (None's found so: what a star's blast has melted, Wreck.)
+		val E = PlanetClass(own('E'), "E",
+			hazards = setOf(Hazard.AIRLESS, Hazard.HEAT, Hazard.RADIATION),
+			volcanoes = Volcanism(arcs = 0.3, lone = 0.1, chains = 0.0, shields = 0.8, size = 1.3, active = 0.9, lakes = false),
+			// (Its heavy metals sunk or boiled up through it, and what the blast itself made; nothing water or life would have.)
+			ores = ores("coal" to 0.0, "gold" to 1.8, "platinum" to 1.8, "uranium" to 2.0, "copper" to 1.4, "nickel" to 1.4, "redstone" to 0.5, "lapis" to 0.0, "emerald" to 0.2))
 		val H = PlanetClass(own('H'), "H", 0.1,
 			listOf(Found(temperature = Zone.HOT.band, mass = AIRY)), usual = Usual(330.0, 420.0, 700.0),
 			gases = air("carbon_dioxide" to 0.7, "nitrogen" to 0.3), hazards = setOf(Hazard.THIN_AIR, Hazard.UNBREATHABLE, Hazard.HEAT),
@@ -161,7 +167,7 @@ class PlanetClass(
 			ores = ores("coal" to 0.0, "gold" to 1.5, "copper" to 1.6, "lead" to 1.4, "platinum" to 1.4, "redstone" to 1.6, "lapis" to 0.0, "emerald" to 0.3))
 
 		/** The game's own classes. */
-		val ALL = listOf(D, H, J, K, L, M, N, O, P, T, Y)
+		val ALL = listOf(D, E, H, J, K, L, M, N, O, P, T, Y)
 
 		/** The temperature (K) of the ground of a world of [mass] (Earth masses) with air: its [equilibrium] one raised by its air, more for bigger worlds. */
 		fun surface(mass: Double, equilibrium: Double): Double = equilibrium + 33.0 * minOf(mass, 4.0)
