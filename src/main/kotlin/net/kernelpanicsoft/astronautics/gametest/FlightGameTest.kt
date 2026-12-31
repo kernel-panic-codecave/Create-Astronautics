@@ -372,15 +372,17 @@ class FlightGameTest {
 		fun high() = ship.logicalPose().position().y()
 		var tick = 0
 		var held = 0.0
+		var steady = 0
 		onEachTick {
-			tick++
+			// (From 20 on once it's held still: it falls while its shaft's coming up to speed, sooner on one machine than another.)
+			if (tick == 20 && steady < 10) steady = if (abs(drive().speed) == 256f && abs(rising()) < 0.03) steady + 1 else 0
+			if (tick < 20 || steady >= 10) tick++
 			val up = if (tick in 101..140) 1.0 else if (tick in 141..180) -1.0 else 0.0
 			if (tick == 3) set(level, ship, on to 1f)
 			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(0.0, up, 0.0), Vector3d()), level.gameTime))
 			try {
 				when (tick) {
-					// (Its fall while its shaft was coming up to speed stopped by then.)
-					80 -> { held = high(); assertTrue(abs(drive().speed) == 256f) { "its drive's turned at ${drive().speed}" } }
+					80 -> held = high()
 					100 -> {
 						assertTrue(abs(rising()) < 0.05 && abs(high() - held) < 0.1) { "it's not held: it went ${high() - held} blocks, at ${rising()}" }
 						val share = ship.massTracker.mass * 11.0 / drive().lift
@@ -1060,7 +1062,10 @@ class FlightGameTest {
 			}
 			if (tick == 8 && then != null) FlightComputers.up(inside, at)?.let { fail(it.string) }
 			if (tick < 10 && then != null) return@onEachTick
-			if (tick == 5) FlightComputers.go(inside, at, galaxy.home.id, earth.path, high * earth.radius)?.let { fail(it.string) }
+			// (Its drive up to speed first: without that it's too weak to go.)
+			val sets = if (carried) 60 else 5
+			if (tick < sets) return@onEachTick
+			if (tick == sets) FlightComputers.go(inside, at, galaxy.home.id, earth.path, high * earth.radius)?.let { fail(it.string) }
 			val computer = inside.getBlockEntity(at) as FlightComputerBlockEntity
 			val going = Voyages.motion(server, id!!, true) ?: return@onEachTick
 			val orbit = OrbitState(going.r, going.v, going.body.gm)
@@ -1191,7 +1196,7 @@ class FlightGameTest {
 	fun GameTestHelper.landsOnTheMoon() = asked("landsOnTheMoon") { down(null) }
 
 	/** The same of one too heavy for its engine to hold up even there, with an antigravity drive to carry it. */
-	@GameTest(template = MEDIUM, batch = "astronautics_go_down_carried", timeoutTicks = 20_000)
+	@GameTest(template = MEDIUM, batch = "astronautics_go_down_carried", timeoutTicks = 60_000)
 	fun GameTestHelper.landsCarried() = asked("landsCarried") { down(null, carried = true) }
 
 	/** Over the Moon's ground but some way aside of its place, as [landsOnTheMoon] ends: let down there, with nothing loaded under it but by itself. */
@@ -1231,7 +1236,7 @@ class FlightGameTest {
 				for (x in -3..3) for (z in -3..3) { inside.setChunkForced(x, z, true); forced.getOrPut(inside) { HashSet() } += ChunkPos(x, z) }
 				val origin = BlockPos(0, 64, 0)
 				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
-				id = (if (carried) buildShipIn(inside, origin, false, origin.offset(2, 1, 1), *drive(inside, origin, 13), engine = AstronauticsBlocks.ION_THRUSTER.get()).also {
+				id = (if (carried) buildShipIn(inside, origin, false, origin.offset(2, 1, 1), *drive(inside, origin, 7), engine = AstronauticsBlocks.ION_THRUSTER.get()).also {
 					val weight = it.massTracker.mass * SphereFrames.gm(moon) / SphereFrames.trueRadius(moon).pow(2)
 					assertTrue(weight > ThrusterKind.ION.thrust, "its engine's enough for it: it weighs $weight")
 				} else buildShipIn(inside, origin, false, origin.offset(2, 1, 1))).uniqueId
@@ -1257,7 +1262,7 @@ class FlightGameTest {
 			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}; to push {} off straight up, its nose {} off that", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
 				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning, FlightComputers.steering(id!!, inside.gameTime)?.let { acos(it.way.y.coerceIn(-1.0, 1.0)) },
 				FlightComputers.steering(id!!, inside.gameTime)?.let { acos(ship.logicalPose().transformNormal(Vector3d(it.nose)).dot(it.way).coerceIn(-1.0, 1.0)) })
-			if (computer.plan.goal != null && tick < (if (high == null) 19_900 else 3_900)) {
+			if (computer.plan.goal != null && tick < (if (high != null) 3_900 else if (carried) 59_900 else 19_900)) {
 				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
 				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)

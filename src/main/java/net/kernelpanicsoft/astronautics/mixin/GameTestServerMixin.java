@@ -33,11 +33,12 @@ abstract class GameTestServerMixin {
 	/**
 	 * While a level's chunks are being made, ticks go no faster than the game's twenty a second: a gametest server's go
 	 * as fast as they can, and on a slow or busy machine a test waiting on a chunk runs out of them before it's made.
+	 * With {@code -Dastronautics.testRate=100}, that many a second (long flights, with little to wait for).
 	 */
 	@Inject(method = "waitUntilNextTick", at = @At("TAIL"))
 	private void astronautics$chunksKeepUp(CallbackInfo ci) {
 		MinecraftServer server = (MinecraftServer) (Object) this;
-		long until = System.nanoTime() + 50_000_000L;
+		long until = System.nanoTime() + 1_000_000_000L / Integer.getInteger("astronautics.testRate", 20);
 		while (System.nanoTime() < until) {
 			boolean making = false;
 			for (ServerLevel level : server.getAllLevels()) making |= level.getChunkSource().chunkMap.hasWork();
