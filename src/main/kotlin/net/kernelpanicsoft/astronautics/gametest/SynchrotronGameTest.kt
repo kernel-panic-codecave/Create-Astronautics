@@ -145,7 +145,7 @@ class SynchrotronGameTest {
 	/** A synchrotron feeding an accelerator, that feeding a wider one, and that making exotic matter of beads; what feeds makes nothing; broken, it's all dropped. */
 	@GameTest(template = SMALL, batch = "astronautics_accelerator_runs", timeoutTicks = 4000)
 	fun GameTestHelper.beamsLedOnAndOn() {
-		val at = absolutePos(BlockPos(1, 60, 1))
+		val at = absolutePos(BlockPos(1, 90, 1))
 		val player = makeMockPlayer(GameType.SURVIVAL)
 		val chunks = ChunkPos.rangeClosed(ChunkPos(at.offset(-16, 0, -64)), ChunkPos(at.offset(112, 0, 64))).toList()
 		for (chunk in chunks) level.setChunkForced(chunk.x, chunk.z, true)
@@ -202,7 +202,8 @@ class SynchrotronGameTest {
 			}
 			if (wide.items.getStackInSlot(AcceleratorChamberBlockEntity.EXOTIC).isEmpty) return@onEachTick
 			CreateAstronautics.LOGGER.info("Accelerator: full after {} ticks, exotic matter after {}", full, tick)
-			assertTrue(wide.beads == 1 && piped.extractItem(AcceleratorChamberBlockEntity.EXOTIC, 1, false).item === AstronauticsBlocks.EXOTIC_MATTER.get()) { "${wide.beads} beads over" }
+			val over = wide.beads + wide.items.getStackInSlot(AcceleratorChamberBlockEntity.PRESSED).count
+			assertTrue(over == 1 && piped.extractItem(AcceleratorChamberBlockEntity.EXOTIC, 1, false).item === AstronauticsBlocks.EXOTIC_MATTER.get()) { "$over beads over" }
 			val items = AABB(at.offset(48, 0, 0)).inflate(64.0)
 			val wanted = listOf(AstronauticsBlocks.CONTAINMENT_RING.get() to Accelerator.pieces(48) - 6, AstronauticsBlocks.ACCELERATOR_BOOSTER.get() to 5, AstronauticsBlocks.BEAM_LINE.get() to lines)
 			level.destroyBlock(wide.places()[2].above(), true)
