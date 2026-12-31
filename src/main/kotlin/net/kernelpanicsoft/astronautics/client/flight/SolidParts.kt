@@ -1,6 +1,5 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
-import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import com.mojang.blaze3d.vertex.PoseStack
 import dev.engine_room.flywheel.api.visualization.VisualizationManager
 import dev.ryanhcode.sable.Sable
@@ -45,13 +44,13 @@ object SolidParts {
 	private fun ship(entity: BlockEntity): ClientSubLevel? =
 		(Sable.HELPER.getContaining(entity) as? ClientSubLevel)?.takeIf { SableDynamicDirectionalShading.isEnabled() }
 
-	/** [part]'s texture on [entity]: the block it's styled as, if it takes it, or the metal. */
-	fun skin(entity: BlockEntity, part: SolidPart): Skin {
+	/** [part]'s texture on [entity], as [look] has it: the block it's styled as, if it takes it, or the metal. */
+	fun <T : BlockEntity> skin(entity: T, look: FlightLook<T>, part: SolidPart): Skin {
 		val minecraft = Minecraft.getInstance()
 		val material = styled(entity).takeIf { part.styleable }
-		val casing = if (material != null) material.block === AstronauticsBlocks.INCONEL_CASING.get() else part.texture == JoinedCasing.PLAIN
-		if (casing) return Skin(minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(JoinedCasing.JOINED), null, part.joins)
-		if (material != null) return Skin(minecraft.blockRenderer.blockModelShaper.getParticleIcon(material), null)
+		val mesh = FlightMeshes.meshes[part.mesh]
+		if (material == null && mesh != null && part.texture == JoinedCasing.PLAIN) return Skin(minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(JoinedCasing.JOINED), null, mesh.joined(part.joins))
+		if (material != null) return JoinedStyle.skin(entity, look, part) ?: Skin(minecraft.blockRenderer.blockModelShaper.getParticleIcon(material), null)
 		return Skin(minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(part.texture ?: METAL), part.tile)
 	}
 
@@ -91,7 +90,7 @@ object SolidParts {
 			val local = placement(entity, look, part, mesh, effect)
 			val toView = Matrix4f(pose.pose()).mul(local)
 			val normals = Matrix3f(pose.normal()).mul(Matrix3f(local))
-			val skin = skin(entity, part)
+			val skin = skin(entity, look, part)
 			val tint = tint(entity, part, effect)
 			for ((face, quad) in mesh.quads.withIndex()) {
 				local.transformDirection(n.set(quad.normal)).normalize()

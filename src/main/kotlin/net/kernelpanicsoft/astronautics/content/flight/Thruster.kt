@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level
 import com.mojang.serialization.MapCodec
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.minecraft.core.BlockPos
+import net.minecraft.world.level.BlockAndTintGetter
 import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
@@ -78,6 +79,9 @@ open class ThrusterBlock(properties: BlockBehaviour.Properties, val kind: Thrust
 		super.setPlacedBy(level, pos, state, placer, stack)
 		if (!level.isClientSide) build(level, pos, state)
 	}
+
+	override fun getAppearance(state: BlockState, level: BlockAndTintGetter, pos: BlockPos, side: Direction, queryState: BlockState?, queryPos: BlockPos?): BlockState =
+		Copycat.appearance(state, level, pos, pos, side, queryPos)
 
 	override fun onRemove(state: BlockState, level: Level, pos: BlockPos, newState: BlockState, movedByPiston: Boolean) {
 		if (!state.`is`(newState.block) && !level.isClientSide && !movedByPiston) {

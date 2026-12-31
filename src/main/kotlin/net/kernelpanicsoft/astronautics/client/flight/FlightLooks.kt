@@ -7,7 +7,6 @@ import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
-import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.DirectionalBlock
 import net.minecraft.world.level.block.entity.BlockEntity
@@ -35,13 +34,13 @@ class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: B
 /** One of the eight by eight tiles of a sheet of connected textures (Create's casings'): the [x]th across, the [y]th down. */
 data class SheetTile(val x: Int, val y: Int)
 
-/** What a mesh is drawn in: a block atlas [sprite], or a [tile] of it; or, a sheet of joined textures, the tile that goes with each face, running on past its block on [joins]' sides. */
-data class Skin(val sprite: TextureAtlasSprite, val tile: SheetTile?, val joins: Set<Direction>? = null) {
+/** What a mesh is drawn in: a block atlas [sprite], or a [tile] of it; or, of a sheet of joined textures, the tile that goes with each face ([tiles]). The sheet's [size] by [size] tiles. */
+data class Skin(val sprite: TextureAtlasSprite, val tile: SheetTile?, val tiles: List<SheetTile>? = null, val size: Int = 8) {
 	/** Where in the atlas corner [corner] of [mesh]'s [n]th face is. */
-	fun u(mesh: SolidMesh, n: Int, corner: Int): Float = mesh.quads[n].uvs[corner * 2].let { u -> tile(mesh, n)?.let { sprite.getU((it.x + u.coerceIn(INSET, 1f - INSET)) / 8f) } ?: sprite.getU(u) }
-	fun v(mesh: SolidMesh, n: Int, corner: Int): Float = mesh.quads[n].uvs[corner * 2 + 1].let { v -> tile(mesh, n)?.let { sprite.getV((it.y + v.coerceIn(INSET, 1f - INSET)) / 8f) } ?: sprite.getV(v) }
+	fun u(mesh: SolidMesh, n: Int, corner: Int): Float = mesh.quads[n].uvs[corner * 2].let { u -> tile(n)?.let { sprite.getU((it.x + u.coerceIn(INSET, 1f - INSET)) / size) } ?: sprite.getU(u) }
+	fun v(mesh: SolidMesh, n: Int, corner: Int): Float = mesh.quads[n].uvs[corner * 2 + 1].let { v -> tile(n)?.let { sprite.getV((it.y + v.coerceIn(INSET, 1f - INSET)) / size) } ?: sprite.getV(v) }
 
-	private fun tile(mesh: SolidMesh, n: Int): SheetTile? = joins?.let { mesh.joined(it)[n] } ?: tile
+	private fun tile(n: Int): SheetTile? = tiles?.get(n) ?: tile
 
 	private companion object {
 		/** How far in from a tile's edge it's kept: never its neighbour's. */
@@ -107,10 +106,9 @@ object ThrusterLook : FlightLook<ThrusterBlockEntity>() {
 	fun parts(open: String, material: BlockState?): List<SolidPart> {
 		val closed = "${open}_closed"
 		val model = if (material != null && FlightMeshes.meshes.containsKey(mesh(closed, "casing"))) closed else open
-		// (A large one's casing, if it's inconel's, is framed round the whole of it; another block's is that block's face
-		// on each block of it.)
-		val inconel = material == null || BuiltInRegistries.BLOCK.getKey(material.block) == CreateAstronautics.id("inconel_casing")
-		val panel = inconel && FlightMeshes.meshes.containsKey(mesh(model, "panel"))
+		// (A large one's casing, unstyled, is framed round the whole of it; a block's is that block's face on each block of it, joined to
+		// those round it if the block's are: JoinedStyle.)
+		val panel = material == null && FlightMeshes.meshes.containsKey(mesh(model, "panel"))
 		return listOf(
 			if (panel) SolidPart(mesh(model, "panel"), WHITE, texture = CASING) else SolidPart(mesh(model, "casing"), WHITE, styleable = true, texture = CASING),
 			SolidPart(mesh(model, "metal"), WHITE, texture = INCONEL),

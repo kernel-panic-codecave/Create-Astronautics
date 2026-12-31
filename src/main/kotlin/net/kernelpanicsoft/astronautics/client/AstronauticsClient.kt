@@ -40,6 +40,7 @@ import net.kernelpanicsoft.astronautics.client.space.SwiftSky
 import net.kernelpanicsoft.astronautics.client.space.WarpWake
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterLook
 import net.kernelpanicsoft.astronautics.client.flight.GyroscopeLook
+import net.kernelpanicsoft.astronautics.client.flight.JoinedStyle
 import net.kernelpanicsoft.astronautics.client.flight.FlightPartVisual
 import net.kernelpanicsoft.astronautics.client.flight.ControlPanelRenderer
 import net.kernelpanicsoft.astronautics.client.flight.PanelLook
@@ -106,6 +107,7 @@ object AstronauticsClient {
 		val casing = AstronauticsBlocks.INCONEL_CASING.id
 		val joined = CTSpriteShifter.getCT(AllCTTypes.OMNIDIRECTIONAL, casing.withPrefix("block/"), casing.withPath { "block/${it}_connected" })
 		CreateClient.MODEL_SWAPPER.customBlockModels.register(casing) { model -> CTModel(model, SimpleCTBehaviour(joined)) }
+		JoinedStyle.init()
 		FrameShifts.init()
 		SeatedLook.init()
 		VentSteam.init()

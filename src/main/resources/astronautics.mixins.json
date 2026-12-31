@@ -11,6 +11,7 @@
     "client.ponder.PonderUIMixin",
     "client.BlockEntityRenderDispatcherMixin",
     "client.create.AnimationTickHolderMixin",
+    "client.create.CTModelAccessor",
     "client.create.RotatingInstanceMixin",
     "client.create.TrackVisualMixin",
     "client.create.TrackRendererMixin",

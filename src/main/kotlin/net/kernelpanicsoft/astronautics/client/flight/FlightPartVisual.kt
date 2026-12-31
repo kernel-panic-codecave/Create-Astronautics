@@ -36,7 +36,7 @@ import java.util.function.Consumer
  * A flight part's solid parts on Flywheel (its [look]): an instance each, of its mesh in its texture (FlightMeshes,
  * SolidParts' texture and tint), lit by the world's light where each fragment is (smooth: shader light from the
  * sections round it) and shaded as blocks are; moved each frame by its effect's values (FlightEffects, shared with its
- * renderer, which draws its Flare effects). Rebuilt when it's styled otherwise (Copycat).
+ * renderer, which draws its Flare effects). Rebuilt when it's styled otherwise (Copycat), or joined to others round it (JoinedStyle).
  */
 class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private val entity: T, partialTick: Float, private val look: FlightLook<T>) :
 	AbstractVisual(context, entity.level!!, partialTick), BlockEntityVisual<T>, ShaderLightVisual, SimpleDynamicVisual {
@@ -44,6 +44,7 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 	private var instances: List<Pair<SolidPart, TransformedInstance>> = emptyList()
 	private var builtFor: BlockState? = null
 	private var builtBy: Any? = null
+	private var builtJoined: Any? = null
 	private var built = false
 
 	/** The light its parts were last lit by, and whether they've been put in their places since they were made. */
@@ -58,6 +59,7 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		instances.forEach { it.second.delete() }
 		builtFor = SolidParts.styled(entity)
 		builtBy = look.key(entity)
+		builtJoined = JoinedStyle.of(entity)
 		// (Reaching other sections than it did.)
 		if (builtBy != sectionsFor && look.lit(entity) != null) collector?.let(::setSectionCollector)
 		built = true
@@ -67,7 +69,7 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		val parts = if (SolidParts.drawnByRenderer(entity)) emptyList() else look.parts(entity)
 		instances = parts.mapNotNull { part ->
 			val mesh = FlightMeshes.meshes[part.mesh] ?: return@mapNotNull null
-			val instance = instancerProvider().instancer(InstanceTypes.TRANSFORMED, model(part.mesh, mesh, SolidParts.skin(entity, part), part.glow)).createInstance()
+			val instance = instancerProvider().instancer(InstanceTypes.TRANSFORMED, model(part.mesh, mesh, SolidParts.skin(entity, look, part), part.glow)).createInstance()
 			colour(instance, SolidParts.tint(entity, part, null))
 			instance.light(if (part.glow) LightTexture.FULL_BRIGHT else light)
 			part to instance
@@ -75,7 +77,7 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 	}
 
 	override fun beginFrame(context: DynamicVisual.Context) {
-		if (!built || SolidParts.styled(entity) != builtFor || look.key(entity) != builtBy) build()
+		if (!built || SolidParts.styled(entity) != builtFor || look.key(entity) != builtBy || JoinedStyle.of(entity) !== builtJoined) build()
 		val effect = FlightEffects.of(entity, look)
 		effect.step(1f, context.partialTick())
 		// (Looked up each frame: Flywheel isn't told, here, of a lamp put down or taken away beside it, nor are its sections'.)
@@ -135,13 +137,13 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		/** The same, lit from within: as bright whichever way it faces, and in the dark. */
 		private val GLOWING = SimpleMaterial.builderOf(Materials.SOLID_BLOCK).cardinalLightingMode(CardinalLightingMode.OFF).build()
 
-		private data class ModelKey(val mesh: ResourceLocation, val texture: ResourceLocation, val tile: SheetTile?, val joins: Set<Direction>?, val glow: Boolean)
+		private data class ModelKey(val mesh: ResourceLocation, val texture: ResourceLocation, val tile: SheetTile?, val tiles: List<SheetTile>?, val glow: Boolean)
 
 		/** Each mesh in each texture, as a model (made once; let go when resources reload: FlightMeshes). */
 		private val models = ConcurrentHashMap<ModelKey, Model>()
 
 		private fun model(id: ResourceLocation, mesh: SolidMesh, skin: Skin, glow: Boolean): Model =
-			models.computeIfAbsent(ModelKey(id, skin.sprite.contents().name(), skin.tile, skin.joins, glow)) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, skin), id.toString()), if (glow) GLOWING else MATERIAL) }
+			models.computeIfAbsent(ModelKey(id, skin.sprite.contents().name(), skin.tile, skin.tiles, glow)) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, skin), id.toString()), if (glow) GLOWING else MATERIAL) }
 
 		fun forget() {
 			models.clear()

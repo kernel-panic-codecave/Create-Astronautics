@@ -23,6 +23,7 @@ import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.BlockAndTintGetter
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelReader
@@ -97,6 +98,9 @@ class BoundingBlock(properties: BlockBehaviour.Properties) : Block(properties), 
 		val main = main(level, pos) ?: return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
 		return level.getBlockState(main).useItemOn(stack, level, player, hand, BlockHitResult(hit.location, hit.direction, main, hit.isInside))
 	}
+
+	override fun getAppearance(state: BlockState, level: BlockAndTintGetter, pos: BlockPos, side: Direction, queryState: BlockState?, queryPos: BlockPos?): BlockState =
+		main(level, pos)?.let { Copycat.appearance(state, level, pos, it, side, queryPos) } ?: state
 
 	companion object {
 		/** Whether it collides. */

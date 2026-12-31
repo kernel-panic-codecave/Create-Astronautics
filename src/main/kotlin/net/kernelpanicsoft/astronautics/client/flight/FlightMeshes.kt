@@ -73,6 +73,7 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 	override fun apply(prepared: Map<ResourceLocation, SolidMesh>, resources: ResourceManager, profiler: ProfilerFiller) {
 		meshes = prepared
 		FlightPartVisual.forget()
+		JoinedStyle.forget()
 	}
 
 	private fun mesh(lines: List<String>): SolidMesh {
