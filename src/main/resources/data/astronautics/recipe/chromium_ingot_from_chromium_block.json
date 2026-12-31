@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "astronautics:chromium_block"
+    }
+  ],
+  "result": {
+    "count": 9,
+    "id": "astronautics:chromium_ingot"
+  }
+}

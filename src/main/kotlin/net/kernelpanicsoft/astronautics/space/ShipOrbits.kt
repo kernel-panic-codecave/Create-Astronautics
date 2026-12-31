@@ -54,16 +54,16 @@ object ShipOrbits {
 
 	/** The ships in space in [star]'s system now. */
 	fun of(server: MinecraftServer, star: Long): Told {
-		val galaxy = GalaxyWorld.of(server)
 		val t = LocalFrames.now(server)
-		val frames = { key: ResourceKey<Level> -> LocalFrames.frame(server, key) }
-		val ships = FarShips.data(server).known.filterKeys { LocalFrames.frame(server, it) != null }.flatMap { (key, there) ->
-			there.by.values.mapNotNull { ship ->
-				val going = ShipMotion.of(galaxy, frames, key, there.sea, ship.at, ship.velocity, t)?.takeIf { it.star == star && it.body.star <= 0 } ?: return@mapNotNull null
-				Ship(ship.id, ship.name, going.body.path, going.r.toList(), going.v.toList(), LocalFrames.frame(server, key)?.pace ?: 1.0)
-			}
-		}
+		val ships = FarShips.data(server).known.flatMap { (key, there) -> there.by.values.mapNotNull { ship -> find(server, key, there.sea, ship, t)?.takeIf { it.first == star }?.second } }
 		return Told(star, t, ships)
+	}
+
+	/** Which star's system [ship] (in [level], whose sea's at [sea]) is in, at play time [t], and its orbit there; null if it's not in space, or falling to a star. */
+	fun find(server: MinecraftServer, level: ResourceKey<Level>, sea: Int, ship: FarShips.Known, t: Double): Pair<Long, Ship>? {
+		val frame = LocalFrames.frame(server, level) ?: return null
+		val going = ShipMotion.of(GalaxyWorld.of(server), { key -> LocalFrames.frame(server, key) }, level, sea, ship.at, ship.velocity, t)?.takeIf { it.body.star <= 0 } ?: return null
+		return going.star to Ship(ship.id, ship.name, going.body.path, going.r.toList(), going.v.toList(), frame.pace)
 	}
 
 	/** One told of, as [play]'s map has it: its orbit round [body], and the [points] along it from its middle (a lap; unbound, till it's out of its reach). */

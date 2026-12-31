@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** A chunk's columns as the map has them, by their place in it (z then x): read on the client's thread, put in the map on its own. */
-class ChunkColumns(val chunkX: Int, val chunkZ: Int) {
+class ChunkColumns(val chunkX: Int, val chunkZ: Int, val time: Int) {
 	val tops = arrayOfNulls<BlockState>(256)
 	val fluids = arrayOfNulls<BlockState>(256)
 	val depths = IntArray(256)
@@ -32,16 +32,25 @@ class ChunkColumns(val chunkX: Int, val chunkZ: Int) {
 /** What's at a place on the map: its height, its top block and its biome. */
 class MapSpot(val x: Int, val z: Int, val height: Int, val block: BlockState, val biome: String)
 
+/** Where a map's pictures come from, tile by tile ([MapTextures]): those asked for, now and whenever they change. */
+interface MapPictures {
+	/** A picture to put on the graphics card (null: there's nothing there), and what it's of. */
+	class Ready(val key: MapKey, val image: NativeImage?)
+
+	val ready: ConcurrentLinkedQueue<Ready>
+
+	/** Asks for [key]'s picture, now and whenever it changes, till it's no longer [unwant]ed. */
+	fun want(key: MapKey)
+	fun unwant(key: MapKey)
+}
+
 /**
  * One level's ground as this player's seen it (docs/space.md: The ground's map), in [dir]: its tiles (`0/<x>_<z>.map`) and the pyramid of
  * pictures over them (`<level>/<x>_<z>.pic`). All of its own is done on the map's thread ([THREAD]); from others, [add] and
  * the pictures asked for ([want]) that come back through [ready].
  */
-class GroundMap(val dir: Path, private val painter: MapPainter) {
-	/** A picture to put on the graphics card (null: there's nothing there), and what it's of. */
-	class Ready(val key: MapKey, val image: NativeImage?)
-
-	val ready = ConcurrentLinkedQueue<Ready>()
+class GroundMap(val dir: Path, private val painter: MapPainter) : MapPictures {
+	override val ready = ConcurrentLinkedQueue<MapPictures.Ready>()
 
 	// The map's thread's own.
 	private class Held(val tile: MapTile) { var unsaved = false }
@@ -81,15 +90,45 @@ class GroundMap(val dir: Path, private val painter: MapPainter) {
 		}
 		if (news > 0) {
 			learned += news
+			held.tile.seen(columns.chunkX and 15, columns.chunkZ and 15, columns.time)
+			unshared += key
 			held.unsaved = true
 			stale += key
 			redraw += key
 		}
 	}
 
-	/** Asks for [key]'s picture, now and whenever it changes, till it's no longer [unwant]ed. */
-	fun want(key: MapKey) { if (wanted.add(key)) later("a picture") { draw(key) } }
-	fun unwant(key: MapKey) { wanted -= key }
+	override fun want(key: MapKey) { if (wanted.add(key)) later("a picture") { draw(key) } }
+	override fun unwant(key: MapKey) { wanted -= key }
+
+	/** Tiles with something new in them of this player's own since they were last taken to be shared ([share]). */
+	private val unshared = LinkedHashSet<MapKey>()
+
+	/** Every tile there is and its mark ([MapTile.mark]), told to [answer] (on the map's thread). */
+	fun marks(answer: (Map<MapKey, Long>) -> Unit) = later("its tiles' marks") {
+		save()
+		unshared.clear()
+		answer(MapTile.marks(dir.resolve("0")))
+	}
+
+	/** Tile [key] as it's kept (null: there's none), told to [answer] (on the map's thread). */
+	fun tile(key: MapKey, answer: (ByteArray?) -> Unit) = later("a tile") { answer(tileAt(key)?.tile?.write()) }
+
+	/** A tile with news in it, if there's one that wasn't among the [last] told of, told to [answer] (on the map's thread). */
+	fun share(last: Set<MapKey>, answer: (MapKey, ByteArray) -> Unit) = later("a tile to share") {
+		val key = unshared.firstOrNull { it !in last } ?: return@later
+		unshared -= key
+		tileAt(key)?.let { answer(key, it.tile.write()) }
+	}
+
+	/** Someone else's tile [key] ([stored]), put in it where that's seen later. */
+	fun merge(key: MapKey, stored: ByteArray) = later("another's tile") {
+		val held = tileAt(key) ?: Held(MapTile()).also { keep(key, it) }
+		if (!held.tile.merge(MapTile.read(stored))) return@later
+		held.unsaved = true
+		stale += key
+		redraw += key
+	}
 
 	/** Whether slopes are lit: what's drawn is made again if that's news. */
 	fun relief(on: Boolean) {
@@ -133,11 +172,11 @@ class GroundMap(val dir: Path, private val painter: MapPainter) {
 	private fun draw(key: MapKey) {
 		if (key !in wanted) return
 		val picture = pictureAt(key)
-		if (picture == null) { ready += Ready(key, null); return }
+		if (picture == null) { ready += MapPictures.Ready(key, null); return }
 		val pixels = MapPainter.light(picture, key.level, relief)
 		val image = NativeImage(SIZE, SIZE, false)
 		for (i in pixels.indices) image.setPixelRGBA(i % SIZE, i / SIZE, pixels[i])
-		ready += Ready(key, image)
+		ready += MapPictures.Ready(key, image)
 	}
 
 	/** The pyramid over what's changed, made again from the bottom up. */

@@ -5,8 +5,11 @@ import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
+import net.minecraft.core.Direction
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.DirectionalBlock
+import net.minecraft.world.level.block.state.BlockState
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import kotlin.math.PI
@@ -60,9 +63,7 @@ abstract class FlightLook<T : FlightPartBlockEntity> {
 	protected fun mesh(model: String, part: String): ResourceLocation = CreateAstronautics.id("$model/$part")
 
 	companion object {
-		val CASING_METAL = Vector3f(0.5f, 0.53f, 0.57f)
 		val DARK_METAL = Vector3f(0.32f, 0.33f, 0.36f)
-		val ROTOR_METAL = Vector3f(0.7f, 0.62f, 0.42f)
 		private const val DEGREES = (PI / 180.0).toFloat()
 
 		/** Rotates [m] by the effect's [x], [y], [z] values (degrees, by name; none: 0) as Flare's XYZ. */
@@ -72,34 +73,93 @@ abstract class FlightLook<T : FlightPartBlockEntity> {
 	}
 }
 
-/** A thruster: its casing (styleable), its nozzle (a bell, a jet, a duct), a turbine's fan (spun). */
+/**
+ * A thruster: machinery in the open on a plate of casing, its nozzle standing clear, a turbine's fan (spun); styled as a
+ * block (Copycat), closed: in a casing of that block, only its nozzle out. An RCS block, a hub of casing with its four
+ * nozzles round it, either way. Its meshes, a part a texture (and its items, the same), are
+ * src/main/models/flare/thruster_obj.py's, their textures and colours as there.
+ */
 object ThrusterLook : FlightLook<ThrusterBlockEntity>() {
 	override fun effect(entity: ThrusterBlockEntity) = ThrusterEffect(entity)
 
-	override fun parts(entity: ThrusterBlockEntity): List<SolidPart> {
-		val model = entity.kind.model ?: return emptyList()
-		val colour = entity.kind.propulsion.look.casing.let { Vector3f(it) }
-		val parts = mutableListOf(SolidPart(mesh(model, "casing"), colour, styleable = true), SolidPart(mesh(model, "nozzle"), colour))
-		if (FlightMeshes.meshes.containsKey(mesh(model, "fan"))) parts += SolidPart(mesh(model, "fan"), colour) { e, m -> turn(e, m, y = "spin") }
-		return parts
+	private val WHITE = Vector3f(1f)
+	private val INCONEL = CreateAstronautics.id("block/inconel_block")
+	private val CASING = CreateAstronautics.id("block/inconel_casing")
+	private val COPPER = create("copper/copper_roof_top")
+	private val DARK = create("dark_metal_block")
+
+	/** The parts, those it has, of [open], a thruster's model: open, or closed in [material]. */
+	fun parts(open: String, material: BlockState?): List<SolidPart> {
+		val closed = "${open}_closed"
+		val model = if (material != null && FlightMeshes.meshes.containsKey(mesh(closed, "casing"))) closed else open
+		// (A large one's casing, if it's inconel's, is framed round the whole of it; another block's is that block's face
+		// on each block of it.)
+		val inconel = material == null || BuiltInRegistries.BLOCK.getKey(material.block) == CreateAstronautics.id("inconel_casing")
+		val panel = inconel && FlightMeshes.meshes.containsKey(mesh(model, "panel"))
+		return listOf(
+			if (panel) SolidPart(mesh(model, "panel"), WHITE, texture = CASING) else SolidPart(mesh(model, "casing"), WHITE, styleable = true, texture = CASING),
+			SolidPart(mesh(model, "metal"), WHITE, texture = INCONEL),
+			// (A bell or jet pipe, all of it tilting on its gimbal.)
+			SolidPart(mesh(model, "nozzle"), Vector3f(0.9f), texture = INCONEL, move = ::gimbal),
+			SolidPart(mesh(model, "nozzle_metal"), WHITE, texture = INCONEL, move = ::gimbal),
+			SolidPart(mesh(model, "nozzle_copper"), WHITE, texture = COPPER, move = ::gimbal),
+			SolidPart(mesh(model, "nozzle_dark"), WHITE, texture = DARK, move = ::gimbal),
+			SolidPart(mesh(model, "fan"), WHITE, texture = INCONEL) { e, m -> turn(e, m, y = "spin") },
+			SolidPart(mesh(model, "copper"), WHITE, texture = COPPER),
+			SolidPart(mesh(model, "vessel"), WHITE, texture = create("fluid_tank")),
+			SolidPart(mesh(model, "frame"), WHITE, texture = create("industrial_iron_block")),
+			SolidPart(mesh(model, "dark"), WHITE, texture = DARK),
+			SolidPart(mesh(model, "plasma"), Vector3f(0.45f, 0.28f, 0.6f), texture = ResourceLocation.withDefaultNamespace("block/smooth_stone")),
+		).filter { FlightMeshes.meshes.containsKey(it.mesh) }
 	}
+
+	private fun gimbal(effect: FlareEffect<*>, m: Matrix4f) = turn(effect, m, x = "gimbal_pitch", z = "gimbal_yaw")
+
+	private fun create(texture: String): ResourceLocation = ResourceLocation.fromNamespaceAndPath("create", "block/$texture")
+
+	override fun parts(entity: ThrusterBlockEntity): List<SolidPart> = parts(entity.kind.model, entity.material)
 
 	override fun orient(entity: ThrusterBlockEntity, matrix: Matrix4f) {
 		matrix.rotate(entity.blockState.getValue(DirectionalBlock.FACING).rotation)
 	}
 }
 
-/** A gyroscope: its base (styleable), its gimbal (swung about Y), its rotor (swung with it, spinning about Z). */
+/**
+ * A gyroscope (a reaction wheel): its casing (styleable), a window in each face, and in them a pair of flywheels on a
+ * shaft for each axis it turns its ship about, each spun by the turn it's giving about it. In inconel, on Create's dark
+ * metal; its meshes (and its item, the same) are src/main/models/flare/reaction_wheel_obj.py's.
+ */
 object GyroscopeLook : FlightLook<GyroscopeBlockEntity>() {
 	override fun effect(entity: GyroscopeBlockEntity) = GyroscopeEffect(entity)
 
+	private val WHITE = Vector3f(1f)
+	private val DARK = ResourceLocation.fromNamespaceAndPath("create", "block/dark_metal_block")
+
 	private val parts = listOf(
-		SolidPart(mesh("gyroscope", "casing"), CASING_METAL, styleable = true),
-		SolidPart(mesh("gyroscope", "gimbal"), DARK_METAL) { e, m -> turn(e, m, y = "gimbal") },
-		SolidPart(mesh("gyroscope", "rotor"), ROTOR_METAL) { e, m -> turn(e, m, y = "gimbal", z = "spin") },
-	)
+		SolidPart(mesh("reaction_wheel", "casing"), WHITE, styleable = true, texture = CreateAstronautics.id("block/inconel_casing")),
+		SolidPart(mesh("reaction_wheel", "core"), Vector3f(0.62f, 0.62f, 0.68f), texture = DARK),
+	) + Direction.Axis.entries.flatMap { axis ->
+		listOf(
+			SolidPart(mesh("reaction_wheel", "rim"), WHITE, texture = CreateAstronautics.id("block/inconel_block")) { e, m -> wheel(e, m, axis) },
+			SolidPart(mesh("reaction_wheel", "weights"), WHITE, texture = DARK) { e, m -> wheel(e, m, axis) },
+			SolidPart(mesh("reaction_wheel", "spokes"), Vector3f(0.7f, 0.74f, 0.78f)) { e, m -> wheel(e, m, axis) },
+		)
+	}
+
+	/** Turns [m] from the wheels' own frame (their shaft on Y) to [axis], spun about it. */
+	private fun wheel(effect: FlareEffect<*>, m: Matrix4f, axis: Direction.Axis) {
+		when (axis) {
+			Direction.Axis.X -> m.rotateZ(-PI.toFloat() / 2f)
+			Direction.Axis.Y -> {}
+			Direction.Axis.Z -> m.rotateX(PI.toFloat() / 2f)
+		}
+		turn(effect, m, y = GyroscopeEffect.spin(axis))
+	}
 
 	override fun parts(entity: GyroscopeBlockEntity): List<SolidPart> = parts
+
+	/** The meshes it's drawn with. */
+	fun meshes(): Set<ResourceLocation> = parts.mapTo(HashSet()) { it.mesh }
 
 	override fun orient(entity: GyroscopeBlockEntity, matrix: Matrix4f) {}
 }

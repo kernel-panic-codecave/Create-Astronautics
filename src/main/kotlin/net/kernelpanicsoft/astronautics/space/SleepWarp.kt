@@ -179,8 +179,8 @@ object SleepWarp {
 		val grid = Grid.scale(galaxy, frame.parent)
 		val round = SphereFrames.body(galaxy, frame.parent)?.second
 		val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: return true
-		// (Its shell, the ground's; a giant's, its globe.)
-		val low = round?.let { (SphereFrames.shell(server, star, it) ?: SphereFrames.trueRadius(it)) * 1.01 }
+		// (Its shell, the ground's; a giant's, its globe, or run fast the top of its air.)
+		val low = round?.let { if (pace > 1.0 && it.body?.build?.giant == true) GiantAir.top(it) else (SphereFrames.shell(server, star, it) ?: SphereFrames.trueRadius(it)) * 1.01 }
 		val high = round?.let { SphereFrames.reachTrue(it) * LEAVES }
 		val inside = SphereFrames.inside(galaxy, frame.parent)?.second.orEmpty()
 		val mouths = if (SystemDimensions.starOf(frame.parent) == null) emptyList() else galaxy.star(star)?.let { galaxy.system(it).wormholes }.orEmpty()

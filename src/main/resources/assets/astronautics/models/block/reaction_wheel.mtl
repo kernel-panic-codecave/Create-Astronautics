@@ -1,0 +1,16 @@
+# src/main/models/flare/reaction_wheel_obj.py
+newmtl casing
+Kd 1.00 1.00 1.00
+map_Kd #casing
+newmtl core
+Kd 0.62 0.62 0.68
+map_Kd #dark
+newmtl rim
+Kd 1.00 1.00 1.00
+map_Kd #inconel
+newmtl weights
+Kd 1.00 1.00 1.00
+map_Kd #dark
+newmtl spokes
+Kd 0.70 0.74 0.78
+map_Kd #steel

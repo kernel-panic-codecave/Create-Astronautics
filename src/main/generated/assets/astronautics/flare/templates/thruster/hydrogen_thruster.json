@@ -22,7 +22,7 @@
             "renderType": "astronautics:flare/thruster_heat"
           }
         ],
-        "path": "astronautics:thruster_hydrogen_small/nozzle",
+        "path": "astronautics:thruster_hydrogen_small/heat",
         "positionOffset": [
           0.5,
           1.0,
@@ -34,9 +34,9 @@
           0.0
         ],
         "scaleOffset": [
-          1.015,
           1.0,
-          1.015
+          1.0,
+          1.0
         ]
       },
       "modifiers": [
@@ -174,7 +174,7 @@
             "renderType": "astronautics:flare/thruster_heat"
           }
         ],
-        "path": "astronautics:thruster_hydrogen_small/nozzle",
+        "path": "astronautics:thruster_hydrogen_small/heat_inner",
         "positionOffset": [
           0.5,
           1.0,
@@ -186,9 +186,9 @@
           0.0
         ],
         "scaleOffset": [
-          0.985,
           1.0,
-          0.985
+          1.0,
+          1.0
         ]
       },
       "modifiers": [
@@ -347,12 +347,12 @@
         "rotationOffset": [
           0.0,
           0.0,
-          0.0
+          -0.0
         ],
         "scaleOffset": [
-          0.9587762,
-          0.9587762,
-          0.9587762
+          0.8805278,
+          0.8805278,
+          0.8805278
         ]
       },
       "modifiers": [
@@ -453,36 +453,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -498,36 +498,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -543,37 +543,37 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ]
           ],
@@ -583,7 +583,7 @@
         },
         {
           "type": "veil:vec3",
-          "controller": "flame",
+          "controller": "throttle",
           "curves": [
             [
               {
@@ -691,12 +691,12 @@
         "rotationOffset": [
           0.0,
           0.0,
-          0.0
+          -0.0
         ],
         "scaleOffset": [
-          0.9587762,
-          0.9587762,
-          0.9587762
+          0.8805278,
+          0.8805278,
+          0.8805278
         ]
       },
       "modifiers": [
@@ -797,36 +797,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -842,36 +842,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -887,37 +887,37 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ]
           ],
@@ -927,7 +927,7 @@
         },
         {
           "type": "veil:vec3",
-          "controller": "flame",
+          "controller": "throttle",
           "curves": [
             [
               {
@@ -1035,12 +1035,12 @@
         "rotationOffset": [
           0.0,
           0.0,
-          0.0
+          -0.0
         ],
         "scaleOffset": [
-          0.9587762,
-          0.9587762,
-          0.9587762
+          0.8805278,
+          0.8805278,
+          0.8805278
         ]
       },
       "modifiers": [
@@ -1141,36 +1141,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -1186,36 +1186,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -1231,37 +1231,37 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -1.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 1.0
               }
             ]
           ],
@@ -1271,7 +1271,7 @@
         },
         {
           "type": "veil:vec3",
-          "controller": "flame",
+          "controller": "throttle",
           "curves": [
             [
               {

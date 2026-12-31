@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#c:ingots/inconel",
+    "#c:ingots/nickel",
+    "#c:ingots/chromium"
+  ]
+}

@@ -37,7 +37,7 @@
         "path": "astronautics:thruster_ion_small/emitter",
         "positionOffset": [
           0.5,
-          1.42,
+          1.3969,
           0.5
         ],
         "rotationOffset": [
@@ -201,18 +201,18 @@
         "path": "astronautics:thruster_flame/outer",
         "positionOffset": [
           0.5,
-          1.46,
+          1.4625,
           0.5
         ],
         "rotationOffset": [
           0.0,
           0.0,
-          0.0
+          -0.0
         ],
         "scaleOffset": [
-          0.8413197,
-          0.8413197,
-          0.8413197
+          0.89275426,
+          0.89275426,
+          0.89275426
         ]
       },
       "modifiers": [
@@ -313,36 +313,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.2375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.2375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -358,36 +358,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.2375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.2375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -403,37 +403,37 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.2375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.2375
               }
             ]
           ],
@@ -443,7 +443,7 @@
         },
         {
           "type": "veil:vec3",
-          "controller": "flame",
+          "controller": "throttle",
           "curves": [
             [
               {
@@ -545,18 +545,18 @@
         "path": "astronautics:thruster_flame/core",
         "positionOffset": [
           0.5,
-          1.46,
+          1.4625,
           0.5
         ],
         "rotationOffset": [
           0.0,
           0.0,
-          0.0
+          -0.0
         ],
         "scaleOffset": [
-          0.8413197,
-          0.8413197,
-          0.8413197
+          0.89275426,
+          0.89275426,
+          0.89275426
         ]
       },
       "modifiers": [
@@ -657,36 +657,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.2375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.2375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -702,36 +702,36 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.2375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.2375
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ]
@@ -747,37 +747,37 @@
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
+                "time": -1.0,
                 "value": 0.0
               },
               {
                 "easing": "linear",
-                "time": 8.0,
+                "time": 1.0,
                 "value": 0.0
               }
             ],
             [
               {
                 "easing": "linear",
-                "time": -8.0,
-                "value": -8.0
+                "time": -1.0,
+                "value": -0.2375
               },
               {
                 "easing": "linear",
-                "time": 8.0,
-                "value": 8.0
+                "time": 1.0,
+                "value": 0.2375
               }
             ]
           ],
@@ -787,7 +787,7 @@
         },
         {
           "type": "veil:vec3",
-          "controller": "flame",
+          "controller": "throttle",
           "curves": [
             [
               {

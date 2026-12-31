@@ -10,6 +10,7 @@ import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.FlightMarks
+import net.kernelpanicsoft.astronautics.content.flight.Gimbals
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
@@ -102,7 +103,7 @@ object FlightPhysics {
 	}
 
 	private fun fly(subLevel: ServerSubLevel, ship: ShipParts, tick: Long, dt: Double, system: SubLevelPhysicsSystem) {
-		val idle = { ship.thrusters.forEach { it.entity.fire(0.0) }; ship.gyroscopes.forEach { it.drive(0f) } }
+		val idle = { ship.thrusters.forEach { it.entity.fire(0.0) }; ship.gyroscopes.forEach { it.drive() } }
 		if (ship.panels.isEmpty()) return idle()
 		val set = ShipPanels.agree(ship.panels)
 		val controls = Flight.controls(subLevel.uniqueId, tick)
@@ -222,6 +223,8 @@ object FlightPhysics {
 				torque.sub(arm.cross(force))
 			}
 		}
+		// (Its engines first, firing: they tilt their nozzles.)
+		Gimbals.steer(ship.thrusters, throttle, com, torque)
 		// (The gyroscopes give what they can; the RCS jets fire for the rest, each by how well it turns the ship that way.)
 		val gyro = Vector3d(torque)
 		if (gyro.length() > gyroLimit) gyro.normalize(gyroLimit)
@@ -248,9 +251,9 @@ object FlightPhysics {
 		}
 		if (DEBUG && tick % 10 == 0L) CreateAstronautics.LOGGER.info("Flight {}: v {} spin {} g {}; wanted {}; throttles {}; torque {} gyro {} (limit {}); inertia {}",
 			subLevel.uniqueId, velocity, spin, gravity, wanted.toList(), throttle.toList(), torque, gyro, gyroLimit, inertia)
-		// (Each gyroscope shows its share: how hard, and which way, by the torque's sum of parts.)
-		val effort = if (gyroLimit > 0.0) (gyro.length() / gyroLimit).toFloat() * (if (gyro.x + gyro.y + gyro.z < 0.0) -1f else 1f) else 0f
-		for (g in ship.gyroscopes) g.drive(effort)
+		// (Each gyroscope shows its share about each axis: its wheels spin by it.)
+		val share = if (gyroLimit > 0.0) 1.0 / gyroLimit else 0.0
+		for (g in ship.gyroscopes) g.drive((gyro.x * share).toFloat(), (gyro.y * share).toFloat(), (gyro.z * share).toFloat())
 		if (gyro.lengthSquared() > 0.0) forces.forceTotal.applyTorqueImpulse(gyro.mul(dt))
 		// (Awake while it pushes: Sable wakes a body only when its forces change, and a held thrust doesn't.)
 		if (throttle.any { it > 0.0 } || gyro.lengthSquared() > 0.0) handle?.applyLinearAndAngularImpulse(Vector3d(), Vector3d(), true)

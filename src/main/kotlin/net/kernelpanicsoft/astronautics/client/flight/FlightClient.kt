@@ -13,7 +13,6 @@ import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.PauseScreen
 import net.minecraft.core.BlockPos
-import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
@@ -118,10 +117,10 @@ object FlightClient {
 	}
 
 	private fun held(pos: BlockPos?) {
-		if (pos == null || helm == null) HelmBar.reset()
-		if (pos != null && helm == null) Minecraft.getInstance().player?.displayClientMessage(Component.translatable("message.astronautics.helm.taken_up"), true)
+		val anew = pos == null || helm == null
 		if (pos == null || helm == null) { stickX = 0.0; stickY = 0.0; lastInput = null; looked = null; returning = null }
 		helm = pos
+		if (anew) HelmBar.reset()
 	}
 
 	/** Whether the mouse moves the yoke now: held, and not holding free look (then it turns the head as usual). */

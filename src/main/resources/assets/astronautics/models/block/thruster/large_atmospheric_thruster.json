@@ -1,0 +1,18 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "astronautics:models/block/thruster/large_atmospheric_thruster.obj",
+  "textures": {
+    "panel": "astronautics:block/inconel_casing",
+    "metal": "astronautics:block/inconel_block",
+    "nozzle": "astronautics:block/inconel_block",
+    "fan": "astronautics:block/inconel_block",
+    "copper": "create:block/copper/copper_roof_top",
+    "vessel": "create:block/fluid_tank",
+    "frame": "create:block/industrial_iron_block",
+    "dark": "create:block/dark_metal_block",
+    "nozzle_metal": "astronautics:block/inconel_block",
+    "nozzle_dark": "create:block/dark_metal_block",
+    "particle": "astronautics:block/inconel_casing"
+  }
+}

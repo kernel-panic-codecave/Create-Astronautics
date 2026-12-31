@@ -55,7 +55,7 @@ object TimeWarp {
 	private const val TELLS = 20
 
 	/** Why it's not run, or not as fast as asked. */
-	enum class Held { NONE, GROUND, ENGINES, HANDS, THROAT, ROCKS, BURN, LIMIT, EDGE, LOW }
+	enum class Held { NONE, GROUND, ENGINES, HANDS, THROAT, ROCKS, BURN, LIMIT, EDGE, LOW, AIR }
 
 	/** A frame run fast: how many times the game's pace is asked for, and why it's slower. */
 	private class Run(var asked: Double, var held: Held = Held.NONE, var edge: Int = 0)
@@ -146,6 +146,7 @@ object TimeWarp {
 	private fun refused(server: MinecraftServer, frame: LocalFrames.Frame, level: ServerLevel): Held {
 		if (frame.passage != null || frame.mouth != null) return Held.THROAT
 		if (frame.field != null) return Held.ROCKS
+		if (GiantAir.place(GalaxyWorld.of(server), frame, SpaceClock.now(server)) != null) return Held.AIR
 		if (level.players().any { !it.isSpectator && Throats.shipOf(it) == null }) return Held.GROUND
 		for (pos in Flight.loaded(level)) if ((level.getBlockEntity(pos) as? ThrusterBlockEntity)?.let { !it.kind.rcs && it.throttle > 0.0 } == true) return Held.ENGINES
 		for (ship in LocalFrames.ships(level)) {

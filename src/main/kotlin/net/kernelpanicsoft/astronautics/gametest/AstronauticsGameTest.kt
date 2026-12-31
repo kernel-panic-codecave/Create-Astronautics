@@ -65,6 +65,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<FarGroundGameTest>(only)) register<FarGroundGameTest>()
 			if (wants<RealisticLandGameTest>(only)) register<RealisticLandGameTest>()
 			if (wants<FarCavesGameTest>(only)) register<FarCavesGameTest>()
+			if (wants<MetalsGameTest>(only)) register<MetalsGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()
@@ -84,6 +85,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<LensCostClientTest>(only)) register<LensCostClientTest>()
 			if (wants<ThroatClientTest>(only)) register<ThroatClientTest>()
 			if (wants<FlightPartsClientTest>(only)) register<FlightPartsClientTest>()
+			if (wants<ReactionWheelClientTest>(only)) register<ReactionWheelClientTest>()
 			if (wants<MaglevClientTest>(only)) register<MaglevClientTest>()
 			if (wants<SpaceCrossingClientTest>(only)) register<SpaceCrossingClientTest>()
 			if (wants<OrbitClientTest>(only)) register<OrbitClientTest>()
@@ -93,6 +95,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<GasClientTest>(only)) register<GasClientTest>()
 			if (wants<LodTerrainClientTest>(only)) register<LodTerrainClientTest>()
 			if (wants<RealisticLandClientTest>(only)) register<RealisticLandClientTest>()
+			if (wants<MetalsClientTest>(only)) register<MetalsClientTest>()
 		}
 	}
 }

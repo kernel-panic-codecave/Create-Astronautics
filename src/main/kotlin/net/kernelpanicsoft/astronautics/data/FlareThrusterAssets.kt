@@ -24,20 +24,20 @@ import kotlin.math.max
  * Flight parts' Veil Flare effects (their solid parts are FlightLooks', drawn as blocks: Flywheel or their renderers),
  * sized from their low-poly OBJ shells (assets/astronautics/flare/obj/<model>/<part>, made by
  * the generators in src/main/models/flare; ThrusterShells loads them at run time as the templates' shells):
- * - a template per kind of thruster drawn so ([ThrusterKind.model]), `flare/templates/thruster/<kind>`: a hydrogen
+ * - a template per kind of thruster, `flare/templates/thruster/<kind>`: a hydrogen
  *   bell's heat glow, an ion engine's emitter, its flame (outer, core, shock diamonds, at the nozzle's exit, as long and
  *   bright as its throttle), coloured by its propulsion's look;
  * - the render types and shader programs they draw with (the GLSL is by hand: pinwheel/shaders/program/flare).
  *
  * The effects' controllers come from their hosts (ThrusterEffect): throttle, heat, light, flame
- * (length), gimbal pitch and yaw (degrees), flame_x/y/z (where the flame's moved by the gimbal, blocks).
+ * (length), gimbal pitch and yaw (degrees), flame_x/y/z (where the gimbal moves the flame's base, for each block it's out from the pivot).
  */
 internal class FlareThrusterAssets(private val output: PackOutput) : DataProvider {
 	/**
-	 * A model's part: its pivot (its `# pivot` line: blocks, from the main block's corner), height, and radius about
+	 * A model's part: its pivot (its `# pivot` line: blocks, from the main block's corner), its top over that, height, and radius about
 	 * the nozzle axis at its bottom and top (blocks).
 	 */
-	private class Part(val pivot: Vector3f, val height: Float, val bottomRadius: Float, val topRadius: Float)
+	private class Part(val pivot: Vector3f, val top: Float, val height: Float, val bottomRadius: Float, val topRadius: Float)
 
 	private val sources: Path = output.outputFolder.resolveSibling("resources").resolve("assets").resolve(CreateAstronautics.MOD_ID).resolve("flare").resolve("obj")
 	private val assets: Path = output.outputFolder.resolve("assets").resolve(CreateAstronautics.MOD_ID)
@@ -51,8 +51,7 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 			dir.name to dir.listDirectoryEntries("*.obj").associate { it.nameWithoutExtension to part(it) }
 		}
 		for (kind in ThrusterKind.ALL) {
-			val model = kind.model ?: continue
-			save(template(kind, parts.getValue(model), parts.getValue(FLAME_MODEL)), "flare/templates/thruster/${kind.id}.json")
+			save(template(kind, parts.getValue(kind.model), parts.getValue(FLAME_MODEL)), "flare/templates/thruster/${kind.id}.json")
 		}
 		for ((name, layers) in renderTypes()) save(layers, "pinwheel/rendertypes/flare/$name.json")
 		for (name in renderTypes().keys) {
@@ -75,13 +74,14 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		val bottom = vertices.minOf { it[1] }
 		val top = vertices.maxOf { it[1] }
 		fun radiusAt(y: Float) = vertices.filter { abs(it[1] - y) < 1e-3f }.maxOfOrNull { hypot(it[0], it[2]) } ?: 0f
-		return Part(pivot, top - bottom, radiusAt(bottom), radiusAt(top))
+		return Part(pivot, top, top - bottom, radiusAt(bottom), radiusAt(top))
 	}
 
 	/** [kind]'s effect: its casing, nozzle and flame layers (see the class's). */
 	private fun template(kind: ThrusterKind, parts: Map<String, Part>, flame: Map<String, Part>): JsonObject {
 		val look = kind.propulsion.look
-		val nozzle = parts.getValue(NOZZLE)
+		// (One of several nozzles: a shell for its size alone, upright, about the middle they point out from.)
+		val nozzle = parts[JET] ?: parts.getValue(NOZZLE)
 		val outer = flame.getValue(OUTER)
 		val layers = JsonArray()
 		val pivot = nozzle.pivot
@@ -89,22 +89,23 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 			vec3Modifier("gimbal_pitch", "gimbal_pitch", "model::rotation", "add", 0, -45f, 45f),
 			vec3Modifier("gimbal_yaw", "gimbal_yaw", "model::rotation", "add", 2, -45f, 45f),
 		)
-		// (Its bell's heat, as hot as it's run: a glow just outside the solid bell and one just inside it (each a shade
-		// wider or narrower, along it the same), so both its faces glow and neither fights the metal.)
-		if (look.glow > 0f) for ((name, across) in listOf(HEAT to 1.015f, "${HEAT}_inner" to 0.985f)) {
-			layers.add(layer(name, shell(kind.model!!, NOZZLE), pivot, Vector3f(across, 1f, across), JsonObject().apply {
+		// (Its bell's heat, as hot as it's run: a glow just outside the solid bell and one just inside it, shells of their
+		// own, so both its faces glow and neither fights the metal.)
+		if (look.glow > 0f) for (name in listOf(HEAT, "${HEAT}_inner")) {
+			val bell = parts[name] ?: continue
+			layers.add(layer(name, shell(kind.model, name), bell.pivot, Vector3f(1f), JsonObject().apply {
 				addProperty("class", "heat")
 				addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$HEAT_RENDER")
 				add("properties", JsonObject().apply {
 					add("Heat", floatProperty(0f))
 					// (A vec3, its third unused: Veil 4.3.2's vec2 property wants three numbers.)
-					add("NozzleSpan", vec3Property(Vector3f(0f, nozzle.height, 0f)))
+					add("NozzleSpan", vec3Property(Vector3f(0f, bell.height, 0f)))
 				})
 			}, gimbal + floatModifier("heat", "heat", "Heat", 0f, 1f, look.glow)))
 		}
 		// (An ion engine's grid face: its plasma glowing as bright as it runs.)
 		parts[EMITTER]?.let { emitter ->
-			layers.add(layer(EMITTER, shell(kind.model!!, EMITTER), emitter.pivot, Vector3f(1f), JsonObject().apply {
+			layers.add(layer(EMITTER, shell(kind.model, EMITTER), emitter.pivot, Vector3f(1f), JsonObject().apply {
 				addProperty("class", "flame")
 				addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$FLAME_RENDER")
 				add("properties", JsonObject().apply {
@@ -118,19 +119,22 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		}
 		// (The flame: scaled to the nozzle's exit, at it; its length and the gimbal's move of its base from the host.)
 		val scale = nozzle.topRadius / outer.bottomRadius * 0.9f
-		val exit = Vector3f(pivot).add(0f, nozzle.height, 0f)
 		// (Outer column, core, and the shock diamonds where its look has them, brighter the more.)
 		val plume = listOf(Triple(OUTER, look.flame, look.brightness), Triple(CORE, look.core, look.brightness * 1.4f)) +
 			(if (look.diamonds > 0f) listOf(Triple(DIAMONDS, look.core, look.brightness * 1.8f * look.diamonds)) else emptyList())
-		for ((part, colour, brightness) in plume) {
+		for ((index, way) in kind.nozzles.withIndex()) for ((part, colour, brightness) in plume) {
+			val exit = Vector3f(way.step()).mul(nozzle.top).add(pivot)
+			// (Its turn from up, degrees.)
+			val turn = Vector3f(90f * way.stepZ, 0f, -90f * way.stepX)
+			val throttle = if (kind.nozzles.size > 1) "throttle_$index" else "throttle"
 			val modifiers = gimbal + listOf(
-				vec3Modifier("flame_x", "flame_x", "model::position", "add", 0, -8f, 8f),
-				vec3Modifier("flame_y", "flame_y", "model::position", "add", 1, -8f, 8f),
-				vec3Modifier("flame_z", "flame_z", "model::position", "add", 2, -8f, 8f),
-				vec3Curves("flame_length", "flame", "model::scale", "multiply", listOf(0.7f to 1f, 0f to 1f, 0.7f to 1f)),
-				floatModifier("throttle", "throttle", "Throttle", 0f, 1f),
+				vec3Modifier("flame_x", "flame_x", "model::position", "add", 0, -1f, 1f, nozzle.height),
+				vec3Modifier("flame_y", "flame_y", "model::position", "add", 1, -1f, 1f, nozzle.height),
+				vec3Modifier("flame_z", "flame_z", "model::position", "add", 2, -1f, 1f, nozzle.height),
+				vec3Curves("flame_length", throttle, "model::scale", "multiply", listOf(0.7f to 1f, 0f to 1f, 0.7f to 1f)),
+				floatModifier("throttle", throttle, "Throttle", 0f, 1f),
 			)
-			layers.add(layer("flame_$part", shell(FLAME_MODEL, part), exit, Vector3f(scale), JsonObject().apply {
+			layers.add(layer(if (index == 0) "flame_$part" else "flame_${part}_$index", shell(FLAME_MODEL, part), exit, Vector3f(scale), JsonObject().apply {
 				addProperty("class", "flame")
 				addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$FLAME_RENDER")
 				add("properties", JsonObject().apply {
@@ -141,19 +145,19 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 					add("Diamonds", floatProperty(0f))
 					add("Brightness", floatProperty(brightness))
 				})
-			}, modifiers))
+			}, modifiers, turn))
 		}
 		return JsonObject().apply { add("layers", layers) }
 	}
 
 	private fun shell(model: String, part: String) = "${CreateAstronautics.MOD_ID}:$model/$part"
 
-	private fun layer(name: String, shell: String, position: Vector3f, scale: Vector3f, material: JsonObject, modifiers: List<JsonObject>) = JsonObject().apply {
+	private fun layer(name: String, shell: String, position: Vector3f, scale: Vector3f, material: JsonObject, modifiers: List<JsonObject>, turn: Vector3f = Vector3f()) = JsonObject().apply {
 		addProperty("name", name)
 		add("model", JsonObject().apply {
 			addProperty("path", shell)
 			add("positionOffset", vec3(position))
-			add("rotationOffset", vec3(Vector3f()))
+			add("rotationOffset", vec3(turn))
 			add("scaleOffset", vec3(scale))
 			add("materials", JsonArray().apply { add(material) })
 		})
@@ -193,9 +197,6 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 
 	private fun vec3Property(value: Vector3f) = JsonObject().apply { addProperty("type", "vec3"); add("value", vec3(value)) }
 
-	/** A curve straight through (from, from) and (to, to): the controller's value as it is, within its range. */
-	private fun identity(from: Float, to: Float) = curve(from, from, to, to)
-
 	private fun curve(t0: Float, v0: Float, t1: Float, v1: Float) = JsonArray().apply {
 		add(JsonObject().apply { addProperty("time", t0); addProperty("value", v0); addProperty("easing", "linear") })
 		add(JsonObject().apply { addProperty("time", t1); addProperty("value", v1); addProperty("easing", "linear") })
@@ -211,14 +212,14 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		add("curve", curve(from, from * gain, to, to * gain))
 	}
 
-	/** A vec3 modifier moving one [component] by the controller (as it is, over [from]..[to]); the others by nothing. */
-	private fun vec3Modifier(name: String, controller: String, property: String, mode: String, component: Int, from: Float, to: Float) = JsonObject().apply {
+	/** A vec3 modifier moving one [component] by the controller ([gain] times it, over [from]..[to]); the others by nothing. */
+	private fun vec3Modifier(name: String, controller: String, property: String, mode: String, component: Int, from: Float, to: Float, gain: Float = 1f) = JsonObject().apply {
 		addProperty("type", "veil:vec3")
 		addProperty("name", name)
 		addProperty("controller", controller)
 		addProperty("property", property)
 		addProperty("mode", mode)
-		add("curves", JsonArray().apply { for (i in 0..2) add(if (i == component) identity(from, to) else curve(from, 0f, to, 0f)) })
+		add("curves", JsonArray().apply { for (i in 0..2) add(if (i == component) curve(from, from * gain, to, to * gain) else curve(from, 0f, to, 0f)) })
 	}
 
 	/** A vec3 modifier, each component from its own (value at 0, value at 1) line over the controller's 0..1. */
@@ -235,6 +236,7 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		const val FLAME_MODEL = "thruster_flame"
 		const val HEAT = "heat"
 		const val NOZZLE = "nozzle"
+		const val JET = "jet"
 		const val OUTER = "outer"
 		const val CORE = "core"
 		const val DIAMONDS = "diamonds"

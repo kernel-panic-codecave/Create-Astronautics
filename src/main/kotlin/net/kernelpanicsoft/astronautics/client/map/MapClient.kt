@@ -59,6 +59,7 @@ object MapClient {
 		}
 		MapSurvey.init()
 		FlightComputerBlock.onOpen = { open() }
+		MapSharing.init()
 		ShipOrbits.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.told(told) }
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick() }
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { leave(true) }
@@ -88,6 +89,7 @@ object MapClient {
 		here?.let {
 			it.map.relief(AstronauticsConfig.Client.Map.relief)
 			MapSurvey.tick(level, it.map)
+			MapSharing.tick(it)
 		}
 		while (MAP.consumeClick()) open()
 		WarpBar.tick()
