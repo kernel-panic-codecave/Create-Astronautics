@@ -224,7 +224,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							colour(0x9A3A12)
 							generator(LevelStem.OVERWORLD)
 							// (Lava over half of it, and nothing high left standing.)
-							shift(Noises.CONTINENTALNESS, -0.12)
+							shift(Noises.CONTINENTALNESS, 0.02)
 							relief(0.35)
 							rule(MoltenBiomes.SEA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER, Tags.Biomes.IS_BEACH)
 							rule(MoltenBiomes.SLAG, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,

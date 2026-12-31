@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Death
 import net.kernelpanicsoft.astronautics.physics.galaxy.Wreck
+import net.kernelpanicsoft.astronautics.client.map.MapLook
+import net.kernelpanicsoft.astronautics.space.Doomed
 import net.kernelpanicsoft.astronautics.space.Grid
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
@@ -23,6 +25,7 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.core.particles.ParticleTypes
+import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.util.Mth
 import net.minecraft.world.phys.Vec3
@@ -68,6 +71,9 @@ object NovaFlash {
 	var left: Double? = null
 		private set
 
+	/** How long before it explodes (seconds) it's counted down over all. */
+	private const val COUNTED = 600.0
+
 	/** When (real time, ms) the last one was there. */
 	private var struck = NEVER
 
@@ -92,6 +98,15 @@ object NovaFlash {
 		val galaxy = GalaxyWorld.client?.takeIf { it.loosed.isNotEmpty() } ?: return null
 		val (star, away) = from(level) ?: return null
 		return if (star in galaxy.loosed) galaxy.deaths.of(star)?.let { it to away } else null
+	}
+
+	/** What's to be told of [star] in [level]: how long till it explodes, if that's known; or till its blast's here, if you're in its way. */
+	fun warning(level: ClientLevel, star: Long): Component? {
+		val galaxy = GalaxyWorld.client ?: return null
+		val death = galaxy.deaths.of(star) ?: return null
+		val till = Doomed.left(death, GalaxyWorld.years(level))
+		if (till > 0.0) return if (star in GalaxyWorld.doomed) Component.translatable("map.astronautics.doomed", Doomed.words(till)) else null
+		return left?.takeIf { from(level)?.first == star }?.let { Component.translatable("map.astronautics.blast", Doomed.words(it)) }
 	}
 
 	private fun yearly(level: ClientLevel) = GalaxyWorld.years(level) / maxOf(level.gameTime, 1L)
@@ -202,6 +217,13 @@ object NovaFlash {
 		} }
 		fun fill(alpha: Double, rgb: Int) { if (alpha > 0.004) graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), ((alpha * 255).toInt().coerceIn(0, 255) shl 24) or rgb) }
 		fill(glow, 0xFF7A20)
+		// (Its last minutes counted down, and its blast's way here.)
+		val minecraft = Minecraft.getInstance()
+		minecraft.level?.let { level ->
+			val star = Doomed.starAt(level, minecraft.player?.position() ?: return@let) ?: return@let
+			val death = GalaxyWorld.client?.deaths?.of(star) ?: return@let
+			if (Doomed.left(death, GalaxyWorld.years(level)) < COUNTED) warning(level, star)?.let { MapLook.strip(graphics, graphics.guiWidth() / 2, 7, it, 0xFF6050) }
+		}
 		fill(much, 0xFFFFFF)
 	}
 }

@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.BufferUploader
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexFormat
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlanetClass
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.lens.look.SkyLenses
 import net.kernelpanicsoft.astronautics.client.lod.BlockColours
@@ -219,7 +220,7 @@ object Globes {
 				RenderSystem.setShaderColor(1f, 1f, 1f, alpha.toFloat())
 				val bands = when { covered -> BANDS; across > 0.05 -> 128; across > 0.01 -> 64; else -> BANDS }
 				val slopes = slopes[name]
-				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
+				if (slopes == null) drawSphere(centre, radius, light, spin, ambient = if (body.body?.planetClass == PlanetClass.E) 0.8 else 0.04, modelView, projection, rgb = 0xFFFFFF, bands = bands)
 				else drawFaces(centre, radius, light, spin, ambient = 0.04, modelView, projection, bands / 2, slopes)
 				RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
 			}

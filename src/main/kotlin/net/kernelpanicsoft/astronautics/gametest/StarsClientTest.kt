@@ -1,5 +1,8 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import kotlin.math.pow
+import net.kernelpanicsoft.astronautics.client.map.MapClient
+import net.kernelpanicsoft.astronautics.client.map.MapScreen
 import net.kernelpanicsoft.archie.gametest.ClientGameTest
 import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
@@ -429,6 +432,70 @@ class StarsClientTest {
 				NeoForge.EVENT_BUS.post(PlayerEvent.PlayerLoggedInEvent(back))
 				check(!back.isAlive) { "Left the game there, and spared" }
 			}
+		}
+	}
+
+	/** A star about to explode is told of as you come to it, marked on the maps and counted down; and for an hour its radiation's in the open of its neighbours' worlds, not under rock. */
+	@ClientGameTest
+	fun ClientGameTestContext.starWarned() {
+		if (!ClientTestInput.selected("starWarned")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = false) {
+			val galaxy = computeOnClient { GalaxyWorld.client!! }
+			fun ground(star: Star) = galaxy.system(star).planets.firstOrNull { !it.build.giant && (it.orbit.a < Wreck.BREAKS || galaxy.deaths.of(star.id) == null) }
+			val (death, world, near) = galaxy.deaths.all.filter { it.sort === DeathSort.COLLAPSE && it.years > 5.0 }.sortedBy { it.years }.firstNotNullOf { death ->
+				val world = ground(galaxy.star(death.star)!!) ?: return@firstNotNullOf null
+				galaxy.near(death.place[0], death.place[1], death.place[2], 20.0).firstOrNull { galaxy.deaths.of(it.id) == null && ground(it) != null }?.let { Triple(death, world, it) }
+			}
+			val yearly = AstronauticsConfig.Server.Galaxy.yearsPerTick
+			fun at(years: Double) = onServer { server -> server.worldData.overworldData().setGameTime((years / yearly).toLong()) }
+			fun land(star: Long, path: String) = onServer { server ->
+				val of = GalaxyWorld.of(server)
+				val level = PlanetSurfaces.surface(server, star, of.system(of.star(star)!!).body(path)!!)!!
+				val player = server.playerList.players.first()
+				level.getChunk(0, 0)
+				player.teleportTo(level, 0.5, level.getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0) + 1.0, 0.5, setOf(), 0f, 0f)
+			}
+			check(computeOnClient { GalaxyWorld.doomed.isEmpty() }) { "Known before anyone's been there" }
+			// (An hour and five minutes before, in creative: then nine minutes.)
+			at(death.years - 65 * 60 * 20 * yearly)
+			land(death.star, world.path)
+			waitTicks(100)
+			check(computeOnClient { death.star in GalaxyWorld.doomed }) { "Not known by one who's there" }
+			takeScreenshot("warned_told")
+			val shown = computeOnClient { MapScreen(MapClient.here).also { screen -> it.setScreen(screen) } }
+			runOnClient { shown.toSystem(far = true) }
+			waitTicks(60)
+			check(computeOnClient { it.screen === shown }) { "The map's closed itself" }
+			takeScreenshot("warned_system")
+			val map = computeOnClient { GalaxyMapScreen(galaxy).also { screen -> it.setScreen(screen) } }
+			runOnClient { map.look(death.place[0], death.place[1], death.place[2], 60.0, 0.6) }
+			waitTicks(100)
+			takeScreenshot("warned_galaxy")
+			runOnClient { it.setScreen(null) }
+			at(death.years - 9 * 60 * 20 * yearly)
+			waitTicks(60)
+			takeScreenshot("warned_counted")
+			// (Its light at a neighbour's.)
+			val far = sqrt((0..2).sumOf { k -> (death.place[k] - galaxy.position(near, 0.0)[k]).pow(2) })
+			at(death.years + far + 0.5)
+			land(near.id, ground(near)!!.path)
+			onServer { server -> server.playerList.players.first().let { it.setGameMode(GameType.SURVIVAL); it.health = it.maxHealth; it.foodData.foodLevel = 10 } }
+			for (i in 0 until 26) { waitTicks(5); if (computeOnClient { it.player!!.health < 20f }) break }
+			waitTicks(3)
+			val open = computeOnClient { it.player!!.health }
+			takeScreenshot("warned_radiation")
+			check(open < 20f) { "No radiation in the open, $far light years off" }
+			onServer { server ->
+				val player = server.playerList.players.first()
+				for (p in BlockPos.betweenClosed(player.blockPosition().offset(-2, 3, -2), player.blockPosition().offset(2, 3, 2))) player.serverLevel().setBlockAndUpdate(p, Blocks.OBSIDIAN.defaultBlockState())
+				player.health = 20f
+			}
+			waitTicks(130)
+			check(computeOnClient { it.player!!.health } == 20f) { "Radiation under rock" }
+			at(death.years + far + 3.5)
+			onServer { server -> server.playerList.players.first().let { p -> for (q in BlockPos.betweenClosed(p.blockPosition().offset(-2, 3, -2), p.blockPosition().offset(2, 3, 2))) p.serverLevel().setBlockAndUpdate(q, Blocks.AIR.defaultBlockState()) } }
+			waitTicks(130)
+			check(computeOnClient { it.player!!.health } == 20f) { "Radiation hours after" }
 		}
 	}
 }

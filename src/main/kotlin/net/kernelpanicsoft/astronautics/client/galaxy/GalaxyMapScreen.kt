@@ -1,5 +1,9 @@
 package net.kernelpanicsoft.astronautics.client.galaxy
 
+import net.kernelpanicsoft.astronautics.space.Doomed
+import net.kernelpanicsoft.astronautics.physics.galaxy.Death
+import net.minecraft.ChatFormatting
+import net.minecraft.Util
 import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
@@ -95,6 +99,8 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 	private var tooMany = false
 
 	/** A star and where it is now (light years). */
+	private val DOOMED = 0xFFFF5040.toInt()
+
 	private class Placed(val star: Star, val x: Double, val y: Double, val z: Double)
 
 	/** A search result: what to call it, and where to fly (light years). */
@@ -214,6 +220,13 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 		project(0.0, 0.0, 0.0)?.let { (sx, sy) ->
 			ring(graphics, sx, sy, 4.0, 0xFFB070FF.toInt())
 			graphics.drawString(font, "Central black hole", sx.toInt() + 7, sy.toInt() - 4, 0xFFB070FF.toInt())
+		}
+		// Those known to be about to die, beating, and how long they have.
+		for (death in doomed()) {
+			project(death.place[0], death.place[1], death.place[2])?.let { (sx, sy) ->
+				ring(graphics, sx, sy, 5.0 + 1.5 * sin(Util.getMillis() / 250.0), DOOMED)
+				graphics.drawString(font, words(death), sx.toInt() + 9, sy.toInt() - 4, DOOMED)
+			}
 		}
 		// The selected star, ringed.
 		selected?.let { star ->
@@ -673,8 +686,13 @@ class GalaxyMapScreen(private val galaxy: Galaxy, private val parent: Screen? = 
 			lines += Component.literal("${system.planets.size} planets${if (worlds.isNotEmpty()) " ($worlds)" else ""}, ${system.wormholes.size} wormholes")
 			lines
 		}
-		graphics.renderComponentTooltip(font, lines, mouseX, mouseY)
+		graphics.renderComponentTooltip(font, lines + doomed().filter { it.star == star.id }.map { words(it).copy().withStyle(ChatFormatting.RED) }, mouseX, mouseY)
 	}
+
+	/** The stars about to die that are known, in the galaxy you're in. */
+	private fun doomed(): List<Death> = if (galaxy !== GalaxyWorld.client) emptyList() else GalaxyWorld.doomed.mapNotNull { galaxy.deaths.of(it) }.filter { it.years > years() }
+
+	private fun words(death: Death): Component = Component.translatable("map.astronautics.doomed", Doomed.words(Doomed.left(death, years())))
 
 	/** Where you are in the galaxy (light years), or null if not in it (another galaxy's preview). */
 	fun you(): DoubleArray? {

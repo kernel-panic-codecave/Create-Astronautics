@@ -123,7 +123,7 @@ object Supernovae {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { event -> for (end in ending) end.tick(event.server) }
 		// (Any the server stopped too soon to take down.)
 		NeoForge.EVENT_BUS.addListener<ServerStartedEvent> { event -> for (level in GalaxyWorld.gone(event.server)) DynamicDimensions.remove(event.server, DynamicDimensions.key(ResourceLocation.parse(level)), delete = true) }
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { ending = emptyList() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { ending = emptyList(); Doomed.forget() }
 		// (One who left on a world that's been struck since wasn't spared: the game would put them in the overworld, where they stood there.)
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { it.entity.persistentData.putString(LEFT, it.entity.level().dimension().location().toString()) }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { event ->
@@ -135,10 +135,11 @@ object Supernovae {
 		}
 	}
 
-	/** How many ways there are to tell of a death by a blast, by one's light, and of one away as it came (the language's `death.attack.astronautics.supernova.<how>.<n>`: who, on what world, by what star). */
+	/** How many ways there are to tell of a death by a blast, by one's light, and of one away as it came, by another's radiation (the language's `death.attack.astronautics.supernova.<how>.<n>`: who, on what world, by what star). */
 	const val BLASTS = 14
 	const val LIGHTS = 6
 	const val AWAYS = 3
+	const val RAYS = 4
 
 	/** Dying of one, told one way of the many there are. */
 	private class Blasted(type: Holder<DamageType>, private val how: String, private val ways: Int, private val world: String, private val star: String) : DamageSource(type) {
@@ -228,7 +229,7 @@ object Supernovae {
 			if (away <= out) continue
 			val way = Vec3(-at[0] / away, -at[1] / away, -at[2] / away)
 			for (player in level.players()) burn(level, player, star, away) {
-				level.clip(ClipContext(player.eyePosition, player.eyePosition.add(way.scale(SHADE)), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty())).type == HitResult.Type.MISS
+				clear(level, player, way.scale(SHADE))
 			}
 		}
 		for (level in server.allLevels) {
@@ -238,6 +239,15 @@ object Supernovae {
 			val away = (top.body ?: continue).orbit.a
 			for (player in level.players()) burn(level, player, star, away) { level.canSeeSky(player.blockPosition()) && LocalTime.at(level, player.x, player.z)?.dark == false }
 		}
+	}
+
+	/** Whether there's nothing in the way [to] there (blocks) from [player]'s eyes. */
+	fun clear(level: ServerLevel, player: ServerPlayer, to: Vec3): Boolean =
+		level.clip(ClipContext(player.eyePosition, player.eyePosition.add(to), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty())).type == HitResult.Type.MISS
+
+	/** [much] harm to [player] by the radiation of [star], gone off near by (Doomed). */
+	fun irradiate(player: ServerPlayer, much: Float, star: String) {
+		player.hurt(source(player.serverLevel(), "rays", RAYS, star = star), much)
 	}
 
 	private fun burn(level: Level, player: LivingEntity, star: Long, away: Double, open: () -> Boolean) {

@@ -32,6 +32,7 @@ import java.lang.Long.toHexString
 import java.util.concurrent.ConcurrentHashMap
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.Doomed
 import net.kernelpanicsoft.astronautics.space.Supernovae
 import net.neoforged.neoforge.common.NeoForge
 import net.neoforged.neoforge.event.entity.player.PlayerEvent
@@ -49,6 +50,9 @@ object GalaxyWorld {
 		/** The stars that have died since the world began: when (play time, seconds), and how many of their planets the blast has been let loose on. */
 		val dead = LinkedHashMap<Long, Pair<Double, Int>>()
 
+		/** The stars to die that anyone's been by ([Doomed]). */
+		val known = LinkedHashSet<Long>()
+
 		/** The levels (surfaces, frames) their blasts have destroyed. */
 		val gone = LinkedHashSet<String>()
 
@@ -61,6 +65,7 @@ object GalaxyWorld {
 			val stars = CompoundTag()
 			for ((star, died) in dead) stars.put(toHexString(star), CompoundTag().apply { putDouble("at", died.first); putInt("struck", died.second) })
 			tag.put("dead", stars)
+			tag.putLongArray("known", known.toLongArray())
 			tag.put("gone", ListTag().apply { for (level in gone) add(StringTag.valueOf(level)) })
 			return tag
 		}
@@ -74,6 +79,7 @@ object GalaxyWorld {
 					if (tag.contains("deaths_every")) tag.getDouble("deaths_every") else GalaxyParameters.DEATHS_EVERY).also { data ->
 					val stars = tag.getCompound("dead")
 					for (star in stars.allKeys) stars.getCompound(star).let { data.dead[parseUnsignedLong(star, 16)] = it.getDouble("at") to it.getInt("struck") }
+					tag.getLongArray("known").toCollection(data.known)
 					tag.getList("gone", Tag.TAG_STRING.toInt()).mapTo(data.gone) { it.asString }
 				}
 
@@ -110,19 +116,20 @@ object GalaxyWorld {
 			val player = event.entity as? ServerPlayer ?: return@addListener
 			val galaxy = of(player.server)
 			val data = Data.of(galaxy.parameters)
-			AstronauticsNetwork.toPlayer(player, Made(data.preset, data.stars, data.seed, data.design, data.deathsEvery, galaxy.loosed.toMap()))
+			AstronauticsNetwork.toPlayer(player, Made(data.preset, data.stars, data.seed, data.design, data.deathsEvery, galaxy.loosed.toMap(), data(player.server).known.toList()))
 		}
 	}
 
 	/** To a client: what the world's galaxy is made from (it's deterministic: the client makes its own copy). */
 	@Serializable
-	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String, val deathsEvery: Double, val loosed: Map<Long, Double>) : ClientboundPacket {
+	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String, val deathsEvery: Double, val loosed: Map<Long, Double>, val known: List<Long>) : ClientboundPacket {
 		// (Made off the main thread: a galaxy takes a while to build; the client's copy till then the one before.)
 		override fun handleOnClient(context: IPacketContext) {
 			val classes = PlanetClassFiles.classes(context.player.registryAccess())
 			val t = years(context.player.level())
 			told.clear()
 			told += loosed
+			doomed = known.toSet()
 			async {
 				val galaxy = Galaxy(Data(preset, stars, seed, design, deathsEvery).parameters(), classes)
 				for ((star, at) in told) galaxy.loose(star, at)
@@ -136,6 +143,26 @@ object GalaxyWorld {
 
 	/** The stars dead since the world began, as the client's been told of them ([Galaxy.loosed]). */
 	private val told = ConcurrentHashMap<Long, Double>()
+
+	/** The stars to die that anyone's been by, as the client's been told of them. */
+	@Volatile var doomed: Set<Long> = emptySet()
+		private set
+
+	/** To clients: the stars to die that anyone's been by. */
+	@Serializable
+	data class Known(val stars: List<Long>) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) { doomed = stars.toSet() }
+	}
+
+	/** The stars to die that anyone's been by; and another, all told. */
+	fun known(server: MinecraftServer): Set<Long> = data(server).known
+
+	fun know(server: MinecraftServer, star: Long) {
+		val data = data(server)
+		if (!data.known.add(star)) return
+		data.setDirty()
+		AstronauticsNetwork.toPlayers(server.playerList.players, Known(data.known.toList()))
+	}
 
 	/** To clients: stars that have just died, and when (play time, seconds). */
 	@Serializable
@@ -168,6 +195,7 @@ object GalaxyWorld {
 			for (level in server.allLevels) LocalTime.forget(level)
 		}
 		if (galaxy.loosed.isNotEmpty()) Supernovae.tick(server, galaxy)
+		Doomed.tick(server, galaxy)
 	}
 
 	/** [level]'s destroyed: whoever was there and isn't on now is dead as they're back ([Supernovae]). */

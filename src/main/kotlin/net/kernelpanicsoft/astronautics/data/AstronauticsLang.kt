@@ -532,6 +532,19 @@ internal object AstronauticsLang {
 	}
 
 	private fun ALanguageProvider.deaths() {
+		add("death.attack.astronautics.supernova.rays.1", "%1\$s glowed in the dark, briefly")
+		add("death.attack.astronautics.supernova.rays.2", "%1\$s got no superpowers from %3\$s's radiation")
+		add("death.attack.astronautics.supernova.rays.3", "%1\$s stayed out to watch %3\$s explode")
+		add("death.attack.astronautics.supernova.rays.4", "%1\$s took in too much of %3\$s")
+		add("message.astronautics.doomed.here", "%s is dying. It will explode in %s, and destroy everything in its system.")
+		add("message.astronautics.doomed.soon", "%s will explode in %s!")
+		add("message.astronautics.radiation", "Radiation from %s's supernova: get under cover")
+		add("map.astronautics.doomed", "Explodes in %s")
+		add("map.astronautics.blast", "The blast is here in %s")
+		add("time.astronautics.seconds", "%s s")
+		add("time.astronautics.minutes", "%s min %s s")
+		add("time.astronautics.hours", "%s h %s min")
+		add("time.astronautics.long", "%s h")
 		add("death.attack.astronautics.supernova", "%1\$s was caught in a supernova")
 		add("death.attack.astronautics.supernova.blast.1", "%1\$s went out with a bang, and so did %2\$s")
 		add("death.attack.astronautics.supernova.blast.2", "%1\$s tried to outrun a star")

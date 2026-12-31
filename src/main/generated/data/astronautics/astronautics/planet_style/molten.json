@@ -89,7 +89,7 @@
     }
   ],
   "shifts": {
-    "minecraft:continentalness": -0.12
+    "minecraft:continentalness": 0.02
   },
   "strata": {
     "crumple": 1.5,
