@@ -108,6 +108,8 @@ object HelmBar {
 		picked = -1
 		has = null
 		taken = Util.getMillis()
+		// (Sat down just before, the game's still telling how to get up: by the key that opens the throttle now.)
+		if (FlightClient.helm != null) Minecraft.getInstance().gui.setOverlayMessage(Component.empty(), false)
 	}
 
 	fun init() {
@@ -197,8 +199,9 @@ object HelmBar {
 		// (Where an item's name would be.)
 		val y = graphics.guiHeight() - if (minecraft.gameMode?.canHurtPlayer() == true) 59 else 45
 		if (now < 0) {
+			// (Where the action bar's words are, over the chat's.)
 			val rest = taken + TOLD - Util.getMillis()
-			if (page == null && rest > 0) keys(graphics, y, (rest.toFloat() / FADES).coerceAtMost(1f))
+			if (page == null && rest > 0) keys(graphics, graphics.guiHeight() - 72, (rest.toFloat() / FADES).coerceAtMost(1f))
 			return
 		}
 		val x = left + now * SLOT

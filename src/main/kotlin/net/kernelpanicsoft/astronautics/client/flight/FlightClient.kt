@@ -117,9 +117,10 @@ object FlightClient {
 	}
 
 	private fun held(pos: BlockPos?) {
-		if (pos == null || helm == null) HelmBar.reset()
+		val anew = pos == null || helm == null
 		if (pos == null || helm == null) { stickX = 0.0; stickY = 0.0; lastInput = null; looked = null; returning = null }
 		helm = pos
+		if (anew) HelmBar.reset()
 	}
 
 	/** Whether the mouse moves the yoke now: held, and not holding free look (then it turns the head as usual). */

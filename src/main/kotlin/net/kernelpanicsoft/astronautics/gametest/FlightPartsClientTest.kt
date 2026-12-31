@@ -153,6 +153,7 @@ class FlightPartsClientTest {
 			computeOnClient { it.player!!.yRot = 180f; it.player!!.xRot = 38f }
 			waitTicks(5)
 			takeScreenshot("hand_before")
+			runOnClient { it.gui.chat.clearMessages(true) }
 			// (Their own click, on whatever their eyes are on.)
 			val hit = computeOnClient { mc ->
 				val hit = mc.hitResult
