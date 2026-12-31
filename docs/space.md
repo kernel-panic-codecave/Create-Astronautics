@@ -772,7 +772,7 @@ of it from the galaxy's design and seed, so a galaxy's own, and the same on ever
   some seconds). The sky's a picture of six faces, made a piece a frame, again as you move, each new one faded in over the last; the faint
   countless stars are points in it, so dust hides them too. It's in every sky there is: space's, a planet's by night, through wormholes,
   under a shader pack. The map's the same from outside, or from in it close to.
-- **To come:** a warp's wake glowing in it (Capital ships); supernovas' remnants and dying stars' shells, with stars' lives.
+- **To come:** supernovas' remnants and dying stars' shells, with stars' lives.
 
 ## Stars' lives
 
@@ -1116,13 +1116,14 @@ space, a warp goes farther (as Cochrane's factor in Star Trek's own notes): up t
 Four light years are then 47 minutes at warp 3, eight and a half at 5, a little over one at 9; Neptune's some seconds off. Run at a world or a star, it's stopped, in orbit round it. It's switched on by B, the helm's or a
 panel's switch, the throttle how far up; or by redstone. No fuel yet (exotic and degenerate matter, with the accelerator).
 
-**A wake in spacetime** (the user's, for the plan): at warp a ship drags something like a wake, or a Mach cone, through spacetime
-behind it, besides what else relativity does there. *Proposed for how:*
-- The cone narrows with speed as sound's does, the sine of its half angle light's speed over the ship's; the lens could draw it.
-- A ship it sweeps over is shaken; long-range sensors (Space-time anomalies) pick it up.
-- **Its glow** (the user's, not a proposal): particles caught up in the shockwave light it, blue as Cherenkov light is. So it's bright in
-  gas and dust, and faint in empty space.
+**A wake in spacetime** (the user's; its look's built: WarpWake, wake.fsh): at warp a ship drags something like a wake, or a Mach cone, through spacetime
+behind it, besides what else relativity does there. From aboard:
+- A cone behind it that narrows with speed as sound's does, the sine of its half angle light's speed over the ship's.
+- **Its glow** (the user's): particles caught up in the shockwave light it, blue as Cherenkov light is. So it's bright in
+  gas and dust, by what the galaxy has there, and faint in empty space.
 - What's gathered at the bubble's front comes out as a burst ahead as the ship drops out of warp.
+
+*Still proposed:* a ship it sweeps over is shaken; long-range sensors (Space-time anomalies) pick it up; it's seen from outside.
 
 ## Ship gravity
 
