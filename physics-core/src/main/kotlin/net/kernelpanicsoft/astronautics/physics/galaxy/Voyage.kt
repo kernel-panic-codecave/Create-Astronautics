@@ -38,7 +38,10 @@ class Voyage(system: PlaySystem, private val parking: (PlayBody) -> Double, priv
 				if (coming != null) return Leg(emptyList(), arrives)
 			}
 		}
-		return ways.go(from, target, high, lead)?.let { Leg(it.burns, it.arrives) }
+		// (Out of this body's pull is left for from near it: into a circle first, if it's far off or not round.)
+		val settled = conic.eccentricity < SETTLED && conic.apoapsis < SETTLED_REACH * from.body.reach || from.body.parent == null
+		val route = if (settled || target.parent === from.body) ways.go(from, target, high, lead) else null
+		return route?.let { Leg(it.burns, it.arrives) } ?: round(from, conic, parking(from.body), lead)?.takeIf { !it.done }
 	}
 
 	/** Round its goal, or the body it's to stop at: into its circle. */
@@ -75,6 +78,10 @@ class Voyage(system: PlaySystem, private val parking: (PlayBody) -> Double, priv
 
 		/** Farther out than this many times its nearest, it's still cheap to change that. */
 		const val FAR = 2.0
+
+		/** How round, and how near in (of its body's reach), it's to be before it's sent out of its pull. */
+		const val SETTLED = 0.2
+		const val SETTLED_REACH = 0.5
 
 		/** Past this share of its body's reach it's not in orbit yet. */
 		const val REACH = 0.9

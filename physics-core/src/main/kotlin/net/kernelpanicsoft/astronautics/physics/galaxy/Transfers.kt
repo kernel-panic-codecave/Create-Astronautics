@@ -473,7 +473,7 @@ class Transfers(private val system: PlaySystem) {
 
 		/** How many waits are looked at before going to another planet, and what as long as the cheapest way there is worth (of how fast it goes round low). */
 		const val WAITS = 80
-		const val SOON = 0.3
+		const val SOON = 2.5
 		val ROUND = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1, 1 to 1, -1 to -1, 1 to -1, -1 to 1)
 
 		/** How many tries aiming takes at most, and how near its height (of it) is near enough; and leaving a body. */

@@ -103,8 +103,8 @@ class TransfersTest {
 		find()
 		val was = System.nanoTime()
 		val route = assertNotNull(find(), what)
-		println("%s: %.3f of low orbit's speed in %s, leaving %.1f laps on, %.0f there, found in %.0f ms".format(what, route.size / sqrt(earth.gm / 1.04),
-			route.burns.joinToString("+") { "%.3f".format(it.size) }, (route.burns[0].time - from.t) / Conic(from.r, from.v, from.body.gm, 0.0).period, route.arrives - route.burns[0].time, (System.nanoTime() - was) / 1e6))
+		println("%s: %.3f of low orbit's speed in %s, leaving %.1f laps on, %.0f there (%.1f h run a thousand times as fast), found in %.0f ms".format(what, route.size / sqrt(earth.gm / 1.04),
+			route.burns.joinToString("+") { "%.3f".format(it.size) }, (route.burns[0].time - from.t) / Conic(from.r, from.v, from.body.gm, 0.0).period, route.arrives - route.burns[0].time, (route.arrives - from.t) * 360 / 3.6e6, (System.nanoTime() - was) / 1e6))
 		return route
 	}
 
