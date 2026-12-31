@@ -190,7 +190,8 @@ object SleepWarp {
 		var looks = 0
 		while (true) {
 			var step = whole / LOOKS
-			val t = now + ahead
+			// (The bodies as they'll be for those in it.)
+			val t = frame.own(now) + ahead * pace
 			from.at(now + ahead * pace, r, v)
 			val out = sqrt(r.sumOf { it * it }) * grid
 			if (ahead > 0.0 && (low != null && out < low || high != null && out > high)) return false
@@ -198,7 +199,7 @@ object SleepWarp {
 			fun met(reach: Double): Boolean {
 				val off = sqrt((0..2).sumOf { (r[it] - b[it]) * (r[it] - b[it]) }) * grid - reach
 				if (ahead > 0.0 && off < 0.0) return true
-				val closing = sqrt((0..2).sumOf { (v[it] * pace - u[it]) * (v[it] * pace - u[it]) }) * grid
+				val closing = sqrt((0..2).sumOf { (v[it] - u[it]) * (v[it] - u[it]) }) * grid * pace
 				if (off > 0.0 && closing > 0.0) step = minOf(step, maxOf(off / closing * SOONER, whole / MOST_LOOKS))
 				return false
 			}

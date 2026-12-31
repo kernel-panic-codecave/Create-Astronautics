@@ -56,14 +56,17 @@ object SpaceClock {
 		}
 	}
 
-	/** Play time (seconds) in [level], [partialTick] into its tick. */
-	fun seconds(level: Level, partialTick: Float = 0f): Double {
+	/** Play time (seconds) as it is in [level], [partialTick] into its tick: a ship's on its journey may be ahead ([LocalFrames.Frame.own]). */
+	fun seconds(level: Level, partialTick: Float = 0f): Double = LocalFrames.own(level, everyones(level, partialTick))
+
+	/** Everyone's play time (seconds), [partialTick] into [level]'s tick. */
+	fun everyones(level: Level, partialTick: Float = 0f): Double {
 		val (extra, rate) = if (level is ServerLevel) data(level.server).extra to rate else told.extra to told.rate
 		return (level.gameTime + extra + partialTick * (1.0 + rate)) / 20.0
 	}
 
 	/** Play time now (seconds) on [server]. */
-	fun now(server: MinecraftServer): Double = seconds(server.overworld())
+	fun now(server: MinecraftServer): Double = everyones(server.overworld())
 
 	/** Runs it [rate] ticks a tick faster than the game's time from here on (0: as the game's). */
 	fun run(server: MinecraftServer, rate: Double) {

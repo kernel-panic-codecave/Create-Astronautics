@@ -15,7 +15,6 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.PanelSlots
 import net.kernelpanicsoft.astronautics.content.flight.panel.PanelTop
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.space.SpaceClock
-import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
@@ -375,7 +374,7 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 				burn == null -> line(2, Component.translatable("panel.astronautics.plan.empty"))
 				else -> {
 					val guide = computer.guide
-					val now = TimeWarp.own(level, SpaceClock.seconds(level))
+					val now = SpaceClock.seconds(level)
 					val size = burn.size * SphereFrames.SYSTEM_GRID
 					line(1, if (guide?.burning == true) Component.translatable("panel.astronautics.plan.burning") else Component.translatable("panel.astronautics.plan.in", Component.literal(FlightWords.clock((guide?.from ?: burn.time) - now))),
 						if (guide?.burning == true) FlightMark.BURN.colour else GLOW)

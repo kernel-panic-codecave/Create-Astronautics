@@ -99,7 +99,7 @@ object SurfaceCrossing {
 	private class Over(val frame: LocalFrames.Frame, val system: PlaySystem, val body: PlayBody, val star: Long, val grid: Double, val shell: Double)
 
 	private fun over(level: ServerLevel): Over? {
-		val frame = LocalFrames.frame(level.server, level.dimension()) ?: return null
+		val frame = LocalFrames.about(level)(level.dimension()) ?: return null
 		val (star, _) = SphereFrames.mapOf(frame.parent) ?: return null
 		val galaxy = GalaxyWorld.of(level.server)
 		val (system, body) = SphereFrames.body(galaxy, frame.parent) ?: return null

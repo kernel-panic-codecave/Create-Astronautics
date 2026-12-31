@@ -34,11 +34,10 @@ class ShipMotion(val star: Long, val play: PlaySystem, val body: PlayBody, val r
 				DoubleArray(3) { ((after[it] - c[2][it]) - (before[it] - c[0][it])) / (2 * STEP) + own[it] / SphereFrames.SYSTEM_GRID }, t)
 		}
 
-		/** [ship]'s in [level], going [velocity] in it (blocks a second), now. */
+		/** [ship]'s in [level], going [velocity] in it (blocks a second), now, by its level's time. */
 		fun of(level: ServerLevel, ship: ServerSubLevel, velocity: Vector3d): ShipMotion? {
 			if (!SpaceDimensions.isSpace(level)) return null
-			val server = level.server
-			return of(GalaxyWorld.of(server), { key -> LocalFrames.frame(server, key) }, level.dimension(), level.seaLevel, Vector3d(ship.logicalPose().position()), velocity, LocalFrames.now(server))
+			return of(GalaxyWorld.of(level.server), LocalFrames.about(level), level.dimension(), level.seaLevel, Vector3d(ship.logicalPose().position()), velocity, SpaceClock.seconds(level))
 		}
 	}
 }

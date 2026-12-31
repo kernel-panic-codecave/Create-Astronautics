@@ -17,6 +17,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.physics.toRadians
+import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.ShipOrbits
 import net.kernelpanicsoft.astronautics.space.SpaceClock
@@ -327,7 +328,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	private var marks: List<Mark> = emptyList()
 
 	/** What the server's told of the ships in [told]'s system. */
-	fun told(told: ShipOrbits.Told) { if (told.star == play.system.star.id) ships = told.ships.map { ShipOrbits.Track(play, it, told.t) } }
+	fun told(told: ShipOrbits.Told) { if (told.star == play.system.star.id) LocalFrames.looked().let { by -> ships = told.ships.map { ShipOrbits.Track(play, it, told.t, by) } } }
 
 	/** Looked at: ship [track], from where its orbit's all in sight. */
 	fun go(track: ShipOrbits.Track) {

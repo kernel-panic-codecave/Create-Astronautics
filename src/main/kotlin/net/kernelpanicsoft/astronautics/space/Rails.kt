@@ -95,8 +95,9 @@ interface Rails {
 		/** How far over or under rings a frame has their rocks to be looked for. */
 		private const val OVER = 6000.0
 
-		/** The rings' rocks round what [frame] falls round, as it has them at [t]; null if it's by none, or not going round with them. */
+		/** The rings' rocks round what [frame] falls round, as it has them at [t]; null if it's by none, or not going round with them, or it's ahead of everyone's time. */
 		fun ofRings(galaxy: Galaxy, frame: LocalFrames.Frame, t: Double): Pair<LocalFrames.Rings, OfRings>? {
+			if (frame.ahead != 0.0) return null
 			val (star, path) = SphereFrames.mapOf(frame.parent) ?: return null
 			val rocks = PlanetRings.rocks(galaxy, star, path) ?: return null
 			val grid = Grid.scale(galaxy, frame.parent)

@@ -237,7 +237,7 @@ object NaturalWormholes {
 			if (!held(level)) continue
 			frame.at(t, r, null)
 			for (link in links) {
-				if (!at(galaxy, link, star, t, m, null)) continue
+				if (!at(galaxy, link, star, frame.own(t), m, null)) continue
 				val distance = sqrt((0..2).sumOf { (r[it] - m[it]) * (r[it] - m[it]) }) * SphereFrames.SYSTEM_GRID
 				if (distance < 2.0 * MAKE) wanted += link.id
 				if (distance < MAKE && make(server, link) != null) near[frame.id] = LocalFrames.Mouth(link.id, star)
@@ -266,11 +266,13 @@ object NaturalWormholes {
 		val m = DoubleArray(3)
 		val u = DoubleArray(3)
 		frame.at(t, r, v)
-		orbit.at(t, m, u)
+		orbit.at(frame.own(t), m, u)
 		fun apart(a: DoubleArray, b: DoubleArray) = Vector3d(a[0] - b[0], a[1] - b[1], a[2] - b[2]).mul(SphereFrames.SYSTEM_GRID)
 		val from = apart(m, r)
 		if (from.length() >= JOIN) return
 		LocalFrames.shift(level, from, Vector3d(), Quaterniond(), apart(v, u))
+		// (By it as it was, by everyone's time from here on.)
+		LocalFrames.settled(frame)
 		frame.fall = orbit
 		frame.mouth = mouth
 		portal(server, frame, level)

@@ -43,7 +43,7 @@ object FarShipView {
 		private val frame = sent?.frame()
 
 		/** Where [pos] in it is at play time [t]. */
-		fun of(pos: Vector3d, t: Double): Elsewhere.Place? = Elsewhere.of(GalaxyWorld.client ?: return null, { if (it == key && frame != null) frame else LocalFrames.clientFrame(it) }, key, sea, pos, t)
+		fun of(pos: Vector3d, t: Double): Elsewhere.Place? = Elsewhere.of(GalaxyWorld.client ?: return null, { if (it == key && frame != null) LocalFrames.seen(frame) else LocalFrames.clientFrame(it) }, key, sea, pos, t)
 	}
 
 	private class Copy {

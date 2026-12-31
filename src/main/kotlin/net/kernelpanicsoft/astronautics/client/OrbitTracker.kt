@@ -89,7 +89,7 @@ object OrbitTracker {
 
 	/** The same of whoever's frame's run fast (TimeWarp): as they'd go from here at the game's own pace; null if it's not. */
 	private fun fast(level: Level, system: PlaySystem, at: Vec3, t: Double, x: DoubleArray): State? {
-		if ((LocalFrames.clientFrame(level.dimension()) ?: return null).pace == 1.0) return null
+		if ((LocalFrames.clientFrame(level.dimension()) ?: return null).gain == 0.0) return null
 		val going = ShipMotion.of(GalaxyWorld.client ?: return null, LocalFrames::clientFrame, level.dimension(), level.seaLevel, Vector3d(at.x, at.y, at.z), Vector3d(), t) ?: return null
 		if (going.play !== system) return null
 		val v = DoubleArray(3).also { system.velocity(going.body, t, it) }

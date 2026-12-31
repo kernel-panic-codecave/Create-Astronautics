@@ -211,17 +211,13 @@ object SphereFrames {
 	fun outward(level: Level, t: Double, pos: DoubleArray): Pair<ResourceKey<Level>, DoubleArray>? {
 		val server = (level as? ServerLevel)?.server
 		val galaxy = server?.let { GalaxyWorld.of(it) } ?: GalaxyWorld.client ?: return null
-		val frames: (ResourceKey<Level>) -> LocalFrames.Frame? =
-			if (server != null) { key -> LocalFrames.frame(server, key) } else LocalFrames::clientFrame
-		return outward(galaxy, frames, level.dimension(), t, pos)
+		return outward(galaxy, LocalFrames.about(level), level.dimension(), t, pos)
 	}
 
 	/** [level]'s origin as [origin] has it, on its own side (the server's frames and galaxy, or the client's). */
 	fun origin(level: Level, t: Double, r: DoubleArray?, v: DoubleArray?): ResourceKey<Level>? {
 		val server = (level as? ServerLevel)?.server
 		val galaxy = server?.let { GalaxyWorld.of(it) } ?: GalaxyWorld.client ?: return null
-		val frames: (ResourceKey<Level>) -> LocalFrames.Frame? =
-			if (server != null) { key -> LocalFrames.frame(server, key) } else LocalFrames::clientFrame
-		return origin(galaxy, frames, level.dimension(), t, r, v)
+		return origin(galaxy, LocalFrames.about(level), level.dimension(), t, r, v)
 	}
 }

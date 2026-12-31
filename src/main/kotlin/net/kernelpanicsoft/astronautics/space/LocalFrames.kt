@@ -7,7 +7,6 @@ import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import qouteall.imm_ptl.core.portal.Portal
-import kotlin.math.pow
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
@@ -45,8 +44,11 @@ import org.joml.Quaterniond
 import org.joml.Vector3d
 import java.lang.Long.parseUnsignedLong
 import java.lang.Long.toHexString
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.sqrt
 
 /**
@@ -107,25 +109,41 @@ object LocalFrames {
 	data class Rings(override val star: Long, val path: String) : Beside
 
 	/** A frame: its [id], the dimension it falls through ([parent]), and how ([fall]: its origin's, in the parent's blocks). */
-	class Frame(val id: Long, var parent: ResourceKey<Level>, fall: Conic) {
-		/** How it falls, by its own time ([own]) from [Conic.epoch] on. */
-		var fall = fall
-			set(value) {
-				// (Run fast, it's only ever a new one from then: what it's gone ahead by then's kept.)
-				if (pace != 1.0) ahead += (value.epoch - field.epoch) * (pace - 1.0)
-				field = value
-			}
-
-		/** How many times as fast as everything else it goes along its way ([TimeWarp]): [fall] is from when that was last changed. */
+	open class Frame(val id: Long, var parent: ResourceKey<Level>, var fall: Conic) {
+		/** How many times as fast as everything else it goes along its way ([TimeWarp]), [fall]'s from [Conic.epoch] on. */
 		var pace = 1.0
 			internal set
 
-		/** How far (seconds) what's in it had got ahead of play time by then, for the plans made in it. */
+		/**
+		 * How far (seconds) it's ahead of play time at play time [since], and how much more each second after ([gain]): for those in it
+		 * everything in space is as it'll be then ([own]). While it's run fast it gets on by that; after, it stays so till its journey's done,
+		 * then it's let go of over [SETTLES] seconds.
+		 */
 		var ahead = 0.0
 			internal set
+		var since = 0.0
+			internal set
+		var gain = 0.0
+			internal set
 
-		/** Play time [t] as it's gone in it: ahead of everyone's while it's run fast, and till that's been reckoned with after. */
-		fun own(t: Double): Double = t + ahead + if (pace == 1.0) 0.0 else (t - fall.epoch) * (pace - 1.0)
+		/** Whether what it's ahead by is being let go of. */
+		val settling: Boolean get() = gain != 0.0 && pace == 1.0
+
+		/** What time it is for those in it at play time [t]. */
+		fun own(t: Double): Double {
+			if (ahead == 0.0 && gain == 0.0) return t
+			val by = ahead + (t - since) * gain
+			return if (settling && by * ahead <= 0.0) t else t + by
+		}
+
+		/** Play time when it's [own] for those in it. */
+		fun play(own: Double): Double {
+			if (ahead == 0.0 && gain == 0.0) return own
+			val each = 1.0 + gain
+			if (abs(each) < 1e-9) return since
+			val t = (own - ahead + since * gain) / each
+			return if (settling && t > since + SETTLES) own else t
+		}
 
 		val key: ResourceKey<Level> get() = key(id)
 
@@ -142,11 +160,31 @@ object LocalFrames {
 		var passage: Passage? = null
 
 		/** Its origin's place and velocity in its parent at play time [t] (either may be null). */
-		fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = fall.at(if (pace == 1.0) t else fall.epoch + (t - fall.epoch) * pace, r, v)
+		open fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = fall.at(if (pace == 1.0) t else fall.epoch + (t - fall.epoch) * pace, r, v)
 
 		/** The same frame as it goes from [t] on with nothing run fast. */
-		fun still(t: Double): Frame = if (pace == 1.0) this else Frame(id, parent, DoubleArray(3).let { r -> val v = DoubleArray(3); at(t, r, v); Conic(r, v, fall.gm, t) })
+		open fun still(t: Double): Frame = if (pace == 1.0) this else stopped(t)
+
+		protected fun stopped(t: Double): Frame = Frame(id, parent, DoubleArray(3).let { r -> val v = DoubleArray(3); at(t, r, v); Conic(r, v, fall.gm, t) })
+
+		/** This as those in [by] have it: asked by their time ([own]), where it is then. */
+		fun seen(by: Frame?): Frame = if (by == null || by.ahead == 0.0 && by.gain == 0.0 || this is Seen) this else Seen(this, by)
 	}
+
+	/** [frame] by the time of those in [by]. */
+	private class Seen(private val frame: Frame, private val by: Frame) : Frame(frame.id, frame.parent, frame.fall) {
+		init {
+			pace = frame.pace; ahead = frame.ahead; since = frame.since; gain = frame.gain
+			mouth = frame.mouth; field = frame.field; passage = frame.passage
+		}
+
+		override fun at(t: Double, r: DoubleArray?, v: DoubleArray?) = frame.at(by.play(t), r, v)
+
+		override fun still(t: Double): Frame = stopped(t)
+	}
+
+	/** How long letting go of what a frame's ahead by takes (seconds). */
+	const val SETTLES = 5.0
 
 	class Data : SavedData() {
 		val frames = LinkedHashMap<Long, Frame>()
@@ -170,6 +208,8 @@ object LocalFrames {
 					putDouble("Epoch", fall.epoch)
 					putDouble("Pace", frame.pace)
 					putDouble("Ahead", frame.ahead)
+					putDouble("Since", frame.since)
+					putDouble("Gain", frame.gain)
 					frame.mouth?.let { putLong("MouthLink", it.link); putLong("MouthStar", it.star) }
 					frame.field?.let { putLong("FieldStar", it.star); putInt("FieldBelt", it.belt); putLong("FieldId", it.id) }
 					frame.passage?.let { put("Passage", it.sent().save()) }
@@ -191,7 +231,7 @@ object LocalFrames {
 					val parent = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(f.getString("Parent")))
 					val id = f.getLong("Id")
 					data.frames[id] = Frame(id, parent, Conic(r, v, f.getDouble("Pull"), f.getDouble("Epoch"))).apply {
-						if (f.contains("Pace")) { pace = f.getDouble("Pace"); ahead = f.getDouble("Ahead") }
+						if (f.contains("Pace")) { pace = f.getDouble("Pace"); ahead = f.getDouble("Ahead"); since = f.getDouble("Since"); gain = f.getDouble("Gain") }
 						if (f.contains("MouthLink")) mouth = Mouth(f.getLong("MouthLink"), f.getLong("MouthStar"))
 						if (f.contains("FieldId")) field = Field(f.getLong("FieldStar"), f.getInt("FieldBelt"), f.getLong("FieldId"))
 						if (f.contains("Passage")) passage = Passage.Sent.load(f.getCompound("Passage")).passage { ServerLifecycleHooks.getCurrentServer()?.let(GalaxyWorld::of) }
@@ -223,13 +263,15 @@ object LocalFrames {
 	@Serializable
 	data class Sent(val id: Long, val parent: String, val r: List<Double>, val v: List<Double>, val gm: Double, val epoch: Double,
 			val mouth: Mouth? = null, val passage: Passage.Sent? = null, val field: Field? = null,
-			val pace: Double = 1.0, val ahead: Double = 0.0) {
+			val pace: Double = 1.0, val ahead: Double = 0.0, val since: Double = 0.0, val gain: Double = 0.0) {
 		fun frame() = Frame(id, ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(parent)), Conic(r.toDoubleArray(), v.toDoubleArray(), gm, epoch)).also {
 			it.mouth = mouth
 			it.passage = passage?.passage(GalaxyWorld::client)
 			it.field = field
 			it.pace = pace
 			it.ahead = ahead
+			it.since = since
+			it.gain = gain
 		}
 	}
 
@@ -260,7 +302,7 @@ object LocalFrames {
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
 		frame.fall.at(frame.fall.epoch, r, v)
-		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent(), frame.field, frame.pace, frame.ahead)
+		return Sent(frame.id, frame.parent.location().toString(), r.toList(), v.toList(), frame.fall.gm, frame.fall.epoch, frame.mouth, frame.passage?.sent(), frame.field, frame.pace, frame.ahead, frame.since, frame.gain)
 	}
 
 	private fun snapshot(server: MinecraftServer) = Synced(data(server).frames.values.map(::sent))
@@ -271,8 +313,33 @@ object LocalFrames {
 		AstronauticsNetwork.toPlayers(server.playerList.players, snapshot(server))
 	}
 
-	/** The frame [key] is the dimension of as the client has it, or null. */
-	fun clientFrame(key: ResourceKey<Level>): Frame? = idOf(key)?.let { client[it] }
+	/** On the client: the level looked from. */
+	@JvmField
+	var looking: () -> ResourceKey<Level>? = { null }
+
+	/** The frame [key] is the dimension of as the client has it, by the time of the level it's looked from ([SpaceClock.seconds]); or null. */
+	fun clientFrame(key: ResourceKey<Level>): Frame? = idOf(key)?.let { client[it] }?.let(::seen)
+
+	/** On the client: the frame it's looked from, if it's one. */
+	fun looked(): Frame? = looking()?.let(::idOf)?.let { client[it] }
+
+	/** On the client: [frame] by the time of the level it's looked from. */
+	fun seen(frame: Frame): Frame = frame.seen(looked())
+
+	/** What time it is in [level] at play time [t]: a frame's own, ahead of everyone's on its journey. */
+	fun own(level: Level, t: Double): Double {
+		val id = idOf(level.dimension()) ?: return t
+		return (if (level is ServerLevel) data(level.server).frames[id] else client[id])?.own(t) ?: t
+	}
+
+	/** The frames as [level] has them, on its own side: asked by its time ([SpaceClock.seconds]). */
+	fun about(level: Level): (ResourceKey<Level>) -> Frame? = if (level is ServerLevel) about(level.server, level.dimension()) else ::clientFrame
+
+	/** The same on the server, as level [here] has them. */
+	fun about(server: MinecraftServer, here: ResourceKey<Level>): (ResourceKey<Level>) -> Frame? {
+		val by = frame(server, here)
+		return { key -> frame(server, key)?.seen(by) }
+	}
 
 	/** Frame [id]'s dimension key. */
 	fun key(id: Long): ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, CreateAstronautics.id("frame/${toHexString(id)}"))
@@ -295,12 +362,13 @@ object LocalFrames {
 
 	/**
 	 * A new frame in [parent] (a cell's or a system's dimension), its origin at [r] moving at [v] there now (blocks,
-	 * blocks/s), and its level.
+	 * blocks/s), and its level; as far ahead of play time as [out] is, if it's of that.
 	 */
-	fun make(server: MinecraftServer, parent: ResourceKey<Level>, r: DoubleArray, v: DoubleArray): Pair<Frame, ServerLevel> {
+	fun make(server: MinecraftServer, parent: ResourceKey<Level>, r: DoubleArray, v: DoubleArray, out: Frame? = null): Pair<Frame, ServerLevel> {
 		val data = data(server)
 		val id = data.next++
 		val frame = Frame(id, parent, Conic(r, v, pull(server, parent), now(server)))
+		out?.let { frame.ahead = it.own(now(server)) - now(server); frame.since = now(server) }
 		data.frames[id] = frame
 		changed(server)
 		val level = DynamicDimensions.getOrCreate(server, frame.key) { DynamicDimensions.voidStem(server, AstronauticsDimensions.SPACE) }
@@ -431,7 +499,7 @@ object LocalFrames {
 				for (m in group) { centre.fma(m.mass, m.at); velocity.fma(m.mass, m.velocity) }
 				centre.div(mass)
 				velocity.div(mass)
-				val (made, there) = make(server, frame.parent, DoubleArray(3) { r[it] + centre[it] * k }, DoubleArray(3) { v[it] + velocity[it] * k })
+				val (made, there) = make(server, frame.parent, DoubleArray(3) { r[it] + centre[it] * k }, DoubleArray(3) { v[it] + velocity[it] * k }, frame)
 				carry(level, there, group.mapNotNull { it.ship }, group.mapNotNull { it.entity } + nearest[group].orEmpty(),
 					Vec3(-centre.x, -centre.y, -centre.z), Vec3(-velocity.x, -velocity.y, -velocity.z))
 				splits++
@@ -566,14 +634,30 @@ object LocalFrames {
 		val v = DoubleArray(3)
 		frame.at(t, r, v)
 		frame.fall = Conic(r, v, frame.fall.gm, t)
+		frame.ahead = frame.own(t) - t
+		frame.since = t
 		frame.pace = pace
+		frame.gain = pace - 1.0
 		changed(server)
 	}
 
-	/** What [frame]'s got ahead by reckoned with: its plans are by play time again. */
-	fun reckoned(server: MinecraftServer, frame: Frame) {
-		frame.ahead = 0.0
+	/**
+	 * [frame] back to everyone's time, over [SETTLES] seconds: its way's as it is, and round it everything goes back to where it is for
+	 * everyone else. Whole turns of the body it's round ([day], seconds) at once: the ground's the same after them.
+	 */
+	fun rejoin(server: MinecraftServer, frame: Frame, day: Double) {
+		val t = now(server)
+		val by = frame.own(t) - t
+		frame.ahead = if (day.isFinite() && day != 0.0) by - day * round(by / day) else by
+		frame.since = t
+		frame.gain = -frame.ahead / SETTLES
 		changed(server)
+	}
+
+	/** [frame] by everyone's time from here on, at once. */
+	fun settled(frame: Frame) {
+		frame.ahead = 0.0
+		frame.gain = 0.0
 	}
 
 	/**
@@ -592,7 +676,7 @@ object LocalFrames {
 		frame.at(now(server), r, v)
 		val k = 1.0 / Grid.scale(GalaxyWorld.of(server), frame.parent)
 		val (made, there) = make(server, frame.parent, doubleArrayOf(r[0] + centre.x * k, r[1] + centre.y * k, r[2] + centre.z * k),
-			doubleArrayOf(v[0] + velocity.x * k, v[1] + velocity.y * k, v[2] + velocity.z * k))
+			doubleArrayOf(v[0] + velocity.x * k, v[1] + velocity.y * k, v[2] + velocity.z * k), frame)
 		carry(level, there, listOf(ship), aboard, Vec3(-centre.x, -centre.y, -centre.z), Vec3(-velocity.x, -velocity.y, -velocity.z))
 		CreateAstronautics.LOGGER.info("Frames: {} apart from {}, for a ship to go on faster", made.id, frame.id)
 		return made

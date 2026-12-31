@@ -62,12 +62,15 @@ object ShipOrbits {
 	/** Which star's system [ship] (in [level], whose sea's at [sea]) is in, at play time [t], and its orbit there; null if it's not in space, or falling to a star. */
 	fun find(server: MinecraftServer, level: ResourceKey<Level>, sea: Int, ship: FarShips.Known, t: Double): Pair<Long, Ship>? {
 		val frame = LocalFrames.frame(server, level) ?: return null
-		val going = ShipMotion.of(GalaxyWorld.of(server), { key -> LocalFrames.frame(server, key) }, level, sea, ship.at, ship.velocity, t)?.takeIf { it.body.star <= 0 } ?: return null
+		val going = ShipMotion.of(GalaxyWorld.of(server), LocalFrames.about(server, level), level, sea, ship.at, ship.velocity, frame.own(t))?.takeIf { it.body.star <= 0 } ?: return null
 		return going.star to Ship(ship.id, ship.name, going.body.path, going.r.toList(), going.v.toList(), frame.pace)
 	}
 
-	/** One told of, as [play]'s map has it: its orbit round [body], and the [points] along it from its middle (a lap; unbound, till it's out of its reach). */
-	class Track(play: PlaySystem, val ship: Ship, val told: Double) {
+	/** One told of at play time [then], as [play]'s map has it for those in frame [by] (null: by everyone's time): its orbit round [body], and the [points] along it from its middle (a lap; unbound, till it's out of its reach). */
+	class Track(play: PlaySystem, val ship: Ship, private val then: Double, private val by: LocalFrames.Frame? = null) {
+		/** When it was told of, by their time. */
+		val told = by?.own(then) ?: then
+
 		val body: PlayBody = play.body(ship.round) ?: play.bodies[0]
 		private val conic = Conic(ship.r.toDoubleArray(), ship.v.toDoubleArray(), body.gm, told)
 		val state = OrbitState(ship.r.toDoubleArray(), ship.v.toDoubleArray(), body.gm)
@@ -92,8 +95,8 @@ object ShipOrbits {
 			return (then - e * sin(then) - mean) / (2 * PI) * lap
 		}
 
-		/** Where it is at play time [t], from its body's middle. */
-		fun at(t: Double, out: DoubleArray) = conic.at(told + (t - told) * ship.pace, out, null)
+		/** Where it is when it's [t] for them, from its body's middle. */
+		fun at(t: Double, out: DoubleArray) = conic.at(told + ((by?.play(t) ?: t) - then) * ship.pace, out, null)
 	}
 
 	private const val STEPS = 180

@@ -95,7 +95,7 @@ object GiantAir {
 		val place = places[level]?.takeIf { it.first == now } ?: run {
 			val server = (level as? ServerLevel)?.server
 			val galaxy = if (server != null) GalaxyWorld.of(server) else GalaxyWorld.client
-			val frame = if (server != null) LocalFrames.frame(server, level.dimension()) else LocalFrames.clientFrame(level.dimension())
+			val frame = LocalFrames.about(level)(level.dimension())
 			(now to if (galaxy == null || frame == null) null else place(galaxy, frame, SpaceClock.seconds(level))).also { places[level] = it }
 		}
 		return place.second?.pressure(pos) ?: 0.0

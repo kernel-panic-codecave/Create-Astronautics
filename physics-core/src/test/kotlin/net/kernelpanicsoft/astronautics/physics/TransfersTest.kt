@@ -39,18 +39,18 @@ class TransfersTest {
 	private fun apart(a: DoubleArray, b: DoubleArray) = length(DoubleArray(3) { a[it] - b[it] })
 
 	/** A circle round [body], [high] of its radii out, [tilt] from the system's plane, [part] of the way round. */
-	private fun low(body: PlayBody, high: Double, part: Double, tilt: Double = 0.1, t: Double = 100.0, pace: Double = 1.0): Falling {
+	private fun low(body: PlayBody, high: Double, part: Double, tilt: Double = 0.1, t: Double = 100.0): Falling {
 		val d = high * body.radius
 		val a = 2 * PI * part
 		val speed = sqrt(body.gm / d)
 		// (Round the north, y, by the right hand: from x toward -z.)
 		return Falling(body, doubleArrayOf(d * cos(a), d * sin(a) * sin(tilt), -d * sin(a) * cos(tilt)),
-			doubleArrayOf(-speed * sin(a), speed * cos(a) * sin(tilt), -speed * cos(a) * cos(tilt)), t, pace, 40.0)
+			doubleArrayOf(-speed * sin(a), speed * cos(a) * sin(tilt), -speed * cos(a) * cos(tilt)), t)
 	}
 
 	/** Where [route] really ends: its last burn's circle. */
 	private fun flown(from: Falling, route: Route): Trajectory {
-		val path = Trajectory(sol, from.body, from.r, from.v, from.t, route.burns, 4, from.pace, from.t0)
+		val path = Trajectory(sol, from.body, from.r, from.v, from.t, route.burns, 4)
 		assertEquals(route.burns.size, path.burnt, "burns come to: ${path.arcs.joinToString { "${it.body} ${it.end}" }}")
 		return path
 	}
@@ -92,7 +92,7 @@ class TransfersTest {
 			ends(low, route, earth, radius)
 		}
 		val r = low.r
-		val lop = Falling(earth, r, DoubleArray(3) { low.v[it] * 1.2 + 0.1 * r[it] }, 100.0, 1.0, 40.0)
+		val lop = Falling(earth, r, DoubleArray(3) { low.v[it] * 1.2 + 0.1 * r[it] }, 100.0)
 		val conic = Conic(lop.r, lop.v, earth.gm, 100.0)
 		ends(lop, assertNotNull(ways.circle(lop, true)), earth, conic.apoapsis)
 		assertTrue(ways.circle(lop, false)?.let { ends(lop, it, earth, conic.periapsis); true } ?: (conic.periapsis <= 1.0))
@@ -110,24 +110,24 @@ class TransfersTest {
 
 	@Test
 	fun goesToTheMoonAndHome() {
-		for (pace in listOf(1.0)) for (part in listOf(0.0, 0.37, 0.8)) for (tilt in listOf(0.0, 0.1, 0.9)) {
-			val from = low(earth, 1.04, part, tilt, pace = pace)
+		for (part in listOf(0.0, 0.37, 0.8)) for (tilt in listOf(0.0, 0.1, 0.9)) {
+			val from = low(earth, 1.04, part, tilt)
 			val high = 1.1 * moon.radius
-			ends(from, timed("Moon x$pace $part $tilt", from) { ways.go(from, moon, high, 1.0) }, moon, high)
+			ends(from, timed("Moon $part $tilt", from) { ways.go(from, moon, high, 1.0) }, moon, high)
 		}
-		for (pace in listOf(1.0)) for (part in listOf(0.0, 0.6)) {
-			val from = low(moon, 1.1, part, pace = pace)
-			ends(from, timed("home x$pace $part", from) { ways.go(from, earth, 1.04, 1.0) }, earth, 1.04)
+		for (part in listOf(0.0, 0.6)) {
+			val from = low(moon, 1.1, part)
+			ends(from, timed("home $part", from) { ways.go(from, earth, 1.04, 1.0) }, earth, 1.04)
 		}
 	}
 
 	@Test
 	fun goesToOtherPlanets() {
-		for (pace in listOf(1.0)) for (name in listOf("Mars", "Venus", "Jupiter", "Neptune")) {
-			val from = low(earth, 1.04, 0.2, pace = pace)
+		for (name in listOf("Mars", "Venus", "Jupiter", "Neptune")) {
+			val from = low(earth, 1.04, 0.2)
 			val to = body(name)
 			val high = 1.1 * to.radius
-			ends(from, timed("$name x$pace", from) { ways.go(from, to, high, 1.0) }, to, high)
+			ends(from, timed("$name", from) { ways.go(from, to, high, 1.0) }, to, high)
 		}
 	}
 
@@ -138,15 +138,18 @@ class TransfersTest {
 		val route = assertNotNull(ways.go(from, moon, high, 1.0))
 		// (Flown a hundredth short: put right a third of the way there.)
 		val poor = route.burns[0].let { it.copy(prograde = 0.99 * it.prograde) }
-		val coast = Trajectory(sol, earth, from.r, from.v, from.t, listOf(poor), 3, 1.0, 40.0).arcs[1]
+		val coast = Trajectory(sol, earth, from.r, from.v, from.t, listOf(poor), 3).arcs[1]
 		val t = coast.from + (route.arrives - coast.from) / 3
 		val r = DoubleArray(3); val v = DoubleArray(3)
 		coast.conic.at(t, r, v)
-		val now = Falling(earth, r, v, t, 1.0, from.clock(t))
+		val now = Falling(earth, r, v, t)
 		val burn = assertNotNull(ways.correct(now, moon, high, route.arrives)).burns[0]
 		println("put right by ${burn.size} after ${route.burns[0].size}")
-		assertTrue(burn.size < 0.15 * route.burns[0].size)
-		val inside = Trajectory(sol, earth, r, v, t, listOf(burn), 3, 1.0, from.clock(t)).arcs.first { it.body === moon }
+		// (Little more than going straight for its middle takes.)
+		val middle = DoubleArray(3).also { moon.orbit!!.position(route.arrives, it) }
+		val straight = assertNotNull(Lambert.solve(r, middle, route.arrives - t, earth.gm, DoubleArray(3) { r[(it + 1) % 3] * v[(it + 2) % 3] - r[(it + 2) % 3] * v[(it + 1) % 3] })).first
+		assertTrue(burn.size < 1.1 * apart(straight, v), "straight there it's ${apart(straight, v)}")
+		val inside = Trajectory(sol, earth, r, v, t, listOf(burn), 3).arcs.first { it.body === moon }
 		assertEquals(high, inside.conic.periapsis, 2e-3 * high)
 		// (And trimmed as it comes into its reach.)
 		val near = Falling(moon, DoubleArray(3).also { inside.conic.at(inside.from, it, null) }, DoubleArray(3).also { inside.conic.at(inside.from, null, it) }, inside.from)
@@ -159,8 +162,8 @@ class TransfersTest {
 	fun getsThereFlownBadly() {
 		val random = Random(7)
 		val voyage = Voyage(sol, { 1.05 * it.radius }, 1e-4)
-		for (pace in listOf(1.0)) for ((round, goal) in listOf(earth to moon, moon to earth, earth to body("Mars"), moon to body("Jupiter"))) {
-			var now = low(round, 1.05, 0.37, pace = pace)
+		for ((round, goal) in listOf(earth to moon, moon to earth, earth to body("Mars"), moon to body("Jupiter"))) {
+			var now = low(round, 1.05, 0.37)
 			val high = 1.2 * goal.radius
 			var arrives: Double? = null
 			val told = ArrayList<String>()
@@ -171,7 +174,7 @@ class TransfersTest {
 				if (leg.done) { there = true; break }
 				arrives = leg.arrives
 				val burn = leg.burns.firstOrNull()
-				val path = Trajectory(sol, now.body, now.r, now.v, now.t, emptyList(), 1, pace, now.t0)
+				val path = Trajectory(sol, now.body, now.r, now.v, now.t, emptyList(), 1)
 				val out = path.arcs[0].takeIf { it.end == Trajectory.End.IN || it.end == Trajectory.End.OUT }
 				assertTrue(burn != null || out != null, "nothing to wait for round ${now.body} after $told")
 				assertTrue(path.arcs[0].end != Trajectory.End.HIT || burn != null && burn.time < path.arcs[0].to, "into ${now.body} after $told")
@@ -179,7 +182,7 @@ class TransfersTest {
 					val r = DoubleArray(3); val v = DoubleArray(3)
 					path.arcs[1].conic.at(out!!.to, r, v)
 					told += "to ${path.arcs[1].body}"
-					now = Falling(path.arcs[1].body, r, v, out.to, pace, now.clock(out.to))
+					now = Falling(path.arcs[1].body, r, v, out.to)
 				} else {
 					val at = now.after(burn.time - now.t)
 					val poor = burn.copy(prograde = burn.prograde * (1 + 0.004 * random.nextDouble(-1.0, 1.0)), normal = burn.normal + 0.002 * burn.size * random.nextDouble(-1.0, 1.0), radial = burn.radial + 0.002 * burn.size * random.nextDouble(-1.0, 1.0))
@@ -190,7 +193,7 @@ class TransfersTest {
 					now = at
 				}
 			}
-			println("$round to $goal x$pace, laps on: %.2f of low orbit's speed, %.0f long: $told".format(spent / sqrt(earth.gm / 1.04), now.t))
+			println("$round to $goal, laps on: %.2f of low orbit's speed, %.0f long: $told".format(spent / sqrt(earth.gm / 1.04), now.t))
 			assertTrue(there, "never there")
 			assertSame(goal, now.body)
 			val conic = Conic(now.r, now.v, goal.gm, now.t)
@@ -200,17 +203,17 @@ class TransfersTest {
 
 	@Test
 	fun meetsShips() {
-		for (pace in listOf(1.0)) for ((high, part, tilt) in listOf(Triple(1.04, 0.31, 0.1), Triple(1.04, 0.9, 0.1), Triple(1.2, 0.5, 0.15), Triple(3.0, 0.1, 0.0))) {
-			val from = low(earth, 1.04, 0.3, pace = pace)
+		for ((high, part, tilt) in listOf(Triple(1.04, 0.31, 0.1), Triple(1.04, 0.9, 0.1), Triple(1.2, 0.5, 0.15), Triple(3.0, 0.1, 0.0))) {
+			val from = low(earth, 1.04, 0.3)
 			val to = low(earth, high, part, tilt)
-			val other = Conic(to.r, to.v, earth.gm, 40.0)
+			val other = Conic(to.r, to.v, earth.gm, 100.0)
 			val off = doubleArrayOf(0.0, 1e-4, 0.0)
-			val route = timed("ship $high $part $tilt x$pace", from) { ways.meet(from, other, off, 1.01, 1.0) }
+			val route = timed("ship $high $part $tilt", from) { ways.meet(from, other, off, 1.01, 1.0) }
 			val last = flown(from, route).arcs.last()
 			for (later in listOf(0.0, 0.01)) {
 				val r = DoubleArray(3); val v = DoubleArray(3); val r2 = DoubleArray(3); val v2 = DoubleArray(3)
 				last.conic.at(route.arrives + later, r, v)
-				other.at(from.clock(route.arrives) + later, r2, v2)
+				other.at(route.arrives + later, r2, v2)
 				assertTrue(apart(r, DoubleArray(3) { r2[it] + off[it] }) < 1e-6 && apart(v, v2) < 1e-5, "${apart(r, r2)} off, going ${apart(v, v2)}")
 			}
 		}

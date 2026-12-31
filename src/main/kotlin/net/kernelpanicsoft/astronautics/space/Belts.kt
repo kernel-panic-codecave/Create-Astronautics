@@ -72,7 +72,7 @@ object Belts {
 			val level = server.getLevel(frame.key) ?: continue
 			if (level.players().isEmpty() && LocalFrames.ships(level).isEmpty()) continue
 			frame.at(t, r, null)
-			val (belt, found) = of(galaxy, star).mapNotNull { belt -> belt.near(r, WATCHED / SphereFrames.SYSTEM_GRID, t).firstOrNull()?.let { belt to it } }.minByOrNull { it.second.second } ?: continue
+			val (belt, found) = of(galaxy, star).mapNotNull { belt -> belt.near(r, WATCHED / SphereFrames.SYSTEM_GRID, frame.own(t)).firstOrNull()?.let { belt to it } }.minByOrNull { it.second.second } ?: continue
 			near[frame.id] = LocalFrames.Field(star, belt.index, found.first) to belt.orbit(found.first)
 		}
 	}
@@ -85,11 +85,12 @@ object Belts {
 		val m = DoubleArray(3)
 		val u = DoubleArray(3)
 		frame.at(t, r, v)
-		orbit.at(t, m, u)
+		orbit.at(frame.own(t), m, u)
 		fun apart(a: DoubleArray, b: DoubleArray) = Vector3d(a[0] - b[0], a[1] - b[1], a[2] - b[2]).mul(SphereFrames.SYSTEM_GRID)
 		val from = apart(m, r)
 		if (from.length() >= NaturalWormholes.JOIN) return
 		LocalFrames.shift(level, from, Vector3d(), Quaterniond(), apart(v, u))
+		LocalFrames.settled(frame)
 		frame.fall = orbit
 		frame.field = field
 		LocalFrames.changed(server)

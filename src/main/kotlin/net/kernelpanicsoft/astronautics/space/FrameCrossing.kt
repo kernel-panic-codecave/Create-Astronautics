@@ -43,7 +43,7 @@ object FrameCrossing {
 		val grid = Grid.scale(galaxy, map)
 		val t = LocalFrames.now(server)
 		val at = DoubleArray(3)
-		for (frame in LocalFrames.frames(server).filter { it.parent == map && it.pace == 1.0 }) {
+		for (frame in LocalFrames.frames(server).filter { it.parent == map && it.pace == 1.0 && it.ahead == 0.0 }) {
 			frame.at(t, at, null)
 			if (sqrt((0..2).sumOf { (at[it] - r[it]) * (at[it] - r[it]) }) * grid >= JOIN) continue
 			val level = server.getLevel(frame.key) ?: continue
@@ -74,12 +74,14 @@ object FrameCrossing {
 		val bv = DoubleArray(3)
 		for (frame in LocalFrames.frames(server).toList()) {
 			frame.at(t, fr, fv)
+			// (The bodies as they are for those in it.)
+			val own = frame.own(t)
 			val grid = Grid.scale(galaxy, frame.parent)
 			// (Out of its body's map, past its reach, into what that's in: the body's place and velocity there added. Only
 			// one crossing a tick: the next from where it is then.)
 			val out = SphereFrames.body(galaxy, frame.parent)?.let { (_, body) ->
 				if (sqrt(fr.sumOf { it * it }) * grid <= 1.01 * SphereFrames.reachTrue(body)) return@let false
-				val outer = SphereFrames.origin(galaxy, { null }, frame.parent, t, br, bv) ?: return@let false
+				val outer = SphereFrames.origin(galaxy, { null }, frame.parent, own, br, bv) ?: return@let false
 				val k = 1.0 / Grid.ratio(galaxy, frame.parent, outer)
 				reparent(server, frame, outer, DoubleArray(3) { br[it] + fr[it] * k }, DoubleArray(3) { bv[it] + fv[it] * k })
 				true
@@ -90,7 +92,7 @@ object FrameCrossing {
 			val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: continue
 			for (body in bodies) {
 				val key = SphereFrames.mapKey(star, body.path)
-				SphereFrames.origin(galaxy, { null }, key, t, br, bv) ?: continue
+				SphereFrames.origin(galaxy, { null }, key, own, br, bv) ?: continue
 				val offset = DoubleArray(3) { fr[it] - br[it] }
 				if (sqrt(offset.sumOf { it * it }) * grid > SphereFrames.reachTrue(body)) continue
 				val k = Grid.ratio(galaxy, key, frame.parent)

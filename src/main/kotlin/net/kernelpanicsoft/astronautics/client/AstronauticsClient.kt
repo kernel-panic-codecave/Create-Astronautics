@@ -49,6 +49,7 @@ import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.space.LodTiles
@@ -114,6 +115,7 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener(PlaceHud::onDebugText)
 		NeoForge.EVENT_BUS.addListener(OrbitTracker::onDebugText)
 		NeoForge.EVENT_BUS.addListener(OrbitTracker::onTick)
+		LocalFrames.looking = { Minecraft.getInstance().level?.dimension() }
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, OrbitTracker::render)
 		// (F3 + Z's grid: a left click on a source puts the grid in its frame, GridFrame.)
 		NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered::class.java) { event ->

@@ -74,10 +74,10 @@ object CompactStars {
 				for (k in STEPS downTo 0) {
 					val then = t - k / (20.0 * STEPS)
 					frame.at(then, r, null)
-					play.position(body, then, at)
+					play.position(body, frame.own(then), at)
 					nearest = minOf(nearest, sqrt((0..2).sumOf { (at[it] - r[it]) * (at[it] - r[it]) }) * SphereFrames.SYSTEM_GRID)
 				}
-				if (server.tickCount % 10 == 0) burn(server, frame, CompactBody.of(galaxy, star, body.star).flare(t), Vector3d(at[0] - r[0], at[1] - r[1], at[2] - r[2]), nearest)
+				if (server.tickCount % 10 == 0) burn(server, frame, CompactBody.of(galaxy, star, body.star).flare(frame.own(t)), Vector3d(at[0] - r[0], at[1] - r[1], at[2] - r[2]), nearest)
 				if (nearest <= radius(body)) {
 					swallow(server, frame, body)
 					break

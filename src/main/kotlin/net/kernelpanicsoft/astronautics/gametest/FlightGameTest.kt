@@ -609,7 +609,7 @@ class FlightGameTest {
 
 	/**
 	 * Time warp: a ship drifting in its frame, on its way out of Earth's pull, goes the way planned for it, slowed as it crosses into the
-	 * Sun's, and the clock's as it was; its engine lit, or a burn it's to fly come up to, it stops.
+	 * Sun's, the planets along with it for those aboard, and the clock's as it was; its engine lit, or a burn it's to fly come up to, it stops.
 	 */
 	@GameTest(template = MEDIUM, batch = "astronautics_time_warp", timeoutTicks = 2400)
 	fun GameTestHelper.warpFollowsItsPath() {
@@ -651,10 +651,11 @@ class FlightGameTest {
 			if (tick == 12) handle(ship!!).addLinearAndAngularVelocity(Vector3d(6.0, 2.0, 0.0), Vector3d())
 			if (tick < 14) return@onEachTick
 			val at = going()
-			val own = TimeWarp.own(inside, at.t)
+			val own = at.t
+			val clock = SpaceClock.now(server)
 			if (stage == 0) {
-				path = Trajectory(at.play, at.body, at.r, at.v, at.t, emptyList(), Trajectory.PATCHES, 1000.0)
-				from = at.t
+				path = Trajectory(at.play, at.body, at.r, at.v, at.t)
+				from = clock
 				assertTrue(path.arcs[0].end == Trajectory.End.OUT, "it's on its way out: ${path.arcs[0].end}")
 				assertTrue(TimeWarp.ask(server, frame, 1000.0), "coasting, it's not let run")
 				stage = 1
@@ -667,7 +668,7 @@ class FlightGameTest {
 				val off = sqrt((0..2).sumOf { (at.r[it] - aim[it]).pow(2) })
 				val gone = sqrt((0..2).sumOf { (at.r[it] - DoubleArray(3).also { a -> arc.conic.at(arc.from, a, null) }[it]).pow(2) })
 				CreateAstronautics.LOGGER.info("Time warp: tick {}, round {} for {}, {} off after {} (in its blocks), {} s on, at most {} times", tick, at.body.name, arc.body.name, off, gone, own - path.arcs[0].from, fastest)
-				val passed = at.t - from
+				val passed = clock - from
 				val right = at.body === arc.body && off < 0.01 * gone && fastest > 900.0 && abs(passed - (tick - 14) / 20.0) < 1.0
 				if (!right) finish()
 				assertTrue(abs(passed - (tick - 14) / 20.0) < 1.0, "$passed s went by for everyone in ${tick - 14} ticks")
@@ -684,11 +685,11 @@ class FlightGameTest {
 				val computer = Flight.loaded(inside).first { inside.getBlockEntity(it) is FlightComputerBlockEntity }
 				FlightComputers.edit(inside, computer, at.star, listOf(Burn(own + 20_000.0, prograde = 5.0 / SphereFrames.SYSTEM_GRID)))
 				if (asked > 1.0 || frame.pace > 1.0) finish()
-				assertTrue(asked <= 1.0 && frame.pace == 1.0 && frame.ahead == 0.0, "its engine burning, it still runs")
+				assertTrue(asked <= 1.0 && frame.pace == 1.0, "its engine burning, it still runs")
 			}
 			if (stage == 2 && tick == since + 40) { val let = TimeWarp.ask(server, frame, 1000.0); stage = 3; since = tick; if (!let) { finish(); fail("coasting to a burn, it's not let run") } }
 			// (A few ticks after: its guide's worked out again by play time.)
-			if (stage == 3 && !(TimeWarp.asked(frame) <= 1.0 && frame.ahead == 0.0)) stopped = tick
+			if (stage == 3 && TimeWarp.asked(frame) > 1.0) stopped = tick
 			if (stage == 3 && tick > since + 5 && (tick > stopped + 3 || tick > since + 700)) {
 				val left = FlightComputers.guide(ship!!.uniqueId)?.let { it.from - own }
 				CreateAstronautics.LOGGER.info("Time warp: stopped in {} ticks, {} s before its burn", tick - since, left)
@@ -700,6 +701,50 @@ class FlightGameTest {
 		}
 	}
 
+	/** Run fast round Earth with nothing planned and stopped, those aboard are back at everyone's time a few seconds after, on the orbit they were on. */
+	@GameTest(template = MEDIUM, batch = "astronautics_time_warp_back", timeoutTicks = 900)
+	fun GameTestHelper.warpGoesBackToEveryonesTime() {
+		val server = level.server
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		val forced = ArrayList<ChunkPos>()
+		var ship: ServerSubLevel? = null
+		var tick = 0
+		var ahead = 0.0
+		var most = 0.0
+		lateinit var before: OrbitState
+		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
+		fun orbit() = going().let { OrbitState(it.r, it.v, it.body.gm) }
+		onEachTick {
+			tick++
+			if (tick == 2) {
+				val galaxy = GalaxyWorld.of(server)
+				val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
+				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				val r = 5.0 * earth.radius
+				LocalFrames.make(server, key, doubleArrayOf(r * k, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -1.05 * sqrt(earth.gm / r) * k)).let { (f, l) -> frame = f; inside = l }
+				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				ship = buildShipIn(inside, BlockPos(0, 64, 0), false)
+			}
+			if (tick < 20) return@onEachTick
+			val now = SpaceClock.now(server)
+			if (tick == 20) { before = orbit(); assertTrue(TimeWarp.ask(server, frame, 500.0), "coasting, it's not let run") }
+			if (tick == 200) { ahead = frame.own(now) - now; TimeWarp.stop(server, frame, TimeWarp.Held.NONE) }
+			if (tick > 212) most = maxOf(most, abs(frame.own(now) - now))
+			if (tick != 330) return@onEachTick
+			val after = orbit()
+			val there = SpaceClock.seconds(inside)
+			CreateAstronautics.LOGGER.info("Time warp: {} s ahead, {} as it went back, {} after; a {} for {}, e {} for {}", ahead, most, there - now, after.a, before.a, after.e, before.e)
+			val left = frame.ahead
+			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			LocalFrames.remove(server, frame.id)
+			assertTrue(ahead > 1000.0, "it only got $ahead s ahead")
+			assertTrue(most > 0.0 && left == 0.0 && there == now, "it's $left s ahead still")
+			assertTrue(abs(after.a / before.a - 1.0) < 1e-3 && abs(after.e - before.e) < 1e-3, "its orbit's not as it was")
+			succeed()
+		}
+	}
 
 	/** Two ships by each other in one frame: the one to be run fast is given its own, where it was and going as it did; the other's left where it is. */
 	@GameTest(template = MEDIUM, batch = "astronautics_time_warp_alone", timeoutTicks = 200)

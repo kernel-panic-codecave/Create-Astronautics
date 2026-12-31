@@ -345,7 +345,7 @@ class MapClientTest {
 		takeScreenshot("map_warp_over")
 		for (i in 0 until 200) { if (computeOnClient { TimeWarp.told.asked } <= 1.0) break; waitTicks(5) }
 		waitTicks(10)
-		val before = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.let { it.from - TimeWarp.own(mc.level!!, SpaceClock.seconds(mc.level!!)) } }
+		val before = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.let { it.from - SpaceClock.seconds(mc.level!!) } }
 		CreateAstronautics.LOGGER.info("Map: columns apart, time warp stopped for {}, {} s before the burn", computeOnClient { TimeWarp.told.held }, before)
 		takeScreenshot("map_warp_burn")
 		check(before != null && before in 45.0..61.0) { "time warp stopped $before s before the burn" }

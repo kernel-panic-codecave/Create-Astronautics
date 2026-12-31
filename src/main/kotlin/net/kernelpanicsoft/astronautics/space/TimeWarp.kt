@@ -25,7 +25,9 @@ import kotlin.math.sqrt
 
 /**
  * A coasting ship run along its way faster than anything else goes (docs/space.md: time warp), for those aboard: its frame's pace
- * ([LocalFrames.Frame.pace]), everyone else and the planets as they were. It stops of itself ahead of a planned burn, in time to turn to
+ * ([LocalFrames.Frame.pace]), and for them all that's in space with it ([LocalFrames.Frame.own]); for everyone else nothing but where it
+ * is. It stays as far ahead as it's got till its journey's done (nothing planned, and in some body's pull), and then goes back to
+ * everyone's time. It stops of itself ahead of a planned burn, in time to turn to
  * it, and at an engine lit or a hand on the yoke; slows to the game's own pace where the ship crosses into another body's reach, then goes
  * on; and goes no faster than lets a low orbit be followed round, nor than [LIGHT] of light altogether.
  */
@@ -54,6 +56,9 @@ object TimeWarp {
 	private const val SETTLES = 20
 	private const val TELLS = 20
 
+	/** How often a frame that's ahead is looked at, whether its journey's done (ticks). */
+	private const val LOOKS = 10
+
 	/** Why it's not run, or not as fast as asked. */
 	enum class Held { NONE, GROUND, ENGINES, HANDS, THROAT, ROCKS, BURN, LIMIT, EDGE, LOW, AIR }
 
@@ -68,15 +73,8 @@ object TimeWarp {
 	/** How many times the game's pace [frame]'s asked to be run at (1: none; the server's). */
 	fun asked(frame: LocalFrames.Frame): Double = runs[frame.id]?.asked ?: 1.0
 
-	/** How fast a way planned in [frame] is taken to be coasted along: as it's run now, or as fast as it may be. */
-	fun planned(frame: LocalFrames.Frame?): Double = frame?.let { asked(it) }?.takeIf { it > 1.0 } ?: most()
-
 	/** Whether what's in [level] is run too fast to turn after anything. */
 	fun frozen(level: ServerLevel): Boolean = (LocalFrames.frame(level.server, level.dimension())?.pace ?: 1.0) * (1.0 + SpaceClock.rate) >= FROZEN
-
-	/** What time it is by the plans of a ship in [level] (seconds), on either side: ahead of play time while it's run fast. */
-	fun own(level: Level, t: Double): Double =
-		((level as? ServerLevel)?.let { LocalFrames.frame(it.server, it.dimension()) } ?: if (level.isClientSide) LocalFrames.clientFrame(level.dimension()) else null)?.own(t) ?: t
 
 	/** What the server last told of it: of the frame the player's in (the client's). */
 	@Volatile
@@ -169,12 +167,13 @@ object TimeWarp {
 			val run = runs[frame.id]
 			if (run != null) run(server, frame, run)
 			else if (frame.pace != 1.0) LocalFrames.run(server, frame, 1.0)
-			else if (frame.ahead != 0.0) {
-				// (Done: its plans told by play time again, once they're there to be.)
+			else if (frame.settling) {
+				if (SpaceClock.now(server) >= frame.since + LocalFrames.SETTLES) { LocalFrames.settled(frame); LocalFrames.changed(server) }
+			} else if (frame.ahead != 0.0 && server.tickCount % LOOKS == 0) {
+				// (On its way still between bodies, or with something planned: as far ahead as it is.)
+				val body = SphereFrames.body(GalaxyWorld.of(server), frame.parent)?.second ?: continue
 				val level = server.getLevel(frame.key) ?: continue
-				if (LocalFrames.ships(level).isEmpty()) continue
-				FlightComputers.reckon(level, frame.ahead)
-				LocalFrames.reckoned(server, frame)
+				if (LocalFrames.ships(level).none { FlightComputers.planning(level, it.uniqueId) }) LocalFrames.rejoin(server, frame, SphereFrames.day(body))
 			}
 		}
 		runs.keys.retainAll { id -> LocalFrames.frames(server).any { it.id == id } }

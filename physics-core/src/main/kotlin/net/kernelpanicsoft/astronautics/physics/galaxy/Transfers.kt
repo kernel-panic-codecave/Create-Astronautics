@@ -9,15 +9,11 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * Something falling free, to plan from: round [body], at [r] going [v] (blocks, blocks a second) at its own time [t]; coasted along
- * [pace] times as fast as everything else, whose time it is [t0] then (Trajectory's).
+ * Something falling free, to plan from: round [body], at [r] going [v] (blocks, blocks a second) at play time [t].
  */
-class Falling(val body: PlayBody, val r: DoubleArray, val v: DoubleArray, val t: Double, val pace: Double = 1.0, val t0: Double = t) {
-	/** When it is for everything else, its own time being [t]. */
-	fun clock(t: Double): Double = t0 + (t - this.t) / pace
-
+class Falling(val body: PlayBody, val r: DoubleArray, val v: DoubleArray, val t: Double) {
 	/** Where it is [later] seconds on, falling round the same body. */
-	fun after(later: Double): Falling = Falling(body, DoubleArray(3), DoubleArray(3), t + later, pace, clock(t + later)).also { Conic(r, v, body.gm, t).at(it.t, it.r, it.v) }
+	fun after(later: Double): Falling = Falling(body, DoubleArray(3), DoubleArray(3), t + later).also { Conic(r, v, body.gm, t).at(it.t, it.r, it.v) }
 }
 
 /** A way somewhere: its [burns]; when it's there ([arrives]), and round which body it ends ([round]). */
@@ -105,7 +101,7 @@ class Transfers(private val system: PlaySystem) {
 		return burn(from.t, from.r, from.v, v)
 	}
 
-	/** To go on to [target], a moon of what it's round, there at own time [arrives]: what to change now, and its circle there. */
+	/** To go on to [target], a moon of what it's round, there at [arrives]: what to change now, and its circle there. */
 	fun correct(from: Falling, target: PlayBody, radius: Double, arrives: Double): Route? {
 		if (target.parent !== from.body || arrives <= from.t) return null
 		return aim(from, from.t, arrives, target, radius) { aimed ->
@@ -130,8 +126,8 @@ class Transfers(private val system: PlaySystem) {
 		fun cost(at: Double, takes: Double): Double {
 			if (at < span.start || at > span.endInclusive || takes <= 0.0) return Double.POSITIVE_INFINITY
 			conic.at(at, r, v)
-			orbit.position(from.clock(at + takes), there)
-			orbit.velocity(from.clock(at + takes), going)
+			orbit.position(at + takes, there)
+			orbit.velocity(at + takes, going)
 			val (v1, v2) = Lambert.solve(r, there, takes, gm, north) ?: return Double.POSITIVE_INFINITY
 			if (grounded(r, v1, gm, takes, from.body.radius)) return Double.POSITIVE_INFINITY
 			return apart(v1, v) + capture(target, radius, apart(v2, going))
@@ -155,17 +151,17 @@ class Transfers(private val system: PlaySystem) {
 		val with = DoubleArray(3)
 		val there = DoubleArray(3)
 		val going = DoubleArray(3)
-		own.position(from.clock(from.t), here)
-		own.velocity(from.clock(from.t), with)
+		own.position(from.t, here)
+		own.velocity(from.t, with)
 		val north = north(here, with)
 		val half = PI * sqrt(((own.a + orbit.a) / 2.0).pow(3) / round.gm)
 		val low = sqrt(from.body.gm / length(from.r))
 		fun cost(wait: Double, takes: Double): Double {
 			val at = from.t + lead + wait
-			own.position(from.clock(at), here)
-			own.velocity(from.clock(at), with)
-			orbit.position(from.clock(at + takes), there)
-			orbit.velocity(from.clock(at + takes), going)
+			own.position(at, here)
+			own.velocity(at, with)
+			orbit.position(at + takes, there)
+			orbit.velocity(at + takes, going)
 			val (v1, v2) = Lambert.solve(here, there, takes, round.gm, north) ?: return Double.POSITIVE_INFINITY
 			if (grounded(here, v1, round.gm, takes, 1.5 * round.radius)) return Double.POSITIVE_INFINITY
 			return capture(from.body, length(from.r), apart(v1, with)) + capture(target, radius, apart(v2, going)) + SOON * low * (wait + takes) / half
@@ -185,11 +181,11 @@ class Transfers(private val system: PlaySystem) {
 		val start = from.after(wait)
 		val conic = Conic(start.r, start.v, start.body.gm, start.t)
 		val span = leaving(start, conic, lead) ?: return null
-		own.position(from.clock(span.start), here)
-		own.velocity(from.clock(span.start), with)
+		own.position(span.start, here)
+		own.velocity(span.start, with)
 		val arrives = span.start + takes
 		var leave: Double? = null
-		val out = (Lambert.solve(here, DoubleArray(3).also { orbit.position(from.clock(arrives), it) }, takes, round.gm, north) ?: return null).first
+		val out = (Lambert.solve(here, DoubleArray(3).also { orbit.position(arrives, it) }, takes, round.gm, north) ?: return null).first
 		val away = DoubleArray(3) { out[it] - with[it] }
 		val (burn, path) = aim(start, span.start, arrives, target, radius) { aimed ->
 			eject(start, conic, span, away, leave) { r, _, t -> Lambert.solve(r, aimed, arrives - t, round.gm, north)?.first }?.also { leave = it.time }
@@ -206,8 +202,8 @@ class Transfers(private val system: PlaySystem) {
 		val span = leaving(from, conic, lead) ?: return null
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)
-		own.position(from.clock(span.start), r)
-		own.velocity(from.clock(span.start), v)
+		own.position(span.start, r)
+		own.velocity(span.start, v)
 		val d = length(r)
 		if (radius >= d) return null
 		val slow = scaled(level(r, v), sqrt(2.0 * round.gm * radius / (d * (d + radius))))
@@ -224,7 +220,7 @@ class Transfers(private val system: PlaySystem) {
 	// --- To another ship ---
 
 	/**
-	 * To be [off] from what falls along [other] round the same body (by everything else's time), going as it goes: to it and stopped
+	 * To be [off] from what falls along [other] round the same body, going as it goes: to it and stopped
 	 * by it; the cheapest leaving within a lap and there within two, never nearer the middle than [floor].
 	 */
 	fun meet(from: Falling, other: Conic, off: DoubleArray = DoubleArray(3), floor: Double = from.body.radius, lead: Double = 0.0): Route? {
@@ -239,7 +235,7 @@ class Transfers(private val system: PlaySystem) {
 		val v = DoubleArray(3)
 		fun way(at: Double, takes: Double): Pair<DoubleArray, DoubleArray>? {
 			conic.at(at, r, v)
-			other.at(from.clock(at + takes), there, going)
+			other.at(at + takes, there, going)
 			for (k in 0..2) there[k] += off[k]
 			return Lambert.solve(r, there, takes, gm, north)?.takeIf { !grounded(r, it.first, gm, takes, floor) }
 		}
@@ -303,8 +299,8 @@ class Transfers(private val system: PlaySystem) {
 	 */
 	private fun aim(from: Falling, at: Double, arrives: Double, target: PlayBody, radius: Double, leave: (DoubleArray) -> Burn?): Pair<Burn, Trajectory>? {
 		val orbit = target.orbit ?: return null
-		val middle = DoubleArray(3).also { orbit.position(from.clock(arrives), it) }
-		val with = DoubleArray(3).also { orbit.velocity(from.clock(arrives), it) }
+		val middle = DoubleArray(3).also { orbit.position(arrives, it) }
+		val with = DoubleArray(3).also { orbit.velocity(arrives, it) }
 		val north = north(middle, with)
 		class Try(val burn: Burn, val path: Trajectory, val off: DoubleArray, val going: DoubleArray, val nearest: Double)
 		fun attempt(by: DoubleArray): Try? {
@@ -422,7 +418,7 @@ class Transfers(private val system: PlaySystem) {
 		return Route(burns + round(arc.conic, at), at, target)
 	}
 
-	internal fun follow(from: Falling, burns: List<Burn> = emptyList()) = Trajectory(system, from.body, from.r, from.v, from.t, burns, 3, from.pace, from.t0)
+	internal fun follow(from: Falling, burns: List<Burn> = emptyList()) = Trajectory(system, from.body, from.r, from.v, from.t, burns, 3)
 
 	/** The burn that makes a circle of [conic] at [at], where it's neither coming nearer nor going farther. */
 	internal fun round(conic: Conic, at: Double): Burn {

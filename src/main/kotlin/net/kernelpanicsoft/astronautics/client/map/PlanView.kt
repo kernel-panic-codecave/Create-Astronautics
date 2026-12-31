@@ -12,8 +12,8 @@ import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
 import net.kernelpanicsoft.astronautics.space.ShipOrbits
+import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
-import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -66,13 +66,7 @@ class PlanView(private val view: SystemView) {
 	private var held: FlightMark? = null
 	private var moving = false
 
-	/** What time it is by its ship's plan, at play time [t]; and now. */
-	private fun own(t: Double): Double = Minecraft.getInstance().level?.let { TimeWarp.own(it, t) } ?: t
-	private val now: Double get() = own(view.now)
-
-	/** How fast it's taken to be coasted along (TimeWarp): as it's run now, or as it may be; and its own time as its ship was told of, last followed from. */
-	private val pace: Double get() = TimeWarp.told.let { if (it.asked > 1.0) it.asked else it.most }
-	private var followed = 0.0 to 0.0
+	private val now: Double get() = view.now
 
 	/** Whether there's a plan to be made here: a computer aboard, and its ship in this system's space. */
 	val here: Boolean get() = path != null
@@ -114,15 +108,13 @@ class PlanView(private val view: SystemView) {
 		}
 		val told = view.ships.firstOrNull { it.ship.id == ship }
 		if (told !== track) { track = told; changed = true }
-		if (track != null && followed != own(track!!.told) to pace) changed = true
 		if (changed) follow()
 	}
 
 	private fun follow() {
 		val track = track
 		if (track == null) { path = null; drawn = emptyList(); return }
-		val path = Trajectory(play, track.body, track.ship.r.toDoubleArray(), track.ship.v.toDoubleArray(), own(track.told), burns, Trajectory.PATCHES, pace, track.told)
-		followed = own(track.told) to pace
+		val path = Trajectory(play, track.body, track.ship.r.toDoubleArray(), track.ship.v.toDoubleArray(), track.told, burns)
 		this.path = path
 		var burnt = 0
 		drawn = path.arcs.mapIndexed { n, arc ->
@@ -149,7 +141,7 @@ class PlanView(private val view: SystemView) {
 	private fun length(a: DoubleArray) = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
 
 	/** Where the middle of what [arc]'s round is drawn: where it is, if it's round it now, or it's what's looked at; else where it'll be as it's come to. */
-	private fun centre(arc: Trajectory.Arc): DoubleArray = if (now(arc)) view.place(arc.body) else DoubleArray(3).also { play.position(arc.body, path!!.clock(arc.from), it) }
+	private fun centre(arc: Trajectory.Arc): DoubleArray = if (now(arc)) view.place(arc.body) else DoubleArray(3).also { play.position(arc.body, arc.from, it) }
 
 	private fun now(arc: Trajectory.Arc): Boolean = arc.body === path!!.arcs[0].body || arc.body === view.focus || arc.body.star >= 0
 
@@ -482,7 +474,7 @@ class PlanView(private val view: SystemView) {
 		if (!unsent) return
 		unsent = false
 		sent = Util.getMillis(); edited = sent
-		AstronauticsNetwork.toServer(FlightComputers.Edit(computer.blockPos.asLong(), play.system.star.id, burns.map { FlightComputers.Sent(it.time, it.prograde, it.normal, it.radial) }, now - view.now))
+		AstronauticsNetwork.toServer(FlightComputers.Edit(computer.blockPos.asLong(), play.system.star.id, burns.map { FlightComputers.Sent(it.time, it.prograde, it.normal, it.radial) }, Minecraft.getInstance().level?.let { SpaceClock.seconds(it) - SpaceClock.everyones(it) } ?: 0.0))
 	}
 
 	private companion object {

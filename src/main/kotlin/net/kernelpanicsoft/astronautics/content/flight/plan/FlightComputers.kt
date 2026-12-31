@@ -22,7 +22,6 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.SpaceClock
-import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
@@ -117,7 +116,7 @@ object FlightComputers {
 	@Serializable
 	data class Sent(val time: Double, val prograde: Double, val normal: Double, val radial: Double)
 
-	/** From a player aboard: the plan of the ship of the computer at [pos] is these [burns], in [star]'s system; its own time then [ahead] of play time. */
+	/** From a player aboard: the plan of the ship of the computer at [pos] is these [burns], in [star]'s system; its own time then [ahead] of everyone's. */
 	@Serializable
 	data class Edit(val pos: Long, val star: Long, val burns: List<Sent>, val ahead: Double = 0.0) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
@@ -127,8 +126,9 @@ object FlightComputers {
 			if (player.isSpectator || !level.isLoaded(at) || burns.size > FlightPlan.MOST) return
 			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
 			if (burns.any { b -> listOf(b.time, b.prograde, b.normal, b.radial).any { !it.isFinite() } }) return
-			// (Made while its ship was run ahead, and come after that's been reckoned with.)
-			val late = ahead.takeIf { it.isFinite() && LocalFrames.frame(level.server, level.dimension())?.let { f -> f.pace == 1.0 && f.ahead == 0.0 } != false } ?: 0.0
+			// (By its ship's time as it was as they were made; as it's to be by when they're flown.)
+			val frame = LocalFrames.frame(level.server, level.dimension())
+			val late = if (ahead.isFinite() && (frame == null || frame.settling || frame.ahead == 0.0 && frame.gain == 0.0)) ahead else 0.0
 			edit(level, at, star, burns.map { Burn(it.time - late, it.prograde, it.normal, it.radial) })
 		}
 	}
@@ -159,7 +159,7 @@ object FlightComputers {
 				seen += ship.uniqueId
 				val guide = work(level, ship, computers)
 				if (guide == null) guides.remove(ship.uniqueId) else guides[ship.uniqueId] = guide
-				if (guide == null) lefts.remove(ship.uniqueId) else lefts[ship.uniqueId] = if (guide.burning) 0.0 else guide.from - TURNS - TimeWarp.own(level, SpaceClock.now(server))
+				if (guide == null) lefts.remove(ship.uniqueId) else lefts[ship.uniqueId] = if (guide.burning) 0.0 else guide.from - TURNS - SpaceClock.seconds(level)
 				for (computer in computers) computer.show(guide)
 			}
 		}
@@ -173,8 +173,7 @@ object FlightComputers {
 		val burn = plan.burns.firstOrNull() ?: return null.also { running.remove(id) }
 		val going = ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null) ?: return null
 		if (going.star != plan.star) return null
-		// (By its own plan's time: ahead of play time, run fast.)
-		val now = TimeWarp.own(level, going.t)
+		val now = going.t
 		val parts = ShipParts()
 		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.addTo(parts)
 		// (Its main engines all together: which way they push it, and how hard, in blocks a second a second.)
@@ -191,8 +190,7 @@ object FlightComputers {
 		if (run == null) {
 			// (Where the plan has it going, just after: the burn at its moment, or at once if that's past.)
 			val planned = if (burn.time > now) burn else burn.copy(time = now)
-			val path = Trajectory(going.play, going.body, going.r, going.v, now, listOf(planned), 0.takeIf { burn.time - now < 1.0 } ?: Trajectory.PATCHES,
-				TimeWarp.planned(LocalFrames.frame(level.server, level.dimension())), going.t)
+			val path = Trajectory(going.play, going.body, going.r, going.v, now, listOf(planned), 0.takeIf { burn.time - now < 1.0 } ?: Trajectory.PATCHES)
 			val n = path.arcs.indexOfFirst { it.end == Trajectory.End.BURN }
 			// (It never gets there: into the ground, or gone.)
 			if (n < 0) return null.also { running.remove(id) }
@@ -304,13 +302,6 @@ object FlightComputers {
 	/** Whether any ship's own autopilot's turning or burning now. */
 	fun flying(server: MinecraftServer): Boolean = steering.values.any { abs(server.overworld().gameTime - it.tick) <= 2 }
 
-	/** The plans of ships in [level] put [ahead] seconds sooner: what they've got ahead by, run fast ([TimeWarp]). */
-	fun reckon(level: ServerLevel, ahead: Double) {
-		for (ship in Flight.loaded(level).mapNotNull { PilotInput.shipAt(level, it) }.toSet()) {
-			val computers = of(level, ship)
-			val plan = agree(computers)
-			running.remove(ship); lefts.remove(ship)
-			if (plan.burns.isNotEmpty()) change(computers, plan.star, plan.burns.map { it.copy(time = it.time - ahead) })
-		}
-	}
+	/** Whether [ship] in [level] has something planned. */
+	fun planning(level: ServerLevel, ship: UUID): Boolean = of(level, ship).any { it.plan.burns.isNotEmpty() }
 }

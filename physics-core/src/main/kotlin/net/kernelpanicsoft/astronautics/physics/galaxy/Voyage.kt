@@ -14,7 +14,7 @@ import kotlin.math.sqrt
 class Voyage(system: PlaySystem, private val parking: (PlayBody) -> Double, private val fine: Double) {
 	private val ways = Transfers(system)
 
-	/** What's next: [burns] to make (none: only wait), when it's to come to the next body ([arrives], its own time), or that it's there ([done]). */
+	/** What's next: [burns] to make (none: only wait), when it's to come to the next body ([arrives]), or that it's there ([done]). */
 	class Leg(val burns: List<Burn>, val arrives: Double? = null, val done: Boolean = false)
 
 	/** What's next for [from] on its way to a circle [radius] from [goal]'s middle, [arrives] as the last leg said, burning no sooner than [lead] seconds on; null if there's no way found. */
