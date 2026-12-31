@@ -4,8 +4,12 @@ import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.Level
 import org.joml.Vector3d
 import org.joml.Vector3dc
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -19,10 +23,19 @@ import kotlin.math.sin
  * centre. Given each physics step as a lift: at orbital speed it's the pull, and a ship coasting at the orbit boundary
  * there stays up, as it will in orbit once it's crossed into a frame.
  *
+ * Its pull's its own, and less with height: Sable's is one for the whole level, and whichever it had as that was made ([began]), so the
+ * difference is given here.
+ *
  * And its drag's its air's: Sable slows all in a level alike, however high; here that's as the air is there, thinning to
  * nothing on the way up, and none on a world without any.
  */
 object PlanetOrbitForces {
+	/** What Sable pulls all in a level by, up (blocks a second squared). */
+	private val pulls = Collections.synchronizedMap(WeakHashMap<Level, Double>())
+
+	/** [level]'s physics are made, pulling all in it by [up]. */
+	fun began(level: ServerLevel, up: Double) { pulls[level] = up }
+
 	/** The lift (blocks a second squared, up) on a thing at [at] in [planet]'s surface level moving [velocity] (a second) over it. */
 	fun lift(planet: PlanetGravity.Planet, at: Vector3dc, velocity: Vector3dc): Double {
 		val r = planet.radius + (at.y() - planet.sea)
@@ -47,6 +60,7 @@ object PlanetOrbitForces {
 		val container = SubLevelContainer.getContainer(level) ?: return
 		val dt = event.timeStep
 		val velocity = Vector3d()
+		val pull = pulls[level]
 		val drag = DimensionPhysicsData.getUniversalDrag(level)
 		for (subLevel in container.allSubLevels) {
 			if (subLevel.isRemoved) continue
@@ -56,7 +70,7 @@ object PlanetOrbitForces {
 			val pose = subLevel.logicalPose()
 			val at = pose.transformPosition(Vector3d(com))
 			system.getPhysicsHandle(subLevel).getLinearVelocity(velocity)
-			val given = velocity.mul(thinned(planet, at.y, drag), Vector3d()).add(0.0, max(lift(planet, at, velocity), 0.0), 0.0)
+			val given = velocity.mul(thinned(planet, at.y, drag), Vector3d()).add(0.0, max(lift(planet, at, velocity), 0.0) + (if (pull != null) -planet.gravity(at.y) - pull else 0.0), 0.0)
 			if (given.lengthSquared() < 1e-18) continue
 			val impulse = pose.transformNormalInverse(given.mul(mass.mass * dt))
 			subLevel.getOrCreateQueuedForceGroup(AstronauticsForceGroups.SPACETIME_CURVATURE.get()).applyAndRecordPointForce(com, impulse)

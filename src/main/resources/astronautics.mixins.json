@@ -81,6 +81,7 @@
     "GameTestServerMixin",
     "SpaceChunkSaveMixin",
     "SpaceShipHeightMixin",
+    "ShipGravityMixin",
     "SpaceBelowWorldMixin",
     "SpaceGravityMixin",
     "SpaceDragMixin",

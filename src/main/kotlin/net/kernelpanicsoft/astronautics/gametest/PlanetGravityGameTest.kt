@@ -9,6 +9,9 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -112,6 +115,36 @@ class PlanetGravityGameTest {
 			if (overworld.chunkSource.hasChunk(ChunkPosX(at.x()), 0)) problems += "the ground under it's loaded"
 			container.allSubLevels.filter { it === s }.forEach { container.removeSubLevel(it as ServerSubLevel, SubLevelRemovalReason.REMOVED) }
 			assertTrue(problems.isEmpty()) { problems.joinToString("; ") }
+			succeed()
+		}
+	}
+
+	/** A block of iron let go high over the Moon's ground: it falls by the Moon's own pull. */
+	@GameTest(template = SMALL, batch = "astronautics_planet_moon_falls", timeoutTicks = 100)
+	fun GameTestHelper.shipsFallByTheMoonsPull() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val moon = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.name == "Moon" }
+		val surface = PlanetSurfaces.surface(server, galaxy.home.id, moon.body!!)!!
+		val base = BlockPos(400, 200, 400)
+		surface.setChunkForced(base.x shr 4, base.z shr 4, true)
+		surface.setBlock(base, Blocks.IRON_BLOCK.defaultBlockState(), 3)
+		val ship = SubLevelAssemblyHelper.assembleBlocks(surface, base, listOf(base), BoundingBox3i(base, base))
+		RigidBodyHandle.of(ship)!!.teleport(Vector3d(400.5, 3000.0, 400.5), Quaterniond())
+		ship.updateLastPose()
+		var tick = 0
+		var began = 0.0
+		onEachTick {
+			tick++
+			fun rising() = RigidBodyHandle.of(ship)!!.getLinearVelocity(Vector3d()).y
+			if (tick == 20) began = rising()
+			if (tick != 60) return@onEachTick
+			val fell = (began - rising()) / 2.0
+			val pull = PlanetGravity.of(surface)!!.gravity(3000.0)
+			CreateAstronautics.LOGGER.info("Planet gravity: on the Moon, {} blocks a second faster each second, by a pull of {}", fell, pull)
+			SubLevelContainer.getContainer(surface)!!.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
+			surface.setChunkForced(base.x shr 4, base.z shr 4, false)
+			assertTrue(abs(fell / pull - 1.0) < 0.05) { "it falls $fell faster each second, by a pull of $pull" }
 			succeed()
 		}
 	}
