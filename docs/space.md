@@ -1019,7 +1019,7 @@ push that way. For KSP's flight, by roles:
   - **Rare, so a valuable commodity:** it forms only of the very heavy elements thrown out as two neutron stars collide, so only planets
     caught in such debris have it. Mars is sure to: it was hit while it was forming, so there it's an ore all through the crust. How
     many other planets have it: open.
-  - It could float above magnets, and later serve in warp coils and maglev's track.
+  - It levitates over magnets, as superconductors do, and maglev trains are to use that (the user's); perhaps warp coils too, later.
 - **Time warp's limit** (Flight computer, below) is for this: a ship's run at most 1 000 times as fast, and never past a tenth of light
   altogether, so it brings the Moon and Mars near and leaves the far planets and the stars to impulse and warp.
 - **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it.
