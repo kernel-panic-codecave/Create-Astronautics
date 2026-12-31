@@ -16,19 +16,26 @@ import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterKind
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannel
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
+import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.network.UuidSerializer
+import net.kernelpanicsoft.astronautics.physics.WarpScale
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.Cruise
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
@@ -43,6 +50,7 @@ import org.joml.Vector3d
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -159,18 +167,38 @@ object FlightComputers {
 			if (player.isSpectator || !level.isLoaded(at) || !radius.isFinite()) return
 			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
 			val computers = aboard(level, at).ifEmpty { return }
-			if (body == null && ship == null) return agree(computers).let { change(computers, star, if (it.before) it.burns else emptyList(), null, it.before) }
+			if (body == null && ship == null) return agree(computers).let {
+				// (At warp, it's not to go on for ever.)
+				if (it.goal?.warp == true) PilotInput.shipAt(level, at)?.let { id -> panel(level, id) }?.let { panel -> ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f); ShipPanels.set(level, panel, ControlChannels.WARP.get(), 0f) }
+				change(computers, star, if (it.before) it.burns else emptyList(), null, it.before)
+			}
 			(if (up) up(level, at) else if (ship != null) meet(level, at, ship) else go(level, at, star, body!!, radius, land?.takeIf { l -> l.size == 3 && l.all { it.isFinite() } }))?.let { player.displayClientMessage(it, true) }
 		}
 	}
 
 	/** The ship of the computer at [pos] sent to a circle [radius] from the middle of [body] in [star]'s system, or down to the ground there at [land], its autopilot on; what's against it, if anything. */
 	fun go(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double, land: List<Double>? = null): Component? {
-		val going = Voyages.motion(level.server, PilotInput.shipAt(level, pos) ?: return null, true)?.takeIf { it.star == star } ?: return Component.translatable("message.astronautics.computer.not_in_space")
+		val id = PilotInput.shipAt(level, pos) ?: return null
+		val going = Voyages.motion(level.server, id, true)
+		if (going?.star != star) return away(level, pos, star, body, radius, land)
 		val to = going.play.body(body)?.takeIf { it.star < 0 } ?: return null
 		val far = land?.let { l -> sqrt(l.sumOf { it * it }) }
 		if (far != null && (far < 1e-9 || !Arrivals.ground(level, star, to))) return Component.translatable("message.astronautics.computer.no_landing")
 		return send(level, pos, star, Goal(body, if (far != null) Voyages.low(to) else radius.coerceIn(Voyages.low(to), Voyages.far(to)), land = land?.map { it / far!! }), if (far != null || grounded(level)) Voyages.ARRIVALS else Voyages.takes(going.body, to))
+	}
+
+	/** The same, to another star's: at warp; [body] may be the star itself, or [ship] one there. */
+	private fun away(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double, land: List<Double>? = null, ship: UUID? = null): Component? {
+		val id = PilotInput.shipAt(level, pos) ?: return null
+		val galaxy = GalaxyWorld.of(level.server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null))
+		val to = play.body(body) ?: return null
+		val far = Warps.far(level, Vec3.atCenterOf(pos).let { Sable.HELPER.projectOutOfSubLevel(level, it) }, star)?.takeIf { SpaceDimensions.isSpace(level) || grounded(level) }
+			?: return Component.translatable("message.astronautics.computer.not_in_space")
+		Warps.lacks(level, id, far, true)?.let { return it }
+		val length = land?.let { l -> sqrt(l.sumOf { it * it }) }
+		if (length != null && (length < 1e-9 || to.star >= 0 || !Arrivals.ground(level, star, to))) return Component.translatable("message.astronautics.computer.no_landing")
+		return send(level, pos, star, Goal(body, if (length != null) Voyages.low(to) else Warps.circle(to, radius), ship = ship, land = land?.map { it / length!! }), if (length != null || grounded(level)) Voyages.ARRIVALS else Voyages.TRANSFERS, away = true)
 	}
 
 	/** The ship of the computer at [pos] sent up off the ground to orbit, there to fly what's planned. */
@@ -185,19 +213,23 @@ object FlightComputers {
 	/** The ship of the computer at [pos] sent to [other], to stop by it. */
 	fun meet(level: ServerLevel, pos: BlockPos, other: UUID): Component? {
 		val id = PilotInput.shipAt(level, pos)?.takeIf { it != other } ?: return null
-		val going = Voyages.motion(level.server, id, true) ?: return Component.translatable("message.astronautics.computer.not_in_space")
-		val there = Voyages.motion(level.server, other)?.takeIf { it.star == going.star && it.body.star < 0 } ?: return Component.translatable("message.astronautics.computer.gone")
+		val there = Voyages.motion(level.server, other)?.takeIf { it.body.star < 0 } ?: return Component.translatable("message.astronautics.computer.gone")
+		val going = Voyages.motion(level.server, id, true)
+		if (going?.star != there.star) return Voyages.to(there, other).let { away(level, pos, there.star, it.body, it.radius, ship = other) }
 		return send(level, pos, going.star, Voyages.to(there, other), if (grounded(level)) Voyages.ARRIVALS else Voyages.TRANSFERS)
 	}
 
-	private fun send(level: ServerLevel, pos: BlockPos, star: Long, goal: Goal, takes: Int, then: List<Burn>? = null): Component? {
+	private fun send(level: ServerLevel, pos: BlockPos, star: Long, goal: Goal, takes: Int, then: List<Burn>? = null, away: Boolean = false): Component? {
 		val computers = aboard(level, pos).ifEmpty { return null }
 		val id = PilotInput.shipAt(level, pos) ?: return null
 		if (computers.maxOf { it.programs } < takes) return Component.translatable("message.astronautics.computer.needs", FlightComputerBlock.program(takes).description)
-		// (Its engines switched to impulse, it's to go so.)
+		// (Its engines switched to impulse, or its drive to warp, it's to go so; to another star, always at warp.)
 		val panel = panel(level, id)
 		val impulse = panel != null && ShipPanels.of(level, panel).on(ControlChannels.IMPULSE.get()) && Flight.loaded(level).any { PilotInput.shipAt(level, it) == id && (level.getBlockEntity(it) as? ThrusterBlockEntity)?.kind === ThrusterKind.IMPULSE }
-		change(computers, star, then ?: emptyList(), goal.copy(impulse = impulse), then != null)
+		val warp = away || then == null && panel != null && ShipPanels.of(level, panel).on(ControlChannels.WARP.get()) && Warps.drive(level, id) != null
+		if (panel == null && away) return Component.translatable("message.astronautics.computer.no_panel")
+		change(computers, star, then ?: emptyList(), goal.copy(impulse = impulse && !warp, warp = warp), then != null)
+		if (warp && panel != null) ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f)
 		Voyages.burnt(id)
 		panel?.let { ShipPanels.set(level, it, ControlChannels.AUTOPILOT.get(), 1f) }
 		return null
@@ -231,6 +263,7 @@ object FlightComputers {
 		Voyages.forget(seen)
 		Arrivals.forget(seen)
 		Dashes.forget(seen)
+		Warps.forget(seen)
 	}
 
 	/** [ship]'s next burn worked out, and flown if its autopilot's on. */
@@ -240,7 +273,25 @@ object FlightComputers {
 		if (plan.empty) return null.also { running.remove(id) }
 		val velocity = RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null
 		val local = if (plan.goal != null || plan.before) Arrivals.local(level, Vector3d(ship.logicalPose().position()), velocity) else null
-		val going = local?.going ?: ShipMotion.of(level, ship, velocity) ?: return null
+		val motion = local?.going ?: ShipMotion.of(level, ship, velocity)
+		// (To another world at warp, or another star's, once it's in space: between them it's in no star's.)
+		if (local == null && !Arrivals.rises(id) && plan.goal?.warp == true) {
+			val warp = Warps.fly(level, ship, plan, motion) { aboardTold(level, computers, it) }
+			running.remove(id)
+			val guide = warp?.guide
+			if (guide != null && warp.core != null) return guide.also { cruise(level, ship, computers, warp, guide) }
+			// (There, by ordinary burns from here on; or not to be gone to so.)
+			val to = plan.goal!!
+			val there = motion != null && motion.star == plan.star && motion.play.body(to.body)?.let { it.star < 0 } == true
+			if (warp != null && !there) aboardTold(level, computers, Component.translatable("message.astronautics.computer.arrived", motion?.play?.body(to.body)?.name ?: ""))
+			plan = plan.with(plan.star, emptyList(), if (there) to.copy(warp = false) else null)
+			for (computer in computers) computer.adopt(plan)
+			steering.remove(id)
+			panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.THROTTLE.get(), 0f); ShipPanels.set(level, it, ControlChannels.WARP.get(), 0f) }
+			Voyages.burnt(id)
+			return null
+		}
+		val going = motion ?: return null
 		val now = going.t
 		if (plan.before && local != null) Arrivals.waits(id, local)
 		val parts = ShipParts()
@@ -280,6 +331,8 @@ object FlightComputers {
 			fly(level, ship, computers, push, pull, guide, now, thrust.length())
 			return guide
 		}
+		// (Up, it's at warp from here.)
+		if (plan.goal?.warp == true) return null.also { running.remove(id) }
 		if (plan.before) {
 			// (Not up yet: what's planned waits. In orbit, it's to be flown as any plan is.)
 			val set = (if (local == null) Arrivals.settled(id, going, plan.burns) else null) ?: return null.also { running.remove(id) }
@@ -360,25 +413,9 @@ object FlightComputers {
 	/** [ship] turned to its burn and its engines run (to push just [thrust], if it's given; at [impulse]), if its autopilot's on and has the program for it. */
 	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double, thrust: Double? = null, impulse: Boolean = false) {
 		val id = ship.uniqueId
-		val panel = panel(level, id) ?: return
-		val set = ShipPanels.of(level, panel)
-		val channel = ControlChannels.AUTOPILOT.get()
-		val able = set.on(channel) && pull > 1e-9 && computers.any { it.flies }
-		if (able) flown += id
-		if (!able || now < guide.from - TURNS) {
-			if (steering.remove(id) != null) ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f)
-			return
-		}
-		val hands = Flight.controls(id, level.gameTime)
-		if (hands.piloted && (hands.turn.length() > TAKES || hands.move.length() > TAKES)) {
-			steering.remove(id)
-			ShipPanels.set(level, panel, channel, 0f)
-			ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f)
-			aboardTold(level, computers, Component.translatable("message.astronautics.computer.taken"))
-			return
-		}
 		val nose = Vector3d(push).normalize()
-		steering[id] = Steering(nose, guide.way, level.gameTime)
+		val panel = steer(level, ship, computers, nose, guide, pull > 1e-9, now) ?: return
+		val set = ShipPanels.of(level, panel)
 		if (!guide.burning) return
 		val off = ship.logicalPose().transformNormal(Vector3d(nose)).dot(guide.way)
 		val throttle = ControlChannels.THROTTLE.get()
@@ -389,6 +426,57 @@ object FlightComputers {
 		if (set.on(ControlChannels.IMPULSE.get()) != impulse) ShipPanels.set(level, panel, ControlChannels.IMPULSE.get(), if (impulse) 1f else 0f)
 		if (abs(to - was) > (if (impulse) 0.003 else 0.02) * to || to == 0.0) ShipPanels.set(level, panel, throttle, to.toFloat())
 	}
+
+	/** [ship]'s [nose] turned to its [guide]'s way, if its autopilot's on, has the program for it and is [able]: its panel, then; null if it's not to be, or a hand's taken it. */
+	private fun steer(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, nose: Vector3d, guide: BurnGuide, able: Boolean, now: Double): BlockPos? {
+		val id = ship.uniqueId
+		val panel = panel(level, id) ?: return null
+		val set = ShipPanels.of(level, panel)
+		val channel = ControlChannels.AUTOPILOT.get()
+		val flies = set.on(channel) && able && computers.any { it.flies }
+		if (flies) flown += id
+		if (!flies || now < guide.from - TURNS) {
+			if (steering.remove(id) != null) ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f)
+			return null
+		}
+		val hands = Flight.controls(id, level.gameTime)
+		if (hands.piloted && (hands.turn.length() > TAKES || hands.move.length() > TAKES)) {
+			steering.remove(id)
+			ShipPanels.set(level, panel, channel, 0f)
+			ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f)
+			aboardTold(level, computers, Component.translatable("message.astronautics.computer.taken"))
+			return null
+		}
+		steering[id] = Steering(nose, guide.way, level.gameTime)
+		return panel
+	}
+
+	/** [ship] turned to go as [warp] has it, and at warp once it is: no faster than leaves it time to stop there. */
+	private fun cruise(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, warp: Warps.Flown, guide: BurnGuide) {
+		val core = warp.core ?: return
+		val panel = steer(level, ship, computers, warp.nose, guide, true, guide.from) ?: return
+		val set = ShipPanels.of(level, panel)
+		val off = ship.logicalPose().transformNormal(Vector3d(warp.nose)).dot(guide.way)
+		val going = LocalFrames.frame(level.server, level.dimension())?.warp
+		val fastest = Cruise.speed(warp.far)
+		fun put(channel: ControlChannel, value: Float) { if (set[channel] != value) ShipPanels.set(level, panel, channel, value) }
+		// (Turned aside, it's out of warp till it's round to it.)
+		if (off < if (going == null) ALIGNED else AWRY) {
+			put(ControlChannels.WARP.get(), 0f)
+			put(ControlChannels.THROTTLE.get(), 0f)
+			return
+		}
+		WarpFlight.hold(ship, level, guide.way, fastest)
+		put(ControlChannels.ENGINES.get(), 1f)
+		put(ControlChannels.WARP.get(), 1f)
+		// (As far up as it needs, by what it's going at: a little over, for how fast it goes is held to just that.)
+		val wanted = min(WarpScale.factor(fastest / (SystemDimensions.LIGHT * (going?.medium ?: 1.0))) + OVER, Warps.top(core)) / core.maxWarp
+		val throttle = ControlChannels.THROTTLE.get()
+		if (abs(wanted - set[throttle]) > 0.02) ShipPanels.set(level, panel, throttle, wanted.coerceIn(0.02, 1.0).toFloat())
+	}
+
+	/** How much further up than it need be a warp drive's run (warp factors). */
+	private const val OVER = 0.3
 
 	/** Everyone near [computers] told. */
 	private fun aboardTold(level: ServerLevel, computers: List<FlightComputerBlockEntity>, what: Component) {

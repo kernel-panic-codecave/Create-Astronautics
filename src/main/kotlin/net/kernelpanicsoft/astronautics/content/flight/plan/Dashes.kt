@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.physics.galaxy.Dash
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlaySystem
 import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
@@ -79,7 +80,7 @@ object Dashes {
 		val stage = way.dash.stage
 		val comes = way.comes?.takeIf { stage == Dash.Stage.BRAKE || middle.length() < 30.0 * radius } ?: Vector3d(middle).normalize().also { way.comes = it }
 		// (To its side, so as to go round it the way it goes itself.)
-		val north = north(to, going)
+		val north = north(to, going.play, going.t)
 		val side = Vector3d(comes).cross(north).let { if (it.length() > 1e-6) it.normalize() else Vector3d(comes).cross(Vector3d(1.0, 0.0, 0.0)).normalize() }
 		val circles = sqrt(SphereFrames.gm(to) / radius)
 		val off = Vector3d(middle).fma(radius, side)
@@ -111,14 +112,13 @@ object Dashes {
 		return Flown(BurnGuide(Vector3d(order.way), sqrt(v.sumOf { it * it }), order.left, going.t, true), order.push)
 	}
 
-	/** The way out from the plane [body] goes round in, north of it. */
-	private fun north(body: PlayBody, going: ShipMotion): Vector3d {
-		val play = going.play
-		val r = DoubleArray(3).also { play.position(body, going.t, it) }
-		val v = DoubleArray(3).also { play.velocity(body, going.t, it) }
+	/** The way out from the plane [body] of [play] goes round in, north of it, at [t]. */
+	fun north(body: PlayBody, play: PlaySystem, t: Double): Vector3d {
+		val r = DoubleArray(3).also { play.position(body, t, it) }
+		val v = DoubleArray(3).also { play.velocity(body, t, it) }
 		body.parent?.let { round ->
-			val at = DoubleArray(3).also { play.position(round, going.t, it) }
-			val with = DoubleArray(3).also { play.velocity(round, going.t, it) }
+			val at = DoubleArray(3).also { play.position(round, t, it) }
+			val with = DoubleArray(3).also { play.velocity(round, t, it) }
 			for (k in 0..2) { r[k] -= at[k]; v[k] -= with[k] }
 		}
 		return Vector3d(r).cross(Vector3d(v)).let { if (it.lengthSquared() > 0.0) it.normalize() else Vector3d(0.0, 1.0, 0.0) }

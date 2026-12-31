@@ -373,6 +373,10 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 			line(0, Component.translatable("panel.astronautics.plan"), HEAD)
 			when {
 				computer == null -> line(2, Component.translatable("panel.astronautics.plan.none"))
+				burn == null && computer.plan.goal?.warp == true && computer.guide != null -> {
+					line(1, WarpFlight.told() ?: Component.translatable("panel.astronautics.plan.turning"), FlightMark.BURN.colour)
+					line(3, Component.translatable("panel.astronautics.plan.there", FlightWords.clock(computer.guide!!.lasts)))
+				}
 				burn == null -> line(2, Component.translatable("panel.astronautics.plan.empty"))
 				else -> {
 					val guide = computer.guide

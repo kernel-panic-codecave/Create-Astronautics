@@ -12,6 +12,8 @@ import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightPlan
 import net.kernelpanicsoft.astronautics.content.flight.plan.Goal
 import net.kernelpanicsoft.astronautics.content.flight.plan.Voyages
+import net.kernelpanicsoft.astronautics.content.flight.plan.Warps
+import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlockEntity
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Falling
@@ -95,7 +97,12 @@ class PlanView(private val view: SystemView) {
 
 	/** What it's round, or on; and whether it's there to be sent anywhere: a computer aboard, its ship in this system. */
 	private val on: PlayBody? get() = path?.arcs?.get(0)?.body ?: ground
-	val ready: Boolean get() = on != null
+	val ready: Boolean get() = on != null || away
+
+	/** Whether its ship's by another star, or between them: it's sent here at warp, or not at all. By what of its drives, and how far it is (blocks). */
+	private val away: Boolean get() = on == null && ship != null
+	private var drive: WarpCoreBlockEntity? = null
+	private var far = 0.0
 
 	/** Whether [id]'s way is drawn by this. */
 	fun draws(id: UUID) = here && id == ship
@@ -116,6 +123,8 @@ class PlanView(private val view: SystemView) {
 			.map { it to Sable.HELPER.distanceSquaredWithSubLevels(level, at, Vec3.atCenterOf(it.blockPos)) }.filter { it.second < REACH * REACH }.minByOrNull { it.second }?.first
 			?.let { near -> FlightComputers.guiding(level, near.blockPos) }
 		ship = computer?.let { PilotInput.shipAt(level, it.blockPos) }
+		drive = ship?.let { Warps.drive(level, it, false) }
+		far = Warps.far(level, at, play.system.star.id) ?: 0.0
 		ground = if (ship == null) null else PlanetGravity.of(level)?.takeIf { it.star == play.system.star.id }?.let { play.body(it.body.path) }
 	}
 
@@ -339,7 +348,7 @@ class PlanView(private val view: SystemView) {
 
 	// (Where it might be sent: what's looked at, how far out; and where it's on its way to.)
 	private val goal: Goal? get() = from?.goal?.takeIf { from?.star == play.system.star.id }
-	private val to: PlayBody? get() = goal?.let { play.body(it.body) } ?: view.focus.takeIf { it.star < 0 }
+	private val to: PlayBody? get() = goal?.let { play.body(it.body) } ?: view.focus.takeIf { it.star < 0 || away }
 	private val chosen = HashMap<PlayBody, Double>()
 
 	/** How far its circle round [body] is to be from its middle. */
@@ -356,7 +365,7 @@ class PlanView(private val view: SystemView) {
 	private val goes get() = if (burns.isEmpty()) 34 else 20 + burns.size * 12 + 4
 
 	/** The program its computer lacks to go to [body]; null if it has it. */
-	private fun lacks(body: PlayBody): Component? = (if (ground != null) Voyages.ARRIVALS else Voyages.takes(on!!, body)).takeIf { it > (computer?.programs ?: 0) }?.let { FlightComputerBlock.program(it).description }
+	private fun lacks(body: PlayBody): Component? = (if (ground != null || away && Minecraft.getInstance().level?.let(PlanetGravity::of) != null) Voyages.ARRIVALS else on?.let { Voyages.takes(it, body) } ?: Voyages.TRANSFERS).takeIf { it > (computer?.programs ?: 0) }?.let { FlightComputerBlock.program(it).description }
 
 	/** The ship sent to what's looked at, as high up as it's been set; or, on its way somewhere, no more. */
 	fun go() {
@@ -433,7 +442,9 @@ class PlanView(private val view: SystemView) {
 			val words = font.split(if (from?.before == true) Component.translatable("map.astronautics.plan.up") else if (goal.land != null) Component.translatable("map.astronautics.plan.landing", body.name) else if (goal.ship != null) Component.translatable("map.astronautics.plan.meeting", meets?.let(view::called) ?: Component.translatable("map.astronautics.system.ship"))
 				else Component.translatable("map.astronautics.plan.going", body.name, up(body, goal.radius)), WIDE - 58)
 			for ((k, line) in words.withIndex()) graphics.drawString(font, line, left + 7, y + 7 + k * 10, 0xFFFFD8A0.toInt())
-			if (burns.isEmpty() && goal.arrives == null && from?.before != true) graphics.drawString(font, Component.translatable("map.astronautics.plan.finding"), left + 7, y + 7 + words.size * 10, 0xFFA8B4C0.toInt())
+			val guide = computer?.guide
+			if (goal.warp) { if (guide != null) graphics.drawString(font, Component.translatable("map.astronautics.plan.warping", long(guide.lasts)), left + 7, y + 7 + words.size * 10, 0xFFA8B4C0.toInt()) }
+			else if (burns.isEmpty() && goal.arrives == null && from?.before != true) graphics.drawString(font, Component.translatable("map.astronautics.plan.finding"), left + 7, y + 7 + words.size * 10, 0xFFA8B4C0.toInt())
 			return
 		}
 		val lacks = if (meets == null) lacks(body) else (if (ground != null) Voyages.ARRIVALS else Voyages.TRANSFERS).let { if ((computer?.programs ?: 0) >= it) null else FlightComputerBlock.program(it).description }
@@ -450,6 +461,7 @@ class PlanView(private val view: SystemView) {
 			return
 		}
 		button(graphics, left + 7, y + 4, WIDE - 14, Component.translatable(if (body === on) "map.astronautics.plan.circle" else "map.astronautics.plan.go", body.name), MapLook.AMBER)
+		if (away && drive == null || body.star >= 0) return
 		button(graphics, left + 7, y + 20, 12, Component.literal("-"))
 		button(graphics, left + PLUS, y + 20, 12, Component.literal("+"))
 		graphics.drawCenteredString(font, Component.translatable("map.astronautics.plan.high", up(body, radius(body))), left + (19 + PLUS) / 2, y + 23, 0xFFFFFFFF.toInt())
@@ -489,6 +501,8 @@ class PlanView(private val view: SystemView) {
 				text(Component.literal("${n + 1}  " + FlightWords.clock(each.time - now)), x, UP + 20 + n * 12)
 				right(speed(each.size * SphereFrames.SYSTEM_GRID), left + WIDE - 7, UP + 20 + n * 12, FlightMark.BURN.colour)
 			}
+			val drive = drive
+			if (away && goal == null) text(if (drive == null) Component.translatable("map.astronautics.plan.no_warp") else Component.translatable("map.astronautics.plan.at_warp", "%.1f".format(Warps.top(drive)), long(Warps.takes(drive, far, true))), x, UP + 20, 0xFFA8B4C0.toInt())
 			going(graphics)
 			return
 		}
@@ -516,6 +530,9 @@ class PlanView(private val view: SystemView) {
 		y += 11
 		drawn.lastOrNull { it.burns == picked + 1 }?.let { outcome(it) }?.let { for ((k, line) in font.split(it, WIDE - 14).withIndex()) graphics.drawString(font, line, x, y + k * 10, 0xFFFFD8A0.toInt()) }
 	}
+
+	/** How long so many [seconds] are: by the clock, or in days if they're many. */
+	private fun long(seconds: Double): String = if (!seconds.isFinite()) "—" else if (seconds < 2 * 86_400) FlightWords.clock(seconds) else "%,.0f d".format(seconds / 86_400)
 
 	private fun speed(v: Double): Component = Component.translatable("map.astronautics.plan.speed", "%,.1f".format(v + 0.0).let { if (it == "-0.0") "0.0" else it })
 

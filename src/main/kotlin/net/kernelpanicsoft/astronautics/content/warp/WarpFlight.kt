@@ -45,6 +45,19 @@ object WarpFlight {
 	private const val TICK = 0.05
 	private const val CLIMBS = 1.0 * TICK
 
+	/** How long what an autopilot's said holds (ticks). */
+	private const val HOLDS = 2L
+
+	/** What an autopilot has a ship going at warp: just that [way], and no faster than [fastest] (blocks a second), as of game time [tick]. */
+	private class Held(val way: Vector3d, val fastest: Double, val tick: Long)
+
+	private val held = HashMap<UUID, Held>()
+
+	/** [ship] at warp goes just [way] (unit, the level's axes) for now, near enough the way its drive faces, and no faster than [fastest] (blocks a second): its autopilot's hand. */
+	fun hold(ship: ServerSubLevel, level: ServerLevel, way: Vector3d, fastest: Double) {
+		held[ship.uniqueId] = Held(Vector3d(way), fastest, level.gameTime)
+	}
+
 	private class Order(val ship: ServerSubLevel, val level: ServerLevel, val way: Vector3d, val factor: Double)
 
 	private val orders = HashMap<UUID, Order>()
@@ -62,11 +75,12 @@ object WarpFlight {
 
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { orders.clear(); stopped.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { orders.clear(); stopped.clear(); held.clear() }
 	}
 
 	private fun tick(server: MinecraftServer) {
 		var moved = false
+		held.values.removeIf { server.overworld().gameTime - it.tick > HOLDS }
 		stopped.retainAll(orders.keys)
 		val carried = HashSet<Long>()
 		for (order in orders.values) {
@@ -99,9 +113,12 @@ object WarpFlight {
 		val v = DoubleArray(3)
 		frame.at(now, r, v)
 		val was = frame.warp
-		val factor = (was?.factor ?: 0.0).let { if (it < order.factor) minOf(it + CLIMBS, order.factor) else maxOf(it - CLIMBS, order.factor) }
-		val way = doubleArrayOf(order.way.x, order.way.y, order.way.z)
-		val going = Going(way.toList(), factor, medium(server, frame, r), was?.rest ?: v.toList())
+		val medium = medium(server, frame, r)
+		val hand = held[order.ship.uniqueId]
+		val most = hand?.let { WarpScale.factor(it.fastest / (SystemDimensions.LIGHT * medium)) } ?: Double.POSITIVE_INFINITY
+		val factor = minOf(most, (was?.factor ?: 0.0).let { if (it < order.factor) minOf(it + CLIMBS, order.factor) else maxOf(it - CLIMBS, order.factor) })
+		val way = (hand?.way ?: order.way).let { doubleArrayOf(it.x, it.y, it.z) }
+		val going = Going(way.toList(), factor, medium, was?.rest ?: v.toList())
 		val fast = going.speed * SystemDimensions.LIGHT / Grid.scale(GalaxyWorld.of(server), frame.parent)
 		frame.warp = going
 		// (Nothing pulls on it: its bubble's space is flat, and goes along.)
@@ -128,6 +145,23 @@ object WarpFlight {
 		if (still) frame.warp?.rest?.forEachIndexed { k, each -> v[k] = each }
 		frame.warp = null
 		frame.fall = Conic(r, v, LocalFrames.pull(server, frame.parent), now)
+	}
+
+	/** [ship] come out of warp where it was going: [by] from where it is (blocks, the level's axes), and going [past] what it does now (blocks a second). */
+	fun leave(level: ServerLevel, ship: ServerSubLevel, by: Vector3d, past: Vector3d) {
+		val server = level.server
+		// (Whatever its drive's still told, till it's been let down.)
+		stopped += ship.uniqueId
+		held.remove(ship.uniqueId)
+		val frame = LocalFrames.alone(server, LocalFrames.frame(server, level.dimension())?.takeIf { it.pace == 1.0 } ?: return, level, ship) ?: return
+		val now = LocalFrames.now(server)
+		val k = 1.0 / Grid.scale(GalaxyWorld.of(server), frame.parent)
+		val r = DoubleArray(3)
+		val v = DoubleArray(3)
+		frame.at(now, r, v)
+		frame.warp = null
+		frame.fall = Conic(doubleArrayOf(r[0] + by.x * k, r[1] + by.y * k, r[2] + by.z * k), doubleArrayOf(v[0] + past.x * k, v[1] + past.y * k, v[2] + past.z * k), LocalFrames.pull(server, frame.parent), now)
+		LocalFrames.changed(server)
 	}
 
 	/** Those aboard [told], and the panels' switch let off. */

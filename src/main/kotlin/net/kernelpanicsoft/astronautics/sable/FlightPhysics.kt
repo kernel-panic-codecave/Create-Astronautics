@@ -151,7 +151,7 @@ object FlightPhysics {
 		if (warp) {
 			ShipWarp.ask(subLevel, main)
 			for (t in ship.thrusters) if (!t.rcs) t.thrust = 0.0
-		}
+		} else ShipWarp.ask(subLevel, 0.0)
 
 		// What's held to: moved since the dampeners took hold and turned since SAS did, let go along what the pilot moves
 		// or turns.

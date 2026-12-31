@@ -180,7 +180,7 @@ object Arrivals {
 		val radius = SphereFrames.trueRadius(body)
 		val d = length(r)
 		val gravity = SphereFrames.gm(body) / (d * d)
-		val land = goal.land?.takeIf { goal.body == body.path }
+		val land = goal.land?.takeIf { goal.body == body.path && going.star == plan.star }
 		val landing = land?.let { site -> landings[id]?.takeIf { it.site == site } ?: Landing(site) }
 		if (landing == null) landings.remove(id)
 		val guidance = guidance(body)
