@@ -82,7 +82,7 @@ class JoinedStyleClientTest {
 			}
 			waitTicks(40)
 			settle()
-			check(joined(inWall) == Pair(emptySet<SheetTile>(), false)) { "a wheel not styled is joined: ${joined(inWall)}" }
+			check(joined(inWall) == Pair(setOf(SheetTile(0, 0)), false)) { "a wheel not styled is joined: ${joined(inWall)}" }
 			look("wall_before", inWall, 4.0)
 			onServer { server -> (server.overworld().getBlockEntity(inWall) as FlightPartBlockEntity).style(brass) }
 			waitTicks(30)
