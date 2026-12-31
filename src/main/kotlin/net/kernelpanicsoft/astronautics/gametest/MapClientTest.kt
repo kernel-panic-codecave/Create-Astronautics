@@ -204,7 +204,7 @@ class MapClientTest {
 			level.setBlock(at.north().west(), panel, Block.UPDATE_ALL)
 			(level.getBlockEntity(at.north().west()) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.PLAN.get()))
 			all += at.north().west()
-			at.south(2).let { level.setBlock(it, AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL); all += it }
+			at.south(2).let { level.setBlock(it, AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL); all += it }
 			at.offset(0, -1, 3).let { pos ->
 				val engine = AstronauticsBlocks.ION_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH)
 				level.setBlock(pos, engine, Block.UPDATE_ALL)

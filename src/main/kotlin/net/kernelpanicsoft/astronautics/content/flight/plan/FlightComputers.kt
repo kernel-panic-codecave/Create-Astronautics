@@ -107,8 +107,8 @@ object FlightComputers {
 		return latest
 	}
 
-	private fun change(computers: List<FlightComputerBlockEntity>, star: Long, burns: List<Burn>) {
-		val next = agree(computers).with(star, burns)
+	private fun change(computers: List<FlightComputerBlockEntity>, star: Long, burns: List<Burn>, goal: Goal? = null) {
+		val next = agree(computers).with(star, burns, goal)
 		for (computer in computers) computer.adopt(next)
 	}
 
@@ -139,6 +139,37 @@ object FlightComputers {
 		change(computers, star, burns)
 	}
 
+	/** From a player aboard: the ship of the computer at [pos] is to go to a circle [radius] from the middle of the body at [body] in [star]'s system (null: nowhere any more). */
+	@Serializable
+	data class Go(val pos: Long, val star: Long, val body: String?, val radius: Double) : ServerboundPacket {
+		override fun handleOnServer(context: IPacketContext) {
+			val player = context.player as? ServerPlayer ?: return
+			val at = BlockPos.of(pos)
+			val level = player.serverLevel()
+			if (player.isSpectator || !level.isLoaded(at) || !radius.isFinite()) return
+			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
+			val computers = aboard(level, at).ifEmpty { return }
+			if (body == null) return change(computers, star, emptyList())
+			go(level, at, star, body, radius)?.let { player.displayClientMessage(it, true) }
+		}
+	}
+
+	/** The ship of the computer at [pos] sent to a circle [radius] from the middle of [body] in [star]'s system, its autopilot on; what's against it, if anything. */
+	fun go(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double): Component? {
+		val computers = aboard(level, pos).ifEmpty { return null }
+		val id = PilotInput.shipAt(level, pos) ?: return null
+		val ship = SubLevelContainer.getContainer(level)?.getSubLevel(id) as? ServerSubLevel ?: return null
+		val going = ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null)?.takeIf { it.star == star }
+			?: return Component.translatable("message.astronautics.computer.not_in_space")
+		val to = going.play.body(body)?.takeIf { it.star < 0 } ?: return null
+		val takes = Voyages.takes(going.body, to)
+		if (computers.maxOf { it.programs } < takes) return Component.translatable("message.astronautics.computer.needs", FlightComputerBlock.program(takes).description)
+		change(computers, star, emptyList(), Goal(body, radius.coerceIn(Voyages.low(to), Voyages.far(to))))
+		Voyages.burnt(id)
+		panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.AUTOPILOT.get(), 1f) }
+		return null
+	}
+
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
 	}
@@ -164,15 +195,15 @@ object FlightComputers {
 			}
 		}
 		running.keys.retainAll(seen); guides.keys.retainAll(seen); lefts.keys.retainAll(seen); steering.keys.retainAll(seen)
+		Voyages.forget(seen)
 	}
 
 	/** [ship]'s next burn worked out, and flown if its autopilot's on. */
 	private fun work(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>): BurnGuide? {
 		val id = ship.uniqueId
-		val plan = agree(computers)
-		val burn = plan.burns.firstOrNull() ?: return null.also { running.remove(id) }
+		var plan = agree(computers)
+		if (plan.empty) return null.also { running.remove(id) }
 		val going = ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null) ?: return null
-		if (going.star != plan.star) return null
 		val now = going.t
 		val parts = ShipParts()
 		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.addTo(parts)
@@ -181,6 +212,10 @@ object FlightComputers {
 		for (t in parts.thrusters) if (!t.rcs) push.fma(t.thrust * t.propulsion.efficiency(0.0), t.direction)
 		val mass = ship.massTracker.takeIf { !it.isInvalid }?.mass ?: return null
 		val pull = push.length() / mass
+		val next = Voyages.follow(level, ship, plan, going, pull, running[id]?.let { it.began && it.burn == plan.burns.firstOrNull() } == true) { aboardTold(level, computers, it) }
+		if (next !== plan) { for (computer in computers) computer.adopt(next); plan = next }
+		if (going.star != plan.star) return null
+		val burn = plan.burns.firstOrNull() ?: return null.also { running.remove(id) }
 		val size = burn.size * SphereFrames.SYSTEM_GRID
 		val lasts = if (pull > 1e-9) size / pull else Double.POSITIVE_INFINITY
 		val half = if (lasts.isFinite()) lasts / 2 else 0.0
@@ -241,7 +276,9 @@ object FlightComputers {
 	private fun finish(level: ServerLevel, computers: List<FlightComputerBlockEntity>, plan: FlightPlan, ship: UUID) {
 		running.remove(ship)
 		if (steering.remove(ship) != null) panel(level, ship)?.let { ShipPanels.set(level, it, ControlChannels.THROTTLE.get(), 0f) }
-		change(computers, plan.star, plan.burns.drop(1))
+		// (On its way somewhere, what's after it is found from where it's really come out.)
+		change(computers, plan.star, plan.burns.drop(1), plan.goal)
+		Voyages.burnt(ship)
 	}
 
 	private fun panel(level: ServerLevel, ship: UUID): BlockPos? = Flight.loaded(level).firstOrNull { PilotInput.shipAt(level, it) == ship && level.getBlockState(it).block === AstronauticsBlocks.CONTROL_PANEL.get() }
@@ -303,5 +340,5 @@ object FlightComputers {
 	fun flying(server: MinecraftServer): Boolean = steering.values.any { abs(server.overworld().gameTime - it.tick) <= 2 }
 
 	/** Whether [ship] in [level] has something planned. */
-	fun planning(level: ServerLevel, ship: UUID): Boolean = of(level, ship).any { it.plan.burns.isNotEmpty() }
+	fun planning(level: ServerLevel, ship: UUID): Boolean = of(level, ship).any { !it.plan.empty }
 }

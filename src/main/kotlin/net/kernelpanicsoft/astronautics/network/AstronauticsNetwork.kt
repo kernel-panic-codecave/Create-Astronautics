@@ -65,7 +65,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			LodTiles.Tile::class,
 			LodTiles.Surface::class,
 		)
-		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, NavballModule.Hold::class, FlightComputers.Edit::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
+		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, NavballModule.Hold::class, FlightComputers.Edit::class, FlightComputers.Go::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
 			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class, ShipOrbits.Ask::class, TimeWarp.Ask::class,
 			Satellites.Ask::class, SharedMaps.Have::class, SharedMaps.Give::class, SurveyScanner.Set::class)
 		register()

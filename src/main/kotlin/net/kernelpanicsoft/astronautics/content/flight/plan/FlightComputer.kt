@@ -16,6 +16,7 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.ItemInteractionResult
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
@@ -27,7 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockBehaviour
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
-import net.minecraft.world.level.block.state.properties.BooleanProperty
+import net.minecraft.world.level.block.state.properties.IntegerProperty
 import net.minecraft.world.phys.BlockHitResult
 import org.joml.Vector3d
 import kotlin.math.abs
@@ -50,8 +51,9 @@ class FlightComputerBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBl
 	var guide: BurnGuide? = null
 		private set
 
-	/** Whether it has the program to fly the plan itself. */
-	val flies: Boolean get() = blockState.getValue(FlightComputerBlock.PROGRAM)
+	/** How many of its programs are in it ([Voyages]' numbers), and whether it can fly the plan itself. */
+	val programs: Int get() = blockState.getValue(FlightComputerBlock.PROGRAM)
+	val flies: Boolean get() = programs >= Voyages.BURNS
 
 	override fun addTo(parts: ShipParts) {
 		parts.computers += this
@@ -102,12 +104,12 @@ class FlightComputerBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBl
 
 /**
  * A flight computer (docs/space.md: flight plans): used, it opens the map on its ship's orbit, where burns are planned; aboard, it marks
- * the next one on the navball. With its [PROGRAM] in it (AstronauticsBlocks.FLIGHT_PROGRAM, used on it; a wrench takes it out) it
- * flies them too.
+ * the next one on the navball. Programs put in it (used on it, one after another; a wrench takes the last out) let it do more: fly them itself,
+ * go to orbits, go to other bodies ([PROGRAM]: how many).
  */
 class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDirectionalBlock(properties), EntityBlock {
 	init {
-		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PROGRAM, false))
+		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PROGRAM, 0))
 	}
 
 	override fun codec(): MapCodec<FlightComputerBlock> = CODEC
@@ -124,19 +126,24 @@ class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDir
 	override fun getRenderShape(state: BlockState): RenderShape = RenderShape.MODEL
 
 	override fun onRemove(state: BlockState, level: Level, pos: BlockPos, newState: BlockState, movedByPiston: Boolean) {
-		if (!state.`is`(newState.block) && !level.isClientSide && !movedByPiston && state.getValue(PROGRAM)) popResource(level, pos, ItemStack(AstronauticsBlocks.FLIGHT_PROGRAM.get()))
+		if (!state.`is`(newState.block) && !level.isClientSide && !movedByPiston) for (n in 1..state.getValue(PROGRAM)) popResource(level, pos, ItemStack(program(n)))
 		super.onRemove(state, level, pos, newState, movedByPiston)
 	}
 
 	override fun useItemOn(stack: ItemStack, state: BlockState, level: Level, pos: BlockPos, player: Player, hand: InteractionHand, hit: BlockHitResult): ItemInteractionResult {
-		val program = state.getValue(PROGRAM)
-		val put = stack.`is`(AstronauticsBlocks.FLIGHT_PROGRAM.get())
-		if (put && program || !put && !(program && AllItems.WRENCH.isIn(stack))) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+		val has = state.getValue(PROGRAM)
+		val n = (1..MOST).firstOrNull { stack.`is`(program(it)) }
+		val put = n != null
+		if (put && n!! <= has || !put && !(has > 0 && AllItems.WRENCH.isIn(stack))) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+		if (put && n!! > has + 1) {
+			if (!level.isClientSide) player.displayClientMessage(Component.translatable("message.astronautics.computer.needs", program(has + 1).description), true)
+			return ItemInteractionResult.sidedSuccess(level.isClientSide)
+		}
 		if (!level.isClientSide) {
-			level.setBlock(pos, state.setValue(PROGRAM, put), Block.UPDATE_ALL)
-			if (put) stack.consume(1, player) else player.inventory.placeItemBackInInventory(ItemStack(AstronauticsBlocks.FLIGHT_PROGRAM.get()))
+			level.setBlock(pos, state.setValue(PROGRAM, if (put) n!! else has - 1), Block.UPDATE_ALL)
+			if (put) stack.consume(1, player) else player.inventory.placeItemBackInInventory(ItemStack(program(has)))
 			level.playSound(null, pos, if (put) SoundEvents.METAL_PLACE else SoundEvents.METAL_BREAK, SoundSource.BLOCKS, 0.7f, 1.3f)
-			player.displayClientMessage(Component.translatable(if (put) "message.astronautics.computer.program" else "message.astronautics.computer.no_program"), true)
+			player.displayClientMessage(Component.translatable("message.astronautics.computer.program.${if (put) n else has - 1}"), true)
 		}
 		return ItemInteractionResult.sidedSuccess(level.isClientSide)
 	}
@@ -148,7 +155,12 @@ class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDir
 
 	companion object {
 		val CODEC: MapCodec<FlightComputerBlock> = simpleCodec(::FlightComputerBlock)
-		val PROGRAM: BooleanProperty = BooleanProperty.create("program")
+		/** How many programs one takes, and how many are in it. */
+		const val MOST = 3
+		val PROGRAM: IntegerProperty = IntegerProperty.create("program", 0, MOST)
+
+		/** The [n]th of its programs. */
+		fun program(n: Int): Item = when (n) { 1 -> AstronauticsBlocks.FLIGHT_PROGRAM; 2 -> AstronauticsBlocks.ORBIT_PROGRAM; else -> AstronauticsBlocks.TRANSFER_PROGRAM }.get()
 
 		/** On the client: one's used (MapClient: the map opened on its ship). */
 		@JvmField

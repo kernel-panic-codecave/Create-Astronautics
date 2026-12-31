@@ -7,13 +7,16 @@ import net.minecraft.nbt.Tag
 
 /**
  * What a ship's to do, as its flight computers keep it: its [burns] in time's order (the system's blocks a second), in
- * [star]'s system; and which plan this is ([revision]: each change is one more, the latest the ship's).
+ * [star]'s system; where they're to take it, if they're found for that ([goal]); and which plan this is ([revision]: each change is one more, the latest the ship's).
  */
-class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val revision: Int = 0) {
-	/** Changed to [burns] in [star]'s system. */
-	fun with(star: Long, burns: List<Burn>) = FlightPlan(star, burns.sortedBy { it.time }.take(MOST), revision + 1)
+class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val revision: Int = 0, val goal: Goal? = null) {
+	/** Whether there's anything to it. */
+	val empty: Boolean get() = burns.isEmpty() && goal == null
 
-	fun same(other: FlightPlan): Boolean = revision == other.revision && star == other.star && burns == other.burns
+	/** Changed to [burns] in [star]'s system, for [goal]. */
+	fun with(star: Long, burns: List<Burn>, goal: Goal? = null) = FlightPlan(star, burns.sortedBy { it.time }.take(MOST), revision + 1, goal)
+
+	fun same(other: FlightPlan): Boolean = revision == other.revision && star == other.star && burns == other.burns && goal == other.goal
 
 	fun save(): CompoundTag = CompoundTag().also { tag ->
 		tag.putInt("revision", revision)
@@ -24,6 +27,10 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 				it.putDouble("prograde", burn.prograde); it.putDouble("normal", burn.normal); it.putDouble("radial", burn.radial)
 			})
 		})
+		goal?.let { to -> tag.put("goal", CompoundTag().also {
+			it.putString("body", to.body); it.putDouble("radius", to.radius)
+			to.arrives?.let { at -> it.putDouble("arrives", at) }
+		}) }
 	}
 
 	companion object {
@@ -33,6 +40,6 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 		fun load(tag: CompoundTag) = FlightPlan(tag.getLong("star"), tag.getList("burns", Tag.TAG_COMPOUND.toInt()).map {
 			it as CompoundTag
 			Burn(it.getDouble("time"), it.getDouble("prograde"), it.getDouble("normal"), it.getDouble("radial"))
-		}, tag.getInt("revision"))
+		}, tag.getInt("revision"), tag.getCompound("goal").takeIf { it.contains("body") }?.let { Goal(it.getString("body"), it.getDouble("radius"), if (it.contains("arrives")) it.getDouble("arrives") else null) })
 	}
 }

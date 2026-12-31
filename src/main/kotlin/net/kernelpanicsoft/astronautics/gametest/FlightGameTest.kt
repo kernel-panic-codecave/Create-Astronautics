@@ -575,7 +575,7 @@ class FlightGameTest {
 				// (Room for how far it gets, burning.)
 				for (x in -4..8) for (z in -26..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
 				val origin = BlockPos(0, 64, 0)
-				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
 				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
 			}
 			if (tick == 12) {
@@ -645,7 +645,7 @@ class FlightGameTest {
 				LocalFrames.make(server, key, doubleArrayOf(0.0, r * k, 0.0), doubleArrayOf(0.2 * sqrt(earth.gm / r) * k, 6.0 * sqrt(earth.gm / r) * k, 0.0)).let { (f, l) -> frame = f; inside = l }
 				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
 				val origin = BlockPos(0, 64, 0)
-				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
 				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
 			}
 			if (tick == 12) handle(ship!!).addLinearAndAngularVelocity(Vector3d(6.0, 2.0, 0.0), Vector3d())

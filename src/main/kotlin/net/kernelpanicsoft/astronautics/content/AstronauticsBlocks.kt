@@ -227,7 +227,10 @@ object AstronauticsBlocks {
 	val GYROSCOPE_ITEM = ITEMS.register("gyroscope") { -> BlockItem(GYROSCOPE.get(), Item.Properties()) }
 	val CONTROL_PANEL_ITEM = ITEMS.register("control_panel") { -> BlockItem(CONTROL_PANEL.get(), Item.Properties()) }
 	val FLIGHT_COMPUTER_ITEM = ITEMS.register("flight_computer") { -> BlockItem(FLIGHT_COMPUTER.get(), Item.Properties()) }
+	/** What's put in a flight computer, one after another, for it to do more (FlightComputerBlock.PROGRAM). */
 	val FLIGHT_PROGRAM: DeferredItem<Item> = ITEMS.register("flight_program") { -> Item(Item.Properties().stacksTo(16)) }
+	val ORBIT_PROGRAM: DeferredItem<Item> = ITEMS.register("orbit_program") { -> Item(Item.Properties().stacksTo(16)) }
+	val TRANSFER_PROGRAM: DeferredItem<Item> = ITEMS.register("transfer_program") { -> Item(Item.Properties().stacksTo(16)) }
 	val HELM_SEAT_ITEM = ITEMS.register("helm_seat") { -> BlockItem(HELM_SEAT.get(), Item.Properties()) }
 
 	val MAGLEV_TRACK_ITEM: DeferredItem<TrackBlockItem> = ITEMS.register("maglev_track") { -> TrackBlockItem(MAGLEV_TRACK.get(), Item.Properties()) }
@@ -264,6 +267,8 @@ object AstronauticsBlocks {
 				output.accept(HELM_SEAT_ITEM.get())
 				output.accept(FLIGHT_COMPUTER_ITEM.get())
 				output.accept(FLIGHT_PROGRAM.get())
+				output.accept(ORBIT_PROGRAM.get())
+				output.accept(TRANSFER_PROGRAM.get())
 				output.accept(SURVEY_SCANNER_ITEM.get())
 			}
 			.build()
