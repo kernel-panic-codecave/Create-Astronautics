@@ -182,7 +182,7 @@ class WarpDriveGameTest {
 	 * Out in space a drive carries its ship's frame, the ship at rest in it: no higher than its power takes a bubble that size; as it went before once it's
 	 * let down; over into the next cell past a face, a warp going farther out there; and stopped short of the Earth, in orbit round it.
 	 */
-	@GameTest(template = SMALL, batch = "astronautics_warp_space", timeoutTicks = 500)
+	@GameTest(template = SMALL, batch = "astronautics_warp_space", timeoutTicks = 550)
 	fun GameTestHelper.carriesAFrame() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -246,10 +246,11 @@ class WarpDriveGameTest {
 				val going = requireNotNull(frame.warp) { "Not at warp" }
 				CreateAstronautics.LOGGER.info("Warp: between the stars at {}, {} times as far, {} times light's speed, in {}", going.factor, going.medium, speed(), frame.parent.location())
 				assertTrue(going.medium > 200.0 && SpaceDimensions.cellOf(frame.parent).let { it != null && it != galaxy.home.id }) { "In ${frame.parent.location()}, a warp ${going.medium} times as far" }
-				// Now at the Earth.
+				// Now at the Earth, from rest, its warp coming up again.
+				frame.warp = null
 				LocalFrames.reparent(server, frame, key, doubleArrayOf(0.0, 0.0, -100.0 * radius / grid), DoubleArray(3))
 			}
-			if (tick < 430) return@onEachTick
+			if (tick < 480) return@onEachTick
 			frame.at(LocalFrames.now(server), r, v)
 			val orbit = OrbitState(r, v, SphereFrames.gm(earth) / (grid * grid * grid))
 			for (x in -4..4) for (z in -4..4) inside.setChunkForced(x, z, false)
