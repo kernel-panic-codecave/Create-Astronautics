@@ -48,6 +48,9 @@ import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.space.TimeWarp
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.client.map.WarpBar
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.kernelpanicsoft.astronautics.world.PlanetLand
@@ -67,6 +70,14 @@ import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.random.Random
+import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
+import net.minecraft.world.level.block.DirectionalBlock
+import kotlin.math.sqrt
 
 /**
  * The ground's map (client/map): what's loaded round the player is mapped as it is, what's built shows, ground that isn't loaded any more
@@ -174,6 +185,18 @@ class MapClientTest {
 			// (A navball beside it, and what turns it.)
 			level.setBlock(at.north().east(), panel, Block.UPDATE_ALL)
 			(level.getBlockEntity(at.north().east()) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.NAVBALL.get()))
+			// (And a flight plan's screen, its computer, and an engine for it.)
+			level.setBlock(at.north().west(), panel, Block.UPDATE_ALL)
+			(level.getBlockEntity(at.north().west()) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.PLAN.get()))
+			all += at.north().west()
+			at.south(2).let { level.setBlock(it, AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL); all += it }
+			at.offset(0, -1, 3).let { pos ->
+				val engine = AstronauticsBlocks.ION_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, Direction.SOUTH)
+				level.setBlock(pos, engine, Block.UPDATE_ALL)
+				val main = engine.block as MultiblockMain
+				main.build(level, pos, engine)
+				all += pos; all += main.spaces(pos, engine)
+			}
 			for (side in listOf(at.west(2), at.east(2))) level.setBlock(side, AstronauticsBlocks.GYROSCOPE.get().defaultBlockState(), Block.UPDATE_ALL).also { all += side }
 			all += at; all += at.north(); all += at.north().east()
 			SubLevelAssemblyHelper.assembleBlocks(level, at.below(), all, BoundingBox3i(BlockPos(all.minOf { it.x }, all.minOf { it.y }, all.minOf { it.z }), BlockPos(all.maxOf { it.x }, all.maxOf { it.y }, all.maxOf { it.z })))
@@ -212,6 +235,7 @@ class MapClientTest {
 			takeScreenshot("map_navball_ship$n")
 		}
 		marked(world)
+		planned(world)
 		world.onServer { server -> server.playerList.players.first().stopRiding() }
 		shipOrbits(world)
 	}
@@ -244,6 +268,71 @@ class MapClientTest {
 			runOnClient { it.player!!.yRot -= 35f }
 			if (n < 2) { nudge(world); waitTicks(4) }
 		}
+	}
+
+	/**
+	 * A flight planned on the map: its path clicked, a burn's there; pulled by its marks and set in its panel, the way on goes with it, out
+	 * to the Moon's; and the panel's screen and navball have it too.
+	 */
+	private fun ClientGameTestContext.planned(world: TestSingleplayerContext) {
+		fun plan(mc: Minecraft) = (mc.screen as MapScreen).system!!.plan
+		runOnClient { it.setScreen(MapScreen(null)) }
+		for (i in 0 until 60) { if (computeOnClient { plan(it).here }) break; waitTicks(5) }
+		check(computeOnClient { plan(it).here }) { "a computer aboard, there's no plan to be made" }
+		runOnClient { mc -> (mc.screen as MapScreen).system!!.let { it.look(it.focus, 0.9, 1.1, 5.0 * it.focus.radius) } }
+		waitTicks(20)
+		takeScreenshot("map_plan_none")
+		// (Clicked a bit on along it, wherever that's in sight.)
+		val (t, at) = computeOnClient { mc ->
+			val now = (mc.screen as MapScreen).system!!.now
+			val lap = plan(mc).path!!.arcs[0].conic.period
+			(4..36).firstNotNullOfOrNull { n -> (now + lap * n / 40).let { t -> plan(mc).shown(t)?.let { t to it } } }
+		} ?: error("none of its path's in sight")
+		runOnClient { mc -> mc.screen!!.let { it.mouseClicked(at.first, at.second, 0); it.mouseReleased(at.first, at.second, 0) } }
+		waitTicks(20)
+		val burn = computeOnClient { mc -> plan(mc).path!!.arcs[0] }
+		check(burn.end == Trajectory.End.BURN && abs(burn.to - t) < 0.05 * burn.conic.period) { "clicked at $t, the burn's at ${burn.to} (${burn.end})" }
+		// (A bit, and enough to get to the Moon's distance.)
+		for ((name, part) in listOf("raised" to 0.12, "moon" to 0.405)) {
+			runOnClient { mc -> plan(mc).let { p -> p.set(Burn(burn.to, prograde = part * sqrt(burn.body.gm / (burn.body.radius + burn.conic.periapsis) * 2))) } }
+			waitTicks(30)
+			if (name == "moon") runOnClient { mc -> (mc.screen as MapScreen).system!!.let { it.back(170.0 * it.focus.radius) } }
+			waitTicks(40)
+			CreateAstronautics.LOGGER.info("Map: columns apart, plan {}: {}", name, computeOnClient { mc -> plan(mc).path!!.arcs.joinToString { "${it.body} ${it.end} ${it.conic.periapsis / it.body.radius} to ${it.conic.apoapsis / it.body.radius}" } })
+			takeScreenshot("map_plan_$name")
+		}
+		// (The server has it, and tells of it.)
+		val far = computeOnClient { mc -> plan(mc).path!!.arcs[1].conic.apoapsis / burn.body.radius }
+		check(far > 10.0) { "burnt, its orbit's farthest is $far radii" }
+		runOnClient { it.setScreen(null) }
+		waitTicks(30)
+		val (left, marked) = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.left to Navball.attitude()!!.marks.toMap()[FlightMark.BURN] }
+		CreateAstronautics.LOGGER.info("Map: columns apart, plan told: {} a second left, its mark {}", left, marked)
+		check(left != null && left > 10.0 && marked != null) { "the plan made, the ship's told nothing of it: $left, $marked" }
+		runOnClient { it.player!!.xRot = 40f; it.player!!.yRot -= 25f }
+		waitTicks(10)
+		takeScreenshot("map_plan_panel")
+		// (Time run on to it, from the map; stopped in time to turn to it.)
+		runOnClient { it.setScreen(MapScreen(null)) }
+		waitTicks(30)
+		runOnClient { mc -> WarpBar.shown(5).let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0) } }
+		waitTicks(25)
+		check(computeOnClient { SpaceClock.pace(it.level!!) } > 5.0) { "time warp clicked, the clock's at the game's pace: ${computeOnClient { TimeWarp.told.held }}" }
+		takeScreenshot("map_warp")
+		runOnClient { it.setScreen(null) }
+		waitTicks(5)
+		takeScreenshot("map_warp_over")
+		for (i in 0 until 200) { if (computeOnClient { TimeWarp.told.asked } <= 1.0) break; waitTicks(5) }
+		val before = computeOnClient { mc -> FlightComputers.guiding(mc.level!!, FlightClient.helm!!)?.guide?.let { it.from - SpaceClock.seconds(mc.level!!) } }
+		CreateAstronautics.LOGGER.info("Map: columns apart, time warp stopped for {}, {} s before the burn", computeOnClient { TimeWarp.told.held }, before)
+		takeScreenshot("map_warp_burn")
+		check(before != null && before in 45.0..61.0) { "time warp stopped $before s before the burn" }
+		world.onServer { server ->
+			val level = server.playerList.players.first().serverLevel()
+			val computer = Flight.loaded(level).first { level.getBlockEntity(it) is FlightComputerBlockEntity }
+			FlightComputers.edit(level, computer, 0L, emptyList())
+		}
+		waitTicks(10)
 	}
 
 	/** SAS back to its heading, and the ship put askew of its marks. */

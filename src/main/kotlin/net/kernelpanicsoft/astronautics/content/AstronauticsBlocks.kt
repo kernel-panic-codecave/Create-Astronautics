@@ -13,6 +13,8 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlock
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterKind
@@ -159,6 +161,10 @@ object AstronauticsBlocks {
 	val CONTROL_PANEL: DeferredBlock<ControlPanelBlock> = BLOCKS.register("control_panel") { ->
 		ControlPanelBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(2.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().dynamicShape())
 	}
+	/** Plans a ship's burns, and with its program ([FLIGHT_PROGRAM]) flies them (FlightComputers). */
+	val FLIGHT_COMPUTER: DeferredBlock<FlightComputerBlock> = BLOCKS.register("flight_computer") { ->
+		FlightComputerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).lightLevel { 4 })
+	}
 	val HELM_SEAT: DeferredBlock<HelmSeatBlock> = BLOCKS.register("helm_seat") { ->
 		HelmSeatBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(1.0f, 3.0f).sound(SoundType.WOOL).noOcclusion())
 	}
@@ -172,6 +178,9 @@ object AstronauticsBlocks {
 	val CONTROL_PANEL_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<ControlPanelBlockEntity>> = BLOCK_ENTITY_TYPES.register("control_panel") { ->
 		BlockEntityType.Builder.of(::ControlPanelBlockEntity, CONTROL_PANEL.get()).build(null)
 	}
+	val FLIGHT_COMPUTER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<FlightComputerBlockEntity>> = BLOCK_ENTITY_TYPES.register("flight_computer") { ->
+		BlockEntityType.Builder.of(::FlightComputerBlockEntity, FLIGHT_COMPUTER.get()).build(null)
+	}
 	val ION_THRUSTER_ITEM = ITEMS.register("ion_thruster") { -> MultiblockItem(ION_THRUSTER.get(), Item.Properties()) }
 	val HYDROGEN_THRUSTER_ITEM = ITEMS.register("hydrogen_thruster") { -> MultiblockItem(HYDROGEN_THRUSTER.get(), Item.Properties()) }
 	val ATMOSPHERIC_THRUSTER_ITEM = ITEMS.register("atmospheric_thruster") { -> MultiblockItem(ATMOSPHERIC_THRUSTER.get(), Item.Properties()) }
@@ -181,6 +190,8 @@ object AstronauticsBlocks {
 	val RCS_JET_ITEM = ITEMS.register("rcs_jet") { -> BlockItem(RCS_JET.get(), Item.Properties()) }
 	val GYROSCOPE_ITEM = ITEMS.register("gyroscope") { -> BlockItem(GYROSCOPE.get(), Item.Properties()) }
 	val CONTROL_PANEL_ITEM = ITEMS.register("control_panel") { -> BlockItem(CONTROL_PANEL.get(), Item.Properties()) }
+	val FLIGHT_COMPUTER_ITEM = ITEMS.register("flight_computer") { -> BlockItem(FLIGHT_COMPUTER.get(), Item.Properties()) }
+	val FLIGHT_PROGRAM: DeferredItem<Item> = ITEMS.register("flight_program") { -> Item(Item.Properties().stacksTo(16)) }
 	val HELM_SEAT_ITEM = ITEMS.register("helm_seat") { -> BlockItem(HELM_SEAT.get(), Item.Properties()) }
 
 	val MAGLEV_TRACK_ITEM: DeferredItem<TrackBlockItem> = ITEMS.register("maglev_track") { -> TrackBlockItem(MAGLEV_TRACK.get(), Item.Properties()) }
@@ -214,6 +225,8 @@ object AstronauticsBlocks {
 				output.accept(CONTROL_PANEL_ITEM.get())
 				ControlModules.items.forEach { output.accept(it.get()) }
 				output.accept(HELM_SEAT_ITEM.get())
+				output.accept(FLIGHT_COMPUTER_ITEM.get())
+				output.accept(FLIGHT_PROGRAM.get())
 			}
 			.build()
 	}

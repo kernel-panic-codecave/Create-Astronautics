@@ -521,12 +521,26 @@ object LocalFrames {
 		return true
 	}
 
+	/** Under this (blocks a second) what's in a frame's at rest in it. */
+	private const val STILL = 0.02
+
+	/** Each frame's orbit made that of what's in it, however little that's been moving in it: what's in it goes on by its frame's alone, the clock run fast. */
+	fun settle(server: MinecraftServer) {
+		val t = now(server)
+		var moved = false
+		for (frame in frames(server)) {
+			val level = server.getLevel(frame.key) ?: continue
+			if (frame.beside == null && frame.passage == null && recentre(level, frame, t, true)) moved = true
+		}
+		if (moved) changed(server)
+	}
+
 	/**
 	 * Recentres [frame] on its ships if their centre (mass-weighted) is past [recentreDistance]: each shifted back by it
 	 * and its velocity by their mean (momentum over mass), every entity outside their plots with them; its orbit takes
 	 * both. Whether it did.
 	 */
-	private fun recentre(level: ServerLevel, frame: Frame, t: Double): Boolean {
+	private fun recentre(level: ServerLevel, frame: Frame, t: Double, settled: Boolean = false): Boolean {
 		val ships = own(level)
 		val centre = Vector3d()
 		val velocity = Vector3d()
@@ -548,7 +562,7 @@ object LocalFrames {
 		if (mass <= 0.0) return false
 		centre.div(mass)
 		velocity.div(mass)
-		if (centre.length() <= recentreDistance) return false
+		if (if (settled) velocity.length() < STILL else centre.length() <= recentreDistance) return false
 		shift(level, centre, Vector3d(), Quaterniond(), Vector3d(velocity).negate())
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)

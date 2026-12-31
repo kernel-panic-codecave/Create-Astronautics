@@ -90,6 +90,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	private var asked = 0L
 	private var picked: UUID? = null
 
+	/** The flight plan of the ship you're aboard. */
+	val plan = PlanView(this)
+
 	/** The body looked at before, and since when it hasn't been (ms): gone from it in a while. */
 	private var before: DoubleArray? = null
 	private var since = 0L
@@ -276,7 +279,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	}
 
 	/** Where [p] is on the screen, x and y, and how far in front (into [out]); false if it's behind. */
-	private fun screen(p: DoubleArray, out: DoubleArray): Boolean {
+	fun screen(p: DoubleArray, out: DoubleArray): Boolean {
 		val dx = p[0] - cam[0]; val dy = p[1] - cam[1]; val dz = p[2] - cam[2]
 		val depth = dx * look[0] + dy * look[1] + dz * look[2]
 		if (depth <= 1e-4 * distance) return false
@@ -289,7 +292,12 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** Those big enough on the screen to hide what's behind them. */
 	private var hiding: List<PlayBody> = emptyList()
 
-	private fun hidden(p: DoubleArray, own: PlayBody? = null): Boolean {
+	/** Where [body] is this frame, play time now, and how many pixels [size] is, [depth] off. */
+	fun place(body: PlayBody): DoubleArray = places[body]!!
+	val now: Double get() = t
+	fun pixels(size: Double, depth: Double): Double = size * focal / depth
+
+	fun hidden(p: DoubleArray, own: PlayBody? = null): Boolean {
 		val dx = p[0] - cam[0]; val dy = p[1] - cam[1]; val dz = p[2] - cam[2]
 		val far = sqrt(dx * dx + dy * dy + dz * dz)
 		for (body in hiding) {
@@ -341,6 +349,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 
 		fun seen(body: PlayBody) = body.radius * focal / maxOf(distance(places[body]!!), body.radius)
 		hiding = play.bodies.filter { seen(it) > 1.5 }
+		plan.update()
 		orbits(graphics, you)
 		mark(graphics, you, ::seen)
 	}
@@ -399,7 +408,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		}
 		// (Ships', but the one you're by, whose way ahead is yours; brightest just ahead of them.)
 		for (track in ships) {
-			if (mine(track, you)) continue
+			if (mine(track, you) || plan.draws(track.ship.id)) continue
 			val centre = places[track.body]!!
 			val size = track.points.maxOf { hypot(hypot(it[0], it[1]), it[2]) } * focal / maxOf(distance(centre), 1e-9)
 			val shows = ease((size - 6) / 14) * if (track.ship.id == picked) 1.0 else 0.7
@@ -418,7 +427,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		}
 		// (The way ahead of you: OrbitTracker's.)
 		val ahead = OrbitTracker.current
-		if (you != null && you.ground == null && you.play === play && ahead != null && ahead.reference in play.bodies) {
+		if (!plan.here && you != null && you.ground == null && you.play === play && ahead != null && ahead.reference in play.bodies) {
 			val centre = places[ahead.reference]!!
 			var last: DoubleArray? = null
 			for (point in ahead.points) {
@@ -429,6 +438,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 				last = now
 			}
 		}
+		plan.lines(::quad)
 		val mesh = buffer.build()
 		if (any && mesh != null) BufferUploader.drawWithShader(mesh) else mesh?.close()
 		RenderSystem.enableCull()
@@ -485,6 +495,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 			MapLook.diamond(graphics, 0, 0, YOU and 0xFFFFFF, 4)
 			MapLook.strip(graphics, 0, -15, Component.translatable("map.astronautics.system.you"), YOU and 0xFFFFFF)
 		}
+		graphics.flush()
+		plan.marks(graphics, width) { text, x, y -> words.claim(text, x, y, scale) }
 	}
 
 	/** A ship as it's marked. */

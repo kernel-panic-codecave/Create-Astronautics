@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.content.flight
 
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.Level
 import org.joml.Vector3d
@@ -80,6 +81,7 @@ class ShipParts {
 	val thrusters = ArrayList<ShipThruster>()
 	val gyroscopes = ArrayList<GyroscopeBlockEntity>()
 	val panels = ArrayList<ControlPanelBlockEntity>()
+	val computers = ArrayList<FlightComputerBlockEntity>()
 }
 
 /**

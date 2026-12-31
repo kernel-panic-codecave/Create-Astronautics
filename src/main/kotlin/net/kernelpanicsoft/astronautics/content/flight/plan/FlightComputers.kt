@@ -1,0 +1,298 @@
+package net.kernelpanicsoft.astronautics.content.flight.plan
+
+import dev.ryanhcode.sable.Sable
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
+import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import kotlinx.serialization.Serializable
+import net.kernelpanicsoft.archie.networking.IPacketContext
+import net.kernelpanicsoft.archie.networking.ServerboundPacket
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.content.flight.ShipParts
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
+import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
+import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
+import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
+import net.kernelpanicsoft.astronautics.space.ShipMotion
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.minecraft.core.BlockPos
+import net.minecraft.network.chat.Component
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.Level
+import net.minecraft.world.phys.Vec3
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.tick.ServerTickEvent
+import org.joml.Vector3d
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/**
+ * Ships' flight computers at work, each tick: a ship's agree on its plan, as its panels do on its settings; and its next burn is
+ * worked out ([BurnGuide]) for the navball to mark and, with the program in one and the panel's autopilot on, flown.
+ *
+ * A burn planned all at once takes a while, half of it before its moment and half after. As it begins, the orbit it's to end up on
+ * is settled: from then on what's left is what turns how the ship's going, where it is, into how it'd go on that orbit; the ship's
+ * nose held that way, the throttle eased off as it runs out.
+ */
+object FlightComputers {
+	/** How long ahead of a burn's start it's turned to (seconds). */
+	const val TURNS = 60.0
+
+	/** As little left of a burn as this is done (blocks a second), and the throttle's let down over the last seconds of it. */
+	private const val DONE = 0.05
+	private const val EASED = 0.5
+
+	/** How far off its way (cosine) its engines fire. */
+	private const val ALIGNED = 0.9995
+	private const val AWRY = 0.98
+
+	/** How long after it should have ended a burn nobody's flying is given up (seconds). */
+	private const val LATE = 120.0
+
+	/** How far from a computer its plan's changed from (blocks): aboard. */
+	private const val REACH = 128.0
+
+	/** Hands on the yoke harder than this take it from the autopilot. */
+	private const val TAKES = 0.3
+
+	/** Where an autopilot's turning its ship: [nose] (its engines' push, the ship's own axes) to [way] (the level's). */
+	class Steering(val nose: Vector3d, val way: Vector3d, val tick: Long)
+
+	/** A ship's burn under way or worked out: which, the orbit it's to end on round [body], and the way it was last to push. */
+	private class Running(val burn: Burn, val body: PlayBody, val target: Conic, val began: Boolean, val way: Vector3d, val until: Long)
+
+	private val running = HashMap<UUID, Running>()
+	private val guides = HashMap<UUID, BurnGuide>()
+	private val steering = HashMap<UUID, Steering>()
+
+	/** Ships whose autopilot flies their burns, and those someone's by. */
+	private val flown = HashSet<UUID>()
+	private val crewed = HashSet<UUID>()
+
+	/** How [ship]'s next burn's to be flown (server). */
+	fun guide(ship: UUID): BurnGuide? = guides[ship]
+
+	/** Where [ship]'s autopilot's turning it, if it is (server, each physics step). */
+	fun steering(ship: UUID, tick: Long): Steering? = steering[ship]?.takeIf { tick - it.tick <= 2 }
+
+	/** The computers aboard the ship at [pos] (either side), none on the ground. */
+	fun aboard(level: Level, pos: BlockPos): List<FlightComputerBlockEntity> {
+		val ship = PilotInput.shipAt(level, pos) ?: return emptyList()
+		return of(level, ship)
+	}
+
+	fun of(level: Level, ship: UUID): List<FlightComputerBlockEntity> =
+		Flight.loaded(level).filter { PilotInput.shipAt(level, it) == ship }.mapNotNull { level.getBlockEntity(it) as? FlightComputerBlockEntity }
+
+	/** The one aboard the ship at [pos] with its plan and its guide, or null. */
+	fun guiding(level: Level, pos: BlockPos): FlightComputerBlockEntity? = aboard(level, pos).maxByOrNull { it.plan.revision }
+
+	/** The latest of [computers]' plans: the ship's. The others are brought up to it. */
+	fun agree(computers: List<FlightComputerBlockEntity>): FlightPlan {
+		val latest = computers.maxByOrNull { it.plan.revision }?.plan ?: return FlightPlan()
+		for (computer in computers) if (computer.plan !== latest && !computer.plan.same(latest)) computer.adopt(latest)
+		return latest
+	}
+
+	private fun change(computers: List<FlightComputerBlockEntity>, star: Long, burns: List<Burn>) {
+		val next = agree(computers).with(star, burns)
+		for (computer in computers) computer.adopt(next)
+	}
+
+	/** One of a plan's burns, sent. */
+	@Serializable
+	data class Sent(val time: Double, val prograde: Double, val normal: Double, val radial: Double)
+
+	/** From a player aboard: the plan of the ship of the computer at [pos] is these [burns], in [star]'s system. */
+	@Serializable
+	data class Edit(val pos: Long, val star: Long, val burns: List<Sent>) : ServerboundPacket {
+		override fun handleOnServer(context: IPacketContext) {
+			val player = context.player as? ServerPlayer ?: return
+			val at = BlockPos.of(pos)
+			val level = player.serverLevel()
+			if (player.isSpectator || !level.isLoaded(at) || burns.size > FlightPlan.MOST) return
+			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
+			if (burns.any { b -> listOf(b.time, b.prograde, b.normal, b.radial).any { !it.isFinite() } }) return
+			edit(level, at, star, burns.map { Burn(it.time, it.prograde, it.normal, it.radial) })
+		}
+	}
+
+	/** The plan of the ship of the computer at [pos] is [burns] now, in [star]'s system. */
+	fun edit(level: ServerLevel, pos: BlockPos, star: Long, burns: List<Burn>) {
+		val computers = aboard(level, pos).ifEmpty { return }
+		change(computers, star, burns)
+	}
+
+	fun init() {
+		NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { tick(it.server) }
+	}
+
+	private fun tick(server: MinecraftServer) {
+		val seen = HashSet<UUID>()
+		flown.clear(); crewed.clear()
+		for (level in server.allLevels) {
+			val loaded = Flight.loaded(level).ifEmpty { continue }
+			val container = SubLevelContainer.getContainer(level) ?: continue
+			val by = HashMap<ServerSubLevel, ArrayList<FlightComputerBlockEntity>>()
+			for (pos in loaded) {
+				val computer = level.getBlockEntity(pos) as? FlightComputerBlockEntity ?: continue
+				val ship = if (container.inBounds(pos)) container.getPlot(ChunkPos(pos))?.subLevel as? ServerSubLevel else null
+				if (ship == null || ship.isRemoved) computer.show(null) else by.getOrPut(ship) { ArrayList() } += computer
+			}
+			for ((ship, computers) in by) {
+				seen += ship.uniqueId
+				if (level.players().isNotEmpty()) crewed += ship.uniqueId
+				val guide = work(level, ship, computers)
+				if (guide == null) guides.remove(ship.uniqueId) else guides[ship.uniqueId] = guide
+				for (computer in computers) computer.show(guide)
+			}
+		}
+		running.keys.retainAll(seen); guides.keys.retainAll(seen); steering.keys.retainAll(seen)
+	}
+
+	/** [ship]'s next burn worked out, and flown if its autopilot's on. */
+	private fun work(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>): BurnGuide? {
+		val id = ship.uniqueId
+		val plan = agree(computers)
+		val burn = plan.burns.firstOrNull() ?: return null.also { running.remove(id) }
+		val going = ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null) ?: return null
+		if (going.star != plan.star) return null
+		val now = going.t
+		val parts = ShipParts()
+		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.addTo(parts)
+		// (Its main engines all together: which way they push it, and how hard, in blocks a second a second.)
+		val push = Vector3d()
+		for (t in parts.thrusters) if (!t.rcs) push.fma(t.thrust * t.propulsion.efficiency(0.0), t.direction)
+		val mass = ship.massTracker.takeIf { !it.isInvalid }?.mass ?: return null
+		val pull = push.length() / mass
+		val size = burn.size * SphereFrames.SYSTEM_GRID
+		val lasts = if (pull > 1e-9) size / pull else Double.POSITIVE_INFINITY
+		val half = if (lasts.isFinite()) lasts / 2 else 0.0
+		val from = burn.time - half
+
+		var run = running[id]?.takeIf { it.burn == burn && (it.began || level.gameTime < it.until && now < from) }
+		if (run == null) {
+			// (Where the plan has it going, just after: the burn at its moment, or at once if that's past.)
+			val planned = if (burn.time > now) burn else burn.copy(time = now)
+			val path = Trajectory(going.play, going.body, going.r, going.v, now, listOf(planned), 0.takeIf { burn.time - now < 1.0 } ?: Trajectory.PATCHES)
+			val n = path.arcs.indexOfFirst { it.end == Trajectory.End.BURN }
+			// (It never gets there: into the ground, or gone.)
+			if (n < 0) return null.also { running.remove(id) }
+			val before = path.arcs[n]
+			val after = path.arcs[n + 1]
+			val was = DoubleArray(3).also { before.conic.at(planned.time, null, it) }
+			val to = DoubleArray(3).also { after.conic.at(planned.time, null, it) }
+			val way = Vector3d(to[0] - was[0], to[1] - was[1], to[2] - was[2])
+			if (way.length() * SphereFrames.SYSTEM_GRID < DONE) {
+				// (Nothing to it: while it's being planned, it waits; its moment come, it's done.)
+				if (now >= burn.time) finish(level, computers, plan, id)
+				return null
+			}
+			run = Running(burn, after.body, after.conic, now >= from, way.normalize(), level.gameTime + AGAIN)
+			running[id] = run
+		}
+		if (!run.began) {
+			val guide = BurnGuide(run.way, size, lasts, from, false)
+			fly(level, ship, computers, push, pull, guide, now)
+			return guide
+		}
+
+		// (What's left: how it'd go here on the orbit it's to end on, less how it goes. Out of that body's sphere, it's over.)
+		if (run.body !== going.body) return null.also { finish(level, computers, plan, id) }
+		val aim = DoubleArray(3).also { run.target.at(now, null, it) }
+		val r = sqrt(going.r.sumOf { it * it })
+		val speed = sqrt(max(run.body.gm * (2.0 / r - run.target.alpha), 0.0))
+		val aimed = sqrt(aim.sumOf { it * it }).coerceAtLeast(1e-30)
+		val rest = Vector3d(aim[0] / aimed * speed - going.v[0], aim[1] / aimed * speed - going.v[1], aim[2] / aimed * speed - going.v[2]).mul(SphereFrames.SYSTEM_GRID)
+		val along = rest.dot(run.way)
+		// (Near its end what's left turns every way: the way it was is kept to.)
+		val way = if (rest.length() > max(FINE * size, 20 * DONE)) Vector3d(rest).normalize() else run.way
+		if (along <= DONE || now > from + (if (lasts.isFinite()) lasts else 0.0) + LATE && throttle(level, parts) <= 0f) {
+			finish(level, computers, plan, id)
+			if (along <= DONE) aboardTold(level, computers, Component.translatable("message.astronautics.computer.burnt", "%.2f".format(abs(rest.length()))))
+			return null
+		}
+		running[id] = Running(burn, run.body, run.target, true, way, run.until)
+		val left = max(along, 0.0)
+		val guide = BurnGuide(way, left, if (pull > 1e-9) left / pull else Double.POSITIVE_INFINITY, from, true)
+		fly(level, ship, computers, push, pull, guide, now)
+		return guide
+	}
+
+	private fun throttle(level: ServerLevel, parts: ShipParts): Float = parts.panels.firstOrNull()?.settings?.let { if (it.on(ControlChannels.ENGINES.get())) it[ControlChannels.THROTTLE.get()] else 0f } ?: 0f
+
+	/** The first of [plan]'s burns done with; flown, the engines off. */
+	private fun finish(level: ServerLevel, computers: List<FlightComputerBlockEntity>, plan: FlightPlan, ship: UUID) {
+		running.remove(ship)
+		if (steering.remove(ship) != null) panel(level, ship)?.let { ShipPanels.set(level, it, ControlChannels.THROTTLE.get(), 0f) }
+		change(computers, plan.star, plan.burns.drop(1))
+	}
+
+	private fun panel(level: ServerLevel, ship: UUID): BlockPos? = Flight.loaded(level).firstOrNull { PilotInput.shipAt(level, it) == ship && level.getBlockState(it).block === AstronauticsBlocks.CONTROL_PANEL.get() }
+
+	/** [ship] turned to its burn and its engines run, if its autopilot's on and has the program for it. */
+	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double) {
+		val id = ship.uniqueId
+		val panel = panel(level, id) ?: return
+		val set = ShipPanels.of(level, panel)
+		val channel = ControlChannels.AUTOPILOT.get()
+		val able = set.on(channel) && pull > 1e-9 && computers.any { it.flies }
+		if (able) flown += id
+		if (!able || now < guide.from - TURNS) {
+			if (steering.remove(id) != null) ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f)
+			return
+		}
+		val hands = Flight.controls(id, level.gameTime)
+		if (hands.piloted && (hands.turn.length() > TAKES || hands.move.length() > TAKES)) {
+			steering.remove(id)
+			ShipPanels.set(level, panel, channel, 0f)
+			ShipPanels.set(level, panel, ControlChannels.THROTTLE.get(), 0f)
+			aboardTold(level, computers, Component.translatable("message.astronautics.computer.taken"))
+			return
+		}
+		val nose = Vector3d(push).normalize()
+		steering[id] = Steering(nose, guide.way, level.gameTime)
+		if (!guide.burning) return
+		val off = ship.logicalPose().transformNormal(Vector3d(nose)).dot(guide.way)
+		val throttle = ControlChannels.THROTTLE.get()
+		val was = set[throttle]
+		val to = if (off < AWRY || off < ALIGNED && was <= 0f) 0.0 else (guide.left / (pull * EASED)).coerceIn(LEAST, 1.0)
+		if (!set.on(ControlChannels.ENGINES.get())) ShipPanels.set(level, panel, ControlChannels.ENGINES.get(), 1f)
+		if (abs(to - was) > 0.02 * to || to == 0.0) ShipPanels.set(level, panel, throttle, to.toFloat())
+	}
+
+	/** Everyone near [computers] told. */
+	private fun aboardTold(level: ServerLevel, computers: List<FlightComputerBlockEntity>, what: Component) {
+		val at = Vec3.atCenterOf(computers[0].blockPos)
+		for (player in level.players()) if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), at) < NEAR * NEAR) player.displayClientMessage(what, true)
+	}
+
+	/** A burn to come is worked out again this often (ticks): what's done meanwhile changes it. */
+	private const val AGAIN = 20L
+
+	/** Less of it left than this, it keeps the way it was burning. */
+	private const val FINE = 0.02
+
+	/** The least throttle it's flown at. */
+	private const val LEAST = 0.004
+	private const val NEAR = 32.0
+
+	/** When the next burn starts to be turned to, of ships that fly their own and those with someone aboard to (null: none is). */
+	fun next(server: MinecraftServer): Double? = minded(server).filter { !it.burning }.minOfOrNull { it.from - TURNS }
+
+	/** Whether any ship's own autopilot's turning or burning now. */
+	fun flying(server: MinecraftServer): Boolean = steering.values.any { abs(server.overworld().gameTime - it.tick) <= 2 }
+
+	private fun minded(server: MinecraftServer): List<BurnGuide> = guides.filter { (id, _) -> id in flown || id in crewed }.values.toList()
+}

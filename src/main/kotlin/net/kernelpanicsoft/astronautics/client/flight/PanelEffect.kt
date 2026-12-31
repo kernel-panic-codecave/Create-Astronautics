@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
  * else as the server tells), which way its ship's turned and how it moves ([attitude]), and its dials' needles ([needle]).
  */
 class PanelEffect(entity: ControlPanelBlockEntity) : FlareEffect<ControlPanelBlockEntity>(entity) {
+	val panel: ControlPanelBlockEntity get() = entity
 	val turn = Vector3f()
 	private val channels = HashMap<ResourceLocation, Float>()
 	private val needles = HashMap<ResourceLocation, Float>()

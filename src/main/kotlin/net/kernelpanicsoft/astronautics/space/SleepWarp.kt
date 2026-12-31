@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.space
 
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
@@ -129,6 +130,9 @@ object SleepWarp {
 		running = true
 		val left = (at - now) * 20.0
 		var rate = minOf(SpaceClock.rate * 1.15 + 1.0, left * EASE, FASTEST)
+		// (Not past a burn some ship's own autopilot is to fly, nor through one.)
+		FlightComputers.next(level.server)?.let { if (it > now) rate = minOf(rate, (it - now) * 20.0 * EASE) }
+		if (FlightComputers.flying(level.server)) rate = 0.0
 		while (rate >= 1.0 && !clear(level.server, now, rate)) rate *= 0.5
 		SpaceClock.run(level.server, if (rate < 1.0) 0.0 else rate)
 		return true
@@ -145,14 +149,28 @@ object SleepWarp {
 	private const val AHEAD = 6
 	private const val LOOKS = 12
 
+	/** The most it's looked at in all, a body's edge being come up to; and how much sooner than at the pace it's closing at. */
+	private const val MOST_LOOKS = 60
+	private const val SOONER = 0.6
+
+	/** How far out of a body's reach, of it, a frame round it leaves it (FrameCrossing). */
+	private const val LEAVES = 1.01
+
+	/** Whether there's anything or anyone in [frame]. */
+	fun carries(server: MinecraftServer, frame: LocalFrames.Frame): Boolean {
+		val level = server.getLevel(frame.key) ?: return false
+		return LocalFrames.ships(level).isNotEmpty() || LocalFrames.loose(level).isNotEmpty() || level.players().isNotEmpty()
+	}
+
 	/** Whether every frame with something in it goes on clear of planets, and of the edges of their reach, for [AHEAD] ticks at [rate]. */
-	private fun clear(server: MinecraftServer, now: Double, rate: Double): Boolean {
+	fun clear(server: MinecraftServer, now: Double, rate: Double): Boolean {
 		val galaxy = GalaxyWorld.of(server)
 		val r = DoubleArray(3)
 		val b = DoubleArray(3)
+		val v = DoubleArray(3)
+		val u = DoubleArray(3)
 		for (frame in LocalFrames.frames(server)) {
-			val level = server.getLevel(frame.key) ?: continue
-			if (LocalFrames.ships(level).isEmpty() && LocalFrames.loose(level).isEmpty() && level.players().isEmpty()) continue
+			if (!carries(server, frame)) continue
 			// (Not while something's in a wormhole: its way through's felt out a tick at a time.)
 			if (frame.passage != null) return false
 			val grid = Grid.scale(galaxy, frame.parent)
@@ -160,17 +178,26 @@ object SleepWarp {
 			val star = SphereFrames.mapOf(frame.parent)?.first ?: SystemDimensions.starOf(frame.parent) ?: continue
 			// (Its shell, the ground's; a giant's, its globe.)
 			val low = round?.let { (SphereFrames.shell(server, star, it) ?: SphereFrames.trueRadius(it)) * 1.01 }
-			val high = round?.let { SphereFrames.reachTrue(it) }
+			val high = round?.let { SphereFrames.reachTrue(it) * LEAVES }
 			val inside = SphereFrames.inside(galaxy, frame.parent)?.second.orEmpty()
-			for (n in 1..LOOKS) {
-				val t = now + AHEAD * (1.0 + rate) / 20.0 * n / LOOKS
-				frame.at(t, r, null)
+			// (Closer together as a body's edge is come up to: the smaller moons are passed in less than a look.)
+			val whole = AHEAD * (1.0 + rate) / 20.0
+			var ahead = 0.0
+			var looks = 0
+			while (true) {
+				var step = whole / LOOKS
+				frame.at(now + ahead, r, v)
 				val out = sqrt(r.sumOf { it * it }) * grid
-				if (low != null && out < low || high != null && out > high) return false
+				if (ahead > 0.0 && (low != null && out < low || high != null && out > high)) return false
 				for (body in inside) {
-					SphereFrames.origin(galaxy, { null }, SphereFrames.mapKey(star, body.path), t, b, null) ?: continue
-					if (sqrt((0..2).sumOf { (r[it] - b[it]) * (r[it] - b[it]) }) * grid < SphereFrames.reachTrue(body)) return false
+					SphereFrames.origin(galaxy, { null }, SphereFrames.mapKey(star, body.path), now + ahead, b, u) ?: continue
+					val off = sqrt((0..2).sumOf { (r[it] - b[it]) * (r[it] - b[it]) }) * grid - SphereFrames.reachTrue(body)
+					if (ahead > 0.0 && off < 0.0) return false
+					val closing = sqrt((0..2).sumOf { (v[it] - u[it]) * (v[it] - u[it]) }) * grid
+					if (off > 0.0 && closing > 0.0) step = minOf(step, maxOf(off / closing * SOONER, whole / MOST_LOOKS))
 				}
+				if (ahead >= whole || looks++ >= MOST_LOOKS) break
+				ahead = minOf(ahead + step, whole)
 			}
 		}
 		return true

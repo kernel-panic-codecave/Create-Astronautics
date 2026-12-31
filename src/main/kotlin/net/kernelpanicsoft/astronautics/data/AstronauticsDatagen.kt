@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.Noises
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.level.block.Block
@@ -277,10 +278,15 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 					horizontalBlock(block, model)
 					simpleBlockItem(block, model)
 				}
+				val computer = blockModels().getExistingFile(modLoc("block/flight_computer"))
+				val flying = blockModels().getExistingFile(modLoc("block/flight_computer_program"))
+				horizontalBlock(AstronauticsBlocks.FLIGHT_COMPUTER.get(), { state -> if (state.getValue(FlightComputerBlock.PROGRAM)) flying else computer })
+				simpleBlockItem(AstronauticsBlocks.FLIGHT_COMPUTER.get(), computer)
 			}
 			itemModels {
 				// (The Ponder index's black hole: a flat item.)
 				withExistingParent("black_hole", "item/generated").texture("layer0", modLoc("item/black_hole"))
+				withExistingParent("flight_program", "item/generated").texture("layer0", modLoc("item/flight_program"))
 				for (item in ControlModules.items) withExistingParent(item.id.path, "item/generated").texture("layer0", modLoc("item/${item.id.path}"))
 			}
 			languages {
