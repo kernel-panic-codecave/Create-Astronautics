@@ -1132,7 +1132,7 @@ class FlightGameTest {
 			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}; to push {} off straight up, its nose {} off that", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
 				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning, FlightComputers.steering(id!!, inside.gameTime)?.let { acos(it.way.y.coerceIn(-1.0, 1.0)) },
 				FlightComputers.steering(id!!, inside.gameTime)?.let { acos(ship.logicalPose().transformNormal(Vector3d(it.nose)).dot(it.way).coerceIn(-1.0, 1.0)) })
-			if (ship.logicalPose().position().y() < 200.0 && tick % 20 == 0) grounds(inside, ship)
+			if (PlanetGravity.of(inside) != null && ship.logicalPose().position().y() < 200.0 && tick % 20 == 0) grounds(inside, ship)
 			if (computer.plan.goal != null && tick < (if (high == null) 19_900 else 3_900)) {
 				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
