@@ -860,6 +860,8 @@ push that way. For KSP's flight, by roles:
   - **Windows of any shape** (the user's) in the same panels: a panel may be glass, whole or framed, its corners as free as a hull's,
     so canopies, portholes and long bridge windows follow the hull's curve. Air-tight as the rest. To check: glass sorted with other
     see-through blocks, and under shader packs.
+    Windows cost **hull integrity**, bulkheads and ribbing give it back (the user's): the bigger the span of glass with nothing behind
+    it, the weaker. It could be what sets each ship's own crush limit in a giant's air (one number for all ships till then).
   - **Control surfaces** (the user's): ailerons, elevators, rudders and flaps, hinged on a wing's back edge and shaped as hulls are,
     turned a few degrees either way; what they push goes by the air's thickness and the speed through it, so they do nothing in space.
     Copycats too, as the hull panels. These and the controller wait for aerodynamics (step 10).
