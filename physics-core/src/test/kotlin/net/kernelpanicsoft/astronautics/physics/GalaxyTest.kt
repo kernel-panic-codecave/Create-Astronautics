@@ -681,6 +681,8 @@ class GalaxyTest {
 		assertTrue(abs(odd[2000] - 1.0) < 0.05 && odd[400] < 0.6 && odd[3600] > 1.7 && abs(iron[2000] - 2.0) < 0.1 && iron.last() <= Body.RICHEST, "unknown: ${odd[400]}, ${odd[2000]}, ${odd[3600]}; class K's iron ${iron[2000]}")
 		val dry = all(PlanetClass.M, "c:ores/coal", 0.4).average(); val wet = all(PlanetClass.M, "c:ores/coal", 0.8).average()
 		assertTrue(wet > 1.3 * dry, "coal on dry worlds $dry, on wet $wet")
+		val lifts = (1..4000).map { world(PlanetClass.K, it).lift(7L, "c:ores/copper") }.sorted()
+		assertTrue(earth.lift(galaxy.home.id, "c:ores/copper") == 0.0 && lifts.first() < -0.99 && lifts.last() < 1.0 && lifts.last() > 0.99 && abs(lifts[1000] + 0.5) < 0.05 && abs(lifts[3000] - 0.5) < 0.05, "copper's lifts ${lifts[0]}, ${lifts[1000]}, ${lifts[3000]}")
 		assertTrue(world(PlanetClass.K, 3).richness(7L, "c:ores/iron") == world(PlanetClass.K, 3).richness(7L, "c:ores/iron"))
 	}
 }

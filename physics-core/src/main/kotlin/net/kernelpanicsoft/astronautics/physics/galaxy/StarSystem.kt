@@ -62,6 +62,10 @@ class Body(
 		return (much * exp(LUCK * grown).coerceIn(1.0 / 3.0, 3.0)).coerceAtMost(RICHEST)
 	}
 
+	/** How much higher than usual [ore] (as [richness]'s) lies in it, −1 to 1 (below 0, deeper): its own luck, its star's [star]; the overworld's and the nether's as usual. */
+	fun lift(star: Long, ore: String): Double =
+		if (overworld || nether) 0.0 else 2.0 * SeededRandom(Hash.of(star, path.hashCode().toLong(), ore.hashCode().toLong(), 0x11F7)).nextDouble() - 1.0
+
 	/**
 	 * How many times it turns for each time round its orbit, held so by its tides: once, one face kept to what it's round;
 	 * three times in two on an orbit stretched past [STRETCHED] (as Mercury); null if its turning's its own still. By how long

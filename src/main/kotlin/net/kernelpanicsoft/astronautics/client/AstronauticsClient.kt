@@ -46,6 +46,7 @@ import net.kernelpanicsoft.astronautics.portal.WormholePortal
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalTime
 import net.kernelpanicsoft.astronautics.map.Satellites
+import net.kernelpanicsoft.astronautics.map.Structures
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.minecraft.client.Minecraft
@@ -97,6 +98,7 @@ object AstronauticsClient {
 			GlobeMaps.forgetClient()
 			LodTiles.forgetClient()
 			Satellites.forgetClient()
+			Structures.forgetClient()
 			Surveyed.forget()
 		}
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)

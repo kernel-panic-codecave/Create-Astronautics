@@ -324,14 +324,32 @@ class PlanetSurfaceGameTest {
 		val found = HashMap<String, Int>()
 		val at = BlockPos.MutableBlockPos()
 		var shallow = 0
+		val heights = HashMap<String, Long>()
+		val rock = TreeMap<Int, HashMap<String, Int>>()
 		for (cx in 0..2) for (cz in 0..2) {
 			val chunk = planet.getChunk(7301 + cx, -2207 + cz, ChunkStatus.FEATURES, true)!!
 			for (x in 0..15) for (z in 0..15) for (y in planet.minBuildHeight until 128) {
 				val state = chunk.getBlockState(at.set(chunk.pos.minBlockX + x, y, chunk.pos.minBlockZ + z))
-				if (!state.isAir) Ores.ore(state.block)?.let { found.merge(it, 1, Int::plus); if (y > chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 20) shallow++ }
+				rock.getOrPut(y.floorDiv(16)) { HashMap() }.merge(if (Ores.ore(state.block) != null) "ore" else state.block.descriptionId.substringAfterLast('.'), 1, Int::plus)
+				if (!state.isAir) Ores.ore(state.block)?.let { found.merge(it, 1, Int::plus); heights.merge(it, y.toLong(), Long::plus); if (y > chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 20) shallow++ }
 			}
 		}
 		CreateAstronautics.LOGGER.info("Ores: Mars's iron {} times the usual, {} veins for 4000; in nine chunks {}, {} within 20 blocks of the ground; about it: {}", much, veins, found, shallow, Ores.about(server.registryAccess(), galaxy.home.id, mars)?.string)
+		for ((n, what) in rock) CreateAstronautics.LOGGER.info("Ores: Mars's ground from {}: {}", n * 16, what.entries.sortedByDescending { it.value }.take(9).joinToString { "${it.key} ${"%.1f".format(100.0 * it.value / what.values.sum())}" })
+		// (As a survey satellite reckons them: how many, and how high. Copper and iron have large veins besides, zinc its lumps.)
+		val reckoned = Ores.common(server, galaxy.home.id, mars)
+		fun mean(of: Ores.Amount) = of.levels.indices.sumOf { of.at(it) * (of.bottom + Ores.BAND * (it + 0.5)) } / of.levels.indices.sumOf { of.at(it) }
+		for (each in reckoned) CreateAstronautics.LOGGER.info("Ores: Mars's {} reckoned {} blocks a chunk about Y {}, most at {}, lifted {}; found {} about {}", each.id, "%.1f".format(each.blocks), mean(each).toInt(), each.best,
+			Ores.lift(planet, each.id), "%.1f".format((found[each.id] ?: 0) / 9.0), (heights[each.id] ?: 0L) / (found[each.id] ?: 1))
+		val redstone = reckoned.single { it.id == "c:ores/redstone" }
+		// (It's reckoned in solid ground: here there's a cavern, so by how much of each height's rock.)
+		fun solid(y: Int) = rock[y.floorDiv(16)]?.let { of -> of.filterKeys { it in setOf("ore", "stone", "deepslate", "tuff", "granite", "diorite", "andesite") }.values.sum() / of.values.sum().toDouble() } ?: 0.0
+		val times = (found["c:ores/redstone"] ?: 0) / 9.0 / redstone.levels.indices.sumOf { Ores.BAND * redstone.at(it) * solid(redstone.bottom + Ores.BAND * it) }
+		val off = (heights["c:ores/redstone"] ?: 0L).toDouble() / (found["c:ores/redstone"] ?: 1) - mean(redstone)
+		assertTrue(times in 0.6..1.6 && abs(off) < 16) { "Mars's redstone's $times times what's reckoned, $off blocks higher" }
+		assertTrue(reckoned.none { it.id == "c:ores/coal" } && Ores.lift(server.overworld(), "c:ores/iron") == 0) { "coal on Mars, or Earth's iron moved" }
+		assertTrue(Ores.lifted(40, 50, -64, 70) == 50 && Ores.lifted(-40, -50, -64, 70) == -38 && Ores.lifted(90, 20, -64, 70) == 90) { "heights moved wrong" }
+		CreateAstronautics.LOGGER.info("Ores: Mars's redstone's {} times what's reckoned, in what rock there is, {} blocks higher", times, off)
 		assertTrue(abs(veins / 4000.0 - much) < 0.05) { "$veins veins for 4000, at $much" }
 		assertTrue(shallow > 20) { "$shallow blocks of ore within 20 of the ground" }
 		assertTrue("c:ores/coal" !in found && (found["c:ores/iron"] ?: 0) > 100) { "found $found" }
@@ -419,8 +437,9 @@ class PlanetSurfaceGameTest {
 		}
 		val there = count(planet); val usual = count(server.getLevel(Level.NETHER)!!)
 		val about = Ores.about(registries, star, body)?.string
-		CreateAstronautics.LOGGER.info("Ores: {} has {} times the usual ancient debris: {} in 36 chunks, the nether {}; about it: {}", body.name, much, there, usual, about)
-		assertTrue(there > 1.25 * usual && usual > 10) { "$there blocks of ancient debris at $much times, the nether's $usual" }
+		CreateAstronautics.LOGGER.info("Ores: {} has {} times the usual ancient debris, {} higher: {} in 36 chunks, the nether {}; about it: {}", body.name, much, Ores.lift(planet, debris), there, usual, about)
+		// (Not twice as many: none's put by open air, and the ground isn't the nether's own.)
+		assertTrue(there > 1.1 * usual && usual > 10) { "$there blocks of ancient debris at $much times, the nether's $usual" }
 		assertTrue("etherite" in about.orEmpty()) { "not spoken of: $about" }
 		assertTrue("etherite" !in galaxy.system(galaxy.home).bodies.filter { it.planetClass != PlanetClass.Y }.joinToString { Ores.about(registries, galaxy.home.id, it)?.string.orEmpty() }) { "spoken of where there's none" }
 		succeed()

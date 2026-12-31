@@ -1110,7 +1110,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
-4. survey satellites, who has them, merged maps (built); 5. ores and structures, then GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
+4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
@@ -1420,7 +1420,8 @@ written as a plan.
     adds its own). The game's large veins, copper and iron, are where the game has them with so many times as much ore in their stone,
     and none at all where there's none of it. A planet's own biomes, the top 25 blocks of its ground, have the ores of what's under
     them (`Ores.shallow`): before, its cliffs had none.
-    Not yet: how deep each lies.
+    How deep each lies is a world's own too (the user's; `Body.lift`): its veins and lumps up to half the depth of the ground (sea to bottom) higher or lower than
+    the game's, by its seed; what would go out of the ground goes back in, so there's as much of it. The large veins stay at their heights.
   - Seen from in a cave (`CutGround`): the far terrain has only the top of what's hollow (`FarCaves`), so where the loaded chunks end the ground's closed
     off by a dark face, from the world's bottom to just under its surface; else a cave going on past there
     looks out through the ground. Deep in the ground a fog as dark is thick before then, so the edge isn't seen (the user's).
@@ -1437,8 +1438,10 @@ written as a plan.
   globes' own colours at once (`Profile.land`), then finer from the far terrain's tiles (`SurveyMap`; LodTiles: its generator's, no chunk made), made as they're
   looked at, coarse ones first; close up in voxels too, from the tile of the level it was seen at (LodGenerated.surveyed: lower is a finer LOD; heights
   sloped between its samples). Over the poles all of Earth takes 83 h from 52 km (90% in 56), 22 h from 200 km, 17 h from 500 km (90% in 11). Whoever put the scanner there says who has it: chosen players, their (scoreboard) team, or everyone; one left out
-  keeps what they had. No power yet. **Next:** its ores (how rich a world is in each, then where), its structures (only where the generator would put them, asked for a
-  few a tick off the server's thread as the strip passes, found as "something here" till gone over low). To see to: what a pack's structures cost to find.
+  keeps what they had. No power yet. It says how common each ore is on that world and at what height (the user's: no regions rich
+  in one; `Ores.common`, reckoned from the generator's own features), beside the scanner's screen and the system's view of a world it's seen; one clicked, how much of it there
+  is at every height (`OreList`). Structures on the ground (`Structures`): asked of the generator off the server's thread, a region of 4096 blocks at a time, where the strip's passed;
+  from high up only that there's something, its name once passed over low (`Structures.NAMED`).
   Perhaps positioning satellites: not for a player's own place (F3 has it), but for machines: an autopilot's landing at a pad
   instead of near it, a drone's or a missile's way, a ship's link to its base. Low on the list.
 - Strongholds round the spawn, not the map's middle (a spawn moved to land can be hundreds of thousands of blocks off).

@@ -6,6 +6,24 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.minecraft.Util
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.mojang.serialization.JsonOps
+import kotlinx.serialization.Serializable
+import net.minecraft.resources.RegistryOps
+import net.minecraft.util.RandomSource
+import net.minecraft.util.valueproviders.IntProvider
+import net.minecraft.world.level.LevelHeightAccessor
+import net.minecraft.world.level.levelgen.Heightmap
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
+import net.minecraft.world.level.chunk.ChunkGenerator
+import net.minecraft.world.level.levelgen.WorldGenerationContext
+import net.minecraft.world.level.levelgen.heightproviders.HeightProvider
+import net.minecraft.world.level.levelgen.placement.CountPlacement
+import net.minecraft.world.level.levelgen.placement.HeightRangePlacement
+import net.minecraft.world.level.levelgen.placement.PlacedFeature
+import net.minecraft.world.level.levelgen.placement.PlacementModifier
+import net.minecraft.world.level.levelgen.placement.RarityFilter
 import net.minecraft.core.BlockPos
 import net.minecraft.core.QuartPos
 import net.minecraft.core.RegistryAccess
@@ -40,19 +58,23 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.jvm.optionals.getOrNull
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * How rich each planet is in each ore ([Body.richness]: its class's, by its own luck): so many times as many veins of it as
  * the game, or a mod, would put there, wherever they'd be put as the game's are (an ore feature, whose blocks say which
  * ore it is; ancient debris too); Create's lumps in layers, by what's crushed out of their stone ([layered]); and the
- * game's large veins, with so much more or less ore in them ([veins]). The world's own levels, the overworld and the
+ * game's large veins, with so much more or less ore in them ([veins]). And how deep it lies there ([Body.lift], [lifted]; not the large veins). The world's own levels, the overworld and the
  * nether, have theirs as they are.
  */
 object Ores {
 	/** A planet's, by ore, as they're asked for. */
 	private class Riches(val star: Long, val body: Body) {
 		val byOre = ConcurrentHashMap<String, Double>()
+		val lifts = ConcurrentHashMap<String, Double>()
 	}
 
 	private val riches = ConcurrentHashMap<ResourceKey<Level>, Optional<Riches>>()
@@ -92,23 +114,46 @@ object Ores {
 	fun richness(level: ServerLevel, ore: String): Double = richness(level.server, level.dimension(), ore)
 
 	private fun richness(server: MinecraftServer, key: ResourceKey<Level>, ore: String): Double {
-		val of = riches.computeIfAbsent(key) {
-			Optional.ofNullable(PlanetSurfaces.bodyOf(GalaxyWorld.of(server), key)?.takeIf { (_, body) -> !body.overworld && !body.nether }?.let { (star, body) -> Riches(star, body) })
-		}.getOrNull() ?: return 1.0
+		val of = of(server, key) ?: return 1.0
 		return of.byOre.computeIfAbsent(ore) { of.body.richness(of.star, it) }
 	}
 
-	/** An ore's vein put where [context] has it, by [place]: none, or more of them about its chunk, as its planet's rich in it. */
+	/** How many blocks higher than the game's, or a mod's, [ore] lies in [level] (below 0, deeper). */
+	fun lift(level: ServerLevel, ore: String): Int {
+		val of = of(level.server, level.dimension()) ?: return 0
+		return lift(level.chunkSource.generator, of.lifts.computeIfAbsent(ore) { of.body.lift(of.star, it) })
+	}
+
+	/** [lift] of all there is ([Body.lift]) in blocks: at most half as many as the ground's deep, from the sea to the bottom. */
+	private fun lift(generator: ChunkGenerator, lift: Double): Int = (lift * 0.5 * maxOf(0, generator.seaLevel - generator.minY)).roundToInt()
+
+	/** Height [y] moved up [by], in ground from [bottom] to [ground]: what'd go out of the top or the bottom goes back in, so there's as much of it; over the ground as it was. */
+	fun lifted(y: Int, by: Int, bottom: Int, ground: Int): Int {
+		if (by == 0 || y !in bottom..ground) return y
+		var to = y + by
+		if (to > ground) to = 2 * ground - to
+		if (to < bottom) to = 2 * bottom - to
+		return to.coerceIn(bottom, ground)
+	}
+
+	/** The world [key]'s planet's, if it's one with ores of its own. */
+	private fun of(server: MinecraftServer, key: ResourceKey<Level>): Riches? =
+		riches.computeIfAbsent(key) {
+			Optional.ofNullable(PlanetSurfaces.bodyOf(GalaxyWorld.of(server), key)?.takeIf { (_, body) -> !body.overworld && !body.nether }?.let { (star, body) -> Riches(star, body) })
+		}.getOrNull()
+
+	/** An ore's vein put where [context] has it, by [place]: none, or more of them about its chunk, as its planet's rich in it; as much higher or deeper as it lies there. */
 	@JvmStatic
 	fun place(context: FeaturePlaceContext<OreConfiguration>, place: (FeaturePlaceContext<OreConfiguration>) -> Boolean): Boolean {
 		val ore = context.config().targetStates.firstNotNullOfOrNull { ore(it.state.block) } ?: return place(context)
 		val much = richness(context.level().level, ore)
-		if (much == 1.0) return place(context)
-		return several(context, much, { context.config() }, place)
+		val lift = lift(context.level().level, ore)
+		if (much == 1.0 && lift == 0) return place(context)
+		return several(context, much, { context.config() to lift }, place)
 	}
 
-	/** [much] times (one more or not by chance) by [place], of what's [pick]ed each time: where [context] has it, the rest about its chunk. */
-	private fun <C : FeatureConfiguration> several(context: FeaturePlaceContext<C>, much: Double, pick: () -> C, place: (FeaturePlaceContext<C>) -> Boolean): Boolean {
+	/** [much] times (one more or not by chance) by [place], of what's [pick]ed each time, and lifted: where [context] has it, the rest about its chunk. */
+	private fun <C : FeatureConfiguration> several(context: FeaturePlaceContext<C>, much: Double, pick: () -> Pair<C, Int>, place: (FeaturePlaceContext<C>) -> Boolean): Boolean {
 		val random = context.random()
 		val times = floor(much + random.nextDouble()).toInt()
 		var placed = false
@@ -116,7 +161,9 @@ object Ores {
 			val origin = context.origin()
 			// (The rest in the same chunk, which is as far as there's sure to be ground made; about as deep.)
 			val at = if (n == 0) origin else BlockPos((origin.x shr 4 shl 4) + random.nextInt(16), origin.y + random.nextInt(9) - 4, (origin.z shr 4 shl 4) + random.nextInt(16))
-			if (place(FeaturePlaceContext(context.topFeature(), context.level(), context.chunkGenerator(), random, at, pick()))) placed = true
+			val (config, lift) = pick()
+			val high = if (lift == 0) at else at.atY(lifted(at.y, lift, context.chunkGenerator().minY, context.level().getHeight(Heightmap.Types.OCEAN_FLOOR, at.x, at.z) - 1))
+			if (place(FeaturePlaceContext(context.topFeature(), context.level(), context.chunkGenerator(), random, high, config))) placed = true
 		}
 		return placed
 	}
@@ -131,12 +178,13 @@ object Ores {
 		val config = context.config()
 		val level = context.level().level
 		val much = config.layerPatterns.map { pattern -> ore(pattern)?.let { richness(level, it) } ?: 1.0 }
-		if (much.all { it == 1.0 }) return place(context)
+		val lifts = config.layerPatterns.map { pattern -> ore(pattern)?.let { lift(level, it) } ?: 0 }
+		if (much.all { it == 1.0 } && lifts.all { it == 0 }) return place(context)
 		val whole = much.sum()
 		return several(context, whole / much.size, {
 			var left = context.random().nextDouble() * whole
-			val pattern = much.indices.firstOrNull { left -= much[it]; left < 0.0 } ?: much.indices.last { much[it] > 0.0 }
-			LayeredOreConfiguration(listOf(config.layerPatterns[pattern]), config.size, config.discardChanceOnAirExposure)
+			val n = much.indices.firstOrNull { left -= much[it]; left < 0.0 } ?: much.indices.last { much[it] > 0.0 }
+			LayeredOreConfiguration(listOf(config.layerPatterns[n]), config.size, config.discardChanceOnAirExposure) to lifts[n]
 		}, place)
 	}
 
@@ -195,11 +243,117 @@ object Ores {
 		return if (lines.isEmpty()) null else ComponentUtils.formatList(lines, Component.literal("\n"))
 	}
 
+	// --- How common each is ---
+
+	/**
+	 * An ore ([id], as [ore] has it), about how many [blocks] of it a chunk of a world has, and at what heights: [levels] of [BAND] blocks each, from [bottom]
+	 * up, each how much of it for the most there is in any ([most], blocks a layer of a chunk), in 255ths.
+	 */
+	@Serializable
+	class Amount(val id: String, val blocks: Double, val bottom: Int, val most: Double, val levels: ByteArray) {
+		/** How many blocks of it a layer of a chunk has in band [n]. */
+		fun at(n: Int): Double = if (n in levels.indices) most * (levels[n].toInt() and 0xFF) / 255.0 else 0.0
+		/** The height there's most of it at: that band's middle. */
+		val best: Int get() = bottom + BAND * (levels.indices.maxByOrNull { levels[it].toInt() and 0xFF } ?: 0) + BAND / 2
+	}
+
+	/** A band of heights' blocks ([Amount]). */
+	const val BAND = 4
+
+	private val amounts = ConcurrentHashMap<Pair<Long, String>, List<Amount>>()
+
+	/**
+	 * How common each ore is on [body] of star [star] and at what heights, the commonest first: reckoned from its generator's own ore features (how many a
+	 * chunk, how high, how big a vein), over all its biomes alike, in ground as high as its globe's map has it here and there, by its [richness] and [lift].
+	 * The game's large veins and Create's lumps aren't in it. None of a world with no ground.
+	 */
+	fun common(server: MinecraftServer, star: Long, body: Body): List<Amount> {
+		amounts[star to body.path]?.let { return it }
+		if (body.build.giant) return emptyList()
+		val generator = PlanetSurfaces.surfaceGenerator(server, body) ?: return emptyList()
+		val map = GlobeMaps.map(server, star, body.path)?.takeIf { it.isDone && !it.isCompletedExceptionally }?.join()
+		val grounds = grounds(server, body, generator, map)
+		val source = generator.biomeSource.let { (it as? PlanetBiomeSource)?.inner ?: it }
+		val biomes = source.possibleBiomes()
+		val ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess())
+		val each = HashMap<PlacedFeature, Pair<String, DoubleArray>?>()
+		val all = HashMap<String, DoubleArray>()
+		for (biome in biomes) for (feature in generator.getBiomeGenerationSettings(biome).features().flatMap { step -> step.map { it.value() } }.distinct()) {
+			val (ore, blocks) = each.getOrPut(feature) {
+				val config = feature.feature().value().config() as? OreConfiguration ?: return@getOrPut null
+				val ore = config.targetStates.firstNotNullOfOrNull { ore(it.state.block) } ?: return@getOrPut null
+				val much = vein(config.size) * (if (body.overworld || body.nether) 1.0 else body.richness(star, ore))
+				ore to heights(feature, much, ops, generator, grounds, lift(generator, body.lift(star, ore)))
+			} ?: continue
+			val sum = all.getOrPut(ore) { DoubleArray(blocks.size) }
+			for (n in blocks.indices) sum[n] += blocks[n] / biomes.size
+		}
+		return all.filter { it.value.sum() > 0.0 }.map { (ore, blocks) ->
+			val most = blocks.max()
+			val first = blocks.indexOfFirst { it > 0.0 }
+			Amount(ore, blocks.sum(), generator.minY + first * BAND, most / BAND, ByteArray(blocks.indexOfLast { it > 0.0 } - first + 1) { (255.0 * blocks[first + it] / most).roundToInt().toByte() })
+		}.sortedByDescending { it.blocks }.also { if (map != null) amounts[star to body.path] = it }
+	}
+
+	/** How high the ground is in [TRIES] places all over [body]: by its globe's [map]; a world with a roof's all ground, one whose map isn't made yet a little over its sea. */
+	private fun grounds(server: MinecraftServer, body: Body, generator: ChunkGenerator, map: GlobeMaps.Map?): IntArray {
+		val random = RandomSource.create(7L)
+		if (body.nether || PlanetStyles.of(server.registryAccess(), body.planetClass)?.value()?.generator == LevelStem.NETHER) return IntArray(TRIES) { generator.minY + generator.genDepth - 1 }
+		if (map == null) return IntArray(TRIES) { generator.seaLevel + random.nextInt(2 * GROUND) }
+		val texels = map.texels()
+		return IntArray(TRIES) { map.y(texels[random.nextInt(map.width * map.height) * GlobeMaps.TEXEL + 1]) }
+	}
+
+	/** About how many blocks an ore feature of [size] puts in solid ground (counted, its balls strung on a line made many times over). */
+	private fun vein(size: Int): Double {
+		val n = VEINS.indexOfLast { it.first <= size }.coerceIn(0, VEINS.size - 2)
+		val (a, b) = VEINS[n]; val (c, d) = VEINS[n + 1]
+		return b * (size.toDouble() / a).pow(ln(d / b) / ln(c.toDouble() / a))
+	}
+	private val VEINS = listOf(3 to 1.5, 4 to 2.04, 8 to 5.36, 12 to 11.35, 20 to 32.8, 33 to 112.3, 64 to 684.0)
+
+	/**
+	 * How many blocks [feature] puts in each band of heights of a chunk, [much] a vein, moved up [lift], in ground as high as [grounds]: by how many times
+	 * it's placed (a count, a chance) and how high. Read as they're written in data: their fields are their own.
+	 */
+	private fun heights(feature: PlacedFeature, much: Double, ops: RegistryOps<JsonElement>, generator: ChunkGenerator, grounds: IntArray, lift: Int): DoubleArray {
+		val random = RandomSource.create(7L)
+		var times = much
+		var height: HeightProvider? = null
+		for (by in feature.placement()) {
+			val written = PlacementModifier.CODEC.encodeStart(ops, by).result().getOrNull() as? JsonObject ?: continue
+			when (by) {
+				is CountPlacement -> IntProvider.CODEC.parse(ops, written["count"]).result().getOrNull()?.let { count -> times *= grounds.indices.sumOf { count.sample(random) } / grounds.size.toDouble() }
+				is RarityFilter -> times /= maxOf(1, written["chance"].asInt)
+				is HeightRangePlacement -> height = HeightProvider.CODEC.parse(ops, written["height"]).result().getOrNull()
+			}
+		}
+		val bottom = generator.minY
+		val out = DoubleArray(generator.genDepth / BAND)
+		val within = WorldGenerationContext(generator, LevelHeightAccessor.create(bottom, generator.genDepth))
+		for (ground in grounds) {
+			val y = height?.sample(random, within) ?: (bottom + random.nextInt(maxOf(1, ground - bottom)))
+			if (y !in bottom..ground) continue
+			// (A vein's some blocks high itself.)
+			val n = (lifted(y, lift, bottom, ground) + random.nextInt(2 * SPREAD + 1) - SPREAD).coerceIn(bottom, ground)
+			out[((n - bottom) / BAND).coerceAtMost(out.lastIndex)] += times / grounds.size
+		}
+		return out
+	}
+
+	/** How many tries an average's of; how high over its sea a world's ground is reckoned to be, its map not made yet; and how far up and down a vein goes. */
+	private const val TRIES = 8192
+	private const val GROUND = 10
+	private const val SPREAD = 3
+
+	/** What [ore] ([Amount.id]) is called. */
+	fun called(ore: String): Component = ResourceLocation.parse(ore).let { if (it.path.startsWith("ores/")) name(it) else BuiltInRegistries.BLOCK.get(it).name }
+
 	/** (As the language calls its tag; if it doesn't, by the tag's own name.) */
 	private fun name(ore: ResourceLocation): Component =
 		Component.translatableWithFallback(Util.makeDescriptionId("tag.block", ore), ore.path.removePrefix("ores/").replace('_', ' ').replaceFirstChar { it.uppercase() })
 
 	fun init() {
-		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { riches.clear() }
+		NeoForge.EVENT_BUS.addListener<ServerStoppedEvent> { riches.clear(); amounts.clear() }
 	}
 }

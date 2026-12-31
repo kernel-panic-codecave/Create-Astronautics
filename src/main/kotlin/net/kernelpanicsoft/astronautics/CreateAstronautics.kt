@@ -28,6 +28,7 @@ import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.map.SharedMaps
+import net.kernelpanicsoft.astronautics.map.Structures
 import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.LodTiles
@@ -153,6 +154,7 @@ object CreateAstronautics {
 		FarShips.init()
 		Satellites.init()
 		SharedMaps.init()
+		Structures.init()
 		EndPortals.init()
 		GlobeMaps.init()
 		LodTiles.init()
