@@ -96,6 +96,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<LodTerrainClientTest>(only)) register<LodTerrainClientTest>()
 			if (wants<RealisticLandClientTest>(only)) register<RealisticLandClientTest>()
 			if (wants<MetalsClientTest>(only)) register<MetalsClientTest>()
+			if (wants<NetherClientTest>(only)) register<NetherClientTest>()
 		}
 	}
 }

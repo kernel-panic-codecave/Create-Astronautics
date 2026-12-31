@@ -386,6 +386,8 @@ none), and each biome's top, under and deep layers (a block, or `strata`); its `
 `colour`, `dust`), and its rock in the Realistic world type (`strata`: `Geology`). A style with a generator and nothing else is
 that world as it is: the mod's gaia style (class M, Gaia) takes the overworld, its hell style (class Y, demon) the
 nether — among the home system's worlds, Vulkan, a scorched super-Earth inside Mercury's orbit, is its own (class Y).
+Every class Y world has Vulkan's surface over the nether's caves (`Vulkan`): an obsidian crust, and on it the overworld's hills round
+a lava sea, open to the sky, with no bedrock roof; its globe and far terrain are made from the same.
 The restyling styles the mod ships are generated from `PlanetStyleProvider`'s DSL over the overworld: rust worlds (class
 K), hot worlds (class H), marginal worlds (class L: steppe, tundra and scrub, sparse grass and dead bushes, grey seas;
 nothing woody), glacial worlds (class P: ice sheets, frozen seas with shelves and icebergs, ice-spike fields) and
