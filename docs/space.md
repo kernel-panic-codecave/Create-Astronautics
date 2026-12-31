@@ -1080,8 +1080,8 @@ players they coast on rails.
 - **A bridge:** stations, not a cockpit: the helm, navigation (the flight computer), engineering.
 
 **Warp drives by size.** A drive's power keeps a warp bubble round the whole ship (ShipWarp's: an ellipsoid round its
-bounds), so the warp it reaches falls as the bubble grows: a big ship needs a big drive. The full drive (built now: a warp
-core in 26 coils, 3 × 3 × 3; to rework) is a double-sided beacon: the core in the middle, a stepped pyramid of coils
+bounds), so the warp it reaches falls as the bubble grows: a big ship needs a big drive. The full drive (its blocks and look
+built: WarpDrive, WarpLook; what each tier can carry isn't yet) is a double-sided beacon: the core in the middle, a stepped pyramid of coils
 above it and its mirror below, each tier both sides more power (as a beacon's levels: a bigger pyramid, a bigger bubble it can carry): one tier about a small ship's
 worth, four a capital ship's bubble at interstellar warps. A compact drive, a single block for
 small ships, carries a small bubble at modest warp (maybe for a while, then recharging between jumps), and a big hull
@@ -1231,6 +1231,12 @@ right on the way. Its programs, each doing what those before it do: 1 hold and b
 Up is straight up through the air, then over and round into the lowest circle. Down is from that circle: turned to pass over the place, braked to a stop over
 it just outside the shell, let down upright on its engines. An engine that can't push 1.15 times the ship's weight there says so and stays put.
 A ship's drag on a planet is its air's: Sable's at Earth's sea, thinning with height, none on a world without air.
+
+**Planned on the ground** (the user's, who found it hard to plan in real time): standing on a planet, the map draws the lowest circle the ship
+would come up to were it to take off now (Arrivals.lifted), and burns are put on it as in space. Their times are kept from when it's in orbit
+(FlightPlan.before). "Take Off" flies it up; or a hand on the yoke does. Once it's in orbit each burn is made as far round as it was drawn when it left,
+the next time it comes by there, however long the climb really took (Guidance.again). Playing alone, the map also has a pause button (Space): plans
+can be made while it's paused, and the ship sets off once it's not. A world others are in never pauses.
 
 **Flight plans:** what it flies is a plan, a list of steps: maneuver nodes (when, which way, how much Δv), its
 captures at spheres of influence, staging, entry and landing, holds, waits. One autopilot, whoever's aboard:
