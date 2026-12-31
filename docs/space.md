@@ -752,7 +752,7 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
   stronghold, and home from it.
 - **Strongholds' portals** (`EndPortals`; the config's End Portals) don't lead to the End then, but onto a world of some star's, by the
   portal: one that can be lived on if that star has any, on dry ground, one way. Or they never open, or lead to the End as the game has it.
-- **`/astronautics space orbit wormhole [distance]`** puts you by the nearest between stars, `end_wormhole` by the home system's.
+- **`/astronautics space orbit wormhole [distance]`** puts you by the nearest between stars, `rift` by the home system's, the rift to the End.
 
 ## Gas and dust
 

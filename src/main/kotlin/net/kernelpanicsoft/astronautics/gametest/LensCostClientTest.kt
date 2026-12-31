@@ -101,7 +101,7 @@ class LensCostClientTest {
 				options.enableVsync().set(false)
 				Minecraft.getInstance().window.updateVsync(false)
 			}
-			command("execute as @p at @p run astronautics space orbit end_wormhole 260")
+			command("execute as @p at @p run astronautics space orbit rift 260")
 			var waited = 0
 			while (!computeOnClient { mc -> Lens.showing && Wormholes.mouths(mc.level!!).any { it.rift } }) {
 				check(waited < 2400) { "the tear's not drawn" }
