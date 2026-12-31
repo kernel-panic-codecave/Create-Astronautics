@@ -108,7 +108,30 @@ class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = Plan
 			cells.remove(StarId.cell(death.star))
 			systems.remove(death.star)
 		}
+		for ((star, wreck) in wrecks) if (wreck.stage(before) != wreck.stage(t)) systems.remove(star)
 		return died
+	}
+
+	/** The stars that have died since the world began, and when that was (play time, seconds): their planets went straight on from then. */
+	val loosed: Map<Long, Double> get() = letGo
+	private val letGo = ConcurrentHashMap<Long, Double>()
+	private val wrecks = ConcurrentHashMap<Long, Wreck>()
+
+	/** Star [id]'s planets are held no more, from play time [at] (seconds). */
+	fun loose(id: Long, at: Double) {
+		letGo[id] = at
+		wrecks.remove(id)
+		systems.remove(id)
+	}
+
+	/** What star [id]'s death makes of its system, if it's died since the world began. */
+	fun wreck(id: Long): Wreck? {
+		val at = letGo[id] ?: return null
+		val death = deaths.of(id) ?: return null
+		return wrecks.computeIfAbsent(id) {
+			val star = born(StarId.cellX(id), StarId.cellY(id), StarId.cellZ(id))[StarId.index(id)]
+			Wreck(death, StarSystem.generate(this, death.star(star, death.years - 1.0)), at)
+		}
 	}
 
 	private val cells = ConcurrentHashMap<Long, List<Star>>()
@@ -347,6 +370,7 @@ class Galaxy(val parameters: GalaxyParameters, val classes: PlanetClasses = Plan
 		systems[star.id]?.let { return it }
 		if (systems.size > SYSTEM_CACHE) systems.clear()
 		val death = deaths.of(star.id)
+		wreck(star.id)?.takeIf { it.death.years <= years }?.let { wreck -> return wreck.system(star, years).also { systems[star.id] = it } }
 		// (A white dwarf's burst leaves nothing round what was its companion.)
 		val made = if (death != null && death.sort === DeathSort.BURST && death.years <= years) StarSystem(star, sectors.starName(star.id), emptyList(), emptyList(), this)
 			else if (star.id == StarId.HOME) HomeSystem.of(this) else if (star.id == StarId.CORE) StarSystem(star, CORE_NAME, emptyList(), emptyList(), this)

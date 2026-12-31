@@ -36,8 +36,10 @@ object Belts {
 
 	/** [star]'s system's belts, as [galaxy] has them. */
 	fun of(galaxy: Galaxy, star: Long): List<BeltFields> {
-		belts[galaxy to star]?.let { return it }
 		val play = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return emptyList()))
+		// (Others once its star's died and its planets are debris.)
+		belts[galaxy to star]?.takeIf { it.size == play.system.belts.size && it.firstOrNull()?.play === play }?.let { return it }
+		if (play.system.belts.isEmpty()) return emptyList()
 		if (belts.size > KEPT) belts.clear()
 		return play.system.belts.indices.map { BeltFields(play, it) }.also { belts[galaxy to star] = it }
 	}

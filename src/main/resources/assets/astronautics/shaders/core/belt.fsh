@@ -41,7 +41,9 @@ void main() {
 		float far = length(at.xz);
 		float across = (far - inner) / (1.0 - inner);
 		if (across > 0.0 && across < 1.0) {
-			float edge = min(1.0, min(across, 1.0 - across) / 0.15);
+			// (Thinning out to its edges: from the side it has no ends.)
+			float edge = 4.0 * across * (1.0 - across);
+			edge *= edge * 1.5;
 			float high = at.y / (far * BeltThick.x);
 			high *= high;
 			sum += edge / (1.0 + high * high) * inner * inner / (far * far);

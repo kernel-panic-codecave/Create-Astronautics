@@ -179,6 +179,21 @@ object GalaxyGas {
 		RenderSystem.depthMask(true)
 	}
 
+	/** The fireball of the star whose system [at] (light years) is in, if it's just exploded: seen by day too, [much] as bright as it is. */
+	fun fireball(galaxy: Galaxy, at: DoubleArray, modelView: Matrix4f, projection: Matrix4f, much: Float) {
+		val own = Novas.seen(galaxy, at, true).filter { it.near && it.since < FIREBALL && distance(it.death.place, at) < OWN }
+		if (own.isNotEmpty()) near(own, modelView, projection, much)
+		RenderSystem.defaultBlendFunc()
+		RenderSystem.disableBlend()
+		RenderSystem.enableCull()
+		RenderSystem.enableDepthTest()
+		RenderSystem.depthMask(true)
+	}
+
+	/** How long (years) after it's still so bright; how far (light years) from a star's still in its system. */
+	private const val FIREBALL = 10.0
+	private const val OWN = 0.02
+
 	private var beside: TextureTarget? = null
 
 	/** The [clouds] near by, at half the screen's size: they may fill it. */

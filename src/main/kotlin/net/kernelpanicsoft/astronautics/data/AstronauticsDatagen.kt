@@ -16,6 +16,7 @@ import net.kernelpanicsoft.astronautics.world.PlanetStyles.GlacialBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.GreenhouseBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.HotBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.MarginalBiomes
+import net.kernelpanicsoft.astronautics.world.PlanetStyles.MoltenBiomes
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.PlanetoidBiomes
 import net.kernelpanicsoft.astronautics.world.Craters
 import net.minecraft.world.level.levelgen.Noises
@@ -213,6 +214,23 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 							layers(PlanetoidBiomes.MARIA, mix(Blocks.SMOOTH_BASALT to 0.15, darkRegolith to 0.7, Blocks.TUFF to 0.08, regolith to 0.07), darkRegolith, Blocks.BASALT)
 							layers(PlanetoidBiomes.MOUNTAINS, mix(Blocks.STONE to 0.35, Blocks.ANDESITE to 0.25, regolith to 0.3, paleRegolith to 0.1), Blocks.STONE)
 							layers(PlanetoidBiomes.ICE, mix(Blocks.STONE to 0.1, regolith to 0.65, Blocks.PACKED_ICE to 0.07, Blocks.SNOW_BLOCK to 0.18), mix(regolith to 0.6, Blocks.PACKED_ICE to 0.4))
+						}
+						style("molten") {
+							forClasses(PlanetClass.E)
+							strata("greenhouse", thick = 1.5, tilt = 0.1, fold = 0.0, crumple = 1.5)
+							colour(0x9A3A12)
+							generator(LevelStem.OVERWORLD)
+							// (Lava over half of it, and nothing high left standing.)
+							shift(Noises.CONTINENTALNESS, -0.12)
+							relief(0.35)
+							rule(MoltenBiomes.SEA, Tags.Biomes.IS_OCEAN, Tags.Biomes.IS_DEEP_OCEAN, Tags.Biomes.IS_RIVER, Tags.Biomes.IS_BEACH)
+							rule(MoltenBiomes.SLAG, Tags.Biomes.IS_MOUNTAIN, Tags.Biomes.IS_MOUNTAIN_PEAK, Tags.Biomes.IS_MOUNTAIN_SLOPE,
+								Tags.Biomes.IS_HILL, Tags.Biomes.IS_WINDSWEPT, Tags.Biomes.IS_STONY_SHORES)
+							default(MoltenBiomes.CRUST)
+							fluid(Blocks.LAVA)
+							layers(MoltenBiomes.CRUST, mix(Blocks.MAGMA_BLOCK to 0.12, Blocks.BLACKSTONE to 0.33, Blocks.BASALT to 0.25, Blocks.SMOOTH_BASALT to 0.3), Blocks.BLACKSTONE, Blocks.BASALT)
+							layers(MoltenBiomes.SEA, mix(Blocks.MAGMA_BLOCK to 0.35, Blocks.BLACKSTONE to 0.65), Blocks.MAGMA_BLOCK, Blocks.BASALT)
+							layers(MoltenBiomes.SLAG, mix(Blocks.MAGMA_BLOCK to 0.04, Blocks.BLACKSTONE to 0.4, Blocks.TUFF to 0.2, Blocks.BASALT to 0.36), Blocks.BASALT)
 						}
 						style("greenhouse") {
 							forClasses(PlanetClass.N)

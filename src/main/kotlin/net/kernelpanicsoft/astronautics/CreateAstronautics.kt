@@ -23,6 +23,7 @@ import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.sable.PlanetOrbitForces
 import net.kernelpanicsoft.astronautics.sound.AstronauticsSounds
+import net.kernelpanicsoft.astronautics.space.Supernovae
 import net.kernelpanicsoft.astronautics.space.Belts
 import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.space.Debris
@@ -134,6 +135,7 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(Accretion::onLevelTick)
 		NeoForge.EVENT_BUS.addListener(AstronauticsCommands::register)
 		GalaxyWorld.init()
+		Supernovae.init()
 		SpaceDimensions.init()
 		SpaceClock.init()
 		Weather.init()

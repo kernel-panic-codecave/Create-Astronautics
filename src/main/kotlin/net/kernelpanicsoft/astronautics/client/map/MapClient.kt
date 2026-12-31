@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.client.map
 import com.mojang.blaze3d.platform.InputConstants
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.client.space.NovaFlash
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.toRadians
@@ -52,6 +53,7 @@ object MapClient {
 	fun init() {
 		MOD_BUS.addListener<RegisterKeyMappingsEvent> { event -> for (key in listOf(MAP, WAYPOINT, MINIMAP, ZOOM_IN, ZOOM_OUT)) event.register(key) }
 		MOD_BUS.addListener<RegisterGuiLayersEvent> { event ->
+			event.registerBelowAll(CreateAstronautics.id("nova_flash"), NovaFlash::render)
 			event.registerBelowAll(CreateAstronautics.id("waypoints"), WaypointMarks::render)
 			event.registerAboveAll(CreateAstronautics.id("minimap"), Minimap::render)
 		}

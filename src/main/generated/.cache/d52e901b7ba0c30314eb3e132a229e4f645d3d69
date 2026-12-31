@@ -1,10 +1,11 @@
-// 1.21.1	2026-12-28T21:13:33.354940881	Create: Astronautics/Planet Styles
+// 1.21.1	2026-12-31T04:31:39.65191301	Create: Astronautics/Planet Styles
 c15fb562ca0c2cab6a883ac0d3db141092ad7f3a data/astronautics/astronautics/planet_style/gaia.json
 25de1415a2a820741e3c12196cf3d0bc9e1310f1 data/astronautics/astronautics/planet_style/glacial.json
 287f57952723e60ba392a579ab4d897313d258c7 data/astronautics/astronautics/planet_style/greenhouse.json
 dd8f102c28cb0e9304f349318b70eb1b38ed8568 data/astronautics/astronautics/planet_style/hell.json
 a19cb98afec12d05fd0e2e90ddd2cd20c5c6e98e data/astronautics/astronautics/planet_style/hot.json
 fcf725a082a0d417b054a8a04d5950760f03af08 data/astronautics/astronautics/planet_style/marginal.json
+58bfc760a0308eb62989303e0986c37df7dd90f5 data/astronautics/astronautics/planet_style/molten.json
 1396b3b68d907c3dc89f403bbfb2a205d726ba8a data/astronautics/astronautics/planet_style/ocean.json
 31208b59006e639b70f862df64938319a68f7d63 data/astronautics/astronautics/planet_style/planetoid.json
 2d449d0691386327b4ed306ac643bc3b2453d2af data/astronautics/astronautics/planet_style/rust.json

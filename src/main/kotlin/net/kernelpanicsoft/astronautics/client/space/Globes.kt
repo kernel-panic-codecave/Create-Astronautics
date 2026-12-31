@@ -469,11 +469,11 @@ object Globes {
 
 	/**
 	 * Which way a globe's ground is up at each texel of its map's faces (their edges with them), along the globe's own axes, as a
-	 * texture: its normal map, from its ground's (or the fluid on it's) [heights] in blocks, on a world [radius] blocks to its middle. Its slopes [STEEPER] than they are, as the voxels' are from afar.
+	 * texture: its normal map, from its ground's (or the fluid on it's) [heights] in blocks, and how much each [glows], on a world [radius] blocks to its middle. Its slopes [STEEPER] than they are, as the voxels' are from afar.
 	 */
-	private class Slopes(heights: FloatArray, radius: Double) : AbstractTexture() {
+	private class Slopes(heights: FloatArray, glows: FloatArray, radius: Double) : AbstractTexture() {
 		init {
-			val pixels = MemoryUtil.memAllocFloat(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES * 3)
+			val pixels = MemoryUtil.memAllocFloat(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES * 4)
 			val n = DoubleArray(3); val a = DoubleArray(3); val b = DoubleArray(3)
 			val step = 2.0 / GlobeFaces.SIZE
 			for (face in 0 until GlobeFaces.FACES) for (j in 0 until WITH_EDGE) for (i in 0 until WITH_EDGE) {
@@ -495,6 +495,7 @@ object Globes {
 				for (k in 0..2) n[k] -= alongA * a[k] + alongB * b[k]
 				normalise(n)
 				for (k in 0..2) pixels.put(n[k].toFloat())
+				pixels.put(glows[(face * WITH_EDGE + j) * WITH_EDGE + i])
 			}
 			pixels.flip()
 			bind()
@@ -502,7 +503,7 @@ object Globes {
 			GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_ROWS, 0)
 			GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_PIXELS, 0)
 			GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, 4)
-			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGB16F, WITH_EDGE, WITH_EDGE * GlobeFaces.FACES, 0, GL11.GL_RGB, GL11.GL_FLOAT, pixels)
+			GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, WITH_EDGE, WITH_EDGE * GlobeFaces.FACES, 0, GL11.GL_RGBA, GL11.GL_FLOAT, pixels)
 			MemoryUtil.memFree(pixels)
 			smaller(GL11.GL_LINEAR)
 		}
@@ -625,7 +626,10 @@ object Globes {
 		}
 		val colours = Array(GlobeFaces.FACES) { IntArray(WITH_EDGE * WITH_EDGE) }
 		val heights = FloatArray(WITH_EDGE * WITH_EDGE * GlobeFaces.FACES)
+		val glows = FloatArray(heights.size)
 		eachWithEdge { i, j, texel ->
+			val lies = fluids.getOrNull((texels[texel * t + 2].toInt() and 0xFF) - 1) ?: blocks.getOrNull((texels[texel * t + 4].toInt() and 0xFF) - 1)
+			glows[j * WITH_EDGE + i] = (lies?.lightEmission ?: 0) / 15f
 			colours[j / WITH_EDGE][(j % WITH_EDGE) * WITH_EDGE + i] = colour(texel)
 			// (A fluid's flat at its top; ground stands as high as it is (a dry basin sunk below the sea).)
 			val surface = map.y(texels[texel * t + if (texels[texel * t + 2].toInt() != 0) 3 else 1])
@@ -639,7 +643,7 @@ object Globes {
 		Minecraft.getInstance().textureManager.register(id, DynamicTexture(image).also { it.bind(); smaller(GL11.GL_NEAREST) })
 		textures["$name#map"] = id
 		val lie = CreateAstronautics.id("globe/slopes/${name.replace(Regex("[^a-z0-9/._-]"), "_").lowercase()}")
-		Minecraft.getInstance().textureManager.register(lie, Slopes(heights, radius))
+		Minecraft.getInstance().textureManager.register(lie, Slopes(heights, glows, radius))
 		slopes[name] = lie
 		return id
 	}

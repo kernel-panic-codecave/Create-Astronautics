@@ -18,9 +18,21 @@ class Death(val star: Long, val sort: DeathSort, val years: Double, val mass: Do
 		since <= 0.0 -> 0.0
 		// (A tenth of a millionth of light's speed and more, a sun's thrown off in some thousands of years: a light year or two.)
 		sort === DeathSort.SHED -> 0.05 + 1.0e-4 * since
+		// (While it's among its planets slowed some 60 times, so there's time to see it.)
+		since < SLOW -> FRONT * since
+		since < FREE -> { val f = (since - SLOW) / (FREE - SLOW); FRONT * since * (1.0 - f) + scale * FAST * since * f }
 		// (At a fiftieth of light's speed, till it's swept up as much as it is: then ever slower.)
 		since < SWEPT -> scale * FAST * since
 		else -> scale * FAST * SWEPT * (since / SWEPT).pow(0.4)
+	}
+
+	/** How long after (years) what it's thrown off comes [out] light years out. */
+	fun arrives(out: Double): Double {
+		var low = 0.0
+		var high = 1.0
+		while (reach(high) < out && high < Deaths.LASTS) high *= 2.0
+		repeat(50) { val middle = 0.5 * (low + high); if (reach(middle) < out) low = middle else high = middle }
+		return high
 	}
 
 	/** How old its cloud looks, 0 when it's thrown off to 1 when it's gone. */
@@ -65,15 +77,21 @@ class Death(val star: Long, val sort: DeathSort, val years: Double, val mass: Do
 	private fun Star.of(initial: Double, age: Double, now: Stellar.Evolved, companions: List<CompanionStar> = emptyList()) =
 		Star(id, guidingRadius, guidingAngle, height, epicycle, epicyclePhase, initial, age, now.kind, now.mass, now.luminosity, now.radius, now.temperature, companions)
 
-	private companion object {
-		const val FAST = 0.02
-		const val SWEPT = 200.0
-		const val RISES = 0.015
-		const val HOLDS = 0.3
-		const val DROPS = 0.02
-		const val FALLS = 0.08
-		const val LINGERS = 0.4
-		const val COMPANION = 0.4
+	companion object {
+		/** How fast (light years a year) it goes out among its planets: 34 seconds of play an AU, as a year is 20 minutes. */
+		const val FRONT = 1200.0 / 34.0 * Wreck.AU
+
+		/** How long (years) it goes so slowly, and from when on as fast as it truly would. */
+		const val SLOW = 4.0
+		private const val FREE = 30.0
+		private const val FAST = 0.02
+		private const val SWEPT = 200.0
+		private const val RISES = 0.015
+		private const val HOLDS = 0.3
+		private const val DROPS = 0.02
+		private const val FALLS = 0.08
+		private const val LINGERS = 0.4
+		private const val COMPANION = 0.4
 	}
 }
 

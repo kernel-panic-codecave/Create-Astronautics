@@ -8,7 +8,7 @@ uniform sampler2D Sampler0; // GalaxyVolume.grain: billows, sheets, fine sheets,
 uniform vec4 NovaFrom;
 // 0 a blast's, 1 shed; how young it still looks (1 new, 0 old); how bright; its own number, 0 to 1.
 uniform vec4 NovaHow;
-// How much of each colour comes through the galaxy's dust; how wide a pixel looks (radians).
+// How much of each colour comes through the galaxy's dust; how much of a fireball it still is (1 just out, 0 long after).
 uniform vec4 NovaSeen;
 
 // (No choice, a ? b : c, inside a longer sum anywhere here: Veil writes shaders out again without the brackets round it.)
@@ -58,6 +58,15 @@ vec3 blast(vec3 p, float r, vec3 own, out float thick) {
 	vec4 b = grain(p * 1.31 + own.yzx + (a.agr - 0.5) * 0.22);
 	float threads = 0.62 * a.g + 0.50 * b.g;
 	vec3 light = vec3(0.0);
+	float hot = NovaSeen.w;
+	if (hot > 0.01) {
+		// (A fireball: lumps of glowing gas too thick to see far into, whiter the deeper.)
+		float fill = smoothstep(edge, edge - 0.10, r);
+		float lumps = 0.25 + 2.2 * a.r * a.r + 1.3 * threads * threads;
+		vec3 hue = mix(vec3(1.0, 0.24, 0.05), vec3(1.0, 0.80, 0.58), smoothstep(0.95, 0.25, r));
+		light += hot * fill * lumps * hue * 6.0;
+		thick += hot * fill * (1.5 + 7.0 * threads);
+	}
 	if (young > 0.01) {
 		// (Fingers of what it was made of, red with hydrogen and green with oxygen, and in them the blue of what its core still blows out.)
 		float shell = smoothstep(0.22, 0.66, r) * smoothstep(edge, edge - 0.14, r);

@@ -67,12 +67,15 @@ object SystemDimensions {
 		val galaxy = system.galaxy
 		val ofGalaxy = synchronized(plays) { plays.getOrPut(galaxy) { ConcurrentHashMap() } }
 		return ofGalaxy.compute(system.star.id) { _, was ->
-			// (Another once its star's died.)
-			was?.takeIf { it.system.star.kind === system.star.kind } ?: PlaySystem(system, PlayScale(blocksPerAu = Grid.AU / SphereFrames.SYSTEM_GRID, earthGlobe = Grid.EARTH_RADIUS / SphereFrames.SYSTEM_GRID,
-				surfaceGravity = SphereFrames.SYSTEM_GRAVITY, c = LIGHT / SphereFrames.SYSTEM_GRID, helio = SphereFrames.HELIO,
-				trueLayout = true, grid = SphereFrames.SYSTEM_GRID))
+			// (Another once its star's died, and as each of its planets is struck.)
+			was?.takeIf { it.system.star.kind === system.star.kind && it.system.stage == system.stage && it.system.loosed.equals(system.loosed) } ?: lay(system)
 		}!!
 	}
+
+	/** [play]'s, made anew and not kept: for a system as it's no longer. */
+	fun lay(system: StarSystem): PlaySystem = PlaySystem(system, PlayScale(blocksPerAu = Grid.AU / SphereFrames.SYSTEM_GRID, earthGlobe = Grid.EARTH_RADIUS / SphereFrames.SYSTEM_GRID,
+		surfaceGravity = SphereFrames.SYSTEM_GRAVITY, c = LIGHT / SphereFrames.SYSTEM_GRID, helio = SphereFrames.HELIO,
+		trueLayout = true, grid = SphereFrames.SYSTEM_GRID))
 
 	/** The boundary's radius (its map's blocks): its play layout's (its farthest orbit, with a margin). */
 	fun boundary(system: StarSystem): Double = maxOf(play(system).boundary, LEAST_BOUNDARY)

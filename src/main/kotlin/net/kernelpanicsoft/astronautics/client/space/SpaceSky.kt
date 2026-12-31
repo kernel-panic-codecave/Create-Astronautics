@@ -163,6 +163,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 
 	/** Stars exploding as seen from [at] (light years), so bright they're seen by day, when others aren't: over [shine], what [stars] has of them, up to [clear] through the rain. */
 	fun byDay(galaxy: Galaxy, at: DoubleArray, modelView: Matrix4f, projection: Matrix4f, shine: Double, clear: Double) {
+		GalaxyGas.fireball(galaxy, at, modelView, projection, ((1.0 - shine) * clear).toFloat())
 		val quads = Quads()
 		for (death in glaring(galaxy, at)) dying(quads, galaxy, at, death) { bright -> ((bright - DAY_FROM) / (DAY_ALL - DAY_FROM)).coerceIn(0.0, 1.0) * clear * (1.0 - shine) }
 		val mesh = quads.mesh() ?: return
@@ -261,7 +262,7 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 		val rgb = if (glare > star.totalLuminosity) GLARE else colour(star)
 		// (Its dust before it reddens it, and dims it.)
 		val seen = if (through == null) rgb else (0..2).fold(0) { sum, k -> (sum shl 8) or (((rgb shr (16 - 8 * k)) and 0xFF) * (through[k] / through[0]).pow(0.45)).toInt().coerceIn(0, 255) }
-		quads.star(death.place[0] - at[0], death.place[1] - at[1], death.place[2] - at[2], light * (through?.get(1) ?: 1.0), seen, much)
+		quads.star(death.place[0] - at[0], death.place[1] - at[1], death.place[2] - at[2], light * (through?.get(1) ?: 1.0), seen, much, own = glare > star.totalLuminosity)
 	}
 
 	/** How faint (suns a light year off) a far star's no longer drawn; an exploding one's colour. */
@@ -271,12 +272,15 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 	/** Nearer a star than this (light years) you're in its system: it's drawn there. */
 	private const val BY = 0.02
 
+	/** The widest a glare is (beside how far off it's drawn). */
+	private const val MOST = 0.8
+
 	/** Stars' quads round the dome: nine numbers a corner. */
 	private class Quads {
 		val out = ArrayList<Float>(4096)
 
 		/** A star of [light] suns, that way (light years). */
-		fun star(dx: Double, dy: Double, dz: Double, light: Double, colour: Int, much: (Double) -> Double = { 1.0 }) {
+		fun star(dx: Double, dy: Double, dz: Double, light: Double, colour: Int, much: (Double) -> Double = { 1.0 }, own: Boolean = false) {
 			val d2 = (dx * dx + dy * dy + dz * dz).coerceAtLeast(1e-12)
 			val bright = log10((light / d2).coerceAtLeast(1e-9))
 			val shown = much(bright)
@@ -284,9 +288,9 @@ object SpaceSky : DimensionSpecialEffects(Float.NaN, false, SkyType.NONE, false,
 			val size = (0.006 * (1.0 + 0.5 * (bright + 3.0).coerceIn(0.0, 8.0))).coerceAtMost(0.06)
 			quad(dx, dy, dz, size, colour, (0.5 + 0.2 * (bright + 4.0)).coerceIn(0.35, 1.0) * shown)
 			// (Too bright for a point: a glare round it; but not the star you're by, which has its own.)
-			if (bright > 1.0 && d2 > BY * BY) {
+			if (bright > 1.0 && (own || d2 > BY * BY)) {
 				// (One in another, ever brighter: no flat disk.)
-				val wide = size * (1.0 + bright)
+				val wide = (size * (1.0 + bright)).coerceAtMost(MOST)
 				val strong = (0.12 * (bright - 1.0)).coerceAtMost(0.7) * shown
 				for (k in 0 until 4) quad(dx, dy, dz, wide * 0.55.pow(k), colour, strong * 0.3 * 1.5.pow(k))
 			}

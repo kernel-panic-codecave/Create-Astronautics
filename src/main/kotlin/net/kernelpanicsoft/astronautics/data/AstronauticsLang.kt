@@ -36,6 +36,8 @@ internal object AstronauticsLang {
 	private fun ALanguageProvider.planetClasses() {
 		add("planet_class.astronautics.d", "Planetoid")
 		add("planet_class.astronautics.d.description", "Airless rock or ice, too small to hold air")
+		add("planet_class.astronautics.e", "Molten")
+		add("planet_class.astronautics.e.description", "Melted by its star's death: lava under a thin crust, no air")
 		add("planet_class.astronautics.h", "Desert")
 		add("planet_class.astronautics.h.description", "Hot and dry, a thin atmosphere, little water")
 		add("planet_class.astronautics.j", "Gas giant")
@@ -114,6 +116,9 @@ internal object AstronauticsLang {
 		add("biome.astronautics.greenhouse_tesserae", "Tesserae")
 		add("biome.astronautics.greenhouse_lowlands", "Lava Flows")
 		add("biome.astronautics.greenhouse_dunes", "Ochre Dust")
+		add("biome.astronautics.molten_crust", "Broken Crust")
+		add("biome.astronautics.molten_sea", "Lava Sea")
+		add("biome.astronautics.molten_slag", "Slag Heights")
 		add("biome.astronautics.planetoid_highlands", "Regolith Highlands")
 		add("biome.astronautics.planetoid_maria", "Basalt Mare")
 		add("biome.astronautics.planetoid_mountains", "Grey Massifs")
@@ -391,6 +396,8 @@ internal object AstronauticsLang {
 	}
 
 	private fun ALanguageProvider.deaths() {
+		add("death.attack.astronautics.supernova", "%1\$s was caught in a supernova")
+		add("death.attack.astronautics.supernova.player", "%1\$s was caught in a supernova while fleeing %2\$s")
 		add("death.attack.astronautics.crushing", "%1\$s was crushed by a giant's air")
 		add("death.attack.astronautics.crushing.player", "%1\$s was crushed by a giant's air while fleeing %2\$s")
 		add("death.attack.astronautics.singularity", "%1\$s was crushed into a singularity")

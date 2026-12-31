@@ -41,6 +41,9 @@ object Novas {
 	/** How long (years) a blast's cloud's lit from within, and full of what the star was made of. */
 	private const val YOUNG = 2500.0
 
+	/** How long (years) its fireball takes to thin out and cool. */
+	private const val HOT = 3.0
+
 	/** How bright its old front is beside that; and one from in it. */
 	private const val OLD = 0.55
 	private const val WITHIN = 0.7
@@ -121,7 +124,7 @@ object Novas {
 			val looks = LOOKS + MORE * sqrt((1.0 / cloud.far).coerceAtMost(1.0))
 			shader.safeGetUniform("NovaFrom").set(cloud.from[0].toFloat(), cloud.from[1].toFloat(), cloud.from[2].toFloat(), looks.toInt().toFloat())
 			shader.safeGetUniform("NovaHow").set(if (shed) 1f else 0f, young.toFloat(), bright.toFloat(), ((cloud.death.seed ushr 40) / 16777216.0).toFloat())
-			shader.safeGetUniform("NovaSeen").set(cloud.through[0].toFloat(), cloud.through[1].toFloat(), cloud.through[2].toFloat(), 0f)
+			shader.safeGetUniform("NovaSeen").set(cloud.through[0].toFloat(), cloud.through[1].toFloat(), cloud.through[2].toFloat(), if (shed) 0f else exp(-cloud.since / HOT).toFloat())
 			RenderSystem.setShader { shader }
 			RenderSystem.setShaderTexture(0, grain)
 			if (big > 0.6) SurfaceSky.cube(modelView, projection) else SpaceAir.square(cloud.from, cloud.far, tan(big) * 1.02, modelView, projection)

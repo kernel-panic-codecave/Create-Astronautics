@@ -21,11 +21,21 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarSystem
 import net.kernelpanicsoft.astronautics.physics.galaxy.Stellar
 import net.kernelpanicsoft.astronautics.physics.galaxy.StellarKind
+import net.kernelpanicsoft.astronautics.physics.galaxy.Wreck
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.commands.arguments.EntityAnchorArgument
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.entity.Entity
+import net.minecraft.world.level.GameType
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.Blocks
+import net.neoforged.neoforge.common.NeoForge
+import net.neoforged.neoforge.event.entity.player.PlayerEvent
 import net.minecraft.world.phys.Vec3
 import net.neoforged.fml.ModList
 import kotlin.math.abs
@@ -258,5 +268,148 @@ class StarsClientTest {
 		val problems = ArrayList<String>()
 		blast("pack_blast_stars", problems, true)
 		check(problems.isEmpty()) { problems.joinToString("; ") }
+	}
+
+	/** A star exploding seen from among its planets: on one's ground, then beside it as the blast comes, and what's left of it. */
+	private fun ClientGameTestContext.inside(prefix: String, problems: MutableList<String>, pack: Boolean) = withTestWorld(seed = "astronautics", ponderflat = false, sceneView = true) {
+		command("gamemode spectator @a")
+		if (pack) { PackSeen.reload(); waitTicks(60) }
+		val galaxy = computeOnClient { GalaxyWorld.client!! }
+		// (One with a world with ground that will be melted, the nearest to its star.)
+		val (death, world) = galaxy.deaths.all.filter { it.sort === DeathSort.COLLAPSE && it.years > 5.0 }.mapNotNull { death ->
+			galaxy.system(galaxy.star(death.star)!!).planets.filter { !it.build.giant && it.orbit.a in Wreck.BREAKS..Wreck.MELTS }.minByOrNull { it.orbit.a }?.let { death to it }
+		}.minBy { it.second.orbit.a }
+		val yearly = AstronauticsConfig.Server.Galaxy.yearsPerTick
+		val comes = death.arrives(world.orbit.a * Wreck.AU)
+		CreateAstronautics.LOGGER.info("Stars: inside: {} (class {}), {} AU from a star of {} suns, struck {} minutes after", world.name, world.planetClass.letter, world.orbit.a, death.mass, comes * 20.0)
+		fun then(since: Double) {
+			onServer { server -> server.worldData.overworldData().setGameTime(((death.years + since) / yearly).toLong()) }
+			waitTicks(45)
+		}
+		fun shot(name: String) {
+			if (pack && !computeOnClient { PackSeen.inUse() && PackPatches.patched != null }) problems += "$name: no pack in use, or it's not patched"
+			CreateAstronautics.LOGGER.info("Stars: {}: {} years since, {} fps", name, computeOnClient { GalaxyWorld.client!!.years } - death.years, computeOnClient { it.fps })
+			takeScreenshot("${prefix}_$name")
+		}
+		/** On [path]'s ground, by day, its star well up, looking at it. */
+		fun ground(path: String) {
+			onServer { server ->
+				val level = PlanetSurfaces.surface(server, death.star, GalaxyWorld.of(server).system(GalaxyWorld.of(server).star(death.star)!!).body(path)!!)!!
+				server.playerList.players.first().teleportTo(level, 0.5, 200.0, 0.5, setOf(), 0f, 0f)
+			}
+			waitTicks(160)
+			val wait = computeOnClient { mc -> val eye = mc.player!!.eyePosition; val now = SpaceClock.seconds(mc.level!!)
+				(0 until 4000).map { 20.0 * it }.first { SurfaceSky.wayToStar(mc.level!!, eye, now + it)!![1] in 0.25..0.6 } }
+			onServer { server ->
+				SpaceClock.skip(server, wait * 20.0)
+				val player = server.playerList.players.first()
+				val top = player.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING, player.blockX, player.blockZ)
+				player.teleportTo(player.serverLevel(), player.x, top + 25.0, player.z, setOf(), 0f, 0f)
+			}
+			waitTicks(100)
+		}
+		fun atStar() {
+			val way = computeOnClient { mc -> SurfaceSky.wayToStar(mc.level!!, mc.player!!.eyePosition, SpaceClock.seconds(mc.level!!))!! }
+			onServer { server -> server.playerList.players.first().let { it.lookAt(EntityAnchorArgument.Anchor.EYES, it.eyePosition.add(way[0] * 1000.0, way[1] * 1000.0 - 250.0, way[2] * 1000.0)) } }
+			waitTicks(6)
+		}
+		then(-0.1)
+		ground(world.path)
+		atStar()
+		shot("a_ground_before")
+		then(0.35 * comes)
+		atStar()
+		shot("b_ground_fireball")
+		val old = computeOnClient { it.level!!.dimension() }
+		// (Beside it, going as it goes: the star over its edge.)
+		onServer { server ->
+			val play = SystemDimensions.play(GalaxyWorld.of(server).system(GalaxyWorld.of(server).star(death.star)!!))
+			val body = play.body(world.path)!!
+			val t = SpaceClock.now(server)
+			val p = DoubleArray(3).also { play.position(body, t, it) }
+			val v = DoubleArray(3).also { play.velocity(body, t, it) }
+			val far = sqrt(p.sumOf { it * it })
+			val r = DoubleArray(3) { p[it] * (1.0 + 4.0 * body.radius / far) + (if (it == 1) 1.3 * body.radius else 0.0) }
+			val (frame, level) = LocalFrames.make(server, SystemDimensions.key(death.star), r, v)
+			LocalFrames.hold(server, frame, r, v)
+			server.playerList.players.first().let { it.teleportTo(level, 0.0, 0.0, 0.0, setOf(), 0f, 0f); it.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3(-r[0], -r[1] - 0.05 * far, -r[2]).normalize().scale(1000.0)) }
+		}
+		waitTicks(if (pack) 140 else 80)
+		for ((name, since) in listOf("c_near_fireball" to 0.45 * comes, "d_near_coming" to 0.9 * comes, "e_near_struck" to 1.1 * comes, "f_near_after" to 6.0, "g_near_long_after" to 60.0)) {
+			then(since)
+			for (i in 0 until 400) { if (computeOnClient { SpaceSky.ready }) break; waitTick() }
+			waitTicks(40)
+			shot(name)
+			var there = false
+			onServer { server -> there = server.getLevel(old) != null }
+			if (since > comes && there) problems += "$name: its ground's still there"
+		}
+		ground("${world.path}w")
+		waitTicks(200)
+		shot("h_ground_after")
+		check(computeOnClient { it.level!!.dimension() } != old)
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.starInside() {
+		if (!ClientTestInput.selected("starInside")) return
+		val problems = ArrayList<String>()
+		inside("inside_stars", problems, false)
+		check(problems.isEmpty()) { problems.joinToString("; ") }
+	}
+
+	@ClientGameTest
+	fun ClientGameTestContext.starInsidePack() {
+		if (!ClientTestInput.selected("starInsidePack") || !ModList.get().isLoaded("iris")) return
+		val problems = ArrayList<String>()
+		inside("pack_inside_stars", problems, true)
+		check(problems.isEmpty()) { problems.joinToString("; ") }
+	}
+
+	/** Whoever's on a world its star's blast comes to dies of it, by the light first in the open; so does one who'd left the game there, as they're back; one far enough off is only burnt. */
+	@ClientGameTest
+	fun ClientGameTestContext.starStrikes() {
+		if (!ClientTestInput.selected("starStrikes")) return
+		withTestWorld(seed = "astronautics", ponderflat = false, sceneView = false) {
+			val galaxy = computeOnClient { GalaxyWorld.client!! }
+			val (death, world) = galaxy.deaths.all.filter { it.sort === DeathSort.COLLAPSE && it.years > 5.0 }.sortedBy { it.years }.firstNotNullOf { death ->
+				galaxy.system(galaxy.star(death.star)!!).planets.firstOrNull { !it.build.giant && it.orbit.a < Wreck.BREAKS }?.let { death to it }
+			}
+			val yearly = AstronauticsConfig.Server.Galaxy.yearsPerTick
+			val comes = death.arrives(world.orbit.a * Wreck.AU)
+			fun then(since: Double) = onServer { server -> server.worldData.overworldData().setGameTime(((death.years + since) / yearly).toLong()) }
+			then(-0.05)
+			onServer { server ->
+				val of = GalaxyWorld.of(server)
+				val level = PlanetSurfaces.surface(server, death.star, of.system(of.star(death.star)!!).body(world.path)!!)!!
+				val player = server.playerList.players.first()
+				player.setGameMode(GameType.SURVIVAL)
+				// (Under rock: out of its light.)
+				val at = BlockPos(0, 40, 0)
+				for (p in BlockPos.betweenClosed(at.offset(-2, -2, -2), at.offset(2, 3, 2))) level.setBlockAndUpdate(p, Blocks.OBSIDIAN.defaultBlockState())
+				for (y in 0..1) level.setBlockAndUpdate(at.above(y), Blocks.AIR.defaultBlockState())
+				player.teleportTo(level, 0.5, 40.0, 0.5, setOf(), 0f, 0f)
+			}
+			waitTicks(60)
+			then(0.8 * comes)
+			waitTicks(45)
+			onServer { server -> server.playerList.players.first().let { check(it.isAlive && it.health == it.maxHealth) { "Hurt under rock before it came: ${it.health}" } } }
+			then(1.02 * comes)
+			waitTicks(45)
+			val key = PlanetSurfaces.key("${death.star.toULong().toString(16)}_${world.path}")
+			onServer { server ->
+				check(server.getLevel(key) == null) { "${world.name}'s ground's still there" }
+				check(GalaxyWorld.isGone(server, key.location().toString())) { "Not known as gone" }
+				check(!server.playerList.players.first().isAlive) { "Lived through it" }
+			}
+			onServer { server ->
+				val back = server.playerList.respawn(server.playerList.players.first(), false, Entity.RemovalReason.KILLED)
+				check(back.isAlive && back.level().dimension() == Level.OVERWORLD) { "Not back in the overworld" }
+				back.persistentData.putString("astronautics_left", key.location().toString())
+				back.invulnerableTime = 0
+				NeoForge.EVENT_BUS.post(PlayerEvent.PlayerLoggedInEvent(back))
+				check(!back.isAlive) { "Left the game there, and spared" }
+			}
+		}
 	}
 }
