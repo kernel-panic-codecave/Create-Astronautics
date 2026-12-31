@@ -1209,20 +1209,28 @@ radial, a target). On exact Kepler rails every plan is closed form. It flies as 
 turning with the ship's torque), planning apart from flying so a player can plan and fly by hand. Tiers unlocked as
 the player progresses; scriptable through ComputerCraft later.
 
-**Agreed with the user (2026-12-30), not built yet:** the computer's a block put aboard, and what it can fly grows with upgrades put in
+**Agreed with the user (2026-12-30; built but for holograms and ComputerCraft):** the computer's a block put aboard, and what it can fly grows with upgrades put in
 it: hold and burn; orbits; transfers; arrivals. Yoke, throttle, switches, gauges and navball work without one. Plans are set on the map's
 system view, burns as marks dragged on the ship's path. Taking the yoke gives the pilot the ship at once and pauses the autopilot; one
 press hands it back. Time warp is built with the plans, not after: the coast to the Moon is 44 hours. In order: panels and flying
 (built); the hotbar and holds; plans, burns and time warp; going places (circularize, transfers, meeting ships, climbing to orbit, landing);
 holograms and ComputerCraft.
 
-**Time warp** (a ship's own: the user's, since others play in the same sky): it runs one coasting ship along its way faster, and nothing else. Its
-frame (LocalFrames.Frame.pace) goes along the same orbit at the same velocity, so many times as soon; planets, other ships and the clock go on as they
-were, so it meets a planet near where that was as it left, and paths are planned so (Trajectory). A ship not alone in its frame is given
-its own. What it's got ahead of the clock by is kept while it lasts (Frame.ahead), its plan's times by that, and taken off them after.
-Asked for by anyone aboard: on the map, or by , and . as KSP's. It stops a minute ahead of a burn, at a hand on the yoke or an engine
-lit, by a wormhole or among asteroids; slows to the game's pace across a sphere of influence's edge; and goes no faster than lets a low
+**Time warp** (a ship's own: the user's, since others play in the same sky): it runs one coasting ship along its way faster. Its story is
+time dilation (the user's: "a matter of reference frame"): time goes slow aboard, so for those aboard everything in space (planets, moons, other ships)
+goes on faster with them, while everyone else sees only where the ship is. Its frame has its own time (LocalFrames.Frame: pace, ahead, own), which its
+plan and its map go by, so a planet's met where it really will be. The journey over (nothing planned, and in some body's pull) it goes back to everyone's
+time, whole days of the planet it's round dropped and the rest eased out in 5 seconds. A ship not alone in its frame is given its own.
+Asked for by anyone aboard: on the map, or by , and . as KSP's. It stops a minute ahead of a burn, and goes on after it; stops at a hand on the yoke or an
+engine lit, by a wormhole or among asteroids; slows to the game's pace across a sphere of influence's edge; and goes no faster than lets a low
 orbit be followed. At the limit (config, 1 000 times), on the cheapest way from low orbit: the Moon 3 minutes, Mars 2 ¾ hours, Jupiter 11, Neptune 5 days.
+
+**Going places** (Voyages, Arrivals; the routes are physics-core's Transfers and Guidance): a body picked on the map, its ship's sent to a circle round it at a
+height that's chosen, or to another ship, to stop by it; or down to the ground in the middle of the view. The computer works out the burns one leg at a time and puts them
+right on the way. Its programs, each doing what those before it do: 1 hold and burn; 2 orbits; 3 other bodies and ships; 4 taking off and landing.
+Up is straight up through the air, then over and round into the lowest circle. Down is from that circle: turned to pass over the place, braked to a stop over
+it just outside the shell, let down upright on its engines. An engine that can't push 1.15 times the ship's weight there says so and stays put.
+A ship's drag on a planet is its air's: Sable's at Earth's sea, thinning with height, none on a world without air.
 
 **Flight plans:** what it flies is a plan, a list of steps: maneuver nodes (when, which way, how much Δv), its
 captures at spheres of influence, staging, entry and landing, holds, waits. One autopilot, whoever's aboard:
