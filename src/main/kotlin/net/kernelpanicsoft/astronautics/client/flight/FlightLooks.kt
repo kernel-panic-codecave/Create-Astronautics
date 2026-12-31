@@ -1,11 +1,10 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlock
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
+import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.Direction
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
@@ -18,12 +17,29 @@ import kotlin.math.PI
 /**
  * A solid part of a flight part's look: its [mesh] (FlightMeshes), its colour ([tint], over the metal texture), whether
  * the block its part's styled as (Copycat) takes its place ([styleable]: casings), and how it moves ([move]: turns
- * [transform], about its pivot, by its effect's values). It may have a [texture] of its own (a block atlas sprite).
+ * [transform], about its pivot, by its effect's values). A part of something fitted to a block is put where that is
+ * ([place]: the frame its pivot's in, from the block's). It may have a [texture] of its own (a block atlas sprite, or a [tile] of one), and be lit
+ * from within ([glow]: a lamp, a screen).
  */
-class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val texture: ResourceLocation? = null, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
+class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val place: Matrix4f? = null, val texture: ResourceLocation? = null,
+	val glow: Boolean = false, val tile: SheetTile? = null, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
 	fun transform(effect: FlareEffect<*>?, into: Matrix4f): Matrix4f {
 		if (effect != null) move(effect, into)
 		return into
+	}
+}
+
+/** One of the eight by eight tiles of a sheet of connected textures (Create's casings'): the [x]th across, the [y]th down. */
+data class SheetTile(val x: Int, val y: Int)
+
+/** What a mesh is drawn in: a block atlas [sprite], or a [tile] of it. */
+data class Skin(val sprite: TextureAtlasSprite, val tile: SheetTile?) {
+	fun u(u: Float): Float = sprite.getU(if (tile == null) u else (tile.x + u.coerceIn(INSET, 1f - INSET)) / 8f)
+	fun v(v: Float): Float = sprite.getV(if (tile == null) v else (tile.y + v.coerceIn(INSET, 1f - INSET)) / 8f)
+
+	private companion object {
+		/** How far in from a tile's edge it's kept: never its neighbour's. */
+		const val INSET = 0.01f
 	}
 }
 
@@ -35,6 +51,9 @@ class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: B
 abstract class FlightLook<T : FlightPartBlockEntity> {
 	abstract fun parts(entity: T): List<SolidPart>
 
+	/** What [entity]'s parts are by, besides what it's styled as: they're made anew when it's another. */
+	open fun key(entity: T): Any? = null
+
 	/** A new effect host for [entity] (its values: FlightEffects keeps one each). */
 	abstract fun effect(entity: T): FlareEffect<T>
 
@@ -44,7 +63,6 @@ abstract class FlightLook<T : FlightPartBlockEntity> {
 	protected fun mesh(model: String, part: String): ResourceLocation = CreateAstronautics.id("$model/$part")
 
 	companion object {
-		val COCKPIT_METAL = Vector3f(0.5f, 0.53f, 0.57f)
 		val DARK_METAL = Vector3f(0.32f, 0.33f, 0.36f)
 		private const val DEGREES = (PI / 180.0).toFloat()
 
@@ -103,25 +121,6 @@ object ThrusterLook : FlightLook<ThrusterBlockEntity>() {
 
 	override fun orient(entity: ThrusterBlockEntity, matrix: Matrix4f) {
 		matrix.rotate(entity.blockState.getValue(DirectionalBlock.FACING).rotation)
-	}
-}
-
-/** A control seat or cockpit: its body (styleable), its stick (pitch, roll) and throttle. */
-object CockpitLook : FlightLook<CockpitBlockEntity>() {
-	override fun effect(entity: CockpitBlockEntity) = CockpitEffect(entity)
-
-	override fun parts(entity: CockpitBlockEntity): List<SolidPart> {
-		val model = (entity.blockState.block as? CockpitBlock)?.model ?: return emptyList()
-		return listOf(
-			SolidPart(mesh(model, "casing"), COCKPIT_METAL, styleable = true),
-			SolidPart(mesh(model, "stick"), DARK_METAL) { e, m -> turn(e, m, x = "stick_pitch", z = "stick_roll") },
-			SolidPart(mesh(model, "throttle"), DARK_METAL) { e, m -> turn(e, m, x = "throttle") },
-		)
-	}
-
-	// (The look faces north; turned to the cockpit's forward.)
-	override fun orient(entity: CockpitBlockEntity, matrix: Matrix4f) {
-		matrix.rotateY((180f - CockpitBlock.forward(entity.blockState).toYRot()) * (PI / 180.0).toFloat())
 	}
 }
 

@@ -24,8 +24,10 @@ class SolidMesh(val pivot: Vector3f, val quads: List<SolidQuad>)
  * low-poly OBJ files as their Flare shells (`flare/obj/<model>/<part>`, each with its `# pivot`). Each face cut on the
  * block grid, in the plane it mostly faces, its pieces given uv across their block face, so a texture (the metal, or a
  * block a part's styled as: Copycat) tiles once a block face and lines up with blocks round it; and given a back, so a
- * surface shows from either side. A file may say otherwise, on lines of its own: "# uv own", its faces with a `vt` have
- * their own uv (in textures: cut where one ends and the next begins); "# closed", its faces all face out: no backs.
+ * surface shows from either side. A file may say otherwise, on lines of its own: "# from x y z", its texture from that place on
+ * the block, not its pivot (something small, fitted anywhere: from the texture's middle); "# uv", its faces have their own uv, uncut
+ * (a navball's sphere, in its own picture); "# uv own", those with a `vt` have their own (in textures: cut where one ends and the next
+ * begins); "# closed", its faces all face out: no backs.
  */
 object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, SolidMesh>>() {
 	@Volatile
@@ -54,8 +56,10 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 	}
 
 	private fun mesh(lines: List<String>): SolidMesh {
-		val pivot = lines.firstOrNull { it.startsWith("# pivot") }?.trim()?.split(Regex("\\s+"))?.drop(2)?.map { it.toFloat() }
-			?.let { Vector3f(it[0], it[1], it[2]) } ?: Vector3f()
+		fun place(name: String) = lines.firstOrNull { it.startsWith("# $name ") }?.trim()?.split(Regex("\\s+"))?.drop(2)?.map { it.toFloat() }?.let { Vector3f(it[0], it[1], it[2]) }
+		val pivot = place("pivot") ?: Vector3f()
+		val from = place("from") ?: pivot
+		val own = lines.any { it.trim() == "# uv" }
 		val ownUv = lines.any { it.trim() == "# uv own" }
 		val closed = lines.any { it.trim() == "# closed" }
 		val positions = ArrayList<Vector3f>()
@@ -69,12 +73,20 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 				"f" -> {
 					fun <T> List<T>.at(index: Int): T = this[if (index < 0) size + index else index - 1]
 					val polygon = parts.drop(1).map { positions.at(it.substringBefore('/').toInt()) }
-					val uv = if (ownUv && '/' in parts[1]) parts.drop(1).map { textured.at(it.split('/')[1].toInt()) } else null
-					cut(polygon, uv, pivot, !closed, quads)
+					val uv = if ((own || ownUv) && '/' in parts[1]) parts.drop(1).map { textured.at(it.split('/')[1].toInt()) } else null
+					if (own) whole(polygon.zip(uv!!), quads) else cut(polygon, uv, from, !closed, quads)
 				}
 			}
 		}
 		return SolidMesh(pivot, quads)
+	}
+
+	/** A quad as it is, with its own uv. */
+	private fun whole(corners: List<Pair<Vector3f, Pair<Float, Float>>>, out: MutableList<SolidQuad>) {
+		val (a, b, c, d) = corners.map { it.first }
+		val normal = Vector3f(c).sub(a).cross(Vector3f(d).sub(b))
+		if (normal.lengthSquared() < EPSILON * EPSILON) return
+		out += SolidQuad(corners.map { Vector3f(it.first) }, FloatArray(8) { k -> corners[k / 2].second.let { (u, v) -> if (k % 2 == 0) u else v } }, normal.normalize())
 	}
 
 	/**

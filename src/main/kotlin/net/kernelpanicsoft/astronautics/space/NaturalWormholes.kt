@@ -259,7 +259,7 @@ object NaturalWormholes {
 
 	/** [frame], if it's come within [JOIN] of [mouth]: by it from now on, all that's in it where it was. */
 	private fun come(server: MinecraftServer, galaxy: Galaxy, frame: LocalFrames.Frame, level: ServerLevel, mouth: LocalFrames.Mouth, t: Double) {
-		if (frame.parent != SystemDimensions.key(mouth.star)) return
+		if (frame.pace != 1.0 || frame.parent != SystemDimensions.key(mouth.star)) return
 		val orbit = orbit(galaxy, link(galaxy, mouth.link, mouth.star) ?: return, mouth.star) ?: return
 		val r = DoubleArray(3)
 		val v = DoubleArray(3)

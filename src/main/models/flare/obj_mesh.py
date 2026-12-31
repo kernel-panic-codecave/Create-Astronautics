@@ -1,4 +1,4 @@
-"""Low-poly OBJ meshes for Flare shells (thruster_obj.py, flight_parts_obj.py): boxes, lathes, fan blades, written
+"""Low-poly OBJ meshes for Flare shells (thruster_obj.py, panel_parts_obj.py, reaction_wheel_obj.py): boxes, lathes, fan blades, written
 with a "# pivot x y z" line (blocks, from the main block's corner) where the template places the part."""
 import math, os
 

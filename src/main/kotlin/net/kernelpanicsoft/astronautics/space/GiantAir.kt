@@ -58,6 +58,9 @@ object GiantAir {
 	/** How high (true blocks) [body]'s air thins by e in: as far beside its lowest orbit as a planet's. */
 	fun scale(body: PlayBody): Double = PlanetGravity.BOUNDARY_SHARE * SphereFrames.trueRadius(body) / PlanetGravity.SCALE_HEIGHTS
 
+	/** How far (true blocks) from [body]'s middle its air thins to nothing. */
+	fun top(body: PlayBody): Double = SphereFrames.trueRadius(body) + THINNEST * scale(body)
+
 	/** Where a frame is in a giant's air: how high (scale heights over one atmosphere), its origin from the giant's middle and how it moves there (true blocks, a second). */
 	class Place(val body: PlayBody, val height: Double, val at: Vec3, val velocity: Vec3) {
 		/** Its pressure (atmospheres) at [pos], from the frame's origin. */

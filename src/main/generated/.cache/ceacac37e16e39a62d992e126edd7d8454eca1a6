@@ -1,6 +1,4 @@
-// 1.21.1	2026-12-30T23:37:57.948237495	Thruster Flare effects
-0111dee299fbf651db323a950ecf081ebbc17799 assets/astronautics/flare/templates/cockpit/cockpit.json
-9fdcc372a81f04ed0072241bd8435909cf341b71 assets/astronautics/flare/templates/cockpit/control_seat.json
+// 1.21.1	2026-12-31T00:57:40.137986474	Thruster Flare effects
 d70ebcd48d787faf13515658ec9188972bf811f5 assets/astronautics/flare/templates/thruster/atmospheric_thruster.json
 8f580ad84574f9dd0fac42ea95cde9ffec2b5e9f assets/astronautics/flare/templates/thruster/hydrogen_thruster.json
 7702631e3626c774005ca26dc69973daa21ce990 assets/astronautics/flare/templates/thruster/ion_thruster.json
@@ -8,11 +6,7 @@ dd2116b32cd7991752f4da64bd504454a9af0cb7 assets/astronautics/flare/templates/thr
 82ee0f75afa55f759e83f9e8a653c8b444795c47 assets/astronautics/flare/templates/thruster/large_hydrogen_thruster.json
 31c5a2362b94a4e3d4850ae4157c8bd71c8da6e6 assets/astronautics/flare/templates/thruster/large_ion_thruster.json
 1e00d972ec11d9bb7c2eefa01804cd83a24dc28a assets/astronautics/flare/templates/thruster/rcs_jet.json
-6720cd9fe37006c1ae689405bd7ea0f4243fee93 assets/astronautics/pinwheel/rendertypes/flare/cockpit_glass.json
-cd2d48c9a5dbbba0bca0428487da9bb15b630e5c assets/astronautics/pinwheel/rendertypes/flare/holo.json
 dfa6bbfd611f020cc6e5daec77571d76d00e9af3 assets/astronautics/pinwheel/rendertypes/flare/thruster_flame.json
 7a3255463a5ccc910942bad66e6240a24da5bc53 assets/astronautics/pinwheel/rendertypes/flare/thruster_heat.json
-86cf71c00c18a4c74d20899b17d7f381bac82e21 assets/astronautics/pinwheel/shaders/program/flare/cockpit_glass.json
-1b6b04123edbc455182e2bc75b319e2cbdb87312 assets/astronautics/pinwheel/shaders/program/flare/holo.json
 9f9890768b8bbc148fa46bfa214450161418975b assets/astronautics/pinwheel/shaders/program/flare/thruster_flame.json
 58cf7ae1f49ee4023d36c565d93e9005b9dd541b assets/astronautics/pinwheel/shaders/program/flare/thruster_heat.json

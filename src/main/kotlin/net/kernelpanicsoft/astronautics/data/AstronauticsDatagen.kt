@@ -21,6 +21,8 @@ import net.kernelpanicsoft.astronautics.world.Craters
 import net.minecraft.world.level.levelgen.Noises
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.core.registries.Registries
@@ -272,6 +274,16 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				val gyroscope = blockModels().getExistingFile(modLoc("block/reaction_wheel"))
 				simpleBlock(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
 				simpleBlockItem(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
+				// (Made by hand's scripts: panel_parts_obj.py. The panel's is its item's, and its crumbs': it draws itself, PanelLook.)
+				for (block in listOf(AstronauticsBlocks.CONTROL_PANEL.get(), AstronauticsBlocks.HELM_SEAT.get())) {
+					val model = blockModels().getExistingFile(modLoc("block/${BuiltInRegistries.BLOCK.getKey(block).path}"))
+					horizontalBlock(block, model)
+					simpleBlockItem(block, model)
+				}
+				val computer = blockModels().getExistingFile(modLoc("block/flight_computer"))
+				val flying = blockModels().getExistingFile(modLoc("block/flight_computer_program"))
+				horizontalBlock(AstronauticsBlocks.FLIGHT_COMPUTER.get(), { state -> if (state.getValue(FlightComputerBlock.PROGRAM)) flying else computer })
+				simpleBlockItem(AstronauticsBlocks.FLIGHT_COMPUTER.get(), computer)
 				// (A dish on a foot, looking out of the face it's put on.)
 				val scanner = blockModels().getBuilder("survey_scanner").parent(blockModels().getExistingFile(mcLoc("block/block")))
 					.texture("body", mcLoc("block/iron_block")).texture("dark", mcLoc("block/polished_blackstone")).texture("lens", mcLoc("block/amethyst_block")).texture("gold", mcLoc("block/gold_block")).texture("particle", mcLoc("block/iron_block"))
@@ -297,15 +309,12 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				part(6.5f, 10f, 6.5f, 9.5f, 14f, 9.5f, "#lens")
 				directionalBlock(AstronauticsBlocks.SURVEY_SCANNER.get(), scanner)
 				simpleBlockItem(AstronauticsBlocks.SURVEY_SCANNER.get(), scanner)
-				val cockpit = blockModels().slab("cockpit", mcLoc("block/polished_blackstone"), mcLoc("block/smooth_stone"), mcLoc("block/polished_blackstone"))
-				horizontalBlock(AstronauticsBlocks.CONTROL_SEAT.get(), cockpit)
-				simpleBlockItem(AstronauticsBlocks.CONTROL_SEAT.get(), cockpit)
-				horizontalBlock(AstronauticsBlocks.COCKPIT.get(), cockpit)
-				simpleBlockItem(AstronauticsBlocks.COCKPIT.get(), cockpit)
 			}
 			itemModels {
 				// (The Ponder index's black hole: a flat item.)
 				withExistingParent("black_hole", "item/generated").texture("layer0", modLoc("item/black_hole"))
+				withExistingParent("flight_program", "item/generated").texture("layer0", modLoc("item/flight_program"))
+				for (item in ControlModules.items) withExistingParent(item.id.path, "item/generated").texture("layer0", modLoc("item/${item.id.path}"))
 			}
 			languages {
 				english()
