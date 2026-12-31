@@ -1,5 +1,8 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
+import net.minecraft.server.MinecraftServer
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import net.kernelpanicsoft.astronautics.physics.galaxy.Transfers
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
@@ -853,6 +856,122 @@ class FlightGameTest {
 				return@onEachTick
 			}
 			assertTrue(at.body === to && abs(orbit.periapsis / to.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / to.radius / high - 1.0) < 0.03, "it's $there")
+			succeed()
+		}
+	}
+
+	/** Whichever level [id]'s ship is in now, with it. */
+	private fun find(server: MinecraftServer, id: UUID): Pair<ServerLevel, ServerSubLevel>? = server.allLevels.toList().firstNotNullOfOrNull { l ->
+		LocalFrames.ships(l).firstOrNull { it.uniqueId == id && !it.isRemoved }?.let { l to it }
+	}
+
+	/** What's round [ship] kept loaded as it goes, wherever it goes, and [forced] let go of. */
+	private fun keep(forced: HashMap<ServerLevel, HashSet<ChunkPos>>, level: ServerLevel, ship: ServerSubLevel) {
+		val at = ChunkPos(BlockPos.containing(ship.logicalPose().position().let { Vec3(it.x(), it.y(), it.z()) }))
+		val near = if (PlanetGravity.isHigh(level, ship.logicalPose().position().y())) emptySet() else (-2..2).flatMap { x -> (-2..2).map { z -> ChunkPos(at.x + x, at.z + z) } }.toSet()
+		val kept = forced.getOrPut(level) { HashSet() }
+		for (c in near) if (kept.add(c)) level.setChunkForced(c.x, c.z, true)
+		for (c in kept.filter { it !in near && it.getChessboardDistance(at) > 5 && it.getChessboardDistance(ChunkPos(0, 0)) > 4 }) { kept.remove(c); level.setChunkForced(c.x, c.z, false) }
+	}
+
+	/** Off the ground on Earth and up into orbit: the autopilot flies it all, through the top of the air's level and round. */
+	@GameTest(template = MEDIUM, batch = "astronautics_go_up", timeoutTicks = 40_000)
+	fun GameTestHelper.takesOffToOrbit() {
+		val server = level.server
+		val overworld = server.overworld()
+		val galaxy = GalaxyWorld.of(server)
+		val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
+		val forced = HashMap<ServerLevel, HashSet<ChunkPos>>()
+		val high = 1.1
+		var id: UUID? = null
+		var tick = 0
+		var over = false
+		onEachTick {
+			tick++
+			if (over) return@onEachTick
+			if (tick == 2) {
+				val origin = absolutePos(BlockPos(8, 80, 8))
+				overworld.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
+				id = buildShipIn(overworld, origin, false, origin.offset(2, 1, 1)).uniqueId
+			}
+			if (tick < 5) return@onEachTick
+			val (inside, ship) = find(server, id!!) ?: return@onEachTick
+			keep(forced, inside, ship)
+			val at = Flight.loaded(inside).firstOrNull { inside.getBlockEntity(it) is FlightComputerBlockEntity && PilotInput.shipAt(inside, it) == id } ?: return@onEachTick
+			if (tick == 5) FlightComputers.go(inside, at, galaxy.home.id, earth.path, high * earth.radius)?.let { fail(it.string) }
+			val computer = inside.getBlockEntity(at) as FlightComputerBlockEntity
+			val going = Voyages.motion(server, id!!, true) ?: return@onEachTick
+			val orbit = OrbitState(going.r, going.v, going.body.gm)
+			val far = sqrt(going.r.sumOf { it * it }) / going.body.radius
+			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Up: tick {} in {}, {} radii out, {} to {}, going {}; {} burns, {} s left, {}", tick, inside.dimension().location(), far, orbit.periapsis / earth.radius, orbit.apoapsis / earth.radius,
+				handle(ship).getLinearVelocity(Vector3d()), computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning)
+			if (computer.plan.goal != null && tick < 39_900) {
+				val frame = LocalFrames.about(inside)(inside.dimension())
+				val left = FlightComputers.left(id!!)
+				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
+				return@onEachTick
+			}
+			over = true
+			for ((l, kept) in forced) for (c in kept) l.setChunkForced(c.x, c.z, false)
+			LocalFrames.about(inside)(inside.dimension())?.let { LocalFrames.remove(server, it.id) }
+			assertTrue(LocalFrames.ships(overworld).none { it.uniqueId == id } && abs(orbit.periapsis / earth.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / earth.radius / high - 1.0) < 0.03,
+				"it's in ${inside.dimension().location()}, ${orbit.periapsis / earth.radius} to ${orbit.apoapsis / earth.radius} radii, after $tick ticks")
+			succeed()
+		}
+	}
+
+	/** Down from orbit round the Moon onto a place on its ground: turned to pass over it, braked, let down, and standing there. */
+	@GameTest(template = MEDIUM, batch = "astronautics_go_down", timeoutTicks = 40_000)
+	fun GameTestHelper.landsOnTheMoon() {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.home))
+		val moon = play.bodies.single { it.name == "Moon" }
+		val forced = HashMap<ServerLevel, HashSet<ChunkPos>>()
+		// (A little off its orbit's plane, a quarter of the way round.)
+		val site = doubleArrayOf(0.3, 0.25, 1.0).let { s -> val l = sqrt(s.sumOf { it * it }); List(3) { s[it] / l } }
+		var id: UUID? = null
+		var tick = 0
+		var over = false
+		onEachTick {
+			tick++
+			if (over) return@onEachTick
+			if (tick == 2) {
+				val key = SphereFrames.mapKey(galaxy.home.id, moon.path)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				val from = circle(moon, 1.1, SpaceClock.now(server))
+				val inside = LocalFrames.make(server, key, DoubleArray(3) { from.r[it] * k }, DoubleArray(3) { from.v[it] * k }).second
+				for (x in -3..3) for (z in -3..3) { inside.setChunkForced(x, z, true); forced.getOrPut(inside) { HashSet() } += ChunkPos(x, z) }
+				val origin = BlockPos(0, 64, 0)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
+				id = buildShipIn(inside, origin, false, origin.offset(2, 1, 1)).uniqueId
+			}
+			if (tick < 10) return@onEachTick
+			val (inside, ship) = find(server, id!!) ?: return@onEachTick
+			keep(forced, inside, ship)
+			val at = Flight.loaded(inside).firstOrNull { inside.getBlockEntity(it) is FlightComputerBlockEntity && PilotInput.shipAt(inside, it) == id } ?: return@onEachTick
+			if (tick == 10) FlightComputers.go(inside, at, galaxy.home.id, moon.path, moon.radius, site)?.let { fail(it.string) }
+			val computer = inside.getBlockEntity(at) as FlightComputerBlockEntity
+			val going = Voyages.motion(server, id!!, true) ?: return@onEachTick
+			val far = sqrt(going.r.sumOf { it * it })
+			val way = DoubleArray(3).also { GlobeChart.toLevel(site.toDoubleArray(), SphereFrames.spin(going.play, going.body, going.t), it) }
+			val off = sqrt((0..2).sumOf { (going.r[it] / far - way[it]).pow(2) }) * SphereFrames.trueRadius(moon)
+			val speed = handle(ship).getLinearVelocity(Vector3d())
+			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
+				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning)
+			if (computer.plan.goal != null && tick < 39_900) {
+				val frame = LocalFrames.about(inside)(inside.dimension())
+				val left = FlightComputers.left(id!!)
+				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
+				return@onEachTick
+			}
+			over = true
+			val planet = PlanetGravity.of(inside)
+			val stands = "in ${inside.dimension().location()}, $off blocks off its place, going ${speed.length()}, after $tick ticks"
+			CreateAstronautics.LOGGER.info("Down: {}", stands)
+			SubLevelContainer.getContainer(inside)!!.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
+			for ((l, kept) in forced) for (c in kept) l.setChunkForced(c.x, c.z, false)
+			assertTrue(planet?.body?.path == moon.path && off < 40.0 && speed.length() < 1.0, stands)
 			succeed()
 		}
 	}
