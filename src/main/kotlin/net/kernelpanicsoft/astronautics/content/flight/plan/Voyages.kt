@@ -29,10 +29,10 @@ import kotlin.math.sqrt
 
 /**
  * Where a ship's plan is to take it: to a circle [radius] (the system's blocks) from the middle of the body at [body] in its system, or to
- * [ship], round that; and when it comes to that, or to the next on its way, if it's been found ([arrives], its own time).
+ * [ship], round that, or to the ground there at [land] (a way out from its middle, turning with it); and when it comes to that, or to the next on its way, if it's been found ([arrives], its own time).
  */
-data class Goal(val body: String, val radius: Double, val arrives: Double? = null, val ship: UUID? = null) {
-	fun same(other: Goal) = ship == other.ship && (ship != null || body == other.body && radius == other.radius)
+data class Goal(val body: String, val radius: Double, val arrives: Double? = null, val ship: UUID? = null, val land: List<Double>? = null) {
+	fun same(other: Goal) = ship == other.ship && (ship != null || body == other.body && radius == other.radius && land == other.land)
 }
 
 /**
@@ -44,10 +44,11 @@ data class Goal(val body: String, val radius: Double, val arrives: Double? = nul
  * many times while the other's hardly moved: that's reckoned with ([Transfers.Mark]). Run fast up to a burn, it's run so again after.
  */
 object Voyages {
-	/** What a computer's programs let it do, each with those before it: fly a plan's burns; find its own ways to orbits; to other bodies and ships. */
+	/** What a computer's programs let it do, each with those before it: fly a plan's burns; find its own ways to orbits; to other bodies and ships; up from the ground and down to it. */
 	const val BURNS = 1
 	const val ORBITS = 2
 	const val TRANSFERS = 3
+	const val ARRIVALS = 4
 
 	/** How high the lowest orbit it's sent to is over a body, as a share of its radius: well over where flight on its ground begins. */
 	private const val LOW = 1.6 * PlanetGravity.BOUNDARY_SHARE
@@ -85,11 +86,13 @@ object Voyages {
 	/** Which program it takes to go from [from] to [to]. */
 	fun takes(from: PlayBody, to: PlayBody): Int = if (from === to) ORBITS else TRANSFERS
 
-	/** Where ship [id] is and how it goes, wherever it is in space: as it is, or was last seen (FarShips); null if it's not. */
-	fun motion(server: MinecraftServer, id: UUID): ShipMotion? {
+	/** Where ship [id] is and how it goes, wherever it is in space (or [anywhere]: on a planet's surface too): as it is, or was last seen (FarShips); null if it's not. */
+	fun motion(server: MinecraftServer, id: UUID, anywhere: Boolean = false): ShipMotion? {
 		for (level in server.allLevels) {
 			val ship = SubLevelContainer.getContainer(level)?.getSubLevel(id) as? ServerSubLevel ?: continue
-			if (!ship.isRemoved) return ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null)
+			if (ship.isRemoved) continue
+			val velocity = RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null
+			return ShipMotion.of(level, ship, velocity) ?: if (anywhere) Arrivals.local(level, Vector3d(ship.logicalPose().position()), velocity)?.going else null
 		}
 		val (key, there) = FarShips.data(server).known.entries.firstOrNull { id in it.value.by } ?: return null
 		val ship = there.by[id]!!
@@ -142,6 +145,7 @@ object Voyages {
 			way.job = null
 			val leg = job.join().onFailure { CreateAstronautics.LOGGER.error("No way found for {} to {}", id, goal, it) }.getOrNull()
 				?: return over(if (goal.ship != null) Component.translatable("message.astronautics.computer.lost_ship") else Component.translatable("message.astronautics.computer.lost", to.name))
+			if (leg.done && goal.land != null) return plan.also { way.stale = false; way.at = level.gameTime }
 			if (leg.done) return over(if (goal.ship != null) Component.translatable("message.astronautics.computer.met") else Component.translatable("message.astronautics.computer.arrived", to.name))
 			// (A burn so long that it'd have to be begun, or turned to, before now: found over, for later.)
 			val half = leg.burns.firstOrNull()?.let { it.size * SphereFrames.SYSTEM_GRID / pull / 2 }?.takeIf { it.isFinite() } ?: 0.0

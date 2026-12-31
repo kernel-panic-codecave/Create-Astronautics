@@ -338,6 +338,7 @@ object SurfaceCrossing {
 		return if (level == entity.level().dimension()) entity.position().subtract(then) else Vec3.ZERO
 	}
 
+	/** The turn of the axes a planet's ground's [frame] (its up, east and north) is along to its surface level's. */
 	fun shellToPlane(frame: DoubleArray): Matrix3d = Matrix3d().apply {
 		setRow(0, frame[3], frame[4], frame[5])
 		setRow(1, frame[0], frame[1], frame[2])

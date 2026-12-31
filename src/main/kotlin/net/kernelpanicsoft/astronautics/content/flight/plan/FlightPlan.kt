@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.content.flight.plan
 
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.DoubleTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.Tag
 
@@ -31,6 +32,7 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 			it.putString("body", to.body); it.putDouble("radius", to.radius)
 			to.arrives?.let { at -> it.putDouble("arrives", at) }
 			to.ship?.let { ship -> it.putUUID("ship", ship) }
+			to.land?.let { way -> it.put("land", ListTag().also { l -> for (k in way) l.add(DoubleTag.valueOf(k)) }) }
 		}) }
 	}
 
@@ -41,6 +43,7 @@ class FlightPlan(val star: Long = 0L, val burns: List<Burn> = emptyList(), val r
 		fun load(tag: CompoundTag) = FlightPlan(tag.getLong("star"), tag.getList("burns", Tag.TAG_COMPOUND.toInt()).map {
 			it as CompoundTag
 			Burn(it.getDouble("time"), it.getDouble("prograde"), it.getDouble("normal"), it.getDouble("radial"))
-		}, tag.getInt("revision"), tag.getCompound("goal").takeIf { it.contains("body") }?.let { Goal(it.getString("body"), it.getDouble("radius"), if (it.contains("arrives")) it.getDouble("arrives") else null, if (it.hasUUID("ship")) it.getUUID("ship") else null) })
+		}, tag.getInt("revision"), tag.getCompound("goal").takeIf { it.contains("body") }?.let { Goal(it.getString("body"), it.getDouble("radius"), if (it.contains("arrives")) it.getDouble("arrives") else null, if (it.hasUUID("ship")) it.getUUID("ship") else null,
+			if (it.contains("land")) it.getList("land", Tag.TAG_DOUBLE.toInt()).let { l -> List(l.size, l::getDouble) } else null) })
 	}
 }

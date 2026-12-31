@@ -169,6 +169,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		return (chart.u - 0.5) * planet.shape.side to (chart.v - 0.5) * planet.shape.sideZ
 	}
 
+	/** The place on its focus's ground in the middle of the view: a way out from its middle, turning with it. */
+	fun middleGround(): DoubleArray = GlobeChart.toPlanet(way(), spin())
+
 	/** How high over its focus's ground it is, in its radii. */
 	val high: Double get() = distance / focus.radius - 1.0
 	/** Whether it's come as near as it goes, or as far. */

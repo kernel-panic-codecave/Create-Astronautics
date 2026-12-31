@@ -231,6 +231,7 @@ object AstronauticsBlocks {
 	val FLIGHT_PROGRAM: DeferredItem<Item> = ITEMS.register("flight_program") { -> Item(Item.Properties().stacksTo(16)) }
 	val ORBIT_PROGRAM: DeferredItem<Item> = ITEMS.register("orbit_program") { -> Item(Item.Properties().stacksTo(16)) }
 	val TRANSFER_PROGRAM: DeferredItem<Item> = ITEMS.register("transfer_program") { -> Item(Item.Properties().stacksTo(16)) }
+	val ARRIVAL_PROGRAM: DeferredItem<Item> = ITEMS.register("arrival_program") { -> Item(Item.Properties().stacksTo(16)) }
 	val HELM_SEAT_ITEM = ITEMS.register("helm_seat") { -> BlockItem(HELM_SEAT.get(), Item.Properties()) }
 
 	val MAGLEV_TRACK_ITEM: DeferredItem<TrackBlockItem> = ITEMS.register("maglev_track") { -> TrackBlockItem(MAGLEV_TRACK.get(), Item.Properties()) }
@@ -269,6 +270,7 @@ object AstronauticsBlocks {
 				output.accept(FLIGHT_PROGRAM.get())
 				output.accept(ORBIT_PROGRAM.get())
 				output.accept(TRANSFER_PROGRAM.get())
+				output.accept(ARRIVAL_PROGRAM.get())
 				output.accept(SURVEY_SCANNER_ITEM.get())
 			}
 			.build()

@@ -105,7 +105,7 @@ class FlightComputerBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBl
 /**
  * A flight computer (docs/space.md: flight plans): used, it opens the map on its ship's orbit, where burns are planned; aboard, it marks
  * the next one on the navball. Programs put in it (used on it, one after another; a wrench takes the last out) let it do more: fly them itself,
- * go to orbits, go to other bodies ([PROGRAM]: how many).
+ * go to orbits, go to other bodies, take off and land ([PROGRAM]: how many).
  */
 class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDirectionalBlock(properties), EntityBlock {
 	init {
@@ -156,11 +156,11 @@ class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDir
 	companion object {
 		val CODEC: MapCodec<FlightComputerBlock> = simpleCodec(::FlightComputerBlock)
 		/** How many programs one takes, and how many are in it. */
-		const val MOST = 3
+		const val MOST = 4
 		val PROGRAM: IntegerProperty = IntegerProperty.create("program", 0, MOST)
 
 		/** The [n]th of its programs. */
-		fun program(n: Int): Item = when (n) { 1 -> AstronauticsBlocks.FLIGHT_PROGRAM; 2 -> AstronauticsBlocks.ORBIT_PROGRAM; else -> AstronauticsBlocks.TRANSFER_PROGRAM }.get()
+		fun program(n: Int): Item = when (n) { 1 -> AstronauticsBlocks.FLIGHT_PROGRAM; 2 -> AstronauticsBlocks.ORBIT_PROGRAM; 3 -> AstronauticsBlocks.TRANSFER_PROGRAM; else -> AstronauticsBlocks.ARRIVAL_PROGRAM }.get()
 
 		/** On the client: one's used (MapClient: the map opened on its ship). */
 		@JvmField

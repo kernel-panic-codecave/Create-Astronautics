@@ -313,7 +313,7 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 			itemModels {
 				// (The Ponder index's black hole: a flat item.)
 				withExistingParent("black_hole", "item/generated").texture("layer0", modLoc("item/black_hole"))
-				for (program in listOf("flight_program", "orbit_program", "transfer_program")) withExistingParent(program, "item/generated").texture("layer0", modLoc("item/$program"))
+				for (program in listOf("flight_program", "orbit_program", "transfer_program", "arrival_program")) withExistingParent(program, "item/generated").texture("layer0", modLoc("item/$program"))
 				for (item in ControlModules.items) withExistingParent(item.id.path, "item/generated").texture("layer0", modLoc("item/${item.id.path}"))
 			}
 			languages {

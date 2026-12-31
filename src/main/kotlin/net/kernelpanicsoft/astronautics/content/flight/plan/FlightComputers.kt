@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.content.flight.plan
 import dev.ryanhcode.sable.Sable
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
+import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.IPacketContext
@@ -21,6 +22,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -59,6 +61,9 @@ object FlightComputers {
 	/** How far off its way (cosine) its engines fire. */
 	private const val ALIGNED = 0.9995
 	private const val AWRY = 0.98
+
+	/** The same as it's flown up or down, its way always turning a little. */
+	private const val LEANT = 0.9
 
 	/** How long after it should have ended a burn nobody's flying is given up (seconds). */
 	private const val LATE = 120.0
@@ -140,9 +145,9 @@ object FlightComputers {
 		change(computers, star, burns)
 	}
 
-	/** From a player aboard: the ship of the computer at [pos] is to go to a circle [radius] from the middle of the body at [body] in [star]'s system, or to [ship] (neither: nowhere any more). */
+	/** From a player aboard: the ship of the computer at [pos] is to go to a circle [radius] from the middle of the body at [body] in [star]'s system, to the ground there at [land], or to [ship] (neither: nowhere any more). */
 	@Serializable
-	data class Go(val pos: Long, val star: Long, val body: String?, val radius: Double, @Serializable(with = UuidSerializer::class) val ship: UUID? = null) : ServerboundPacket {
+	data class Go(val pos: Long, val star: Long, val body: String?, val radius: Double, @Serializable(with = UuidSerializer::class) val ship: UUID? = null, val land: List<Double>? = null) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val at = BlockPos.of(pos)
@@ -151,23 +156,27 @@ object FlightComputers {
 			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
 			val computers = aboard(level, at).ifEmpty { return }
 			if (body == null && ship == null) return change(computers, star, emptyList())
-			(if (ship != null) meet(level, at, ship) else go(level, at, star, body!!, radius))?.let { player.displayClientMessage(it, true) }
+			(if (ship != null) meet(level, at, ship) else go(level, at, star, body!!, radius, land?.takeIf { l -> l.size == 3 && l.all { it.isFinite() } }))?.let { player.displayClientMessage(it, true) }
 		}
 	}
 
-	/** The ship of the computer at [pos] sent to a circle [radius] from the middle of [body] in [star]'s system, its autopilot on; what's against it, if anything. */
-	fun go(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double): Component? {
-		val going = Voyages.motion(level.server, PilotInput.shipAt(level, pos) ?: return null)?.takeIf { it.star == star } ?: return Component.translatable("message.astronautics.computer.not_in_space")
+	/** The ship of the computer at [pos] sent to a circle [radius] from the middle of [body] in [star]'s system, or down to the ground there at [land], its autopilot on; what's against it, if anything. */
+	fun go(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double, land: List<Double>? = null): Component? {
+		val going = Voyages.motion(level.server, PilotInput.shipAt(level, pos) ?: return null, true)?.takeIf { it.star == star } ?: return Component.translatable("message.astronautics.computer.not_in_space")
 		val to = going.play.body(body)?.takeIf { it.star < 0 } ?: return null
-		return send(level, pos, star, Goal(body, radius.coerceIn(Voyages.low(to), Voyages.far(to))), Voyages.takes(going.body, to))
+		val far = land?.let { l -> sqrt(l.sumOf { it * it }) }
+		if (far != null && (far < 1e-9 || !Arrivals.ground(level, star, to))) return Component.translatable("message.astronautics.computer.no_landing")
+		return send(level, pos, star, Goal(body, if (far != null) Voyages.low(to) else radius.coerceIn(Voyages.low(to), Voyages.far(to)), land = land?.map { it / far!! }), if (far != null || grounded(level)) Voyages.ARRIVALS else Voyages.takes(going.body, to))
 	}
+
+	private fun grounded(level: ServerLevel) = PlanetGravity.of(level) != null
 
 	/** The ship of the computer at [pos] sent to [other], to stop by it. */
 	fun meet(level: ServerLevel, pos: BlockPos, other: UUID): Component? {
 		val id = PilotInput.shipAt(level, pos)?.takeIf { it != other } ?: return null
-		val going = Voyages.motion(level.server, id) ?: return Component.translatable("message.astronautics.computer.not_in_space")
+		val going = Voyages.motion(level.server, id, true) ?: return Component.translatable("message.astronautics.computer.not_in_space")
 		val there = Voyages.motion(level.server, other)?.takeIf { it.star == going.star && it.body.star < 0 } ?: return Component.translatable("message.astronautics.computer.gone")
-		return send(level, pos, going.star, Voyages.to(there, other), Voyages.TRANSFERS)
+		return send(level, pos, going.star, Voyages.to(there, other), if (grounded(level)) Voyages.ARRIVALS else Voyages.TRANSFERS)
 	}
 
 	private fun send(level: ServerLevel, pos: BlockPos, star: Long, goal: Goal, takes: Int): Component? {
@@ -206,6 +215,7 @@ object FlightComputers {
 		}
 		running.keys.retainAll(seen); guides.keys.retainAll(seen); lefts.keys.retainAll(seen); steering.keys.retainAll(seen)
 		Voyages.forget(seen)
+		Arrivals.forget(seen)
 	}
 
 	/** [ship]'s next burn worked out, and flown if its autopilot's on. */
@@ -213,15 +223,27 @@ object FlightComputers {
 		val id = ship.uniqueId
 		var plan = agree(computers)
 		if (plan.empty) return null.also { running.remove(id) }
-		val going = ShipMotion.of(level, ship, RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null) ?: return null
+		val velocity = RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null
+		val local = if (plan.goal != null) Arrivals.local(level, Vector3d(ship.logicalPose().position()), velocity) else null
+		val going = local?.going ?: ShipMotion.of(level, ship, velocity) ?: return null
 		val now = going.t
 		val parts = ShipParts()
 		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.addTo(parts)
 		// (Its main engines all together: which way they push it, and how hard, in blocks a second a second.)
 		val push = Vector3d()
-		for (t in parts.thrusters) if (!t.rcs) push.fma(t.thrust * t.propulsion.efficiency(0.0), t.direction)
+		val air = if (local == null) 0.0 else DimensionPhysicsData.getAirPressure(level, ship.logicalPose().position())
+		for (t in parts.thrusters) if (!t.rcs) push.fma(t.thrust * t.propulsion.efficiency(air), t.direction)
 		val mass = ship.massTracker.takeIf { !it.isInvalid }?.mass ?: return null
 		val pull = push.length() / mass
+		// (Up from the ground, or down to it.)
+		Arrivals.fly(level, ship, plan, going, local, pull) { aboardTold(level, computers, it) }?.let { flown ->
+			if (flown.plan !== plan) for (computer in computers) computer.adopt(flown.plan)
+			running.remove(id)
+			val thrust = flown.thrust ?: return null.also { if (steering.remove(id) != null) panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.THROTTLE.get(), 0f) } }
+			val guide = BurnGuide(Vector3d(thrust).normalize(), max(flown.speed, 0.0), flown.left, flown.from, now >= flown.from)
+			fly(level, ship, computers, push, pull, guide, now, thrust.length())
+			return guide
+		}
 		val next = Voyages.follow(level, ship, plan, going, pull, running[id]?.let { it.began && it.burn == plan.burns.firstOrNull() } == true) { aboardTold(level, computers, it) }
 		if (next !== plan) { for (computer in computers) computer.adopt(next); plan = next }
 		if (going.star != plan.star) return null
@@ -293,8 +315,8 @@ object FlightComputers {
 
 	private fun panel(level: ServerLevel, ship: UUID): BlockPos? = Flight.loaded(level).firstOrNull { PilotInput.shipAt(level, it) == ship && level.getBlockState(it).block === AstronauticsBlocks.CONTROL_PANEL.get() }
 
-	/** [ship] turned to its burn and its engines run, if its autopilot's on and has the program for it. */
-	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double) {
+	/** [ship] turned to its burn and its engines run (to push just [thrust], if it's given), if its autopilot's on and has the program for it. */
+	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double, thrust: Double? = null) {
 		val id = ship.uniqueId
 		val panel = panel(level, id) ?: return
 		val set = ShipPanels.of(level, panel)
@@ -319,7 +341,7 @@ object FlightComputers {
 		val off = ship.logicalPose().transformNormal(Vector3d(nose)).dot(guide.way)
 		val throttle = ControlChannels.THROTTLE.get()
 		val was = set[throttle]
-		val to = if (off < AWRY || off < ALIGNED && was <= 0f) 0.0 else (guide.left / (pull * EASED)).coerceIn(LEAST, 1.0)
+		val to = if (thrust != null) (if (off < LEANT) 0.0 else (thrust / pull).coerceIn(0.0, 1.0)) else if (off < AWRY || off < ALIGNED && was <= 0f) 0.0 else (guide.left / (pull * EASED)).coerceIn(LEAST, 1.0)
 		if (!set.on(ControlChannels.ENGINES.get())) ShipPanels.set(level, panel, ControlChannels.ENGINES.get(), 1f)
 		if (abs(to - was) > 0.02 * to || to == 0.0) ShipPanels.set(level, panel, throttle, to.toFloat())
 	}
