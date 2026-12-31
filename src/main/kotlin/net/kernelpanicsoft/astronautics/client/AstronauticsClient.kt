@@ -39,6 +39,7 @@ import net.kernelpanicsoft.astronautics.client.deform.NoodleRenderer
 import net.kernelpanicsoft.astronautics.client.light.LightDelay
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
 import net.kernelpanicsoft.astronautics.client.map.MapClient
+import net.kernelpanicsoft.astronautics.client.map.Surveyed
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevTrackModel
 import net.kernelpanicsoft.astronautics.client.ponder.AstronauticsPonderPlugin
 import net.kernelpanicsoft.astronautics.client.space.StarView
@@ -49,6 +50,7 @@ import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.portal.WormholePortal
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.space.LocalTime
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SurfaceCrossing
 import net.minecraft.client.Minecraft
@@ -103,6 +105,8 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> {
 			GlobeMaps.forgetClient()
 			LodTiles.forgetClient()
+			Satellites.forgetClient()
+			Surveyed.forget()
 		}
 		NeoForge.EVENT_BUS.addListener(LightDelay::onClientTick)
 		NeoForge.EVENT_BUS.addListener(LightDelay::onLoggingOut)

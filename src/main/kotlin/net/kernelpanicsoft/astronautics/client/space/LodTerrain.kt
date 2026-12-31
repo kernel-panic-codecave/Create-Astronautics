@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.Tesselator
 import com.mojang.blaze3d.vertex.VertexBuffer
 import com.mojang.blaze3d.vertex.VertexFormat
+import net.kernelpanicsoft.astronautics.client.map.Surveyed
 import net.kernelpanicsoft.astronautics.client.pack.PackFar
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.client.pack.PackPatches
@@ -119,7 +120,7 @@ object LodTerrain {
 	private var reachLast = 0.0
 
 	fun init() {
-		LodTiles.received = { if (HEIGHTFIELD) arrived += it; VoxelLod.tileArrived(it) }
+		LodTiles.received = { if (!Surveyed.arrived(it) || VoxelLod.awaits(it)) { if (HEIGHTFIELD) arrived += it; VoxelLod.tileArrived(it) } }
 		NeoForge.EVENT_BUS.addListener(::render)
 		NeoForge.EVENT_BUS.addListener(::fog)
 		if (ModList.get().isLoaded("iris")) {

@@ -25,7 +25,8 @@ class MapPainter(private val biomes: Registry<Biome>) {
 		ResourceLocation.tryParse(it)?.let { id -> biomes.getHolder(id).orElse(null) } ?: biomes.getHolderOrThrow(Biomes.PLAINS)
 	}
 
-	private fun colour(state: BlockState, biome: String): Int = colours.computeIfAbsent(Seen(state, biome)) { BlockColours.above(state, holder(biome)) }
+	/** [state]'s colour from above, in [biome] (RGB). */
+	fun colour(state: BlockState, biome: String): Int = colours.computeIfAbsent(Seen(state, biome)) { BlockColours.above(state, holder(biome)) }
 
 	/** [state]'s colour at ([x], [z]) of [tile], its biome's tint eased into its neighbours' as the game does (biomes are read four blocks at a time). */
 	private fun blended(tile: MapTile, state: BlockState, x: Int, z: Int): Int {
@@ -50,18 +51,16 @@ class MapPainter(private val biomes: Registry<Biome>) {
 			var c = blended(tile, tile.block(i), x, z)
 			val fluid = tile.fluid(i)
 			if (!fluid.isAir) {
-				// (Its bottom shows through shallow water; deep water's darker.)
-				val deep = tile.depth(i)
-				val over = blended(tile, fluid, x, z)
-				val clear = (0.55 * exp(-deep * 0.16)).toFloat()
-				val dark = (0.72 + 0.28 * exp(-deep * 0.05)).toFloat()
-				c = mix(over, c, clear, dark)
+				c = under(blended(tile, fluid, x, z), c, tile.depth(i))
 			}
 			picture.colours[i] = (0xFF shl 24) or c
 			picture.heights[i] = tile.height(i)
 		}
 		return picture
 	}
+
+	/** Water of colour [over], [deep] blocks of it on a bottom of colour [c]: that shows through where it's shallow; deep, it's darker. */
+	fun under(over: Int, c: Int, deep: Int): Int = mix(over, c, (0.55 * exp(-deep * 0.16)).toFloat(), (0.72 + 0.28 * exp(-deep * 0.05)).toFloat())
 
 	private fun mix(a: Int, b: Int, t: Float, times: Float): Int {
 		fun part(at: Int) = ((((a shr at) and 0xFF) * (1 - t) + ((b shr at) and 0xFF) * t) * times).toInt().coerceIn(0, 255) shl at
