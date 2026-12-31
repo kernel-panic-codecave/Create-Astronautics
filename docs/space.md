@@ -1031,6 +1031,12 @@ push that way. For KSP's flight, by roles:
     **What's seen at such speeds** (the user's, for the plan): light shifted blue ahead and red behind, and lengths contracted along
     the way you go (planets, rings and other ships flattened, distances ahead shorter), and
     aberration (agreed): the stars crowding toward where you're going. All of it comes of the one boost.
+    **Built** (ImpulseDrive, Relativity, SwiftSky): switched to impulse in space (V, or the helm's or a panel's switch), the engines push the ship's
+    *frame*, with everything aboard at rest in it, by momentum: a small ship's at half of light in about a minute, and never at light. The lever's by its
+    fourth power, so the bottom of it's still fine enough to come alongside with. Clocks aboard run slower by γ. The sky's the exact boost of what's out
+    there; worlds' outlines stay round under it (their contraction and the light's delay come to a turn). Run at a world or a star, it's stopped short and
+    left in orbit round it. "Go to" flies it at impulse with the switch on (Dash, Dashes) if there's enough fuel, by ordinary burns if not: some seven minutes to
+    Mars and two and a half to the Moon, as reckoned (DashTest). Anywhere else (air, a wormhole's mouth) they're ordinary thrusters.
   - **The antigravity unit:** the hull's own gravity generator (Ship gravity): it cancels the planet's pull on its
     ship (its power by the ship's mass), so a shuttle hovers with nothing firing.
   - **Dampeners over the ground:** with antigravity carrying the weight, the RCS dampeners hold it still over a pad;
@@ -1044,8 +1050,12 @@ push that way. For KSP's flight, by roles:
   carried, small by then); under the plane, over the place it aimed for, a block for a block; antigravity on,
   dampeners on, down. Up, the same backwards. (Arriving slow keeps terrain's chunks loading ahead of it.)
 
-**Fuels, and what opens what** (decided with the user; none of it built; only planned for now):
-- **Degenerate matter** fuels impulse engines. A **synchrotron** makes it, from what the Overworld and its system have.
+**Fuels, and what opens what** (decided with the user; the synchrotron, its fuel and the engine's are built, the rest planned):
+- **Degenerate matter** fuels impulse engines. A **synchrotron** makes it, from what the Overworld and its system have. Built (Synchrotron, as proposed to the user):
+  the chamber's put down, then a magnet's clicked across from it and the ring's laid between them from what's carried, as Create lays track, 4 to 64 blocks in radius;
+  up to three of its quarters are cavities, which Create's rotation turns. Any heavy metal (`astronautics:heavy_metals`) goes in, 36 ingots a bead; the bigger the ring and the
+  higher its beam, the more it makes. Aresite's only in its magnets. A bead's put in an impulse engine (four at most) and burnt by mass × change of speed: a small
+  ship is to Mars and back on about one (`flight.impulse_fuel`).
 - **Exotic matter** and degenerate matter both are needed for warp. A larger **particle accelerator** makes the two of them; building it
   takes materials from the End.
 - **Feeding the accelerator** (the user's): its ring can be boosted with impulse parts, and fed by many synchrotrons round it, as real ones are by smaller
@@ -1054,7 +1064,7 @@ push that way. For KSP's flight, by roles:
 - **Both kinds of ring can be built in different sizes, and a full accelerator is the more efficient** (the user's, 2026-12-31). *Taken to mean:* for the same
   power it makes more degenerate matter than a synchrotron does, whatever the size of either; so a synchrotron is how one starts, and an accelerator's
   worth building even for degenerate matter alone, besides being the only one that makes exotic matter.
-- **How they look** (the user's picks; not built): the synchrotron a round ring of any size, laid like track. The accelerator a bigger one in the same style, its
+- **How they look** (the user's picks; the synchrotron built, SynchrotronLook): the synchrotron a round ring of any size, laid like track. The accelerator a bigger one in the same style, its
   beam pipe held by sets of three containment rings that touch nothing, afloat over aresite as the maglev is and turning slowly as it runs; the beams meet
   in an open frame, in three rings one inside another.
 - So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
@@ -1092,12 +1102,19 @@ players they coast on rails.
 
 **Warp drives by size.** A drive's power keeps a warp bubble round the whole ship (ShipWarp's: an ellipsoid round its
 bounds), so the warp it reaches falls as the bubble grows: a big ship needs a big drive. The full drive (its blocks and look
-built: WarpDrive, WarpLook; what each tier can carry isn't yet) is a double-sided beacon: the core in the middle, a stepped pyramid of coils
+built: WarpDrive, WarpLook) is a double-sided beacon: the core in the middle, a stepped pyramid of coils
 above it and its mirror below, each tier both sides more power (as a beacon's levels: a bigger pyramid, a bigger bubble it can carry): one tier about a small ship's
 worth, four a capital ship's bubble at interstellar warps. A compact drive, a single block for
 small ships, carries a small bubble at modest warp (maybe for a while, then recharging between jumps), and a big hull
 barely at all: so a shuttle can cross between stars, slowly, which makes it inadvisable but for short hops. A ship's
 bubble is driven by its strongest drive alone (compact drives don't add up to a full one).
+
+**Warp in space** (built: WarpPower, WarpFlight). A drive's tiers have powers of 1, 5, 20 and 60 (a compact one's 0.2), and the warp one reaches goes by its power for each
+square block of the bubble's wall: a small ship on one tier warp 5, on four nearly 9, on a compact drive 3; a hundred-block one warp 1.5 on one, nearly 6 on four, and not past light on a
+compact drive. The bubble carries the ship's *frame*, as impulse does, so nothing aboard moves; out of it, the ship goes as it did before. Between the stars, where nothing curves
+space, a warp goes farther (as Cochrane's factor in Star Trek's own notes): up to 250 times (`flight.interstellar_warp`), rising from 1 at a system's edge, half of it 1 000 AU out, so a ship slows of itself on its way in.
+Four light years are then 47 minutes at warp 3, eight and a half at 5, a little over one at 9; Neptune's some seconds off. Run at a world or a star, it's stopped, in orbit round it. It's switched on by B, the helm's or a
+panel's switch, the throttle how far up; or by redstone. No fuel yet (exotic and degenerate matter, with the accelerator).
 
 **A wake in spacetime** (the user's, for the plan): at warp a ship drags something like a wake, or a Mach cone, through spacetime
 behind it, besides what else relativity does there. *Proposed for how:*
