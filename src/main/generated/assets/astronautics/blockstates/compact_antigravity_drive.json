@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "astronautics:block/thruster/compact_antigravity_drive"
+    }
+  }
+}
