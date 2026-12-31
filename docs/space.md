@@ -1435,7 +1435,8 @@ written as a plan.
   coarse (a pixel an 800th of its height; past some 5 000 km it's too high); a synchronous one watches one place. Worked out from its orbit
   (`Satellites`: a conic, a function of time, from where FarShips last saw it), so it goes on with nobody near and nothing loaded. The map from the
   globes' own colours at once (`Profile.land`), then finer from the far terrain's tiles (`SurveyMap`; LodTiles: its generator's, no chunk made), made as they're
-  looked at, coarse ones first. Whoever put the scanner there says who has it: chosen players, their (scoreboard) team, or everyone; one left out
+  looked at, coarse ones first; close up in voxels too, from the tile of the level it was seen at (LodGenerated.surveyed: lower is a finer LOD; heights
+  sloped between its samples). Over the poles all of Earth takes 83 h from 52 km (90% in 56), 22 h from 200 km, 17 h from 500 km (90% in 11). Whoever put the scanner there says who has it: chosen players, their (scoreboard) team, or everyone; one left out
   keeps what they had. No power yet. **Next:** its ores (how rich a world is in each, then where), its structures (only where the generator would put them, asked for a
   few a tick off the server's thread as the strip passes, found as "something here" till gone over low). To see to: what a pack's structures cost to find.
   Perhaps positioning satellites: not for a player's own place (F3 has it), but for machines: an autopilot's landing at a pad
