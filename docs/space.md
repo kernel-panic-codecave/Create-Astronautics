@@ -1045,7 +1045,8 @@ push that way. For KSP's flight, by roles:
 - **Exotic matter** and degenerate matter both are needed for warp. A larger **particle accelerator** makes the two of them; building it
   takes materials from the End.
 - **Feeding the accelerator** (the user's): its ring can be boosted with impulse parts, and fed by many synchrotrons round it, as real ones are by smaller
-  rings. A ring's size sets the most it can put out; its synchrotrons and boosters bring it up to that.
+  rings. A ring's size sets the most it can put out; what feeds it and its boosters bring it up to that.
+  Smaller accelerators can feed a larger one as synchrotrons do (the user's, 2026-12-31), so rings can be chained: synchrotrons into an accelerator, that into a bigger one.
 - **Both kinds of ring can be built in different sizes, and a full accelerator is the more efficient** (the user's, 2026-12-31). *Taken to mean:* for the same
   power it makes more degenerate matter than a synchrotron does, whatever the size of either; so a synchrotron is how one starts, and an accelerator's
   worth building even for degenerate matter alone, besides being the only one that makes exotic matter.
