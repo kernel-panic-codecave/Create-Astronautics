@@ -4,6 +4,7 @@
     "#c:storage_blocks/inconel",
     "#c:storage_blocks/nickel",
     "#c:storage_blocks/chromium",
-    "#c:storage_blocks/raw_nickel"
+    "#c:storage_blocks/raw_nickel",
+    "#c:storage_blocks/aresite"
   ]
 }

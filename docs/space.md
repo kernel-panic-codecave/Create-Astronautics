@@ -1052,8 +1052,8 @@ push that way. For KSP's flight, by roles:
   engines possible is found there: **aresite**, a natural room-temperature superconductor, a dark metallic crystal. The synchrotron's magnets
   need it, and the impulse engine's, which hold its degenerate matter without touching it.
   - **Rare, so a valuable commodity:** it forms only of the very heavy elements thrown out as two neutron stars collide, so only planets
-    caught in such debris have it. Mars is sure to: it was hit while it was forming, so there it's an ore all through the crust. How
-    many other planets have it: open.
+    caught in such debris have it. Mars is sure to: it was hit while it was forming, so there it's an ore all through the crust (built:
+    Body.struck, `Body.ARESITE`). *Proposed:* one other world in twelve has some too, and none on Earth.
   - It levitates over magnets, and maglev trains are to use that (the user's): a track of magnets, aresite in the bogies. Pure, it pushes a
     field out and floats without locking; what locks one in place is its flaws holding the field (flux pinning), so for that it's
     doped (the user's), with zinc, Create's own (agreed). Doped, it's what the synchrotron's and the impulse engine's coils take too:

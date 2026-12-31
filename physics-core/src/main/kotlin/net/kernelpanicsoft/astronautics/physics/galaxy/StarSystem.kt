@@ -47,17 +47,22 @@ class Body(
 	val warmth: Double = 0.0,
 	/** How wet it formed, 0 to 1: its roll. */
 	val water: Double = 0.5,
+	/** Whether what two neutron stars threw out as they met fell on it while it formed, for sure: its crust has [ARESITE]. Others' chance is [STRUCK]. */
+	val struck: Boolean = false,
 ) {
 	/**
 	 * How much of [ore] (its tag, `c:ores/iron`; or its block's id, if it has none) it has over the usual, 0 to [RICHEST]:
 	 * what its class has of it ([PlanetClass.ores]) by its own luck, its star's [star]. That of coal has its reasons: the wetter and
-	 * warmer it is, the longer its forests grew. The overworld has the usual of all.
+	 * warmer it is, the longer its forests grew. [ARESITE] only a few worlds have. The overworld has the usual of all others.
 	 */
 	fun richness(star: Long, ore: String): Double {
+		val rolls = SeededRandom(Hash.of(star, path.hashCode().toLong(), ore.hashCode().toLong(), 0x04E5))
+		// (Rare: of most worlds there's none.)
+		if (ore == ARESITE) return if (overworld || !struck && rolls.nextDouble() >= STRUCK) 0.0 else if (struck) 2.0 else 1.0 + rolls.nextDouble()
 		if (overworld) return 1.0
 		val much = planetClass.ores[ore] ?: 1.0
 		if (much <= 0.0) return 0.0
-		val luck = SeededRandom(Hash.of(star, path.hashCode().toLong(), ore.hashCode().toLong(), 0x04E5)).gaussian()
+		val luck = rolls.gaussian()
 		val grown = if (ore == COAL) 0.6 * luck + 2.4 * (water - 0.5) + 0.5 * warmth else luck
 		return (much * exp(LUCK * grown).coerceIn(1.0 / 3.0, 3.0)).coerceAtMost(RICHEST)
 	}
@@ -81,6 +86,10 @@ class Body(
 		const val RICHEST = 4.0
 		private const val LUCK = 0.5
 		private const val COAL = "c:ores/coal"
+
+		/** A natural superconductor, of elements only colliding neutron stars make; and the share of worlds that have it. */
+		const val ARESITE = "c:ores/aresite"
+		const val STRUCK = 1.0 / 12.0
 
 		/** How long (years) a body's had for its tides to take hold: under half the solar system's age (Earth's would take some 5 billion). */
 		const val AGE = 2e9

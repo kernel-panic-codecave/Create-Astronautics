@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "#c:ores/nickel"
+    "#c:ores/nickel",
+    "#c:ores/aresite"
   ]
 }

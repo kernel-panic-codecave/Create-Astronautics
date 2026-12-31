@@ -679,6 +679,11 @@ class GalaxyTest {
 		assertTrue(all(PlanetClass.K, "c:ores/coal").all { it == 0.0 })
 		val odd = all(PlanetClass.K, "pack:odd_ore").sorted(); val iron = all(PlanetClass.K, "c:ores/iron").sorted()
 		assertTrue(abs(odd[2000] - 1.0) < 0.05 && odd[400] < 0.6 && odd[3600] > 1.7 && abs(iron[2000] - 2.0) < 0.1 && iron.last() <= Body.RICHEST, "unknown: ${odd[400]}, ${odd[2000]}, ${odd[3600]}; class K's iron ${iron[2000]}")
+		// (Aresite's on Mars, not on Earth, and on about one world in twelve.)
+		val home = galaxy.system(galaxy.home).bodies
+		assertTrue(home.single { it.name == "Mars" }.richness(galaxy.home.id, Body.ARESITE) == 2.0 && earth.richness(galaxy.home.id, Body.ARESITE) == 0.0)
+		val rare = all(PlanetClass.K, Body.ARESITE)
+		assertTrue(rare.count { it > 0.0 } in 270..400 && rare.all { it == 0.0 || it in 1.0..2.0 }, "aresite on ${rare.count { it > 0.0 }} of 4000")
 		val dry = all(PlanetClass.M, "c:ores/coal", 0.4).average(); val wet = all(PlanetClass.M, "c:ores/coal", 0.8).average()
 		assertTrue(wet > 1.3 * dry, "coal on dry worlds $dry, on wet $wet")
 		assertTrue(world(PlanetClass.K, 3).richness(7L, "c:ores/iron") == world(PlanetClass.K, 3).richness(7L, "c:ores/iron"))

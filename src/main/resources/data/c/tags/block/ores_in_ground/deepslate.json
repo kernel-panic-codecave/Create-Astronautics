@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "astronautics:deepslate_nickel_ore"
+    "astronautics:deepslate_nickel_ore",
+    "astronautics:deepslate_aresite_ore"
   ]
 }

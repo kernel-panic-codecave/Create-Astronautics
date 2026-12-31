@@ -39,7 +39,7 @@ object HomeSystem {
 			Body("3", "Earth", rocky, classes.own(PlanetClass.M), 1.0, 1.0, orbit(1.0, 0.0167, 0.0, 0.0, 102.94, 100.46, 1.0), listOf(
 				moon("3.1", "Moon", rocky, classes.own(PlanetClass.D), 0.00257, 0.0549, 5.1, 0.0123, 0.273, 1.0, 0.0),
 			), overworld = true),
-			Body("4", "Mars", rocky, classes.own(PlanetClass.K), 0.107, 0.532, orbit(1.524, 0.0934, 1.85, 49.56, 336.06, 355.45, 0.107), emptyList()),
+			Body("4", "Mars", rocky, classes.own(PlanetClass.K), 0.107, 0.532, orbit(1.524, 0.0934, 1.85, 49.56, 336.06, 355.45, 0.107), emptyList(), struck = true),
 			Body("5", "Jupiter", gas, classes.own(PlanetClass.J), 317.8, 11.21, orbit(5.203, 0.0484, 1.30, 100.47, 14.73, 34.40, 317.8), listOf(
 				moon("5.1", "Io", rocky, classes.own(PlanetClass.D), 0.00282, 0.004, 0.05, 0.015, 0.286, 317.8, 0.0),
 				moon("5.2", "Europa", rocky, classes.own(PlanetClass.P), 0.00449, 0.009, 0.47, 0.008, 0.245, 317.8, 90.0),

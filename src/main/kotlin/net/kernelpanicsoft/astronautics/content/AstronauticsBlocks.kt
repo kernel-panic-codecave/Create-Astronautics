@@ -141,9 +141,17 @@ object AstronauticsBlocks {
 	val RAW_NICKEL_BLOCK = metal("raw_nickel_block", MapColor.SAND, SoundType.STONE)
 	val NICKEL_ORE = metal("nickel_ore", MapColor.STONE, SoundType.STONE, 3.0f, 3.0f)
 	val DEEPSLATE_NICKEL_ORE = metal("deepslate_nickel_ore", MapColor.DEEPSLATE, SoundType.DEEPSLATE, 4.5f, 3.0f)
-	val METAL_ITEMS: List<DeferredItem<out Item>> = listOf(NICKEL_ORE, DEEPSLATE_NICKEL_ORE, RAW_NICKEL_BLOCK, NICKEL_BLOCK, CHROMIUM_BLOCK, INCONEL_BLOCK, INCONEL_CASING).map { block ->
+
+	/**
+	 * Aresite, a natural superconductor: dug on Mars, and on the few other worlds that what colliding neutron stars throw out fell on
+	 * as they formed (Body.richness). Pure it floats over a magnet; doped with zinc it's held there, and carries what big coils need.
+	 */
+	val ARESITE_ORE = metal("aresite_ore", MapColor.STONE, SoundType.STONE, 5.0f, 6.0f)
+	val DEEPSLATE_ARESITE_ORE = metal("deepslate_aresite_ore", MapColor.DEEPSLATE, SoundType.DEEPSLATE, 6.5f, 6.0f)
+	val ARESITE_BLOCK = metal("aresite_block", MapColor.COLOR_BLUE, SoundType.NETHERITE_BLOCK)
+	val METAL_ITEMS: List<DeferredItem<out Item>> = listOf(NICKEL_ORE, DEEPSLATE_NICKEL_ORE, RAW_NICKEL_BLOCK, NICKEL_BLOCK, CHROMIUM_BLOCK, INCONEL_BLOCK, INCONEL_CASING, ARESITE_ORE, DEEPSLATE_ARESITE_ORE, ARESITE_BLOCK).map { block ->
 		ITEMS.register(block.id.path) { -> BlockItem(block.get(), Item.Properties()) }
-	} + listOf("raw_nickel", "nickel_ingot", "nickel_nugget", "crushed_raw_chromium", "chromium_ingot", "chromium_nugget", "inconel_ingot", "inconel_nugget", "inconel_sheet").map { name ->
+	} + listOf("raw_nickel", "nickel_ingot", "nickel_nugget", "crushed_raw_chromium", "chromium_ingot", "chromium_nugget", "inconel_ingot", "inconel_nugget", "inconel_sheet", "aresite", "doped_aresite").map { name ->
 		ITEMS.register(name) { -> Item(Item.Properties()) }
 	}
 

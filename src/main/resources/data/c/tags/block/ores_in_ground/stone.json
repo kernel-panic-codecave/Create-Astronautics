@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "astronautics:nickel_ore"
+    "astronautics:nickel_ore",
+    "astronautics:aresite_ore"
   ]
 }

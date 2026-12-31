@@ -15,6 +15,9 @@
     "astronautics:raw_nickel_block",
     "astronautics:chromium_block",
     "astronautics:nickel_ore",
-    "astronautics:deepslate_nickel_ore"
+    "astronautics:deepslate_nickel_ore",
+    "astronautics:aresite_ore",
+    "astronautics:deepslate_aresite_ore",
+    "astronautics:aresite_block"
   ]
 }

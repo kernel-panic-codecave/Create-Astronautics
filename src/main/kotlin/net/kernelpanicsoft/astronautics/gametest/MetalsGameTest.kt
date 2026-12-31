@@ -8,6 +8,7 @@ import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.physics.galaxy.Body
 import net.kernelpanicsoft.astronautics.world.Ores
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
 import net.minecraft.core.BlockPos
@@ -55,6 +56,7 @@ class MetalsGameTest {
 		for (from in listOf("astronautics:nickel_ore", "astronautics:deepslate_nickel_ore", "astronautics:raw_nickel", crushed))
 			assertTrue(smelted(from) == List(2) { "astronautics:nickel_ingot" }) { "$from smelts to ${smelted(from)}" }
 		assertTrue(smelted("astronautics:crushed_raw_chromium") == List(2) { "astronautics:chromium_ingot" }) { "chromium isn't smelted" }
+		assertTrue(recipes.filterIsInstance<BasinRecipe>().single { r -> r.rollableResults.any { it.stack.`is`(item("astronautics:doped_aresite")) } }.ingredients.let { all -> listOf("astronautics:aresite", "create:zinc_nugget").all { id -> all.any { it.test(ItemStack(item(id))) } } }) { "aresite isn't doped with zinc" }
 		for (metal in listOf("inconel", "nickel", "chromium")) for (form in listOf("ingots", "nuggets", "storage_blocks"))
 			assertTrue(BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, ResourceLocation.parse("c:$form/$metal"))).any()) { "c:$form/$metal is empty" }
 		succeed()
@@ -81,6 +83,10 @@ class MetalsGameTest {
 		fun much(ore: String) = (found[ore] ?: 0) / Ores.richness(planet, ore)
 		CreateAstronautics.LOGGER.info("Metals: ores in sixteen of Mars's chunks {}; for how rich it is, nickel {} and zinc {}", found, much(NICKEL), much(ZINC))
 		assertTrue(much(NICKEL) > 200 && much(NICKEL) / much(ZINC) in 0.4..2.5) { "nickel ${much(NICKEL)}, zinc ${much(ZINC)}" }
+		// (Aresite's rare, but there; on Earth there's none.)
+		assertTrue(Ores.ore(AstronauticsBlocks.ARESITE_ORE.get()) == Body.ARESITE && Ores.ore(AstronauticsBlocks.DEEPSLATE_ARESITE_ORE.get()) == Body.ARESITE) { "aresite's ore isn't ${Body.ARESITE}" }
+		assertTrue((found[Body.ARESITE] ?: 0) in 40 until (found[NICKEL] ?: 0) / 2) { "aresite in sixteen of Mars's chunks: ${found[Body.ARESITE]}" }
+		assertTrue(Ores.richness(server.overworld(), Body.ARESITE) == 0.0 && Ores.richness(server.overworld(), NICKEL) == 1.0) { "aresite on Earth: ${Ores.richness(server.overworld(), Body.ARESITE)}" }
 		succeed()
 	}
 

@@ -47,7 +47,7 @@ import kotlin.math.min
  * the game, or a mod, would put there, wherever they'd be put as the game's are (an ore feature, whose blocks say which
  * ore it is; ancient debris too); Create's lumps in layers, by what's crushed out of their stone ([layered]); and the
  * game's large veins, with so much more or less ore in them ([veins]). The world's own levels, the overworld and the
- * nether, have theirs as they are.
+ * nether, have theirs as they are (of aresite, none).
  */
 object Ores {
 	/** A planet's, by ore, as they're asked for. */
@@ -94,7 +94,7 @@ object Ores {
 	private fun richness(server: MinecraftServer, key: ResourceKey<Level>, ore: String): Double {
 		val of = riches.computeIfAbsent(key) {
 			Optional.ofNullable(PlanetSurfaces.bodyOf(GalaxyWorld.of(server), key)?.takeIf { (_, body) -> !body.overworld && !body.nether }?.let { (star, body) -> Riches(star, body) })
-		}.getOrNull() ?: return 1.0
+		}.getOrNull() ?: return if (ore == Body.ARESITE) 0.0 else 1.0
 		return of.byOre.computeIfAbsent(ore) { of.body.richness(of.star, it) }
 	}
 
@@ -191,7 +191,7 @@ object Ores {
 			.sortedBy { it.path }.associateWith { body.richness(star, it.toString()) }
 		fun line(key: String, of: Map<ResourceLocation, Double>): Component? =
 			if (of.isEmpty()) null else Component.translatable("planet_class.astronautics.ores.$key", ComponentUtils.formatList(of.keys) { name(it) })
-		val lines = listOfNotNull(line("rich", known.filterValues { it >= 1.5 }), line("scarce", known.filterValues { it > 0.0 && it <= 0.6 }), line("none", known.filterValues { it == 0.0 }))
+		val lines = listOfNotNull(line("rich", known.filterValues { it >= 1.5 }), line("scarce", known.filterValues { it > 0.0 && it <= 0.6 }), line("none", known.filterValues { it == 0.0 }.filterKeys { it.toString() != Body.ARESITE }))
 		return if (lines.isEmpty()) null else ComponentUtils.formatList(lines, Component.literal("\n"))
 	}
 
