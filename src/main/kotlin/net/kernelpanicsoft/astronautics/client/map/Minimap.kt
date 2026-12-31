@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.map
 
+import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
@@ -102,6 +103,7 @@ object Minimap {
 		} else doubleArrayOf(x - edge, y - edge, x + edge, y - edge, x + edge, y + edge, x - edge, y + edge)
 		frame(r, config.minimapShape)
 		graphics.blit(frameId, x - r - FRAME, y - r - FRAME, 0f, 0f, 2 * (r + FRAME), 2 * (r + FRAME), 2 * (r + FRAME), 2 * (r + FRAME))
+		PlanetGravity.of(game.level!!)?.let { view.profile(graphics, it, outline, ask = false) }
 		view.draw(graphics, here.textures, outline, MapClient.shape())
 
 		/** ([px], [py]) as it's shown, on the frame if it's past it. */

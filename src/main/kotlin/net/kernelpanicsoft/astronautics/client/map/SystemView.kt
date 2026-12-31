@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.astronautics.client.map
 
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
+import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.BufferUploader
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
@@ -116,6 +118,21 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	fun home(planet: PlanetGravity.Planet, x: Double, z: Double) {
 		val chart = GlobeChart(planet.shape.globe).also { it.startAt((x + planet.shape.half) / planet.shape.side, (z + planet.shape.halfZ) / planet.shape.sideZ) }
 		home = Triple(play.body(planet.body.path) ?: return, atan2(-chart.s[2], chart.s[0]), asin(chart.s[1].coerceIn(-1.0, 1.0)).coerceIn(-MOST, MOST))
+	}
+
+	/** What's been seen of its [home]'s ground, and how that's laid out (null: nothing's kept). */
+	var ground: Pair<MapTextures, PlanetNoise.Shape>? = null
+
+	/** Near by, a world's what's been seen of it, and the rest its profile (Profile); from farther off it's as anyone sees it in the sky. */
+	private val apart = object : Globes.Apart {
+		override fun unseen(body: PlayBody): Double = if (body.body?.let(GlobeMaps::mapped) != true) 0.0
+			else 1.0 - ease(ln(maxOf(distance(places[body]!!) / body.radius - 1.0, 1e-6) / GREY) / ln(COLOUR / GREY))
+
+		override fun seen(body: PlayBody, centre: DoubleArray, radius: Double, spin: Double, light: DoubleArray, alpha: Double, modelView: Matrix4f, projection: Matrix4f) {
+			val (textures, shape) = ground?.takeIf { home?.first === body } ?: return
+			val off = distance(places[body]!!) - body.radius
+			Profile.seen(textures, shape, centre, radius, spin, light, alpha, focal * Minecraft.getInstance().window.guiScale / (off / body.radius * SphereFrames.trueRadius(body)), modelView, projection)
+		}
 	}
 
 	/** Over its [home], [high] times its radius up. */
@@ -315,7 +332,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		val projection = Matrix4f().perspective((2 * HALF).toFloat(), width.toFloat() / height, 0.05f, 1000f)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
 		GalaxyWorld.client?.let { galaxy -> SpaceSky.stars(galaxy, galaxy.position(play.system.star, 0.0), modelView, projection, STARS) }
-		Globes.draw(level, play, cam, modelView, projection, t, apart = true)
+		Globes.draw(level, play, cam, modelView, projection, t, apart = apart)
 		RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
 		RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
 		RenderSystem.enableBlend()
@@ -543,6 +560,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		private val RAISED = toRadians(38.0)
 		/** How low it goes over a globe's ground, in its radii: where the ground's own map is shown instead, where there is one. */
 		const val LOW = 0.35
+		/** How far up (radii) a world's ground nobody's seen is all grey, and from how far it's in its colours. */
+		const val GREY = 1.0
+		const val COLOUR = 3.2
 		/** How many times as far off as its farthest orbit is it goes. */
 		private const val OUT = 4.5
 		private const val TURN = 0.008

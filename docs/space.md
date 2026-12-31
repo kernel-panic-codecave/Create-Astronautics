@@ -1069,7 +1069,9 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   and trains live and guides turn by turn. Whoever launches one says who has it: players, a team, or everyone. What's been merged
   stays with whoever loses it.
 - **Painted far, real near:** colour and height tiles zoomed out and on the minimap; zoomed right in, where the map has the detail, the far
-  terrain's own voxels fade in, to tilt and turn. Ground nobody's seen: its profile, grey, without detail.
+  terrain's own voxels fade in, to tilt and turn. Ground nobody's seen: its profile, grey, without detail
+  (built: client/map/Profile): the lie of its land and seas from its globe's map, a cell some 12 000 blocks; so too its globe near by, what's been seen laid on it,
+  its colours coming as it's backed off, as anyone sees it in the sky.
 - **Lit as the globe is** (the user's, 2026-12-30): close up it's the same planet the system's view shows, so its star lights it, day and night, lamps at
   night; zoomed out it goes on into the globe, and that into the system's view. Between them the painted map is in full light.
 - **Routes** weigh slopes (walking the long way round a hill if that's quicker) and take a train line players have registered if it's faster.
@@ -1084,7 +1086,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
 - **Latitude and longitude** (the user's): told under the blocks' numbers, yours and the mouse's, and on the minimap; and their lines over the map
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
-**Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile;
+**Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
 4. survey satellites; 5. access, merged maps, GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
