@@ -24,6 +24,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent
 import net.neoforged.neoforge.event.tick.ServerTickEvent
 import org.joml.Vector3d
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -208,7 +209,8 @@ object ImpulseDrive {
 		val at = DoubleArray(3) { (r[it] - br[it]) * grid }
 		val going = DoubleArray(3) { (v[it] - bv[it]) * grid }
 		val speed2 = dot(going, going)
-		if (speed2 < FAST * FAST) return false
+		// (Only what's more than its fall there gives it: into a black hole it goes as fast by that alone, and in.)
+		if (speed2 - 2.0 * SphereFrames.gm(body) / max(length(at), 1e-6) < FAST * FAST) return false
 		// (Where it's nearest on its way over them, as good as straight.)
 		val nearest = (-dot(at, going) / speed2).coerceIn(0.0, 2 * TICK)
 		val there = DoubleArray(3) { at[it] + going[it] * nearest }
