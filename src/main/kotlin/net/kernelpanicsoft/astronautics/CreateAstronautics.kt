@@ -44,6 +44,9 @@ import net.kernelpanicsoft.astronautics.portal.SpherePortalShape
 import net.kernelpanicsoft.astronautics.sable.AstronauticsForceGroups
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.sable.FlightPhysics
 import net.kernelpanicsoft.astronautics.sable.SableSpacetimeForces
 import net.kernelpanicsoft.astronautics.sable.ShipWarp
@@ -113,7 +116,10 @@ object CreateAstronautics {
 		NeoForge.EVENT_BUS.addListener(WarpTrainSync::onServerTick)
 		NeoForge.EVENT_BUS.addListener(SpacetimeSync::onStartTracking)
 		AstronauticsEntities.register()
+		ControlChannels.init()
+		ControlModules.init()
 		AstronauticsBlocks.register()
+		Helm.init()
 		PonderflatGenerator.register()
 		PlanetBiomeSource.register()
 		Craters.register()

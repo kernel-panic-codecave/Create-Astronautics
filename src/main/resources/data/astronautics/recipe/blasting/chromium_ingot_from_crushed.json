@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 0.1,
+  "ingredient": {
+    "item": "astronautics:crushed_raw_chromium"
+  },
+  "result": {
+    "count": 1,
+    "id": "astronautics:chromium_ingot"
+  }
+}

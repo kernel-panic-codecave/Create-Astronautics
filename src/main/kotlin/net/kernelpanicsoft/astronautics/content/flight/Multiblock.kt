@@ -87,7 +87,7 @@ class BoundingBlock(properties: BlockBehaviour.Properties) : Block(properties), 
 
 	override fun isCollisionShapeFullBlock(state: BlockState, level: BlockGetter, pos: BlockPos): Boolean = state.getValue(SOLID)
 
-	// (Used, it's its main block used: a cockpit's any space sits you in it.)
+	// (Used, it's its main block used.)
 	override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
 		val main = main(level, pos) ?: return InteractionResult.PASS
 		return level.getBlockState(main).useWithoutItem(level, player, BlockHitResult(hit.location, hit.direction, main, hit.isInside))

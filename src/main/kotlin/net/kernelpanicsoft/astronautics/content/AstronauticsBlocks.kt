@@ -1,15 +1,17 @@
 package net.kernelpanicsoft.astronautics.content
 
+import com.simibubi.create.content.decoration.encasing.CasingBlock
 import com.simibubi.create.content.trains.track.TrackBlock
 import com.simibubi.create.content.trains.track.TrackBlockItem
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.BoundingBlock
 import net.kernelpanicsoft.astronautics.content.flight.BoundingBlockEntity
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlock
-import net.kernelpanicsoft.astronautics.content.flight.Footprint
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockItem
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.HelmSeatBlock
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlock
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlock
@@ -122,10 +124,34 @@ object AstronauticsBlocks {
 		Block(BlockBehaviour.Properties.of().mapColor(color).strength(0.5f).sound(SoundType.SAND))
 	}
 
+	/**
+	 * Inconel, an alloy that stands great heat (3 nickel, 1 chromium, 1 iron, superheated): what flight parts are made of. Its
+	 * casing: dark plate framed in it, joined face to face as Create's are (AstronauticsClient). Nickel's dug, on Earth and, by how
+	 * rich each is in it, on planets (Ores); chromium's crushed out of scorchia.
+	 */
+	val INCONEL_BLOCK = metal("inconel_block", MapColor.TERRACOTTA_WHITE)
+	val INCONEL_CASING: DeferredBlock<CasingBlock> = BLOCKS.register("inconel_casing") { ->
+		CasingBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK))
+	}
+	val NICKEL_BLOCK = metal("nickel_block", MapColor.SAND)
+	val CHROMIUM_BLOCK = metal("chromium_block", MapColor.COLOR_LIGHT_BLUE)
+	val RAW_NICKEL_BLOCK = metal("raw_nickel_block", MapColor.SAND, SoundType.STONE)
+	val NICKEL_ORE = metal("nickel_ore", MapColor.STONE, SoundType.STONE, 3.0f, 3.0f)
+	val DEEPSLATE_NICKEL_ORE = metal("deepslate_nickel_ore", MapColor.DEEPSLATE, SoundType.DEEPSLATE, 4.5f, 3.0f)
+	val METAL_ITEMS: List<DeferredItem<out Item>> = listOf(NICKEL_ORE, DEEPSLATE_NICKEL_ORE, RAW_NICKEL_BLOCK, NICKEL_BLOCK, CHROMIUM_BLOCK, INCONEL_BLOCK, INCONEL_CASING).map { block ->
+		ITEMS.register(block.id.path) { -> BlockItem(block.get(), Item.Properties()) }
+	} + listOf("raw_nickel", "nickel_ingot", "nickel_nugget", "crushed_raw_chromium", "chromium_ingot", "chromium_nugget", "inconel_ingot", "inconel_nugget", "inconel_sheet").map { name ->
+		ITEMS.register(name) { -> Item(Item.Properties()) }
+	}
+
+	private fun metal(name: String, color: MapColor, sound: SoundType = SoundType.METAL, hardness: Float = 5.0f, resistance: Float = 6.0f): DeferredBlock<Block> = BLOCKS.register(name) { ->
+		Block(BlockBehaviour.Properties.of().mapColor(color).strength(hardness, resistance).sound(sound).requiresCorrectToolForDrops())
+	}
+
 	val WARP_CORE_ITEM = ITEMS.register("warp_core") { -> BlockItem(WARP_CORE.get(), Item.Properties()) }
 	val WARP_COIL_ITEM = ITEMS.register("warp_coil") { -> BlockItem(WARP_COIL.get(), Item.Properties()) }
 
-	/** Ships' flight parts (Flight): thrusters, RCS jets, gyroscopes, the cockpit. */
+	/** Ships' flight parts (Flight): thrusters, RCS jets, gyroscopes, the control panel. */
 	val ION_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("ion_thruster") { ->
 		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.ION)
 	}
@@ -165,14 +191,12 @@ object AstronauticsBlocks {
 		BlockEntityType.Builder.of(::SurveyScannerBlockEntity, SURVEY_SCANNER.get()).build(null)
 	}
 	val SURVEY_SCANNER_ITEM = ITEMS.register("survey_scanner") { -> BlockItem(SURVEY_SCANNER.get(), Item.Properties()) }
-	/** Seats to fly from (Space Engineers' sizes): a control seat (its chair and console ahead), a cockpit round it. */
-	val CONTROL_SEAT: DeferredBlock<CockpitBlock> = BLOCKS.register("control_seat") { ->
-		CockpitBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(2.0f, 6.0f).sound(SoundType.METAL).noOcclusion()
-			.pushReaction(PushReaction.BLOCK), "control_seat", Footprint.CONTROL_SEAT)
+	/** What a ship's flown from ([ControlPanelBlock]): its modules are ControlModules'; and a seat to sit at it in. */
+	val CONTROL_PANEL: DeferredBlock<ControlPanelBlock> = BLOCKS.register("control_panel") { ->
+		ControlPanelBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(2.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().dynamicShape())
 	}
-	val COCKPIT: DeferredBlock<CockpitBlock> = BLOCKS.register("cockpit") { ->
-		CockpitBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion()
-			.pushReaction(PushReaction.BLOCK), "cockpit", Footprint.COCKPIT)
+	val HELM_SEAT: DeferredBlock<HelmSeatBlock> = BLOCKS.register("helm_seat") { ->
+		HelmSeatBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(1.0f, 3.0f).sound(SoundType.WOOL).noOcclusion())
 	}
 	val THRUSTER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<ThrusterBlockEntity>> = BLOCK_ENTITY_TYPES.register("thruster") { ->
 		BlockEntityType.Builder.of(::ThrusterBlockEntity, ION_THRUSTER.get(), HYDROGEN_THRUSTER.get(), ATMOSPHERIC_THRUSTER.get(), LARGE_ION_THRUSTER.get(), LARGE_HYDROGEN_THRUSTER.get(),
@@ -181,8 +205,8 @@ object AstronauticsBlocks {
 	val GYROSCOPE_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<GyroscopeBlockEntity>> = BLOCK_ENTITY_TYPES.register("gyroscope") { ->
 		BlockEntityType.Builder.of(::GyroscopeBlockEntity, GYROSCOPE.get()).build(null)
 	}
-	val COCKPIT_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<CockpitBlockEntity>> = BLOCK_ENTITY_TYPES.register("cockpit") { ->
-		BlockEntityType.Builder.of(::CockpitBlockEntity, CONTROL_SEAT.get(), COCKPIT.get()).build(null)
+	val CONTROL_PANEL_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<ControlPanelBlockEntity>> = BLOCK_ENTITY_TYPES.register("control_panel") { ->
+		BlockEntityType.Builder.of(::ControlPanelBlockEntity, CONTROL_PANEL.get()).build(null)
 	}
 	val ION_THRUSTER_ITEM = ITEMS.register("ion_thruster") { -> MultiblockItem(ION_THRUSTER.get(), Item.Properties()) }
 	val HYDROGEN_THRUSTER_ITEM = ITEMS.register("hydrogen_thruster") { -> MultiblockItem(HYDROGEN_THRUSTER.get(), Item.Properties()) }
@@ -192,8 +216,8 @@ object AstronauticsBlocks {
 	val LARGE_ATMOSPHERIC_THRUSTER_ITEM = ITEMS.register("large_atmospheric_thruster") { -> MultiblockItem(LARGE_ATMOSPHERIC_THRUSTER.get(), Item.Properties()) }
 	val RCS_JET_ITEM = ITEMS.register("rcs_jet") { -> BlockItem(RCS_JET.get(), Item.Properties()) }
 	val GYROSCOPE_ITEM = ITEMS.register("gyroscope") { -> BlockItem(GYROSCOPE.get(), Item.Properties()) }
-	val CONTROL_SEAT_ITEM = ITEMS.register("control_seat") { -> MultiblockItem(CONTROL_SEAT.get(), Item.Properties()) }
-	val COCKPIT_ITEM = ITEMS.register("cockpit") { -> MultiblockItem(COCKPIT.get(), Item.Properties()) }
+	val CONTROL_PANEL_ITEM = ITEMS.register("control_panel") { -> BlockItem(CONTROL_PANEL.get(), Item.Properties()) }
+	val HELM_SEAT_ITEM = ITEMS.register("helm_seat") { -> BlockItem(HELM_SEAT.get(), Item.Properties()) }
 
 	val MAGLEV_TRACK_ITEM: DeferredItem<TrackBlockItem> = ITEMS.register("maglev_track") { -> TrackBlockItem(MAGLEV_TRACK.get(), Item.Properties()) }
 
@@ -213,6 +237,7 @@ object AstronauticsBlocks {
 				output.accept(DRY_CLAY_ITEM.get())
 				output.accept(THERMAL_VENT_ITEM.get())
 				REGOLITH_ITEMS.forEach { output.accept(it.get()) }
+				METAL_ITEMS.forEach { output.accept(it.get()) }
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())
 				output.accept(ION_THRUSTER_ITEM.get())
@@ -223,9 +248,10 @@ object AstronauticsBlocks {
 				output.accept(LARGE_ATMOSPHERIC_THRUSTER_ITEM.get())
 				output.accept(RCS_JET_ITEM.get())
 				output.accept(GYROSCOPE_ITEM.get())
+				output.accept(CONTROL_PANEL_ITEM.get())
+				ControlModules.items.forEach { output.accept(it.get()) }
+				output.accept(HELM_SEAT_ITEM.get())
 				output.accept(SURVEY_SCANNER_ITEM.get())
-				output.accept(CONTROL_SEAT_ITEM.get())
-				output.accept(COCKPIT_ITEM.get())
 			}
 			.build()
 	}

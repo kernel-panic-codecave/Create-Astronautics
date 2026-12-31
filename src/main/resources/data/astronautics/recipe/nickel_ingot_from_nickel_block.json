@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "astronautics:nickel_block"
+    }
+  ],
+  "result": {
+    "count": 9,
+    "id": "astronautics:nickel_ingot"
+  }
+}

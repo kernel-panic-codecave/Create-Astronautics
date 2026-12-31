@@ -1,13 +1,17 @@
 package net.kernelpanicsoft.astronautics.client
 
+import com.simibubi.create.CreateClient
 import com.simibubi.create.content.trains.bogey.BogeyBlockEntityRenderer
 import com.simibubi.create.content.trains.bogey.BogeyBlockEntityVisual
+import com.simibubi.create.foundation.block.connected.AllCTTypes
+import com.simibubi.create.foundation.block.connected.CTModel
+import com.simibubi.create.foundation.block.connected.CTSpriteShifter
+import com.simibubi.create.foundation.block.connected.SimpleCTBehaviour
 import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer
 import dev.nyon.klf.MOD_BUS
 import net.createmod.ponder.foundation.PonderIndex
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
 import net.kernelpanicsoft.astronautics.client.galaxy.GalaxyGas
-import net.kernelpanicsoft.astronautics.client.flight.CockpitRenderer
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.CloudShade
 import net.kernelpanicsoft.astronautics.client.space.CloudShell
@@ -27,7 +31,8 @@ import net.kernelpanicsoft.astronautics.client.space.SpaceSky
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterLook
 import net.kernelpanicsoft.astronautics.client.flight.GyroscopeLook
 import net.kernelpanicsoft.astronautics.client.flight.FlightPartVisual
-import net.kernelpanicsoft.astronautics.client.flight.CockpitLook
+import net.kernelpanicsoft.astronautics.client.flight.ControlPanelRenderer
+import net.kernelpanicsoft.astronautics.client.flight.PanelLook
 import net.kernelpanicsoft.astronautics.client.flight.GyroscopeRenderer
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterRenderer
 import net.kernelpanicsoft.astronautics.client.deform.NoodleRenderer
@@ -78,6 +83,10 @@ import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
+		// (The inconel casing's faces joined, as Create joins its own casings'.)
+		val casing = AstronauticsBlocks.INCONEL_CASING.id
+		val joined = CTSpriteShifter.getCT(AllCTTypes.OMNIDIRECTIONAL, casing.withPrefix("block/"), casing.withPath { "block/${it}_connected" })
+		CreateClient.MODEL_SWAPPER.customBlockModels.register(casing) { model -> CTModel(model, SimpleCTBehaviour(joined)) }
 		FrameShifts.init()
 		SeatedLook.init()
 		VentSteam.init()
@@ -158,13 +167,13 @@ object AstronauticsClient {
 			it.registerBlockEntityRenderer(bogey) { context -> BogeyBlockEntityRenderer(context) }
 			// Thrusters as their Flare effects.
 			it.registerBlockEntityRenderer(AstronauticsBlocks.THRUSTER_ENTITY.get(), ::ThrusterRenderer)
-			it.registerBlockEntityRenderer(AstronauticsBlocks.COCKPIT_ENTITY.get(), ::CockpitRenderer)
+			it.registerBlockEntityRenderer(AstronauticsBlocks.CONTROL_PANEL_ENTITY.get(), ::ControlPanelRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.GYROSCOPE_ENTITY.get(), ::GyroscopeRenderer)
 			// (Their solid parts on Flywheel where it's on; their renderers draw their effects, and the parts where it's not.)
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.THRUSTER_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, ThrusterLook) }.skipVanillaRender { false }.apply()
-			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.COCKPIT_ENTITY.get()).factory { context, entity, partialTick ->
-				FlightPartVisual(context, entity, partialTick, CockpitLook) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.CONTROL_PANEL_ENTITY.get()).factory { context, entity, partialTick ->
+				FlightPartVisual(context, entity, partialTick, PanelLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.GYROSCOPE_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, GyroscopeLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { false }.apply()

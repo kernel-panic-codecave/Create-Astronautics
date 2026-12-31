@@ -13,7 +13,12 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.kernelpanicsoft.archie.gametest.TestSingleplayerContext
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
-import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
+import net.kernelpanicsoft.astronautics.client.flight.FlightClient
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.panel.FittedModule
+import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
+import net.kernelpanicsoft.astronautics.content.flight.panel.PanelSlot
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.space.Grid
@@ -51,7 +56,7 @@ class SeatCrossingClientTest {
 	/**
 	 * A player in a seat on a ship (a floor of iron) in a frame over Earth's shell, carried in through it at a block a tick,
 	 * then flown back up out of the overworld: sat in it all the way, on the server and on their client, each time. In one of
-	 * Create's seats, in a control seat and in a cockpit.
+	 * Create's seats, and in a helm seat with the panel ahead of it in their hands: they still have its yoke each time.
 	 */
 	@ClientGameTest
 	fun ClientGameTestContext.seatedAcrossTheShell() {
@@ -65,7 +70,7 @@ class SeatCrossingClientTest {
 		withTestWorld {
 			command("gamemode creative @a")
 			val seats = listOf("Create's seat" to AllBlocks.SEATS.get(DyeColor.RED).get().defaultBlockState(),
-				"control seat" to AstronauticsBlocks.CONTROL_SEAT.get().defaultBlockState(), "cockpit" to AstronauticsBlocks.COCKPIT.get().defaultBlockState())
+				"helm seat" to AstronauticsBlocks.HELM_SEAT.get().defaultBlockState())
 			for ((name, seat) in seats) {
 				onServer { server -> board(server, seat) }
 				waitTicks(40)
@@ -74,12 +79,16 @@ class SeatCrossingClientTest {
 					val level = player.serverLevel()
 					val at = seatIn(level, LocalFrames.ships(level).single(), seat)
 					SeatBlock.sitDown(level, at, player)
+					if (seat.block === AstronauticsBlocks.HELM_SEAT.get()) Helm.take(player, at.north())
 				}
 				waitTicks(5)
+				val flies = seat.block === AstronauticsBlocks.HELM_SEAT.get()
+				if (flies && !hands(this)) problems += "$name: hasn't the yoke"
 				if (!seated(this)) { problems += "$name: never sat in it (${where(this)})"; continue }
 				val down = lookAside()
 				if (!crosses(this, "$name, down", problems, down) { it == Level.OVERWORLD }) continue
 				pictures("${name.filter(Char::isLetter)}_down")
+				if (flies && !hands(this)) problems += "$name, down: the yoke's lost"
 				// (Back up: put just under the plane, and pushed through it.)
 				val back = lookAside()
 				onServer { server ->
@@ -103,7 +112,10 @@ class SeatCrossingClientTest {
 					if (left) { up = true; break }
 				}
 				if (!up) problems += "$name: its ship never went up"
-				else crosses(this, "$name, up", problems, back) { it != Level.OVERWORLD }
+				else {
+					crosses(this, "$name, up", problems, back) { it != Level.OVERWORLD }
+					if (flies && !hands(this)) problems += "$name, up: the yoke's lost"
+				}
 				onServer { server ->
 					server.playerList.players.first().stopRiding()
 					for (level in server.allLevels.toList()) for (ship in LocalFrames.ships(level))
@@ -133,7 +145,13 @@ class SeatCrossingClientTest {
 		for (dx in -2..2) for (dz in -2..2) BlockPos(dx, -1, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
 		level.setBlock(BlockPos.ZERO, seat, Block.UPDATE_ALL)
 		all += BlockPos.ZERO
-		(seat.block as? MultiblockMain)?.let { main -> main.build(level, BlockPos.ZERO, seat); all += main.spaces(BlockPos.ZERO, seat) }
+		// (A helm seat has its panel ahead, and a yoke on it.)
+		if (seat.block === AstronauticsBlocks.HELM_SEAT.get()) {
+			val ahead = BlockPos.ZERO.north()
+			level.setBlock(ahead, AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState(), Block.UPDATE_ALL)
+			(level.getBlockEntity(ahead) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.YOKE.get()))
+			all += ahead
+		}
 		val min = BlockPos(all.minOf { it.x }, all.minOf { it.y }, all.minOf { it.z })
 		val max = BlockPos(all.maxOf { it.x }, all.maxOf { it.y }, all.maxOf { it.z })
 		SubLevelAssemblyHelper.assembleBlocks(level, BlockPos(0, -1, 0), all, BoundingBox3i(min, max))
@@ -179,6 +197,13 @@ class SeatCrossingClientTest {
 		computeOnClient { it.player!!.yRot = YAW; it.player!!.xRot = PITCH }
 		waitTicks(2)
 		return computeOnClient { it.player!!.yRot to it.player!!.xRot }
+	}
+
+	/** Whether the player has a yoke, on the server and on their client, where there's one. */
+	private fun ClientGameTestContext.hands(world: TestSingleplayerContext): Boolean {
+		var there = false
+		world.onServer { server -> there = server.playerList.players.first().let { p -> Helm.held(p)?.let { (p.level().getBlockEntity(it) as? ControlPanelBlockEntity)?.flies } == true } }
+		return there && computeOnClient { mc -> FlightClient.helm?.let { mc.level!!.getBlockEntity(it) is ControlPanelBlockEntity } == true }
 	}
 
 	/** Where the player is, and what they're riding, on the server and on their client. */

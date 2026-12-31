@@ -821,7 +821,7 @@ not a way to fly (a ship's main thrust is its pilot's; a heavy ship won't hover 
 against a reference: the dimension's own frame now; near a planet, its turning ground (ω × r, blended away with height
 over the shell's first few thousand blocks, so hovering over the shell is hovering over one place, and crossing it
 jolts nothing); and a target, a station or another ship (relative dampeners: the nearest within docking range, or one
-picked from the cockpit), held still against it: both in the same fall, only their relative motion and drift taken
+picked from the control panel), held still against it: both in the same fall, only their relative motion and drift taken
 out, so a ship eases onto a station's pad as onto ground.
 
 ## Ships: engines, RCS and reaction wheels (to rework from Space Engineers' way)
@@ -834,6 +834,10 @@ push that way. For KSP's flight, by roles:
   one; still styled as another block by Copycat). As Create's casings: laid by its sheet or alloy on a block in the
   world, and shafts, cogs and pipes encased in it. To settle: what it's made of; whether it's lighter than the others,
   stands re-entry's heat, or holds air in.
+- **Inconel** (the user's; built: `AstronauticsBlocks`, `tools/inconel_textures.py`): the alloy the flight parts are made of, in brass's place in
+  their look. 3 nickel, 1 chromium and 1 iron in a superheated mixer make 5; pressed into sheets; on industrial iron, its casing (dark plate framed
+  in it, faces joined). Nickel's an ore, in the overworld as much as Create's zinc and on planets by how rich each is in it: it has to be had before
+  any flight. Chromium's crushed out of scorchia, in the nether and on volcanic ground. The parts' own recipes: to do.
 - **Hull shapes** (the user's): rockets are cylinders that come to a point, so copycat blocks that make many-sided bodies,
   taking on any full block's look (Space Casing's to start; Copycat has the taking on and giving back).
   - **What they have to make:** a body's walls round it, eight sides (45°) and sixteen (22.5° between, slopes of one in two);
@@ -846,25 +850,49 @@ push that way. For KSP's flight, by roles:
   - To check: collision (the game's shapes are boxes, a slope steps of them; what Sable's takes for a ship's); a smooth
     skin's textures over slanting faces; whether to work with Create: Copycats+'s shapes when it's installed.
 - **Engines** (the main thrusters) push only along their nozzles, on a **throttle**: a lever, set and left (up and down,
-  full, cut), not held keys. A gimballed engine tilts a few degrees to help steer. By kind: **atmospheric**
+  full, cut), not held keys. **Gimbals** (built: Gimbals): hydrogen and atmospheric engines tilt their nozzles up to 5° while
+  firing, to turn the ship before its gyroscopes and RCS are asked for the rest; an ion engine's grid is fixed. By kind: **atmospheric**
   (air-breathing: efficient, its thrust falling away as the air thins, none above it), **hydrogen** (a chemical rocket:
   anywhere, strong, thirsty), **ion** (electric: a whisper of thrust, very efficient, vacuum only).
 - **RCS jets** translate the ship (their own keys, toggled, as KSP's), hold it for the dampeners (built), and help it turn.
+  An RCS block is a hub on the hull with four small nozzles along it, each firing alone (the user's: as real ones are): none
+  pushes straight off or into the hull, so a ship needs them on its top or bottom as well as its sides.
+- **Their look** (the user's choice, built: ThrusterLook, thruster_obj.py): machinery in the open on a plate of inconel
+  casing, in copper and iron, the nozzles inconel. A casing or any
+  full block used on an engine closes it, its machinery in a casing of that block (Copycat; sneak with an empty hand to open it).
 - **Gyroscopes** are reaction wheels: turning, and holding an attitude (SAS: prograde, retrograde, normal, radial, a
   target).
-- **SAS** (built: X, on to start): the gyroscopes, and the RCS jets for what they can't, hold the ship's heading about
-  axes the pilot isn't turning; apart from the dampeners (Z, off to start: holding still where it is). What keeps a
-  rocket pointing up through its ascent (a gimbal, below, keeps it there under thrust).
+  - **Their look** (the user's pick of three; built), "Reaction Wheel" in game: a full block of inconel casing (or styled as
+    another block, by Copycat), a round window in each face and an inconel flywheel in each window, those either side on one
+    shaft: a pair for each axis. Each pair idles, and speeds up with the turn it's giving about its axis, the other way
+    round from it. The same from every side, so it has no facing. Its item's the same model, its wheels still.
+- **SAS** (built; on to start): the gyroscopes, and the RCS jets for what they can't, hold the ship's heading about
+  axes the pilot isn't turning; apart from the dampeners (off to start: holding still where it is). What keeps a
+  rocket pointing up through its ascent (engines' gimbals help keep it there under thrust).
 - **The controls' rework: modular control panels, based on Loconautics'** (in the cockpit's place; built with the flight
   computer, step 9): panel blocks, their slots holding modules, each bound to what it drives or reads (a block aboard, or
   a frequency). The throttle and switches are the ship's, so whatever sets one, the others show it. A big ship's bridge is
   these, one station each (helm, with the yoke; navigation; engineering); a small one's, one panel before its seat.
   (ComputerCraft can drive the same.)
+  **Built, its first step** (the look and the order agreed with the user, 2026-12-30): the panels and their corners, the seat, the
+  yoke, a throttle lever, a bank of four switches, an engine-cut button, gauges and the navball (`content/flight/panel`, drawn by
+  `client/flight/PanelLook`); the cockpit and control seat are gone. **Its second** (the same night): the ship's
+  actions on the hotbar (`client/flight/HelmBar`: SAS, a page of marks to hold, RCS, dampeners, engines, full, cut, let go), and SAS holding the
+  navball's marks, picked there or clicked on the ball (`content/flight/FlightMarks`: worked out the same on the server as the ball's
+  are drawn). Still to come: holding a target or a burn; groups of engines, stage, gimbal and warp; holographic boxes; frequencies.
+  - **How it's kept:** what a ship's set to (ShipSettings: throttle, SAS, RCS, dampeners, engines) is on every panel aboard, each change
+    numbered, the latest the ship's; so it goes wherever the blocks go, and a panel put aboard later takes it up. On the ground, panels that
+    touch are one. The throttle stays as it's left with nobody aboard.
+  - **How it flies:** the main engines all push along their own nozzles, as far as the throttle's set; the RCS jets, switched on, move it along
+    its axes; the dampeners hold it with the jets where neither pushes. KSP's keys: WASD and QE, Shift and Ctrl for the throttle, Z
+    full, X none, T SAS, R jets, C dampeners, HN, JL and IK to move by the jets, Alt to look round.
+  - **Fitting:** a module's used on its slot; Create's wrench takes it off; sneaking with an empty hand puts a switch, lever or gauge on the
+    next thing it can be on. A block used on the panel styles it, as the other parts.
   - **Panels turn corners,** as stairs do, shaping themselves to their neighbours: a U round a seat, say, the throttle on
     the left, the yoke in the middle, warp on the right. A block's four quarters are where its slots can be, as a stair's
     raised part is: a straight panel has 2 side by side; a corner 3, in an L, or 1, by which way it bends. A small module
-    takes one slot, a wide one (the yoke) two side by side in one block: a straight panel's, or an arm of an L, a small one
-    beside it; never a corner of 1. The slots are on the half away from the one who sits there (room for their legs), so a
+    takes one slot, a wide one (the yoke) two side by side, on one panel or straddling two; never the middle one, in a
+    corner's bend, which is turned 45 degrees (the user's rules, 2026-12-30). The slots are on the half away from the one who sits there (room for their legs), so a
     U's own corners are the 3s. A module faces the way its arm does; the one in the L's bend, half way between. A panel
     that a neighbour's coming or going would bend, its modules not fitting any more, keeps its shape: nothing's dropped.
   - **As Loconautics does it** (its source read, at github.com/Creators-of-Locomotion/Create-Loconautics; MIT but for its art,
@@ -880,7 +908,7 @@ push that way. For KSP's flight, by roles:
     finding), and Create's own did too: the move takes the ship's old blocks away, the seat's entity with them, before its
     riders are moved, and only sits them down again half a second on. So our crossings sit them down themselves, at once
     (Seated), and their look aboard is put back (SeatedLook); the mod's own later tries are left for when that can't be done.
-    A test crosses each way in all three (seatedAcrossTheShell). Through ordinary portals it's still that mod's half second.
+    A test crosses each way in Create's and in ours, the yoke still in their hands (seatedAcrossTheShell). Through ordinary portals it's still that mod's half second.
   - **The yoke** module is how a ship is flown. Clicked, seated or standing, it captures the mouse and centres it: the mouse
     then moves the yoke, not the view; Escape lets go (and doesn't open the game's menu). While it's held, the pilot's keys
     are the ship's: pitch, yaw and roll on WASD and QE; throttle up and down, full and cut (notched, set and left); RCS
@@ -892,7 +920,7 @@ push that way. For KSP's flight, by roles:
   - **Modules worked by hand:** levers (throttle, a group of engines), switches (SAS, its mode, dampeners, RCS, gimbal lock)
     and buttons (stage, cut, warp) are clicked where they are on the panel, by anyone at it. (The
     pilot, the mouse the yoke's, has them on the hotbar, or lets go first.)
-  - **Their models** are made in Blockbench, to go with Create's, whatever moves a part of its own turning or sliding about
+  - **Their models** (made by script for now, `src/main/models/flare/panel_parts_obj.py`, as the thrusters'; Blockbench's could take their place part by part) go with Create's, whatever moves a part of its own turning or sliding about
     its own pivot: the yoke's column (pitch) and wheel (roll), a throttle's handle, a lever's arm, a switch's toggle, a
     button's cap, a guard's lid, a gauge's needle. Drawn over the still housing as Create draws its moving parts, each
     where what it's bound to is, eased there; so set from the hotbar, by another player or by the autopilot, it's seen to
@@ -919,7 +947,7 @@ push that way. For KSP's flight, by roles:
     target and away from it, and the next node's burn. Its speed's under it, and what that's against, which the marks
     follow: the ground, the orbit or the target, changed by a click, and by itself on the way up and down. A module like
     the others: a wide one (two slots), a ball really turning, drawn by Flywheel; or a holographic box, for a ship with no room, or in a
-    pilot's view. What the present cockpit's hologram has (pitch, roll, heading, speed) goes into it. Clicking a mark on it
+    pilot's view. Beside the ball a screen has the body it's against, speed, altitude, heading and pitch. Clicking a mark on it
     sets SAS to hold that, if the ship can.
   - **A viewscreen** (the user's, after Star Trek's): a bridge needn't be at the hull, behind a window: it can be deep in the ship, a
     camera outside and a big screen before the seats. A block of our own, any number of them side by side one screen (as Create's
@@ -1103,7 +1131,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
 - **True north is up,** not the blocks' (Guyou's, above); the minimap turns with you or stays north up.
 - **In space, the navball** (the user's, 2026-12-30: "in space the map can have the ksp navball"; built: client/map/Navball): in the minimap's corner,
   and on the map screen at its foot, what the panel's module will be (Dampeners…, The navball): the nose the ship's if you fly it, else your own look; against
-  the body whose sphere you're in; the orbit's six marks, speed and height. SAS holding a clicked mark, targets and burns come with the flight computer.
+  the body whose sphere you're in; the orbit's six marks, speed and height. SAS holds a mark clicked on a panel's navball; targets and burns come with the flight computer.
 - **Its own scale** (the user's: as the other two mods'): the minimap, waypoints in the world, and the map with the marks on it are sized by the window,
   not by the interface's scale (MapLook.pixels: Auto; or the interface's, or so many pixels); only the map screen's buttons and words follow that.
 - **Latitude and longitude** (the user's): told under the blocks' numbers, yours and the mouse's, and on the minimap; and their lines over the map
@@ -1147,6 +1175,13 @@ landing (de-orbit, a suicide burn from the ship's mass and thrust), holding an a
 radial, a target). On exact Kepler rails every plan is closed form. It flies as a pilot does (throttling thrusters,
 turning with the ship's torque), planning apart from flying so a player can plan and fly by hand. Tiers unlocked as
 the player progresses; scriptable through ComputerCraft later.
+
+**Agreed with the user (2026-12-30), not built yet:** the computer's a block put aboard, and what it can fly grows with upgrades put in
+it: hold and burn; orbits; transfers; arrivals. Yoke, throttle, switches, gauges and navball work without one. Plans are set on the map's
+system view, burns as marks dragged on the ship's path. Taking the yoke gives the pilot the ship at once and pauses the autopilot; one
+press hands it back. Time warp is built with the plans, not after: the coast to the Moon is 44 hours. In order: panels and flying
+(built); the hotbar and holds; plans, burns and time warp; going places (circularize, transfers, meeting ships, climbing to orbit, landing);
+holograms and ComputerCraft.
 
 **Flight plans:** what it flies is a plan, a list of steps: maneuver nodes (when, which way, how much Δv), its
 captures at spheres of influence, staging, entry and landing, holds, waits. One autopilot, whoever's aboard:
@@ -1203,8 +1238,9 @@ written as a plan.
 7. Gas and dust (galaxy model, map, sky; built).
 8. Stars' lives and supernovae.
 9. The flight computer, and with it the controls' rework: modular control panels based on Loconautics' (Ships: engines, RCS
-   and reaction wheels; Dampeners and orbital mechanics).
-10. Time warp for coasting (sleeping's clock, 4.1, run by choice); hull shapes (Ships), then aerodynamics
+   and reaction wheels; Dampeners and orbital mechanics; the panels are built), with time warp for coasting (sleeping's clock, 4.1, run
+   by choice).
+10. Hull shapes (Ships), then aerodynamics
     by their faces, Mach effects and sound; planets' surfaces.
 
 **To do besides:**
@@ -1416,7 +1452,7 @@ written as a plan.
     to bury. The overworld's and the nether's are as the game has them. That many times as many veins, wherever the game or
     a mod would put them (an ore feature, whose blocks say which ore it is; ancient debris too, on worlds made as the nether is).
     Create's lumps in layers go into the land's own rock, on Earth too, and on a planet there are as many of each as it's rich in what
-    its stone's crushed for (`astronautics:bears/zinc` and the like, tags of blocks: asurine, crimsite, ochrum, veridium; a pack or mod
+    its stone's crushed for (`astronautics:bears/zinc` and the like, tags of blocks: asurine, crimsite, ochrum, veridium, scorchia; a pack or mod
     adds its own). The game's large veins, copper and iron, are where the game has them with so many times as much ore in their stone,
     and none at all where there's none of it. A planet's own biomes, the top 25 blocks of its ground, have the ores of what's under
     them (`Ores.shallow`): before, its cliffs had none.
