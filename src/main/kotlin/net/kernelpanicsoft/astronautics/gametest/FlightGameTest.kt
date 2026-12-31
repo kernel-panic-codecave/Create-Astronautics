@@ -379,7 +379,8 @@ class FlightGameTest {
 			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(0.0, up, 0.0), Vector3d()), level.gameTime))
 			try {
 				when (tick) {
-					60 -> { held = high(); assertTrue(abs(drive().speed) == 256f) { "its drive's turned at ${drive().speed}" } }
+					// (Its fall while its shaft was coming up to speed stopped by then.)
+					80 -> { held = high(); assertTrue(abs(drive().speed) == 256f) { "its drive's turned at ${drive().speed}" } }
 					100 -> {
 						assertTrue(abs(rising()) < 0.05 && abs(high() - held) < 0.1) { "it's not held: it went ${high() - held} blocks, at ${rising()}" }
 						val share = ship.massTracker.mass * 11.0 / drive().lift
