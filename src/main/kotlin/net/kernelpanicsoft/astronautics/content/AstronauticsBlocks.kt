@@ -26,6 +26,7 @@ import net.minecraft.world.item.CreativeModeTab
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Rarity
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.SoundType
 import net.minecraft.world.level.block.entity.BlockEntityType
@@ -215,6 +216,9 @@ object AstronauticsBlocks {
 	/** Matter that pushes space out instead of drawing it in, held as that is: what warp drives run on, with that. */
 	val EXOTIC_MATTER: DeferredItem<Item> = ITEMS.register("exotic_matter") { -> Item(Item.Properties().stacksTo(16)) }
 
+	/** The Ender Dragon's heart (DragonHearts): a warp core's made round one. */
+	val DRAGON_HEART: DeferredItem<Item> = ITEMS.register("dragon_heart") { -> Item(Item.Properties().stacksTo(16).rarity(Rarity.EPIC).fireResistant()) }
+
 	private fun ring(): BlockBehaviour.Properties =
 		BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLUE).strength(4.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK)
 
@@ -335,6 +339,7 @@ object AstronauticsBlocks {
 				output.accept(ACCELERATOR_BOOSTER.get())
 				output.accept(BEAM_LINE.get())
 				output.accept(EXOTIC_MATTER.get())
+				output.accept(DRAGON_HEART.get())
 				output.accept(ION_THRUSTER_ITEM.get())
 				output.accept(HYDROGEN_THRUSTER_ITEM.get())
 				output.accept(ATMOSPHERIC_THRUSTER_ITEM.get())

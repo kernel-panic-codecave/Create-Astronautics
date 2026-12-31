@@ -83,6 +83,7 @@
     "SpaceChunkSaveMixin",
     "SpaceShipHeightMixin",
     "ShipGravityMixin",
+    "DragonHeartMixin",
     "SpaceBelowWorldMixin",
     "SpaceGravityMixin",
     "SpaceDragMixin",

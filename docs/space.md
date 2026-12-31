@@ -1073,6 +1073,9 @@ push that way. For KSP's flight, by roles:
   up to five boosters (an impulse engine's coils) at the sixths of its ring. It has no push of its own: beams are led into it by beam lines, from synchrotrons and from
   smaller accelerators, one ring feeding one. What pushes is radius × beam; it takes on half as much again as it's sent, and a fifth of that more with each booster (three
   times, with five), up to its own radius. A bead of degenerate matter takes it 24 ingots; exotic matter four beads and four times as long, and a ring 96 across at full beam.
+- **The dragon's heart** (the user's, 2026-12-31: a reason to kill it; built: DragonHearts): with the rift over the outer islands the dragon could be passed by, so it's what
+  guards warp. Killed, it leaves its heart by the portal its death opens, and a warp core's made round one (a compact drive too, being made of a core): one for each ship. Brought
+  back with end crystals it has another.
 - **Warp's fuel** (built: WarpPower.takes): a bead of each in the core or the compact drive, 16 at most, by hand or by pipe. One of each is some 5 light years between stars
   whatever the drive's size, as far at a low warp as at a high one; a compact drive's gets about half as far (`flight.warp_fuel`).
 - **Feeding the accelerator** (the user's): its ring can be boosted with impulse parts, and fed by many synchrotrons round it, as real ones are by smaller
@@ -1084,7 +1087,7 @@ push that way. For KSP's flight, by roles:
 - **How they look** (the user's picks; the synchrotron built, SynchrotronLook): the synchrotron a round ring of any size, laid like track. The accelerator a bigger one in the same style, its
   beam pipe held by sets of three containment rings that touch nothing, afloat over aresite as the maglev is and turning slowly as it runs; the beams meet
   in an open frame, in three rings one inside another.
-- So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
+- So: synchrotron, impulse, the rift past Neptune (Natural wormholes), the End, its dragon's heart, accelerator, warp, the stars. Strongholds' portals don't
   shorten it (EndPortals), unless the config has them lead to the End.
 - **Mars first** (the user's, 2026-12-31): Mars is reached on ordinary engines with time warp, a long journey, and what makes impulse
   engines possible is found there: **aresite**, a natural room-temperature superconductor, a dark metallic crystal. The synchrotron's magnets

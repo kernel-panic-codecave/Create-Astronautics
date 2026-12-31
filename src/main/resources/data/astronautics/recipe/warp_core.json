@@ -16,12 +16,15 @@
     },
     "C": {
       "item": "astronautics:inconel_casing"
+    },
+    "H": {
+      "item": "astronautics:dragon_heart"
     }
   },
   "pattern": [
-    "SBS",
-    "PXP",
-    "SCS"
+    "SXS",
+    "PHP",
+    "CBC"
   ],
   "result": {
     "count": 1,

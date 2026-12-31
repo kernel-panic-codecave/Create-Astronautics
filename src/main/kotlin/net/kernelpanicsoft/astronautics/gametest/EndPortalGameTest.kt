@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.gametest
 
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.physics.galaxy.StarId
 import net.kernelpanicsoft.astronautics.world.EndPortals
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
@@ -11,6 +12,7 @@ import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.EntityType
+import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.context.UseOnContext
@@ -19,8 +21,11 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.EndPortalBlock
 import net.minecraft.world.level.block.EndPortalFrameBlock
+import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.level.dimension.end.EndDragonFight
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
+import java.util.Optional
 
 /** Strongholds' portals (EndPortals). */
 @Suppress("unused")
@@ -53,6 +58,24 @@ class EndPortalGameTest {
 		val others = (1L..6L).mapNotNull { EndPortals.world(level.server, it) }
 		assertTrue(others.size == 6 && others.map { it.first.id }.toSet().size > 3) { "six portals lead to ${others.map { StarId.format(it.first.id) }}" }
 		for (block in blocks) level.setBlock(block, Blocks.AIR.defaultBlockState(), 2)
+		succeed()
+	}
+
+	/** The dragon killed, its heart's by the portal, on the ground; and there's no warp core without one. */
+	@GameTest(template = SMALL, batch = "astronautics_dragon_heart", timeoutTicks = 200)
+	fun GameTestHelper.theDragonLeavesItsHeart() {
+		val end = level.server.getLevel(Level.END)!!
+		for (x in -1..1) for (z in -1..1) end.getChunk(x, z)
+		val dragon = EntityType.ENDER_DRAGON.create(end)!!
+		val portal = end.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, BlockPos.ZERO)
+		EndDragonFight(end, 0L, EndDragonFight.Data(false, false, true, false, Optional.of(dragon.uuid), Optional.of(portal), Optional.empty())).setDragonKilled(dragon)
+		// (What's put in a chunk nobody's by is only found by going through them all.)
+		val hearts = end.allEntities.filterIsInstance<ItemEntity>().filter { it.item.`is`(AstronauticsBlocks.DRAGON_HEART.get()) }
+		CreateAstronautics.LOGGER.info("Dragon's heart test: {} by {}", hearts.map { it.position() }, portal)
+		assertTrue(hearts.size == 1 && hearts[0].position().distanceTo(Vec3.atCenterOf(portal)) < 20.0) { "${hearts.size} hearts" }
+		hearts.forEach { it.discard() }
+		val core = level.recipeManager.byKey(CreateAstronautics.id("warp_core")).orElseThrow().value()
+		assertTrue(core.ingredients.any { it.test(ItemStack(AstronauticsBlocks.DRAGON_HEART.get())) }) { "a warp core takes no heart" }
 		succeed()
 	}
 }

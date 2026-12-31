@@ -874,6 +874,7 @@ internal object AstronauticsLang {
 		add(AstronauticsBlocks.SYNCHROTRON_CAVITY_ITEM.get(), "Synchrotron Cavity")
 		add(AstronauticsBlocks.DEGENERATE_MATTER.get(), "Bead of Degenerate Matter")
 		add(AstronauticsBlocks.EXOTIC_MATTER.get(), "Bead of Exotic Matter")
+		add(AstronauticsBlocks.DRAGON_HEART.get(), "Dragon Heart")
 		add(AstronauticsBlocks.CONTAINMENT_RING.get(), "Containment Ring")
 		add(AstronauticsBlocks.ACCELERATOR_BOOSTER.get(), "Accelerator Booster")
 		add(AstronauticsBlocks.BEAM_LINE.get(), "Beam Line")
