@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.content
 
+import com.simibubi.create.content.decoration.encasing.CasingBlock
 import com.simibubi.create.content.trains.track.TrackBlock
 import com.simibubi.create.content.trains.track.TrackBlockItem
 import dev.nyon.klf.MOD_BUS
@@ -119,6 +120,30 @@ object AstronauticsBlocks {
 		Block(BlockBehaviour.Properties.of().mapColor(color).strength(0.5f).sound(SoundType.SAND))
 	}
 
+	/**
+	 * Inconel, an alloy that stands great heat (3 nickel, 1 chromium, 1 iron, superheated): what flight parts are made of. Its
+	 * casing: dark plate framed in it, joined face to face as Create's are (AstronauticsClient). Nickel's dug, on Earth and, by how
+	 * rich each is in it, on planets (Ores); chromium's crushed out of scorchia.
+	 */
+	val INCONEL_BLOCK = metal("inconel_block", MapColor.TERRACOTTA_WHITE)
+	val INCONEL_CASING: DeferredBlock<CasingBlock> = BLOCKS.register("inconel_casing") { ->
+		CasingBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK))
+	}
+	val NICKEL_BLOCK = metal("nickel_block", MapColor.SAND)
+	val CHROMIUM_BLOCK = metal("chromium_block", MapColor.COLOR_LIGHT_BLUE)
+	val RAW_NICKEL_BLOCK = metal("raw_nickel_block", MapColor.SAND, SoundType.STONE)
+	val NICKEL_ORE = metal("nickel_ore", MapColor.STONE, SoundType.STONE, 3.0f, 3.0f)
+	val DEEPSLATE_NICKEL_ORE = metal("deepslate_nickel_ore", MapColor.DEEPSLATE, SoundType.DEEPSLATE, 4.5f, 3.0f)
+	val METAL_ITEMS: List<DeferredItem<out Item>> = listOf(NICKEL_ORE, DEEPSLATE_NICKEL_ORE, RAW_NICKEL_BLOCK, NICKEL_BLOCK, CHROMIUM_BLOCK, INCONEL_BLOCK, INCONEL_CASING).map { block ->
+		ITEMS.register(block.id.path) { -> BlockItem(block.get(), Item.Properties()) }
+	} + listOf("raw_nickel", "nickel_ingot", "nickel_nugget", "crushed_raw_chromium", "chromium_ingot", "chromium_nugget", "inconel_ingot", "inconel_nugget", "inconel_sheet").map { name ->
+		ITEMS.register(name) { -> Item(Item.Properties()) }
+	}
+
+	private fun metal(name: String, color: MapColor, sound: SoundType = SoundType.METAL, hardness: Float = 5.0f, resistance: Float = 6.0f): DeferredBlock<Block> = BLOCKS.register(name) { ->
+		Block(BlockBehaviour.Properties.of().mapColor(color).strength(hardness, resistance).sound(sound).requiresCorrectToolForDrops())
+	}
+
 	val WARP_CORE_ITEM = ITEMS.register("warp_core") { -> BlockItem(WARP_CORE.get(), Item.Properties()) }
 	val WARP_COIL_ITEM = ITEMS.register("warp_coil") { -> BlockItem(WARP_COIL.get(), Item.Properties()) }
 
@@ -202,6 +227,7 @@ object AstronauticsBlocks {
 				output.accept(DRY_CLAY_ITEM.get())
 				output.accept(THERMAL_VENT_ITEM.get())
 				REGOLITH_ITEMS.forEach { output.accept(it.get()) }
+				METAL_ITEMS.forEach { output.accept(it.get()) }
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())
 				output.accept(ION_THRUSTER_ITEM.get())

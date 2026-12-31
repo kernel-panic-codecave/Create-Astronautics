@@ -553,5 +553,8 @@ internal object AstronauticsLang {
 
 	private fun ALanguageProvider.items() {
 		add(AstronauticsBlocks.BLACK_HOLE_ITEM.get(), "Black Hole")
+		val metals = mapOf("inconel_block" to "Block of Inconel", "nickel_block" to "Block of Nickel", "chromium_block" to "Block of Chromium", "raw_nickel_block" to "Block of Raw Nickel")
+		// (The rest are called what their ids say: Deepslate Nickel Ore, Crushed Raw Chromium.)
+		for (item in AstronauticsBlocks.METAL_ITEMS) add(item.get(), metals[item.id.path] ?: item.id.path.split('_').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } })
 	}
 }

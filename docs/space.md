@@ -834,6 +834,10 @@ push that way. For KSP's flight, by roles:
   one; still styled as another block by Copycat). As Create's casings: laid by its sheet or alloy on a block in the
   world, and shafts, cogs and pipes encased in it. To settle: what it's made of; whether it's lighter than the others,
   stands re-entry's heat, or holds air in.
+- **Inconel** (the user's; built: `AstronauticsBlocks`, `tools/inconel_textures.py`): the alloy the flight parts are made of, in brass's place in
+  their look. 3 nickel, 1 chromium and 1 iron in a superheated mixer make 5; pressed into sheets; on industrial iron, its casing (dark plate framed
+  in it, faces joined). Nickel's an ore, in the overworld as much as Create's zinc and on planets by how rich each is in it: it has to be had before
+  any flight. Chromium's crushed out of scorchia, in the nether and on volcanic ground. The parts' own recipes: to do.
 - **Hull shapes** (the user's): rockets are cylinders that come to a point, so copycat blocks that make many-sided bodies,
   taking on any full block's look (Space Casing's to start; Copycat has the taking on and giving back).
   - **What they have to make:** a body's walls round it, eight sides (45°) and sixteen (22.5° between, slopes of one in two);
@@ -1415,7 +1419,7 @@ written as a plan.
     to bury. The overworld's and the nether's are as the game has them. That many times as many veins, wherever the game or
     a mod would put them (an ore feature, whose blocks say which ore it is; ancient debris too, on worlds made as the nether is).
     Create's lumps in layers go into the land's own rock, on Earth too, and on a planet there are as many of each as it's rich in what
-    its stone's crushed for (`astronautics:bears/zinc` and the like, tags of blocks: asurine, crimsite, ochrum, veridium; a pack or mod
+    its stone's crushed for (`astronautics:bears/zinc` and the like, tags of blocks: asurine, crimsite, ochrum, veridium, scorchia; a pack or mod
     adds its own). The game's large veins, copper and iron, are where the game has them with so many times as much ore in their stone,
     and none at all where there's none of it. A planet's own biomes, the top 25 blocks of its ground, have the ores of what's under
     them (`Ores.shallow`): before, its cliffs had none.

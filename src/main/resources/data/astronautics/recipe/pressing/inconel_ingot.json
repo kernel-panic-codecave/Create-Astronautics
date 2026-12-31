@@ -1,0 +1,13 @@
+{
+  "type": "create:pressing",
+  "ingredients": [
+    {
+      "tag": "c:ingots/inconel"
+    }
+  ],
+  "results": [
+    {
+      "id": "astronautics:inconel_sheet"
+    }
+  ]
+}
