@@ -13,12 +13,17 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 
+/** A block entity that's part of a ship's flight: it adds itself to its ship's [ShipParts], each kind its own way; known to [Flight] while it's loaded. */
+interface FlightPart {
+	fun addTo(parts: ShipParts) {}
+}
+
 /**
  * A part of a ship's flight (thruster, gyroscope, control panel): known to [Flight] while it's loaded, so the ship it's on
  * finds it each physics step. Its casing may be styled as another block ([material], Copycat: drawn in its texture),
  * kept and sent to clients with each part's own state ([writeSynced]).
  */
-open class FlightPartBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockState) : BlockEntity(type, pos, state) {
+open class FlightPartBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockState) : BlockEntity(type, pos, state), FlightPart {
 	/** The block its casing is styled as, or null (its own metal). */
 	var material: BlockState? = null
 		private set
@@ -62,7 +67,4 @@ open class FlightPartBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state:
 		super.setRemoved()
 		level?.let { Flight.unload(it, worldPosition) }
 	}
-
-	/** Adds this part to its ship's [parts] (each kind of part its own way). */
-	open fun addTo(parts: ShipParts) {}
 }

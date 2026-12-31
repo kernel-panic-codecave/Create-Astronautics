@@ -1,5 +1,11 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.content.flight.AntigravityDriveBlockEntity
+import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour
+import com.simibubi.create.foundation.blockEntity.SmartBlockEntity
+import com.simibubi.create.content.kinetics.base.DirectionalKineticBlock
+import com.simibubi.create.AllBlocks
 import net.kernelpanicsoft.astronautics.time.LocalClocks
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterKind
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
@@ -111,10 +117,10 @@ class FlightGameTest {
 	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], RCS
 	 * blocks on its sides, top and bottom too, pushing each way along each of its axes.
 	 */
-	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean, vararg more: BlockPos): ServerSubLevel {
+	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean, vararg more: BlockPos, engine: Block = AstronauticsBlocks.HYDROGEN_THRUSTER.get()): ServerSubLevel {
 		val placed = HashMap<BlockPos, BlockState>()
 		fun at(x: Int, y: Int, z: Int) = origin.offset(x, y, z)
-		fun thruster(nozzle: Direction) = AstronauticsBlocks.HYDROGEN_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
+		fun thruster(nozzle: Direction) = engine.defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
 		fun jet(off: Direction) = AstronauticsBlocks.RCS_JET.get().defaultBlockState().setValue(DirectionalBlock.FACING, off)
 		for (x in 0..2) for (z in 0..2) placed[at(x, 0, z)] = Blocks.STONE.defaultBlockState()
 		placed[at(1, 0, 3)] = thruster(Direction.SOUTH)
@@ -134,6 +140,18 @@ class FlightGameTest {
 		val min = BlockPos(all.minOf { it.x }, all.minOf { it.y }, all.minOf { it.z })
 		val max = BlockPos(all.maxOf { it.x }, all.maxOf { it.y }, all.maxOf { it.z })
 		return SubLevelAssemblyHelper.assembleBlocks(level, at(1, 0, 1), all, BoundingBox3i(min, max))
+	}
+
+	/** A compact antigravity drive on a motor turning it as fast as can be, on the platform of a ship to be built round [origin]; and [ballast] blocks a side under it. */
+	private fun drive(level: ServerLevel, origin: BlockPos, ballast: Int = 0): Array<BlockPos> {
+		val motor = origin.offset(1, 1, 2)
+		val drive = motor.above()
+		level.setBlock(motor, AllBlocks.CREATIVE_MOTOR.get().defaultBlockState().setValue(DirectionalKineticBlock.FACING, Direction.UP), Block.UPDATE_ALL)
+		(level.getBlockEntity(motor) as SmartBlockEntity).getBehaviour(ScrollValueBehaviour.TYPE)!!.setValue(256)
+		level.setBlock(drive, AstronauticsBlocks.COMPACT_ANTIGRAVITY_DRIVE.get().defaultBlockState(), Block.UPDATE_ALL)
+		val under = (0 until ballast).flatMap { x -> (0 until ballast).map { z -> origin.offset(1 + x - ballast / 2, -1, 1 + z - ballast / 2) } }
+		for (at in under) level.setBlock(at, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL)
+		return (under + motor + drive).toTypedArray()
 	}
 
 	private fun GameTestHelper.buildShip(gyroscope: Boolean = true): ServerSubLevel {
@@ -337,6 +355,66 @@ class FlightGameTest {
 		fly(ship, PilotInput(Vector3d(), Vector3d()), 60, dampeners to 1f) {
 			val now = ship.logicalPose().transformPosition(Vector3d(ship.massTracker.centerOfMass ?: Vector3d()))
 			assertTrue(now.y - start.y < -1.0) { "A ship with no RCS jets held itself up on its dampeners (moved ${now.y - start.y} blocks)" }
+		}
+	}
+
+	/** Switched on, an antigravity drive holds its ship up with nothing else; its pilot raises and lowers it; not turned, or off, it falls. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_antigravity", timeoutTicks = 400)
+	fun GameTestHelper.antigravityCarriesItsShip() {
+		clearHoles()
+		keepChunksLoaded()
+		val level = level as ServerLevel
+		val origin = absolutePos(BlockPos(8, 24, 8))
+		val ship = buildShipIn(level, origin, false, *drive(level, origin))
+		val on = ControlChannels.ANTIGRAVITY.get()
+		fun drive() = Flight.loaded(level).firstNotNullOf { at -> (level.getBlockEntity(at) as? AntigravityDriveBlockEntity)?.takeIf { PilotInput.shipAt(level, at) == ship.uniqueId } }
+		fun rising() = handle(ship).getLinearVelocity(Vector3d()).y
+		fun high() = ship.logicalPose().position().y()
+		var tick = 0
+		var held = 0.0
+		onEachTick {
+			tick++
+			val up = if (tick in 101..140) 1.0 else if (tick in 141..180) -1.0 else 0.0
+			if (tick == 3) set(level, ship, on to 1f)
+			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(0.0, up, 0.0), Vector3d()), level.gameTime))
+			try {
+				when (tick) {
+					60 -> { held = high(); assertTrue(abs(drive().speed) == 256f) { "its drive's turned at ${drive().speed}" } }
+					100 -> {
+						assertTrue(abs(rising()) < 0.05 && abs(high() - held) < 0.1) { "it's not held: it went ${high() - held} blocks, at ${rising()}" }
+						val share = ship.massTracker.mass * 11.0 / drive().lift
+						assertTrue(abs(drive().effort - share) < 0.15 * share) { "its drive's at ${drive().effort} of what it can, with $share to carry" }
+					}
+					140 -> assertTrue(rising() in 6.5..8.5) { "raised at ${rising()}" }
+					180 -> { assertTrue(rising() in -8.5..-6.5) { "lowered at ${rising()}" }; set(level, ship, on to 0f) }
+					200 -> { assertTrue(rising() < -12.0) { "switched off, it's going ${rising()}" }; assertTrue(drive().effort == 0f) { "switched off, its drive's at ${drive().effort}" }; remove(ship); succeed() }
+				}
+			} catch (e: Throwable) { remove(ship); throw e }
+		}
+	}
+
+	/** An antigravity drive fills its three by three by two on the shaft it's put on, takes its turning, and goes whole. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_antigravity_block", timeoutTicks = 60)
+	fun GameTestHelper.antigravityDriveIsOneBlock() {
+		val shaft = BlockPos(8, 2, 8)
+		setBlock(shaft, AllBlocks.CREATIVE_MOTOR.get().defaultBlockState().setValue(DirectionalKineticBlock.FACING, Direction.UP))
+		val at = absolutePos(shaft)
+		hand().also { player ->
+			val stack = ItemStack(AstronauticsBlocks.ANTIGRAVITY_DRIVE_ITEM.get())
+			player.setItemInHand(InteractionHand.MAIN_HAND, stack)
+			stack.useOn(UseOnContext(level, player, InteractionHand.MAIN_HAND, stack, BlockHitResult(Vec3(at.x + 0.5, at.y + 1.0, at.z + 0.5), Direction.UP, at, false)))
+		}
+		val main = shaft.above()
+		val state = getBlockState(main)
+		assertTrue(state.block === AstronauticsBlocks.ANTIGRAVITY_DRIVE.get() && state.getValue(DirectionalKineticBlock.FACING) == Direction.UP) { "there's $state on the shaft" }
+		val all = (-1..1).flatMap { x -> (-1..1).flatMap { z -> (0..1).map { y -> main.offset(x, y, z) } } }
+		assertTrue(all.filter { it != main }.all { getBlockState(it).block === AstronauticsBlocks.BOUNDING.get() }) { "it isn't three by three by two" }
+		runAfterDelay(20) {
+			val drive = level.getBlockEntity(absolutePos(main)) as AntigravityDriveBlockEntity
+			assertTrue(abs(drive.speed) == 16f && abs(drive.lift - AstronauticsConfig.Server.Flight.antigravityLift / 16) < 1e-6) { "turned at ${drive.speed} it lifts ${drive.lift}" }
+			level.destroyBlock(absolutePos(all.last()), false)
+			assertTrue(all.all { getBlockState(it).isAir }) { "some of it's left" }
+			succeed()
 		}
 	}
 
@@ -936,6 +1014,10 @@ class FlightGameTest {
 		for (c in kept.filter { it !in near && it.getChessboardDistance(at) > 5 && it.getChessboardDistance(ChunkPos(0, 0)) > 4 }) { kept.remove(c); level.setChunkForced(c.x, c.z, false) }
 	}
 
+	/** The same of a ship with an ion engine, hardly any good in thick air, and an antigravity drive to carry it. */
+	@GameTest(template = MEDIUM, batch = "astronautics_go_up_carried", timeoutTicks = 40_000)
+	fun GameTestHelper.takesOffCarried() = asked("takesOffCarried") { up(null, carried = true) }
+
 	/** Off the ground on Earth and up into orbit: the autopilot flies it all, through the top of the air's level and round. */
 	@GameTest(template = MEDIUM, batch = "astronautics_go_up", timeoutTicks = 40_000)
 	fun GameTestHelper.takesOffToOrbit() = asked("takesOffToOrbit") { up(null) }
@@ -945,7 +1027,7 @@ class FlightGameTest {
 	fun GameTestHelper.fliesWhatWasPlannedOnTheGround() = asked("fliesWhatWasPlannedOnTheGround") { up(400.0) }
 
 	/** Sent up from the ground on Earth; with a burn planned there for [then] seconds after it's up, only as far as for that. */
-	private fun GameTestHelper.up(then: Double?) {
+	private fun GameTestHelper.up(then: Double?, carried: Boolean = false) {
 		val server = level.server
 		val overworld = server.overworld()
 		val galaxy = GalaxyWorld.of(server)
@@ -965,7 +1047,7 @@ class FlightGameTest {
 			if (tick == 2) {
 				val origin = absolutePos(BlockPos(8, 80, 8))
 				overworld.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
-				id = buildShipIn(overworld, origin, false, origin.offset(2, 1, 1)).uniqueId
+				id = (if (carried) buildShipIn(overworld, origin, false, origin.offset(2, 1, 1), *drive(overworld, origin), engine = AstronauticsBlocks.ION_THRUSTER.get()) else buildShipIn(overworld, origin, false, origin.offset(2, 1, 1))).uniqueId
 			}
 			if (tick < 5) return@onEachTick
 			val (inside, ship) = find(server, id!!) ?: return@onEachTick
@@ -1107,12 +1189,16 @@ class FlightGameTest {
 	@GameTest(template = MEDIUM, batch = "astronautics_go_down", timeoutTicks = 20_000)
 	fun GameTestHelper.landsOnTheMoon() = asked("landsOnTheMoon") { down(null) }
 
+	/** The same of one too heavy for its engine to hold up even there, with an antigravity drive to carry it. */
+	@GameTest(template = MEDIUM, batch = "astronautics_go_down_carried", timeoutTicks = 20_000)
+	fun GameTestHelper.landsCarried() = asked("landsCarried") { down(null, carried = true) }
+
 	/** Over the Moon's ground but some way aside of its place, as [landsOnTheMoon] ends: let down there, with nothing loaded under it but by itself. */
 	@GameTest(template = MEDIUM, batch = "astronautics_let_down", timeoutTicks = 4000)
 	fun GameTestHelper.letDownOnTheMoon() = asked("letDownOnTheMoon") { down(2000.0) }
 
 	/** From orbit round the Moon, or [high] blocks over its ground, onto it. */
-	private fun GameTestHelper.down(high: Double?) {
+	private fun GameTestHelper.down(high: Double?, carried: Boolean = false) {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
@@ -1144,7 +1230,10 @@ class FlightGameTest {
 				for (x in -3..3) for (z in -3..3) { inside.setChunkForced(x, z, true); forced.getOrPut(inside) { HashSet() } += ChunkPos(x, z) }
 				val origin = BlockPos(0, 64, 0)
 				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
-				id = buildShipIn(inside, origin, false, origin.offset(2, 1, 1)).uniqueId
+				id = (if (carried) buildShipIn(inside, origin, false, origin.offset(2, 1, 1), *drive(inside, origin, 13), engine = AstronauticsBlocks.ION_THRUSTER.get()).also {
+					val weight = it.massTracker.mass * SphereFrames.gm(moon) / SphereFrames.trueRadius(moon).pow(2)
+					assertTrue(weight > ThrusterKind.ION.thrust, "its engine's enough for it: it weighs $weight")
+				} else buildShipIn(inside, origin, false, origin.offset(2, 1, 1))).uniqueId
 			}
 			if (tick < 10) return@onEachTick
 			val (inside, ship) = find(server, id!!) ?: return@onEachTick

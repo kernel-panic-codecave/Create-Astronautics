@@ -5,14 +5,15 @@ import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
-import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.content.flight.Antigravity
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.FlightMarks
 import net.kernelpanicsoft.astronautics.content.flight.Gimbals
-import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.FlightPart
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
@@ -41,6 +42,8 @@ import kotlin.math.sqrt
  * - Gyroscopes turn it toward the turn its pilot wants (or hold its heading, SAS on), cancelling the thrusters'
  *   own torque, with up to their torque together; RCS jets in use add what they can't. SAS may hold its nose to one of the
  *   navball's marks instead (FlightMarks): turned there and kept there as it moves, but while its pilot turns it away.
+ *
+ * - Antigravity drives, when they're on, carry its weight where there's any, and its pilot's up and down raise and lower it (Antigravity).
  *
  * - Impulse engines switched to impulse push the space round the ship instead of it (ImpulseDrive).
  *
@@ -98,7 +101,7 @@ object FlightPhysics {
 			if (!container.inBounds(pos)) continue
 			val ship = container.getPlot(ChunkPos(pos))?.subLevel as? ServerSubLevel ?: continue
 			if (ship.isRemoved) continue
-			val part = level.getBlockEntity(pos) as? FlightPartBlockEntity ?: continue
+			val part = level.getBlockEntity(pos) as? FlightPart ?: continue
 			part.addTo(ships.getOrPut(ship) { ShipParts() })
 		}
 		val dt = event.timeStep
@@ -107,7 +110,7 @@ object FlightPhysics {
 	}
 
 	private fun fly(subLevel: ServerSubLevel, ship: ShipParts, tick: Long, dt: Double, system: SubLevelPhysicsSystem) {
-		val idle = { ship.thrusters.forEach { it.entity.fire(0.0) }; ship.gyroscopes.forEach { it.drive() } }
+		val idle = { ship.thrusters.forEach { it.entity.fire(0.0) }; ship.gyroscopes.forEach { it.drive() }; ship.antigravity.forEach { it.carry(0.0) } }
 		if (ship.panels.isEmpty()) return idle()
 		val set = ShipPanels.agree(ship.panels)
 		val controls = Flight.controls(subLevel.uniqueId, tick)
@@ -166,8 +169,25 @@ object FlightPhysics {
 		// (Where the main engines push, or its pilot moves it by its jets, the dampeners leave it be.)
 		val pushed = Vector3d()
 		if (main > 0.0) for (t in ship.thrusters) if (!t.rcs) pushed.fma(t.thrust * main, t.direction)
+		// (Its antigravity drives: what its computer has them carry, or, switched on, its weight.)
+		val lifts = ship.antigravity.sumOf { it.lift } / mass
+		val carried = Vector3d()
+		val climbing = Vector3d()
+		if (lifts > 0.0) {
+			val pulled = gravity.length()
+			if (guided != null) guided.lift?.let { pose.transformNormalInverse(carried.set(it)) }
+			else if (set.on(ControlChannels.ANTIGRAVITY.get()) && pulled > 1e-6) {
+				val up = Vector3d(gravity).div(-pulled)
+				val wanted = controls.move.dot(up)
+				if (abs(wanted) > 1e-3) climbing.set(up)
+				carried.set(up).mul(Antigravity.carries(pulled, velocity.dot(up), wanted * Antigravity.CLIMBS, abs(pushed.dot(up)) > 1e-3 * mass, flight.dampenerTime, lifts))
+			}
+			if (carried.length() > lifts) carried.normalize(lifts)
+			gravity.add(carried)
+		}
+		for (drive in ship.antigravity) drive.carry(if (lifts > 0.0) carried.length() / lifts else 0.0)
 		val moved = BooleanArray(3) { rcs && abs(controls.move[it]) > 1e-3 }
-		val held = BooleanArray(3) { dampeners && !moved[it] && abs(pushed[it]) < 1e-3 * mass }
+		val held = BooleanArray(3) { dampeners && !moved[it] && abs(pushed[it]) < 1e-3 * mass && abs(climbing[it]) < 0.5 }
 		for (axis in 0..2) {
 			if (!held[axis]) offset.setComponent(axis, 0.0)
 			if (abs(controls.turn[axis]) > 1e-3) turned.setComponent(axis, 0.0)
@@ -273,6 +293,7 @@ object FlightPhysics {
 			if (throttle[i] <= 0.0) continue
 			forces.applyAndRecordPointForce(t.at, Vector3d(t.direction).mul(t.thrust * throttle[i] * dt))
 		}
+		if (carried.lengthSquared() > 0.0) forces.applyAndRecordPointForce(com, Vector3d(carried).mul(mass * dt))
 		if (DEBUG && tick % 10 == 0L) CreateAstronautics.LOGGER.info("Flight {}: v {} spin {} g {}; wanted {}; throttles {}; torque {} gyro {} (limit {}); inertia {}",
 			subLevel.uniqueId, velocity, spin, gravity, wanted.toList(), throttle.toList(), torque, gyro, gyroLimit, inertia)
 		// (Each gyroscope shows its share about each axis: its wheels spin by it.)
@@ -280,6 +301,6 @@ object FlightPhysics {
 		for (g in ship.gyroscopes) g.drive((gyro.x * share).toFloat(), (gyro.y * share).toFloat(), (gyro.z * share).toFloat())
 		if (gyro.lengthSquared() > 0.0) forces.forceTotal.applyTorqueImpulse(gyro.mul(dt))
 		// (Awake while it pushes: Sable wakes a body only when its forces change, and a held thrust doesn't.)
-		if (throttle.any { it > 0.0 } || gyro.lengthSquared() > 0.0) handle?.applyLinearAndAngularImpulse(Vector3d(), Vector3d(), true)
+		if (throttle.any { it > 0.0 } || gyro.lengthSquared() > 0.0 || carried.lengthSquared() > 0.0) handle?.applyLinearAndAngularImpulse(Vector3d(), Vector3d(), true)
 	}
 }

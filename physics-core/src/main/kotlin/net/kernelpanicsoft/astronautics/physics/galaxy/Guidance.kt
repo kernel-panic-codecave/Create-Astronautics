@@ -5,6 +5,7 @@ import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -12,11 +13,21 @@ import kotlin.math.sqrt
 /**
  * Flying up to orbit and down from it on an engine (docs/space.md: the autopilot), round a body of pull [gm] turning [turn] radians a second
  * about its north (y): which way to push and how hard, asked again all the way (as Apollo's was). Places from its middle, along axes that
- * don't turn; any units, the same throughout.
+ * don't turn; any units, the same throughout. Something else aboard may hold it up besides its engine, as hard as [carry] at most (an
+ * acceleration) and no harder than it's pulled: antigravity.
  */
-class Guidance(private val gm: Double, private val turn: Double) {
-	/** How to push now: [thrust] (an acceleration), till [left] seconds on. */
-	class Push(val thrust: DoubleArray, val left: Double)
+class Guidance(private val gm: Double, private val turn: Double, private val carry: Double = 0.0) {
+	/** How to push now: [thrust] (an acceleration) on its engine, held up by [lift] besides, till [left] seconds on. */
+	class Push(val thrust: DoubleArray, val left: Double, val lift: Double = 0.0)
+
+	/** How hard it can be held up at [d] from the middle. */
+	fun holds(d: Double): Double = min(carry, gm / (d * d))
+
+	/** How much of [push] at [r] is held up, its engine to give the rest. */
+	private fun held(r: DoubleArray, push: DoubleArray): Double = if (carry <= 0.0) 0.0 else length(r).let { d -> (dot(push, r) / d).coerceIn(0.0, holds(d)) }
+
+	/** [push] at [r] less what's held up. */
+	private fun rest(r: DoubleArray, push: DoubleArray): DoubleArray = held(r, push).let { h -> val d = length(r); DoubleArray(3) { push[it] - h * r[it] / d } }
 
 	/** How the ground goes at [r]. */
 	fun ground(r: DoubleArray): DoubleArray = doubleArrayOf(turn * r[2], 0.0, -turn * r[0])
@@ -60,7 +71,7 @@ class Guidance(private val gm: Double, private val turn: Double) {
 			val aside = DoubleArray(3) { k -> (over[k] - (v[k] - rising * up[k])) / STOPS }
 			val l = length(aside); val lean = LEAN * hard
 			for (k in 0..2) aside[k] *= if (l > lean) lean / max(l, 1e-30) else 1.0
-			return Push(DoubleArray(3) { hard * up[it] + aside[it] }, Double.POSITIVE_INFINITY)
+			return Push(DoubleArray(3) { hard * up[it] + aside[it] }, Double.POSITIVE_INFINITY, if (hard > 0.0) holds(d) else 0.0)
 		}
 		val rising = dot(v, up)
 		val way = cross(north, up).let { w -> val l = length(w); DoubleArray(3) { w[it] / l } }
@@ -74,12 +85,15 @@ class Guidance(private val gm: Double, private val turn: Double) {
 		// (How long that takes, by how much of the push is left for it from holding it up.)
 		var left = want / push
 		var lift = 0.0
+		var held = 0.0
 		repeat(12) {
-			lift = (6.0 * (radius - d) / (left * left) - 4.0 * rising / left + g - fast * fast / d).coerceIn(-LIFTS * push, LIFTS * push)
+			val up = (6.0 * (radius - d) / (left * left) - 4.0 * rising / left + g - fast * fast / d).coerceIn(-LIFTS * push, LIFTS * push + holds(d))
+			held = up.coerceIn(0.0, holds(d))
+			lift = up - held
 			left = 0.5 * left + 0.5 * want / sqrt(push * push - lift * lift)
 		}
 		val along = sqrt(push * push - lift * lift)
-		return Push(DoubleArray(3) { lift * up[it] + along * way[it] + aside * side[it] }, left)
+		return Push(DoubleArray(3) { lift * up[it] + along * way[it] + aside * side[it] }, left, held)
 	}
 
 	/**
@@ -130,7 +144,7 @@ class Guidance(private val gm: Double, private val turn: Double) {
 	}
 
 	/** To come to be over [site] (a place now), going as the ground there but for [sinking] down, in [left] seconds: how to push now. */
-	fun brake(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, left: Double): Push = Push(aimed(r, v, site, sinking, left).first, left)
+	fun brake(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, left: Double): Push = aimed(r, v, site, sinking, left).first.let { Push(rest(r, it), left, held(r, it)) }
 
 	private fun aimed(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, left: Double): Pair<DoubleArray, DoubleArray> {
 		val there = turned(site, left)
@@ -142,7 +156,7 @@ class Guidance(private val gm: Double, private val turn: Double) {
 
 	/** The easiest way to come so over [site] from here: how long it's to take, and the hardest it's to be pushed for it. */
 	fun easiest(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, most: Double): Pair<Double, Double> {
-		fun hard(left: Double) = aimed(r, v, site, sinking, left).let { (a, b) -> max(length(a), length(b)) }
+		fun hard(left: Double) = aimed(r, v, site, sinking, left).let { (a, b) -> max(length(rest(r, a)), length(rest(turned(site, left), b))) }
 		var best = length(DoubleArray(3) { v[it] - ground(r)[it] }) / most
 		var least = hard(best)
 		var by = 1.25

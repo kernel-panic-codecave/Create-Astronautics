@@ -196,6 +196,16 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.flight.gyro_torque.comment"),
 				default = 3000.0,
 			)
+			val antigravityLift by double(
+				title = Component.translatable("config.astronautics.flight.antigravity_lift"),
+				comment = Component.translatable("config.astronautics.flight.antigravity_lift.comment"),
+				default = 12000.0,
+			)
+			val compactLift by double(
+				title = Component.translatable("config.astronautics.flight.compact_lift"),
+				comment = Component.translatable("config.astronautics.flight.compact_lift.comment"),
+				default = 1200.0,
+			)
 			val turnRate by double(
 				title = Component.translatable("config.astronautics.flight.turn_rate"),
 				comment = Component.translatable("config.astronautics.flight.turn_rate.comment"),

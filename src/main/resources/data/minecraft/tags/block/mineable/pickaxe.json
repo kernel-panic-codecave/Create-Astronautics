@@ -8,6 +8,8 @@
     "astronautics:warp_coil",
     "astronautics:warp_core",
     "astronautics:compact_warp_drive",
+    "astronautics:antigravity_drive",
+    "astronautics:compact_antigravity_drive",
     "astronautics:impulse_engine",
     "astronautics:inconel_block",
     "astronautics:inconel_casing",

@@ -55,6 +55,9 @@ class Footprint(private val offsets: List<Triple<Int, Int, Int>>, private val pa
 		/** A 3 x 3 x 3 cube round the main block (a large thruster). */
 		val CUBE = Footprint((-1..1).flatMap { r -> (-1..1).flatMap { u -> (-1..1).map { b -> Triple(r, u, b) } } }.filter { it != Triple(0, 0, 0) }, standoff = 1)
 
+		/** Three across and two deep, the main block in the middle of the side it stands on (an antigravity drive). */
+		val DRUM = Footprint((-1..1).flatMap { r -> (-1..1).flatMap { u -> (0..1).map { b -> Triple(r, u, b) } } }.filter { it != Triple(0, 0, 0) })
+
 		/** Right and up for a block facing [facing] (up is north for blocks facing up or down). */
 		private fun axes(facing: Direction): Pair<Direction, Direction> {
 			val up = if (facing.axis == Direction.Axis.Y) Direction.NORTH else Direction.UP

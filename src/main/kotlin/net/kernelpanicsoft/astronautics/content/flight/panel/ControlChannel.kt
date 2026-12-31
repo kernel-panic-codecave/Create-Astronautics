@@ -87,6 +87,9 @@ object ControlChannels {
 	/** Its warp drives run, as far up as the throttle (WarpFlight). */
 	val WARP = channel("warp", ControlChannel.Kind.SWITCH)
 
+	/** Its antigravity drives carry its weight (Antigravity). */
+	val ANTIGRAVITY = channel("antigravity", ControlChannel.Kind.SWITCH)
+
 	/** Its flight computer flies the plan's burns, if it has the program to (FlightComputers). */
 	val AUTOPILOT = channel("autopilot", ControlChannel.Kind.SWITCH)
 

@@ -1,0 +1,34 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "E": {
+      "item": "minecraft:end_stone"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "H": {
+      "item": "create:shaft"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "1": {
+      "item": "astronautics:compact_antigravity_drive"
+    }
+  },
+  "pattern": [
+    " SCS ",
+    "SEEES",
+    "CE1EC",
+    "SEEES",
+    " SHS "
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:antigravity_drive"
+  },
+  "show_notification": false
+}

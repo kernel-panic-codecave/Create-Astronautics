@@ -303,6 +303,13 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				val gyroscope = blockModels().getExistingFile(modLoc("block/reaction_wheel"))
 				simpleBlock(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
 				simpleBlockItem(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
+				// (Drawn whole by their renderer, AntigravityLook; made with its meshes, src/main/models/flare/antigrav_obj.py, for their items and broken bits.)
+				val antigravity = blockModels().getExistingFile(modLoc("block/thruster/antigravity_drive"))
+				directionalBlock(AstronauticsBlocks.ANTIGRAVITY_DRIVE.get(), antigravity)
+				simpleBlockItem(AstronauticsBlocks.ANTIGRAVITY_DRIVE.get(), antigravity)
+				val small = blockModels().getExistingFile(modLoc("block/thruster/compact_antigravity_drive"))
+				simpleBlock(AstronauticsBlocks.COMPACT_ANTIGRAVITY_DRIVE.get(), small)
+				simpleBlockItem(AstronauticsBlocks.COMPACT_ANTIGRAVITY_DRIVE.get(), small)
 				// (Made by hand's scripts: panel_parts_obj.py. The panel's is its item's, and its crumbs': it draws itself, PanelLook.)
 				for (block in listOf(AstronauticsBlocks.CONTROL_PANEL.get(), AstronauticsBlocks.HELM_SEAT.get())) {
 					val model = blockModels().getExistingFile(modLoc("block/${BuiltInRegistries.BLOCK.getKey(block).path}"))

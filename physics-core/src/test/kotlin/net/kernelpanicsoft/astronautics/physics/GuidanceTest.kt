@@ -21,6 +21,8 @@ class GuidanceTest {
 
 	private fun length(a: DoubleArray) = sqrt(a.sumOf { it * it })
 
+	private fun fly(r: DoubleArray, v: DoubleArray, push: Guidance.Push) = fly(r, v, DoubleArray(3) { push.thrust[it] + push.lift * r[it] / length(r) })
+
 	private fun fly(r: DoubleArray, v: DoubleArray, thrust: DoubleArray) {
 		val dt = 0.05
 		val d = length(r)
@@ -32,22 +34,25 @@ class GuidanceTest {
 
 	@Test
 	fun risesToOrbit() {
-		for (most in listOf(12.0, 20.0, 40.0)) for (latitude in listOf(0.0, 0.8, 1.5)) {
+		// (With no more than a third of its weight to push with, but for antigravity to carry it.)
+		for ((most, carry) in listOf(12.0 to 0.0, 20.0 to 0.0, 40.0 to 0.0, 3.0 to 12.0, 6.0 to 7.0, 20.0 to 12.0)) for (latitude in listOf(0.0, 0.8, 1.5)) {
+			val guidance = Guidance(gm, turn, carry)
 			val r = at(latitude, 1.0, radius)
 			val v = guidance.ground(r)
 			val to = 1.04 * radius
 			var t = 0.0
 			val north = guidance.round(r, v)
-			while (t < 3000.0) {
+			while (t < 6000.0) {
 				val push = guidance.rise(r, v, most, to, 1.002 * shell, north) ?: break
+				assertTrue(push.lift in 0.0..minOf(carry, gm / length(r).let { it * it }) + 1e-9, "held up by ${push.lift}")
 				assertTrue(length(push.thrust) < 1.05 * most, "pushed ${length(push.thrust)} of $most")
 				if (push.left < 0.05) break
-				fly(r, v, push.thrust)
+				fly(r, v, push)
 				assertTrue(length(r) > 0.9999 * radius, "into the ground after $t s")
 				t += 0.05
 			}
 			val conic = Conic(r, v, gm, 0.0)
-			println("risen with $most from $latitude in $t s: ${conic.periapsis / radius} to ${conic.apoapsis / radius}")
+			println("risen with $most and $carry from $latitude in $t s: ${conic.periapsis / radius} to ${conic.apoapsis / radius}")
 			assertTrue(conic.periapsis > 1.03 * radius && conic.apoapsis < 1.05 * radius, "${conic.periapsis / radius} to ${conic.apoapsis / radius} after $t")
 		}
 	}
@@ -91,7 +96,8 @@ class GuidanceTest {
 
 	@Test
 	fun comesDownOverItsPlace() {
-		for (most in listOf(13.0, 20.0, 40.0)) for ((latitude, tilt) in listOf(0.0 to 0.0, 0.3 to 0.5, 0.9 to 0.2)) {
+		for ((most, carry) in listOf(13.0 to 0.0, 20.0 to 0.0, 40.0 to 0.0, 5.0 to 12.0, 13.0 to 12.0)) for ((latitude, tilt) in listOf(0.0 to 0.0, 0.3 to 0.5, 0.9 to 0.2)) {
+			val guidance = Guidance(gm, turn, carry)
 			val d = 1.04 * radius
 			val speed = sqrt(gm / d)
 			var conic = Conic(doubleArrayOf(d, 0.0, 0.0), doubleArrayOf(0.0, speed * sin(tilt), -speed * cos(tilt)), gm, 0.0)
@@ -112,7 +118,7 @@ class GuidanceTest {
 			while (t < end - 0.5) {
 				val push = guidance.brake(r, v, guidance.turned(site, t), 100.0, end - t)
 				hardest = maxOf(hardest, length(push.thrust))
-				fly(r, v, push.thrust)
+				fly(r, v, push)
 				lowest = minOf(lowest, length(r) / shell)
 				t += 0.05
 			}
@@ -121,7 +127,7 @@ class GuidanceTest {
 			val off = length(DoubleArray(3) { r[it] - there[it] })
 			val ground = guidance.ground(r)
 			val drift = length(DoubleArray(3) { v[it] - ground[it] + 100.0 * r[it] / length(r) })
-			println("down with $most to $latitude, tilt $tilt: turned by ${burn.size}, started ${over - start} before it, for $takes s; hardest ${hardest / most}, lowest $lowest; $off off, drifting $drift")
+			println("down with $most and $carry to $latitude, tilt $tilt: turned by ${burn.size}, started ${over - start} before it, for $takes s; hardest ${hardest / most}, lowest $lowest; $off off, drifting $drift")
 			assertTrue(off < 300.0 && drift < 0.5 * most + 5.0 && hardest < most && lowest > 1.0)
 		}
 	}

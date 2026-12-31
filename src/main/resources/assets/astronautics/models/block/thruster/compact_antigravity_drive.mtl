@@ -1,0 +1,19 @@
+# src/main/models/flare/thruster_obj.py
+newmtl casing
+Kd 1.00 1.00 1.00
+map_Kd #casing
+newmtl metal
+Kd 1.00 1.00 1.00
+map_Kd #metal
+newmtl glow
+Kd 0.80 0.50 1.00
+map_Kd #glow
+newmtl stone
+Kd 1.00 1.00 1.00
+map_Kd #stone
+newmtl shaft
+Kd 1.00 1.00 1.00
+map_Kd #shaft
+newmtl shaft_end
+Kd 1.00 1.00 1.00
+map_Kd #shaft_end

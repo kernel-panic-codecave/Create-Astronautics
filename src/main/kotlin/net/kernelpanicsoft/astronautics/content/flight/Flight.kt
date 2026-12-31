@@ -88,10 +88,11 @@ class ThrusterKind(val id: String, val propulsion: Propulsion, val footprint: Fo
 class ShipThruster(val entity: ThrusterNozzle, val at: Vector3d, val direction: Vector3d, val axis: Int, val sign: Int, var thrust: Double, val rcs: Boolean,
 	val propulsion: Propulsion)
 
-/** A ship's flight parts, as each adds itself ([FlightPartBlockEntity.addTo]). */
+/** A ship's flight parts, as each adds itself ([FlightPart.addTo]). */
 class ShipParts {
 	val thrusters = ArrayList<ShipThruster>()
 	val gyroscopes = ArrayList<GyroscopeBlockEntity>()
+	val antigravity = ArrayList<AntigravityDriveBlockEntity>()
 	val panels = ArrayList<ControlPanelBlockEntity>()
 	val computers = ArrayList<FlightComputerBlockEntity>()
 }

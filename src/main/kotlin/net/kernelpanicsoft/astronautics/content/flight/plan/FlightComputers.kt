@@ -10,7 +10,7 @@ import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.networking.ServerboundPacket
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.content.flight.Flight
-import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.FlightPart
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseDrive
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
@@ -85,8 +85,8 @@ object FlightComputers {
 	/** Hands on the yoke harder than this take it from the autopilot. */
 	private const val TAKES = 0.3
 
-	/** Where an autopilot's turning its ship: [nose] (its engines' push, the ship's own axes) to [way] (the level's). */
-	class Steering(val nose: Vector3d, val way: Vector3d, val tick: Long)
+	/** Where an autopilot's turning its ship: [nose] (its engines' push, the ship's own axes) to [way] (the level's); and what its antigravity drives are to hold it up by ([lift], the level's). */
+	class Steering(val nose: Vector3d, val way: Vector3d, val tick: Long, val lift: Vector3d? = null)
 
 	/** A ship's burn under way or worked out: which, the orbit it's to end on round [body], and the way it was last to push. */
 	private class Running(val burn: Burn, val body: PlayBody, val target: Conic, val began: Boolean, val way: Vector3d, val until: Long)
@@ -295,7 +295,7 @@ object FlightComputers {
 		val now = going.t
 		if (plan.before && local != null) Arrivals.waits(id, local)
 		val parts = ShipParts()
-		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPartBlockEntity)?.addTo(parts)
+		for (pos in Flight.loaded(level)) if (PilotInput.shipAt(level, pos) == id) (level.getBlockEntity(pos) as? FlightPart)?.addTo(parts)
 		// (Its main engines all together: which way they push it, and how hard, in blocks a second a second.)
 		val push = Vector3d()
 		val air = if (local == null) 0.0 else DimensionPhysicsData.getAirPressure(level, ship.logicalPose().position())
@@ -322,13 +322,13 @@ object FlightComputers {
 			return null
 		}
 		// (Up from the ground, or down to it.)
-		Arrivals.fly(level, ship, plan, going, local, pull) { aboardTold(level, computers, it) }?.let { flown ->
+		Arrivals.fly(level, ship, plan, going, local, pull, parts.antigravity.sumOf { it.lift } / mass) { aboardTold(level, computers, it) }?.let { flown ->
 			if (flown.plan !== plan) for (computer in computers) computer.adopt(flown.plan)
 			running.remove(id)
 			val thrust = flown.thrust ?: return null.also { if (steering.remove(id) != null) panel(level, id)?.let { ShipPanels.set(level, it, ControlChannels.THROTTLE.get(), 0f) } }
 			val guide = BurnGuide(Vector3d(thrust).normalize(), max(flown.speed, 0.0), flown.left, flown.from, now >= flown.from)
 			if (local == null && !guide.burning) Voyages.waits(level, ship)
-			fly(level, ship, computers, push, pull, guide, now, thrust.length())
+			fly(level, ship, computers, push, pull, guide, now, thrust.length(), lift = flown.lift)
 			return guide
 		}
 		// (Up, it's at warp from here.)
@@ -410,11 +410,11 @@ object FlightComputers {
 
 	private fun panel(level: ServerLevel, ship: UUID): BlockPos? = Flight.loaded(level).firstOrNull { PilotInput.shipAt(level, it) == ship && level.getBlockState(it).block === AstronauticsBlocks.CONTROL_PANEL.get() }
 
-	/** [ship] turned to its burn and its engines run (to push just [thrust], if it's given; at [impulse]), if its autopilot's on and has the program for it. */
-	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double, thrust: Double? = null, impulse: Boolean = false) {
+	/** [ship] turned to its burn and its engines run (to push just [thrust], if it's given, held up by [lift]; at [impulse]), if its autopilot's on and has the program for it. */
+	private fun fly(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, push: Vector3d, pull: Double, guide: BurnGuide, now: Double, thrust: Double? = null, impulse: Boolean = false, lift: Vector3d? = null) {
 		val id = ship.uniqueId
 		val nose = Vector3d(push).normalize()
-		val panel = steer(level, ship, computers, nose, guide, pull > 1e-9, now) ?: return
+		val panel = steer(level, ship, computers, nose, guide, pull > 1e-9, now, lift?.takeIf { guide.burning }) ?: return
 		val set = ShipPanels.of(level, panel)
 		if (!guide.burning) return
 		val off = ship.logicalPose().transformNormal(Vector3d(nose)).dot(guide.way)
@@ -428,7 +428,7 @@ object FlightComputers {
 	}
 
 	/** [ship]'s [nose] turned to its [guide]'s way, if its autopilot's on, has the program for it and is [able]: its panel, then; null if it's not to be, or a hand's taken it. */
-	private fun steer(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, nose: Vector3d, guide: BurnGuide, able: Boolean, now: Double): BlockPos? {
+	private fun steer(level: ServerLevel, ship: ServerSubLevel, computers: List<FlightComputerBlockEntity>, nose: Vector3d, guide: BurnGuide, able: Boolean, now: Double, lift: Vector3d? = null): BlockPos? {
 		val id = ship.uniqueId
 		val panel = panel(level, id) ?: return null
 		val set = ShipPanels.of(level, panel)
@@ -447,7 +447,7 @@ object FlightComputers {
 			aboardTold(level, computers, Component.translatable("message.astronautics.computer.taken"))
 			return null
 		}
-		steering[id] = Steering(nose, guide.way, level.gameTime)
+		steering[id] = Steering(nose, guide.way, level.gameTime, lift)
 		return panel
 	}
 

@@ -5,6 +5,9 @@ import com.simibubi.create.content.trains.track.TrackBlock
 import com.simibubi.create.content.trains.track.TrackBlockItem
 import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.content.flight.AntigravityDriveBlock
+import net.kernelpanicsoft.astronautics.content.flight.AntigravityDriveBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.CompactAntigravityDriveBlock
 import net.kernelpanicsoft.astronautics.content.flight.BoundingBlock
 import net.kernelpanicsoft.astronautics.content.flight.BoundingBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockItem
@@ -258,6 +261,15 @@ object AstronauticsBlocks {
 	val GYROSCOPE: DeferredBlock<GyroscopeBlock> = BLOCKS.register("gyroscope") { ->
 		GyroscopeBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion())
 	}
+	/** Antigravity drives ([Antigravity]): a wheel of end stone, spun; and the one-block one. */
+	val ANTIGRAVITY_DRIVE: DeferredBlock<AntigravityDriveBlock> = BLOCKS.register("antigravity_drive") { -> AntigravityDriveBlock(antigravity()) }
+	val COMPACT_ANTIGRAVITY_DRIVE: DeferredBlock<CompactAntigravityDriveBlock> = BLOCKS.register("compact_antigravity_drive") { -> CompactAntigravityDriveBlock(antigravity()) }
+	private fun antigravity() = BlockBehaviour.Properties.of().mapColor(MapColor.SAND).strength(3.0f, 9.0f).sound(SoundType.NETHERITE_BLOCK).lightLevel { 5 }.noOcclusion()
+	val ANTIGRAVITY_DRIVE_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<AntigravityDriveBlockEntity>> = BLOCK_ENTITY_TYPES.register("antigravity_drive") { ->
+		BlockEntityType.Builder.of({ pos, state -> AntigravityDriveBlockEntity(ANTIGRAVITY_DRIVE_ENTITY.get(), pos, state) }, ANTIGRAVITY_DRIVE.get(), COMPACT_ANTIGRAVITY_DRIVE.get()).build(null)
+	}
+	val ANTIGRAVITY_DRIVE_ITEM = ITEMS.register("antigravity_drive") { -> MultiblockItem(ANTIGRAVITY_DRIVE.get(), Item.Properties()) }
+	val COMPACT_ANTIGRAVITY_DRIVE_ITEM = ITEMS.register("compact_antigravity_drive") { -> BlockItem(COMPACT_ANTIGRAVITY_DRIVE.get(), Item.Properties()) }
 	/** What makes a ship left in orbit a satellite ([Satellites]). */
 	val SURVEY_SCANNER: DeferredBlock<SurveyScannerBlock> = BLOCKS.register("survey_scanner") { ->
 		SurveyScannerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion())
@@ -349,6 +361,8 @@ object AstronauticsBlocks {
 				output.accept(RCS_JET_ITEM.get())
 				output.accept(IMPULSE_ENGINE_ITEM.get())
 				output.accept(GYROSCOPE_ITEM.get())
+				output.accept(ANTIGRAVITY_DRIVE_ITEM.get())
+				output.accept(COMPACT_ANTIGRAVITY_DRIVE_ITEM.get())
 				output.accept(CONTROL_PANEL_ITEM.get())
 				ControlModules.items.forEach { output.accept(it.get()) }
 				output.accept(HELM_SEAT_ITEM.get())

@@ -46,6 +46,9 @@ internal class Shine(private val dark: Vector3f, private val mid: Vector3f, priv
 		/** Red to orange: an impulse deck's back. */
 		val RED = Shine(Vector3f(0.13f, 0.035f, 0.03f), Vector3f(0.95f, 0.24f, 0.06f), Vector3f(1f, 0.68f, 0.32f))
 
+		/** Violet, as end stone's lift shines. */
+		val VIOLET = Shine(Vector3f(0.09f, 0.04f, 0.14f), Vector3f(0.55f, 0.24f, 0.95f), Vector3f(0.92f, 0.76f, 1f))
+
 		/** A crest passing at [phase] (whole turns), 0..1. */
 		fun crest(phase: Float): Float = cos(phase * 2f * PI.toFloat()).coerceAtLeast(0f).pow(4)
 	}

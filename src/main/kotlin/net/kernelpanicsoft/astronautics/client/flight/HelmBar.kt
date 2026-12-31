@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.client.flight
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterKind
 import net.kernelpanicsoft.astronautics.client.map.MapLook
 import net.kernelpanicsoft.astronautics.client.map.Navball
+import net.kernelpanicsoft.astronautics.content.flight.AntigravityDriveBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
@@ -37,7 +38,7 @@ import kotlin.math.sin
  */
 object HelmBar {
 	/** What the ship has, of what the actions are for. */
-	private class Has(val turns: Boolean, val jets: Boolean, val engines: Boolean, val marks: Set<FlightMark>, val flies: Boolean, val impulse: Boolean, val warp: Boolean)
+	private class Has(val turns: Boolean, val jets: Boolean, val engines: Boolean, val marks: Set<FlightMark>, val flies: Boolean, val impulse: Boolean, val warp: Boolean, val lifts: Boolean)
 
 	/** One of them: its [name], whether it's on ([lit]), whether the ship has anything for it ([able]), its sign ([icon], about its middle), and what it does. */
 	private class Action(val name: () -> Component, val lit: (ShipSettings) -> Boolean = { false }, val able: (Has) -> Boolean = { true }, val icon: Sign.() -> Unit, val act: () -> Unit)
@@ -77,6 +78,7 @@ object HelmBar {
 			switch(ControlChannels.ENGINES.get(), Has::engines) { line(-2.0, -6.0, 2.0, -6.0); line(-2.0, -6.0, -4.5, 1.0); line(2.0, -6.0, 4.5, 1.0); line(-4.5, 1.0, 4.5, 1.0); line(-2.0, 3.0, 0.0, 7.0); line(2.0, 3.0, 0.0, 7.0) },
 			switch(ControlChannels.IMPULSE.get(), Has::impulse) { line(-6.0, -4.0, 6.0, -4.0); line(-6.0, 0.0, 6.0, 0.0); line(-6.0, -4.0, -6.0, 0.0); line(6.0, -4.0, 6.0, 0.0); for (x in listOf(-4.0, 0.0, 4.0)) line(x, 2.5, x, 6.5) },
 			switch(ControlChannels.WARP.get(), Has::warp) { for ((x, wide) in listOf(-6.5 to 5.0, -3.5 to 3.0, 3.5 to 3.0, 6.5 to 5.0)) line(x, -wide, x, wide); line(-1.5, 0.0, 0.0, -1.5); line(0.0, -1.5, 1.5, 0.0); line(1.5, 0.0, 0.0, 1.5); line(0.0, 1.5, -1.5, 0.0) },
+			switch(ControlChannels.ANTIGRAVITY.get(), Has::lifts) { line(-6.0, 2.0, 6.0, 2.0); line(-6.0, 5.0, 6.0, 5.0); line(-6.0, 2.0, -6.0, 5.0); line(6.0, 2.0, 6.0, 5.0); arrow(0.0, -1.0, 0.0, 7.0) },
 			Action(words("full"), { it[ControlChannels.THROTTLE.get()] >= 1f }, Has::engines, { for (y in listOf(-5.0, 0.0, 5.0)) { line(-5.0, y + 2, 0.0, y - 2); line(0.0, y - 2, 5.0, y + 2) } }) { send(ControlChannels.THROTTLE.get(), 1f) },
 			Action(words("cut"), { it[ControlChannels.THROTTLE.get()] <= 0f }, Has::engines, { line(-5.0, -5.0, 5.0, 5.0); line(-5.0, 5.0, 5.0, -5.0) }) { send(ControlChannels.THROTTLE.get(), 0f) },
 			switch(ControlChannels.AUTOPILOT.get(), Has::flies) { ring(2.0); for (n in 0 until 20) { val a = n * PI / 10; line(7 * cos(a), 4 * sin(a), 7 * cos(a + PI / 10), 4 * sin(a + PI / 10)) }; line(3.5, -6.0, 6.5, -6.0); line(5.0, -7.5, 5.0, -4.5) },
@@ -175,7 +177,7 @@ object HelmBar {
 		val kinds = parts.mapNotNull { (level.getBlockState(it).block as? ThrusterBlock)?.kind }
 		val jets = kinds.any { it.rcs }
 		val marks = (level.getBlockEntity(at) as? ControlPanelBlockEntity)?.let { (FlightEffects.of(it, PanelLook) as PanelEffect).attitude.marks }.orEmpty()
-		return Has(jets || parts.any { level.getBlockEntity(it) is GyroscopeBlockEntity }, jets, kinds.any { !it.rcs }, marks.mapTo(HashSet()) { it.first }, FlightComputers.aboard(level, at).any { it.flies }, kinds.any { it === ThrusterKind.IMPULSE }, ship != null && WarpDrive.loaded(level).any { PilotInput.shipAt(level, it) == ship }).also { has = it }
+		return Has(jets || parts.any { level.getBlockEntity(it) is GyroscopeBlockEntity }, jets, kinds.any { !it.rcs }, marks.mapTo(HashSet()) { it.first }, FlightComputers.aboard(level, at).any { it.flies }, kinds.any { it === ThrusterKind.IMPULSE }, ship != null && WarpDrive.loaded(level).any { PilotInput.shipAt(level, it) == ship }, parts.any { level.getBlockEntity(it) is AntigravityDriveBlockEntity }).also { has = it }
 	}
 
 	private const val SLOT = 20
