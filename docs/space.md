@@ -1021,7 +1021,8 @@ push that way. For KSP's flight, by roles:
     many other planets have it: open.
   - It levitates over magnets, and maglev trains are to use that (the user's): a track of magnets, aresite in the bogies. Pure, it pushes a
     field out and floats without locking; what locks one in place is its flaws holding the field (flux pinning), so for that it's
-    doped (the user's). With what: open (zinc suggested, Create's own). Perhaps warp coils too, later.
+    doped (the user's), with zinc, Create's own (agreed). Doped, it's what the synchrotron's and the impulse engine's coils take too:
+    pinning's what lets one carry a big current in a strong field. Perhaps warp coils too, later.
 - **Time warp's limit** (Flight computer, below) is for this: a ship's run at most 1 000 times as fast, and never past a tenth of light
   altogether, so it brings the Moon and Mars near and leaves the far planets and the stars to impulse and warp.
 - **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it.
