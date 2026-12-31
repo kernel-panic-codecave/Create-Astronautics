@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
+import com.mojang.blaze3d.vertex.ByteBufferBuilder
 import com.mojang.blaze3d.vertex.PoseStack
 import foundry.veil.api.client.render.VeilRenderBridge
 import foundry.veil.api.flare.EffectHost
@@ -10,7 +11,6 @@ import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.entity.BlockEntity
@@ -37,10 +37,12 @@ abstract class FlareBlockRenderer<T : FlightPartBlockEntity>(private val look: F
 		effect.step(brightness(light, partialTick), partialTick)
 		val template = template(entity)?.let(FlareEffectManager::getTemplate)
 		if (SolidParts.drawnByRenderer(entity)) {
-			SolidParts.draw(entity, look, effect, poseStack, buffers)
-			// (Flare draws its effects now, blended, writing no depth; the solid batch would draw at the frame's end,
-			// over them: drawn first.)
-			if (template != null) (buffers as? MultiBufferSource.BufferSource)?.endBatch(RenderType.solid())
+			// (Flare draws its effects now, blended, writing no depth; the frame's own solid batch would draw at its end,
+			// over them. So drawn here and now, in a batch of their own: the frame's can't be told to under a shader pack,
+			// Iris's leaving out endBatch for one render type.)
+			val solids = if (template != null) SOLIDS else buffers
+			SolidParts.draw(entity, look, effect, poseStack, solids)
+			if (template != null) SOLIDS.endBatch()
 		}
 		if (template == null) return
 		poseStack.pushPose()
@@ -53,6 +55,11 @@ abstract class FlareBlockRenderer<T : FlightPartBlockEntity>(private val look: F
 	private fun brightness(packed: Int, partialTick: Float): Float {
 		val sky = Minecraft.getInstance().level?.getSkyDarken(partialTick) ?: 1f
 		return max(LightTexture.block(packed) / 15f, LightTexture.sky(packed) / 15f * sky)
+	}
+
+	private companion object {
+		/** Solid parts drawn at once, before their effects. */
+		val SOLIDS: MultiBufferSource.BufferSource = MultiBufferSource.immediate(ByteBufferBuilder(1 shl 18))
 	}
 
 	override fun shouldRenderOffScreen(entity: T): Boolean = true

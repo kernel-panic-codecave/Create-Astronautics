@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.Noises
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
@@ -240,31 +241,30 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 		client {
 			// Thrusters' Flare effects, from their Blockbench models.
 			addProvider(isClient) { output, _ -> FlareThrusterAssets(output) }
-			// Flight parts: placeholder models (vanilla textures) until their Flare effects; a thruster's nozzle is its
-			// model's top, turned to its facing.
+			// Flight parts. Near by, thrusters are drawn by their look (ThrusterLook), their items by models made with its
+			// meshes (src/main/models/flare/thruster_obj.py); far off (ships' LODs) they're these, a box over their
+			// footprint, turned to their facing.
 			blockStates {
-				// (Model frame: facing up, the nozzle on top; a box over the footprint: 1 x 2 x 1 small, 3 x 3 x 3 large.)
-				fun thruster(block: Block, side: String, nozzle: String) {
+				// (Model frame: facing up, the nozzle on top; 1 x 2 x 1 small, 3 x 3 x 3 large.)
+				fun thruster(block: ThrusterBlock, side: ResourceLocation, nozzle: ResourceLocation) {
 					val name = BuiltInRegistries.BLOCK.getKey(block).path
-					val (from, to) = (block as ThrusterBlock).kind.footprint.modelBox()
-					fun box(model: String, from: FloatArray, to: FloatArray) = blockModels().getBuilder(model).parent(blockModels().getExistingFile(mcLoc("block/block")))
-						.texture("side", mcLoc(side)).texture("nozzle", mcLoc(nozzle)).texture("back", mcLoc("block/smooth_stone")).texture("particle", mcLoc(side))
+					val casing = modLoc("block/inconel_casing")
+					val (from, to) = block.kind.footprint.modelBox()
+					if (block.kind.rcs) to[1] = 12f
+					directionalBlock(block, blockModels().getBuilder(name).parent(blockModels().getExistingFile(mcLoc("block/block")))
+						.texture("side", side).texture("nozzle", nozzle).texture("back", casing).texture("particle", casing)
 						.element().from(from[0], from[1], from[2]).to(to[0], to[1], to[2])
-						.allFaces { dir, face -> face.uvs(0f, 0f, 16f, 16f).texture(if (dir == Direction.UP) "#nozzle" else if (dir == Direction.DOWN) "#back" else "#side") }.end()
-					directionalBlock(block, box(name, from, to))
-					// (In inventories: the same box scaled into one block and centred, so the usual block display fits it.)
-					val scale = 16f / (0..2).maxOf { to[it] - from[it] }
-					val itemFrom = FloatArray(3) { 8f - (to[it] - from[it]) * scale / 2 }
-					val itemTo = FloatArray(3) { 8f + (to[it] - from[it]) * scale / 2 }
-					simpleBlockItem(block, box("${name}_inventory", itemFrom, itemTo))
+						.allFaces { dir, face -> face.uvs(0f, 0f, 16f, 16f).texture(if (dir == Direction.UP) "#nozzle" else if (dir == Direction.DOWN) "#back" else "#side") }.end())
+					simpleBlockItem(block, blockModels().getExistingFile(modLoc("block/thruster/$name")))
 				}
-				thruster(AstronauticsBlocks.ION_THRUSTER.get(), "block/iron_block", "block/sea_lantern")
-				thruster(AstronauticsBlocks.HYDROGEN_THRUSTER.get(), "block/iron_block", "block/blast_furnace_front_on")
-				thruster(AstronauticsBlocks.ATMOSPHERIC_THRUSTER.get(), "block/iron_block", "block/iron_trapdoor")
-				thruster(AstronauticsBlocks.LARGE_ION_THRUSTER.get(), "block/iron_block", "block/sea_lantern")
-				thruster(AstronauticsBlocks.LARGE_HYDROGEN_THRUSTER.get(), "block/iron_block", "block/blast_furnace_front_on")
-				thruster(AstronauticsBlocks.LARGE_ATMOSPHERIC_THRUSTER.get(), "block/iron_block", "block/iron_trapdoor")
-				thruster(AstronauticsBlocks.RCS_JET.get(), "block/cut_copper", "block/observer_front")
+				fun create(texture: String) = ResourceLocation.fromNamespaceAndPath("create", "block/$texture")
+				val dark = create("dark_metal_block")
+				val iron = create("industrial_iron_block")
+				val copper = create("copper/copper_roof_top")
+				for (block in listOf(AstronauticsBlocks.HYDROGEN_THRUSTER, AstronauticsBlocks.LARGE_HYDROGEN_THRUSTER,
+					AstronauticsBlocks.ATMOSPHERIC_THRUSTER, AstronauticsBlocks.LARGE_ATMOSPHERIC_THRUSTER)) thruster(block.get(), iron, dark)
+				for (block in listOf(AstronauticsBlocks.ION_THRUSTER, AstronauticsBlocks.LARGE_ION_THRUSTER)) thruster(block.get(), copper, dark)
+				thruster(AstronauticsBlocks.RCS_JET.get(), modLoc("block/inconel_casing"), dark)
 				val bounding = blockModels().getBuilder("bounding").texture("particle", mcLoc("block/iron_block"))
 				simpleBlock(AstronauticsBlocks.BOUNDING.get(), bounding)
 				val gyroscope = blockModels().cubeBottomTop("gyroscope", mcLoc("block/gold_block"), mcLoc("block/lodestone_side"), mcLoc("block/lodestone_top"))
