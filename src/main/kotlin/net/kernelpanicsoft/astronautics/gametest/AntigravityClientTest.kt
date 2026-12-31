@@ -74,6 +74,11 @@ class AntigravityClientTest {
 				blocks += ship.above(); blocks += (state.block as MultiblockMain).spaces(ship.above(), state)
 				ship.offset(0, 1, -3).let { level.setBlock(it, AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH), Block.UPDATE_ALL); blocks += it }
 				SubLevelAssemblyHelper.assembleBlocks(level, ship, blocks, BoundingBox3i(ship.offset(-2, 0, -3), ship.offset(2, 2, 3)))
+			}
+			// (Its panel's known once it's ticked.)
+			waitTicks(5)
+			onServer { server ->
+				val level = server.overworld()
 				val panel = Flight.loaded(level).firstOrNull { level.getBlockEntity(it) is ControlPanelBlockEntity && PilotInput.shipAt(level, it) != null }
 				checkNotNull(panel) { "the ship has no panel" }
 				ShipPanels.set(level, panel, ControlChannels.ANTIGRAVITY.get(), 1f)
