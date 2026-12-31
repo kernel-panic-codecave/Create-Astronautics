@@ -1049,8 +1049,12 @@ push that way. For KSP's flight, by roles:
     there; worlds' outlines stay round under it (their contraction and the light's delay come to a turn). Run at a world or a star, it's stopped short and
     left in orbit round it. "Go to" flies it at impulse with the switch on (Dash, Dashes) if there's enough fuel, by ordinary burns if not: some seven minutes to
     Mars and two and a half to the Moon, as reckoned (DashTest). Anywhere else (air, a wormhole's mouth) they're ordinary thrusters.
-  - **The antigravity unit:** the hull's own gravity generator (Ship gravity): it cancels the planet's pull on its
-    ship (its power by the ship's mass), so a shuttle hovers with nothing firing.
+  - **The antigravity drive** (built: AntigravityDrive, Antigravity; the user's: a powered version of what end stone does of itself, for a much more controlled way down and up):
+    a wheel of end stone spun between two octagons of inconel casing, three blocks across and two high, on a shaft in the middle of the side it stands on; and a compact one of a
+    single block, its shaft right through it. Create's rotation powers it: the faster it's turned, the more weight it carries (`flight.antigravity_lift`, `flight.compact_lift`: at 256
+    RPM some 1 100 blocks' on Earth, and 110). Switched on (U, or the helm's or a panel's switch), what weight there is comes off its ship evenly, wherever the drive is aboard: it hangs
+    where it is, and its pilot's up and down keys raise and lower it at 8 blocks a second. With its engines pushing it up or down it only carries, so it's flown as if there were
+    no weight. Too heavy for its drives, it's as much lighter as they manage. In space there's nothing to carry. It's made of end stone, so the End's reached without it: the rift's over ground there.
   - **Dampeners over the ground:** with antigravity carrying the weight, the RCS dampeners hold it still over a pad;
     near a planet against its turning ground (its sphere's ground moves some 250 blocks a second at Earth's equator).
   - **Landing gear** (Space Engineers'): a pad that, touching ground or another ship and locked (a key, redstone, or
@@ -1284,6 +1288,8 @@ height that's chosen, or to another ship, to stop by it; or down to the ground i
 right on the way. Its programs, each doing what those before it do: 1 hold and burn; 2 orbits; 3 other bodies and ships; 4 taking off and landing.
 Up is straight up through the air, then over and round into the lowest circle. Down is from that circle: turned to pass over the place, braked to a stop over
 it just outside the shell, let down upright on its engines. An engine that can't push 1.15 times the ship's weight there says so and stays put.
+With antigravity drives aboard, turning, the autopilot has them carry what they can all the way up to orbit and down from it (Guidance's carry), switched on or not: its engines have only
+the rest to do, so ion engines, hardly any use in thick air, take a ship up, and one too heavy for its engines to hold up at all lands gently.
 A ship's drag on a planet is its air's: Sable's at Earth's sea, thinning with height, none on a world without air.
 
 **At warp with the autopilot** (Warps; what steers it is physics-core's Cruise): with the warp switch on, "Go to" flies a ship at warp to any world by its star, and to another
