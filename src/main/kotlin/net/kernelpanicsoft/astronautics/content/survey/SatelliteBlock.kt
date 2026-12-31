@@ -6,9 +6,11 @@ import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.networking.ServerboundPacket
 import net.kernelpanicsoft.archie.serialization.serializers.SBlockPos
-import net.kernelpanicsoft.astronautics.client.map.ScannerScreen
+import net.kernelpanicsoft.astronautics.client.map.SatelliteScreen
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Constellations
+import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.network.UuidSerializer
@@ -44,8 +46,9 @@ import net.minecraft.world.phys.shapes.CollisionContext
 import net.minecraft.world.phys.shapes.VoxelShape
 import java.util.UUID
 
-/** A survey scanner's: which satellite it makes its ship ([id]), whose it is and who else has what it sees; [Satellites] told of it while it's loaded. */
-class SurveyScannerBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(AstronauticsBlocks.SURVEY_SCANNER_ENTITY.get(), pos, state) {
+/** A survey scanner's or GPS transmitter's: which satellite it makes its ship ([id]), whose it is and who else has what it gives; [Satellites] told of it while it's loaded. */
+class SatelliteBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(AstronauticsBlocks.SATELLITE_ENTITY.get(), pos, state) {
+	val kind get() = (blockState.block as SatelliteBlock).kind
 	var id: UUID = UUID.randomUUID()
 		private set
 	var owner: UUID? = null
@@ -67,7 +70,9 @@ class SurveyScannerBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(A
 		val other = LOADED[id]
 		if (other !== this && other != null && !other.isRemoved && other.level === level && level.getBlockEntity(other.worldPosition) === other) { id = UUID.randomUUID(); setChanged() }
 		LOADED[id] = this
-		Satellites.heard(level.server, id, Sable.HELPER.getContaining(this)?.uniqueId, owner, ownerName, access, chosen)
+		// (One of a constellation's: as that's set.)
+		Constellations.settings(level.server, id)?.let { (access, chosen) -> if (access != this.access || chosen != this.chosen) { this.access = access; this.chosen = chosen; setChanged() } }
+		Satellites.heard(level.server, id, kind, Sable.HELPER.getContaining(this)?.uniqueId, owner, ownerName, access, chosen)
 	}
 
 	override fun setRemoved() {
@@ -95,12 +100,12 @@ class SurveyScannerBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(A
 
 	private companion object {
 		/** Those loaded, by their satellites. */
-		val LOADED = HashMap<UUID, SurveyScannerBlockEntity>()
+		val LOADED = HashMap<UUID, SatelliteBlockEntity>()
 	}
 }
 
-/** A survey scanner: a ship with one on it, left in orbit, is a satellite ([Satellites]). Used, it says what it's doing and, by its owner, who has what it sees. */
-class SurveyScannerBlock(properties: BlockBehaviour.Properties) : Block(properties), EntityBlock {
+/** A survey scanner or a GPS transmitter ([kind]): a ship with one on it, left in orbit, is a satellite ([Satellites]). Used, it says what it's doing and, by its owner, who has what it gives. */
+class SatelliteBlock(val kind: Satellites.Kind, properties: BlockBehaviour.Properties) : Block(properties), EntityBlock {
 	init { registerDefaultState(stateDefinition.any().setValue(FACING, Direction.UP)) }
 
 	override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) { builder.add(FACING) }
@@ -109,18 +114,18 @@ class SurveyScannerBlock(properties: BlockBehaviour.Properties) : Block(properti
 	override fun mirror(state: BlockState, mirror: Mirror): BlockState = state.setValue(FACING, mirror.mirror(state.getValue(FACING)))
 	override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape = SHAPES[state.getValue(FACING).ordinal]
 
-	override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = SurveyScannerBlockEntity(pos, state)
+	override fun newBlockEntity(pos: BlockPos, state: BlockState): BlockEntity = SatelliteBlockEntity(pos, state)
 
 	override fun <T : BlockEntity> getTicker(level: Level, state: BlockState, type: BlockEntityType<T>): BlockEntityTicker<T>? =
-		if (level.isClientSide) null else BlockEntityTicker { _, _, _, entity -> if (level.gameTime % 20 == 0L) (entity as? SurveyScannerBlockEntity)?.tell() }
+		if (level.isClientSide) null else BlockEntityTicker { _, _, _, entity -> if (level.gameTime % 20 == 0L) (entity as? SatelliteBlockEntity)?.tell() }
 
 	override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
 		super.setPlacedBy(level, pos, state, placer, stack)
-		if (placer is Player) (level.getBlockEntity(pos) as? SurveyScannerBlockEntity)?.own(placer)
+		if (placer is Player) (level.getBlockEntity(pos) as? SatelliteBlockEntity)?.own(placer)
 	}
 
 	override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
-		(player as? ServerPlayer)?.let { SurveyScanner.show(it, pos) }
+		(player as? ServerPlayer)?.let { SatelliteBlocks.show(it, pos) }
 		return InteractionResult.sidedSuccess(level.isClientSide)
 	}
 
@@ -139,20 +144,20 @@ class SurveyScannerBlock(properties: BlockBehaviour.Properties) : Block(properti
 	}
 }
 
-/** A scanner's screen (ScannerScreen) opened and answered. */
-object SurveyScanner {
+/** One's screen (SatelliteScreen) opened and answered. */
+object SatelliteBlocks {
 	/** Someone who's to be told what a satellite sees, or could be. */
 	@Serializable
 	data class Someone(@Serializable(with = UuidSerializer::class) val id: UUID, val name: String)
 
 	/**
-	 * To a player: the scanner at [pos], [owner]'s ([mine]: to be changed by them), told to [access] and the [chosen] of those it could be ([known]); its
-	 * ship in orbit round [over] ("" none), so [high], [share] of that seen, and the [ores] there.
+	 * To a player: the one of [kind] at [pos], [owner]'s ([mine]: to be changed by them), told to [access] and the [chosen] of those it could be ([known]); its
+	 * ship in orbit round [over] ("" none), so [high], [share] of that seen (GPS: in sight now), and the [ores] there (GPS: [others] with them that this player has, it too). One of a constellation's ([planned]) is set with that.
 	 */
 	@Serializable
-	data class Show(val pos: SBlockPos, val owner: String, val mine: Boolean, val access: Satellites.Access, val chosen: List<Someone>, val known: List<Someone>,
-			val ship: Boolean, val over: String, val high: Double, val share: Double, val ores: List<Ores.Amount>) : ClientboundPacket {
-		override fun handleOnClient(context: IPacketContext) = ScannerScreen.open(this)
+	data class Show(val pos: SBlockPos, val kind: Satellites.Kind, val owner: String, val mine: Boolean, val access: Satellites.Access, val chosen: List<Someone>, val known: List<Someone>,
+			val ship: Boolean, val over: String, val high: Double, val share: Double, val ores: List<Ores.Amount>, val others: Int, val planned: Boolean) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) = SatelliteScreen.open(this)
 	}
 
 	/** To the server: the scanner at [pos]'s to tell [access] and [chosen]. */
@@ -161,23 +166,23 @@ object SurveyScanner {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
 			val scanner = near(player, pos) ?: return
-			if (!mayChange(player, scanner)) return
+			if (!mayChange(player, scanner) || Constellations.settings(player.server, scanner.id) != null) return
 			// (Only those it already knows, or who are here now.)
 			val all = scanner.chosen + others(player, scanner).associate { it.id to it.name }
 			scanner.share(access, chosen.mapNotNull { id -> all[id]?.let { id to it } }.toMap())
 		}
 	}
 
-	private fun near(player: ServerPlayer, pos: BlockPos): SurveyScannerBlockEntity? =
-		if (player.canInteractWithBlock(pos, 4.0)) player.level().getBlockEntity(pos) as? SurveyScannerBlockEntity else null
+	private fun near(player: ServerPlayer, pos: BlockPos): SatelliteBlockEntity? =
+		if (player.canInteractWithBlock(pos, 4.0)) player.level().getBlockEntity(pos) as? SatelliteBlockEntity else null
 
-	private fun mayChange(player: ServerPlayer, scanner: SurveyScannerBlockEntity) = scanner.owner == player.uuid || player.hasPermissions(2)
+	private fun mayChange(player: ServerPlayer, scanner: SatelliteBlockEntity) = scanner.owner == player.uuid || player.hasPermissions(2)
 
-	private fun others(player: ServerPlayer, scanner: SurveyScannerBlockEntity) =
+	private fun others(player: ServerPlayer, scanner: SatelliteBlockEntity) =
 		player.server.playerList.players.filter { it.uuid != scanner.owner }.map { Someone(it.uuid, it.scoreboardName) }
 
 	fun show(player: ServerPlayer, pos: BlockPos) {
-		val scanner = player.level().getBlockEntity(pos) as? SurveyScannerBlockEntity ?: return
+		val scanner = player.level().getBlockEntity(pos) as? SatelliteBlockEntity ?: return
 		// (Put there by nobody: whoever's first to use it's.)
 		if (scanner.owner == null) scanner.own(player)
 		scanner.tell()
@@ -186,7 +191,8 @@ object SurveyScanner {
 		val galaxy = GalaxyWorld.of(player.server)
 		val name = over?.let { galaxy.star(it.star)?.let(galaxy::system)?.body(it.path)?.name } ?: ""
 		val chosen = scanner.chosen.map { (id, name) -> Someone(id, name) }
-		AstronauticsNetwork.toPlayer(player, Show(pos, scanner.ownerName, mayChange(player, scanner), scanner.access, chosen, (chosen + others(player, scanner)).distinctBy { it.id },
-			satellite?.ship != null, name, satellite?.high ?: 0.0, over?.let { satellite.seen[it]?.survey?.share() } ?: 0.0, over?.takeIf { it in satellite.seen }?.let { Satellites.ores(player.server, it) } ?: emptyList()))
+		AstronauticsNetwork.toPlayer(player, Show(pos, scanner.kind, scanner.ownerName, mayChange(player, scanner) && satellite?.plan == null, scanner.access, chosen, (chosen + others(player, scanner)).distinctBy { it.id },
+			satellite?.ship != null, name, satellite?.high ?: 0.0, over?.let { satellite.seen[it]?.survey?.share() ?: if (scanner.kind == Satellites.Kind.GPS) Gps.share(player.server, it, satellite.high) else null } ?: 0.0,
+			over?.takeIf { it in satellite.seen }?.let { Satellites.ores(player.server, it) } ?: emptyList(), Gps.of(player).count { over != null && it.over == over }, satellite?.plan != null))
 	}
 }

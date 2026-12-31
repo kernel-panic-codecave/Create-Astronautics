@@ -240,6 +240,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (view != null || system != null) {
 			// (Beside the navball, in space.)
 			button(if (here == null) width / 2 + ((BALL + 8) * MapLook.scale()).toInt() + 4 else (width - s) / 2, height - s - 4, "follow") { if (galaxy != null) galaxyToYou(GALAXY_NEAR) else toSystem() }
+			if (system != null) button(if (here == null) width / 2 - ((BALL + 8) * MapLook.scale()).toInt() - 4 - s else (width - s) / 2 + s + 3, height - s - 4, "satellites", { system?.satellites?.open == true }) { system?.satellites?.toggle() }
 			return
 		}
 		compass = addRenderableWidget(MapCompass(width - s - 4, height - s - 4, { closeUp?.eye?.let { it.turn + MapClient.north(x, z) } ?: 0.0 }) { closeUp?.set(0.0, null) }.also { it.visible = false })
@@ -330,6 +331,9 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		return eye.screen(wx, wy, wz)
 	}
 
+	/** Where a place is on the screen (tests). */
+	fun on(wx: Double, wy: Double, wz: Double): Pair<Double, Double>? = screen(view(), wx, wy, wz)
+
 	/** The close-up made ready for where it's looked at from now. */
 	private fun aim() { closeUp?.frame(x, z, blocks / MapLook.scale(), blocks, -MapClient.north(x, z), width, height) }
 
@@ -403,6 +407,17 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 				MapLook.strip(graphics, 0, 8, other.displayName ?: other.name)
 			}
 		}
+		val at = player.getPosition(partialTick)
+		val (ax, az) = MapClient.shape()?.near(at.x, at.z, x, z)?.let { it.x(at.x) to it.z(at.z) } ?: (at.x to at.z)
+		Guide.way(graphics, ax, at.y, az) { wx, wy, wz -> screen(view, wx, wy, wz) }
+		if (config.players) for (it in Guide.shown(x, z)) {
+			Guide.circle(graphics, it, (1.5 * scale).toFloat(), { wx, wy, wz -> screen(view, wx, wy, wz) })
+			val (px, py) = screen(view, it.at.x, it.at.y + 1.0, it.at.z) ?: continue
+			MapLook.scaled(graphics, px, py, scale) {
+				Guide.mark(graphics, it)
+				MapLook.strip(graphics, 0, 8, it.name)
+			}
+		}
 		if (config.structures && blocks <= StructureMarks.FARTHEST) planet()?.let { StructureMarks.draw(graphics, it, blocks, width, height, mouseX, mouseY, ::place) { wx, wy, wz -> screen(view, wx, wy, wz) } }
 		if (config.waypoints) for (waypoint in here.waypoints.all) {
 			if (!waypoint.shown) continue
@@ -412,8 +427,6 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 				MapLook.strip(graphics, 0, 11, Component.literal(waypoint.name))
 			}
 		}
-		val at = player.getPosition(partialTick)
-		val (ax, az) = MapClient.shape()?.near(at.x, at.z, x, z)?.let { it.x(at.x) to it.z(at.z) } ?: (at.x to at.z)
 		val facing = MapClient.facing(player.getViewYRot(partialTick))
 		screen(view, ax, at.y, az)?.let { (px, py) ->
 			// (The way they face, as it's seen: from a place a little that way.)
@@ -434,6 +447,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		MapLook.strip(graphics, width / 2, height - 41, if (spot != null)
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
 			else Component.translatable("map.astronautics.unseen", askedX, askedZ))
+		Guide.told()?.let { MapLook.strip(graphics, width / 2, if (shape == null) 20 else 33, it, if (Guide.going) 0xFFB84D else 0xC0C0C0) }
+		if (!listing) guided(mouseX.toDouble(), mouseY.toDouble())?.let { (to, _) -> MapLook.strip(graphics, mouseX, mouseY - 16, Component.translatable("map.astronautics.gps.${if (!Guide.exact) "needs" else if (to) "stop" else "guide"}")) }
 		dial(graphics)
 		if (listing) {
 			graphics.flush()
@@ -462,12 +477,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			painted.profile(graphics, planet, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), gone, 1.0)
 			painted.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), gone, 1.0)
 		}
+		view.satellites.marks(graphics, width, mouseX, mouseY)
 		MapLook.strip(graphics, width / 2, 7, view.title())
 		MapLook.strip(graphics, width / 2, 20, view.told())
 		NovaFlash.warning(level, view.play.system.star.id)?.let { MapLook.strip(graphics, width / 2, 33, it, 0xFF6050) }
 		// (What satellites have found of the world it's looked at.)
 		val ores = Satellites.clientOres(Satellites.Planet(view.play.system.star.id, view.focus.body?.path ?: ""))
-		if (ores.isNotEmpty()) {
+		if (ores.isNotEmpty() && !view.satellites.open) {
 			// (Down the right, between the flight plan's panel and the time warp's; no room there, beside them.)
 			val plan = view.plan.covers(width); val warp = WarpBar.covers(width, height)
 			val high = list.high(height - 60, ores)
@@ -579,6 +595,15 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		return marks.lastOrNull { it.shown && placeOf(it, view)?.let { (sx, sy) -> abs(sx - px) + abs(sy - py) <= 7 * MapLook.scale() } == true }
 	}
 
+	/** What's at ([px], [py]) that there's a way to be had to: whether it's already that that's told of, and what picks it. */
+	private fun guided(px: Double, py: Double): Pair<Boolean, () -> Unit>? {
+		waypointAt(px, py)?.let { return Guide.isTo(it) to { Guide.to(it) } }
+		if (!config.players || here == null) return null
+		val view = view()
+		val it = Guide.shown(x, z, true).lastOrNull { it.at.let { at -> screen(view, at.x, at.y + 1.0, at.z) }?.let { (sx, sy) -> abs(sx - px) + abs(sy - py) <= 7 * MapLook.scale() } == true } ?: return null
+		return Guide.isTo(it.id) to { Guide.to(it.id, it.name.string) }
+	}
+
 	private fun edit(waypoint: Waypoint) = here?.let { minecraft?.setScreen(WaypointScreen(this, it.waypoints, waypoint, waypoint)) }
 
 	override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
@@ -587,13 +612,14 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (super.mouseClicked(mouseX, mouseY, button)) return true
 		galaxy?.let { return it.mouseClicked(mouseX, mouseY, button) }
 		if (system != null && (WarpBar.pressed(mouseX, mouseY) || list.clicked(mouseX, mouseY))) return true
-		system?.let { view -> pressX = mouseX; pressY = mouseY; dragging = !view.plan.pressed(mouseX, mouseY, button); return true }
+		if (system?.satellites?.pressed(mouseX, mouseY) == true) return true
+		system?.let { view -> pressX = mouseX; pressY = mouseY; dragging = view.satellites.open || !view.plan.pressed(mouseX, mouseY, button); return true }
 		if (inList(mouseX, mouseY)) {
 			val waypoint = rowAt(mouseX, mouseY)?.let { marks[it] } ?: return true
 			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) edit(waypoint) else MapClient.nearest(waypoint, x, z).let { (wx, wz) -> following = false; x = wx; z = wz; home() }
 			return true
 		}
-		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) { dragging = true; return true }
+		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) { pressX = mouseX; pressY = mouseY; dragging = true; return true }
 		if (button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) return false
 		// (Close up it turns the map, dragged: what it's a click on, once it's let go.)
 		if (closeUp?.eye != null) turning = false else mark(mouseX, mouseY)
@@ -617,7 +643,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (dragging && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hypot(mouseX - pressX, mouseY - pressY) < 3) system?.let { view ->
 			extra = 0.0
 			view.shipAt(mouseX, mouseY)?.let(view::go) ?: view.at(mouseX, mouseY)?.let { view.go(it) }
-		}
+		} ?: if (Guide.exact && galaxy == null) guided(mouseX, mouseY)?.second?.invoke() else Unit
 		dragging = false
 		if (dialing) { dialing = false; return true }
 		if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) turning?.let { turned -> turning = null; if (!turned) mark(mouseX, mouseY); return true }
@@ -641,7 +667,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
 		if (galaxy != null) { scrollGalaxy(scrollY); return true }
-		system?.let { if (!list.scrolled(mouseX, mouseY, scrollY) && !it.plan.scrolled(mouseX, mouseY, scrollY)) zoomSystem(-scrollY / 2); return true }
+		system?.let { if (!it.satellites.scrolled(mouseX, mouseY, scrollY) && !list.scrolled(mouseX, mouseY, scrollY) && (it.satellites.open || !it.plan.scrolled(mouseX, mouseY, scrollY))) zoomSystem(-scrollY / 2); return true }
 		if (inList(mouseX, mouseY)) { listed -= scrollY.roundToInt(); return true }
 		zoom(2.0.pow(-scrollY / 2), mouseX, mouseY)
 		return true

@@ -88,7 +88,9 @@ object Minimap {
 		val at = player.getPosition(partial)
 		val r = config.minimapSize / 2
 		val shape = MapClient.shape()
-		val lines = if (!config.minimapText) 0 else if (shape == null) 2 else 3
+		val guide = Guide.told().takeIf { Guide.going || config.minimapText }
+		val words = if (!config.minimapText) 0 else if (shape == null) 2 else 3
+		val lines = words + if (guide == null) 0 else 1
 		val (x, y) = middle(player, pixels, width, height, r, lines)
 		val facing = MapClient.facing(player.getViewYRot(partial))
 		val north = MapClient.north(at.x, at.z)
@@ -119,6 +121,15 @@ object Minimap {
 			if (held(px, py, r - 5.0) != Mth.floor(px) to Mth.floor(py)) continue
 			PlayerFaceRenderer.draw(graphics, other.skin, px.toInt() - 4, py.toInt() - 4, 8)
 		}
+		Guide.goal(at.x, at.z)?.let { goal ->
+			val (gx, gy) = held(view.screenX(goal.at.x, goal.at.z), view.screenY(goal.at.x, goal.at.z), r - 1.0)
+			for ((wide, colour) in listOf(3f to 0xA0000000.toInt(), 1.4f to MapLook.AMBER)) MapLook.line(graphics, x.toDouble(), y.toDouble(), gx.toDouble(), gy.toDouble(), wide, colour)
+		}
+		if (config.players) for (it in Guide.shown(at.x, at.z)) {
+			Guide.circle(graphics, it, 1f, { wx, _, wz -> view.screenX(wx, wz) to view.screenY(wx, wz) }) { px, py -> (if (round) hypot(px - x, py - y) else max(abs(px - x), abs(py - y))) < r }
+			val (px, py) = held(view.screenX(it.at.x, it.at.z), view.screenY(it.at.x, it.at.z), r - 3.0)
+			Guide.mark(graphics, it, px, py)
+		}
 		if (config.waypoints) for (waypoint in here.waypoints.all) {
 			if (!waypoint.shown) continue
 			val (wx, wz) = MapClient.nearest(waypoint, at.x, at.z)
@@ -133,12 +144,13 @@ object Minimap {
 			val out = (r + 2.0) / if (round) 1.0 else max(abs(dx), abs(dy))
 			graphics.drawString(game.font, wind, Mth.floor(x + dx * out - 2.5), Mth.floor(y + dy * out - 3.5), if (k == 0) 0xFFFF7050.toInt() else 0xFFFFFFFF.toInt())
 		}
-		if (lines > 0) {
+		if (guide != null) graphics.drawCenteredString(game.font, guide, (game.font.width(guide) / 2 + 2).let { half -> x.coerceIn(half, max(half, width - half)) }, y + r + FRAME + 5 + 11 * words, if (Guide.going) MapLook.AMBER else 0xFFA0A0A0.toInt())
+		if (words > 0) {
 			val below = y + r + FRAME + 5
 			val middle = x
 			graphics.drawCenteredString(game.font, "${player.blockX}, ${player.blockY}, ${player.blockZ}", middle, below, 0xFFFFFFFF.toInt())
 			val biome = game.level!!.getBiome(player.blockPosition()).unwrapKey().map { MapClient.biomeName(it.location().toString()) }.orElse(Component.empty())
-			graphics.drawCenteredString(game.font, biome, middle, below + 11 * (lines - 1), 0xFFAADC96.toInt())
+			graphics.drawCenteredString(game.font, biome, middle, below + 11 * (words - 1), 0xFFAADC96.toInt())
 			if (shape != null) graphics.drawCenteredString(game.font, MapDegrees.name(shape, player.blockX, player.blockZ, 2), middle, below + 11, 0xFFD0D0D0.toInt())
 		}
 	}

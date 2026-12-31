@@ -18,6 +18,19 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
 import org.lwjgl.glfw.GLFW
 import org.joml.Quaterniond
+import com.mojang.authlib.GameProfile
+import dev.ryanhcode.sable.sublevel.SubLevel
+import io.netty.channel.embedded.EmbeddedChannel
+import net.kernelpanicsoft.astronautics.client.map.ConstellationView
+import net.kernelpanicsoft.astronautics.client.map.Guide
+import net.kernelpanicsoft.astronautics.map.ShipOwners
+import net.minecraft.commands.arguments.EntityAnchorArgument
+import net.minecraft.network.Connection
+import net.minecraft.network.protocol.PacketFlow
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.server.network.CommonListenerCookie
+import net.minecraft.world.level.GameType
+import net.neoforged.neoforge.network.registration.NetworkRegistry
 import org.joml.Vector3d
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
 import net.kernelpanicsoft.astronautics.client.flight.NavballPick
@@ -55,15 +68,16 @@ import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.map.Satellites
-import net.kernelpanicsoft.astronautics.content.survey.SurveyScanner
+import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlocks
 import net.kernelpanicsoft.astronautics.physics.galaxy.Survey
-import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
-import net.kernelpanicsoft.astronautics.client.map.ScannerScreen
+import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlockEntity
+import net.kernelpanicsoft.astronautics.client.map.SatelliteScreen
 import net.kernelpanicsoft.astronautics.client.map.Surveyed
 import net.kernelpanicsoft.astronautics.map.MapKey
 import net.kernelpanicsoft.astronautics.map.MapTile
 import net.kernelpanicsoft.astronautics.map.SharedMaps
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
+import net.kernelpanicsoft.astronautics.physics.galaxy.Constellation
 import net.kernelpanicsoft.astronautics.physics.galaxy.GlobeChart
 import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
@@ -91,6 +105,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.cbrt
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.random.Random
@@ -99,6 +114,7 @@ import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
 import net.minecraft.world.level.block.DirectionalBlock
 import kotlin.math.sqrt
@@ -693,7 +709,7 @@ class MapClientTest {
 					val all = ArrayList<BlockPos>()
 					for (dx in -1..1) for (dz in -1..1) at.offset(dx, 0, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
 					at.above().also { level.setBlock(it, AstronauticsBlocks.SURVEY_SCANNER.get().defaultBlockState(), Block.UPDATE_ALL); all += it }
-					(level.getBlockEntity(at.above()) as SurveyScannerBlockEntity).own(player)
+					(level.getBlockEntity(at.above()) as SatelliteBlockEntity).own(player)
 					SubLevelAssemblyHelper.assembleBlocks(level, at, all, BoundingBox3i(BlockPos(at.x - 1, at.y, at.z - 1), BlockPos(at.x + 1, at.y + 1, at.z + 1)))
 				}
 				waitTicks(20)
@@ -716,15 +732,15 @@ class MapClientTest {
 					check(each.over?.path == earth.path && each.owner == player.uuid) { "it's over ${each.over}, ${each.ownerName}'s" }
 					// (As if it had been there an hour and a half.)
 					each.until -= 5400.0
-					SurveyScanner.show(player, scanner)
+					SatelliteBlocks.show(player, scanner)
 				}
 				waitTicks(60)
 				onServer { server -> server.playerList.players.first().let { p -> LocalFrames.ships(p.serverLevel()).single().plot.boundingBox.let { box ->
-					SurveyScanner.show(p, BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { p.serverLevel().getBlockState(it).`is`(AstronauticsBlocks.SURVEY_SCANNER.get()) }.immutable()) } } }
+					SatelliteBlocks.show(p, BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { p.serverLevel().getBlockState(it).`is`(AstronauticsBlocks.SURVEY_SCANNER.get()) }.immutable()) } } }
 				waitTicks(20)
-				check(computeOnClient { it.screen is ScannerScreen }) { "the scanner's screen didn't open" }
+				check(computeOnClient { it.screen is SatelliteScreen }) { "the scanner's screen didn't open" }
 				takeScreenshot("map_satellite_screen$under")
-				runOnClient { (it.screen as ScannerScreen).list.picked = "c:ores/copper" }
+				runOnClient { (it.screen as SatelliteScreen).list.picked = "c:ores/copper" }
 				waitTicks(5)
 				takeScreenshot("map_satellite_screen_ore$under")
 				runOnClient { it.setScreen(null) }
@@ -874,6 +890,247 @@ class MapClientTest {
 		CreateAstronautics.LOGGER.info("Map: columns apart, satellite shared: {} of Earth kept once left out", left)
 		check((left ?: 0.0) > 0.0) { "left out, nothing it saw is left" }
 		world.onServer { server -> check(Satellites.data(server).kept.isNotEmpty()) { "nothing kept" } }
+	}
+
+	/**
+	 * GPS: a ship of the player's far off, someone else ([mock]) farther, and one, two and three transmitters high over them: by one and two each is in a circle that
+	 * it's really in, by three just where it is, and there's a way there; and a stranger's ship isn't on the system's map.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.gps() {
+		if (!ClientTestInput.selected("gps")) return
+		val under = if (ModList.get().isLoaded("iris")) "_complementary" else ""
+		val corner = AstronauticsConfig.Client.Map.minimapCorner
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			try {
+				command("gamemode creative @a")
+				command("time set noon")
+				command("gamerule doMobSpawning false")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				var from = 0 to 0
+				onServer { from = start(it) }
+				val earth = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true } }
+				fun ground(server: MinecraftServer, x: Int, z: Int) = server.overworld().let { it.getChunk(x shr 4, z shr 4); it.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) }
+				fun goTo(x: Int, z: Int) {
+					onServer { server -> server.playerList.players.first().let { it.teleportTo(server.overworld(), x + 0.5, ground(server, x, z) + 1.0, z + 0.5, 0f, 10f); it.abilities.flying = true; it.onUpdateAbilities() } }
+					waitTicks(60)
+				}
+				// (What makes a satellite, the two of them.)
+				goTo(from.first, from.second)
+				onServer { server -> server.playerList.players.first().let { p -> for ((dx, block) in listOf(-1 to AstronauticsBlocks.SURVEY_SCANNER.get(), 1 to AstronauticsBlocks.GPS_TRANSMITTER.get())) p.serverLevel().setBlock(p.blockPosition().offset(dx, 1, 3), block.defaultBlockState(), Block.UPDATE_ALL) } }
+				runOnClient { it.options.hideGui = true }
+				waitTicks(20)
+				takeScreenshot("map_gps_blocks$under")
+				runOnClient { it.options.hideGui = false }
+				goTo(from.first - 300, from.second - 200)
+				var parked: UUID? = null
+				onServer { server -> parked = raft(server.playerList.players.first(), null).uniqueId }
+				waitTicks(40)
+				var other: ServerPlayer? = null
+				onServer { server -> other = mock(server, from.first + 700.5, ground(server, from.first + 700, from.second + 250) + 1.0, from.second + 250.5) }
+				val id = other!!.uuid
+				val places = HashMap<UUID, Vector3d>()
+				fun told(id: UUID) = computeOnClient { mc -> Guide.shown(mc.player!!.x, mc.player!!.z, true).firstOrNull { it.id == id } }
+
+				goTo(from.first, from.second)
+				check(computeOnClient { Guide.sight } == 0 && told(id) == null && told(parked!!) == null) { "there are places told with no satellite" }
+				for (n in 1..3) {
+					command("execute as @a[name=!Someone] at @s run astronautics planet orbit ${earth.path}")
+					for (i in 0 until 40) { if (computeOnClient { it.level?.dimension()?.let(LocalFrames::clientFrame) != null }) break; waitTicks(5) }
+					waitTicks(20)
+					onServer { server ->
+						val player = server.playerList.players.first { it.uuid != id }
+						val level = player.serverLevel()
+						val frame = LocalFrames.frame(server, level.dimension()) ?: error("in no frame, in ${level.dimension().location()}")
+						val t = LocalFrames.now(server)
+						val shape = GlobeMaps.shapeOf(earth)
+						val out = DoubleArray(9)
+						// (High over the ground some way to either side.)
+						GlobeChart(shape.globe).also { it.startAt((from.first + (n - 2) * 400_000 + shape.half) / shape.side.toDouble(), (from.second + shape.halfZ) / shape.sideZ.toDouble()) }.frame(SphereFrames.spin(SystemDimensions.play(GalaxyWorld.of(server).system(GalaxyWorld.of(server).home)), earth, t), out)
+						val far = earth.radius + 6_176_000.0 / SphereFrames.SYSTEM_GRID
+						put(frame, earth, Conic(DoubleArray(3) { out[it] * far }, DoubleArray(3) { out[3 + it] * sqrt(earth.gm / far) }, earth.gm, t))
+						raft(player, AstronauticsBlocks.GPS_TRANSMITTER.get(), mapOf(id to "Someone"))
+					}
+					waitTicks(60)
+					if (n == 1) { runOnClient { mc -> mc.player!!.yRot = -90f; mc.player!!.xRot = 0f }; waitTicks(20); takeScreenshot("map_gps_ship$under") }
+					if (n == 3) {
+						onServer { server -> server.playerList.players.first { it.uuid != id }.let { p ->
+							val box = LocalFrames.ships(p.serverLevel()).single().plot.boundingBox
+							SatelliteBlocks.show(p, BlockPos.betweenClosed(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ())).first { p.serverLevel().getBlockState(it).`is`(AstronauticsBlocks.GPS_TRANSMITTER.get()) }.immutable())
+						} }
+						waitTicks(20)
+						check(computeOnClient { it.screen is SatelliteScreen }) { "the transmitter's screen didn't open" }
+						takeScreenshot("map_gps_screen$under")
+						runOnClient { it.setScreen(null) }
+					}
+					goTo(from.first, from.second)
+					waitTicks(60)
+					onServer { server ->
+						places[id] = other!!.let { Vector3d(it.x, it.y, it.z) }
+						places[parked!!] = FarShips.data(server).known.getValue(server.overworld().dimension()).by.getValue(parked!!).let { Vector3d(it.at) }
+					}
+					check(computeOnClient { Guide.sight } == n) { "$n satellites up, ${computeOnClient { Guide.sight }} in view" }
+					for (which in listOf(id, parked!!)) {
+						val it = told(which) ?: error("$which isn't told of by $n satellites")
+						val at = places.getValue(which)
+						val off = hypot(it.at.x - at.x, it.at.z - at.z)
+						CreateAstronautics.LOGGER.info("Map: columns apart, GPS by {}: {} is told of {} off, within {}", n, it.name.string, off, it.rough)
+						check(if (n < 3) it.rough > 100.0 && off <= it.rough && off > 1.0 else it.rough == 0.0 && off < 0.5) { "by $n satellites it's $off off, within ${it.rough}" }
+					}
+					runOnClient { it.setScreen(MapScreen(MapClient.here!!).also { map -> map.init(it, it.window.guiScaledWidth, it.window.guiScaledHeight); map.look(from.first.toDouble(), from.second.toDouble(), if (n == 1) 16.0 else 4.0) }) }
+					waitTicks(80)
+					takeScreenshot("map_gps_$n$under")
+					runOnClient { it.setScreen(null) }
+				}
+
+				// (The way there: clicked on the map, flown a little.)
+				fun picked(at: Vector3d) = runOnClient { mc -> (mc.screen as MapScreen).let { map -> val (px, py) = map.on(at.x, at.y + 1.0, at.z)!!; map.mouseClicked(px, py, 0); map.mouseReleased(px, py, 0) } }
+				runOnClient { it.setScreen(MapScreen(MapClient.here!!).also { map -> map.init(it, it.window.guiScaledWidth, it.window.guiScaledHeight); map.look(from.first + 200.0, from.second.toDouble(), 3.0) }) }
+				waitTicks(40)
+				picked(places.getValue(id))
+				check(computeOnClient { Guide.isTo(id) }) { "clicked on, there's no way to them" }
+				waitTicks(10)
+				takeScreenshot("map_gps_way$under")
+				runOnClient { it.setScreen(null); Minimap.hidden = false; it.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3(from.first + 700.5, it.player!!.eyeY, from.second + 250.5)) }
+				onServer { it.playerList.players.first { p -> p.uuid != id }.let { p -> p.teleportTo(p.x, p.y + 40.0, p.z) } }
+				waitTicks(20)
+				runOnClient { it.options.keyUp.isDown = true }
+				waitTicks(60)
+				val words = computeOnClient { Guide.told()!!.string }
+				takeScreenshot("map_gps_guided$under")
+				runOnClient { it.options.keyUp.isDown = false }
+				CreateAstronautics.LOGGER.info("Map: columns apart, GPS on the way: {}", words)
+				check(words.startsWith("To Someone: ") && words.count { it == ',' } == 1) { "on the way, it's told: $words" }
+				// (Come nearly there: the ground close up.)
+				runOnClient { Minimap.hidden = true; it.setScreen(MapScreen(MapClient.here!!).also { map -> map.init(it, it.window.guiScaledWidth, it.window.guiScaledHeight); map.look(it.player!!.x, it.player!!.z, 0.4) }) }
+				waitTicks(100)
+				takeScreenshot("map_gps_close$under")
+				runOnClient { it.setScreen(null); Guide.stop() }
+
+				// (For just anyone, they tell the player where they are, and nobody where another is; the player's own ship still is.)
+				fun access(to: Satellites.Access) { onServer { server -> for (it in Satellites.data(server).satellites.values) it.access = to }; waitTicks(40) }
+				access(Satellites.Access.EVERYONE)
+				check(computeOnClient { Guide.sight } == 3 && told(id) == null && told(parked!!)?.rough == 0.0) { "public, ${computeOnClient { Guide.sight }} are in view, and Someone's ${told(id)?.name?.string}" }
+				access(Satellites.Access.CHOSEN)
+				check(told(id) != null) { "chosen again, they're not told of" }
+
+				// (The satellites left on the system's map; one made a stranger's, not.)
+				fun seen(): Int { var n = 0; onServer { server -> val p = server.playerList.players.first { it.uuid != id }; n = FarShips.data(server).known.values.sumOf { all -> all.by.keys.count { ShipOwners.shows(p, it) } } }; return n }
+				val before = seen()
+				onServer { server ->
+					val stranger = UUID(3, 4)
+					Satellites.data(server).satellites.values.first().let { it.owner = stranger; it.ownerName = "Stranger"; it.chosen = emptyMap(); ShipOwners.give(server, it.ship!!, stranger, "Stranger") }
+				}
+				waitTicks(40)
+				check(before == 4 && seen() == 3) { "of the player's 4 ships $before may be seen, and with one a stranger's ${seen()}" }
+				check(computeOnClient { Guide.sight } == 2) { "a stranger's satellite is still counted" }
+			} finally { runOnClient { it.setScreen(null); it.options.keyUp.isDown = false; Minimap.hidden = false; Guide.stop(); AstronauticsConfig.Client.Map.minimapCorner = corner } }
+		}
+	}
+
+	/** The satellite planner: how many it takes for an exact place anywhere on Earth, and over one side; one kept, and a place in it filled by a satellite put there. */
+	@ClientGameTest
+	fun ClientGameTestContext.planner() {
+		if (!ClientTestInput.selected("planner")) return
+		val under = if (ModList.get().isLoaded("iris")) "_complementary" else ""
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			try {
+				command("gamemode creative @a")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				val earth = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true } }
+				command("execute as @p at @p run astronautics planet orbit ${earth.path}")
+				for (i in 0 until 40) { if (computeOnClient { it.level?.dimension()?.let(LocalFrames::clientFrame) != null }) break; waitTicks(5) }
+				waitTicks(40)
+				fun <T> plan(get: (ConstellationView) -> T): T = computeOnClient { get((it.screen as MapScreen).system!!.satellites) }
+				fun made(): Constellation { waitTicks(5); for (i in 0 until 100) { plan { it.made() }?.let { return it }; waitTicks(5) }; error("no satellites worked out") }
+				fun open(away: Double) { runOnClient { it.setScreen(MapScreen(null)) }; waitTicks(20); runOnClient { mc -> (mc.screen as MapScreen).system!!.let { it.go(it.play.bodies.single { b -> b.body?.overworld == true }, away * earth.radius); if (!it.satellites.open) it.satellites.toggle() } }; waitTicks(60) }
+				open(22.0)
+				val whole = made()
+				CreateAstronautics.LOGGER.info("Map: columns apart, planner: all of Earth takes {}, {} of it", whole, plan { it.shares() })
+				check(whole.count == 10 && plan { it.shares() } > 0.99) { "exact places all over Earth take $whole, over ${plan { it.shares() }} of it" }
+				takeScreenshot("map_planner_whole$under")
+				runOnClient { (it.screen as MapScreen).system!!.satellites.scroll(3, -1) }
+				repeat(3) { made(); runOnClient { (it.screen as MapScreen).system!!.satellites.scroll(3, -1) } }
+				check(made().count == 6 && plan { it.shares() } < 0.9) { "six do it: ${plan { it.shares() }}" }
+				waitTicks(10)
+				takeScreenshot("map_planner_fewer$under")
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press(1) }
+				val side = made()
+				check(side.count == 3 && side.planes == 1) { "one side takes $side" }
+				waitTicks(10)
+				takeScreenshot("map_planner_side$under")
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press(5) }
+				waitTicks(5)
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press(6) }
+				waitTicks(60)
+				val kept = plan { it.kept() }.singleOrNull() ?: error("it's not been kept")
+				check(kept.mine && kept.filled.isEmpty() && kept.plan.count == 3 && kept.plan.access == Satellites.Access.TEAM) { "kept, it's $kept" }
+				runOnClient { it.setScreen(null) }
+				// (One put where its second's to be.)
+				onServer { server ->
+					val player = server.playerList.players.first()
+					val frame = LocalFrames.frame(server, player.level().dimension()) ?: error("in no frame")
+					put(frame, earth, kept.plan.shape.orbit(1, earth.gm, kept.plan.begun, LocalFrames.now(server)))
+					raft(player, AstronauticsBlocks.GPS_TRANSMITTER.get())
+				}
+				waitTicks(100)
+				open(22.0)
+				for (i in 0 until 20) { if (plan { it.kept() }.singleOrNull()?.filled?.isNotEmpty() == true) break; waitTicks(10) }
+				check(plan { it.kept() }.single().filled == listOf(1)) { "with one in its second place, filled are ${plan { it.kept() }.single().filled}" }
+				// (Picked from under the one being made: the settings between.)
+				made()
+				waitTicks(2)
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press(7) }
+				waitTicks(10)
+				// (It's been set as the plan is, that one said nobody; and set again with it.)
+				fun access(): Satellites.Access { var access = Satellites.Access.CHOSEN; onServer { access = Satellites.data(it).satellites.values.single().access }; return access }
+				check(access() == Satellites.Access.TEAM) { "put in its place, it's for ${access()}" }
+				runOnClient { (it.screen as MapScreen).system!!.let { v -> v.look(v.focus, 0.6, 1.2, 22.0 * earth.radius) } }
+				waitTicks(10)
+				takeScreenshot("map_planner_filled$under")
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press(2) }
+				waitTicks(40)
+				check(access() == Satellites.Access.EVERYONE) { "its constellation's set for everyone, it's for ${access()}" }
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press(4) }
+				waitTicks(40)
+				check(plan { it.kept() }.isEmpty()) { "dropped, it's still there" }
+			} finally { runOnClient { it.setScreen(null) } }
+		}
+	}
+
+	/** [frame] put on [orbit] round [body] (by the system's blocks: its own are of what it falls through). */
+	private fun put(frame: LocalFrames.Frame, body: PlayBody, orbit: Conic) {
+		val scale = cbrt(frame.fall.gm / body.gm)
+		val r = DoubleArray(3); val v = DoubleArray(3)
+		orbit.at(orbit.epoch, r, v)
+		frame.fall = Conic(DoubleArray(3) { r[it] * scale }, DoubleArray(3) { v[it] * scale }, frame.fall.gm, orbit.epoch)
+	}
+
+	/** A small ship six blocks east of [player], with [on] (a satellite's block, theirs and for [chosen]) on it. */
+	private fun raft(player: ServerPlayer, on: Block?, chosen: Map<UUID, String> = emptyMap()): SubLevel {
+		val level = player.serverLevel()
+		val at = player.blockPosition().offset(6, 2, 0)
+		val all = ArrayList<BlockPos>()
+		for (dx in -1..1) for (dz in -1..1) at.offset(dx, 0, dz).also { level.setBlock(it, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL); all += it }
+		if (on != null) {
+			at.above().also { level.setBlock(it, on.defaultBlockState(), Block.UPDATE_ALL); all += it }
+			(level.getBlockEntity(at.above()) as SatelliteBlockEntity).let { it.own(player); it.share(Satellites.Access.CHOSEN, chosen) }
+		}
+		return SubLevelAssemblyHelper.assembleBlocks(level, at, all, BoundingBox3i(BlockPos(at.x - 1, at.y, at.z - 1), BlockPos(at.x + 1, at.y + 1, at.z + 1)))
+	}
+
+	/** Someone else in the game, at ([x], [y], [z]) of the overworld, with nobody at the other end. */
+	private fun mock(server: MinecraftServer, x: Double, y: Double, z: Double): ServerPlayer {
+		val cookie = CommonListenerCookie.createInitial(GameProfile(UUID(5, 6), "Someone"), false)
+		val player = ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation())
+		val connection = Connection(PacketFlow.SERVERBOUND)
+		EmbeddedChannel(connection)
+		NetworkRegistry.configureMockConnection(connection)
+		server.playerList.placeNewPlayer(connection, player, cookie)
+		player.setGameMode(GameType.CREATIVE)
+		player.isNoGravity = true
+		player.teleportTo(server.overworld(), x, y, z, 0f, 0f)
+		return player
 	}
 
 	@ClientGameTest

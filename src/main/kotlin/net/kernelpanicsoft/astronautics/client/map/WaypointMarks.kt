@@ -35,25 +35,31 @@ object WaypointMarks {
 	fun render(graphics: GuiGraphics, delta: DeltaTracker) {
 		val game = Minecraft.getInstance()
 		val here = MapClient.here ?: return
-		if (!known || Minimap.hidden || game.options.hideGui || game.screen is MapScreen || !AstronauticsConfig.Client.Map.waypoints) return
+		if (!known || Minimap.hidden || game.options.hideGui || game.screen is MapScreen) return
 		val scale = MapLook.scale()
 		val w = graphics.guiWidth(); val h = graphics.guiHeight()
-		for (waypoint in here.waypoints.all) {
-			if (!waypoint.shown) continue
-			val (x, z) = MapClient.nearest(waypoint, from.x, from.z)
-			val dx = x - from.x; val dy = waypoint.y + 1.0 - from.y; val dz = z - from.z
+		/** One [colour]ed at ([x], [y], [z]), named if it's looked at or [always]. */
+		fun mark(name: Component, colour: Int, x: Double, y: Double, z: Double, always: Boolean) {
+			val dx = x - from.x; val dy = y - from.y; val dz = z - from.z
 			val away = sqrt(dx * dx + dy * dy + dz * dz)
 			// (Drawn along the way to it, near enough to be in front of the far plane.)
 			val p = view.transform(Vector4f((dx / away).toFloat(), (dy / away).toFloat(), (dz / away).toFloat(), 0f))
-			if (p.w <= 0f) continue
+			if (p.w <= 0f) return
 			val sx = (p.x / p.w * 0.5 + 0.5) * w; val sy = (0.5 - p.y / p.w * 0.5) * h
-			if (sx < -8 || sx > w + 8 || sy < -8 || sy > h + 8) continue
+			if (sx < -8 || sx > w + 8 || sy < -8 || sy > h + 8) return
 			MapLook.scaled(graphics, sx, sy, scale) {
-				MapLook.diamond(graphics, 0, 0, waypoint.colour)
-				if (hypot(sx - w / 2.0, sy - h / 2.0) < LOOKED_AT * scale)
-					MapLook.strip(graphics, 0, 9, Component.translatable("map.astronautics.waypoint.away", waypoint.name, distance(away)))
+				MapLook.diamond(graphics, 0, 0, colour)
+				if (always || hypot(sx - w / 2.0, sy - h / 2.0) < LOOKED_AT * scale)
+					MapLook.strip(graphics, 0, 9, Component.translatable("map.astronautics.waypoint.away", name, distance(away)))
 			}
 		}
+		if (AstronauticsConfig.Client.Map.waypoints) for (waypoint in here.waypoints.all) {
+			if (!waypoint.shown && !Guide.isTo(waypoint)) continue
+			val (x, z) = MapClient.nearest(waypoint, from.x, from.z)
+			mark(Component.literal(waypoint.name), waypoint.colour, x, waypoint.y + 1.0, z, Guide.isTo(waypoint))
+		}
+		// (By GPS: one who's near enough to be seen has their own name over them.)
+		if (AstronauticsConfig.Client.Map.players) for (it in Guide.shown(from.x, from.z)) if (it.rough == 0.0) mark(it.name, it.colour, it.at.x, it.at.y + 1.0, it.at.z, Guide.isTo(it.id))
 	}
 
 	/** [blocks] as it's told: m, or km past a thousand (whole ones, past ten thousand of those). */

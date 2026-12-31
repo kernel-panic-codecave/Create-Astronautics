@@ -96,6 +96,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** The flight plan of the ship you're aboard. */
 	val plan = PlanView(this)
 
+	/** Satellites planned round what's looked at. */
+	val satellites = ConstellationView(this)
+
 	/** The body looked at before, and since when it hasn't been (ms): gone from it in a while. */
 	private var before: DoubleArray? = null
 	private var since = 0L
@@ -309,6 +312,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** Where [body] is this frame, play time now, and how many pixels [size] is, [depth] off. */
 	fun place(body: PlayBody): DoubleArray = places[body]!!
 	val now: Double get() = t
+	/** The way out from its focus's middle to where it's looked at from. */
+	fun facing(): DoubleArray = way()
 	fun pixels(size: Double, depth: Double): Double = size * focal / depth
 
 	fun hidden(p: DoubleArray, own: PlayBody? = null): Boolean {
@@ -364,6 +369,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		fun seen(body: PlayBody) = body.radius * focal / maxOf(distance(places[body]!!), body.radius)
 		hiding = play.bodies.filter { seen(it) > 1.5 }
 		plan.update()
+		satellites.update()
 		orbits(graphics, you)
 		mark(graphics, you, ::seen)
 	}
@@ -454,6 +460,7 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 				last = now
 			}
 		}
+		satellites.lines(::quad)
 		plan.lines(::quad)
 		val mesh = buffer.build()
 		if (any && mesh != null) BufferUploader.drawWithShader(mesh) else mesh?.close()
@@ -467,7 +474,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 		val scale = MapLook.scale()
 		val placed = ArrayList<Mark>()
 		words.clear()
-		plan.covers(width)?.let(words::keep)
+		if (!satellites.open) plan.covers(width)?.let(words::keep)
+		satellites.covers()?.let(words::keep)
 		WarpBar.covers(width, height)?.let(words::keep)
 		val mine = DoubleArray(3).takeIf { you != null && you.play === play && screen(you.at, it) }
 		mine?.let { words.claim(Component.translatable("map.astronautics.system.you").string, it[0], it[1] - 15 * scale, scale) }
@@ -514,7 +522,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 			MapLook.strip(graphics, 0, -15, Component.translatable("map.astronautics.system.you"), YOU and 0xFFFFFF)
 		}
 		graphics.flush()
-		plan.marks(graphics, width) { text, x, y -> words.claim(text, x, y, scale) }
+		// (Its panel's where the planner's is.)
+		if (!satellites.open) plan.marks(graphics, width) { text, x, y -> words.claim(text, x, y, scale) }
 	}
 
 	/** A ship as it's marked. */

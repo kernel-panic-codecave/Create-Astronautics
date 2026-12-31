@@ -29,7 +29,10 @@ import net.kernelpanicsoft.astronautics.space.Supernovae
 import net.kernelpanicsoft.astronautics.space.Belts
 import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.space.Debris
+import net.kernelpanicsoft.astronautics.map.Constellations
+import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.map.Satellites
+import net.kernelpanicsoft.astronautics.map.ShipOwners
 import net.kernelpanicsoft.astronautics.map.SharedMaps
 import net.kernelpanicsoft.astronautics.map.Structures
 import net.kernelpanicsoft.astronautics.space.FarShips
@@ -169,6 +172,9 @@ object CreateAstronautics {
 		Debris.init()
 		FarShips.init()
 		Satellites.init()
+		ShipOwners.init()
+		Gps.init()
+		Constellations.init()
 		SharedMaps.init()
 		Structures.init()
 		EndPortals.init()
