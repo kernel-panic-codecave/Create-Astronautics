@@ -12,6 +12,7 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipSettings
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
@@ -34,7 +35,7 @@ import kotlin.math.sin
  */
 object HelmBar {
 	/** What the ship has, of what the actions are for. */
-	private class Has(val turns: Boolean, val jets: Boolean, val engines: Boolean, val marks: Set<FlightMark>)
+	private class Has(val turns: Boolean, val jets: Boolean, val engines: Boolean, val marks: Set<FlightMark>, val flies: Boolean)
 
 	/** One of them: its [name], whether it's on ([lit]), whether the ship has anything for it ([able]), its sign ([icon], about its middle), and what it does. */
 	private class Action(val name: () -> Component, val lit: (ShipSettings) -> Boolean = { false }, val able: (Has) -> Boolean = { true }, val icon: Sign.() -> Unit, val act: () -> Unit)
@@ -74,12 +75,12 @@ object HelmBar {
 			switch(ControlChannels.ENGINES.get(), Has::engines) { line(-2.0, -6.0, 2.0, -6.0); line(-2.0, -6.0, -4.5, 1.0); line(2.0, -6.0, 4.5, 1.0); line(-4.5, 1.0, 4.5, 1.0); line(-2.0, 3.0, 0.0, 7.0); line(2.0, 3.0, 0.0, 7.0) },
 			Action(words("full"), { it[ControlChannels.THROTTLE.get()] >= 1f }, Has::engines, { for (y in listOf(-5.0, 0.0, 5.0)) { line(-5.0, y + 2, 0.0, y - 2); line(0.0, y - 2, 5.0, y + 2) } }) { send(ControlChannels.THROTTLE.get(), 1f) },
 			Action(words("cut"), { it[ControlChannels.THROTTLE.get()] <= 0f }, Has::engines, { line(-5.0, -5.0, 5.0, 5.0); line(-5.0, 5.0, 5.0, -5.0) }) { send(ControlChannels.THROTTLE.get(), 0f) },
-			null,
+			switch(ControlChannels.AUTOPILOT.get(), Has::flies) { ring(2.0); for (n in 0 until 20) { val a = n * PI / 10; line(7 * cos(a), 4 * sin(a), 7 * cos(a + PI / 10), 4 * sin(a + PI / 10)) }; line(3.5, -6.0, 6.5, -6.0); line(5.0, -7.5, 5.0, -4.5) },
 			Action(words("let_go"), icon = { line(-1.0, -6.0, -6.0, -6.0); line(-6.0, -6.0, -6.0, 6.0); line(-6.0, 6.0, -1.0, 6.0); arrow(1.0, 0.0, -2.0, 7.0) }) { FlightClient.letGo() },
 		)
 	}
 	private val marks: List<Action?> by lazy {
-		listOf(hold(null)) + FlightMark.entries.map(::hold) + null + Action(words("back"), icon = { arrow(-1.0, 0.0, -6.0, 6.0, 3.0) }) { open(main) }
+		listOf(hold(null)) + FlightMark.entries.map(::hold) + Action(words("back"), icon = { arrow(-1.0, 0.0, -6.0, 6.0, 3.0) }) { open(main) }
 	}
 
 	private var page: List<Action?>? = null
@@ -170,7 +171,7 @@ object HelmBar {
 		val kinds = parts.mapNotNull { (level.getBlockState(it).block as? ThrusterBlock)?.kind }
 		val jets = kinds.any { it.rcs }
 		val marks = (level.getBlockEntity(at) as? ControlPanelBlockEntity)?.let { (FlightEffects.of(it, PanelLook) as PanelEffect).attitude.marks }.orEmpty()
-		return Has(jets || parts.any { level.getBlockEntity(it) is GyroscopeBlockEntity }, jets, kinds.any { !it.rcs }, marks.mapTo(HashSet()) { it.first }).also { has = it }
+		return Has(jets || parts.any { level.getBlockEntity(it) is GyroscopeBlockEntity }, jets, kinds.any { !it.rcs }, marks.mapTo(HashSet()) { it.first }, FlightComputers.aboard(level, at).any { it.flies }).also { has = it }
 	}
 
 	private const val SLOT = 20

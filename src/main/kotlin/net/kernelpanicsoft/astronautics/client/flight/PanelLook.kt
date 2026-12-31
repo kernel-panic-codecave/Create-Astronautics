@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.map.Navball
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannel
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModule
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
@@ -12,6 +13,10 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEn
 import net.kernelpanicsoft.astronautics.content.flight.panel.FittedModule
 import net.kernelpanicsoft.astronautics.content.flight.panel.PanelSlots
 import net.kernelpanicsoft.astronautics.content.flight.panel.PanelTop
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.TimeWarp
+import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.renderer.LightTexture
@@ -94,6 +99,7 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 		look(ControlModules.CUTOFF.get(), CutLook)
 		look(ControlModules.GAUGE.get(), GaugeLook)
 		look(ControlModules.NAVBALL.get(), NavballLook)
+		look(ControlModules.PLAN.get(), PlanLook)
 	}
 
 	fun look(fitted: FittedModule): ModuleLook {
@@ -336,6 +342,53 @@ object PanelLook : FlightLook<ControlPanelBlockEntity>() {
 			line(3, Component.translatable("panel.astronautics.heading", "%03d".format(effect.heading()), "%+d".format(pitch.toInt())), GLOW)
 		}
 	}
+
+	/** The plan's next burn on a screen of its own: how long till it, how much, how long it takes; and what's to be done now. */
+	private object PlanLook : ModuleLook() {
+		private const val STAND = 32f
+		private const val HIGH = 3.2f
+
+		private fun screen(place: Matrix4f) = Matrix4f(place).translate(0f, HIGH / 16f, 0.2f / 16f).rotateX((STAND - 90f) * DEGREES)
+
+		override fun parts(fitted: FittedModule, place: Matrix4f): List<SolidPart> {
+			val screen = screen(place)
+			return listOf(
+				iron("plate_wide", place),
+				dark("plan_stand", place),
+				trim("plan_frame", screen),
+				SolidPart(part("plan_screen"), Vector3f(0.05f, 0.09f, 0.1f), place = screen),
+			)
+		}
+
+		override fun words(fitted: FittedModule, effect: PanelEffect, on: PanelWords) {
+			fun line(k: Int, text: Component, colour: Int = GLOW) {
+				val down = -2.1f + k * 1.15f
+				val a = STAND * DEGREES
+				on.write(text, 0f, HIGH - down * sin(a) + 0.12f * cos(a), 0.2f + down * cos(a) + 0.12f * sin(a), 0.92f, 13.4f, colour, glow = true, lean = a)
+			}
+			val level = effect.panel.level ?: return
+			val computer = FlightComputers.guiding(level, effect.panel.blockPos)
+			val burn = computer?.plan?.burns?.firstOrNull()
+			line(0, Component.translatable("panel.astronautics.plan"), HEAD)
+			when {
+				computer == null -> line(2, Component.translatable("panel.astronautics.plan.none"))
+				burn == null -> line(2, Component.translatable("panel.astronautics.plan.empty"))
+				else -> {
+					val guide = computer.guide
+					val now = TimeWarp.own(level, SpaceClock.seconds(level))
+					val size = burn.size * SphereFrames.SYSTEM_GRID
+					line(1, if (guide?.burning == true) Component.translatable("panel.astronautics.plan.burning") else Component.translatable("panel.astronautics.plan.in", Component.literal(FlightWords.clock((guide?.from ?: burn.time) - now))),
+						if (guide?.burning == true) FlightMark.BURN.colour else GLOW)
+					line(2, Component.translatable("panel.astronautics.plan.left", PanelReadings.number(guide?.left ?: size)))
+					line(3, Component.translatable("panel.astronautics.plan.lasts", guide?.lasts?.takeIf { it.isFinite() }?.let(FlightWords::clock) ?: "—"))
+					val auto = computer.flies && effect.panel.settings.on(ControlChannels.AUTOPILOT.get())
+					line(4, Component.translatable(if (auto) "panel.astronautics.plan.auto" else "panel.astronautics.plan.hand"), if (auto) HEAD else GLOW)
+				}
+			}
+		}
+	}
+
+	private const val HEAD = 0xFFFFB84D.toInt()
 
 	/** Words on a panel, on a dial's face, and on a screen. */
 	private const val WORDS = 0xFFE8E2D0.toInt()

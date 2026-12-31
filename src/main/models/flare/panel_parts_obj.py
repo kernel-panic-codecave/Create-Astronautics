@@ -191,8 +191,15 @@ write("mark_retrograde", lines(*ring(0.42), (-0.29, -0.29, 0.29, 0.29), (-0.29, 
 write("mark_normal", lines((-0.5, -0.33, 0, 0.5), (0, 0.5, 0.5, -0.33), (0.5, -0.33, -0.5, -0.33), (-0.05, 0, 0.05, 0)))
 write("mark_antinormal", lines((-0.5, 0.33, 0, -0.5), (0, -0.5, 0.5, 0.33), (0.5, 0.33, -0.5, 0.33), (-0.05, 0, 0.05, 0)))
 write("mark_radial_out", lines(*ring(0.26, 8), *cross(0.26, 0.65)))
+write("mark_burn", lines(*[p for k in range(3) for a in [math.pi / 2 + k * 2 * math.pi / 3]
+                          for p in ((0.24 * math.cos(a), 0.24 * math.sin(a), 0.7 * math.cos(a), 0.7 * math.sin(a)),
+                                    (0.36 * math.cos(a + 0.5), 0.36 * math.sin(a + 0.5), 0.36 * math.cos(a - 0.5), 0.36 * math.sin(a - 0.5)))], (-0.05, 0, 0.05, 0)))
 write("mark_radial_in", lines(*ring(0.55), *cross(0.2, 0.55)))
 # (The words beside it: a screen in a frame, from its own middle, facing +Z.)
+# (The plan's own screen: two slots wide.)
+write("plan_stand", boxes((-7.0, 0.3, -2.4, 7.0, 1.4, 2.9)))
+write("plan_frame", boxes((-7.6, -3.1, -0.7, 7.6, -2.6, 0.25), (-7.6, 2.6, -0.7, 7.6, 3.1, 0.25), (-7.6, -2.6, -0.7, -7.1, 2.6, 0.25), (7.1, -2.6, -0.7, 7.6, 2.6, 0.25)))
+write("plan_screen", boxes((-7.1, -2.6, -0.65, 7.1, 2.6, 0.08)))
 write("readout_frame", boxes((-3.4, -2.5, -0.7, 3.4, 2.5, 0.0)))
 write("readout_screen", boxes((-3.0, -2.1, 0.0, 3.0, 2.1, 0.08)))
 
@@ -253,6 +260,8 @@ ICONS = {
                ".k..srrrrrrs..k.", ".k..srrrrrrs..y.", ".y..ssssssss..y.", ".yy..........yy.", ".ykkyykkyykkyyk.", ".kkyykkyykkyykk.", "................", "................"],
     "gauge": ["................", ".....bbbbbb.....", "...bbccccccbb...", "..bcckccccrccb..", "..bccccccrcccb..", ".bccccccrccccBb.", ".bkcccccrcccckb.", ".bccccckkccccBb.",
               ".bccccckkccccBb.", ".bkccccccccckBb.", ".bccccccccccBBb.", "..bcckccckccBb..", "..bbccccccBBb...", "...bbbbbbbbb....", "................", "................"],
+    "plan": ["................", "................", "bbbbbbbbbbbbbbbb", "bkkkkkkkkkkkkkkB", "bkkkkuuuukkkkkkB", "bkkuukkkkuukkkkB", "bkukkkkkkkkaakkB", "bkukkkggkkkaakkB",
+             "bkukkkggkkkukkkB", "bkukkkkkkkkukkkB", "bkkuukkkkuukkkkB", "bkkkkuuuukkkkkkB", "bkkkkkkkkkkkkkkB", "BBBBBBBBBBBBBBBB", "....dddddddd....", "................"],
     "navball": ["................", ".....ssssss.....", "...ssuuuuuuss...", "..suuuuwuuuuul..", "..suuuuwuuuuul..", ".suuuuuwuuuuuul.", ".suaaauuuuaaaul.", ".swwwwauuawwwwl.",
                 ".sggggaaaaggggl.", ".sggggggggggggl.", ".sgggggwggggggl.", "..sggggwgggggl..", "..sggggwgggggl..", "...llggggggll...", ".....llllll.....", "................"],
 }
@@ -305,4 +314,27 @@ model("helm_seat", {"particle": "create:block/seat/top_red", "cloth": "create:bl
     sheet(element((2, 5, 13.9, 14, 20.5, 15.2), "#body")), element((1.5, 5, 13, 2.5, 21.5, 15.4), "#trim"), element((13.5, 5, 13, 14.5, 21.5, 15.4), "#trim"), element((1.5, 20.5, 13.2, 14.5, 21.5, 15.4), "#trim"),
     element((5, 21.5, 13.8, 6, 24, 14.8), "#dark"), element((10, 21.5, 13.8, 11, 24, 14.8), "#dark"),
     element((0.6, 8.5, 5, 2.2, 9.5, 14), "#dark"), element((13.8, 8.5, 5, 15.4, 9.5, 14), "#dark"), element((0.9, 4, 5.5, 1.9, 8.5, 6.5), "#trim"), element((14.1, 4, 5.5, 15.1, 8.5, 6.5), "#trim")])
+# The flight computer: inconel casing, a screen in its front with an orbit on it, and under that a slot for its program.
+SCREEN = ["ssssssssssssss", "skkkkkkkkkkkks", "skkkkuuuukkkks", "skkuukkkkuukks", "skukkkkkkkkaas", "skukkkggkkkaas", "skukkkggkkkuks", "skkuukkkkuukks", "skkkkuuuukkkks", "skkkkkkkkkkkks", "ssssssssssssss"]
+image = Image.new("RGBA", (16, 16), P["k"] + (255,))
+for y, row in enumerate(SCREEN):
+    for x, c in enumerate(row):
+        image.putpixel((x, y), P[c] + (255,))
+image.save("%s/textures/block/flight_computer_screen.png" % RES)
+PROGRAM = ["................", "................", "................", "..bbbbbbbbbbbb..", "..bkkkkkkkkkkB..", "..bkaaaaakkukB..", "..bkkkkkkkkukB..", "..bkuuukkkkukB..",
+           "..bkkkkkkkkkkB..", "..bBBBBBBBBBBB..", "..dddddddddddd..", "..dydydydydydd..", "..dydydydydydd..", "................", "................", "................"]
+image = Image.new("RGBA", (16, 16))
+for y, row in enumerate(PROGRAM):
+    for x, c in enumerate(row):
+        if P[c]:
+            image.putpixel((x, y), P[c] + (255,))
+image.save("%s/textures/item/flight_program.png" % RES)
+computer = {"particle": "astronautics:block/inconel_casing", "casing": "astronautics:block/inconel_casing", "body": "astronautics:block/inconel_casing_connected", "trim": TRIM,
+            "dark": "create:block/dark_metal_block", "screen": "astronautics:block/flight_computer_screen"}
+face = {"from": [2, 5, -0.1], "to": [14, 14, 0.4], "neoforge_data": {"block_light": 12, "sky_light": 12, "ambient_occlusion": False}, "faces": {"north": {"uv": [1, 1, 13, 10], "texture": "#screen"}}}
+frame = [element(b, "#trim") for b in ((1, 4, -0.4, 15, 5, 0.6), (1, 14, -0.4, 15, 15, 0.6), (1, 5, -0.4, 2, 14, 0.6), (14, 5, -0.4, 15, 14, 0.6))]
+body = [element((0, 0, 0, 16, 16, 16), "#casing"), face] + frame + [element((3, 1.2, -0.3, 13, 3.4, 0.1), "#dark")]
+model("flight_computer", computer, body)
+model("flight_computer_program", computer, body + [element((4, 1.6, -1.2, 12, 3, 0), "#trim"),
+      {"from": [10, 2, -1.3], "to": [11, 2.6, -1.1], "neoforge_data": {"block_light": 15, "sky_light": 15}, "faces": {"north": {"uv": [12, 5, 13, 6], "texture": "#screen"}}}])
 print("written control panel parts")

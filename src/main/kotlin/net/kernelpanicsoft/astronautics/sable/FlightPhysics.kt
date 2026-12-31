@@ -16,6 +16,8 @@ import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.minecraft.world.level.ChunkPos
 import org.joml.Vector3d
 import java.util.UUID
@@ -37,6 +39,8 @@ import kotlin.math.sqrt
  * - Gyroscopes turn it toward the turn its pilot wants (or hold its heading, SAS on), cancelling the thrusters'
  *   own torque, with up to their torque together; RCS jets in use add what they can't. SAS may hold its nose to one of the
  *   navball's marks instead (FlightMarks): turned there and kept there as it moves, but while its pilot turns it away.
+ *
+ * A flight computer flying its plan (FlightComputers) turns it to its burns before anything SAS is set to.
  *
  * A ship with no control panel coasts.
  */
@@ -105,7 +109,9 @@ object FlightPhysics {
 		val controls = Flight.controls(subLevel.uniqueId, tick)
 		val rcs = set.on(ControlChannels.RCS.get())
 		val dampeners = set.on(ControlChannels.DAMPENERS.get())
-		val sas = set.on(ControlChannels.SAS.get())
+		// (Its computer turning it to a burn comes before what SAS is set to.)
+		val guided = FlightComputers.steering(subLevel.uniqueId, tick)
+		val sas = guided != null || set.on(ControlChannels.SAS.get())
 		val main = if (set.on(ControlChannels.ENGINES.get())) set[ControlChannels.THROTTLE.get()].toDouble() else 0.0
 		val massData = subLevel.massTracker
 		if (massData.isInvalid) return idle()
@@ -183,17 +189,17 @@ object FlightPhysics {
 		val gyroLimit = ship.gyroscopes.size * flight.gyroTorque
 		val turnTime = max(tau * 0.5, 0.05)
 		// (The turn that brings its nose to the mark it's held to, about both; its pilot's own turn of it, but for a roll, comes first.)
-		val nose = ship.panels.minWith(compareBy({ !it.flies }, { it.blockPos })).let { ControlPanelBlock.forward(it.blockState) }.let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
+		val nose = guided?.nose ?: ship.panels.minWith(compareBy({ !it.flies }, { it.blockPos })).let { ControlPanelBlock.forward(it.blockState) }.let { Vector3d(it.stepX.toDouble(), 0.0, it.stepZ.toDouble()) }
 		val steered = Vector3d(controls.turn).fma(-controls.turn.dot(nose), nose).lengthSquared() > 1e-6
-		val mark = if (sas && !steered) FlightMark.of(set[ControlChannels.SAS_MODE.get()]) else null
-		val way = mark?.let { hold.aim(it, tick) { FlightMarks.of(subLevel.level, subLevel, handle.getLinearVelocity(Vector3d())) } }?.let { pose.transformNormalInverse(Vector3d(it)) }
+		val mark = if (guided == null && sas && !steered && !TimeWarp.frozen(subLevel.level)) FlightMark.of(set[ControlChannels.SAS_MODE.get()]) else null
+		val way = guided?.let { pose.transformNormalInverse(Vector3d(it.way)) } ?: mark?.let { hold.aim(it, tick) { FlightMarks.of(subLevel.level, subLevel, handle.getLinearVelocity(Vector3d())) } }?.let { pose.transformNormalInverse(Vector3d(it)) }
 		val toMark = Vector3d()
 		var off = 0.0
 		if (way != null) {
 			val about = Vector3d(nose).cross(way)
 			off = atan2(about.length(), nose.dot(way))
 			// (Right behind it: over the top, as well as any.)
-			if (about.length() < 1e-6) about.set(-nose.z, 0.0, nose.x) else about.normalize()
+			if (about.length() < 1e-6) about.set(if (abs(nose.y) < 0.9) Vector3d(-nose.z, 0.0, nose.x).normalize() else Vector3d(1.0, 0.0, 0.0)) else about.normalize()
 			// (No faster than it can stop from.)
 			val slows = if (gyroLimit > 0.0) gyroLimit / max(about.dot(inertia.transform(Vector3d(about))), 1e-9) else flight.turnRate
 			toMark.set(about).mul(minOf(flight.turnRate, off * 0.5 / turnTime, 0.7 * sqrt(2.0 * slows * off)))

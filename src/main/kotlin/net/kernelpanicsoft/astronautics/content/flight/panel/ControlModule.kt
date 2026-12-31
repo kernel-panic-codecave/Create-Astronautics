@@ -6,6 +6,7 @@ import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.networking.ServerboundPacket
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.ChatFormatting
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
@@ -150,6 +151,11 @@ class NavballModule : ControlModule(true, 8f, emptyList()) {
 	}
 }
 
+/** A screen of the ship's flight plan: its next burn, and how long till it. Click it and the map's opened on it. */
+class PlanModule : ControlModule(true, 6f, emptyList()) {
+	override fun clicked(panel: ControlPanelBlockEntity, fitted: FittedModule, at: Vec3) = FlightComputerBlock.onOpen(panel.blockPos)
+}
+
 /** The modules there are, and the mod's own, with their items. */
 object ControlModules {
 	val KEY: ResourceKey<Registry<ControlModule>> = ResourceKey.createRegistryKey(CreateAstronautics.id("control_module"))
@@ -173,6 +179,7 @@ object ControlModules {
 		SwitchesModule(listOf({ ControlChannels.SAS.get() }, { ControlChannels.RCS.get() }, { ControlChannels.DAMPENERS.get() }, { ControlChannels.ENGINES.get() }))
 	}
 	val CUTOFF = module("cutoff") { CutModule { ControlChannels.THROTTLE.get() } }
+	val PLAN = module("plan") { PlanModule() }
 	val GAUGE = module("gauge") { GaugeModule { ControlChannels.ALTITUDE.get() } }
 
 	fun init() {

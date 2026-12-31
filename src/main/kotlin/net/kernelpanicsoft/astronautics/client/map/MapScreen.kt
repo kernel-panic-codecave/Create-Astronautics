@@ -459,6 +459,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (ores.isNotEmpty()) list.draw(graphics, width - OreList.WIDE - 5, height / 2, height - 60, ores, mouseX, mouseY) else list.gone()
 		graphics.flush()
 		dial(graphics)
+		WarpBar.draw(graphics, width, height, mouseX, mouseY)
 		navball(graphics)
 		super.render(graphics, mouseX, mouseY, partial)
 		dawn(graphics)
@@ -566,8 +567,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) MapDial.at(mouseX, mouseY, height)?.let { dialing = true; raise(it); return true }
 		if (super.mouseClicked(mouseX, mouseY, button)) return true
 		galaxy?.let { return it.mouseClicked(mouseX, mouseY, button) }
-		if (system != null && list.clicked(mouseX, mouseY)) return true
-		if (system != null) { pressX = mouseX; pressY = mouseY; dragging = true; return true }
+		if (system != null && (WarpBar.pressed(mouseX, mouseY) || list.clicked(mouseX, mouseY))) return true
+		system?.let { view -> pressX = mouseX; pressY = mouseY; dragging = !view.plan.pressed(mouseX, mouseY, button); return true }
 		if (inList(mouseX, mouseY)) {
 			val waypoint = rowAt(mouseX, mouseY)?.let { marks[it] } ?: return true
 			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) edit(waypoint) else MapClient.nearest(waypoint, x, z).let { (wx, wz) -> following = false; x = wx; z = wz; home() }
@@ -592,6 +593,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	}
 
 	override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
+		if (system?.plan?.released() == true) return true
 		// (A click on a body, not a drag: that's looked at.)
 		if (dragging && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hypot(mouseX - pressX, mouseY - pressY) < 3) system?.let { view ->
 			extra = 0.0
@@ -607,7 +609,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
 		if (dialing) { raise(MapDial.along(mouseY, height)); return true }
 		galaxy?.let { return it.mouseDragged(mouseX, mouseY, button, dragX, dragY) }
-		system?.let { if (dragging) it.turn(dragX, dragY); return true }
+		system?.let { if (!it.plan.dragged(mouseX, mouseY, dragX, dragY) && dragging) it.turn(dragX, dragY); return true }
 		if (turning != null) { turning = true; closeUp?.turn(dragX, -dragY); return true }
 		if (!dragging) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY)
 		following = false
@@ -620,8 +622,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
 		if (galaxy != null) { scrollGalaxy(scrollY); return true }
-		if (system != null && list.scrolled(mouseX, mouseY, scrollY)) return true
-		if (system != null) { zoomSystem(-scrollY / 2); return true }
+		system?.let { if (!list.scrolled(mouseX, mouseY, scrollY) && !it.plan.scrolled(mouseX, mouseY, scrollY)) zoomSystem(-scrollY / 2); return true }
 		if (inList(mouseX, mouseY)) { listed -= scrollY.roundToInt(); return true }
 		zoom(2.0.pow(-scrollY / 2), mouseX, mouseY)
 		return true
@@ -641,6 +642,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		}
 		when {
 			MapClient.MAP.matches(keyCode, scanCode) -> onClose()
+			system != null && WarpBar.key(keyCode, scanCode) -> Unit
 			system != null && (MapClient.ZOOM_IN.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_ADD) -> zoomSystem(-1.0)
 			system != null && (MapClient.ZOOM_OUT.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) -> zoomSystem(1.0)
 			MapClient.ZOOM_IN.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_KP_ADD -> zoom(0.5, width / 2.0, height / 2.0)

@@ -33,6 +33,7 @@ import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.space.SleepWarp
+import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.gametest.AstronauticsGameTest
@@ -47,6 +48,7 @@ import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.sable.FlightPhysics
 import net.kernelpanicsoft.astronautics.sable.SableSpacetimeForces
 import net.kernelpanicsoft.astronautics.sable.ShipWarp
@@ -120,6 +122,7 @@ object CreateAstronautics {
 		ControlModules.init()
 		AstronauticsBlocks.register()
 		Helm.init()
+		FlightComputers.init()
 		PonderflatGenerator.register()
 		PlanetBiomeSource.register()
 		Craters.register()
@@ -147,6 +150,7 @@ object CreateAstronautics {
 		SpaceClock.init()
 		Weather.init()
 		SleepWarp.init()
+		TimeWarp.init()
 		LocalFrames.init()
 		AstronauticsNetwork.init()
 		Wormholes.init()

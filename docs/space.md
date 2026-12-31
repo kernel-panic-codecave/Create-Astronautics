@@ -843,10 +843,31 @@ push that way. For KSP's flight, by roles:
   - **What they have to make:** a body's walls round it, eight sides (45°) and sixteen (22.5° between, slopes of one in two);
     a **nose cone**, and tapers from one width to another (stages, fairings, boat tails), those same sides leaning in over a
     few heights, gentle or blunt, to a tip; fins, thin and swept. Solid, or a panel's thickness to be hollow inside.
+  - **Mostly freeform angles** (the user's): the sides above are what's ready made, not all there is. A face is to lean whichever way and
+    however much its builder likes, each corner of a piece moved by itself, so that ships can be sleek for the air's sake or any
+    shape that looks good: swept and curved wings, lifting bodies, blended noses, not cylinders only.
+    Its corners are points put on a frame, plates stretched between them; **locked to 16x** (the user's): the points on sixteenths of a
+    block, the plates' textures at 16 pixels a block however they lean. Lift and drag go by the shape so made. Pictures first.
+  - **Hull panels are copycats** (the user's), taking on any block's look and about any tessellated shape, and cheap enough to be
+    **decorative blocks** in ordinary builds too. For that (to check): baked into their chunk's mesh as other blocks are, nothing
+    drawn each frame; a block's shape kept once for all that share it. By Archie's own baked models (the user's; Archie's in use
+    already, these not yet): a `DataModel`, its quads made from what its block entity, a `ModelDataSource`, hands it (its corners and the
+    block it's as), put in by `ModelBakeEvents`, and `ArchieModels.refresh` when that changes.
   - **How:** rather than a block for each angle, one whose corners are moved in by steps, its faces the planes between them;
     common ones ready made. And a tool that lays a whole ring, cone or taper of them: how wide, how many sides, how tall.
   - **For the air's sake** each piece knows its true faces (which way, how big), not its cube's: what drag, lift and entry's
     heat go by, only those open to the flow counted, so a pointed nose is worth building. Aerodynamics (step 10) needs these first.
+  - **Windows of any shape** (the user's) in the same panels: a panel may be glass, whole or framed, its corners as free as a hull's,
+    so canopies, portholes and long bridge windows follow the hull's curve. Air-tight as the rest. To check: glass sorted with other
+    see-through blocks, and under shader packs.
+    Windows cost **hull integrity**, bulkheads and ribbing give it back (the user's): the bigger the span of glass with nothing behind
+    it, the weaker. It could be what sets each ship's own crush limit in a giant's air (one number for all ships till then).
+  - **Control surfaces** (the user's): ailerons, elevators, rudders and flaps, hinged on a wing's back edge and shaped as hulls are,
+    turned a few degrees either way; what they push goes by the air's thickness and the speed through it, so they do nothing in space.
+    Copycats too, as the hull panels. These and the controller wait for aerodynamics (step 10).
+  - **A flight controller for planes** (the user's): the yoke's turn shared out among whatever surfaces a ship has, by where each is
+    and which way it turns the ship; it damps pitch, roll and yaw, trims for level flight, and holds heading, height and speed.
+    SAS and the flight computer's steering go through it too: surfaces in thick air, gyroscopes, gimbals and jets out of it.
   - To check: collision (the game's shapes are boxes, a slope steps of them; what Sable's takes for a ship's); a smooth
     skin's textures over slanting faces; whether to work with Create: Copycats+'s shapes when it's installed.
 - **Engines** (the main thrusters) push only along their nozzles, on a **throttle**: a lever, set and left (up and down,
@@ -1027,8 +1048,20 @@ push that way. For KSP's flight, by roles:
   rings. A ring's size sets the most it can put out; its synchrotrons and boosters bring it up to that.
 - So: synchrotron, impulse, the wormhole past Neptune (Natural wormholes), the End, accelerator, warp, the stars. Strongholds' portals don't
   shorten it (EndPortals), unless the config has them lead to the End.
-- **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it. Time warp for
-  coasting (Order of work, 10) is the way over that already planned; it'd have to come before or with these.
+- **Mars first** (the user's, 2026-12-31): Mars is reached on ordinary engines with time warp, a long journey, and what makes impulse
+  engines possible is found there: **aresite**, a natural room-temperature superconductor, a dark metallic crystal. The synchrotron's magnets
+  need it, and the impulse engine's, which hold its degenerate matter without touching it.
+  - **Rare, so a valuable commodity:** it forms only of the very heavy elements thrown out as two neutron stars collide, so only planets
+    caught in such debris have it. Mars is sure to: it was hit while it was forming, so there it's an ore all through the crust. How
+    many other planets have it: open.
+  - It levitates over magnets, and maglev trains are to use that (the user's): a track of magnets, aresite in the bogies. Pure, it pushes a
+    field out and floats without locking; what locks one in place is its flaws holding the field (flux pinning), so for that it's
+    doped (the user's), with zinc, Create's own (agreed). Doped, it's what the synchrotron's and the impulse engine's coils take too:
+    pinning's what lets one carry a big current in a strong field. Perhaps warp coils too, later.
+- **Time warp's limit** (Flight computer, below) is for this: a ship's run at most 1 000 times as fast, and never past a tenth of light
+  altogether, so it brings the Moon and Mars near and leaves the far planets and the stars to impulse and warp.
+- **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it.
+  Time warp isn't the way over that: it's no use at impulse.
 
 First the controls and these roles; then **propellant and Δv**: tanks, each engine's propellant drawn by its Isp, a
 ship's mass falling as it burns (Tsiolkovsky), a Δv readout, which is what makes an orbit's plan mean something.
@@ -1156,7 +1189,7 @@ A level with a roof (the Nether) is mapped at the height you're at.
 
 ## Probes
 
-Before impulse, a crewed rocket reaches its own planet's orbit and moons; farther is real days away. An unmanned craft
+Before impulse, a crewed rocket reaches its own planet's orbit and moons, and by a long time warp Mars; farther is real days away. An unmanned craft
 doesn't mind: a probe flies a plan made before launch, and nobody waits on it.
 - **Its flight plan:** the autopilot's (flight computer, below), set before it goes and flown with nobody aboard.
 - **On rails, unattended:** with no player near it's data, its orbit closed form, each burn a change of its orbit (its
@@ -1182,6 +1215,14 @@ system view, burns as marks dragged on the ship's path. Taking the yoke gives th
 press hands it back. Time warp is built with the plans, not after: the coast to the Moon is 44 hours. In order: panels and flying
 (built); the hotbar and holds; plans, burns and time warp; going places (circularize, transfers, meeting ships, climbing to orbit, landing);
 holograms and ComputerCraft.
+
+**Time warp** (a ship's own: the user's, since others play in the same sky): it runs one coasting ship along its way faster, and nothing else. Its
+frame (LocalFrames.Frame.pace) goes along the same orbit at the same velocity, so many times as soon; planets, other ships and the clock go on as they
+were, so it meets a planet near where that was as it left, and paths are planned so (Trajectory). A ship not alone in its frame is given
+its own. What it's got ahead of the clock by is kept while it lasts (Frame.ahead), its plan's times by that, and taken off them after.
+Asked for by anyone aboard: on the map, or by , and . as KSP's. It stops a minute ahead of a burn, at a hand on the yoke or an engine
+lit, by a wormhole or among asteroids; slows to the game's pace across a sphere of influence's edge; and goes no faster than lets a low
+orbit be followed. At the limit (config, 1 000 times), on the cheapest way from low orbit: the Moon 3 minutes, Mars 2 ¾ hours, Jupiter 11, Neptune 5 days.
 
 **Flight plans:** what it flies is a plan, a list of steps: maneuver nodes (when, which way, how much Δv), its
 captures at spheres of influence, staging, entry and landing, holds, waits. One autopilot, whoever's aboard:
@@ -1238,8 +1279,7 @@ written as a plan.
 7. Gas and dust (galaxy model, map, sky; built).
 8. Stars' lives and supernovae.
 9. The flight computer, and with it the controls' rework: modular control panels based on Loconautics' (Ships: engines, RCS
-   and reaction wheels; Dampeners and orbital mechanics; the panels are built), with time warp for coasting (sleeping's clock, 4.1, run
-   by choice).
+   and reaction wheels; Dampeners and orbital mechanics; the panels are built), with time warp for a coasting ship.
 10. Hull shapes (Ships), then aerodynamics
     by their faces, Mach effects and sound; planets' surfaces.
 

@@ -1,7 +1,8 @@
-// 1.21.1	2026-12-31T01:56:47.528159348	Create: Astronautics/Block States
+// 1.21.1	2026-12-31T02:34:54.415907262	Create: Astronautics/Block States
 9f8bc3427ab2180e8e9ee2e6d57005e15ed9b6b2 assets/astronautics/blockstates/atmospheric_thruster.json
 ebeac94d55af20f3b2a1b406bbcde72d486271b0 assets/astronautics/blockstates/bounding.json
 b7d43c7e9f3c42cb6028a54ce1f0c7df34304458 assets/astronautics/blockstates/control_panel.json
+836ed79b3f53b89aabba8edd63f22512662ff038 assets/astronautics/blockstates/flight_computer.json
 ae2109c221092390ca614b534f2e494c307ee2fd assets/astronautics/blockstates/gyroscope.json
 a5eef54a8a526b9c0a8a7d39dc361d29c910f2ec assets/astronautics/blockstates/helm_seat.json
 86be1f5b62f7008a094507d95dc561b4b5a923bf assets/astronautics/blockstates/hydrogen_thruster.json
@@ -22,6 +23,7 @@ ce7235c4d4c7dd750b3a9c9a0775aaf4cd167da0 assets/astronautics/models/block/large_
 9ba37e6719fa1ae0ad16852ee1eeb7220060998f assets/astronautics/models/block/survey_scanner.json
 dfde629e7e3ced128184c73b2e6df4ecd89b91fc assets/astronautics/models/item/atmospheric_thruster.json
 f3c580d6d6b6d69a4e3a0ea6f2378b93634b2e09 assets/astronautics/models/item/control_panel.json
+670463be399192b68e3cb50b4b484dbeb31e0ca3 assets/astronautics/models/item/flight_computer.json
 ec6555dcbf0b8f6ac326f20ae420ba055d899648 assets/astronautics/models/item/gyroscope.json
 85a8ccb7ca18b7120cdb72ba1a13bb085b1ec936 assets/astronautics/models/item/helm_seat.json
 61caa7d47eb2277c277de4b05fdc900f8371dc9c assets/astronautics/models/item/hydrogen_thruster.json

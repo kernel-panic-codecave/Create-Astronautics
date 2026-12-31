@@ -64,6 +64,20 @@ import kotlin.math.abs
 import org.joml.Vector3f
 import kotlin.math.max
 import kotlin.math.floor
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
+import net.kernelpanicsoft.astronautics.physics.galaxy.Trajectory
+import net.kernelpanicsoft.astronautics.physics.galaxy.OrbitState
+import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.ShipMotion
+import net.kernelpanicsoft.astronautics.space.TimeWarp
+import net.kernelpanicsoft.astronautics.space.SpaceClock
+import net.kernelpanicsoft.astronautics.space.SphereFrames
+import net.kernelpanicsoft.astronautics.space.Grid
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
  * Ships flown from their control panels (FlightPhysics): a stone platform with a hydrogen thruster at its back pushing it
@@ -76,7 +90,7 @@ class FlightGameTest {
 	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], RCS
 	 * blocks on its sides, top and bottom too, pushing each way along each of its axes.
 	 */
-	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean): ServerSubLevel {
+	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean, vararg more: BlockPos): ServerSubLevel {
 		val placed = HashMap<BlockPos, BlockState>()
 		fun at(x: Int, y: Int, z: Int) = origin.offset(x, y, z)
 		fun thruster(nozzle: Direction) = AstronauticsBlocks.HYDROGEN_THRUSTER.get().defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
@@ -91,7 +105,7 @@ class FlightGameTest {
 			placed[at(0, 1, 2)] = jet(Direction.UP); placed[at(1, -1, 1)] = jet(Direction.DOWN)
 		}
 		for ((pos, state) in placed) level.setBlock(pos, state, Block.UPDATE_ALL)
-		val all = placed.keys.toMutableList()
+		val all = (placed.keys + more).toMutableList()
 		for ((pos, state) in placed) (state.block as? MultiblockMain)?.let { main ->
 			main.build(level, pos, state)
 			all += main.spaces(pos, state)
@@ -524,6 +538,207 @@ class FlightGameTest {
 			}
 			if (tick % each == 2) set(level, ship, ControlChannels.SAS_MODE.get() to marks[tick / each].first.mode.toFloat())
 			tick++
+		}
+	}
+
+	/**
+	 * A ship in orbit flies its plan: its computer, the program in it and the autopilot on, turns it from where it's pointing to a burn that
+	 * raises and tilts its orbit, burns, and stops; and it's then on the orbit the plan had, its plan done with, its engines off.
+	 */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight_plan", timeoutTicks = 1400)
+	fun GameTestHelper.computerFliesItsPlan() {
+		val server = level.server
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		val forced = ArrayList<ChunkPos>()
+		var ship: ServerSubLevel? = null
+		var wanted: Trajectory.Arc? = null
+		var tick = 0
+		var done = 0
+		fun computer() = Flight.loaded(inside).firstNotNullOf { inside.getBlockEntity(it) as? FlightComputerBlockEntity }
+		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
+		fun finish() {
+			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			LocalFrames.remove(server, frame.id)
+		}
+		onEachTick {
+			tick++
+			if (tick == 2) {
+				val galaxy = GalaxyWorld.of(server)
+				val play = SystemDimensions.play(galaxy.system(galaxy.home))
+				val earth = play.bodies.single { it.body?.overworld == true }
+				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				// (A circle over the equator, three of its radii out: its map's blocks.)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				val r = 3.0 * earth.radius
+				LocalFrames.make(server, key, doubleArrayOf(r * k, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -sqrt(earth.gm / r) * k)).let { (f, l) -> frame = f; inside = l }
+				// (Room for how far it gets, burning.)
+				for (x in -4..8) for (z in -26..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				val origin = BlockPos(0, 64, 0)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL)
+				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
+			}
+			if (tick == 12) {
+				val at = going()
+				val metre = 1.0 / SphereFrames.SYSTEM_GRID
+				val burn = Burn(at.t + 25.0, prograde = 60.0 * metre, normal = -40.0 * metre, radial = 15.0 * metre)
+				wanted = Trajectory(at.play, at.body, at.r, at.v, at.t, listOf(burn)).arcs[1]
+				set(inside, ship!!, ControlChannels.AUTOPILOT.get() to 1f)
+				FlightComputers.edit(inside, computer().blockPos, at.star, listOf(burn))
+			}
+			if (tick < 20 || done < 0) return@onEachTick
+			if (tick % 40 == 0) CreateAstronautics.LOGGER.info("Flight plan: tick {}, {}", tick, computer().guide?.let { "burning ${it.burning}, ${it.left} left, lasts ${it.lasts}, way ${it.way}" })
+			if (computer().plan.burns.isEmpty()) done++
+			if (done < 20 && tick < 1300) return@onEachTick
+			val at = going()
+			val then = OrbitState(at.r, at.v, at.body.gm)
+			val aim = wanted!!.conic
+			val told = "burnt $done, energy ${then.a / (1 / aim.alpha)} of the plan's, e ${then.e} for ${aim.eccentricity}, tilt ${then.inclination}"
+			val tilt = DoubleArray(3).let { r -> val v = DoubleArray(3); aim.at(at.t, r, v); OrbitState(r, v, at.body.gm).inclination }
+			val throttled = ShipPanels.of(inside, Flight.loaded(inside).first { inside.getBlockEntity(it) is ControlPanelBlockEntity })[throttle]
+			CreateAstronautics.LOGGER.info("Flight plan: {} for {}, throttle {}", told, tilt, throttled)
+			finish()
+			val over = done
+			done = -1
+			assertTrue(over >= 20, "it hasn't flown its plan")
+			assertTrue(throttled == 0f, "its burn done, its throttle's $throttled")
+			assertTrue(abs(then.a * aim.alpha - 1.0) < 0.002 && abs(then.e - aim.eccentricity) < 0.002 && abs(then.inclination - tilt) < 0.002, told)
+			succeed()
+		}
+	}
+
+	/**
+	 * Time warp: a ship drifting in its frame, on its way out of Earth's pull, goes the way planned for it, slowed as it crosses into the
+	 * Sun's, and the clock's as it was; its engine lit, or a burn it's to fly come up to, it stops.
+	 */
+	@GameTest(template = MEDIUM, batch = "astronautics_time_warp", timeoutTicks = 2400)
+	fun GameTestHelper.warpFollowsItsPath() {
+		val server = level.server
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		lateinit var path: Trajectory
+		val forced = ArrayList<ChunkPos>()
+		var ship: ServerSubLevel? = null
+		var tick = 0
+		var stage = 0
+		var fastest = 0.0
+		var since = 0
+		var stopped = 0
+		var from = 0.0
+		fun going() = ShipMotion.of(inside, ship!!, handle(ship!!).getLinearVelocity(Vector3d()))!!
+		fun finish() {
+			TimeWarp.stop(server, frame, TimeWarp.Held.NONE)
+			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			LocalFrames.remove(server, frame.id)
+		}
+		onEachTick {
+			tick++
+			if (tick > 2) fastest = maxOf(fastest, frame.pace)
+			if (tick == 2) {
+				val galaxy = GalaxyWorld.of(server)
+				val play = SystemDimensions.play(galaxy.system(galaxy.home))
+				val earth = play.bodies.single { it.body?.overworld == true }
+				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				// (Off north, over its moon's way, faster than Earth lets go of.)
+				val r = 4.0 * earth.radius
+				LocalFrames.make(server, key, doubleArrayOf(0.0, r * k, 0.0), doubleArrayOf(0.2 * sqrt(earth.gm / r) * k, 6.0 * sqrt(earth.gm / r) * k, 0.0)).let { (f, l) -> frame = f; inside = l }
+				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				val origin = BlockPos(0, 64, 0)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, true), Block.UPDATE_ALL)
+				ship = buildShipIn(inside, origin, false, origin.offset(2, 1, 1))
+			}
+			if (tick == 12) handle(ship!!).addLinearAndAngularVelocity(Vector3d(6.0, 2.0, 0.0), Vector3d())
+			if (tick < 14) return@onEachTick
+			val at = going()
+			val own = TimeWarp.own(inside, at.t)
+			if (stage == 0) {
+				path = Trajectory(at.play, at.body, at.r, at.v, at.t, emptyList(), Trajectory.PATCHES, 1000.0)
+				from = at.t
+				assertTrue(path.arcs[0].end == Trajectory.End.OUT, "it's on its way out: ${path.arcs[0].end}")
+				assertTrue(TimeWarp.ask(server, frame, 1000.0), "coasting, it's not let run")
+				stage = 1
+			}
+			if (stage == 1) {
+				val out = path.arcs[1]
+				if (own < out.from + 0.5 * (out.from - path.arcs[0].from) && tick < 1600) return@onEachTick
+				val arc = path.arcAt(own)
+				val aim = DoubleArray(3).also { arc.conic.at(own, it, null) }
+				val off = sqrt((0..2).sumOf { (at.r[it] - aim[it]).pow(2) })
+				val gone = sqrt((0..2).sumOf { (at.r[it] - DoubleArray(3).also { a -> arc.conic.at(arc.from, a, null) }[it]).pow(2) })
+				CreateAstronautics.LOGGER.info("Time warp: tick {}, round {} for {}, {} off after {} (in its blocks), {} s on, at most {} times", tick, at.body.name, arc.body.name, off, gone, own - path.arcs[0].from, fastest)
+				val passed = at.t - from
+				val right = at.body === arc.body && off < 0.01 * gone && fastest > 900.0 && abs(passed - (tick - 14) / 20.0) < 1.0
+				if (!right) finish()
+				assertTrue(abs(passed - (tick - 14) / 20.0) < 1.0, "$passed s went by for everyone in ${tick - 14} ticks")
+				assertTrue(at.body === arc.body, "it's round ${at.body.name}, and should be round ${arc.body.name}")
+				assertTrue(off < 0.01 * gone, "it's $off from where it'd have been, $gone on")
+				assertTrue(fastest > 900.0, "it was never faster than $fastest")
+				// (Its engine lit.)
+				set(inside, ship!!, throttle to 0.2f, ControlChannels.ENGINES.get() to 1f)
+				stage = 2; since = tick
+			}
+			if (stage == 2 && tick == since + 10) {
+				val asked = TimeWarp.asked(frame)
+				set(inside, ship!!, throttle to 0f, ControlChannels.AUTOPILOT.get() to 1f)
+				val computer = Flight.loaded(inside).first { inside.getBlockEntity(it) is FlightComputerBlockEntity }
+				FlightComputers.edit(inside, computer, at.star, listOf(Burn(own + 20_000.0, prograde = 5.0 / SphereFrames.SYSTEM_GRID)))
+				if (asked > 1.0 || frame.pace > 1.0) finish()
+				assertTrue(asked <= 1.0 && frame.pace == 1.0 && frame.ahead == 0.0, "its engine burning, it still runs")
+			}
+			if (stage == 2 && tick == since + 40) { val let = TimeWarp.ask(server, frame, 1000.0); stage = 3; since = tick; if (!let) { finish(); fail("coasting to a burn, it's not let run") } }
+			// (A few ticks after: its guide's worked out again by play time.)
+			if (stage == 3 && !(TimeWarp.asked(frame) <= 1.0 && frame.ahead == 0.0)) stopped = tick
+			if (stage == 3 && tick > since + 5 && (tick > stopped + 3 || tick > since + 700)) {
+				val left = FlightComputers.guide(ship!!.uniqueId)?.let { it.from - own }
+				CreateAstronautics.LOGGER.info("Time warp: stopped in {} ticks, {} s before its burn", tick - since, left)
+				finish()
+				assertTrue(left != null && left in FlightComputers.TURNS - 5.0..FlightComputers.TURNS + 1.0, "stopped $left s before its burn")
+				stage = 4
+				succeed()
+			}
+		}
+	}
+
+
+	/** Two ships by each other in one frame: the one to be run fast is given its own, where it was and going as it did; the other's left where it is. */
+	@GameTest(template = MEDIUM, batch = "astronautics_time_warp_alone", timeoutTicks = 200)
+	fun GameTestHelper.warpTakesOneShip() {
+		val server = level.server
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		val forced = ArrayList<ChunkPos>()
+		val ships = ArrayList<ServerSubLevel>()
+		var tick = 0
+		onEachTick {
+			tick++
+			if (tick == 2) {
+				val galaxy = GalaxyWorld.of(server)
+				val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
+				val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+				val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+				val r = 5.0 * earth.radius
+				LocalFrames.make(server, key, doubleArrayOf(r * k, 0.0, 0.0), doubleArrayOf(0.0, 0.0, -sqrt(earth.gm / r) * k)).let { (f, l) -> frame = f; inside = l }
+				for (x in -4..4) for (z in -4..4) { inside.setChunkForced(x, z, true); forced += ChunkPos(x, z) }
+				ships += buildShipIn(inside, BlockPos(-20, 64, 0), false)
+				ships += buildShipIn(inside, BlockPos(20, 64, 0), false)
+			}
+			if (tick != 30) return@onEachTick
+			val before = ShipMotion.of(inside, ships[0], handle(ships[0]).getLinearVelocity(Vector3d()))!!
+			val id = ships[0].uniqueId
+			val made = LocalFrames.alone(server, frame, inside, ships[0])
+			val there = made?.let { server.getLevel(it.key) }
+			val moved = there?.let { LocalFrames.ships(it).singleOrNull() }
+			val after = moved?.let { ShipMotion.of(there, it, handle(it).getLinearVelocity(Vector3d())) }
+			val left = LocalFrames.ships(inside).map { it.uniqueId }
+			for (c in forced) inside.setChunkForced(c.x, c.z, false)
+			made?.let { LocalFrames.remove(server, it.id) }
+			if (made !== frame) LocalFrames.remove(server, frame.id)
+			assertTrue(made != null && made !== frame && moved?.uniqueId == id, "it's not been given a frame of its own")
+			assertTrue(left == listOf(ships[1].uniqueId), "left behind: $left")
+			val off = sqrt((0..2).sumOf { (after!!.r[it] - before.r[it]).pow(2) }) * SphereFrames.SYSTEM_GRID
+			assertTrue(off < 2.0, "it's $off blocks from where it was")
+			succeed()
 		}
 	}
 

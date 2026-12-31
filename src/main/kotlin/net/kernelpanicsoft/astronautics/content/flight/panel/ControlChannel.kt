@@ -81,6 +81,9 @@ object ControlChannels {
 	/** The main engines may fire at all. */
 	val ENGINES = channel("engines", ControlChannel.Kind.SWITCH, 1f)
 
+	/** Its flight computer flies the plan's burns, if it has the program to (FlightComputers). */
+	val AUTOPILOT = channel("autopilot", ControlChannel.Kind.SWITCH)
+
 	val ALTITUDE = channel("altitude", ControlChannel.Kind.READING, format = ControlChannel.Format.BLOCKS)
 	val SPEED = channel("speed", ControlChannel.Kind.READING, format = ControlChannel.Format.SPEED)
 	val VERTICAL_SPEED = channel("vertical_speed", ControlChannel.Kind.READING, format = ControlChannel.Format.CLIMB)

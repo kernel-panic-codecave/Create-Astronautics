@@ -12,6 +12,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.OrbitTracker
 import net.kernelpanicsoft.astronautics.client.flight.FlightClient
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -43,9 +44,9 @@ import kotlin.math.sqrt
 object Navball {
 	/** Which way it's turned: the nose's way, its right and its up (the level's axes); and what against: up from the [body], north and east there. */
 	class Attitude(val forward: Vector3d, val right: Vector3d, val up: Vector3d, val sky: Vector3d, val north: Vector3d, val east: Vector3d,
-	               val body: PlayBody?, val altitude: Double, val velocity: Vector3d?) {
+	               val body: PlayBody?, val altitude: Double, val velocity: Vector3d?, burn: Vector3d? = null) {
 		/** Its marks: which each is, and its way. */
-		val marks: List<Pair<FlightMark, Vector3d>> = FlightMarks.of(sky, velocity)
+		val marks: List<Pair<FlightMark, Vector3d>> = FlightMarks.of(sky, velocity) + burn?.let { listOf(FlightMark.BURN to it) }.orEmpty()
 	}
 
 	private const val ACROSS = 48
@@ -76,14 +77,14 @@ object Navball {
 		val up = Vector3d(0.0, 1.0, 0.0)
 		val pose = (Sable.HELPER.getContaining(level, pos) as? ClientSubLevel)?.renderPose()
 		pose?.orientation()?.let { turned -> for (way in listOf(forward, right, up)) turned.transform(way) }
-		if (SpaceDimensions.isSpace(level)) return inSpace(forward, right, up)
+		if (SpaceDimensions.isSpace(level)) return inSpace(forward, right, up, FlightComputers.guiding(level, pos)?.guide?.way)
 		val at = Vector3d(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5)
 		pose?.transformPosition(at)
 		val way = MapClient.north(at.x, at.z)
 		return Attitude(forward, right, up, Vector3d(0.0, 1.0, 0.0), Vector3d(sin(way), 0.0, -cos(way)), Vector3d(cos(way), 0.0, sin(way)), null, at.y - level.seaLevel, velocity)
 	}
 
-	private fun inSpace(forward: Vector3d, right: Vector3d, up: Vector3d): Attitude {
+	private fun inSpace(forward: Vector3d, right: Vector3d, up: Vector3d, burn: Vector3d? = null): Attitude {
 		val state = OrbitTracker.state()
 		val body = state?.system?.dominant(state.x, state.t)
 		val sky = Vector3d(0.0, 1.0, 0.0)
@@ -102,7 +103,7 @@ object Navball {
 		if (north.length() < 1e-6) north.set(0.0, 0.0, -1.0).fma(sky.z, sky)
 		north.normalize()
 		val east = Vector3d(north).cross(sky)
-		return Attitude(forward, right, up, sky, north, east, body, altitude, velocity)
+		return Attitude(forward, right, up, sky, north, east, body, altitude, velocity, burn)
 	}
 
 	/** The ball [r] pixels from its middle, at (0, 0), in its ring. */
@@ -187,6 +188,7 @@ object Navball {
 				FlightMark.NORMAL -> { line(-6.0, 4.0, 0.0, -6.0); line(0.0, -6.0, 6.0, 4.0); line(6.0, 4.0, -6.0, 4.0); line(-0.7, 0.8, 0.7, 0.8) }
 				FlightMark.ANTINORMAL -> { line(-6.0, -4.0, 0.0, 6.0); line(0.0, 6.0, 6.0, -4.0); line(6.0, -4.0, -6.0, -4.0); line(-0.7, -0.8, 0.7, -0.8) }
 				FlightMark.RADIAL_OUT -> { ring(3.0); for (n in 0 until 4) (PI / 4 + n * PI / 2).let { line(3.0 * cos(it), 3.0 * sin(it), 7.5 * cos(it), 7.5 * sin(it)) } }
+				FlightMark.BURN -> { for (n in 0 until 3) (-PI / 2 + n * 2 * PI / 3).let { a -> line(3.0 * cos(a), 3.0 * sin(a), 8.5 * cos(a), 8.5 * sin(a)); line(4.5 * cos(a + 0.5), 4.5 * sin(a + 0.5), 4.5 * cos(a - 0.5), 4.5 * sin(a - 0.5)) }; line(-0.7, 0.0, 0.7, 0.0) }
 				FlightMark.RADIAL_IN -> { ring(6.5); for (n in 0 until 4) (PI / 4 + n * PI / 2).let { line(2.5 * cos(it), 2.5 * sin(it), 6.5 * cos(it), 6.5 * sin(it)) } }
 			}
 		}
