@@ -71,6 +71,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			ClientTestCleanup.protect()
 			if (wants<GalaxyMapClientTest>(only)) register<GalaxyMapClientTest>()
 			if (wants<MapClientTest>(only)) register<MapClientTest>()
+			if (wants<DrivesClientTest>(only)) register<DrivesClientTest>()
 			if (wants<FrameClientTest>(only)) register<FrameClientTest>()
 			if (wants<GlobeClientTest>(only)) register<GlobeClientTest>()
 			if (wants<GiantClientTest>(only)) register<GiantClientTest>()

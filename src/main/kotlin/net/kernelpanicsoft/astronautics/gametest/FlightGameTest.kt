@@ -975,7 +975,7 @@ class FlightGameTest {
 	}
 
 	/** Down from orbit round the Moon onto a place on its ground: turned to pass over it, braked, let down, and standing there. */
-	@GameTest(template = MEDIUM, batch = "astronautics_go_down", timeoutTicks = 40_000)
+	@GameTest(template = MEDIUM, batch = "astronautics_go_down", timeoutTicks = 20_000)
 	fun GameTestHelper.landsOnTheMoon() {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
@@ -1013,7 +1013,7 @@ class FlightGameTest {
 			val speed = handle(ship).getLinearVelocity(Vector3d())
 			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
 				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning)
-			if (computer.plan.goal != null && tick < 39_900) {
+			if (computer.plan.goal != null && tick < 19_900) {
 				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
 				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
