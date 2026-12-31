@@ -24,7 +24,7 @@ class SolidMesh(val pivot: Vector3f, val quads: List<SolidQuad>)
  * low-poly OBJ files as their Flare shells (`flare/obj/<model>/<part>`, each with its `# pivot`). Each face cut on the
  * block grid, in the plane it mostly faces, its pieces given uv across their block face, so a texture (the metal, or a
  * block a part's styled as: Copycat) tiles once a block face and lines up with blocks round it; and given a back, so a
- * surface shows from either side.
+ * surface shows from either side. One marked `# uv` keeps its own uv, uncut (a navball's sphere, in its own picture).
  */
 object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, SolidMesh>>() {
 	@Volatile
@@ -55,13 +55,16 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 	private fun mesh(lines: List<String>): SolidMesh {
 		val pivot = lines.firstOrNull { it.startsWith("# pivot") }?.trim()?.split(Regex("\\s+"))?.drop(2)?.map { it.toFloat() }
 			?.let { Vector3f(it[0], it[1], it[2]) } ?: Vector3f()
+		val own = lines.any { it.trim() == "# uv" }
+		val uvs = ArrayList<Pair<Float, Float>>()
 		val positions = ArrayList<Vector3f>()
 		val quads = ArrayList<SolidQuad>()
 		for (line in lines) {
 			val parts = line.trim().split(Regex("\\s+"))
 			when (parts[0]) {
 				"v" -> positions += Vector3f(parts[1].toFloat(), parts[2].toFloat(), parts[3].toFloat())
-				"f" -> {
+				"vt" -> uvs += parts[1].toFloat() to parts[2].toFloat()
+				"f" -> if (own) whole(parts.drop(1).map { it.substringBefore('/').toInt() - 1 }.map { positions[it] to uvs[it] }, quads) else {
 					val polygon = parts.drop(1).map { corner ->
 						val index = corner.substringBefore('/').toInt()
 						positions[if (index < 0) positions.size + index else index - 1]
@@ -71,6 +74,14 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 			}
 		}
 		return SolidMesh(pivot, quads)
+	}
+
+	/** A quad as it is, with its own uv. */
+	private fun whole(corners: List<Pair<Vector3f, Pair<Float, Float>>>, out: MutableList<SolidQuad>) {
+		val (a, b, c, d) = corners.map { it.first }
+		val normal = Vector3f(c).sub(a).cross(Vector3f(d).sub(b))
+		if (normal.lengthSquared() < EPSILON * EPSILON) return
+		out += SolidQuad(corners.map { Vector3f(it.first) }, FloatArray(8) { k -> corners[k / 2].second.let { (u, v) -> if (k % 2 == 0) u else v } }, normal.normalize())
 	}
 
 	/** Cuts [polygon] (its part's frame) on the block grid ([pivot] takes it to its main block's), adding the pieces. */

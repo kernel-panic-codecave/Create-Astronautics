@@ -1,8 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlock
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
@@ -15,9 +13,12 @@ import kotlin.math.PI
 /**
  * A solid part of a flight part's look: its [mesh] (FlightMeshes), its colour ([tint], over the metal texture), whether
  * the block its part's styled as (Copycat) takes its place ([styleable]: casings), and how it moves ([move]: turns
- * [transform], about its pivot, by its effect's values).
+ * [transform], about its pivot, by its effect's values). A part of something fitted to a block is put where that is
+ * ([place]: the frame its pivot's in, from the block's). It may have a [texture] of its own (a block atlas sprite), and be lit
+ * from within ([glow]: a lamp, a screen).
  */
-class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
+class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val place: Matrix4f? = null, val texture: ResourceLocation? = null,
+	val glow: Boolean = false, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
 	fun transform(effect: FlareEffect<*>?, into: Matrix4f): Matrix4f {
 		if (effect != null) move(effect, into)
 		return into
@@ -32,6 +33,9 @@ class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: B
 abstract class FlightLook<T : FlightPartBlockEntity> {
 	abstract fun parts(entity: T): List<SolidPart>
 
+	/** What [entity]'s parts are by, besides what it's styled as: they're made anew when it's another. */
+	open fun key(entity: T): Any? = null
+
 	/** A new effect host for [entity] (its values: FlightEffects keeps one each). */
 	abstract fun effect(entity: T): FlareEffect<T>
 
@@ -41,7 +45,7 @@ abstract class FlightLook<T : FlightPartBlockEntity> {
 	protected fun mesh(model: String, part: String): ResourceLocation = CreateAstronautics.id("$model/$part")
 
 	companion object {
-		val COCKPIT_METAL = Vector3f(0.5f, 0.53f, 0.57f)
+		val CASING_METAL = Vector3f(0.5f, 0.53f, 0.57f)
 		val DARK_METAL = Vector3f(0.32f, 0.33f, 0.36f)
 		val ROTOR_METAL = Vector3f(0.7f, 0.62f, 0.42f)
 		private const val DEGREES = (PI / 180.0).toFloat()
@@ -70,31 +74,12 @@ object ThrusterLook : FlightLook<ThrusterBlockEntity>() {
 	}
 }
 
-/** A control seat or cockpit: its body (styleable), its stick (pitch, roll) and throttle. */
-object CockpitLook : FlightLook<CockpitBlockEntity>() {
-	override fun effect(entity: CockpitBlockEntity) = CockpitEffect(entity)
-
-	override fun parts(entity: CockpitBlockEntity): List<SolidPart> {
-		val model = (entity.blockState.block as? CockpitBlock)?.model ?: return emptyList()
-		return listOf(
-			SolidPart(mesh(model, "casing"), COCKPIT_METAL, styleable = true),
-			SolidPart(mesh(model, "stick"), DARK_METAL) { e, m -> turn(e, m, x = "stick_pitch", z = "stick_roll") },
-			SolidPart(mesh(model, "throttle"), DARK_METAL) { e, m -> turn(e, m, x = "throttle") },
-		)
-	}
-
-	// (The look faces north; turned to the cockpit's forward.)
-	override fun orient(entity: CockpitBlockEntity, matrix: Matrix4f) {
-		matrix.rotateY((180f - CockpitBlock.forward(entity.blockState).toYRot()) * (PI / 180.0).toFloat())
-	}
-}
-
 /** A gyroscope: its base (styleable), its gimbal (swung about Y), its rotor (swung with it, spinning about Z). */
 object GyroscopeLook : FlightLook<GyroscopeBlockEntity>() {
 	override fun effect(entity: GyroscopeBlockEntity) = GyroscopeEffect(entity)
 
 	private val parts = listOf(
-		SolidPart(mesh("gyroscope", "casing"), COCKPIT_METAL, styleable = true),
+		SolidPart(mesh("gyroscope", "casing"), CASING_METAL, styleable = true),
 		SolidPart(mesh("gyroscope", "gimbal"), DARK_METAL) { e, m -> turn(e, m, y = "gimbal") },
 		SolidPart(mesh("gyroscope", "rotor"), ROTOR_METAL) { e, m -> turn(e, m, y = "gimbal", z = "spin") },
 	)

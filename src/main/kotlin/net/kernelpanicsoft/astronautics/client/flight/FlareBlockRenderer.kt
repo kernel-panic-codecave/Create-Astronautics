@@ -21,13 +21,13 @@ import kotlin.math.max
 
 /**
  * A flight part drawn: its solid parts by its [look] (SolidParts, when Flywheel isn't drawing them:
- * FlightPartVisual), and its effects by Veil Flare ([template]: FlareThrusterAssets'; flames, glows, holograms, glass;
+ * FlightPartVisual), and its effects by Veil Flare ([template]: FlareThrusterAssets'; flames, glows;
  * their shells the OBJ ones, ThrusterShells), its values from its [FlareEffect] (FlightEffects), turned from its look's
  * frame to the block's.
  */
 abstract class FlareBlockRenderer<T : FlightPartBlockEntity>(private val look: FlightLook<T>) : BlockEntityRenderer<T> {
 	/** [entity]'s effects' template, or null for none. */
-	protected abstract fun template(entity: T): ResourceLocation?
+	protected open fun template(entity: T): ResourceLocation? = null
 
 	/** How far its effect may reach past its block (blocks): drawn while any of it may be on screen. */
 	protected open val reach: Double = 2.0

@@ -1,2 +1,8 @@
-// 1.21.1	2026-12-08T20:18:28.453471013	Create: Astronautics/Item Models
+// 1.21.1	2026-12-30T20:21:32.337838736	Create: Astronautics/Item Models
 920f30c908f663eba6e6529509053625c4248b24 assets/astronautics/models/item/black_hole.json
+ff5d91bf7221d45c191761d4ebf39fe81ffb4a5e assets/astronautics/models/item/module_cutoff.json
+a03ced86bbbfc21f44a55ff17359f8309adc1cc7 assets/astronautics/models/item/module_gauge.json
+6fd148955ee0e2e83175a78ef38ef9843ae023cb assets/astronautics/models/item/module_navball.json
+f7b5984a38ddf9c7320c05a65db537049f8b7897 assets/astronautics/models/item/module_switches.json
+e3cfb78282a0f5908875c35154f856c5e7b98b1f assets/astronautics/models/item/module_throttle.json
+e91cb544539b03db262b98925d5ccf6e3897b96d assets/astronautics/models/item/module_yoke.json

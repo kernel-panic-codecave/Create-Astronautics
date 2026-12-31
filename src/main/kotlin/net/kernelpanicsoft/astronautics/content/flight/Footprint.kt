@@ -49,19 +49,6 @@ class Footprint(private val offsets: List<Triple<Int, Int, Int>>, private val pa
 		/** Two long: the block and one behind it (a small thruster's nozzle, passable). */
 		val PAIR = Footprint(listOf(Triple(0, 0, 1)), passable = setOf(Triple(0, 0, 1)))
 
-		/**
-		 * A control seat: its chair's block and the one above (the pilot's head: passable), the console's ahead and the
-		 * one above it (its holograms: passable).
-		 */
-		val CONTROL_SEAT = Footprint(listOf(Triple(0, 1, 0), Triple(0, 0, 1), Triple(0, 1, 1)), passable = setOf(Triple(0, 1, 0), Triple(0, 1, 1)))
-
-		/**
-		 * A cockpit (a one-seat fighter's): 1 wide, 2 tall, 3 deep, its seat in the middle (the nose ahead, the fairing
-		 * behind); the space over the seat (the pilot's head) passable.
-		 */
-		val COCKPIT = Footprint((0..1).flatMap { u -> (-1..1).map { b -> Triple(0, u, b) } }.filter { it != Triple(0, 0, 0) },
-			passable = setOf(Triple(0, 1, 0)))
-
 		/** Two long, both solid (a small turbine: it fills both). */
 		val SOLID_PAIR = Footprint(listOf(Triple(0, 0, 1)))
 

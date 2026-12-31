@@ -27,11 +27,10 @@ import kotlin.math.max
  * - a template per kind of thruster drawn so ([ThrusterKind.model]), `flare/templates/thruster/<kind>`: a hydrogen
  *   bell's heat glow, an ion engine's emitter, its flame (outer, core, shock diamonds, at the nozzle's exit, as long and
  *   bright as its throttle), coloured by its propulsion's look;
- * - a cockpit's, `flare/templates/cockpit/<model>`: its holograms (CockpitEffect's values), a canopy's glass and lights;
  * - the render types and shader programs they draw with (the GLSL is by hand: pinwheel/shaders/program/flare).
  *
- * The effects' controllers come from their hosts (ThrusterEffect, CockpitEffect): throttle, heat, light, flame
- * (length), gimbal pitch and yaw (degrees), flame_x/y/z (where the flame's moved by the gimbal, blocks); the holograms'.
+ * The effects' controllers come from their hosts (ThrusterEffect): throttle, heat, light, flame
+ * (length), gimbal pitch and yaw (degrees), flame_x/y/z (where the flame's moved by the gimbal, blocks).
  */
 internal class FlareThrusterAssets(private val output: PackOutput) : DataProvider {
 	/**
@@ -51,7 +50,6 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		val parts = sources.listDirectoryEntries().filter { it.isDirectory() }.associate { dir ->
 			dir.name to dir.listDirectoryEntries("*.obj").associate { it.nameWithoutExtension to part(it) }
 		}
-		for (model in listOf("control_seat", "cockpit")) save(cockpit(model, parts.getValue(model)), "flare/templates/$COCKPITS/$model.json")
 		for (kind in ThrusterKind.ALL) {
 			val model = kind.model ?: continue
 			save(template(kind, parts.getValue(model), parts.getValue(FLAME_MODEL)), "flare/templates/thruster/${kind.id}.json")
@@ -78,45 +76,6 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		val top = vertices.maxOf { it[1] }
 		fun radiusAt(y: Float) = vertices.filter { abs(it[1] - y) < 1e-3f }.maxOfOrNull { hypot(it[0], it[2]) } ?: 0f
 		return Part(pivot, top - bottom, radiusAt(bottom), radiusAt(top))
-	}
-
-	/**
-	 * A cockpit's effect from its [model]'s parts ([name] its OBJ folder): its casing (chair, console; a cockpit's hull), its stick and throttle (turned and pushed by the
-	 * pilot's controls), its holograms (horizon, bars, status: CockpitEffect's values), a pod's canopy and lights.
-	 */
-	private fun cockpit(name: String, model: Map<String, Part>): JsonObject {
-		val parts = model
-		val lit = listOf(floatModifier("light", "light", "Light", 0f, 1f))
-		val layers = JsonArray()
-		val holoInputs = listOf("pitch" to "Pitch", "roll" to "Roll", "heading" to "Heading", "move_x" to "MoveX", "move_y" to "MoveY",
-			"move_z" to "MoveZ", "speed" to "Speed", "dampeners" to "Dampeners", "power" to "Power")
-		fun holo(display: Float) = JsonObject().apply {
-			addProperty("class", "holo")
-			addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$HOLO_RENDER")
-			add("properties", JsonObject().apply {
-				add("Display", floatProperty(display))
-				add("HoloColor", vec3Property(HOLO_COLOR))
-				for ((_, uniform) in holoInputs) add(uniform, floatProperty(0f))
-			})
-		}
-		val holoModifiers = holoInputs.map { (controller, uniform) -> floatModifier(controller, controller, uniform, -360f, 360f) }
-		for ((index, panel) in listOf("holo_horizon", "holo_bars", "holo_status").withIndex()) {
-			layers.add(layer(panel, shell(name, panel), model.getValue(panel).pivot, Vector3f(1f), holo(index.toFloat()), holoModifiers))
-		}
-		parts[CANOPY]?.let { canopy ->
-			layers.add(layer(CANOPY, shell(name, CANOPY), canopy.pivot, Vector3f(1f), JsonObject().apply {
-				addProperty("class", "glass")
-				addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$GLASS_RENDER")
-				add("properties", JsonObject().apply {
-					add("GlassColor", vec3Property(Vector3f(0.6f, 0.8f, 0.9f)))
-					add("Light", floatProperty(1f))
-				})
-			}, lit))
-		}
-		parts[LIGHTS]?.let { lights ->
-			layers.add(layer(LIGHTS, shell(name, LIGHTS), lights.pivot, Vector3f(1f), holo(3f), holoModifiers))
-		}
-		return JsonObject().apply { add("layers", layers) }
 	}
 
 	/** [kind]'s effect: its casing, nozzle and flame layers (see the class's). */
@@ -204,8 +163,6 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 	private fun renderTypes(): Map<String, JsonObject> = mapOf(
 		HEAT_RENDER to renderType(HEAT_RENDER, blend = "additive"),
 		FLAME_RENDER to renderType(FLAME_RENDER, blend = "additive"),
-		HOLO_RENDER to renderType(HOLO_RENDER, blend = "translucent"),
-		GLASS_RENDER to renderType(GLASS_RENDER, blend = "translucent"),
 	)
 
 	/** A render type drawing with its own program: opaque ([blend] null: depth written) or blended (none written). */
@@ -280,15 +237,9 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		const val NOZZLE = "nozzle"
 		const val OUTER = "outer"
 		const val CORE = "core"
-		const val CANOPY = "canopy"
-		const val LIGHTS = "lights"
 		const val DIAMONDS = "diamonds"
 		const val EMITTER = "emitter"
 		const val HEAT_RENDER = "thruster_heat"
-		const val HOLO_RENDER = "holo"
-		const val GLASS_RENDER = "cockpit_glass"
-		const val COCKPITS = "cockpit"
-		val HOLO_COLOR = Vector3f(0.35f, 0.85f, 1.0f)
 		const val FLAME_RENDER = "thruster_flame"
 	}
 }

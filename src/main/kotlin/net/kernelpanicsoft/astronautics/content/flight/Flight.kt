@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.content.flight
 
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.Level
 import org.joml.Vector3d
@@ -8,6 +9,7 @@ import org.joml.Vector3f
 import java.util.UUID
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /**
  * How a thruster pushes: how hard for its size against an ion thruster ([thrustFactor]: Space Engineers' balance,
@@ -77,12 +79,13 @@ class ShipThruster(val entity: ThrusterBlockEntity, val at: Vector3d, val direct
 class ShipParts {
 	val thrusters = ArrayList<ShipThruster>()
 	val gyroscopes = ArrayList<GyroscopeBlockEntity>()
-	var cockpits = 0
+	val panels = ArrayList<ControlPanelBlockEntity>()
 }
 
 /**
- * Ships' flight parts and controls. Every loaded thruster, gyroscope and cockpit, by level (a ship's are found among
- * them by its plot: FlightPhysics); and each ship's controls, set by its pilot ([PilotInput]) and read each physics step.
+ * Ships' flight parts and controls. Every loaded thruster, gyroscope and control panel, by level (a ship's are found among
+ * them by its plot: FlightPhysics); and each ship's pilot's hands, set by them ([PilotInput]) and read each physics step (what
+ * stays as it's set, throttle and switches, is its panels': ShipSettings).
  */
 object Flight {
 	private val loaded = WeakHashMap<Level, MutableSet<BlockPos>>()
@@ -101,24 +104,26 @@ object Flight {
 	}
 
 	/**
-	 * A ship's controls, in its own frame (its plot's axes): [move] each axis −1..1 (thrust that way), [turn] about each
-	 * axis −1..1 (turn that way at up to the turn rate), [dampeners] (cancel drift and gravity on axes without input, on
-	 * the RCS jets), [sas] (hold its heading about axes without turning input: KSP's stability assist). [tick] when last
-	 * set.
+	 * What a ship's pilot's doing, in its own frame (its plot's axes): [move] each axis −1..1 (the RCS jets push that way),
+	 * [turn] about each axis −1..1 (turn that way at up to the turn rate). [tick] when last set.
 	 */
-	class Controls(val move: Vector3d, val turn: Vector3d, val dampeners: Boolean, val tick: Long, val piloted: Boolean = true, val sas: Boolean = true)
+	class Controls(val move: Vector3d, val turn: Vector3d, val tick: Long, val piloted: Boolean = true)
 
 	private val controls = ConcurrentHashMap<UUID, Controls>()
 
-	/** Ship [ship]'s controls now: its pilot's, or (no input for a moment) still, its dampeners and SAS as they were left. */
-	fun controls(ship: UUID, tick: Long): Controls? {
-		val c = controls[ship] ?: return null
-		if (tick - c.tick > STALE_TICKS) return Controls(Vector3d(), Vector3d(), c.dampeners, c.tick, piloted = false, sas = c.sas)
-		return c
+	/** Ship [ship]'s pilot's controls now, or none (nobody at the yoke, or no input for a moment). */
+	fun controls(ship: UUID, tick: Long): Controls {
+		val c = controls[ship]?.takeIf { abs(tick - it.tick) <= STALE_TICKS }
+		return c ?: Controls(Vector3d(), Vector3d(), tick, piloted = false)
 	}
 
 	fun setControls(ship: UUID, value: Controls) {
 		controls[ship] = value
+	}
+
+	/** Nobody's at [ship]'s yoke. */
+	fun letGo(ship: UUID) {
+		controls.remove(ship)
 	}
 
 	/** Ticks without input after which a ship's controls go neutral (its pilot gone). */

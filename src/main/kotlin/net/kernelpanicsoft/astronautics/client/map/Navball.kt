@@ -10,8 +10,8 @@ import dev.ryanhcode.sable.Sable
 import dev.ryanhcode.sable.sublevel.ClientSubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.OrbitTracker
-import net.kernelpanicsoft.astronautics.content.flight.CockpitBlock
-import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.client.flight.FlightClient
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions
 import net.kernelpanicsoft.astronautics.space.SphereFrames
@@ -19,7 +19,10 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
+import net.minecraft.world.level.Level
 import org.joml.Quaterniond
 import org.joml.Vector3d
 import kotlin.math.PI
@@ -67,21 +70,35 @@ object Navball {
 	private val face = CreateAstronautics.id("navball")
 	private var painted = false
 
-	/** The player's attitude now; null where there's no space round them. */
+	/** The player's attitude now (the ship's whose yoke they have, else their own look's); null where there's no space round them. */
 	fun attitude(): Attitude? {
 		val game = Minecraft.getInstance()
 		val level = game.level ?: return null
-		val player = game.player ?: return null
 		if (!SpaceDimensions.isSpace(level)) return null
+		FlightClient.helm?.let { helm -> level.getBlockState(helm).takeIf { it.block is ControlPanelBlock }?.let { return attitude(level, helm, ControlPanelBlock.forward(it), null) } }
 		val forward = Vector3d(0.0, 0.0, -1.0); val right = Vector3d(1.0, 0.0, 0.0); val up = Vector3d(0.0, 1.0, 0.0)
-		val cockpit = PilotInput.cockpit(player)
-		val turned = if (cockpit != null) {
-			val facing = CockpitBlock.forward(level.getBlockState(cockpit))
-			forward.set(facing.stepX.toDouble(), 0.0, facing.stepZ.toDouble()); right.set(-facing.stepZ.toDouble(), 0.0, facing.stepX.toDouble())
-			(Sable.HELPER.getContaining(level, cockpit) as? ClientSubLevel)?.renderPose()?.orientation()?.let { Quaterniond(it) } ?: Quaterniond()
-		} else Quaterniond(game.gameRenderer.mainCamera.rotation())
+		val turned = Quaterniond(game.gameRenderer.mainCamera.rotation())
 		for (way in listOf(forward, right, up)) turned.transform(way)
+		return inSpace(forward, right, up)
+	}
 
+	/**
+	 * The attitude of whoever sits at [pos] looking [facing], turned with the ship it's on: in space against the body whose sphere
+	 * it's in; on a planet, against the ground, moving at [velocity] (blocks a second, the level's axes; none given: standing).
+	 */
+	fun attitude(level: Level, pos: BlockPos, facing: Direction, velocity: Vector3d?): Attitude {
+		val forward = Vector3d(facing.stepX.toDouble(), 0.0, facing.stepZ.toDouble()); val right = Vector3d(-facing.stepZ.toDouble(), 0.0, facing.stepX.toDouble())
+		val up = Vector3d(0.0, 1.0, 0.0)
+		val pose = (Sable.HELPER.getContaining(level, pos) as? ClientSubLevel)?.renderPose()
+		pose?.orientation()?.let { turned -> for (way in listOf(forward, right, up)) turned.transform(way) }
+		if (SpaceDimensions.isSpace(level)) return inSpace(forward, right, up)
+		val at = Vector3d(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5)
+		pose?.transformPosition(at)
+		val way = MapClient.north(at.x, at.z)
+		return Attitude(forward, right, up, Vector3d(0.0, 1.0, 0.0), Vector3d(sin(way), 0.0, -cos(way)), Vector3d(cos(way), 0.0, sin(way)), null, at.y - level.seaLevel, velocity)
+	}
+
+	private fun inSpace(forward: Vector3d, right: Vector3d, up: Vector3d): Attitude {
 		val state = OrbitTracker.state()
 		val body = state?.system?.dominant(state.x, state.t)
 		val sky = Vector3d(0.0, 1.0, 0.0)

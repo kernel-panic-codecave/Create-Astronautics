@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 
 /**
- * A part of a ship's flight (thruster, gyroscope, cockpit): known to [Flight] while it's loaded, so the ship it's on
+ * A part of a ship's flight (thruster, gyroscope, control panel): known to [Flight] while it's loaded, so the ship it's on
  * finds it each physics step. Its casing may be styled as another block ([material], Copycat: drawn in its texture),
  * kept and sent to clients with each part's own state ([writeSynced]).
  */

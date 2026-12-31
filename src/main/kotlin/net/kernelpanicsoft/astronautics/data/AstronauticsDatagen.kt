@@ -21,6 +21,7 @@ import net.kernelpanicsoft.astronautics.world.Craters
 import net.minecraft.world.level.levelgen.Noises
 import net.kernelpanicsoft.astronautics.world.PlanetStyles.RustBiomes
 import net.minecraft.core.RegistrySetBuilder
+import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.world.level.block.Block
@@ -270,15 +271,17 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				val gyroscope = blockModels().cubeBottomTop("gyroscope", mcLoc("block/gold_block"), mcLoc("block/lodestone_side"), mcLoc("block/lodestone_top"))
 				simpleBlock(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
 				simpleBlockItem(AstronauticsBlocks.GYROSCOPE.get(), gyroscope)
-				val cockpit = blockModels().slab("cockpit", mcLoc("block/polished_blackstone"), mcLoc("block/smooth_stone"), mcLoc("block/polished_blackstone"))
-				horizontalBlock(AstronauticsBlocks.CONTROL_SEAT.get(), cockpit)
-				simpleBlockItem(AstronauticsBlocks.CONTROL_SEAT.get(), cockpit)
-				horizontalBlock(AstronauticsBlocks.COCKPIT.get(), cockpit)
-				simpleBlockItem(AstronauticsBlocks.COCKPIT.get(), cockpit)
+				// (Made by hand's scripts: panel_parts_obj.py. The panel's is its item's, and its crumbs': it draws itself, PanelLook.)
+				for (block in listOf(AstronauticsBlocks.CONTROL_PANEL.get(), AstronauticsBlocks.HELM_SEAT.get())) {
+					val model = blockModels().getExistingFile(modLoc("block/${BuiltInRegistries.BLOCK.getKey(block).path}"))
+					horizontalBlock(block, model)
+					simpleBlockItem(block, model)
+				}
 			}
 			itemModels {
 				// (The Ponder index's black hole: a flat item.)
 				withExistingParent("black_hole", "item/generated").texture("layer0", modLoc("item/black_hole"))
+				for (item in ControlModules.items) withExistingParent(item.id.path, "item/generated").texture("layer0", modLoc("item/${item.id.path}"))
 			}
 			languages {
 				english()

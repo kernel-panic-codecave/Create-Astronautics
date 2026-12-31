@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
 import dev.engine_room.flywheel.api.instance.Instance
+import dev.engine_room.flywheel.api.material.CardinalLightingMode
 import dev.engine_room.flywheel.api.model.Model
 import dev.engine_room.flywheel.api.vertex.VertexList
 import dev.engine_room.flywheel.api.visual.BlockEntityVisual
@@ -20,6 +21,7 @@ import dev.engine_room.flywheel.lib.visual.SimpleDynamicVisual
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.minecraft.client.renderer.LevelRenderer
+import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.SectionPos
@@ -40,6 +42,7 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 	private val visualPos = entity.blockPos.subtract(context.renderOrigin())
 	private var instances: List<Pair<SolidPart, TransformedInstance>> = emptyList()
 	private var builtFor: BlockState? = null
+	private var builtBy: Any? = null
 	private var built = false
 
 	init {
@@ -49,22 +52,23 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 	private fun build() {
 		instances.forEach { it.second.delete() }
 		builtFor = entity.material
+		builtBy = look.key(entity)
 		built = true
 		val light = LevelRenderer.getLightColor(level, entity.blockPos)
 		// (None where its renderer draws them: SolidParts.)
 		val parts = if (SolidParts.drawnByRenderer(entity)) emptyList() else look.parts(entity)
 		instances = parts.mapNotNull { part ->
 			val mesh = FlightMeshes.meshes[part.mesh] ?: return@mapNotNull null
-			val instance = instancerProvider().instancer(InstanceTypes.TRANSFORMED, model(part.mesh, mesh, SolidParts.sprite(entity, part))).createInstance()
+			val instance = instancerProvider().instancer(InstanceTypes.TRANSFORMED, model(part.mesh, mesh, SolidParts.sprite(entity, part), part.glow)).createInstance()
 			val tint = SolidParts.tint(entity, part)
 			instance.color((tint.x * 255).toInt(), (tint.y * 255).toInt(), (tint.z * 255).toInt())
-			instance.light(light)
+			instance.light(if (part.glow) LightTexture.FULL_BRIGHT else light)
 			part to instance
 		}
 	}
 
 	override fun beginFrame(context: DynamicVisual.Context) {
-		if (!built || entity.material != builtFor) build()
+		if (!built || entity.material != builtFor || look.key(entity) != builtBy) build()
 		val effect = FlightEffects.of(entity, look)
 		effect.step(1f, context.partialTick())
 		for ((part, instance) in instances) {
@@ -98,11 +102,14 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 		/** Solid as blocks are, lit per fragment from the world's light. */
 		private val MATERIAL = SimpleMaterial.builderOf(Materials.SOLID_BLOCK).light(LightShaders.SMOOTH).build()
 
-		/** Each mesh in each texture, as a model (made once; let go when resources reload: FlightMeshes). */
-		private val models = ConcurrentHashMap<Pair<ResourceLocation, ResourceLocation>, Model>()
+		/** The same, lit from within: as bright whichever way it faces, and in the dark. */
+		private val GLOWING = SimpleMaterial.builderOf(Materials.SOLID_BLOCK).cardinalLightingMode(CardinalLightingMode.OFF).build()
 
-		private fun model(id: ResourceLocation, mesh: SolidMesh, sprite: TextureAtlasSprite): Model =
-			models.computeIfAbsent(id to sprite.contents().name()) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, sprite), id.toString()), MATERIAL) }
+		/** Each mesh in each texture, as a model (made once; let go when resources reload: FlightMeshes). */
+		private val models = ConcurrentHashMap<Triple<ResourceLocation, ResourceLocation, Boolean>, Model>()
+
+		private fun model(id: ResourceLocation, mesh: SolidMesh, sprite: TextureAtlasSprite, glow: Boolean): Model =
+			models.computeIfAbsent(Triple(id, sprite.contents().name(), glow)) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, sprite), id.toString()), if (glow) GLOWING else MATERIAL) }
 
 		fun forget() {
 			models.clear()

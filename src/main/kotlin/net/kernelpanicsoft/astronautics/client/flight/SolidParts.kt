@@ -47,7 +47,7 @@ object SolidParts {
 	fun sprite(entity: FlightPartBlockEntity, part: SolidPart): TextureAtlasSprite {
 		val minecraft = Minecraft.getInstance()
 		val material = entity.material.takeIf { part.styleable }
-		return material?.let { minecraft.blockRenderer.blockModelShaper.getParticleIcon(it) } ?: minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(METAL)
+		return material?.let { minecraft.blockRenderer.blockModelShaper.getParticleIcon(it) } ?: minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(part.texture ?: METAL)
 	}
 
 	/** [part]'s colour on [entity] (white when styled: the block's own). */
@@ -57,7 +57,9 @@ object SolidParts {
 	fun <T : FlightPartBlockEntity> placement(entity: T, look: FlightLook<T>, part: SolidPart, mesh: SolidMesh, effect: FlareEffect<*>?): Matrix4f {
 		val m = Matrix4f().translate(0.5f, 0.5f, 0.5f)
 		look.orient(entity, m)
-		m.translate(-0.5f, -0.5f, -0.5f).translate(mesh.pivot)
+		m.translate(-0.5f, -0.5f, -0.5f)
+		part.place?.let(m::mul)
+		m.translate(mesh.pivot)
 		return part.transform(effect, m)
 	}
 
@@ -92,7 +94,7 @@ object SolidParts {
 				centre.div(quad.corners.size.toFloat()).add(n.x * 0.5f, n.y * 0.5f, n.z * 0.5f)
 				val at = entity.blockPos.offset(floor(centre.x).toInt(), floor(centre.y).toInt(), floor(centre.z).toInt())
 				var light = lights.getOrPut(at.asLong()) { LevelRenderer.getLightColor(level, at) }
-				if (star != null) {
+				if (part.glow) { shade = 1f; light = LightTexture.FULL_BRIGHT } else if (star != null) {
 					// (A vertex has one place in the lightmap: the star's light or the lamps', whichever's more.)
 					val lamps = LightTexture.block(light)
 					val sunny = SpaceLight.facing(facing, star)
