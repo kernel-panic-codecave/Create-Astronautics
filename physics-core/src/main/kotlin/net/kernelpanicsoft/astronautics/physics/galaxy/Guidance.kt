@@ -146,7 +146,41 @@ class Guidance(private val gm: Double, private val turn: Double, private val car
 	/** To come to be over [site] (a place now), going as the ground there but for [sinking] down, in [left] seconds: how to push now. */
 	fun brake(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, left: Double): Push = aimed(r, v, site, sinking, left).first.let { Push(rest(r, it), left, held(r, it)) }
 
+	/**
+	 * The same held up: not as if straight there, but round over the ground and down, each evenly. Its weight, less with how fast it goes round, is what's held up,
+	 * so its engine's left to stop it, however slowly: far round for a weak one. [turned] as the ground goes: what that does to it is put right too.
+	 */
+	private fun round(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, left: Double): Pair<DoubleArray, DoubleArray> {
+		val there = turned(site, left)
+		val (d, end) = length(r) to length(there)
+		val up = DoubleArray(3) { r[it] / d }
+		val over = ground(r)
+		val (off, _) = ahead(r, site)
+		val rising = dot(v, up)
+		val going = DoubleArray(3) { v[it] - over[it] - rising * up[it] }
+		val spin = doubleArrayOf(0.0, turn, 0.0)
+		val aside = cross(spin, DoubleArray(3) { 2.0 * (v[it] - over[it]) + over[it] })
+		val down = 6.0 * (end - d - rising * left) / (left * left) + 2.0 * (sinking + rising) / left
+		val high = down + gm / (d * d) - dot(going, going) / d
+		val first = DoubleArray(3) { 6.0 * off[it] / (left * left) - 4.0 * going[it] / left + high * up[it] + aside[it] }
+		val last = -6.0 * (end - d - rising * left) / (left * left) - 4.0 * (sinking + rising) / left + gm / (end * end)
+		// (That at the end along the axes there are here: as long, whichever way it's gone round to.)
+		return first to DoubleArray(3) { -6.0 * off[it] / (left * left) + 2.0 * going[it] / left + last * up[it] }
+	}
+
+	/** How far it is over the ground from [r] to [site] (as that is now): the way there, and that long; and that alone. */
+	private fun ahead(r: DoubleArray, site: DoubleArray): Pair<DoubleArray, Double> {
+		val d = length(r)
+		val up = DoubleArray(3) { r[it] / d }
+		val out = dot(site, up)
+		val flat = DoubleArray(3) { site[it] - out * up[it] }
+		val l = length(flat)
+		val far = atan2(l, out) * d
+		return (if (l > 0.0) DoubleArray(3) { flat[it] / l * far } else flat) to far
+	}
+
 	private fun aimed(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, left: Double): Pair<DoubleArray, DoubleArray> {
+		if (carry > 0.0) return round(r, v, site, sinking, left)
 		val there = turned(site, left)
 		val going = ground(there)
 		val d = length(there)
@@ -156,13 +190,16 @@ class Guidance(private val gm: Double, private val turn: Double, private val car
 
 	/** The easiest way to come so over [site] from here: how long it's to take, and the hardest it's to be pushed for it. */
 	fun easiest(r: DoubleArray, v: DoubleArray, site: DoubleArray, sinking: Double, most: Double): Pair<Double, Double> {
-		fun hard(left: Double) = aimed(r, v, site, sinking, left).let { (a, b) -> max(length(rest(r, a)), length(rest(turned(site, left), b))) }
-		var best = length(DoubleArray(3) { v[it] - ground(r)[it] }) / most
+		fun hard(left: Double) = aimed(r, v, site, sinking, left).let { (a, b) -> max(length(rest(r, a)), length(rest(if (carry > 0.0) r else turned(site, left), b))) }
+		val fast = length(DoubleArray(3) { v[it] - ground(r)[it] })
+		// (Held up, it could take for ever, past it and back: no longer than comes to it slowing all the way.)
+		val longest = if (carry > 0.0) 3.0 * ahead(r, site).second / fast else Double.POSITIVE_INFINITY
+		var best = min(fast / most, longest)
 		var least = hard(best)
 		var by = 1.25
 		while (by > 1.0005) {
 			val on = hard(best * by); val off = hard(best / by)
-			if (on < least && on <= off) { best *= by; least = on } else if (off < least) { best /= by; least = off } else by = sqrt(by)
+			if (on < least && on <= off && best * by <= longest) { best *= by; least = on } else if (off < least) { best /= by; least = off } else by = sqrt(by)
 		}
 		return best to least
 	}
