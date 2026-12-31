@@ -167,18 +167,28 @@ class NaturalWormholeGameTest {
 		val v = DoubleArray(3)
 		assertTrue(NaturalWormholes.at(galaxy, link, star.id, LocalFrames.now(server), r, v)) { "no orbit" }
 		r[0] += FAR / SphereFrames.SYSTEM_GRID
-		val (frame, there) = LocalFrames.make(server, SystemDimensions.key(star.id), r, v)
+		var (frame, there) = LocalFrames.make(server, SystemDimensions.key(star.id), r, v)
 		ship(there)
+		val own = LocalFrames.ships(there).first().uniqueId
 		val radius = WormholePortal.MOUTH * link.throat
 		val other = if (star.id == link.a) link.b else link.a
 		var stage = 0
 		var tick = 0
 		var since = 0
 		var stand: UUID? = null
+		var gone = 0
 		var seen = 0
 		onEachTick {
 			tick++
-			val ship = LocalFrames.ships(there).firstOrNull()
+			// (One of the rocks round the mouth in the same frame, heavier than it: it goes in in a frame of its own.)
+			if (LocalFrames.ships(there).none { it.uniqueId == own }) LocalFrames.frames(server).firstNotNullOfOrNull { of ->
+				server.getLevel(of.key)?.takeIf { LocalFrames.ships(it).any { ship -> ship.uniqueId == own } }?.let { of to it }
+			}?.let { (of, level) ->
+				CreateAstronautics.LOGGER.info("Natural wormhole test: the ship's from frame {} into {}", frame.id, of.id)
+				frame = of
+				there = level
+			}
+			val ship = LocalFrames.ships(there).firstOrNull { it.uniqueId == own }
 			if (stage == 0) {
 				assertTrue(tick < 200) { "never by the mouth: ${frame.mouth}, ${Wormholes.there(there)}" }
 				if (ship == null || frame.mouth == null || Wormholes.mouths(there).isEmpty()) return@onEachTick
@@ -190,8 +200,10 @@ class NaturalWormholeGameTest {
 				stage = 1
 				since = tick
 			} else if (stage == 1) {
-				assertTrue(ship != null) { "the ship's gone from its frame" }
-				val p = place(ship!!)
+				// (Between two frames, it's a moment in neither.)
+				if (ship == null) { assertTrue(gone++ < 20) { "the ship's gone from its frame" }; return@onEachTick }
+				gone = 0
+				val p = place(ship)
 				val u = going(ship)
 				assertTrue(tick - since < 400) { "never through: at $p going $u in ${frame.parent.location()}" }
 				if (stand == null && p.x < radius + 12.0) stand = stand(there, ship)
