@@ -120,6 +120,15 @@ class PlayBody(
  * y north).
  */
 class PlaySystem(val system: StarSystem, val scale: PlayScale) {
+	private companion object {
+		/** How much of the way to its innermost planet a swollen star may reach (those nearer than half as far again as it are gone: StarHistory). */
+		const val SWOLLEN = 0.66
+
+		/** A newborn's disk's reach beside its farthest planet's, and the least (AU). */
+		private const val DISK = 1.15
+		private const val LEAST_DISK = 5.0
+	}
+
 	/** Its stars (the primary first) and then each planet and its moons. */
 	val bodies: List<PlayBody>
 
@@ -129,16 +138,21 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 	/** The power its distances past 1 AU are taken to (1: none compressed). */
 	val compression: Double
 
+	/** How far out a newborn star's disk goes (blocks from it), 0 round any other. */
+	val disk: Double
+
 	/** Its boundary (blocks from its star): MARGIN times its farthest orbit or belt. */
 	val boundary: Double
 
 	init {
 		val star = system.star
-		// (A black hole's at least out to where it pulls as the Sun does at 1 AU.)
-		val farthest = maxOf(system.extentAu, if (star.kind === StellarKind.BLACK_HOLE) sqrt(star.mass) else 1.0, 1.0)
+		// (A black hole's at least out to where it pulls as the Sun does at 1 AU; a newborn's out to its disk's edge.)
+		val newborn = star.kind === StellarKind.NEWBORN
+		val farthest = maxOf(if (newborn) maxOf(DISK * system.extentAu, LEAST_DISK) else system.extentAu, if (star.kind === StellarKind.BLACK_HOLE) sqrt(star.mass) else 1.0, 1.0)
 		compression = if (farthest <= 1.0 || scale.room == Double.MAX_VALUE) 1.0
 			else minOf(1.0, ln(scale.room / (PlayScale.MARGIN * scale.blocksPerAu)) / ln(farthest)).coerceAtLeast(0.2)
 		boundary = PlayScale.MARGIN * distance(farthest)
+		disk = if (newborn) distance(farthest) else 0.0
 		val list = ArrayList<PlayBody>()
 		val starMasses = listOf(star.mass) + star.companions.map { it.mass }
 		val starKinds = listOf(star.kind) + star.companions.map { it.kind }
@@ -151,7 +165,7 @@ class PlaySystem(val system: StarSystem, val scale: PlayScale) {
 			// (Its true size at this scale, or well outside its horizon if that's bigger; inside its innermost orbit.)
 			val horizon = 2.0 * gm / (scale.c * scale.c)
 			val small = scale.trueLayout && CompactBody.near(starKinds[k])
-			val globe = if (small) CompactBody.size(mass, starRadii[k]) * horizon else minOf(maxOf(starRadii[k] * SOLAR_RADIUS_AU * scale.blocksPerAu, PlayScale.STAR_COMPACTNESS * horizon), 0.3 * innermost)
+			val globe = if (small) CompactBody.size(mass, starRadii[k]) * horizon else minOf(maxOf(starRadii[k] * SOLAR_RADIUS_AU * scale.blocksPerAu, PlayScale.STAR_COMPACTNESS * horizon), (if (starKinds[k].ending) SWOLLEN else 0.3) * innermost)
 			val orbit = if (k == 0) null else star.companions[k - 1].orbit.let {
 				PlayOrbit(distance(it.a), it.e, it.i, it.node, it.periapsis, it.meanAnomaly, scale.sunPull * (before + mass))
 			}

@@ -135,7 +135,8 @@ object SpaceCommands {
 
 	/** What `orbit` goes to (null: the galaxy's core). */
 	private val KINDS: Map<String, ((Galaxy, Star) -> Boolean)?> = mapOf("core" to null) +
-		listOf("black_hole" to StellarKind.BLACK_HOLE, "neutron_star" to StellarKind.NEUTRON_STAR, "white_dwarf" to StellarKind.WHITE_DWARF)
+		(listOf("black_hole" to StellarKind.BLACK_HOLE, "neutron_star" to StellarKind.NEUTRON_STAR, "white_dwarf" to StellarKind.WHITE_DWARF) +
+			listOf(StellarKind.NEWBORN, StellarKind.GIANT, StellarKind.SUPERGIANT, StellarKind.STRIPPED).map { it.id to it })
 			.associate { (name, kind) -> name to { _: Galaxy, star: Star -> star.kind === kind } } +
 		listOf(RemnantSort.MICROQUASAR, RemnantSort.PULSAR, RemnantSort.MILLISECOND, RemnantSort.MAGNETAR).associate { sort ->
 			sort.id to { galaxy: Galaxy, star: Star -> star.kind.remnant && CompactBody.of(galaxy, star).sort === sort }
@@ -148,8 +149,11 @@ object SpaceCommands {
 	/** How far over its system's plane `orbit` puts you (radians): a disk's seen from a little above. */
 	private const val ABOVE = 0.15
 
-	/** How far `orbit` looks for one (light years). */
-	private const val SEARCH = 200.0
+	/** How far `orbit` looks for one (light years) before it looks here and there in all the galaxy: farther, and going through every cell takes minutes. */
+	private const val SEARCH = 50.0
+
+	/** How many of the galaxy's places it looks in then. */
+	private const val SAMPLED = 30_000
 
 	/** How far (true blocks) from [body]'s middle an orbit's clear of its tides and its light: out of a ship's danger, ten of a black hole's horizons, three of a white dwarf's radii. */
 	fun clear(body: PlayBody): Double = maxOf(CLEAR * cbrt(2.0 * SphereFrames.gm(body) * SHIP / AstronauticsConfig.Server.BlackHoles.shipTidalStrength),
@@ -252,7 +256,8 @@ object SpaceCommands {
 				.minByOrNull { star -> galaxy.position(star, 0.0).let { p -> (0..2).sumOf { (p[it] - at[it]) * (p[it] - at[it]) } } }?.let { return it }
 			range *= 2.0
 		}
-		return null
+		// (A kind there are few of: the nearest of those met with among stars taken from all over the galaxy.)
+		return galaxy.sample(SAMPLED).filter { kind(galaxy, it) }.minByOrNull { star -> galaxy.position(star, 0.0).let { p -> (0..2).sumOf { (p[it] - at[it]) * (p[it] - at[it]) } } }
 	}
 
 	private fun yaw(d: Vec3) = toDegrees(atan2(-d.x, d.z)).toFloat()

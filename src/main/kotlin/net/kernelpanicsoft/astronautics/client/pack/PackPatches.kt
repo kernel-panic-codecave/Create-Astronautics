@@ -25,8 +25,8 @@ object PackPatches {
 	/** (Its own: Iris loads its pack before there are mods, too soon for the mod's.) */
 	private val LOGGER = LoggerFactory.getLogger("Astronautics shader packs")
 
-	/** (Every part of it has a default, so Gson makes it by its constructor, [times] 1.) One change to [file]: [find] made [put] ([times] over), or [end] put after all of it. [put] and [end] may be "@name", a file by the patch's, or "@namespace:path", any of the assets. */
-	class Edit(val file: String = "", val find: String? = null, val put: String? = null, val times: Int = 1, val end: String? = null)
+	/** (Every part of it has a default, so Gson makes it by its constructor, [times] 1.) One change to [file]: [find] made [put] ([times] over; with [maybe], or not there at all, as only some of the pack's versions have it), or [end] put after all of it. [put] and [end] may be "@name", a file by the patch's, or "@namespace:path", any of the assets. */
+	class Edit(val file: String = "", val find: String? = null, val put: String? = null, val times: Int = 1, val end: String? = null, val maybe: Boolean = false)
 
 	/** A pack's patch: it's for one whose [file] has [has] in it; [files] are put beside its own (by their place in it, "@name" as in [Edit]). */
 	class Patch(val name: String?, val file: String?, val has: String?, val edits: List<Edit>?, val files: Map<String, String>?)
@@ -158,6 +158,7 @@ object PackPatches {
 			var now = was
 			if (edit.find != null) {
 				val found = was.split(edit.find).size - 1
+				if (found == 0 && edit.maybe) continue
 				if (found != edit.times) return Made.Not("${edit.file} has \"${edit.find}\" $found times, not ${edit.times}")
 				now = now.replace(edit.find, said(edit.put ?: "") ?: return Made.Not("no ${edit.put} of its own"))
 			}
