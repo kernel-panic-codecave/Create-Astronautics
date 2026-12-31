@@ -680,6 +680,8 @@ internal object AstronauticsLang {
 		add(AstronauticsBlocks.MAGLEV_BOGEY.get(), "Maglev Bogey")
 		add(AstronauticsBlocks.WARP_CORE.get(), "Warp Core")
 		add(AstronauticsBlocks.WARP_COIL.get(), "Warp Coil")
+		add(AstronauticsBlocks.COMPACT_WARP_DRIVE.get(), "Compact Warp Drive")
+		add(AstronauticsBlocks.IMPULSE_ENGINE.get(), "Impulse Engine")
 		add(AstronauticsBlocks.DRY_CLAY.get(), "Dry Clay")
 		add(AstronauticsBlocks.THERMAL_VENT.get(), "Thermal Vent")
 		add(AstronauticsBlocks.REGOLITH.get(), "Regolith")

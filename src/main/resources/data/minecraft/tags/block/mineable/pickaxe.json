@@ -7,6 +7,8 @@
     "astronautics:maglev_track",
     "astronautics:warp_coil",
     "astronautics:warp_core",
+    "astronautics:compact_warp_drive",
+    "astronautics:impulse_engine",
     "astronautics:inconel_block",
     "astronautics:inconel_casing",
     "astronautics:nickel_block",

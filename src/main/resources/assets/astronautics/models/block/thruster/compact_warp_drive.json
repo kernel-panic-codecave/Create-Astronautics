@@ -1,0 +1,13 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "astronautics:models/block/thruster/compact_warp_drive.obj",
+  "textures": {
+    "casing": "astronautics:block/inconel_casing",
+    "metal": "astronautics:block/inconel_block",
+    "copper": "create:block/copper/copper_roof_top",
+    "coil": "astronautics:block/aresite_coil",
+    "glow": "astronautics:block/drive_glow",
+    "particle": "astronautics:block/inconel_casing"
+  }
+}

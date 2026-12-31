@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "astronautics:warp_core",
+    "astronautics:compact_warp_drive",
     "astronautics:warp_coil",
     "astronautics:inconel_block",
     "astronautics:nickel_block",

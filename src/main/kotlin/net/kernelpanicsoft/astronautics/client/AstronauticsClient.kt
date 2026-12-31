@@ -35,6 +35,8 @@ import net.kernelpanicsoft.astronautics.client.flight.ControlPanelRenderer
 import net.kernelpanicsoft.astronautics.client.flight.PanelLook
 import net.kernelpanicsoft.astronautics.client.flight.GyroscopeRenderer
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterRenderer
+import net.kernelpanicsoft.astronautics.client.flight.WarpLook
+import net.kernelpanicsoft.astronautics.client.flight.WarpRenderer
 import net.kernelpanicsoft.astronautics.client.deform.NoodleRenderer
 import net.kernelpanicsoft.astronautics.client.light.LightDelay
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
@@ -169,6 +171,7 @@ object AstronauticsClient {
 			it.registerBlockEntityRenderer(AstronauticsBlocks.THRUSTER_ENTITY.get(), ::ThrusterRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.CONTROL_PANEL_ENTITY.get(), ::ControlPanelRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.GYROSCOPE_ENTITY.get(), ::GyroscopeRenderer)
+			it.registerBlockEntityRenderer(AstronauticsBlocks.WARP_CORE_ENTITY.get(), ::WarpRenderer)
 			// (Their solid parts on Flywheel where it's on; their renderers draw their effects, and the parts where it's not.)
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.THRUSTER_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, ThrusterLook) }.skipVanillaRender { false }.apply()
@@ -176,6 +179,8 @@ object AstronauticsClient {
 				FlightPartVisual(context, entity, partialTick, PanelLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.GYROSCOPE_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, GyroscopeLook) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.WARP_CORE_ENTITY.get()).factory { context, entity, partialTick ->
+				FlightPartVisual(context, entity, partialTick, WarpLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { false }.apply()
 		}
 	}

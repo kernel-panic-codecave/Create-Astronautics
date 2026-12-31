@@ -397,7 +397,7 @@ def write_parts(model, m):
 
 
 def write_item(name, m):
-    """[m] whole, scaled into one block, each face cut to whole textures."""
+    """[m] whole, scaled into one block, each face cut to whole textures. Its [LOOKS]' parts, in their order."""
     os.makedirs(MODELS, exist_ok=True)
     points = [p for f in m.faces for p in f.corners]
     low = [min(p[i] for p in points) for i in range(3)]; high = [max(p[i] for p in points) for i in range(3)]
@@ -439,35 +439,40 @@ def small(build):
     m = Model(); build(m); return plain(m)
 
 
-for model, kind, m in (
-    ("thruster_hydrogen_small", "hydrogen_thruster", small(hydrogen)), ("thruster_ion_small", "ion_thruster", small(ion)),
-    ("thruster_atmospheric_small", "atmospheric_thruster", small(atmospheric)), ("thruster_rcs", "rcs_jet", small(rcs)),
-    ("thruster_hydrogen_large", "large_hydrogen_thruster", large(hydrogen)), ("thruster_ion_large", "large_ion_thruster", large(ion)),
-    ("thruster_atmospheric_large", "large_atmospheric_thruster", large(atmospheric)),
-):
-    write_parts(model, m); write_item(kind, m)
-    print(model, len(m.faces), "faces")
-for kind, build in (("hydrogen", hydrogen_closed), ("ion", ion_closed), ("atmospheric", atmospheric_closed)):
-    for size, make in (("small", small), ("large", large)):
-        m = make(build)
-        # (Its effects are its open form's.)
-        m.faces = [f for f in m.faces if f.part not in (HEAT, HEAT_INNER, EMITTER)]
-        write_parts("thruster_%s_%s_closed" % (kind, size), m)
-        if "--closed-items" in sys.argv: write_item("closed_%s_%s" % (kind, size), m)
+def main():
+    for model, kind, m in (
+        ("thruster_hydrogen_small", "hydrogen_thruster", small(hydrogen)), ("thruster_ion_small", "ion_thruster", small(ion)),
+        ("thruster_atmospheric_small", "atmospheric_thruster", small(atmospheric)), ("thruster_rcs", "rcs_jet", small(rcs)),
+        ("thruster_hydrogen_large", "large_hydrogen_thruster", large(hydrogen)), ("thruster_ion_large", "large_ion_thruster", large(ion)),
+        ("thruster_atmospheric_large", "large_atmospheric_thruster", large(atmospheric)),
+    ):
+        write_parts(model, m); write_item(kind, m)
+        print(model, len(m.faces), "faces")
+    for kind, build in (("hydrogen", hydrogen_closed), ("ion", ion_closed), ("atmospheric", atmospheric_closed)):
+        for size, make in (("small", small), ("large", large)):
+            m = make(build)
+            # (Its effects are its open form's.)
+            m.faces = [f for f in m.faces if f.part not in (HEAT, HEAT_INNER, EMITTER)]
+            write_parts("thruster_%s_%s_closed" % (kind, size), m)
+            if "--closed-items" in sys.argv: write_item("closed_%s_%s" % (kind, size), m)
 
-from obj_mesh import part
+    from obj_mesh import part
 
-# Flame: a supersonic jet, both sizes' and kinds' (scaled to each nozzle's exit), from its base: a tight column necking
-# slowly to a point (outer), a bright cone from the exit (core), and a chain of shock diamonds (Mach diamonds: bicones,
-# shrinking downstream).
-R, LENGTH = 0.45, 3.0
-part("thruster_flame", "outer", (0.0, 0.0, 0.0), lambda m: m.lathe(
-    [(R * (1.0 - 0.35 * t) * (1.0 + 0.06 * math.sin(t * math.pi * 10)) * (1.0 if t < 0.85 else (1.0 - t) / 0.15) + 0.01, LENGTH * t)
-     for t in (i / 10 for i in range(11))], sides=10))
-part("thruster_flame", "core", (0.0, 0.0, 0.0), lambda m: m.lathe([(R * 0.6, 0.0), (R * 0.45, 0.35), (R * 0.2, 1.0), (0.01, 1.5)], sides=10))
-def diamonds(m, count=5, cell=0.5):
-    for k in range(count):
-        y0 = 0.15 + k * cell
-        r = R * 0.55 * (1.0 - 0.13 * k)
-        m.lathe([(0.005, y0), (r, y0 + cell * 0.5), (0.005, y0 + cell * 0.95)], sides=8)
-part("thruster_flame", "diamonds", (0.0, 0.0, 0.0), diamonds)
+    # Flame: a supersonic jet, both sizes' and kinds' (scaled to each nozzle's exit), from its base: a tight column necking
+    # slowly to a point (outer), a bright cone from the exit (core), and a chain of shock diamonds (Mach diamonds: bicones,
+    # shrinking downstream).
+    R, LENGTH = 0.45, 3.0
+    part("thruster_flame", "outer", (0.0, 0.0, 0.0), lambda m: m.lathe(
+        [(R * (1.0 - 0.35 * t) * (1.0 + 0.06 * math.sin(t * math.pi * 10)) * (1.0 if t < 0.85 else (1.0 - t) / 0.15) + 0.01, LENGTH * t)
+         for t in (i / 10 for i in range(11))], sides=10))
+    part("thruster_flame", "core", (0.0, 0.0, 0.0), lambda m: m.lathe([(R * 0.6, 0.0), (R * 0.45, 0.35), (R * 0.2, 1.0), (0.01, 1.5)], sides=10))
+    def diamonds(m, count=5, cell=0.5):
+        for k in range(count):
+            y0 = 0.15 + k * cell
+            r = R * 0.55 * (1.0 - 0.13 * k)
+            m.lathe([(0.005, y0), (r, y0 + cell * 0.5), (0.005, y0 + cell * 0.95)], sides=8)
+    part("thruster_flame", "diamonds", (0.0, 0.0, 0.0), diamonds)
+
+
+if __name__ == "__main__":
+    main()

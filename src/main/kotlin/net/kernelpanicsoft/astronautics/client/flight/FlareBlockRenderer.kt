@@ -6,7 +6,6 @@ import foundry.veil.api.client.render.VeilRenderBridge
 import foundry.veil.api.flare.EffectHost
 import foundry.veil.api.flare.FlareEffectManager
 import net.kernelpanicsoft.astronautics.CreateAstronautics
-import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.LightTexture
@@ -25,7 +24,7 @@ import kotlin.math.max
  * their shells the OBJ ones, ThrusterShells), its values from its [FlareEffect] (FlightEffects), turned from its look's
  * frame to the block's.
  */
-abstract class FlareBlockRenderer<T : FlightPartBlockEntity>(private val look: FlightLook<T>) : BlockEntityRenderer<T> {
+abstract class FlareBlockRenderer<T : BlockEntity>(private val look: FlightLook<T>) : BlockEntityRenderer<T> {
 	/** [entity]'s effects' template, or null for none. */
 	protected open fun template(entity: T): ResourceLocation? = null
 
@@ -74,7 +73,7 @@ object FlightEffects {
 	private val effects = WeakHashMap<BlockEntity, FlareEffect<*>>()
 
 	/** [entity]'s host ([look] makes it). */
-	fun <T : FlightPartBlockEntity> of(entity: T, look: FlightLook<T>): FlareEffect<*> =
+	fun <T : BlockEntity> of(entity: T, look: FlightLook<T>): FlareEffect<*> =
 		synchronized(effects) { effects.getOrPut(entity) { look.effect(entity) } }
 
 	/** Lets go of removed block entities' hosts (called each client tick). */

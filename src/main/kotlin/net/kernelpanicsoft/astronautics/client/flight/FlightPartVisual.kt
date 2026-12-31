@@ -19,14 +19,15 @@ import dev.engine_room.flywheel.lib.model.SingleMeshModel
 import dev.engine_room.flywheel.lib.visual.AbstractVisual
 import dev.engine_room.flywheel.lib.visual.SimpleDynamicVisual
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
-import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import org.joml.Matrix4f
+import org.joml.Vector3f
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Consumer
 
@@ -36,7 +37,7 @@ import java.util.function.Consumer
  * sections round it) and shaded as blocks are; moved each frame by its effect's values (FlightEffects, shared with its
  * renderer, which draws its Flare effects). Rebuilt when it's styled otherwise (Copycat).
  */
-class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext, private val entity: T, partialTick: Float, private val look: FlightLook<T>) :
+class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private val entity: T, partialTick: Float, private val look: FlightLook<T>) :
 	AbstractVisual(context, entity.level!!, partialTick), BlockEntityVisual<T>, ShaderLightVisual, SimpleDynamicVisual {
 	private val visualPos = entity.blockPos.subtract(context.renderOrigin())
 	private var instances: List<Pair<SolidPart, TransformedInstance>> = emptyList()
@@ -50,7 +51,7 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 
 	private fun build() {
 		instances.forEach { it.second.delete() }
-		builtFor = entity.material
+		builtFor = SolidParts.styled(entity)
 		builtBy = look.key(entity)
 		built = true
 		val light = LevelRenderer.getLightColor(level, entity.blockPos)
@@ -59,15 +60,14 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 		instances = parts.mapNotNull { part ->
 			val mesh = FlightMeshes.meshes[part.mesh] ?: return@mapNotNull null
 			val instance = instancerProvider().instancer(InstanceTypes.TRANSFORMED, model(part.mesh, mesh, SolidParts.skin(entity, part), part.glow)).createInstance()
-			val tint = SolidParts.tint(entity, part)
-			instance.color((tint.x * 255).toInt(), (tint.y * 255).toInt(), (tint.z * 255).toInt())
+			colour(instance, SolidParts.tint(entity, part, null))
 			instance.light(if (part.glow) LightTexture.FULL_BRIGHT else light)
 			part to instance
 		}
 	}
 
 	override fun beginFrame(context: DynamicVisual.Context) {
-		if (!built || entity.material != builtFor || look.key(entity) != builtBy) build()
+		if (!built || SolidParts.styled(entity) != builtFor || look.key(entity) != builtBy) build()
 		val effect = FlightEffects.of(entity, look)
 		effect.step(1f, context.partialTick())
 		// (Looked up each frame: Flywheel isn't told, here, of a lamp put down or taken away beside it, nor are its sections'.)
@@ -76,16 +76,23 @@ class FlightPartVisual<T : FlightPartBlockEntity>(context: VisualizationContext,
 			val mesh = FlightMeshes.meshes[part.mesh] ?: continue
 			instance.setTransform(Matrix4f().translate(visualPos.x.toFloat(), visualPos.y.toFloat(), visualPos.z.toFloat())
 				.mul(SolidParts.placement(entity, look, part, mesh, effect)))
-			instance.light(light)
+			if (part.lit != null) colour(instance, SolidParts.tint(entity, part, effect))
+			if (!part.glow) instance.light(light)
 			instance.setChanged()
 		}
+	}
+
+	private fun colour(instance: TransformedInstance, tint: Vector3f) {
+		instance.color((tint.x * 255).toInt().coerceIn(0, 255), (tint.y * 255).toInt().coerceIn(0, 255), (tint.z * 255).toInt().coerceIn(0, 255))
 	}
 
 	// (Lit from the sections round it: its footprint reaches a block or more past its own.)
 	override fun setSectionCollector(collector: SectionTrackedVisual.SectionCollector) {
 		val sections = LongOpenHashSet()
 		val pos = entity.blockPos
-		for (dx in -2..2) for (dy in -2..2) for (dz in -2..2) sections.add(SectionPos.asLong(pos.offset(dx, dy, dz)))
+		val reach = look.reach(entity)
+		val across = (-reach..reach step 2 * reach).toList().let { if (reach > 8) it + 0 else it }
+		for (dx in across) for (dy in across) for (dz in across) sections.add(SectionPos.asLong(pos.offset(dx, dy, dz)))
 		collector.sections(sections)
 	}
 

@@ -35,6 +35,9 @@ class Propulsion(val id: String, val thrustFactor: Double, val look: ThrusterLoo
 			minOf(1.0, p)
 		}
 
+		/** Impulse: power alone, nothing thrown out behind, in air and out of it alike. It has no flame: its deck shines (ImpulseDeck), its look's flame the colour of that. */
+		val IMPULSE = Propulsion("impulse", 10.0, ThrusterLook(Vector3f(1.0f, 0.34f, 0.12f), Vector3f(1.0f, 0.6f, 0.3f), 0.55f, 0f, glow = 0f)) { 1.0 }
+
 		/** Cold gas (RCS jets): the same everywhere. */
 		val COLD_GAS = Propulsion("cold_gas", 1.0, ThrusterLook(Vector3f(0.7f, 0.75f, 0.8f), Vector3f(0.9f, 0.9f, 0.95f), 0.3f, 0f)) { 1.0 }
 	}
@@ -61,7 +64,7 @@ class ThrusterKind(val id: String, val propulsion: Propulsion, val footprint: Fo
 	companion object {
 
 		/** Every kind, for their effects and renderers. */
-		val ALL: List<ThrusterKind> get() = listOf(ION, HYDROGEN, ATMOSPHERIC, LARGE_ION, LARGE_HYDROGEN, LARGE_ATMOSPHERIC, RCS)
+		val ALL: List<ThrusterKind> get() = listOf(ION, HYDROGEN, ATMOSPHERIC, LARGE_ION, LARGE_HYDROGEN, LARGE_ATMOSPHERIC, RCS, IMPULSE)
 
 		/** A rocket's bell and a turbine's jet pipe tilt; an ion engine's grid is fixed. */
 		private const val GIMBAL = 5.0
@@ -74,6 +77,7 @@ class ThrusterKind(val id: String, val propulsion: Propulsion, val footprint: Fo
 		val LARGE_HYDROGEN = ThrusterKind("large_hydrogen_thruster", Propulsion.HYDROGEN, Footprint.CUBE, false, "thruster_hydrogen_large", gimbal = GIMBAL, thrustOf = large)
 		val LARGE_ATMOSPHERIC = ThrusterKind("large_atmospheric_thruster", Propulsion.ATMOSPHERIC, Footprint.CUBE, false, "thruster_atmospheric_large", gimbal = GIMBAL, thrustOf = large)
 		val RCS = ThrusterKind("rcs_jet", Propulsion.COLD_GAS, Footprint.SINGLE, true, "thruster_rcs", listOf(Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.NORTH)) { AstronauticsConfig.Server.Flight.rcsThrust }
+		val IMPULSE = ThrusterKind("impulse_engine", Propulsion.IMPULSE, Footprint.SINGLE, false, "impulse_deck", thrustOf = small)
 	}
 }
 

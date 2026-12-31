@@ -80,6 +80,11 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 	/** [kind]'s effect: its casing, nozzle and flame layers (see the class's). */
 	private fun template(kind: ThrusterKind, parts: Map<String, Part>, flame: Map<String, Part>): JsonObject {
 		val look = kind.propulsion.look
+		// (An impulse deck's back: no flame, only its light, in sheets standing off its slats.)
+		parts[HALO]?.let { halo ->
+			return JsonObject().apply { add("layers", JsonArray().apply { add(layer(HALO, shell(kind.model, HALO), halo.pivot, Vector3f(1f), flame(look.flame, halo.height, look.brightness),
+				listOf(floatModifier("throttle", "throttle", "Throttle", 0f, 1f)))) }) }
+		}
 		// (One of several nozzles: a shell for its size alone, upright, about the middle they point out from.)
 		val nozzle = parts[JET] ?: parts.getValue(NOZZLE)
 		val outer = flame.getValue(OUTER)
@@ -105,17 +110,7 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		}
 		// (An ion engine's grid face: its plasma glowing as bright as it runs.)
 		parts[EMITTER]?.let { emitter ->
-			layers.add(layer(EMITTER, shell(kind.model, EMITTER), emitter.pivot, Vector3f(1f), JsonObject().apply {
-				addProperty("class", "flame")
-				addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$FLAME_RENDER")
-				add("properties", JsonObject().apply {
-					add("FlameColor", vec3Property(look.core))
-					add("Throttle", floatProperty(0f))
-					add("FlameSpan", floatProperty(1f))
-					add("Diamonds", floatProperty(0f))
-					add("Brightness", floatProperty(look.brightness * 1.5f))
-				})
-			}, gimbal + floatModifier("throttle", "throttle", "Throttle", 0f, 1f)))
+			layers.add(layer(EMITTER, shell(kind.model, EMITTER), emitter.pivot, Vector3f(1f), flame(look.core, 1f, look.brightness * 1.5f), gimbal + floatModifier("throttle", "throttle", "Throttle", 0f, 1f)))
 		}
 		// (The flame: scaled to the nozzle's exit, at it; its length and the gimbal's move of its base from the host.)
 		val scale = nozzle.topRadius / outer.bottomRadius * 0.9f
@@ -134,20 +129,23 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 				vec3Curves("flame_length", throttle, "model::scale", "multiply", listOf(0.7f to 1f, 0f to 1f, 0.7f to 1f)),
 				floatModifier("throttle", throttle, "Throttle", 0f, 1f),
 			)
-			layers.add(layer(if (index == 0) "flame_$part" else "flame_${part}_$index", shell(FLAME_MODEL, part), exit, Vector3f(scale), JsonObject().apply {
-				addProperty("class", "flame")
-				addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$FLAME_RENDER")
-				add("properties", JsonObject().apply {
-					add("FlameColor", vec3Property(colour))
-					add("Throttle", floatProperty(0f))
-					add("FlameSpan", floatProperty(flame.getValue(part).height))
-					// (The diamonds are geometry now: the shader's own bands off.)
-					add("Diamonds", floatProperty(0f))
-					add("Brightness", floatProperty(brightness))
-				})
-			}, modifiers, turn))
+			layers.add(layer(if (index == 0) "flame_$part" else "flame_${part}_$index", shell(FLAME_MODEL, part), exit, Vector3f(scale), flame(colour, flame.getValue(part).height, brightness), modifiers, turn))
 		}
 		return JsonObject().apply { add("layers", layers) }
+	}
+
+	/** A flame's light: [colour], fading out over [span] blocks up its shell, as bright as its throttle times [brightness]. */
+	private fun flame(colour: Vector3f, span: Float, brightness: Float) = JsonObject().apply {
+		addProperty("class", "flame")
+		addProperty("renderType", "${CreateAstronautics.MOD_ID}:flare/$FLAME_RENDER")
+		add("properties", JsonObject().apply {
+			add("FlameColor", vec3Property(colour))
+			add("Throttle", floatProperty(0f))
+			add("FlameSpan", floatProperty(span))
+			// (The diamonds are geometry now: the shader's own bands off.)
+			add("Diamonds", floatProperty(0f))
+			add("Brightness", floatProperty(brightness))
+		})
 	}
 
 	private fun shell(model: String, part: String) = "${CreateAstronautics.MOD_ID}:$model/$part"
@@ -241,6 +239,7 @@ internal class FlareThrusterAssets(private val output: PackOutput) : DataProvide
 		const val CORE = "core"
 		const val DIAMONDS = "diamonds"
 		const val EMITTER = "emitter"
+		const val HALO = "halo"
 		const val HEAT_RENDER = "thruster_heat"
 		const val FLAME_RENDER = "thruster_flame"
 	}

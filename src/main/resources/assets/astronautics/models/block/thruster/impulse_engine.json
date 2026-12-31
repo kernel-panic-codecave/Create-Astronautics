@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "astronautics:models/block/thruster/impulse_engine.obj",
+  "textures": {
+    "casing": "astronautics:block/inconel_casing",
+    "metal": "astronautics:block/inconel_block",
+    "copper": "create:block/copper/copper_roof_top",
+    "dark": "create:block/dark_metal_block",
+    "coil": "astronautics:block/aresite_coil",
+    "grille": "astronautics:block/drive_glow",
+    "window": "astronautics:block/drive_glow",
+    "particle": "astronautics:block/inconel_casing"
+  }
+}

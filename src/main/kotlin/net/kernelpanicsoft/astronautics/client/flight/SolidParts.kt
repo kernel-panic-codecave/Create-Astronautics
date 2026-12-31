@@ -15,6 +15,8 @@ import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.world.inventory.InventoryMenu
+import net.minecraft.world.level.block.entity.BlockEntity
+import net.minecraft.world.level.block.state.BlockState
 import org.joml.Matrix3f
 import org.joml.Matrix4f
 import org.joml.Quaternionf
@@ -35,26 +37,30 @@ object SolidParts {
 	 * Whether [entity]'s solid parts are drawn here, by its renderer: when Flywheel isn't on, or on a ship Sable shades
 	 * dynamically (Flywheel would shade them on their ship, Sable its blocks as they face in the world).
 	 */
-	fun drawnByRenderer(entity: FlightPartBlockEntity): Boolean =
+	fun drawnByRenderer(entity: BlockEntity): Boolean =
 		!VisualizationManager.supportsVisualization(entity.level) || ship(entity) != null
 
 	/** The ship [entity]'s on, if Sable shades its blocks dynamically (by the way they face in the world). */
-	private fun ship(entity: FlightPartBlockEntity): ClientSubLevel? =
+	private fun ship(entity: BlockEntity): ClientSubLevel? =
 		(Sable.HELPER.getContaining(entity) as? ClientSubLevel)?.takeIf { SableDynamicDirectionalShading.isEnabled() }
 
 	/** [part]'s texture on [entity]: the block it's styled as, if it takes it, or the metal. */
-	fun skin(entity: FlightPartBlockEntity, part: SolidPart): Skin {
+	fun skin(entity: BlockEntity, part: SolidPart): Skin {
 		val minecraft = Minecraft.getInstance()
-		val material = entity.material.takeIf { part.styleable }
+		val material = styled(entity).takeIf { part.styleable }
 		if (material != null) return Skin(minecraft.blockRenderer.blockModelShaper.getParticleIcon(material), null)
 		return Skin(minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(part.texture ?: METAL), part.tile)
 	}
 
-	/** [part]'s colour on [entity] (white when styled: the block's own). */
-	fun tint(entity: FlightPartBlockEntity, part: SolidPart): Vector3f = if (part.styleable && entity.material != null) WHITE else part.tint
+	/** The block [entity]'s styled as, if it's something that may be, and is. */
+	fun styled(entity: BlockEntity): BlockState? = (entity as? FlightPartBlockEntity)?.material
+
+	/** [part]'s colour on [entity] (white when styled: the block's own), by [effect]'s values if it's lit by them. */
+	fun tint(entity: BlockEntity, part: SolidPart, effect: FlareEffect<*>?): Vector3f =
+		if (effect != null && part.lit != null) part.lit.invoke(effect) else if (part.styleable && styled(entity) != null) WHITE else part.tint
 
 	/** Where [part] is in its block's frame: turned to the block, at its pivot, moved by [effect]. */
-	fun <T : FlightPartBlockEntity> placement(entity: T, look: FlightLook<T>, part: SolidPart, mesh: SolidMesh, effect: FlareEffect<*>?): Matrix4f {
+	fun <T : BlockEntity> placement(entity: T, look: FlightLook<T>, part: SolidPart, mesh: SolidMesh, effect: FlareEffect<*>?): Matrix4f {
 		val m = Matrix4f().translate(0.5f, 0.5f, 0.5f)
 		look.orient(entity, m)
 		m.translate(-0.5f, -0.5f, -0.5f)
@@ -63,7 +69,7 @@ object SolidParts {
 		return part.transform(effect, m)
 	}
 
-	fun <T : FlightPartBlockEntity> draw(entity: T, look: FlightLook<T>, effect: FlareEffect<*>, poseStack: PoseStack, buffers: MultiBufferSource) {
+	fun <T : BlockEntity> draw(entity: T, look: FlightLook<T>, effect: FlareEffect<*>, poseStack: PoseStack, buffers: MultiBufferSource) {
 		val level = entity.level ?: return
 		val buffer = buffers.getBuffer(RenderType.solid())
 		val pose = poseStack.last()
@@ -83,7 +89,7 @@ object SolidParts {
 			val toView = Matrix4f(pose.pose()).mul(local)
 			val normals = Matrix3f(pose.normal()).mul(Matrix3f(local))
 			val skin = skin(entity, part)
-			val tint = tint(entity, part)
+			val tint = tint(entity, part, effect)
 			for (quad in mesh.quads) {
 				local.transformDirection(n.set(quad.normal)).normalize()
 				val facing = turn?.transform(world.set(n)) ?: world.set(n)

@@ -13,6 +13,7 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlModules
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlock
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlPanelBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseEngineBlock
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlock
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
@@ -45,7 +46,6 @@ import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlock
 import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlock
-import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlockEntity
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlock
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlockEntity
 import net.kernelpanicsoft.astronautics.content.warp.WarpDrive
@@ -83,20 +83,21 @@ object AstronauticsBlocks {
 		BlockEntityType.Builder.of({ pos, state -> MaglevBogeyBlockEntity(MAGLEV_BOGEY_ENTITY.get(), pos, state) }, MAGLEV_BOGEY.get()).build(null)
 	}
 
-	/** The warp drive ([WarpDrive]): its core, and the coils wrapped round it. */
+	/** The warp drive ([WarpDrive]): its core, and the coils that are built over and under it; and the drive that's one block. */
 	val WARP_CORE: DeferredBlock<WarpCoreBlock> = BLOCKS.register("warp_core") { ->
-		WarpCoreBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops()
-			.lightLevel { if (it.getValue(WarpDrive.FORMED)) 15 else 6 })
+		WarpCoreBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops().noOcclusion()
+			.lightLevel { if (it.getValue(WarpDrive.TIER) > 0) 15 else 6 }, false)
+	}
+	val COMPACT_WARP_DRIVE: DeferredBlock<WarpCoreBlock> = BLOCKS.register("compact_warp_drive") { ->
+		WarpCoreBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops().noOcclusion()
+			.lightLevel { 12 }, true)
 	}
 	val WARP_COIL: DeferredBlock<WarpCoilBlock> = BLOCKS.register("warp_coil") { ->
-		WarpCoilBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops()
+		WarpCoilBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops().noOcclusion()
 			.lightLevel { if (it.getValue(WarpDrive.FORMED)) 9 else 0 })
 	}
 	val WARP_CORE_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<WarpCoreBlockEntity>> = BLOCK_ENTITY_TYPES.register("warp_core") { ->
-		BlockEntityType.Builder.of({ pos, state -> WarpCoreBlockEntity(WARP_CORE_ENTITY.get(), pos, state) }, WARP_CORE.get()).build(null)
-	}
-	val WARP_COIL_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<WarpCoilBlockEntity>> = BLOCK_ENTITY_TYPES.register("warp_coil") { ->
-		BlockEntityType.Builder.of({ pos, state -> WarpCoilBlockEntity(WARP_COIL_ENTITY.get(), pos, state) }, WARP_COIL.get()).build(null)
+		BlockEntityType.Builder.of({ pos, state -> WarpCoreBlockEntity(WARP_CORE_ENTITY.get(), pos, state) }, WARP_CORE.get(), COMPACT_WARP_DRIVE.get()).build(null)
 	}
 	/** Dry clay ([DryClayBlock]): clay dried out on rust worlds; wetted, clay again. */
 	val DRY_CLAY: DeferredBlock<DryClayBlock> = BLOCKS.register("dry_clay") { ->
@@ -153,6 +154,8 @@ object AstronauticsBlocks {
 	val WARP_CORE_ITEM = ITEMS.register("warp_core") { -> BlockItem(WARP_CORE.get(), Item.Properties()) }
 	val WARP_COIL_ITEM = ITEMS.register("warp_coil") { -> BlockItem(WARP_COIL.get(), Item.Properties()) }
 
+	val COMPACT_WARP_DRIVE_ITEM = ITEMS.register("compact_warp_drive") { -> BlockItem(COMPACT_WARP_DRIVE.get(), Item.Properties()) }
+
 	/** Ships' flight parts (Flight): thrusters, RCS jets, gyroscopes, the control panel. */
 	val ION_THRUSTER: DeferredBlock<ThrusterBlock> = BLOCKS.register("ion_thruster") { ->
 		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().pushReaction(PushReaction.BLOCK), ThrusterKind.ION)
@@ -182,6 +185,10 @@ object AstronauticsBlocks {
 	val RCS_JET: DeferredBlock<ThrusterBlock> = BLOCKS.register("rcs_jet") { ->
 		ThrusterBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.0f, 6.0f).sound(SoundType.COPPER).noOcclusion(), ThrusterKind.RCS)
 	}
+	/** An impulse engine ([ImpulseEngineBlock]): a section of a deck, as long as it's built. */
+	val IMPULSE_ENGINE: DeferredBlock<ImpulseEngineBlock> = BLOCKS.register("impulse_engine") { ->
+		ImpulseEngineBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(4.0f, 8.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion())
+	}
 	val GYROSCOPE: DeferredBlock<GyroscopeBlock> = BLOCKS.register("gyroscope") { ->
 		GyroscopeBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion())
 	}
@@ -206,7 +213,7 @@ object AstronauticsBlocks {
 	}
 	val THRUSTER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<ThrusterBlockEntity>> = BLOCK_ENTITY_TYPES.register("thruster") { ->
 		BlockEntityType.Builder.of(::ThrusterBlockEntity, ION_THRUSTER.get(), HYDROGEN_THRUSTER.get(), ATMOSPHERIC_THRUSTER.get(), LARGE_ION_THRUSTER.get(), LARGE_HYDROGEN_THRUSTER.get(),
-			LARGE_ATMOSPHERIC_THRUSTER.get(), RCS_JET.get()).build(null)
+			LARGE_ATMOSPHERIC_THRUSTER.get(), RCS_JET.get(), IMPULSE_ENGINE.get()).build(null)
 	}
 	val GYROSCOPE_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<GyroscopeBlockEntity>> = BLOCK_ENTITY_TYPES.register("gyroscope") { ->
 		BlockEntityType.Builder.of(::GyroscopeBlockEntity, GYROSCOPE.get()).build(null)
@@ -224,6 +231,7 @@ object AstronauticsBlocks {
 	val LARGE_HYDROGEN_THRUSTER_ITEM = ITEMS.register("large_hydrogen_thruster") { -> MultiblockItem(LARGE_HYDROGEN_THRUSTER.get(), Item.Properties()) }
 	val LARGE_ATMOSPHERIC_THRUSTER_ITEM = ITEMS.register("large_atmospheric_thruster") { -> MultiblockItem(LARGE_ATMOSPHERIC_THRUSTER.get(), Item.Properties()) }
 	val RCS_JET_ITEM = ITEMS.register("rcs_jet") { -> BlockItem(RCS_JET.get(), Item.Properties()) }
+	val IMPULSE_ENGINE_ITEM = ITEMS.register("impulse_engine") { -> BlockItem(IMPULSE_ENGINE.get(), Item.Properties()) }
 	val GYROSCOPE_ITEM = ITEMS.register("gyroscope") { -> BlockItem(GYROSCOPE.get(), Item.Properties()) }
 	val CONTROL_PANEL_ITEM = ITEMS.register("control_panel") { -> BlockItem(CONTROL_PANEL.get(), Item.Properties()) }
 	val FLIGHT_COMPUTER_ITEM = ITEMS.register("flight_computer") { -> BlockItem(FLIGHT_COMPUTER.get(), Item.Properties()) }
@@ -255,6 +263,7 @@ object AstronauticsBlocks {
 				METAL_ITEMS.forEach { output.accept(it.get()) }
 				output.accept(WARP_CORE_ITEM.get())
 				output.accept(WARP_COIL_ITEM.get())
+				output.accept(COMPACT_WARP_DRIVE_ITEM.get())
 				output.accept(ION_THRUSTER_ITEM.get())
 				output.accept(HYDROGEN_THRUSTER_ITEM.get())
 				output.accept(ATMOSPHERIC_THRUSTER_ITEM.get())
@@ -262,6 +271,7 @@ object AstronauticsBlocks {
 				output.accept(LARGE_HYDROGEN_THRUSTER_ITEM.get())
 				output.accept(LARGE_ATMOSPHERIC_THRUSTER_ITEM.get())
 				output.accept(RCS_JET_ITEM.get())
+				output.accept(IMPULSE_ENGINE_ITEM.get())
 				output.accept(GYROSCOPE_ITEM.get())
 				output.accept(CONTROL_PANEL_ITEM.get())
 				ControlModules.items.forEach { output.accept(it.get()) }

@@ -44,7 +44,7 @@ import kotlin.math.atan2
  * back at you) and it pushes its ship the other way, at up to its kind's thrust. One of several nozzles (an RCS block)
  * stands on the face it's put on, its nozzles pointing along it.
  */
-class ThrusterBlock(properties: BlockBehaviour.Properties, val kind: ThrusterKind) : DirectionalBlock(properties), EntityBlock, MultiblockMain {
+open class ThrusterBlock(properties: BlockBehaviour.Properties, val kind: ThrusterKind) : DirectionalBlock(properties), EntityBlock, MultiblockMain {
 	init {
 		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH))
 	}

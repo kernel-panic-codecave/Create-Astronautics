@@ -1,0 +1,22 @@
+# src/main/models/flare/thruster_obj.py
+newmtl casing
+Kd 1.00 1.00 1.00
+map_Kd #casing
+newmtl metal
+Kd 1.00 1.00 1.00
+map_Kd #metal
+newmtl copper
+Kd 1.00 1.00 1.00
+map_Kd #copper
+newmtl dark
+Kd 1.00 1.00 1.00
+map_Kd #dark
+newmtl coil
+Kd 1.00 1.00 1.00
+map_Kd #coil
+newmtl grille
+Kd 1.00 0.42 0.16
+map_Kd #grille
+newmtl window
+Kd 0.60 0.85 1.00
+map_Kd #window

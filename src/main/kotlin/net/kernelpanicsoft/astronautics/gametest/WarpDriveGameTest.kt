@@ -11,7 +11,7 @@ import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
-import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlockEntity
+import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlock
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlockEntity
 import net.kernelpanicsoft.astronautics.content.warp.WarpDrive
 import net.kernelpanicsoft.astronautics.physics.WarpScale
@@ -31,48 +31,79 @@ import org.joml.Vector3d
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** The warp drive: formed when its core is wrapped in coils, set on its control coil, throttled by redstone. */
+/** The warp drive: of as many tiers as its core has coils over and under it, set on that, throttled by redstone. */
 @Suppress("unused")
 class WarpDriveGameTest {
-	@GameTest(template = MEDIUM, batch = "astronautics_warp", timeoutTicks = 120)
+	/** Tiers of coils over and under its core make a drive, each only on the ones before it; along whichever axis, but never the way it goes. */
+	@GameTest(template = MEDIUM, batch = "astronautics_warp", timeoutTicks = 200)
 	fun GameTestHelper.formsSetsAndThrottles() {
-		val core = BlockPos(6, 3, 6)
+		val core = BlockPos(6, 6, 6)
+		val coil = AstronauticsBlocks.WARP_COIL.get().defaultBlockState()
 		setBlock(core, AstronauticsBlocks.WARP_CORE.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.NORTH))
-		val shell = WarpDrive.shell(core)
-		for (pos in shell.drop(1)) setBlock(pos, AstronauticsBlocks.WARP_COIL.get().defaultBlockState())
+		val first = WarpDrive.layer(core, Direction.Axis.Y, 1)
+		val second = WarpDrive.layer(core, Direction.Axis.Y, 2)
+		for (pos in first.drop(1) + second) setBlock(pos, coil)
 		var stage = 0
 		var tick = 0
 		onEachTick {
 			tick++
 			val entity = getBlockEntity<WarpCoreBlockEntity>(core)
+			fun formed(places: List<BlockPos>) = places.count { getBlockState(it).let { s -> s.block is WarpCoilBlock && s.getValue(WarpDrive.FORMED) } }
 			when (stage) {
 				0 -> if (tick == 25) {
-					assertTrue(!entity.formed) { "Formed with a coil missing" }
-					setBlock(shell.first(), AstronauticsBlocks.WARP_COIL.get().defaultBlockState())
+					assertTrue(!entity.formed && formed(first + second) == 0) { "Formed with a coil missing" }
+					setBlock(first.first(), coil)
 					stage = 1
 				}
 				1 -> if (tick == 50) {
-					assertTrue(entity.formed) { "Not formed once complete" }
-					assertTrue(shell.all { getBlockState(it).getValue(WarpDrive.FORMED) }) { "Coils not all formed" }
-					val control = getBlockEntity<WarpCoilBlockEntity>(core.relative(Direction.NORTH))
-					assertTrue(control.controlFace == Direction.NORTH) { "The control coil's face is ${control.controlFace}" }
-					control.setting.value = 45
+					assertTrue(entity.tier == 2 && entity.axis == Direction.Axis.Y && formed(first + second) == first.size + second.size) { "Whole, it's of ${entity.tier} tiers along ${entity.axis}, ${formed(first + second)} coils in it" }
+					entity.setting.value = 45
 					assertTrue(entity.maxWarp == 4.5 && entity.warp == 0.0) { "Unpowered: max ${entity.maxWarp}, warp ${entity.warp}" }
 					// A redstone block against a coil: full throttle.
-					setBlock(core.offset(0, 2, 0), Blocks.REDSTONE_BLOCK)
+					setBlock(core.offset(0, 3, 0), Blocks.REDSTONE_BLOCK)
 					stage = 2
 				}
 				2 -> if (tick == 75) {
 					assertTrue(entity.signal == 15 && entity.warp == 4.5) { "Powered: signal ${entity.signal}, warp ${entity.warp}" }
 					assertTrue(abs(entity.speed - WarpScale.speed(4.5)) < 1e-9) { "Speed ${entity.speed} c" }
-					setBlock(shell.last(), Blocks.AIR)
+					setBlock(second.last(), Blocks.AIR)
 					stage = 3
 				}
 				3 -> if (tick == 100) {
-					assertTrue(!entity.formed && entity.maxWarp == 0.0) { "Still formed with a coil gone" }
+					assertTrue(entity.tier == 1 && formed(first) == first.size && formed(second) == 0) { "With one of its second tier's coils gone, it's of ${entity.tier} tiers, ${formed(second)} of those in it" }
+					setBlock(first.last(), Blocks.AIR)
+					stage = 4
+				}
+				4 -> if (tick == 125) {
+					assertTrue(!entity.formed && entity.maxWarp == 0.0 && formed(first) == 0) { "Still formed with a coil gone" }
+					// Lying down, across the way it goes; along it, nothing.
+					for (pos in WarpDrive.layer(core, Direction.Axis.X, 1)) setBlock(pos, coil)
+					stage = 5
+				}
+				5 -> if (tick == 150) {
+					assertTrue(entity.tier == 1 && entity.axis == Direction.Axis.X) { "Lying, it's of ${entity.tier} tiers along ${entity.axis}" }
+					setBlock(core, Blocks.AIR)
+					stage = 6
+				}
+				6 -> if (tick == 155) {
+					assertTrue(formed(WarpDrive.layer(core, Direction.Axis.X, 1)) == 0) { "Its core gone, its coils are still a drive's" }
 					succeed()
 				}
 			}
+		}
+	}
+
+	/** A compact drive runs with no coils, at modest warp at the most. */
+	@GameTest(template = MEDIUM, batch = "astronautics_warp", timeoutTicks = 60)
+	fun GameTestHelper.compactDrive() {
+		val at = BlockPos(6, 3, 6)
+		setBlock(at, AstronauticsBlocks.COMPACT_WARP_DRIVE.get().defaultBlockState())
+		setBlock(at.above(), Blocks.REDSTONE_BLOCK)
+		runAfterDelay(25) {
+			val entity = getBlockEntity<WarpCoreBlockEntity>(at)
+			entity.setting.setValue(90)
+			assertTrue(entity.formed && entity.signal == 15 && entity.warp == 3.0) { "Formed ${entity.formed}, signal ${entity.signal}, warp ${entity.warp}" }
+			succeed()
 		}
 	}
 
@@ -84,10 +115,10 @@ class WarpDriveGameTest {
 	fun GameTestHelper.carriesAShip() {
 		keepChunksLoaded()
 		clearHoles()
-		val core = BlockPos(5, 4, 5)
+		val core = BlockPos(5, 5, 5)
 		// Facing east, along the test's longest clear run (it's walled in: blocks stop a warp ship as any other).
 		setBlock(core, AstronauticsBlocks.WARP_CORE.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST))
-		val shell = WarpDrive.shell(core)
+		val shell = WarpDrive.coils(core, Direction.Axis.Y, 1)
 		for (pos in shell) setBlock(pos, AstronauticsBlocks.WARP_COIL.get().defaultBlockState())
 		setBlock(core.offset(0, 2, 0), Blocks.REDSTONE_BLOCK)
 		var ship: ServerSubLevel? = null
@@ -99,7 +130,7 @@ class WarpDriveGameTest {
 			if (tick == 25) {
 				val entity = getBlockEntity<WarpCoreBlockEntity>(core)
 				assertTrue(entity.formed && entity.signal == 15) { "Drive formed ${entity.formed}, signal ${entity.signal}" }
-				getBlockEntity<WarpCoilBlockEntity>(core.relative(Direction.EAST)).setting.value = 10
+				entity.setting.value = 10
 				val blocks = (shell + core + core.offset(0, 2, 0)).map(::absolutePos)
 				val bounds = BoundingBox3i(absolutePos(core.offset(-1, -1, -1)), absolutePos(core.offset(1, 2, 1)))
 				ship = SubLevelAssemblyHelper.assembleBlocks(level as ServerLevel, absolutePos(core), blocks, bounds)

@@ -267,6 +267,14 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 					AstronauticsBlocks.ATMOSPHERIC_THRUSTER, AstronauticsBlocks.LARGE_ATMOSPHERIC_THRUSTER)) thruster(block.get(), iron, dark)
 				for (block in listOf(AstronauticsBlocks.ION_THRUSTER, AstronauticsBlocks.LARGE_ION_THRUSTER)) thruster(block.get(), copper, dark)
 				thruster(AstronauticsBlocks.RCS_JET.get(), modLoc("block/inconel_casing"), dark)
+				thruster(AstronauticsBlocks.IMPULSE_ENGINE.get(), modLoc("block/inconel_casing"), dark)
+				// (Drawn whole by their renderer, WarpLook; made with its meshes, src/main/models/flare/drive_obj.py, for their items and broken bits.)
+				for (block in listOf(AstronauticsBlocks.WARP_CORE.get(), AstronauticsBlocks.COMPACT_WARP_DRIVE.get())) {
+					val model = blockModels().getExistingFile(modLoc("block/thruster/${BuiltInRegistries.BLOCK.getKey(block).path}"))
+					simpleBlock(block, model)
+					simpleBlockItem(block, model)
+				}
+				simpleBlockWithItem(AstronauticsBlocks.WARP_COIL.get(), cubeAll(AstronauticsBlocks.WARP_COIL.get()))
 				val bounding = blockModels().getBuilder("bounding").texture("particle", mcLoc("block/iron_block"))
 				simpleBlock(AstronauticsBlocks.BOUNDING.get(), bounding)
 				// (Made with its meshes, src/main/models/flare/reaction_wheel_obj.py: whole, its wheels still, for its item and

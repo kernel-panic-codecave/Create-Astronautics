@@ -1,14 +1,15 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
 import net.kernelpanicsoft.astronautics.CreateAstronautics
-import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseEngineBlock
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.Direction
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.DirectionalBlock
+import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import org.joml.Matrix4f
 import org.joml.Vector3f
@@ -19,10 +20,10 @@ import kotlin.math.PI
  * the block its part's styled as (Copycat) takes its place ([styleable]: casings), and how it moves ([move]: turns
  * [transform], about its pivot, by its effect's values). A part of something fitted to a block is put where that is
  * ([place]: the frame its pivot's in, from the block's). It may have a [texture] of its own (a block atlas sprite, or a [tile] of one), and be lit
- * from within ([glow]: a lamp, a screen).
+ * from within ([glow]: a lamp, a screen), its light changing by its effect's values ([lit]: its colour now, in [tint]'s place).
  */
 class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val place: Matrix4f? = null, val texture: ResourceLocation? = null,
-	val glow: Boolean = false, val tile: SheetTile? = null, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
+	val glow: Boolean = false, val tile: SheetTile? = null, val lit: ((FlareEffect<*>) -> Vector3f)? = null, val move: (FlareEffect<*>, Matrix4f) -> Unit = { _, _ -> }) {
 	fun transform(effect: FlareEffect<*>?, into: Matrix4f): Matrix4f {
 		if (effect != null) move(effect, into)
 		return into
@@ -48,11 +49,14 @@ data class Skin(val sprite: TextureAtlasSprite, val tile: SheetTile?) {
  * is, all turned to its block's facing ([orient], about its block's centre). Drawn by FlightPartVisual (Flywheel) or
  * SolidParts (without); its effects are Flare's (FlareBlockRenderer).
  */
-abstract class FlightLook<T : FlightPartBlockEntity> {
+abstract class FlightLook<T : BlockEntity> {
 	abstract fun parts(entity: T): List<SolidPart>
 
 	/** What [entity]'s parts are by, besides what it's styled as: they're made anew when it's another. */
 	open fun key(entity: T): Any? = null
+
+	/** How far [entity]'s drawn from its block (blocks): what it's lit from. */
+	open fun reach(entity: T): Int = 2
 
 	/** A new effect host for [entity] (its values: FlightEffects keeps one each). */
 	abstract fun effect(entity: T): FlareEffect<T>
@@ -117,10 +121,14 @@ object ThrusterLook : FlightLook<ThrusterBlockEntity>() {
 
 	private fun create(texture: String): ResourceLocation = ResourceLocation.fromNamespaceAndPath("create", "block/$texture")
 
-	override fun parts(entity: ThrusterBlockEntity): List<SolidPart> = parts(entity.kind.model, entity.material)
+	override fun parts(entity: ThrusterBlockEntity): List<SolidPart> =
+		if (entity.blockState.block is ImpulseEngineBlock) ImpulseDeck.parts(entity.blockState) else parts(entity.kind.model, entity.material)
+
+	override fun key(entity: ThrusterBlockEntity): Any? = entity.blockState
 
 	override fun orient(entity: ThrusterBlockEntity, matrix: Matrix4f) {
 		matrix.rotate(entity.blockState.getValue(DirectionalBlock.FACING).rotation)
+		if (entity.blockState.block is ImpulseEngineBlock && entity.blockState.getValue(ImpulseEngineBlock.TURNED)) matrix.rotateY(PI.toFloat() / 2f)
 	}
 }
 

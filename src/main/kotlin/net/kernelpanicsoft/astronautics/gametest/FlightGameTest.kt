@@ -39,6 +39,7 @@ import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
+import net.kernelpanicsoft.astronautics.content.flight.ImpulseEngineBlock
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockMain
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannel
@@ -916,6 +917,26 @@ class FlightGameTest {
 			LocalFrames.frame(server, inside.dimension())?.let { LocalFrames.remove(server, it.id) }
 			assertTrue(LocalFrames.ships(overworld).none { it.uniqueId == id } && abs(orbit.periapsis / earth.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / earth.radius / high - 1.0) < 0.03,
 				"it's in ${inside.dimension().location()}, ${orbit.periapsis / earth.radius} to ${orbit.apoapsis / earth.radius} radii, after $tick ticks")
+			succeed()
+		}
+	}
+
+	/** Impulse engines side by side are one deck: each goes on into the next, one put on its end is laid as it is; not into ones that point elsewhere. */
+	@GameTest(template = MEDIUM, batch = "astronautics_flight")
+	fun GameTestHelper.impulseDecksJoin() {
+		val block = AstronauticsBlocks.IMPULSE_ENGINE.get()
+		val one = block.defaultBlockState().setValue(ImpulseEngineBlock.FACING, Direction.SOUTH)
+		val row = (3..5).map { BlockPos(it, 2, 3) }
+		for (pos in row) setBlock(pos, ImpulseEngineBlock.laid(one, Direction.Axis.X))
+		// (One over another, laid level each: turned to go on into each other.)
+		val stack = listOf(BlockPos(8, 2, 3), BlockPos(8, 3, 3))
+		for (pos in stack) setBlock(pos, ImpulseEngineBlock.laid(one, Direction.Axis.X))
+		val other = BlockPos(6, 2, 3)
+		setBlock(other, one.setValue(ImpulseEngineBlock.FACING, Direction.EAST))
+		runAfterDelay(2) {
+			fun ends(pos: BlockPos) = getBlockState(pos).let { s -> (if (s.getValue(ImpulseEngineBlock.LEFT)) 1 else 0) + (if (s.getValue(ImpulseEngineBlock.RIGHT)) 1 else 0) }
+			assertTrue(row.map(::ends) == listOf(1, 2, 1) && ends(other) == 0, "in a row they go on at ${row.map(::ends)} ends, one pointing elsewhere at ${ends(other)}")
+			assertTrue(stack.map(::ends) == listOf(1, 1), "one over another they go on at ${stack.map(::ends)} ends")
 			succeed()
 		}
 	}
