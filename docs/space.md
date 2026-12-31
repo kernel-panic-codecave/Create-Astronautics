@@ -842,6 +842,8 @@ push that way. For KSP's flight, by roles:
   - **Mostly freeform angles** (the user's): the sides above are what's ready made, not all there is. A face is to lean whichever way and
     however much its builder likes, each corner of a piece moved by itself, so that ships can be sleek for the air's sake or any
     shape that looks good: swept and curved wings, lifting bodies, blended noses, not cylinders only.
+    Its corners are points put on a frame, plates stretched between them; **locked to 16x** (the user's): the points on sixteenths of a
+    block, the plates' textures at 16 pixels a block however they lean. Lift and drag go by the shape so made. Pictures first.
   - **How:** rather than a block for each angle, one whose corners are moved in by steps, its faces the planes between them;
     common ones ready made. And a tool that lays a whole ring, cone or taper of them: how wide, how many sides, how tall.
   - **For the air's sake** each piece knows its true faces (which way, how big), not its cube's: what drag, lift and entry's
