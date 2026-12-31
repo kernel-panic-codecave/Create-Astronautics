@@ -870,7 +870,12 @@ class FlightGameTest {
 	/** What's round [ship] kept loaded as it goes, wherever it goes, and [forced] let go of. */
 	private fun keep(forced: HashMap<ServerLevel, HashSet<ChunkPos>>, level: ServerLevel, ship: ServerSubLevel) {
 		val at = ChunkPos(BlockPos.containing(ship.logicalPose().position().let { Vec3(it.x(), it.y(), it.z()) }))
-		val near = if (PlanetGravity.isHigh(level, ship.logicalPose().position().y())) emptySet() else (-2..2).flatMap { x -> (-2..2).map { z -> ChunkPos(at.x + x, at.z + z) } }.toSet()
+		// (High over a planet it needs nothing round it; but with nobody there and nothing loaded, the level itself would stand still.)
+		if (PlanetGravity.isHigh(level, ship.logicalPose().position().y())) {
+			if (level.forcedChunks.isEmpty()) { level.setChunkForced(at.x, at.z, true); forced.getOrPut(level) { HashSet() } += at }
+			return
+		}
+		val near = (-2..2).flatMap { x -> (-2..2).map { z -> ChunkPos(at.x + x, at.z + z) } }.toSet()
 		val kept = forced.getOrPut(level) { HashSet() }
 		for (c in near) if (kept.add(c)) level.setChunkForced(c.x, c.z, true)
 		for (c in kept.filter { it !in near && it.getChessboardDistance(at) > 5 && it.getChessboardDistance(ChunkPos(0, 0)) > 4 }) { kept.remove(c); level.setChunkForced(c.x, c.z, false) }
@@ -955,9 +960,10 @@ class FlightGameTest {
 		val one = block.defaultBlockState().setValue(ImpulseEngineBlock.FACING, Direction.SOUTH)
 		val row = (3..5).map { BlockPos(it, 2, 3) }
 		for (pos in row) setBlock(pos, ImpulseEngineBlock.laid(one, Direction.Axis.X))
-		// (One over another, laid level each: turned to go on into each other.)
+		// (One put over another that's laid level, as it's put there by hand: the one that was there turns to it.)
 		val stack = listOf(BlockPos(8, 2, 3), BlockPos(8, 3, 3))
-		for (pos in stack) setBlock(pos, ImpulseEngineBlock.laid(one, Direction.Axis.X))
+		setBlock(stack[0], ImpulseEngineBlock.laid(one, Direction.Axis.X))
+		setBlock(stack[1], ImpulseEngineBlock.laid(one, Direction.Axis.Y))
 		val other = BlockPos(6, 2, 3)
 		setBlock(other, one.setValue(ImpulseEngineBlock.FACING, Direction.EAST))
 		runAfterDelay(2) {

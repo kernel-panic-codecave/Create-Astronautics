@@ -132,7 +132,7 @@ class Transfers(private val system: PlaySystem) {
 			if (grounded(r, v1, gm, takes, from.body.radius)) return Double.POSITIVE_INFINITY
 			return apart(v1, v) + capture(target, radius, apart(v2, going))
 		}
-		val (at, takes) = cheapest(span, 0.25 * half, 1.6 * half, ::cost) ?: return null
+		val (at, takes) = cheapest(span, 0.25 * half, 1.6 * half, cost = ::cost) ?: return null
 		conic.at(at, r, v)
 		val (burn, path) = aim(from, at, at + takes, target, radius) { aimed ->
 			Lambert.solve(r, aimed, takes, gm, north)?.let { burn(at, r, v, it.first) }
@@ -235,14 +235,18 @@ class Transfers(private val system: PlaySystem) {
 		}
 	}
 
-	/** To be [stand] short of [other], going as it goes: to it and stopped by it; the cheapest leaving within a lap and there within one, never nearer the middle than [floor]. */
+	/**
+	 * To be [stand] short of [other], going as it goes: to it and stopped by it; the cheapest leaving within [PATIENCE] laps, the sooner the better
+	 * ([LAP]), and there within one more, never nearer the middle than [floor].
+	 */
 	fun meet(from: Falling, other: Mark, stand: Double = 0.0, floor: Double = from.body.radius, lead: Double = 0.0): Route? {
 		val conic = Conic(from.r, from.v, from.body.gm, from.t)
-		val span = leaving(from, conic, lead) ?: return null
+		val span = leaving(from, conic, lead, PATIENCE) ?: return null
+		val waits = if (conic.period.isFinite()) LAP * sqrt(from.body.gm / length(from.r)) / conic.period else 0.0
 		val lap = min(max(conic.period, if (other.period.isFinite()) other.period else 0.0), 50.0 * PI * sqrt(length(from.r).pow(3) / from.body.gm))
 		fun cost(at: Double, takes: Double): Double =
-			if (at < span.start || at > span.endInclusive || takes <= 0.0) Double.POSITIVE_INFINITY else between(from, conic, other, at, takes, 0.0, floor)?.cost ?: Double.POSITIVE_INFINITY
-		val (at, takes) = cheapest(span, 0.02 * lap, 0.98 * lap, ::cost) ?: return null
+			if (at < span.start || at > span.endInclusive || takes <= 0.0) Double.POSITIVE_INFINITY else between(from, conic, other, at, takes, 0.0, floor)?.let { it.cost + waits * (at - span.start) } ?: Double.POSITIVE_INFINITY
+		val (at, takes) = cheapest(span, 0.02 * lap, 0.98 * lap, PATIENCE * LEAVES, ::cost) ?: return null
 		return between(from, conic, other, at, takes, stand, floor)?.route
 	}
 
@@ -272,10 +276,10 @@ class Transfers(private val system: PlaySystem) {
 
 	// --- How they're found ---
 
-	/** When it may leave: from [lead] seconds on for a lap, or till it's out of its body's pull or in the ground. */
-	private fun leaving(from: Falling, conic: Conic, lead: Double): ClosedFloatingPointRange<Double>? {
+	/** When it may leave: from [lead] seconds on for a lap (or [laps]), or till it's out of its body's pull or in the ground. */
+	private fun leaving(from: Falling, conic: Conic, lead: Double, laps: Int = 1): ClosedFloatingPointRange<Double>? {
 		val start = from.t + lead
-		var end = start + if (conic.period.isFinite()) conic.period else Double.POSITIVE_INFINITY
+		var end = start + if (conic.period.isFinite()) laps * conic.period else Double.POSITIVE_INFINITY
 		end = min(end, conic.reaches(from.body.radius, from.t, false))
 		if (from.body.reach < Double.MAX_VALUE) end = min(end, conic.reaches(from.body.reach, from.t, true))
 		if (!end.isFinite()) end = start + 2.0 * PI * sqrt(length(from.r).pow(3) / from.body.gm)
@@ -283,11 +287,11 @@ class Transfers(private val system: PlaySystem) {
 	}
 
 	/** The cheapest of a way leaving within [span] and taking from [least] to [most]: the best few of a grid of them, each made better step by step. */
-	private fun cheapest(span: ClosedFloatingPointRange<Double>, least: Double, most: Double, cost: (Double, Double) -> Double): Pair<Double, Double>? {
-		val wide = (span.endInclusive - span.start) / LEAVES
+	private fun cheapest(span: ClosedFloatingPointRange<Double>, least: Double, most: Double, leaves: Int = LEAVES, cost: (Double, Double) -> Double): Pair<Double, Double>? {
+		val wide = (span.endInclusive - span.start) / leaves
 		val long = (most - least) / LOOKS
 		val seen = ArrayList<Triple<Double, Double, Double>>()
-		for (i in 0..LEAVES) for (j in 0..LOOKS) {
+		for (i in 0..leaves) for (j in 0..LOOKS) {
 			val at = span.start + i * wide
 			val takes = least + j * long
 			cost(at, takes).takeIf { it.isFinite() }?.let { seen += Triple(at, takes, it) }
@@ -487,6 +491,10 @@ class Transfers(private val system: PlaySystem) {
 		const val LOOKS = 60
 		const val TRIES = 4
 		const val BETTER = 200
+
+		/** How many laps it's waited to set off to another ship, and what one's worth (of how fast it goes round). */
+		const val PATIENCE = 8
+		const val LAP = 0.01
 
 		/** How many waits are looked at before going to another planet, and what as long as the cheapest way there is worth (of how fast it goes round low). */
 		const val WAITS = 80

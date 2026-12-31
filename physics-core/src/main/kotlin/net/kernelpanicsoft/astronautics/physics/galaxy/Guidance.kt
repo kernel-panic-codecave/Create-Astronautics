@@ -30,10 +30,23 @@ class Guidance(private val gm: Double, private val turn: Double) {
 	private fun pull(r: DoubleArray): DoubleArray = length(r).let { d -> DoubleArray(3) { k -> -gm * r[k] / (d * d * d) } }
 
 	/**
-	 * Up to a circle [radius] from the middle, with [most] to push with: round the way it's going, or as the ground goes; null once it's there.
-	 * Under [clear] (what's to be flown out of first) it's straight up over the ground.
+	 * Which way round it's to rise, by the way out from the plane of that (north of it, a unit long): as the ground goes at [r], or going much
+	 * faster than that already, the way it's going ([v]).
 	 */
-	fun rise(r: DoubleArray, v: DoubleArray, most: Double, radius: Double, clear: Double): Push? {
+	fun round(r: DoubleArray, v: DoubleArray): DoubleArray {
+		val over = ground(r)
+		val aside = cross(r, DoubleArray(3) { v[it] - over[it] })
+		val north = if (length(over) == 0.0 || length(aside) > HOPS * sqrt(gm * length(r))) cross(r, v) else cross(r, over)
+		val l = length(north)
+		return if (l > 1e-9 * length(r)) DoubleArray(3) { north[it] / l } else cross(r, doubleArrayOf(r[2], 0.0, -r[0])).let { n -> val m = length(n); if (m > 0.0) DoubleArray(3) { n[it] / m } else doubleArrayOf(1.0, 0.0, 0.0) }
+	}
+
+	/**
+	 * Up to a circle [radius] from the middle, with [most] to push with, round [north] ([round], as it was when it set off: held to all the way,
+	 * so a ship that flies a little askew doesn't turn its orbit); null once it's there. Under [clear] (what's to be flown out of first) it's
+	 * straight up over the ground.
+	 */
+	fun rise(r: DoubleArray, v: DoubleArray, most: Double, radius: Double, clear: Double, north: DoubleArray): Push? {
 		val d = length(r)
 		val up = DoubleArray(3) { r[it] / d }
 		val g = gm / (d * d)
@@ -50,21 +63,23 @@ class Guidance(private val gm: Double, private val turn: Double) {
 			return Push(DoubleArray(3) { hard * up[it] + aside[it] }, Double.POSITIVE_INFINITY)
 		}
 		val rising = dot(v, up)
-		val level = DoubleArray(3) { v[it] - rising * up[it] }
-		var fast = length(level)
-		val way = if (fast > 1e-12) DoubleArray(3) { level[it] / fast } else ground(r).let { e -> val l = length(e); if (l > 0.0) DoubleArray(3) { e[it] / l } else doubleArrayOf(up[2], 0.0, -up[0]) }
-		if (fast < 1e-12) fast = 0.0
+		val way = cross(north, up).let { w -> val l = length(w); DoubleArray(3) { w[it] / l } }
+		val side = cross(up, way)
+		val fast = dot(v, way)
+		// (Out of its plane: put right as it goes.)
+		val aside = (-dot(v, side) / STOPS).coerceIn(-LEAN * most, LEAN * most)
+		val push = sqrt(most * most - aside * aside)
 		val want = sqrt(gm / radius) - fast
 		if (want <= 0.0) return null
 		// (How long that takes, by how much of the push is left for it from holding it up.)
-		var left = want / most
+		var left = want / push
 		var lift = 0.0
 		repeat(12) {
-			lift = (6.0 * (radius - d) / (left * left) - 4.0 * rising / left + g - fast * fast / d).coerceIn(-LIFTS * most, LIFTS * most)
-			left = 0.5 * left + 0.5 * want / sqrt(most * most - lift * lift)
+			lift = (6.0 * (radius - d) / (left * left) - 4.0 * rising / left + g - fast * fast / d).coerceIn(-LIFTS * push, LIFTS * push)
+			left = 0.5 * left + 0.5 * want / sqrt(push * push - lift * lift)
 		}
-		val along = sqrt(most * most - lift * lift)
-		return Push(DoubleArray(3) { lift * up[it] + along * way[it] }, left)
+		val along = sqrt(push * push - lift * lift)
+		return Push(DoubleArray(3) { lift * up[it] + along * way[it] + aside * side[it] }, left)
 	}
 
 	/**
@@ -199,6 +214,9 @@ class Guidance(private val gm: Double, private val turn: Double) {
 		const val LEAN = 0.2
 		const val STOPS = 4.0
 		const val LIFTS = 0.9
+
+		/** Going over the ground faster than this (of low orbit's speed), it's gone on the way it's going. */
+		const val HOPS = 0.3
 
 		/** How much longer it takes to get round for part of its push holding it up; and how many places round a lap are looked at. */
 		const val SLANTS = 1.15

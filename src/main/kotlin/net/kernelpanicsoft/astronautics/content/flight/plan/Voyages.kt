@@ -107,6 +107,9 @@ object Voyages {
 	private class Way(val goal: Goal) {
 		var round: String? = null
 		var stale = true
+
+		/** Found without holding to when it was to be there. */
+		var anew = false
 		var at = 0L
 		var lead = FlightComputers.TURNS + SPARE
 		var tries = 0
@@ -162,6 +165,7 @@ object Voyages {
 				way.lead = FlightComputers.TURNS + SPARE + 1.1 * half
 			} else {
 				way.stale = false
+				way.anew = false
 				way.at = level.gameTime
 				return plan.with(plan.star, leg.burns, goal.copy(arrives = leg.arrives))
 			}
@@ -176,14 +180,15 @@ object Voyages {
 		val other = goal.ship?.let { motion(level.server, it)?.takeIf { there -> there.star == plan.star && there.body.star < 0 } ?: return over(Component.translatable("message.astronautics.computer.gone")) }
 		val aim = if (other == null) goal else to(other, goal.ship).copy(arrives = goal.arrives)
 		val round = going.play.body(aim.body) ?: return over(null)
+		val arrives = aim.arrives.takeIf { !way.anew }
 		way.round = body
 		val from = Falling(going.body, going.r, going.v, going.t)
 		val lead = way.lead
 		val mark = other?.takeIf { it.body === going.body }?.let { mark(level, way, it, going.t) }
 		way.job = GalaxyWorld.async { runCatching {
 			val voyage = Voyage(going.play, ::low, FINE / SphereFrames.SYSTEM_GRID)
-			if (mark != null) meet(Transfers(going.play), from, mark, aim.arrives, lead) ?: voyage.next(from, round, aim.radius, aim.arrives, lead)?.takeIf { !it.done }
-			else voyage.next(from, round, aim.radius, aim.arrives, lead)
+			if (mark != null) meet(Transfers(going.play), from, mark, arrives, lead) ?: voyage.next(from, round, aim.radius, arrives, lead)?.takeIf { !it.done }
+			else voyage.next(from, round, aim.radius, arrives, lead)
 		} }
 		return if (aim == goal) plan else plan.with(plan.star, plan.burns, aim)
 	}
@@ -195,7 +200,7 @@ object Voyages {
 		val was = way.fast
 		if (asked > 1.0) way.fast = asked else if (TimeWarp.stopped(frame) != TimeWarp.Held.BURN) way.fast = 1.0
 		// (To a ship it's another way, run fast or not.)
-		if (way.goal.ship != null && was > 1.0 != way.fast > 1.0) again(way)
+		if (way.goal.ship != null && was > 1.0 != way.fast > 1.0) { again(way); way.anew = true }
 		if (way.stale || asked > 1.0 || way.fast <= 1.0 || level.gameTime - way.at < 2) return
 		if ((FlightComputers.left(ship.uniqueId) ?: Double.POSITIVE_INFINITY) > SPARE && TimeWarp.may(level.server, frame)) TimeWarp.ask(level.server, frame, way.fast)
 	}

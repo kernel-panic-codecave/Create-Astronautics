@@ -37,8 +37,9 @@ class GuidanceTest {
 			val v = guidance.ground(r)
 			val to = 1.04 * radius
 			var t = 0.0
+			val north = guidance.round(r, v)
 			while (t < 3000.0) {
-				val push = guidance.rise(r, v, most, to, 1.002 * shell) ?: break
+				val push = guidance.rise(r, v, most, to, 1.002 * shell, north) ?: break
 				assertTrue(length(push.thrust) < 1.05 * most, "pushed ${length(push.thrust)} of $most")
 				if (push.left < 0.05) break
 				fly(r, v, push.thrust)
@@ -53,17 +54,19 @@ class GuidanceTest {
 
 	@Test
 	fun plansTheOrbitItRisesTo() {
-		for (most in listOf(15.0, 24.5, 40.0)) for (latitude in listOf(0.0, 0.8)) {
+		// (Flown askew too, always a little to the north of where it's to push.)
+		for ((most, askew) in listOf(15.0 to 0.0, 24.5 to 0.0, 40.0 to 0.0, 24.5 to 0.07)) for (latitude in listOf(0.0, 0.8)) {
 			val r = at(latitude, 1.0, radius)
 			val to = 1.04 * radius
 			val (after, there, going) = guidance.risen(r, 24.5, to, 1.002 * shell)
 			val planned = Conic(there, going, gm, after)
 			val v = guidance.ground(r)
 			var t = 0.0
+			val north = guidance.round(r, v)
 			while (t < 3000.0) {
-				val push = guidance.rise(r, v, most, to, 1.002 * shell) ?: break
+				val push = guidance.rise(r, v, most, to, 1.002 * shell, north) ?: break
 				if (push.left < 0.05) break
-				fly(r, v, push.thrust)
+				fly(r, v, DoubleArray(3) { cos(askew) * push.thrust[it] + sin(askew) * length(push.thrust) * north[it] })
 				t += 0.05
 			}
 			val conic = Conic(r, v, gm, t)
@@ -71,7 +74,7 @@ class GuidanceTest {
 			// (Where it'd be then, a lap on: ahead of or behind where it is, and out of its plane.)
 			planned.at(t, p, q)
 			val apart = length(DoubleArray(3) { p[it] / length(p) - r[it] / length(r) })
-			println("with $most from $latitude: planned in $after s, there in $t; $apart round")
+			println("with $most from $latitude, $askew askew: planned in $after s, there in $t; $apart round")
 			assertTrue(apart < if (most == 24.5) 0.05 else 0.35, "$apart")
 			// (A burn planned a lap and a bit on is over the same place.)
 			val burn = after + 1.3 * planned.period

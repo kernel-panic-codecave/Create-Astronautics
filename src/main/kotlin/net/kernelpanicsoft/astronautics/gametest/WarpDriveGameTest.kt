@@ -77,6 +77,7 @@ class WarpDriveGameTest {
 				4 -> if (tick == 125) {
 					assertTrue(!entity.formed && entity.maxWarp == 0.0 && formed(first) == 0) { "Still formed with a coil gone" }
 					// Lying down, across the way it goes; along it, nothing.
+					for (pos in first) setBlock(pos, Blocks.AIR)
 					for (pos in WarpDrive.layer(core, Direction.Axis.X, 1)) setBlock(pos, coil)
 					stage = 5
 				}

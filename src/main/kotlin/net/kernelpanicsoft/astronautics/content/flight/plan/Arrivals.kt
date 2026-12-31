@@ -60,7 +60,8 @@ object Arrivals {
 		var still = 0
 	}
 
-	private val rising = HashSet<UUID>()
+	/** Ships on their way up, and which way round each is to go (Guidance.round). */
+	private val rising = HashMap<UUID, DoubleArray>()
 	private val landings = HashMap<UUID, Landing>()
 
 	/** The orbit each ship on the ground with something planned for after would be come up to, were it to go up now. */
@@ -94,7 +95,7 @@ object Arrivals {
 	private const val NEAR = 3.0
 	private const val RESTS = 15
 
-	fun forget(but: Set<UUID>) { rising.retainAll(but); landings.keys.retainAll(but); lifts.keys.retainAll(but) }
+	fun forget(but: Set<UUID>) { rising.keys.retainAll(but); landings.keys.retainAll(but); lifts.keys.retainAll(but) }
 
 	/** What [ship] at [at] going [velocity] in [level] is as from space, if that's a planet's surface. */
 	fun local(level: ServerLevel, at: Vector3d, velocity: Vector3d): Local? {
@@ -194,11 +195,13 @@ object Arrivals {
 		}
 
 		// (Up: off the ground, or thrown up from it and not yet round.)
-		if (local != null) rising += id
-		if (id in rising) {
+		val clear = radius * (1.0 + PlanetGravity.BOUNDARY_SHARE + CLEAR)
+		if (local != null || id in rising && d < clear) rising[id] = guidance.round(r, v)
+		val north = rising[id]
+		if (north != null) {
 			landings.remove(id)
 			if (pull * MOST < LIFTS * gravity) return over(Component.translatable("message.astronautics.computer.weak"))
-			val push = guidance.rise(r, v, pull * MOST, low, radius * (1.0 + PlanetGravity.BOUNDARY_SHARE + CLEAR))
+			val push = guidance.rise(r, v, pull * MOST, low, clear, north)
 			if (push == null || push.left < 0.1) { rising.remove(id); Voyages.burnt(id); return null }
 			return Flown(plan, turned(push.thrust), going.t, push.left, sqrt(max(SphereFrames.gm(body) / low, 0.0)) - length(v))
 		}

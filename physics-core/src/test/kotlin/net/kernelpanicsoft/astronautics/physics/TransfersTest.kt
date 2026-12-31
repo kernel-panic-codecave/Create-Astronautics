@@ -203,7 +203,7 @@ class TransfersTest {
 
 	@Test
 	fun meetsShips() {
-		for ((high, part, tilt) in listOf(Triple(1.04, 0.31, 0.1), Triple(1.04, 0.9, 0.1), Triple(1.2, 0.5, 0.15), Triple(3.0, 0.1, 0.0))) {
+		for ((high, part, tilt) in listOf(Triple(1.04, 0.31, 0.1), Triple(1.04, 0.9, 0.1), Triple(1.2, 0.5, 0.15), Triple(1.2, 0.62, 0.05), Triple(1.2, 0.1, 0.05), Triple(3.0, 0.1, 0.0))) {
 			val from = low(earth, 1.04, 0.3)
 			val to = low(earth, high, part, tilt)
 			val other = Conic(to.r, to.v, earth.gm, 100.0)
@@ -212,6 +212,8 @@ class TransfersTest {
 				// (Run a thousand times as fast as it coasts, all but the last tenth of a time unit; the other's not.)
 				val coast = { d: Double -> if (!fast || d < 0.1) d else 0.1 + (d - 0.1) / 1000.0 }
 				val route = timed("ship $high $part $tilt $fast", from) { ways.meet(from, Transfers.Mark(other, from.t, from.t, coast), stand, 1.01, 1.0) }
+				// (Higher or lower, it's worth waiting till it comes round.)
+				if (high != 1.04) assertTrue(route.size / sqrt(earth.gm / 1.04) < if (high < 2.0) 0.15 else 0.5, "$high: ${route.size}")
 				val last = flown(from, route).arcs.last()
 				val there = from.t + coast(route.burns[0].time - from.t) + coast(route.arrives - route.burns[0].time)
 				for (later in listOf(0.0, 0.01)) {

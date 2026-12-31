@@ -205,7 +205,7 @@ class MapClientTest {
 			fun computer(level: Level) = Flight.loaded(level).firstNotNullOf { level.getBlockEntity(it) as? FlightComputerBlockEntity }
 			fun map(mc: Minecraft) = mc.screen as MapScreen
 			fun clicked(at: (MapScreen) -> Pair<Double, Double>) = runOnClient { mc -> at(map(mc)).let { (x, y) -> mc.screen!!.mouseClicked(x, y, 0); mc.screen!!.mouseReleased(x, y, 0) } }
-			runOnClient { it.setScreen(MapScreen(null)); map(it).toSystem() }
+			runOnClient { it.setScreen(MapScreen(MapClient.here)); map(it).toSystem() }
 			for (i in 0 until 60) { if (computeOnClient { map(it).system!!.plan.here }) break; waitTicks(5) }
 			check(computeOnClient { map(it).system!!.plan.here }) { "from the ground there's no way to plan on" }
 			runOnClient { mc -> map(mc).system!!.let { v -> v.look(v.focus, 0.9, 1.1, 5.0 * v.focus.radius) } }
