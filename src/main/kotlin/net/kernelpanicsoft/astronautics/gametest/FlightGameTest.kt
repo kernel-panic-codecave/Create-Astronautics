@@ -374,8 +374,8 @@ class FlightGameTest {
 		var held = 0.0
 		var steady = 0
 		onEachTick {
-			// (From 20 on once it's held still: it falls while its shaft's coming up to speed, sooner on one machine than another.)
-			if (tick == 20 && steady < 10) steady = if (abs(drive().speed) == 256f && abs(rising()) < 0.03) steady + 1 else 0
+			// (From 20 on once it's held, and still: it hangs where it was built till its chunks are ready, then falls while its shaft's coming up to speed.)
+			if (tick == 20 && steady < 10) steady = if (abs(drive().speed) == 256f && drive().effort > 0.1f && abs(rising()) < 0.03) steady + 1 else 0
 			if (tick < 20 || steady >= 10) tick++
 			val up = if (tick in 101..140) 1.0 else if (tick in 141..180) -1.0 else 0.0
 			if (tick == 3) set(level, ship, on to 1f)

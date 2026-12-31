@@ -64,6 +64,10 @@ object Arrivals {
 
 	/** Ships on their way up, and which way round each is to go (Guidance.round). */
 	private val rising = HashMap<UUID, DoubleArray>()
+
+	/** Ships that've been too weak to rise, and since which tick: only for good after [WEAK_FOR] of them (a drive's shaft stands still for a moment as it goes into another level). */
+	private val weak = HashMap<UUID, Long>()
+	private const val WEAK_FOR = 40L
 	private val landings = HashMap<UUID, Landing>()
 
 	/** The orbit each ship on the ground with something planned for after would be come up to, were it to go up now. */
@@ -100,7 +104,7 @@ object Arrivals {
 	private const val NEAR = 3.0
 	private const val RESTS = 15
 
-	fun forget(but: Set<UUID>) { rising.keys.retainAll(but); landings.keys.retainAll(but); lifts.keys.retainAll(but) }
+	fun forget(but: Set<UUID>) { rising.keys.retainAll(but); weak.keys.retainAll(but); landings.keys.retainAll(but); lifts.keys.retainAll(but) }
 
 	/** Whether [ship]'s on its way up. */
 	fun rises(ship: UUID): Boolean = ship in rising
@@ -174,7 +178,7 @@ object Arrivals {
 	 */
 	fun fly(level: ServerLevel, ship: ServerSubLevel, plan: FlightPlan, going: ShipMotion, local: Local?, pull: Double, carry: Double, tell: (Component) -> Unit): Flown? {
 		val id = ship.uniqueId
-		val goal = plan.goal ?: return null.also { rising.remove(id); landings.remove(id) }
+		val goal = plan.goal ?: return null.also { rising.remove(id); weak.remove(id); landings.remove(id) }
 		val body = going.body
 		if (body.star >= 0) return null
 		val grid = SphereFrames.SYSTEM_GRID
@@ -209,7 +213,10 @@ object Arrivals {
 		val north = rising[id]
 		if (north != null) {
 			landings.remove(id)
-			if (pull * MOST + guidance.holds(d) < (if (guidance.holds(d) > 0.0) CARRIED else LIFTS) * gravity) return over(Component.translatable("message.astronautics.computer.weak"))
+			if (pull * MOST + guidance.holds(d) < (if (guidance.holds(d) > 0.0) CARRIED else LIFTS) * gravity) {
+				val now = level.server.overworld().gameTime
+				if (now - weak.getOrPut(id) { now } > WEAK_FOR) return over(Component.translatable("message.astronautics.computer.weak")).also { weak.remove(id) }
+			} else weak.remove(id)
 			val push = guidance.rise(r, v, pull * MOST, low, clear, north)
 			if (push == null || push.left < 0.1) { rising.remove(id); Voyages.burnt(id); return null }
 			return Flown(plan, turned(push.thrust), going.t, push.left, sqrt(max(SphereFrames.gm(body) / low, 0.0)) - length(v), held(push.lift))
