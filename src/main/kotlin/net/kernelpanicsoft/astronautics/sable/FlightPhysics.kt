@@ -8,6 +8,7 @@ import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.flight.Flight
+import net.kernelpanicsoft.astronautics.content.flight.Gimbals
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
 import net.minecraft.world.level.ChunkPos
@@ -169,6 +170,8 @@ object FlightPhysics {
 				torque.sub(arm.cross(force))
 			}
 		}
+		// (Its engines first, firing: they tilt their nozzles.)
+		Gimbals.steer(ship.thrusters, throttle, com, torque)
 		// (The gyroscopes give what they can; the RCS jets fire for the rest, each by how well it turns the ship that way.)
 		val gyroLimit = ship.gyroscopes.size * flight.gyroTorque
 		val gyro = Vector3d(torque)

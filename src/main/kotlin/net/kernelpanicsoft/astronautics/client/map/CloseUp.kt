@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.client.map
 import com.mojang.blaze3d.systems.RenderSystem
 import net.kernelpanicsoft.astronautics.client.space.Globes
 import net.kernelpanicsoft.astronautics.client.space.VoxelLod
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
@@ -114,6 +115,9 @@ class CloseUp(private val map: GroundMap) {
 
 	private val middle = Height()
 	private val under = Height()
+
+	/** The planet it's a map of. */
+	private var planet: Satellites.Planet? = null
 	private var level = Double.NaN
 	private var last = 0L
 
@@ -127,7 +131,11 @@ class CloseUp(private val map: GroundMap) {
 			val move = MapClient.shape()?.onto(floor(wx).toLong(), floor(wz).toLong())
 			val bx = (move?.blockX(floor(wx).toLong()) ?: floor(wx).toLong()).toInt(); val bz = (move?.blockZ(floor(wz).toLong()) ?: floor(wz).toLong()).toInt()
 			val time = Util.getMillis()
-			if (bx != x || bz != z || time - asked > AGAIN) { x = bx; z = bz; asked = time; map.ask(bx, bz) { now = it?.height } }
+			if (bx != x || bz != z || time - asked > AGAIN) { x = bx; z = bz; asked = time; 
+				// (Not been to: as it's seen from orbit.)
+				val seen = planet?.let { Surveyed.spot(it, bx, bz)?.height }
+				map.ask(bx, bz) { now = it?.height ?: seen }
+			}
 			return now
 		}
 	}
@@ -142,7 +150,7 @@ class CloseUp(private val map: GroundMap) {
 		if (level == null || !AstronauticsConfig.Client.Map.closeUp || !VoxelLod.keeps(level) || level.dimensionType().hasCeiling()) painted = 1.0
 		else painted = between(zoom, SOLID, PAINTED)
 		if (painted >= 1.0) { eye = null; this.level = Double.NaN; turned = 0.0; leant = null; free = 0.0; return }
-		PlanetGravity.of(level!!)?.let { sun = Globes.sunOver(level, it, x, z, game.timer.getGameTimeDeltaPartialTick(false), 1f) }
+		PlanetGravity.of(level!!)?.let { planet = Satellites.Planet(it.star, it.body.path); sun = Globes.sunOver(level, it, x, z, game.timer.getGameTimeDeltaPartialTick(false), 1f) }
 		free = 1.0 - between(zoom, LEANT, SOLID)
 		// (On the ground in its middle, eased from height to height as it's moved over hills; over any it would be in.)
 		val to = (middle.at(x, z) ?: game.player?.blockY ?: level!!.seaLevel) + 1.0

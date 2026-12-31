@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import com.mojang.blaze3d.platform.NativeImage
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
@@ -19,6 +20,8 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import org.joml.Quaterniond
 import org.joml.Vector3d
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.math.abs
 
 /**
@@ -70,7 +73,31 @@ class ReactionWheelClientTest {
 			for (setup in listOf("setblock 2 -59 -1 lantern", "time set midnight", "tp @p 4.7 -60.3 2.3 144 32")) command(setup)
 			waitTicks(40)
 			takeScreenshot("reaction_wheel_night")
+			// (A lamp put down between flight parts that were there already and ones put there after: both lit by it alike.)
+			for (setup in listOf("setblock 2 -60 20 astronautics:gyroscope", "setblock 2 -60 22 astronautics:hydrogen_thruster[facing=up]")) command(setup)
+			waitTicks(20)
+			command("setblock 3 -60 21 lantern")
+			waitTicks(20)
+			for (setup in listOf("setblock 4 -60 20 astronautics:gyroscope", "setblock 4 -60 22 astronautics:hydrogen_thruster[facing=up]", "tp @p 3.5 -58.5 25.5 180 35")) command(setup)
+			waitTicks(40)
+			val lamp = takeScreenshot("reaction_wheel_lamp")
+			val evenly = brightness(lamp, 0.32..0.42) / brightness(lamp, 0.58..0.68)
+			CreateAstronautics.LOGGER.info("Reaction wheel: parts there before their lamp {} as bright as those after", evenly)
+			check(evenly > 0.9) { "flight parts there before their lamp are $evenly as bright as those put there after" }
 			check(y > 5f * x && y > 5f * z) { "the wheels it's working with spin at $y, the others at $x and $z" }
 		}
 	}
+
+	/** The mean brightness of [shot]'s middle rows, over [across] of its width. */
+	private fun brightness(shot: Path, across: ClosedFloatingPointRange<Double>): Double =
+		Files.newInputStream(shot).use { NativeImage.read(it) }.use { image ->
+			var sum = 0L
+			var count = 0
+			for (y in (image.height * 0.38).toInt() until (image.height * 0.7).toInt()) for (x in (image.width * across.start).toInt() until (image.width * across.endInclusive).toInt()) {
+				val abgr = image.getPixelRGBA(x, y)
+				sum += (abgr and 0xFF) + (abgr shr 8 and 0xFF) + (abgr shr 16 and 0xFF)
+				count++
+			}
+			sum.toDouble() / count
+		}
 }

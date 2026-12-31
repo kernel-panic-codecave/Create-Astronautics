@@ -37,6 +37,9 @@ import net.kernelpanicsoft.astronautics.content.maglev.Maglev
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogey
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogeyBlock
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogeyBlockEntity
+import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlock
+import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
+import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlock
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlockEntity
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoreBlock
@@ -154,6 +157,14 @@ object AstronauticsBlocks {
 	val GYROSCOPE: DeferredBlock<GyroscopeBlock> = BLOCKS.register("gyroscope") { ->
 		GyroscopeBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion())
 	}
+	/** What makes a ship left in orbit a satellite ([Satellites]). */
+	val SURVEY_SCANNER: DeferredBlock<SurveyScannerBlock> = BLOCKS.register("survey_scanner") { ->
+		SurveyScannerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion())
+	}
+	val SURVEY_SCANNER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<SurveyScannerBlockEntity>> = BLOCK_ENTITY_TYPES.register("survey_scanner") { ->
+		BlockEntityType.Builder.of(::SurveyScannerBlockEntity, SURVEY_SCANNER.get()).build(null)
+	}
+	val SURVEY_SCANNER_ITEM = ITEMS.register("survey_scanner") { -> BlockItem(SURVEY_SCANNER.get(), Item.Properties()) }
 	/** Seats to fly from (Space Engineers' sizes): a control seat (its chair and console ahead), a cockpit round it. */
 	val CONTROL_SEAT: DeferredBlock<CockpitBlock> = BLOCKS.register("control_seat") { ->
 		CockpitBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(2.0f, 6.0f).sound(SoundType.METAL).noOcclusion()
@@ -212,6 +223,7 @@ object AstronauticsBlocks {
 				output.accept(LARGE_ATMOSPHERIC_THRUSTER_ITEM.get())
 				output.accept(RCS_JET_ITEM.get())
 				output.accept(GYROSCOPE_ITEM.get())
+				output.accept(SURVEY_SCANNER_ITEM.get())
 				output.accept(CONTROL_SEAT_ITEM.get())
 				output.accept(COCKPIT_ITEM.get())
 			}

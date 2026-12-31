@@ -846,10 +846,16 @@ push that way. For KSP's flight, by roles:
   - To check: collision (the game's shapes are boxes, a slope steps of them; what Sable's takes for a ship's); a smooth
     skin's textures over slanting faces; whether to work with Create: Copycats+'s shapes when it's installed.
 - **Engines** (the main thrusters) push only along their nozzles, on a **throttle**: a lever, set and left (up and down,
-  full, cut), not held keys. A gimballed engine tilts a few degrees to help steer. By kind: **atmospheric**
+  full, cut), not held keys. **Gimbals** (built: Gimbals): hydrogen and atmospheric engines tilt their nozzles up to 5° while
+  firing, to turn the ship before its gyroscopes and RCS are asked for the rest; an ion engine's grid is fixed. By kind: **atmospheric**
   (air-breathing: efficient, its thrust falling away as the air thins, none above it), **hydrogen** (a chemical rocket:
   anywhere, strong, thirsty), **ion** (electric: a whisper of thrust, very efficient, vacuum only).
 - **RCS jets** translate the ship (their own keys, toggled, as KSP's), hold it for the dampeners (built), and help it turn.
+  An RCS block is a hub on the hull with four small nozzles along it, each firing alone (the user's: as real ones are): none
+  pushes straight off or into the hull, so a ship needs them on its top or bottom as well as its sides.
+- **Their look** (the user's choice, built: ThrusterLook, thruster_obj.py): machinery in the open on a plate of inconel
+  casing, in copper and iron, the nozzles inconel. A casing or any
+  full block used on an engine closes it, its machinery in a casing of that block (Copycat; sneak with an empty hand to open it).
 - **Gyroscopes** are reaction wheels: turning, and holding an attitude (SAS: prograde, retrograde, normal, radial, a
   target).
   - **Their look** (the user's pick of three; built), "Reaction Wheel" in game: a full block of inconel casing (or styled as
@@ -858,7 +864,7 @@ push that way. For KSP's flight, by roles:
     round from it. The same from every side, so it has no facing. Its item's the same model, its wheels still.
 - **SAS** (built: X, on to start): the gyroscopes, and the RCS jets for what they can't, hold the ship's heading about
   axes the pilot isn't turning; apart from the dampeners (Z, off to start: holding still where it is). What keeps a
-  rocket pointing up through its ascent (a gimbal, below, keeps it there under thrust).
+  rocket pointing up through its ascent (engines' gimbals help keep it there under thrust).
 - **The controls' rework: modular control panels, based on Loconautics'** (in the cockpit's place; built with the flight
   computer, step 9): panel blocks, their slots holding modules, each bound to what it drives or reads (a block aboard, or
   a frequency). The throttle and switches are the ship's, so whatever sets one, the others show it. A big ship's bridge is
@@ -1090,7 +1096,8 @@ but with instruments of its own (the user's: not too much like theirs): round bu
 galaxy, for how high it's seen from (MapDial); the globe in its system and the galaxy are its other views. Agreed with the user, 2026-12-30:
 
 - **Your own map first.** Till there's a satellite everyone keeps their own, as with any mapping mod: the ground they've had loaded, and
-  nothing else. A satellite's members have theirs merged (the newest look at each place kept), and routes over it.
+  nothing else. A satellite's members have theirs merged (the later look at each chunk kept; built: `SharedMaps`, a map a satellite kept by the server,
+  shared while it's over the planet they're on), and routes over it.
 - **Two satellites.** A mapping one (Survey satellites, below) adds the strips it passes over and plans routes; a GPS one shows its members, ships
   and trains live and guides turn by turn. Whoever launches one says who has it: players, a team, or everyone. What's been merged
   stays with whoever loses it.
@@ -1113,7 +1120,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
-4. survey satellites; 5. access, merged maps, GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
+4. survey satellites, who has them, merged maps (built); 5. ores and structures, then GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
@@ -1432,15 +1439,16 @@ written as a plan.
     a slope seen over many blocks made up for looking gentler; from very far off, as much is bare as is on the whole.
   - Kinds of land mixed across a world, a style's own list of them and how much of each: plains, dales, plateaus, badlands,
     ranges, volcanoes.
-- **Survey satellites** (the user's idea): a craft left in orbit with an instrument maps the world under it, and finds things:
-  its ground and biomes, its ores (how rich a world is in each, then where), its structures. What it's seen is what its orbit
-  has passed over: a strip as wide as it's high under its track, the planet turning beneath, so one round the poles sees all
-  of it in time and one round the equator only a band; low is fine and narrow, high wide and coarse; a synchronous one
-  watches one place. Worked out from its orbit (a conic, a function of time), so it goes on with nobody near and nothing
-  loaded, caught up when it's asked. The map from the globes' own colours and the generator (biomes and ground from its
-  noises, no chunk made); structures only where the generator would put them, asked for a few a tick off the server's thread as
-  the strip passes, found as "something here" till gone over low. Kept a planet and shared; shown at the navigation station, on
-  the globe, on a map item, with a waypoint to steer by. To see to: craft unloaded in orbit; what a pack's structures cost to find.
+- **Survey satellites** (the user's idea; the ground built, 2026-12-30): a ship left in orbit with a survey scanner on it (content/survey) maps the
+  world under it. What it's seen is what its orbit has passed over (`Survey`): a strip as wide as it's high under its track, the planet
+  turning beneath, so one over the poles sees all of it in time and one round the equator only a band; low is fine and narrow, high wide and
+  coarse (a pixel an 800th of its height; past some 5 000 km it's too high); a synchronous one watches one place. Worked out from its orbit
+  (`Satellites`: a conic, a function of time, from where FarShips last saw it), so it goes on with nobody near and nothing loaded. The map from the
+  globes' own colours at once (`Profile.land`), then finer from the far terrain's tiles (`SurveyMap`; LodTiles: its generator's, no chunk made), made as they're
+  looked at, coarse ones first; close up in voxels too, from the tile of the level it was seen at (LodGenerated.surveyed: lower is a finer LOD; heights
+  sloped between its samples). Over the poles all of Earth takes 83 h from 52 km (90% in 56), 22 h from 200 km, 17 h from 500 km (90% in 11). Whoever put the scanner there says who has it: chosen players, their (scoreboard) team, or everyone; one left out
+  keeps what they had. No power yet. **Next:** its ores (how rich a world is in each, then where), its structures (only where the generator would put them, asked for a
+  few a tick off the server's thread as the strip passes, found as "something here" till gone over low). To see to: what a pack's structures cost to find.
   Perhaps positioning satellites: not for a player's own place (F3 has it), but for machines: an autopilot's landing at a pad
   instead of near it, a drone's or a missile's way, a ship's link to its base. Low on the list.
 - Strongholds round the spawn, not the map's middle (a spawn moved to land can be hundreds of thousands of blocks off).
