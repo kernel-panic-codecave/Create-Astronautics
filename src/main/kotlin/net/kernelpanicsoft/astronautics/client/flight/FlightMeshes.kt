@@ -24,7 +24,8 @@ class SolidMesh(val pivot: Vector3f, val quads: List<SolidQuad>)
  * low-poly OBJ files as their Flare shells (`flare/obj/<model>/<part>`, each with its `# pivot`). Each face cut on the
  * block grid, in the plane it mostly faces, its pieces given uv across their block face, so a texture (the metal, or a
  * block a part's styled as: Copycat) tiles once a block face and lines up with blocks round it; and given a back, so a
- * surface shows from either side.
+ * surface shows from either side. A file may say otherwise, on lines of its own: "# uv own", its faces with a `vt` have
+ * their own uv (in textures: cut where one ends and the next begins); "# closed", its faces all face out: no backs.
  */
 object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, SolidMesh>>() {
 	@Volatile
@@ -55,26 +56,32 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 	private fun mesh(lines: List<String>): SolidMesh {
 		val pivot = lines.firstOrNull { it.startsWith("# pivot") }?.trim()?.split(Regex("\\s+"))?.drop(2)?.map { it.toFloat() }
 			?.let { Vector3f(it[0], it[1], it[2]) } ?: Vector3f()
+		val ownUv = lines.any { it.trim() == "# uv own" }
+		val closed = lines.any { it.trim() == "# closed" }
 		val positions = ArrayList<Vector3f>()
+		val textured = ArrayList<Pair<Float, Float>>()
 		val quads = ArrayList<SolidQuad>()
 		for (line in lines) {
 			val parts = line.trim().split(Regex("\\s+"))
 			when (parts[0]) {
 				"v" -> positions += Vector3f(parts[1].toFloat(), parts[2].toFloat(), parts[3].toFloat())
+				"vt" -> textured += parts[1].toFloat() to parts[2].toFloat()
 				"f" -> {
-					val polygon = parts.drop(1).map { corner ->
-						val index = corner.substringBefore('/').toInt()
-						positions[if (index < 0) positions.size + index else index - 1]
-					}
-					cut(polygon, pivot, quads)
+					fun <T> List<T>.at(index: Int): T = this[if (index < 0) size + index else index - 1]
+					val polygon = parts.drop(1).map { positions.at(it.substringBefore('/').toInt()) }
+					val uv = if (ownUv && '/' in parts[1]) parts.drop(1).map { textured.at(it.split('/')[1].toInt()) } else null
+					cut(polygon, uv, pivot, !closed, quads)
 				}
 			}
 		}
 		return SolidMesh(pivot, quads)
 	}
 
-	/** Cuts [polygon] (its part's frame) on the block grid ([pivot] takes it to its main block's), adding the pieces. */
-	private fun cut(polygon: List<Vector3f>, pivot: Vector3f, out: MutableList<SolidQuad>) {
+	/**
+	 * Cuts [polygon] (its part's frame) on the block grid ([pivot] takes it to its main block's), or where its [own] uv's
+	 * textures meet, adding the pieces, and their [backs].
+	 */
+	private fun cut(polygon: List<Vector3f>, own: List<Pair<Float, Float>>?, pivot: Vector3f, backs: Boolean, out: MutableList<SolidQuad>) {
 		val normal = Vector3f()
 		for (i in polygon.indices) {
 			val a = polygon[i]
@@ -92,27 +99,29 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 			ax >= az -> { p -> (p.z + pivot.z) to -(p.y + pivot.y) }
 			else -> { p -> (p.x + pivot.x) to -(p.y + pivot.y) }
 		}
-		val flat = polygon.map(plane)
+		val flat = own ?: polygon.map(plane)
 		val u0 = floor(flat.minOf { it.first }).toInt()
 		val u1 = ceil(flat.maxOf { it.first }).toInt()
 		val v0 = floor(flat.minOf { it.second }).toInt()
 		val v1 = ceil(flat.maxOf { it.second }).toInt()
 		for (cu in u0 until u1) for (cv in v0 until v1) {
 			// (Clipped to this cell: its four sides in turn.)
-			var piece = polygon.map { Corner(it, plane(it)) }
+			var piece = polygon.mapIndexed { i, p -> Corner(p, flat[i]) }
 			piece = clip(piece) { it.u - cu }
 			piece = clip(piece) { cu + 1 - it.u }
 			piece = clip(piece) { it.v - cv }
 			piece = clip(piece) { cv + 1 - it.v }
 			if (piece.size < 3) continue
-			for (k in 1 until piece.size - 1) {
-				val tri = listOf(piece[0], piece[k], piece[k + 1], piece[k + 1])
+			// (Four corners at a time; a triangle's last twice.)
+			for (k in 1 until piece.size - 1 step 2) {
+				val tri = listOf(piece[0], piece[k], piece[k + 1], piece[minOf(k + 2, piece.size - 1)])
 				val uvs = FloatArray(8)
 				for ((i, c) in tri.withIndex()) {
 					uvs[i * 2] = (c.u - cu).coerceIn(0f, 1f)
 					uvs[i * 2 + 1] = (c.v - cv).coerceIn(0f, 1f)
 				}
 				out += SolidQuad(tri.map { Vector3f(it.position) }, uvs, normal)
+				if (!backs) continue
 				// (And its back, facing the other way: the shells are surfaces, a bell's inside seen through its mouth, and
 				// solid blocks cull back faces.)
 				val back = intArrayOf(3, 2, 1, 0)

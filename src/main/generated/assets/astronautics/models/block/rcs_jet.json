@@ -7,19 +7,43 @@
           "texture": "#back"
         },
         "east": {
-          "texture": "#side"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
         },
         "north": {
-          "texture": "#side"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
         },
         "south": {
-          "texture": "#side"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
         },
         "up": {
           "texture": "#nozzle"
         },
         "west": {
-          "texture": "#side"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
         }
       },
       "from": [
@@ -29,15 +53,15 @@
       ],
       "to": [
         16,
-        16,
+        12,
         16
       ]
     }
   ],
   "textures": {
-    "back": "minecraft:block/smooth_stone",
-    "nozzle": "minecraft:block/observer_front",
-    "particle": "minecraft:block/cut_copper",
-    "side": "minecraft:block/cut_copper"
+    "back": "astronautics:block/inconel_casing",
+    "nozzle": "create:block/dark_metal_block",
+    "particle": "astronautics:block/inconel_casing",
+    "side": "astronautics:block/inconel_casing"
   }
 }

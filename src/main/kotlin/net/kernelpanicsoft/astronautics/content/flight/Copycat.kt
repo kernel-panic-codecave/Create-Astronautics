@@ -15,7 +15,8 @@ import net.minecraft.world.level.block.state.BlockState
 /**
  * Styling flight parts as other blocks, as Create's copycats: a full solid block used on one (any of its spaces) is
  * taken in and its casing drawn in that block's texture; used again sneaking with an empty hand, the block's given
- * back. A part keeps its own look otherwise (thruster bells, flames, glass...).
+ * back. A part keeps its own look otherwise (thruster bells, flames, glass...); an engine is closed by it, its machinery
+ * in a casing of that block (ThrusterLook).
  */
 object Copycat {
 	/** [stack] used on the part at [pos] by [player]: styled or unstyled, or null if it's not for this. */

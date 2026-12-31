@@ -1,0 +1,31 @@
+# src/main/models/flare/thruster_obj.py
+newmtl casing
+Kd 1.00 1.00 1.00
+map_Kd #casing
+newmtl metal
+Kd 1.00 1.00 1.00
+map_Kd #metal
+newmtl nozzle
+Kd 0.90 0.90 0.90
+map_Kd #nozzle
+newmtl copper
+Kd 1.00 1.00 1.00
+map_Kd #copper
+newmtl vessel
+Kd 1.00 1.00 1.00
+map_Kd #vessel
+newmtl frame
+Kd 1.00 1.00 1.00
+map_Kd #frame
+newmtl dark
+Kd 1.00 1.00 1.00
+map_Kd #dark
+newmtl nozzle_metal
+Kd 1.00 1.00 1.00
+map_Kd #nozzle_metal
+newmtl nozzle_copper
+Kd 1.00 1.00 1.00
+map_Kd #nozzle_copper
+newmtl nozzle_dark
+Kd 1.00 1.00 1.00
+map_Kd #nozzle_dark

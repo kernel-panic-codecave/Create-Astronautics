@@ -846,15 +846,21 @@ push that way. For KSP's flight, by roles:
   - To check: collision (the game's shapes are boxes, a slope steps of them; what Sable's takes for a ship's); a smooth
     skin's textures over slanting faces; whether to work with Create: Copycats+'s shapes when it's installed.
 - **Engines** (the main thrusters) push only along their nozzles, on a **throttle**: a lever, set and left (up and down,
-  full, cut), not held keys. A gimballed engine tilts a few degrees to help steer. By kind: **atmospheric**
+  full, cut), not held keys. **Gimbals** (built: Gimbals): hydrogen and atmospheric engines tilt their nozzles up to 5° while
+  firing, to turn the ship before its gyroscopes and RCS are asked for the rest; an ion engine's grid is fixed. By kind: **atmospheric**
   (air-breathing: efficient, its thrust falling away as the air thins, none above it), **hydrogen** (a chemical rocket:
   anywhere, strong, thirsty), **ion** (electric: a whisper of thrust, very efficient, vacuum only).
 - **RCS jets** translate the ship (their own keys, toggled, as KSP's), hold it for the dampeners (built), and help it turn.
+  An RCS block is a hub on the hull with four small nozzles along it, each firing alone (the user's: as real ones are): none
+  pushes straight off or into the hull, so a ship needs them on its top or bottom as well as its sides.
+- **Their look** (the user's choice, built: ThrusterLook, thruster_obj.py): machinery in the open on a plate of inconel
+  casing, in copper and iron, the nozzles inconel. A casing or any
+  full block used on an engine closes it, its machinery in a casing of that block (Copycat; sneak with an empty hand to open it).
 - **Gyroscopes** are reaction wheels: turning, and holding an attitude (SAS: prograde, retrograde, normal, radial, a
   target).
 - **SAS** (built: X, on to start): the gyroscopes, and the RCS jets for what they can't, hold the ship's heading about
   axes the pilot isn't turning; apart from the dampeners (Z, off to start: holding still where it is). What keeps a
-  rocket pointing up through its ascent (a gimbal, below, keeps it there under thrust).
+  rocket pointing up through its ascent (engines' gimbals help keep it there under thrust).
 - **The controls' rework: modular control panels, based on Loconautics'** (in the cockpit's place; built with the flight
   computer, step 9): panel blocks, their slots holding modules, each bound to what it drives or reads (a block aboard, or
   a frequency). The throttle and switches are the ship's, so whatever sets one, the others show it. A big ship's bridge is
