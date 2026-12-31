@@ -850,6 +850,7 @@ push that way. For KSP's flight, by roles:
     heat go by, only those open to the flow counted, so a pointed nose is worth building. Aerodynamics (step 10) needs these first.
   - **Control surfaces** (the user's): ailerons, elevators, rudders and flaps, hinged on a wing's back edge and shaped as hulls are,
     turned a few degrees either way; what they push goes by the air's thickness and the speed through it, so they do nothing in space.
+    Copycat blocks in essence, taking on another block's look. These and the controller wait for aerodynamics (step 10).
   - **A flight controller for planes** (the user's): the yoke's turn shared out among whatever surfaces a ship has, by where each is
     and which way it turns the ship; it damps pitch, roll and yaw, trims for level flight, and holds heading, height and speed.
     SAS and the flight computer's steering go through it too: surfaces in thick air, gyroscopes, gimbals and jets out of it.
