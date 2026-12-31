@@ -31,6 +31,7 @@ import java.lang.Long.parseUnsignedLong
 import java.lang.Long.toHexString
 import java.util.concurrent.ConcurrentHashMap
 import net.kernelpanicsoft.astronautics.space.LocalTime
+import net.kernelpanicsoft.astronautics.space.Rifts
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.Doomed
 import net.kernelpanicsoft.astronautics.space.Supernovae
@@ -116,13 +117,13 @@ object GalaxyWorld {
 			val player = event.entity as? ServerPlayer ?: return@addListener
 			val galaxy = of(player.server)
 			val data = Data.of(galaxy.parameters)
-			AstronauticsNetwork.toPlayer(player, Made(data.preset, data.stars, data.seed, data.design, data.deathsEvery, galaxy.loosed.toMap(), data(player.server).known.toList()))
+			AstronauticsNetwork.toPlayer(player, Made(data.preset, data.stars, data.seed, data.design, data.deathsEvery, galaxy.loosed.toMap(), data(player.server).known.toList(), galaxy.wormholes.endPlace.toList()))
 		}
 	}
 
 	/** To a client: what the world's galaxy is made from (it's deterministic: the client makes its own copy). */
 	@Serializable
-	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String, val deathsEvery: Double, val loosed: Map<Long, Double>, val known: List<Long>) : ClientboundPacket {
+	data class Made(val preset: String, val stars: Double, val seed: Long, val design: String, val deathsEvery: Double, val loosed: Map<Long, Double>, val known: List<Long>, val rift: List<Double>) : ClientboundPacket {
 		// (Made off the main thread: a galaxy takes a while to build; the client's copy till then the one before.)
 		override fun handleOnClient(context: IPacketContext) {
 			val classes = PlanetClassFiles.classes(context.player.registryAccess())
@@ -134,6 +135,8 @@ object GalaxyWorld {
 				val galaxy = Galaxy(Data(preset, stars, seed, design, deathsEvery).parameters(), classes)
 				for ((star, at) in told) galaxy.loose(star, at)
 				galaxy.advance(t)
+				// (Which only the server can tell: it's by the End's ground.)
+				galaxy.wormholes.endPlace = rift.toDoubleArray()
 				client = galaxy
 				PlanetGravity.forgetClient()
 				galaxy.sectors.prepareNames()
@@ -227,6 +230,7 @@ object GalaxyWorld {
 		val made = Galaxy(data.parameters(), PlanetClassFiles.classes(server.registryAccess()))
 		for ((star, died) in data.dead) made.loose(star, died.first)
 		made.advance(years(server))
+		server.getLevel(Level.END)?.let { made.wormholes.endPlace = Rifts.place(made, it) }
 		async { made.sectors.prepareNames() }
 		CreateAstronautics.LOGGER.info("Galaxy: {}, {} stars, radius {} ly", data.preset, "%.3g".format(data.stars), "%.0f".format(made.radius))
 		galaxy = made

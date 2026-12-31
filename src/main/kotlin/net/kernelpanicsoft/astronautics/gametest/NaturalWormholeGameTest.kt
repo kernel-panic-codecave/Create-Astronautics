@@ -30,10 +30,12 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.Vec3
 import org.joml.Quaterniond
 import org.joml.Vector3d
 import java.util.UUID
+import kotlin.math.hypot
 
 /** Wormholes flown through by ships: natural ones (NaturalWormholes), and ones placed (throat.Throats). */
 @Suppress("unused")
@@ -287,7 +289,7 @@ class NaturalWormholeGameTest {
 
 	/**
 	 * The home system's tear to the End: a ship past its edge isn't taken; one gone in at a face and turned back in its throat is out by where it went in; one through it is
-	 * over the End's void, where its throat leads from there, its frame let go; and back through from the End, by the Sun's end. As fast all the way, an armour stand on it.
+	 * over an island of the End's, where its throat leads from there, its frame let go; and back through from the End, by the Sun's end. As fast all the way, an armour stand on it.
 	 */
 	@GameTest(template = SMALL, batch = "astronautics_end_rift", timeoutTicks = 2400)
 	fun GameTestHelper.aShipThroughTheRiftAndBack() {
@@ -298,6 +300,9 @@ class NaturalWormholeGameTest {
 		val rift = throat.rift
 		val end = server.getLevel(Level.END)!!
 		val centre = galaxy.wormholes.endPlace.let { Vector3d(it[0], it[1], it[2]) }
+		// (Clear over an outer island, to come down on.)
+		val ground = BlockPos.containing(centre.x, 0.0, centre.z).let { end.getChunk(it); end.getHeight(Heightmap.Types.MOTION_BLOCKING, it.x, it.z) }
+		assertTrue(ground > end.minBuildHeight && centre.y - rift.reach - ground > 40.0 && hypot(centre.x, centre.z) > 1000.0) { "the End's end is at $centre, the ground under it at $ground" }
 		fun axis(v: DoubleArray) = Vector3d(v[0], v[1], v[2])
 		val normal = axis(rift.normal)
 		fun level(p: DoubleArray) = Vector3d().fma(p[0], axis(rift.across)).fma(p[1], axis(rift.up)).fma(p[2], normal)

@@ -174,8 +174,8 @@ class Wormholes(private val galaxy: Galaxy) {
 	}
 
 	/**
-	 * The home system's own, past its last planet: a tear ([endRift]), bigger than any mouth, and to no star but the End, the void
-	 * between the main island and the outer ones ([endPlace]). Always there, whatever the galaxy; not among [near]'s, which join stars.
+	 * The home system's own, past its last planet: a tear ([endRift]), bigger than any mouth, and to no star but the End, high over
+	 * one of its outer islands ([endPlace]). Always there, whatever the galaxy; not among [near]'s, which join stars.
 	 */
 	val toTheEnd = WormholeLink(Hash.of(galaxy.seed, 0x770CL), StarId.HOME, StarId.END, END_THROAT)
 
@@ -185,8 +185,11 @@ class Wormholes(private val galaxy: Galaxy) {
 	/** The way through [toTheEnd]: A the Sun's end, B the End's. */
 	val endThroat by lazy { RiftThroat(endRift, Hash.of(galaxy.seed, 0x770CL)) }
 
-	/** Where in the End [toTheEnd]'s mouth is (blocks): halfway over the void, which way from the main island by the galaxy. */
-	val endPlace: DoubleArray = (2.0 * PI * SeededRandom(Hash.of(galaxy.seed, 0x770DL)).nextDouble()).let { doubleArrayOf(END_OUT * cos(it), END_UP, END_OUT * sin(it)) }
+	/** Which way from the End's main island [toTheEnd]'s mouth is (radians, from x towards z). */
+	val endWay: Double = 2.0 * PI * SeededRandom(Hash.of(galaxy.seed, 0x770DL)).nextDouble()
+
+	/** Where in the End [toTheEnd]'s mouth is (blocks): out that way, over an island the game finds there; till it has, as high as over most of them. */
+	@Volatile var endPlace: DoubleArray = doubleArrayOf(END_OUT * cos(endWay), END_GROUND + END_UP, END_OUT * sin(endWay))
 
 	/** The rocks round [toTheEnd]'s mouth in the End, [mouth] blocks in radius: nearer in than others', clear of the islands, and nearly level. */
 	fun debrisInTheEnd(mouth: Double): DebrisField = SeededRandom(Hash.of(galaxy.seed, 0x7710L)).let {
@@ -238,9 +241,12 @@ class Wormholes(private val galaxy: Galaxy) {
 		const val CHANCE = 0.25
 		const val REACH = 2
 
-		/** [toTheEnd]'s size, as a throat's (blocks; others' are 16 to 40): its mouth's radius, 2.5 of them, is how far its tear reaches; and how far from the End's middle its mouth is and how high. */
+		/** [toTheEnd]'s size, as a throat's (blocks; others' are 16 to 40): its mouth's radius, 2.5 of them, is how far its tear reaches. */
 		const val END_THROAT = 48.0
-		const val END_OUT = 580.0
-		const val END_UP = 80.0
+
+		/** How far from the End's middle its outer islands begin (blocks; its gateways lead there too), how high most of their ground is, and how far over that the tear is: its reach, and as much as a ship needs to stop its fall. */
+		const val END_OUT = 1024.0
+		const val END_GROUND = 60.0
+		const val END_UP = 2.5 * END_THROAT + 80.0
 	}
 }

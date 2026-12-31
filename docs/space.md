@@ -740,7 +740,8 @@ orbits, clear of all of them; its throat's 16 to 40 blocks, its mouth two and a 
 - **Not there yet:** ships and beings by the other mouth aren't seen through it (only its sky and what's in the empty
   frame), and two frames in one throat don't see each other.
 - **The home system's own** (`Wormholes.toTheEnd`): one always there, past the last planet (some 1.4 times as far out as it, in the
-  Kuiper belt), to the void in the End between the main island and the outer ones. **A tear, not a wormhole** (`Rift`, `space/Rifts`):
+  Kuiper belt), to the End, some 200 blocks over the first of its outer islands with room for a ship to come down on (the user's: over the void, a ship without
+  antigravity would only fall into it), found as the End's own gateways find where they lead (Rifts.place), a small island made if there's none. **A tear, not a wormhole** (`Rift`, `space/Rifts`):
   a solid shape in flat facets some 240 blocks across: a craggy ball some 80 to 110 across, as wide from every side (the user's: a large ship's to go through), and crooked branches out of it evenly every way (the user's: not flat). Its seed makes all of it, its proportions too, so no two are alike; it glows only along its outline, a different crack from every side (the user's).
   Inside its faces is a **jagged throat** (the user's; `physics-core` `RiftThroat`): where a wormhole's is a sphere at every place along it, this one's cross-section
   is the tear's own shape at one end and the same turned through its middle at the other, each worn into the other on the way, narrowing, bulging and

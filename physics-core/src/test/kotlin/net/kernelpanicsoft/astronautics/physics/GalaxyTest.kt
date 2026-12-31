@@ -423,7 +423,7 @@ class GalaxyTest {
 		}
 	}
 
-	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth clear of the End's islands. */
+	/** The home system's wormhole to the End: there in every galaxy, past the last planet's reach and inside the system; its other mouth out by the End's outer islands, clear over them. */
 	@Test
 	fun homeHasAWormholeToTheEnd() {
 		for (seed in 1L..20L) {
@@ -442,7 +442,7 @@ class GalaxyTest {
 			val at = galaxy.wormholes.endPlace
 			val across = sqrt(at[0] * at[0] + at[2] * at[2])
 			val mouth = 2.5 * link.throat
-			assertTrue(across - mouth > 250.0 && across + mouth < 900.0, "at $across, $mouth across")
+			assertTrue(across > 1000.0 && at[1] - mouth > 100.0, "at $across, $mouth across")
 		}
 	}
 

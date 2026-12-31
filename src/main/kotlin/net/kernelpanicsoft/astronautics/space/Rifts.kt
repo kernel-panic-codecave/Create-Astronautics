@@ -2,20 +2,32 @@ package net.kernelpanicsoft.astronautics.space
 
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
+import net.kernelpanicsoft.astronautics.CreateAstronautics
+import net.kernelpanicsoft.astronautics.physics.galaxy.Galaxy
 import net.kernelpanicsoft.astronautics.physics.galaxy.Rift
+import net.kernelpanicsoft.astronautics.physics.galaxy.Wormholes
 import net.kernelpanicsoft.astronautics.throat.Throats
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.core.registries.Registries
+import net.minecraft.data.worldgen.features.EndFeatures
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.util.RandomSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.entity.PartEntity
 import org.joml.Vector3d
 import qouteall.imm_ptl.core.compat.sable_integration.IPSableBridge
 import java.util.UUID
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -42,6 +54,43 @@ object Rifts {
 
 	/** Farther than this in a tick (blocks), and than it's going, a ship's been put where it is. */
 	private const val JUMP = 4.0
+
+	/** How far out for an island to put the End's over is looked (blocks), how far apart, and how far round its middle there's to be ground too: a ship's room. */
+	private const val FAR = 1800
+	private const val STEP = 16
+	private const val ROOM = 32
+
+	/**
+	 * Where in the End [galaxy]'s tear is: as the End's own gateways come out, on the way it's in from the main island, over the first of the outer islands with room to come
+	 * down on (or the most there is), so what comes out of it falls on that and not into the void. Its ground's reckoned, not made.
+	 */
+	fun place(galaxy: Galaxy, end: ServerLevel): DoubleArray {
+		val source = end.chunkSource
+		val holes = galaxy.wormholes
+		fun ground(x: Int, z: Int) = source.generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, end, source.randomState()).takeIf { it > end.minBuildHeight }
+		var best: DoubleArray? = null
+		var most = 0
+		for (out in Wormholes.END_OUT.toInt()..FAR step STEP) {
+			val x = (out * cos(holes.endWay)).roundToInt()
+			val z = (out * sin(holes.endWay)).roundToInt()
+			val middle = ground(x, z) ?: continue
+			val round = Direction.Plane.HORIZONTAL.mapNotNull { ground(x + ROOM * it.stepX, z + ROOM * it.stepZ) }
+			if (round.size + 1 <= most) continue
+			most = round.size + 1
+			best = doubleArrayOf(x + 0.5, (round + middle).max() + Wormholes.END_UP, z + 0.5)
+			if (round.size == 4) break
+		}
+		return (best ?: holes.endPlace).also { CreateAstronautics.LOGGER.info("The End's rift: at {}, {} of 5 places under it ground", it, most) }
+	}
+
+	/** Nothing being under the End's tear at [centre] in [end], a small island's made there, as the End's gateways make theirs. */
+	fun ground(end: ServerLevel, centre: Vec3) {
+		val at = BlockPos.containing(centre.x, 0.0, centre.z)
+		end.getChunk(at)
+		if (end.getHeight(Heightmap.Types.MOTION_BLOCKING, at.x, at.z) > end.minBuildHeight) return
+		val island = end.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).get(EndFeatures.END_ISLAND) ?: return
+		island.place(end, end.chunkSource.generator, RandomSource.create(at.asLong()), at.atY(Wormholes.END_GROUND.toInt()))
+	}
 
 	fun clear() {
 		was.clear()

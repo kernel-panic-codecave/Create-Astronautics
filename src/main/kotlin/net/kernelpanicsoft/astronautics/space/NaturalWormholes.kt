@@ -75,7 +75,7 @@ object NaturalWormholes {
 	private const val AHEAD = 20.0
 
 	/** How far off the mouth in the End's seen (blocks). */
-	const val END_SEEN = 1500.0
+	const val END_SEEN = 2400.0
 
 	/** A wormhole there's something near: its link, the frames its ends are seen from (by its star a, then b; the End's none, 0). */
 	class Made(val link: Long, val frameA: Long, val frameB: Long, val a: Long, val b: Long) {
@@ -166,6 +166,7 @@ object NaturalWormholes {
 			level.setChunkForced(0, 0, true)
 			return frame.id
 		}
+		if (link.torn) server.getLevel(Level.END)?.let { Rifts.ground(it, middle(galaxy, Level.END)) }
 		val made = Made(link.id, end(link.a), end(link.b), link.a, link.b)
 		data(server).apply { this.made[link.id] = made; setDirty() }
 		CreateAstronautics.LOGGER.info("Natural wormhole {}: {} to {}, seen from frames {} and {}, throat {}", link.id, StarId.format(link.a), StarId.format(link.b), made.frameA, made.frameB, link.throat)
