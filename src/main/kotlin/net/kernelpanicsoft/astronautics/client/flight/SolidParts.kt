@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
+import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import com.mojang.blaze3d.vertex.PoseStack
 import dev.engine_room.flywheel.api.visualization.VisualizationManager
 import dev.ryanhcode.sable.Sable
@@ -48,6 +49,8 @@ object SolidParts {
 	fun skin(entity: BlockEntity, part: SolidPart): Skin {
 		val minecraft = Minecraft.getInstance()
 		val material = styled(entity).takeIf { part.styleable }
+		val casing = if (material != null) material.block === AstronauticsBlocks.INCONEL_CASING.get() else part.texture == JoinedCasing.PLAIN
+		if (casing) return Skin(minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(JoinedCasing.JOINED), null, part.joins)
 		if (material != null) return Skin(minecraft.blockRenderer.blockModelShaper.getParticleIcon(material), null)
 		return Skin(minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(part.texture ?: METAL), part.tile)
 	}
@@ -90,7 +93,7 @@ object SolidParts {
 			val normals = Matrix3f(pose.normal()).mul(Matrix3f(local))
 			val skin = skin(entity, part)
 			val tint = tint(entity, part, effect)
-			for (quad in mesh.quads) {
+			for ((face, quad) in mesh.quads.withIndex()) {
 				local.transformDirection(n.set(quad.normal)).normalize()
 				val facing = turn?.transform(world.set(n)) ?: world.set(n)
 				var shade = shade(facing)
@@ -110,7 +113,7 @@ object SolidParts {
 				for ((i, c) in quad.corners.withIndex()) {
 					buffer.addVertex(toView, c.x, c.y, c.z)
 						.setColor(tint.x * shade, tint.y * shade, tint.z * shade, 1f)
-						.setUv(skin.u(quad.uvs[i * 2]), skin.v(quad.uvs[i * 2 + 1]))
+						.setUv(skin.u(mesh, face, i), skin.v(mesh, face, i))
 						.setLight(light)
 						.setNormal(view.x, view.y, view.z)
 				}

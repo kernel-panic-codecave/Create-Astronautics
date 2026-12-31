@@ -3,7 +3,7 @@
   "loader": "neoforge:obj",
   "model": "astronautics:models/block/thruster/accelerator_booster.obj",
   "textures": {
-    "casing": "astronautics:block/inconel_casing",
+    "casing": "astronautics:block/inconel_casing_connected",
     "metal": "astronautics:block/inconel_block",
     "copper": "create:block/copper/copper_roof_top",
     "heat_coil": "astronautics:block/drive_glow",

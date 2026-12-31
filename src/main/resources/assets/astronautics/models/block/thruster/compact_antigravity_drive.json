@@ -3,7 +3,7 @@
   "loader": "neoforge:obj",
   "model": "astronautics:models/block/thruster/compact_antigravity_drive.obj",
   "textures": {
-    "casing": "astronautics:block/inconel_casing",
+    "casing": "astronautics:block/inconel_casing_connected",
     "metal": "astronautics:block/inconel_block",
     "glow": "astronautics:block/drive_glow",
     "stone": "minecraft:block/end_stone",

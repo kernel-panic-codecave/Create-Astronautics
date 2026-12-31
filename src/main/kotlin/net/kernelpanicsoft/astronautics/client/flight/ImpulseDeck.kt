@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
+import net.minecraft.core.Direction
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.ImpulseEngineBlock
 import net.minecraft.resources.ResourceLocation
@@ -22,9 +23,9 @@ internal object DriveParts {
 		"dark" to ResourceLocation.fromNamespaceAndPath("create", "block/dark_metal_block"),
 	)
 
-	/** [model]'s solid parts, put at [place]; its casing [styleable] or not. */
-	fun solid(model: String, place: Matrix4f? = null, styleable: Boolean = false): List<SolidPart> =
-		MADE.map { (part, texture) -> SolidPart(CreateAstronautics.id("$model/$part"), WHITE, styleable && part == "casing", place, texture) }.filter { it.mesh in FlightMeshes.meshes }
+	/** [model]'s solid parts, put at [place]; its casing [styleable] or not, and joined to the next block's on [joins]' sides. */
+	fun solid(model: String, place: Matrix4f? = null, styleable: Boolean = false, joins: Set<Direction> = emptySet()): List<SolidPart> =
+		MADE.map { (part, texture) -> SolidPart(CreateAstronautics.id("$model/$part"), WHITE, styleable && part == "casing", place, texture, joins = joins) }.filter { it.mesh in FlightMeshes.meshes }
 
 	/** [model]'s lit [part], as bright and of the colour [lit] has it by its effect's values. */
 	fun lit(model: String, part: String, place: Matrix4f? = null, lit: (FlareEffect<*>) -> Vector3f): SolidPart =
@@ -67,7 +68,8 @@ internal object ImpulseDeck {
 
 	fun parts(state: BlockState): List<SolidPart> {
 		fun end(joined: Boolean, place: Matrix4f?) = DriveParts.solid(if (joined) "${DECK}_join" else "${DECK}_end", place, styleable = true)
-		return DriveParts.solid(DECK, styleable = true) + end(state.getValue(ImpulseEngineBlock.LEFT), null) + end(state.getValue(ImpulseEngineBlock.RIGHT), OVER) +
+		val joins = setOfNotNull(Direction.WEST.takeIf { state.getValue(ImpulseEngineBlock.LEFT) }, Direction.EAST.takeIf { state.getValue(ImpulseEngineBlock.RIGHT) })
+		return DriveParts.solid(DECK, styleable = true, joins = joins) + end(state.getValue(ImpulseEngineBlock.LEFT), null) + end(state.getValue(ImpulseEngineBlock.RIGHT), OVER) +
 			DriveParts.lit(DECK, "grille") { e -> Shine.RED.at(e.getValue("throttle").coerceAtLeast(0f).pow(0.6f) * (0.94f + 0.06f * Shine.crest(e.getValue("beat")))) } +
 			DriveParts.lit(DECK, "window") { e -> Shine.BLUE.at(e.getValue("fuel") * (0.42f + 0.38f * e.getValue("throttle") + 0.2f * Shine.crest(e.getValue("beat")))) }
 	}

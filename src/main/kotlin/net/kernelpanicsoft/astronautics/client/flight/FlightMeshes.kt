@@ -1,5 +1,8 @@
 package net.kernelpanicsoft.astronautics.client.flight
 
+import net.minecraft.core.Direction
+import kotlin.math.roundToInt
+import java.util.concurrent.ConcurrentHashMap
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
@@ -12,12 +15,29 @@ import kotlin.math.floor
 
 /**
  * A face of a flight part's solid mesh: four corners (a triangle's last twice) in its part's own frame, its flat
- * [normal], and uv (0..1) across the block face it's on: one texture a block face.
+ * [normal], and uv (0..1) across the block face it's on: one texture a block face ([cell]: which, the same for all its pieces).
  */
-class SolidQuad(val corners: List<Vector3f>, val uvs: FloatArray, val normal: Vector3f)
+class SolidQuad(val corners: List<Vector3f>, val uvs: FloatArray, val normal: Vector3f, val cell: Cell? = null) {
+	/** The [u]th block face across and [v]th down of the plane [off] along [facing] (thousandths; [back]: its other side), or of polygon [of] with its [own] uv. */
+	data class Cell(val u: Int, val v: Int, val facing: List<Int>, val off: Int, val back: Boolean, val own: Boolean, val of: Int) {
+		/** The ways u and v run on a face that's cut on the block grid, along it, facing [normal]. */
+		fun ways(normal: Vector3f): Pair<Vector3f, Vector3f> {
+			val x = abs(normal.x); val y = abs(normal.y); val z = abs(normal.z)
+			val flat = y >= x && y >= z
+			val ways = (if (flat || z > x) Vector3f(1f, 0f, 0f) else Vector3f(0f, 0f, 1f)) to if (flat) Vector3f(0f, 0f, 1f) else Vector3f(0f, -1f, 0f)
+			for (way in ways.toList()) way.fma(-way.dot(normal), normal).normalize()
+			return ways
+		}
+	}
+}
 
 /** A flight part's solid mesh: its [pivot] (blocks, from its main block's corner) and its faces about it. */
-class SolidMesh(val pivot: Vector3f, val quads: List<SolidQuad>)
+class SolidMesh(val pivot: Vector3f, val quads: List<SolidQuad>) {
+	private val joined = ConcurrentHashMap<Set<Direction>, List<SheetTile>>()
+
+	/** The tile of joined casing each face has ([JoinedCasing]), running on past its block on [joins]' sides. */
+	fun joined(joins: Set<Direction>): List<SheetTile> = joined.computeIfAbsent(joins) { JoinedCasing.tiles(this, it) }
+}
 
 /**
  * Flight parts' solid meshes (metal, drawn as blocks are: FlightPartVisual on Flywheel, SolidParts else) from the same
@@ -112,6 +132,10 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 			else -> { p -> (p.x + pivot.x) to -(p.y + pivot.y) }
 		}
 		val flat = own ?: polygon.map(plane)
+		val facing = listOf(normal.x, normal.y, normal.z).map { (it * 1000).roundToInt() }
+		val off = (normal.dot(polygon[0]) * 1000).roundToInt()
+		val polygons = out.size
+		fun cell(u: Int, v: Int, back: Boolean) = SolidQuad.Cell(u, v, facing, off, back, own != null, if (own != null) polygons else 0)
 		val u0 = floor(flat.minOf { it.first }).toInt()
 		val u1 = ceil(flat.maxOf { it.first }).toInt()
 		val v0 = floor(flat.minOf { it.second }).toInt()
@@ -132,12 +156,12 @@ object FlightMeshes : SimplePreparableReloadListener<Map<ResourceLocation, Solid
 					uvs[i * 2] = (c.u - cu).coerceIn(0f, 1f)
 					uvs[i * 2 + 1] = (c.v - cv).coerceIn(0f, 1f)
 				}
-				out += SolidQuad(tri.map { Vector3f(it.position) }, uvs, normal)
+				out += SolidQuad(tri.map { Vector3f(it.position) }, uvs, normal, cell(cu, cv, false))
 				if (!backs) continue
 				// (And its back, facing the other way: the shells are surfaces, a bell's inside seen through its mouth, and
 				// solid blocks cull back faces.)
 				val back = intArrayOf(3, 2, 1, 0)
-				out += SolidQuad(back.map { Vector3f(tri[it].position) }, FloatArray(8) { uvs[back[it / 2] * 2 + it % 2] }, Vector3f(normal).negate())
+				out += SolidQuad(back.map { Vector3f(tri[it].position) }, FloatArray(8) { uvs[back[it / 2] * 2 + it % 2] }, Vector3f(normal).negate(), cell(cu, cv, true))
 			}
 		}
 	}

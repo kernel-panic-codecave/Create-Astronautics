@@ -397,8 +397,66 @@ def write_parts(model, m, middle=False):
                 count += n
 
 
+def cells(f):
+    """[f] cut to whole textures: the corners (place, then uv, in textures) of each piece, by the texture it's on."""
+    points = [tuple(c) + (u / 16, v / 16) for c, (u, v) in zip(f.corners, grid_uv(f))]
+    us, vs = [p[3] for p in points], [p[4] for p in points]
+    for cu in range(math.floor(min(us) + 1e-6), max(math.ceil(max(us) - 1e-6), math.floor(min(us) + 1e-6) + 1)):
+        for cv in range(math.floor(min(vs) + 1e-6), max(math.ceil(max(vs) - 1e-6), math.floor(min(vs) + 1e-6) + 1)):
+            piece = points
+            for test in (lambda p: p[3] - cu, lambda p: cu + 1 - p[3], lambda p: p[4] - cv, lambda p: cv + 1 - p[4]):
+                piece = clip(piece, test)
+                if len(piece) < 3: break
+            if len(piece) >= 3: yield (cu, cv), piece
+
+
+def joined(faces):
+    """The tile (across, down) of the sheet of joined casing for each of [faces]' textures, as JoinedCasing works it out in the game: {(face, texture): tile}."""
+    def unit(v): l = math.sqrt(dot(v, v)) or 1; return tuple(c / l for c in v)
+    less = lambda a, b: tuple(x - y for x, y in zip(a, b))
+    pieces = []  # (its texture's key, its way, its corners)
+    for i, f in enumerate(faces):
+        n = unit(newell(f.corners)); plane = tuple(round(c, 3) for c in n) + (round(dot(n, f.corners[0]), 2),)
+        for cell, piece in cells(f): pieces.append(((i if f.uv else plane, cell), n, piece, (i, cell)))
+    groups = {}
+    for key, n, piece, _ in pieces: groups.setdefault(key, (n, []))[1].append(piece)
+    def rims(piece, cell, side):
+        k, at = {"left": (3, cell[0]), "right": (3, cell[0] + 1), "up": (4, cell[1]), "down": (4, cell[1] + 1)}[side]
+        return [(a[:3], b[:3]) for a, b in zip(piece, piece[1:] + piece[:1]) if abs(a[k] - at) < 1e-4 and abs(b[k] - at) < 1e-4 and math.dist(a[:3], b[:3]) > .03]
+    def runs(rim, piece):
+        long = math.dist(*rim); way = unit(less(rim[1], rim[0]))
+        def along(p):
+            o = less(p, rim[0]); t = dot(o, way); return t if math.dist(o, tuple(t * c for c in way)) < .03 else None
+        for a, b in zip(piece, piece[1:] + piece[:1]):
+            s, e = along(a[:3]), along(b[:3])
+            if s is not None and e is not None and min(max(s, e), long) - max(min(s, e), 0) > .06: return True
+        return False
+    tiles = {}
+    for key, (n, own) in groups.items():
+        cell = key[1]; others = [(o, p) for k, o, p, _ in pieces if k != key and dot(o, n) > .8]
+        on = {side: any(runs(rim, p) for q in own for rim in rims(q, cell, side) for _, p in others) for side in ("left", "right", "up", "down")}
+        def corner(across, down):
+            if not (on[across] and on[down]): return False
+            u, v = cell[0] + (across == "right"), cell[1] + (down == "down")
+            at = next((p[:3] for q in own for p in q if abs(p[3] - u) < 1e-4 and abs(p[4] - v) < 1e-4), None)
+            # (Any other's corner there, besides the two that are joined to its sides.)
+            return at is None or sum(1 for k in {k for k, o, p, _ in pieces if k != key and dot(o, n) > .99 and any(math.dist(c[:3], at) < .03 for c in p)}) > 2
+        up, down, left, right = on["up"], on["down"], on["left"], on["right"]
+        tl, tr, bl, br = corner("left", "up"), corner("right", "up"), corner("left", "down"), corner("right", "down")
+        x, y = up + 2 * down, left + 2 * right
+        borders = 4 - up - down - left - right
+        # (How Create lays its sheets out: its AllCTTypes.OMNIDIRECTIONAL.)
+        if borders == 0: x += tr + 2 * tl; y += 2 * br + bl
+        if borders == 1:
+            for row, off, a, b in ((4, right, bl, tl), (5, left, br, tr), (6, down, tl, tr), (7, up, bl, br)):
+                if not off and (a or b): x, y = a + 2 * b - 1, row
+        if borders == 2 and (tl or tr or bl or br): x += 3
+        tiles[key] = (x, y)
+    return {own: tiles[key] for key, _, _, own in pieces}
+
+
 def write_item(name, m):
-    """[m] whole, scaled into one block, each face cut to whole textures. Its [LOOKS]' parts, in their order."""
+    """[m] whole, scaled into one block, each face cut to whole textures, its casing joined. Its [LOOKS]' parts, in their order."""
     os.makedirs(MODELS, exist_ok=True)
     points = [p for f in m.faces for p in f.corners]
     low = [min(p[i] for p in points) for i in range(3)]; high = [max(p[i] for p in points) for i in range(3)]
@@ -412,25 +470,21 @@ def write_item(name, m):
         count = 0
         for part in used:
             out.write("o %s\nusemtl %s\n" % (part, part))
-            for f in (f for f in m.faces if f.part == part):
-                points = [c + (u / 16, v / 16) for c, (u, v) in zip(f.corners, grid_uv(f))]
-                us, vs = [p[3] for p in points], [p[4] for p in points]
-                for cu in range(math.floor(min(us) + 1e-6), max(math.ceil(max(us) - 1e-6), math.floor(min(us) + 1e-6) + 1)):
-                    for cv in range(math.floor(min(vs) + 1e-6), max(math.ceil(max(vs) - 1e-6), math.floor(min(vs) + 1e-6) + 1)):
-                        piece = points
-                        for test in (lambda p: p[3] - cu, lambda p: cu + 1 - p[3], lambda p: p[4] - cv, lambda p: cv + 1 - p[4]):
-                            piece = clip(piece, test)
-                            if len(piece) < 3: break
-                        if len(piece) < 3: continue
-                        for p in piece:
-                            out.write("v %.5f %.5f %.5f\n" % tuple(place(p)))
-                            out.write("vt %.5f %.5f\n" % (min(max(p[3] - cu, 0), 1), min(max(p[4] - cv, 0), 1)))
-                        # (Four corners a face at most, as the game's loader reads them.)
-                        for k in range(1, len(piece) - 1, 2):
-                            ids = [count + 1, count + k + 1, count + k + 2] + ([count + k + 3] if k + 2 < len(piece) else [])
-                            out.write("f " + " ".join("%d/%d" % (i, i) for i in ids) + "\n")
-                        count += len(piece)
-    textures = {part: LOOKS[part][0] for part in used}
+            faces = [f for f in m.faces if f.part == part]
+            tiles = joined(faces) if part == CASING else None
+            for i, f in enumerate(faces):
+                for (cu, cv), piece in cells(f):
+                    for p in piece:
+                        u, v = min(max(p[3] - cu, 0), 1), min(max(p[4] - cv, 0), 1)
+                        if tiles: u, v = ((t + min(max(c, .01), .99)) / 8 for t, c in zip(tiles[i, (cu, cv)], (u, v)))
+                        out.write("v %.5f %.5f %.5f\n" % tuple(place(p)))
+                        out.write("vt %.5f %.5f\n" % (u, v))
+                    # (Four corners a face at most, as the game's loader reads them.)
+                    for k in range(1, len(piece) - 1, 2):
+                        ids = [count + 1, count + k + 1, count + k + 2] + ([count + k + 3] if k + 2 < len(piece) else [])
+                        out.write("f " + " ".join("%d/%d" % (n, n) for n in ids) + "\n")
+                    count += len(piece)
+    textures = {part: LOOKS[part][0] + ("_connected" if part == CASING else "") for part in used}
     textures["particle"] = LOOKS[CASING][0]
     with open(os.path.join(MODELS, name + ".json"), "w") as out:
         json.dump({"parent": "minecraft:block/block", "loader": "neoforge:obj", "model": "astronautics:models/block/thruster/%s.obj" % name, "textures": textures}, out, indent=2); out.write("\n")

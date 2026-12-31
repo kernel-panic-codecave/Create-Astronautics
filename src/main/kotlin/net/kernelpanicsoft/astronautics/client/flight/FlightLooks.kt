@@ -21,10 +21,11 @@ import kotlin.math.PI
  * the block its part's styled as (Copycat) takes its place ([styleable]: casings), and how it moves ([move]: turns
  * [transform], about its pivot, by its effect's values). A part of something fitted to a block is put where that is
  * ([place]: the frame its pivot's in, from the block's). It may have a [texture] of its own (a block atlas sprite, or a [tile] of one), and be lit
- * from within ([glow]: a lamp, a screen), its light changing by its effect's values ([lit]: its colour now, in [tint]'s place).
+ * from within ([glow]: a lamp, a screen), its light changing by its effect's values ([lit]: its colour now, in [tint]'s place). Inconel casing's joined over it (JoinedCasing), and with
+ * the next block's on the sides (its mesh's) it [joins].
  */
 class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: Boolean = false, val place: Matrix4f? = null, val texture: ResourceLocation? = null,
-	val glow: Boolean = false, val tile: SheetTile? = null, val lit: ((FlareEffect<*>) -> Vector3f)? = null, val move: ((FlareEffect<*>, Matrix4f) -> Unit)? = null) {
+	val glow: Boolean = false, val tile: SheetTile? = null, val lit: ((FlareEffect<*>) -> Vector3f)? = null, val joins: Set<Direction> = emptySet(), val move: ((FlareEffect<*>, Matrix4f) -> Unit)? = null) {
 	fun transform(effect: FlareEffect<*>?, into: Matrix4f): Matrix4f {
 		if (effect != null) move?.invoke(effect, into)
 		return into
@@ -34,10 +35,13 @@ class SolidPart(val mesh: ResourceLocation, val tint: Vector3f, val styleable: B
 /** One of the eight by eight tiles of a sheet of connected textures (Create's casings'): the [x]th across, the [y]th down. */
 data class SheetTile(val x: Int, val y: Int)
 
-/** What a mesh is drawn in: a block atlas [sprite], or a [tile] of it. */
-data class Skin(val sprite: TextureAtlasSprite, val tile: SheetTile?) {
-	fun u(u: Float): Float = sprite.getU(if (tile == null) u else (tile.x + u.coerceIn(INSET, 1f - INSET)) / 8f)
-	fun v(v: Float): Float = sprite.getV(if (tile == null) v else (tile.y + v.coerceIn(INSET, 1f - INSET)) / 8f)
+/** What a mesh is drawn in: a block atlas [sprite], or a [tile] of it; or, a sheet of joined textures, the tile that goes with each face, running on past its block on [joins]' sides. */
+data class Skin(val sprite: TextureAtlasSprite, val tile: SheetTile?, val joins: Set<Direction>? = null) {
+	/** Where in the atlas corner [corner] of [mesh]'s [n]th face is. */
+	fun u(mesh: SolidMesh, n: Int, corner: Int): Float = mesh.quads[n].uvs[corner * 2].let { u -> tile(mesh, n)?.let { sprite.getU((it.x + u.coerceIn(INSET, 1f - INSET)) / 8f) } ?: sprite.getU(u) }
+	fun v(mesh: SolidMesh, n: Int, corner: Int): Float = mesh.quads[n].uvs[corner * 2 + 1].let { v -> tile(mesh, n)?.let { sprite.getV((it.y + v.coerceIn(INSET, 1f - INSET)) / 8f) } ?: sprite.getV(v) }
+
+	private fun tile(mesh: SolidMesh, n: Int): SheetTile? = joins?.let { mesh.joined(it)[n] } ?: tile
 
 	private companion object {
 		/** How far in from a tile's edge it's kept: never its neighbour's. */

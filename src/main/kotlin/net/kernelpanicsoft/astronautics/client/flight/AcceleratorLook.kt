@@ -51,7 +51,7 @@ object AcceleratorLook : FlightLook<AcceleratorChamberBlockEntity>() {
 	private val held: (FlareEffect<*>) -> Vector3f = { e -> Shine.BLUE.at(0.5f + 0.5f * e.getValue("beam")).lerp(VIOLET, e.getValue("exotic")) }
 	private val VIOLET = Vector3f(0.86f, 0.62f, 1f)
 
-	private fun moved(part: SolidPart, move: (FlareEffect<*>, Matrix4f) -> Unit) = SolidPart(part.mesh, part.tint, part.styleable, part.place, part.texture, part.glow, part.tile, part.lit, move)
+	private fun moved(part: SolidPart, move: (FlareEffect<*>, Matrix4f) -> Unit) = SolidPart(part.mesh, part.tint, part.styleable, part.place, part.texture, part.glow, part.tile, part.lit, move = move)
 
 	/** A ring of [model]'s, about its middle at [place], turned by [move]. */
 	private fun turning(model: String, place: Matrix4f, lit: (FlareEffect<*>) -> Vector3f, move: (FlareEffect<*>, Matrix4f) -> Unit): List<SolidPart> =

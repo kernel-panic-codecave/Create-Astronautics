@@ -135,13 +135,13 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		/** The same, lit from within: as bright whichever way it faces, and in the dark. */
 		private val GLOWING = SimpleMaterial.builderOf(Materials.SOLID_BLOCK).cardinalLightingMode(CardinalLightingMode.OFF).build()
 
-		private data class ModelKey(val mesh: ResourceLocation, val texture: ResourceLocation, val tile: SheetTile?, val glow: Boolean)
+		private data class ModelKey(val mesh: ResourceLocation, val texture: ResourceLocation, val tile: SheetTile?, val joins: Set<Direction>?, val glow: Boolean)
 
 		/** Each mesh in each texture, as a model (made once; let go when resources reload: FlightMeshes). */
 		private val models = ConcurrentHashMap<ModelKey, Model>()
 
 		private fun model(id: ResourceLocation, mesh: SolidMesh, skin: Skin, glow: Boolean): Model =
-			models.computeIfAbsent(ModelKey(id, skin.sprite.contents().name(), skin.tile, glow)) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, skin), id.toString()), if (glow) GLOWING else MATERIAL) }
+			models.computeIfAbsent(ModelKey(id, skin.sprite.contents().name(), skin.tile, skin.joins, glow)) { SingleMeshModel(SimpleQuadMesh(Vertices(mesh, skin), id.toString()), if (glow) GLOWING else MATERIAL) }
 
 		fun forget() {
 			models.clear()
@@ -159,8 +159,8 @@ class FlightPartVisual<T : BlockEntity>(context: VisualizationContext, private v
 		override fun g(index: Int) = 1f
 		override fun b(index: Int) = 1f
 		override fun a(index: Int) = 1f
-		override fun u(index: Int) = skin.u(quad(index).uvs[(index % 4) * 2])
-		override fun v(index: Int) = skin.v(quad(index).uvs[(index % 4) * 2 + 1])
+		override fun u(index: Int) = skin.u(mesh, index / 4, index % 4)
+		override fun v(index: Int) = skin.v(mesh, index / 4, index % 4)
 		override fun overlay(index: Int) = OverlayTexture.NO_OVERLAY
 		override fun light(index: Int) = 0
 		override fun normalX(index: Int) = quad(index).normal.x

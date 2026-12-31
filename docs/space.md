@@ -1055,6 +1055,8 @@ push that way. For KSP's flight, by roles:
     RPM some 1 100 blocks' on Earth, and 110). Switched on (U, or the helm's or a panel's switch), what weight there is comes off its ship evenly, wherever the drive is aboard: it hangs
     where it is, and its pilot's up and down keys raise and lower it at 8 blocks a second. With its engines pushing it up or down it only carries, so it's flown as if there were
     no weight. Too heavy for its drives, it's as much lighter as they manage. In space there's nothing to carry. It's made of end stone, so the End's reached without it: the rift's over ground there.
+  - **Casing joined** (the user's): on parts bigger than a block, and decks of impulse engines side by side, inconel casing's frame runs round the whole of a surface, not
+    each block of it, as blocks of the casing do over a wall (JoinedCasing; items the same, thruster_obj.py's `joined`).
   - **Dampeners over the ground:** with antigravity carrying the weight, the RCS dampeners hold it still over a pad;
     near a planet against its turning ground (its sphere's ground moves some 250 blocks a second at Earth's equator).
   - **Landing gear** (Space Engineers'): a pad that, touching ground or another ship and locked (a key, redstone, or
