@@ -222,10 +222,10 @@ class WarpDriveGameTest {
 				redstone(false)
 			}
 			if (tick == 270) {
-				// (As it went by the Earth, and with that round the Sun.)
+				// (As it went by the Earth, and with that round the Sun: some 13 200 of it.)
 				val going = speed() * light
 				CreateAstronautics.LOGGER.info("Warp: let down, it's going {} blocks a second round the Sun", going)
-				assertTrue(frame.warp == null && going in 2000.0..6000.0) { "Let down, it's going $going blocks a second" }
+				assertTrue(frame.warp == null && going in 12_000.0..15_000.0) { "Let down, it's going $going blocks a second" }
 				// Just short of a face of the star's cell, looking at it.
 				val cell = requireNotNull(galaxy.spaceCells.cell(galaxy.home.id))
 				val face = cell.faces.maxBy { it.normal[2] }
