@@ -22,6 +22,7 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.kernelpanicsoft.astronautics.world.PlanetStyles
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.Vulkan
 import net.minecraft.core.BlockPos
 import net.minecraft.core.QuartPos
 import net.minecraft.core.Registry
@@ -68,7 +69,7 @@ object GlobeMaps {
 	 * map of what its planet was planned as before (another seed, shape or style) is made again too. (What the plan
 	 * can't say, a change to how worlds are generated, needs this raised.)
 	 */
-	private const val FORMAT = 7
+	private const val FORMAT = 8
 
 	const val WIDE = GlobeFaces.SIZE
 	const val HIGH = GlobeFaces.SIZE * GlobeFaces.FACES
@@ -188,7 +189,7 @@ object GlobeMaps {
 		val seed = plan.seed
 		val shape = plan.shape
 		val settings = (generator as? NoiseBasedChunkGenerator)?.generatorSettings()?.value() ?: NoiseGeneratorSettings.dummy()
-		val state = PlanetSurfaces.shape(RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape, seed)
+		val state = PlanetSurfaces.shape(RandomState.create(Vulkan.surfaced(settings, server.registryAccess()), server.registryAccess().lookupOrThrow(Registries.NOISE), seed), shape, seed)
 		val biomes = server.registryAccess().registryOrThrow(Registries.BIOME)
 		val mine = generation.get()
 		val key = planKey(plan, generator)

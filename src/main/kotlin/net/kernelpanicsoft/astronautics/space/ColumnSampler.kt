@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.space
 import net.kernelpanicsoft.astronautics.physics.land.Land
 import net.kernelpanicsoft.astronautics.world.PlanetLand
 import net.kernelpanicsoft.astronautics.world.PlanetSurfaces
+import net.kernelpanicsoft.astronautics.world.Vulkan
 import net.minecraft.core.QuartPos
 import net.minecraft.world.level.LevelHeightAccessor
 import net.minecraft.world.level.block.Blocks
@@ -39,7 +40,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 
 	/** Its ground as a function of the place, if it's that (the Realistic world type): no search for it. */
 	val land = PlanetSurfaces.land(state)
-	private val netherAug = generator.genDepth == 256 && generator.seaLevel == 144
+	private val vulkan = settings?.let(Vulkan::`is`) == true
 
 	/**
 	 * The column at [x], [z]; [guess] (one element: the last column's ground, near this one's; set to this one's) starts
@@ -64,7 +65,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 			y -= 8
 			d = at(y)
 			while (y > minY && d <= 0.0) { over = d; y -= 8; d = at(y) }
-			val top = if (d <= 0.0) y else y + minOf(7, (8 * d / (d - over)).toInt())
+			val top = within(if (d <= 0.0) y else y + minOf(7, (8 * d / (d - over)).toInt()))
 			guess[0] = top
 			fluidOver(top)?.let { fluid = it.first; fluidTop = it.second }
 			top
@@ -95,10 +96,13 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 		return Column(top, fluid?.first, fluid?.second ?: 0, biomeAt(x, top, z))
 	}
 
+	/** Ground found topped at [top], kept in the world's height; on Vulkan's kind of world never under its crust (its caves are, and the crust's top, whole, falls between the lattice's corners). */
+	private fun within(top: Int): Int = top.coerceIn(if (vulkan) Vulkan.CRUST_TOP - 1 else minY, maxY)
+
 	/** The fluid its picker lays over ground topped at [top], and its top (null for none). */
 	private fun fluidOver(top: Int): Pair<BlockState, Int>? {
-		val sea = if (netherAug) {
-			if (top >= 127) Blocks.LAVA.defaultBlockState() to 144 else Blocks.LAVA.defaultBlockState() to -54
+		val sea = if (vulkan) {
+			Blocks.LAVA.defaultBlockState() to Vulkan.SEA_LEVEL
 		} else {
 			val lavaLevel = minOf(-54, generator.seaLevel)
 			if (top + 1 < lavaLevel) Blocks.LAVA.defaultBlockState() to lavaLevel else settings!!.defaultFluid() to generator.seaLevel
@@ -171,6 +175,7 @@ class ColumnSampler(val generator: ChunkGenerator, val state: RandomState) {
 				ly--
 			}
 			val wx = x.toInt(); val wz = z.toInt()
+			top = within(top)
 			val fluid = fluidOver(top)
 			val biome = biomeCache.getOrPut((x.floorDiv(4L) shl 32) xor (z.floorDiv(4L) and 0xFFFFFFFFL)) { biomeAt(wx, top, wz) }
 			Column(top, fluid?.first, fluid?.second ?: 0, biome)

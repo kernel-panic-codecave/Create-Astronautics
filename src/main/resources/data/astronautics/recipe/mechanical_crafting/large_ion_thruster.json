@@ -1,0 +1,31 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "2": {
+      "item": "astronautics:ion_thruster"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "G": {
+      "tag": "c:plates/gold"
+    },
+    "S": {
+      "tag": "c:plates/inconel"
+    }
+  },
+  "pattern": [
+    " SSS ",
+    "S2S2S",
+    "SGCGS",
+    "S2G2S",
+    " CCC "
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:large_ion_thruster"
+  },
+  "show_notification": false
+}

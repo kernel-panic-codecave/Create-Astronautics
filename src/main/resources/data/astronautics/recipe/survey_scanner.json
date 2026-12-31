@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "y": {
+      "item": "minecraft:spyglass"
+    }
+  },
+  "pattern": [
+    " y ",
+    "EME",
+    " C "
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:survey_scanner"
+  }
+}
