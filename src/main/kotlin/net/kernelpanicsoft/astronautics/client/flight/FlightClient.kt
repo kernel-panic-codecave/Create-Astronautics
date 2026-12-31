@@ -119,7 +119,6 @@ object FlightClient {
 
 	private fun held(pos: BlockPos?) {
 		if (pos == null || helm == null) HelmBar.reset()
-		if (pos != null && helm == null) Minecraft.getInstance().player?.displayClientMessage(Component.translatable("message.astronautics.helm.taken_up"), true)
 		if (pos == null || helm == null) { stickX = 0.0; stickY = 0.0; lastInput = null; looked = null; returning = null }
 		helm = pos
 	}

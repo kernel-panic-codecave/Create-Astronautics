@@ -90,6 +90,11 @@ object HelmBar {
 	private var since = 0L
 	private const val STAYS = 4000L
 
+	/** When the yoke was taken (ms), and how long the keys are told from then; they fade over the last of it. */
+	private var taken = 0L
+	private const val TOLD = 6000L
+	private const val FADES = 800L
+
 	private fun settings(): ShipSettings? = FlightClient.helm?.let { Minecraft.getInstance().level?.getBlockEntity(it) as? ControlPanelBlockEntity }?.settings
 
 	private fun open(which: List<Action?>) {
@@ -102,6 +107,7 @@ object HelmBar {
 		page = null
 		picked = -1
 		has = null
+		taken = Util.getMillis()
 	}
 
 	fun init() {
@@ -188,13 +194,51 @@ object HelmBar {
 			Sign(graphics, x + 9.5, top + 8.5, if (!able) MapLook.DIM else if (lit) LIT else PLAIN).let { action.icon(it) }
 			if (lit) graphics.fill(x + 3, top + SLOT - 3, x + SLOT - 4, top + SLOT - 2, if (able) LIT else MapLook.DIM)
 		}
-		if (now < 0) return
+		// (Where an item's name would be.)
+		val y = graphics.guiHeight() - if (minecraft.gameMode?.canHurtPlayer() == true) 59 else 45
+		if (now < 0) {
+			val rest = taken + TOLD - Util.getMillis()
+			if (page == null && rest > 0) keys(graphics, y, (rest.toFloat() / FADES).coerceAtMost(1f))
+			return
+		}
 		val x = left + now * SLOT
 		graphics.renderOutline(x - 2, top - 2, SLOT + 3, SLOT + 3, MapLook.AMBER)
 		graphics.renderOutline(x - 1, top - 1, SLOT + 1, SLOT + 1, MapLook.AMBER)
-		val name = shown[now]?.name?.invoke() ?: return
-		// (Where an item's name would be.)
-		val y = graphics.guiHeight() - if (minecraft.gameMode?.canHurtPlayer() == true) 59 else 45
-		graphics.drawCenteredString(minecraft.font, name, graphics.guiWidth() / 2, y, 0xFFFFFFFF.toInt())
+		val action = shown[now] ?: return
+		MapLook.strip(graphics, graphics.guiWidth() / 2, y, action.name(), if (!action.able(has)) MapLook.STEEL else if (action.lit(settings)) LIT else PLAIN)
 	}
+
+	/** What's told whoever's just taken the yoke: the key that lets go of it, and those of the bar, as key caps on a plate at [y], [seen] of 1. */
+	private fun keys(graphics: GuiGraphics, y: Int, seen: Float) {
+		val font = Minecraft.getInstance().font
+		fun faded(colour: Int) = (((colour ushr 24) * seen).toInt() shl 24) or (colour and 0xFFFFFF)
+		val slots = Minecraft.getInstance().options.keyHotbarSlots
+		val told = listOf(
+			listOf(words("keys.escape")()) to words("keys.let_go")(),
+			listOf(slots.first().translatedKeyMessage, slots.last().translatedKeyMessage) to words("keys.bar")(),
+		)
+		fun cap(key: Component) = font.width(key) + 7
+		fun wide(keys: List<Component>, does: Component) = keys.sumOf(::cap) + (keys.size - 1) * DASH + 4 + font.width(does)
+		val w = told.sumOf { wide(it.first, it.second) } + (told.size - 1) * GAP + 10
+		// (Text any fainter than this the game draws whole.)
+		if (seen * 255 < 8) return
+		var x = (graphics.guiWidth() - w) / 2
+		MapLook.plate(graphics, x, y - 5, w, 18, faded(MapLook.HULL))
+		x += 5
+		for ((keys, does) in told) {
+			for ((n, key) in keys.withIndex()) {
+				if (n > 0) { graphics.fill(x + 2, y + 3, x + DASH - 2, y + 4, faded(MapLook.STEEL)); x += DASH }
+				MapLook.plate(graphics, x, y - 2, cap(key), 12, faded(MapLook.STEEL))
+				MapLook.plate(graphics, x + 1, y - 1, cap(key) - 2, 9, faded(CAP))
+				graphics.drawString(font, key, x + 4, y, faded(LIT), false)
+				x += cap(key)
+			}
+			graphics.drawString(font, does, x + 4, y, faded(PLAIN), false)
+			x += 4 + font.width(does) + GAP
+		}
+	}
+
+	private const val DASH = 8
+	private const val GAP = 12
+	private const val CAP = 0xFF1B2838.toInt()
 }
