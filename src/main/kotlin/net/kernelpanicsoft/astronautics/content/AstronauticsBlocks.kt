@@ -101,7 +101,8 @@ object AstronauticsBlocks {
 	/** The warp drive ([WarpDrive]): its core, and the coils that are built over and under it; and the drive that's one block. */
 	val WARP_CORE: DeferredBlock<WarpCoreBlock> = BLOCKS.register("warp_core") { ->
 		WarpCoreBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops().noOcclusion()
-			.lightLevel { if (it.getValue(WarpDrive.TIER) > 0) 15 else 6 }, false)
+			// (No brighter: its whole look is lit at least as its own block is, and casings lit at 15 look to glow under a shader pack.)
+			.lightLevel { if (it.getValue(WarpDrive.TIER) > 0) 9 else 5 }, false)
 	}
 	val COMPACT_WARP_DRIVE: DeferredBlock<WarpCoreBlock> = BLOCKS.register("compact_warp_drive") { ->
 		WarpCoreBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_BLUE).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops().noOcclusion()
@@ -109,7 +110,7 @@ object AstronauticsBlocks {
 	}
 	val WARP_COIL: DeferredBlock<WarpCoilBlock> = BLOCKS.register("warp_coil") { ->
 		WarpCoilBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).requiresCorrectToolForDrops().noOcclusion()
-			.lightLevel { if (it.getValue(WarpDrive.FORMED)) 9 else 0 })
+			.lightLevel { if (it.getValue(WarpDrive.FORMED)) 5 else 0 })
 	}
 	val WARP_CORE_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<WarpCoreBlockEntity>> = BLOCK_ENTITY_TYPES.register("warp_core") { ->
 		BlockEntityType.Builder.of({ pos, state -> WarpCoreBlockEntity(WARP_CORE_ENTITY.get(), pos, state) }, WARP_CORE.get(), COMPACT_WARP_DRIVE.get()).build(null)
