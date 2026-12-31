@@ -272,7 +272,7 @@ object Ores {
 		if (body.build.giant) return emptyList()
 		val generator = PlanetSurfaces.surfaceGenerator(server, body) ?: return emptyList()
 		val map = GlobeMaps.map(server, star, body.path)?.takeIf { it.isDone && !it.isCompletedExceptionally }?.join()
-		val grounds = grounds(server, body, generator, map)
+		val grounds = grounds(generator, map)
 		val source = generator.biomeSource.let { (it as? PlanetBiomeSource)?.inner ?: it }
 		val biomes = source.possibleBiomes()
 		val ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess())
@@ -295,10 +295,9 @@ object Ores {
 		}.sortedByDescending { it.blocks }.also { if (map != null) amounts[star to body.path] = it }
 	}
 
-	/** How high the ground is in [TRIES] places all over [body]: by its globe's [map]; a world with a roof's all ground, one whose map isn't made yet a little over its sea. */
-	private fun grounds(server: MinecraftServer, body: Body, generator: ChunkGenerator, map: GlobeMaps.Map?): IntArray {
+	/** How high the ground is in [TRIES] places all over [body]: by its globe's [map]; one whose map isn't made yet a little over its sea. */
+	private fun grounds(generator: ChunkGenerator, map: GlobeMaps.Map?): IntArray {
 		val random = RandomSource.create(7L)
-		if (body.nether || PlanetStyles.of(server.registryAccess(), body.planetClass)?.value()?.generator == LevelStem.NETHER) return IntArray(TRIES) { generator.minY + generator.genDepth - 1 }
 		if (map == null) return IntArray(TRIES) { generator.seaLevel + random.nextInt(2 * GROUND) }
 		val texels = map.texels()
 		return IntArray(TRIES) { map.y(texels[random.nextInt(map.width * map.height) * GlobeMaps.TEXEL + 1]) }
