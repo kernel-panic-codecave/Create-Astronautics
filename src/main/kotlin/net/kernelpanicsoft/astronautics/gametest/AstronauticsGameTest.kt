@@ -84,6 +84,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<LensCostClientTest>(only)) register<LensCostClientTest>()
 			if (wants<ThroatClientTest>(only)) register<ThroatClientTest>()
 			if (wants<FlightPartsClientTest>(only)) register<FlightPartsClientTest>()
+			if (wants<ReactionWheelClientTest>(only)) register<ReactionWheelClientTest>()
 			if (wants<MaglevClientTest>(only)) register<MaglevClientTest>()
 			if (wants<SpaceCrossingClientTest>(only)) register<SpaceCrossingClientTest>()
 			if (wants<OrbitClientTest>(only)) register<OrbitClientTest>()

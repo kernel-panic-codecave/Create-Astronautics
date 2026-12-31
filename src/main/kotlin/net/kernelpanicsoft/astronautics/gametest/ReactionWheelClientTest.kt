@@ -33,7 +33,7 @@ class ReactionWheelClientTest {
 		if (!ClientTestInput.selected("reactionWheel")) return
 		withTestWorld(sceneView = true) {
 			for (setup in listOf("gamerule doDaylightCycle false", "gamerule doMobSpawning false", "kill @e[type=!player]", "time set 3000",
-				"gamemode spectator @p", "tp @p 4.9 -58.4 3.4 145 35")) command(setup)
+				"gamemode spectator @p", "tp @p 4.7 -60.3 2.3 144 32")) command(setup)
 			val working = BlockPos(3, -60, 0)
 			val styled = BlockPos(7, -60, 0)
 			val wheel = AstronauticsBlocks.GYROSCOPE.get().defaultBlockState()
@@ -62,12 +62,12 @@ class ReactionWheelClientTest {
 			}
 			CreateAstronautics.LOGGER.info("Reaction wheel: its wheels' speeds {}", speeds)
 			val (x, y, z) = speeds
-			for ((name, at) in listOf("item" to "1.0 -59.3 3.2 180 5", "styled" to "9.3 -58.0 3.4 142 27", "ship" to "13.6 -58.2 3.2 150 32", "all" to "6.5 -56.5 8.5 180 25")) {
+			for ((name, at) in listOf("item" to "1.0 -60.9 2.2 180 8", "styled" to "8.6 -60.4 3.0 155 18", "ship" to "13.4 -60.1 2.6 150 30", "all" to "6.5 -56.5 8.5 180 25")) {
 				command("tp @p $at")
 				waitTicks(20)
 				takeScreenshot("reaction_wheel_$name")
 			}
-			for (setup in listOf("setblock 2 -59 -1 lantern", "time set midnight", "tp @p 4.9 -58.4 3.4 145 35")) command(setup)
+			for (setup in listOf("setblock 2 -59 -1 lantern", "time set midnight", "tp @p 4.7 -60.3 2.3 144 32")) command(setup)
 			waitTicks(40)
 			takeScreenshot("reaction_wheel_night")
 			check(y > 5f * x && y > 5f * z) { "the wheels it's working with spin at $y, the others at $x and $z" }

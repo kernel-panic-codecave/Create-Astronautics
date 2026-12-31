@@ -1,9 +1,9 @@
-// 1.21.1	2026-12-08T20:18:28.45568407	Create: Astronautics/Block States
+// 1.21.1	2026-12-30T23:38:25.597814382	Create: Astronautics/Block States
 9f8bc3427ab2180e8e9ee2e6d57005e15ed9b6b2 assets/astronautics/blockstates/atmospheric_thruster.json
 ebeac94d55af20f3b2a1b406bbcde72d486271b0 assets/astronautics/blockstates/bounding.json
 8dea2ca792f579023c182585ce71457c104a424a assets/astronautics/blockstates/cockpit.json
 8dea2ca792f579023c182585ce71457c104a424a assets/astronautics/blockstates/control_seat.json
-361a5939ffded02b6306d2346fd33a54b5170d54 assets/astronautics/blockstates/gyroscope.json
+ae2109c221092390ca614b534f2e494c307ee2fd assets/astronautics/blockstates/gyroscope.json
 86be1f5b62f7008a094507d95dc561b4b5a923bf assets/astronautics/blockstates/hydrogen_thruster.json
 8c84916ae55282cff9dbb9f295479bff913d2d60 assets/astronautics/blockstates/ion_thruster.json
 4a7205ba7357cb8be0daf96339d4c6c7491cda8a assets/astronautics/blockstates/large_atmospheric_thruster.json
@@ -14,7 +14,6 @@ a4737970d3cb4982919f79db4c7631ec1bef3da8 assets/astronautics/blockstates/rcs_jet
 c89b0cbf0b43423674304137d51de407100984da assets/astronautics/models/block/atmospheric_thruster_inventory.json
 85c701d80e4572b606201f6720ff1e39979eaa78 assets/astronautics/models/block/bounding.json
 708e24f43d72ccfe69b503bdbf648141367b26e1 assets/astronautics/models/block/cockpit.json
-dbd5f746eb7b81edb87f04895907f3021440ad46 assets/astronautics/models/block/gyroscope.json
 09b17d4b70b8e6c656a172ee490bdda9ff01bda8 assets/astronautics/models/block/hydrogen_thruster.json
 37d7ecbcb88e7879ba135f388933e66c760226cc assets/astronautics/models/block/hydrogen_thruster_inventory.json
 03d642b4ece4000e54588abec887015460c4e2d2 assets/astronautics/models/block/ion_thruster.json
@@ -30,7 +29,7 @@ bab985c1294188e5b2efd2422dd05f4af91c4cb2 assets/astronautics/models/block/large_
 d3a26e8550e5cfcf2881b1a48e2da8b585274951 assets/astronautics/models/item/atmospheric_thruster.json
 f4ee3cfe75ff58125dbc7ee2ffcd37aa052a44eb assets/astronautics/models/item/cockpit.json
 f4ee3cfe75ff58125dbc7ee2ffcd37aa052a44eb assets/astronautics/models/item/control_seat.json
-35a30eb73a145eec5bdf10c2969abcd771a7f6cf assets/astronautics/models/item/gyroscope.json
+ec6555dcbf0b8f6ac326f20ae420ba055d899648 assets/astronautics/models/item/gyroscope.json
 5fc5ec23c11ee6c2c04de9f63d4e61229458fa0b assets/astronautics/models/item/hydrogen_thruster.json
 987add82929f85514b711c500c0167036a652160 assets/astronautics/models/item/ion_thruster.json
 3670a290a8a17707502cd40d1f6e478792cfad1e assets/astronautics/models/item/large_atmospheric_thruster.json

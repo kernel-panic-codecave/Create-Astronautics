@@ -91,27 +91,25 @@ object CockpitLook : FlightLook<CockpitBlockEntity>() {
 
 /**
  * A gyroscope (a reaction wheel): its casing (styleable), a window in each face, and in them a pair of flywheels on a
- * shaft for each axis it turns its ship about, each spun by the turn it's giving about it. In Create's own textures; its
- * meshes (and its item, the same) are src/main/models/flare/reaction_wheel_obj.py's.
+ * shaft for each axis it turns its ship about, each spun by the turn it's giving about it. In inconel, on Create's dark
+ * metal; its meshes (and its item, the same) are src/main/models/flare/reaction_wheel_obj.py's.
  */
 object GyroscopeLook : FlightLook<GyroscopeBlockEntity>() {
 	override fun effect(entity: GyroscopeBlockEntity) = GyroscopeEffect(entity)
 
 	private val WHITE = Vector3f(1f)
-	private val DARK = create("dark_metal_block")
+	private val DARK = ResourceLocation.fromNamespaceAndPath("create", "block/dark_metal_block")
 
 	private val parts = listOf(
-		SolidPart(mesh("reaction_wheel", "casing"), WHITE, styleable = true, texture = create("railway_casing")),
+		SolidPart(mesh("reaction_wheel", "casing"), WHITE, styleable = true, texture = CreateAstronautics.id("block/inconel_casing")),
 		SolidPart(mesh("reaction_wheel", "core"), Vector3f(0.62f, 0.62f, 0.68f), texture = DARK),
 	) + Direction.Axis.entries.flatMap { axis ->
 		listOf(
-			SolidPart(mesh("reaction_wheel", "rim"), WHITE, texture = create("brass_block")) { e, m -> wheel(e, m, axis) },
+			SolidPart(mesh("reaction_wheel", "rim"), WHITE, texture = CreateAstronautics.id("block/inconel_block")) { e, m -> wheel(e, m, axis) },
 			SolidPart(mesh("reaction_wheel", "weights"), WHITE, texture = DARK) { e, m -> wheel(e, m, axis) },
 			SolidPart(mesh("reaction_wheel", "spokes"), Vector3f(0.7f, 0.74f, 0.78f)) { e, m -> wheel(e, m, axis) },
 		)
 	}
-
-	private fun create(texture: String): ResourceLocation = ResourceLocation.fromNamespaceAndPath("create", "block/$texture")
 
 	/** Turns [m] from the wheels' own frame (their shaft on Y) to [axis], spun about it. */
 	private fun wheel(effect: FlareEffect<*>, m: Matrix4f, axis: Direction.Axis) {

@@ -124,7 +124,7 @@ def spokes(m):
 
 PARTS = {"casing": every_side(casing), "core": every_side(core), "rim": pair(rim), "weights": pair(weights), "spokes": pair(spokes)}
 # (As GyroscopeLook's: each part's texture, its name in the item's model, and its colour over it.)
-LOOKS = {"casing": ("casing", (1, 1, 1)), "core": ("dark", (0.62, 0.62, 0.68)), "rim": ("brass", (1, 1, 1)), "weights": ("dark", (1, 1, 1)), "spokes": ("steel", (0.7, 0.74, 0.78))}
+LOOKS = {"casing": ("casing", (1, 1, 1)), "core": ("dark", (0.62, 0.62, 0.68)), "rim": ("inconel", (1, 1, 1)), "weights": ("dark", (1, 1, 1)), "spokes": ("steel", (0.7, 0.74, 0.78))}
 
 for name, faces in PARTS.items():
     m = Mesh()
@@ -170,6 +170,6 @@ with open(os.path.join(MODELS, "reaction_wheel.obj"), "w") as out, open(os.path.
                 count += len(f)
 with open(os.path.join(MODELS, "reaction_wheel.json"), "w") as out:
     json.dump({"parent": "minecraft:block/block", "loader": "neoforge:obj", "model": "astronautics:models/block/reaction_wheel.obj", "textures": {
-        "casing": "create:block/railway_casing", "dark": "create:block/dark_metal_block", "brass": "create:block/brass_block",
-        "steel": "astronautics:block/flight_metal", "particle": "create:block/railway_casing"}}, out, indent=2)
+        "casing": "astronautics:block/inconel_casing", "dark": "create:block/dark_metal_block", "inconel": "astronautics:block/inconel_block",
+        "steel": "astronautics:block/flight_metal", "particle": "astronautics:block/inconel_casing"}}, out, indent=2)
 print("written the reaction wheel")

@@ -7,7 +7,7 @@ Kd 0.62 0.62 0.68
 map_Kd #dark
 newmtl rim
 Kd 1.00 1.00 1.00
-map_Kd #brass
+map_Kd #inconel
 newmtl weights
 Kd 1.00 1.00 1.00
 map_Kd #dark
