@@ -170,13 +170,14 @@ class ThrusterEffectClientTest {
 				look(Vector3d(at[i].x + 0.5, at[i].y + 0.5, at[i].z + 1.0), 0.4 * size, 3.0 * size, 0.1 * size)
 				takeScreenshot("look_${kinds[i].id.path}_tilted")
 			}
-			look(Vector3d(7.5, -58.5, -19.5), 4.0, 2.0, 8.0)
-			takeScreenshot("look_closed_small")
-			look(Vector3d(25.0, -57.5, -19.0), 5.0, 4.0, 13.0)
-			takeScreenshot("look_closed_large")
-			look(Vector3d(0.5, -57.5, 20.0), 4.0, 2.0, 7.0)
+			for ((i, kind) in listOf(0, 1, 2, 4, 5, 6).withIndex()) {
+				val size = if (large(kind)) 2.4 else 1.0
+				look(Vector3d(i * 6 + 0.5, if (large(kind)) -57.5 else -58.5, -19.0), 1.7 * size, 1.0 * size, 2.2 * size)
+				takeScreenshot("look_${kinds[kind].id.path}_closed")
+			}
+			look(Vector3d(0.5, -57.5, 20.0), 2.5, 1.0, 4.5)
 			takeScreenshot("look_styled")
-			look(Vector3d(13.6, -58.5, 40.5), 0.0, 0.6, 5.0)
+			look(Vector3d(13.6, -58.0, 40.5), 0.0, 0.3, 3.4)
 			takeScreenshot("look_items")
 		}
 	}
