@@ -35,7 +35,8 @@
       "astronautics:module_plan",
       "astronautics:flight_computer",
       "astronautics:flight_program",
-      "astronautics:survey_scanner"
+      "astronautics:survey_scanner",
+      "astronautics:gps_transmitter"
     ]
   }
 }

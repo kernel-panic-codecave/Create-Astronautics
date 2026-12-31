@@ -1,8 +1,9 @@
-// 1.21.1	2026-12-31T02:34:54.415907262	Create: Astronautics/Block States
+// 1.21.1	2026-12-31T15:01:37.598775709	Create: Astronautics/Block States
 9f8bc3427ab2180e8e9ee2e6d57005e15ed9b6b2 assets/astronautics/blockstates/atmospheric_thruster.json
 ebeac94d55af20f3b2a1b406bbcde72d486271b0 assets/astronautics/blockstates/bounding.json
 b7d43c7e9f3c42cb6028a54ce1f0c7df34304458 assets/astronautics/blockstates/control_panel.json
 836ed79b3f53b89aabba8edd63f22512662ff038 assets/astronautics/blockstates/flight_computer.json
+9c3da3fd34fee8964d008be2d8fe74c5fc4d9118 assets/astronautics/blockstates/gps_transmitter.json
 ae2109c221092390ca614b534f2e494c307ee2fd assets/astronautics/blockstates/gyroscope.json
 a5eef54a8a526b9c0a8a7d39dc361d29c910f2ec assets/astronautics/blockstates/helm_seat.json
 86be1f5b62f7008a094507d95dc561b4b5a923bf assets/astronautics/blockstates/hydrogen_thruster.json
@@ -14,6 +15,7 @@ a4737970d3cb4982919f79db4c7631ec1bef3da8 assets/astronautics/blockstates/rcs_jet
 53cbacf4d982e0b13e6ce164550db8479c2f90a5 assets/astronautics/blockstates/survey_scanner.json
 3ca696c9bd77dee8c33ffcb62deaab81343efe12 assets/astronautics/models/block/atmospheric_thruster.json
 85c701d80e4572b606201f6720ff1e39979eaa78 assets/astronautics/models/block/bounding.json
+4704fc6940a00f3fc8c8c43692dc71f7dceef2f8 assets/astronautics/models/block/gps_transmitter.json
 3ca696c9bd77dee8c33ffcb62deaab81343efe12 assets/astronautics/models/block/hydrogen_thruster.json
 e4361cb5b7230b0356d60335e5d4f1ae5da6038c assets/astronautics/models/block/ion_thruster.json
 a8c6a4e8c32abfa023b7cb684473f2793d1e7b86 assets/astronautics/models/block/large_atmospheric_thruster.json
@@ -24,6 +26,7 @@ ce7235c4d4c7dd750b3a9c9a0775aaf4cd167da0 assets/astronautics/models/block/large_
 dfde629e7e3ced128184c73b2e6df4ecd89b91fc assets/astronautics/models/item/atmospheric_thruster.json
 f3c580d6d6b6d69a4e3a0ea6f2378b93634b2e09 assets/astronautics/models/item/control_panel.json
 670463be399192b68e3cb50b4b484dbeb31e0ca3 assets/astronautics/models/item/flight_computer.json
+cd46836e40c3c63dbac606e728360f036e2e0e58 assets/astronautics/models/item/gps_transmitter.json
 ec6555dcbf0b8f6ac326f20ae420ba055d899648 assets/astronautics/models/item/gyroscope.json
 85a8ccb7ca18b7120cdb72ba1a13bb085b1ec936 assets/astronautics/models/item/helm_seat.json
 61caa7d47eb2277c277de4b05fdc900f8371dc9c assets/astronautics/models/item/hydrogen_thruster.json

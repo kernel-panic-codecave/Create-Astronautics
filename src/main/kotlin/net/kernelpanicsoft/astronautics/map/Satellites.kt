@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.sqrt
 
 /**
+ * Satellites: ships with a survey scanner or a GPS transmitter on them, and whoever each is for; GPS ones only their places ([Gps] has the rest).
  * Survey satellites (docs/space.md: Survey satellites): ships with a survey scanner on them (content/survey), each mapping the ground of the
  * planet it's in orbit round, a strip under its way as wide as it's high ([Survey]). Worked out from its orbit, so it goes on with nobody near
  * and nothing loaded. What one's seen is told to whoever its owner says; and one who's no longer told keeps what they had ([Data.kept]).
@@ -37,6 +38,9 @@ import kotlin.math.sqrt
 object Satellites {
 	/** Who has what a satellite sees, besides its owner: those chosen, those of the owner's team, or everyone. */
 	enum class Access { CHOSEN, TEAM, EVERYONE }
+
+	/** What one's for: mapping what it passes over, or saying where those in sight of it are ([Gps]). */
+	enum class Kind { SURVEY, GPS }
 
 	/** A planet or moon: its star, and its path in that one's system. */
 	data class Planet(val star: Long, val path: String)
@@ -49,6 +53,7 @@ object Satellites {
 
 	/** One of them, by its scanner's [id]. */
 	class Satellite(val id: UUID) {
+		var kind = Kind.SURVEY
 		var owner: UUID? = null
 		var ownerName = ""
 		var access = Access.CHOSEN
@@ -66,12 +71,17 @@ object Satellites {
 		val had = HashMap<UUID, String>()
 		/** How long its ship's been loaded with no word of its scanner (ticks). */
 		var silent = 0
+		/** The constellation it's one of ([Constellations]): who has it is as that says. */
+		var plan: UUID? = null
 
-		fun has(server: MinecraftServer, who: UUID, name: String): Boolean = who == owner || when (access) {
-			Access.CHOSEN -> who in chosen
-			Access.TEAM -> server.scoreboard.getPlayersTeam(ownerName)?.let { it === server.scoreboard.getPlayersTeam(name) } == true
-			Access.EVERYONE -> true
-		}
+		fun has(server: MinecraftServer, who: UUID, name: String): Boolean = has(server, owner, ownerName, access, chosen.keys, who, name)
+	}
+
+	/** Whether [who] has what's [owner]'s and for [access] and the [chosen]. */
+	fun has(server: MinecraftServer, owner: UUID?, ownerName: String, access: Access, chosen: Collection<UUID>, who: UUID, name: String): Boolean = who == owner || when (access) {
+		Access.CHOSEN -> who in chosen
+		Access.TEAM -> server.scoreboard.getPlayersTeam(ownerName)?.let { it === server.scoreboard.getPlayersTeam(name) } == true
+		Access.EVERYONE -> true
 	}
 
 	class Data : SavedData() {
@@ -83,12 +93,14 @@ object Satellites {
 			tag.put("Satellites", ListTag().apply {
 				for (each in satellites.values) add(CompoundTag().apply {
 					putUUID("Id", each.id)
+					putString("Kind", each.kind.name)
 					each.owner?.let { putUUID("Owner", it) }
 					putString("OwnerName", each.ownerName)
 					putString("Access", each.access.name)
 					put("Chosen", names(each.chosen))
 					put("Had", names(each.had))
 					each.ship?.let { putUUID("Ship", it) }
+					each.plan?.let { putUUID("Plan", it) }
 					each.over?.let { putLong("Star", it.star); putString("Over", it.path) }
 					putDouble("Until", each.until)
 					put("Seen", seen(each.seen))
@@ -113,11 +125,13 @@ object Satellites {
 			fun load(tag: CompoundTag, registries: HolderLookup.Provider) = Data().apply {
 				for (each in tag.getList("Satellites", Tag.TAG_COMPOUND.toInt())) (each as CompoundTag).let {
 					val satellite = Satellite(it.getUUID("Id")).also { made -> satellites[made.id] = made }
+					satellite.kind = Kind.valueOf(it.getString("Kind"))
 					if (it.hasUUID("Owner")) satellite.owner = it.getUUID("Owner")
 					satellite.ownerName = it.getString("OwnerName")
 					satellite.access = Access.valueOf(it.getString("Access"))
 					satellite.chosen = names(it, "Chosen")
 					satellite.had += names(it, "Had")
+					if (it.hasUUID("Plan")) satellite.plan = it.getUUID("Plan")
 					if (it.hasUUID("Ship")) satellite.ship = it.getUUID("Ship")
 					if (it.contains("Over")) satellite.over = Planet(it.getLong("Star"), it.getString("Over"))
 					satellite.until = it.getDouble("Until")
@@ -141,12 +155,12 @@ object Satellites {
 	}
 
 	/** Told by a scanner that's loaded, now and then: it's on [ship] (null: on none), and whose it is. */
-	fun heard(server: MinecraftServer, id: UUID, ship: UUID?, owner: UUID?, ownerName: String, access: Access, chosen: Map<UUID, String>) {
+	fun heard(server: MinecraftServer, id: UUID, kind: Kind, ship: UUID?, owner: UUID?, ownerName: String, access: Access, chosen: Map<UUID, String>) {
 		val data = data(server)
-		val it = data.satellites[id] ?: if (ship == null) return else Satellite(id).also { made -> data.satellites[id] = made; made.until = LocalFrames.now(server) }
+		val it = data.satellites[id] ?: if (ship == null) return else Satellite(id).also { made -> data.satellites[id] = made; made.kind = kind; made.until = LocalFrames.now(server) }
 		it.silent = 0
-		if (it.ship == ship && it.owner == owner && it.ownerName == ownerName && it.access == access && it.chosen == chosen) return
-		it.ship = ship; it.owner = owner; it.ownerName = ownerName; it.access = access; it.chosen = chosen
+		if (it.kind == kind && it.ship == ship && it.owner == owner && it.ownerName == ownerName && it.access == access && it.chosen == chosen) return
+		it.kind = kind; it.ship = ship; it.owner = owner; it.ownerName = ownerName; it.access = access; it.chosen = chosen
 		if (ship == null) it.over = null
 		data.setDirty()
 	}
@@ -183,10 +197,11 @@ object Satellites {
 		val galaxy = GalaxyWorld.of(server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return false))
 		val body = play.body(orbit.round) ?: return false
-		if (body.body?.let(GlobeMaps::mapped) != true || !SphereFrames.hasGround(server, star, body)) return false
+		if (satellite.kind == Kind.SURVEY && body.body?.let(GlobeMaps::mapped) != true || !SphereFrames.hasGround(server, star, body)) return false
 		val r = orbit.r.toDoubleArray()
 		satellite.high = (sqrt(r.sumOf { it * it }) - body.radius) * SphereFrames.SYSTEM_GRID
 		val planet = Planet(star, body.path).also { satellite.over = it }
+		if (satellite.kind == Kind.GPS) return false
 		// (Just come there: from now on.)
 		if (was != planet) return false
 		val seen = satellite.seen.getOrPut(planet) { Seen() }

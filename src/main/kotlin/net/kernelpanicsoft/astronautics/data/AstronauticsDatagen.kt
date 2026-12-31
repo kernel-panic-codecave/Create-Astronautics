@@ -305,8 +305,9 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				// (A dish on a foot, looking out of the face it's put on.)
 				val scanner = blockModels().getBuilder("survey_scanner").parent(blockModels().getExistingFile(mcLoc("block/block")))
 					.texture("body", mcLoc("block/iron_block")).texture("dark", mcLoc("block/polished_blackstone")).texture("lens", mcLoc("block/amethyst_block")).texture("gold", mcLoc("block/gold_block")).texture("particle", mcLoc("block/iron_block"))
+				var satellite = scanner
 				fun part(x: Float, y: Float, z: Float, toX: Float, toY: Float, toZ: Float, texture: String) {
-					scanner.element().from(x, y, z).to(toX, toY, toZ).allFaces { side, face ->
+					satellite.element().from(x, y, z).to(toX, toY, toZ).allFaces { side, face ->
 						when (side) {
 							Direction.DOWN -> face.uvs(x, 16 - toZ, toX, 16 - z)
 							Direction.UP -> face.uvs(x, z, toX, toZ)
@@ -327,6 +328,17 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				part(6.5f, 10f, 6.5f, 9.5f, 14f, 9.5f, "#lens")
 				directionalBlock(AstronauticsBlocks.SURVEY_SCANNER.get(), scanner)
 				simpleBlockItem(AstronauticsBlocks.SURVEY_SCANNER.get(), scanner)
+				// (A plate with four rods standing on it round a taller one, on the same foot.)
+				satellite = blockModels().getBuilder("gps_transmitter").parent(blockModels().getExistingFile(mcLoc("block/block")))
+					.texture("body", mcLoc("block/iron_block")).texture("dark", mcLoc("block/polished_blackstone")).texture("tip", mcLoc("block/lapis_block")).texture("gold", mcLoc("block/gold_block")).texture("particle", mcLoc("block/iron_block"))
+				part(3f, 0f, 3f, 13f, 3f, 13f, "#dark")
+				part(5f, 3f, 5f, 11f, 5f, 11f, "#gold")
+				part(1f, 5f, 1f, 15f, 7f, 15f, "#body")
+				part(2f, 7f, 2f, 14f, 8f, 14f, "#dark")
+				for (rx in listOf(3f, 11f)) for (rz in listOf(3f, 11f)) { part(rx, 8f, rz, rx + 2f, 11f, rz + 2f, "#gold"); part(rx, 11f, rz, rx + 2f, 12f, rz + 2f, "#tip") }
+				part(7f, 8f, 7f, 9f, 13f, 9f, "#gold"); part(6.5f, 13f, 6.5f, 9.5f, 14f, 9.5f, "#tip")
+				directionalBlock(AstronauticsBlocks.GPS_TRANSMITTER.get(), satellite)
+				simpleBlockItem(AstronauticsBlocks.GPS_TRANSMITTER.get(), satellite)
 			}
 			itemModels {
 				// (The Ponder index's black hole: a flat item.)

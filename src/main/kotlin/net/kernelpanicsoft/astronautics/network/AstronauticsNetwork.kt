@@ -9,9 +9,11 @@ import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovSync
 import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovWarpControl
 import net.kernelpanicsoft.astronautics.content.krasnikov.WarpTrainSync
-import net.kernelpanicsoft.astronautics.content.survey.SurveyScanner
+import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlocks
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Constellations
+import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.map.SharedMaps
 import net.kernelpanicsoft.astronautics.map.Structures
@@ -53,7 +55,9 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			SharedMaps.Sharing::class,
 			SharedMaps.Want::class,
 			SharedMaps.Tile::class,
-			SurveyScanner.Show::class,
+			SatelliteBlocks.Show::class,
+			Gps.Told::class,
+			Constellations.Told::class,
 			SpaceClock.Told::class,
 			TimeWarp.Told::class,
 			Weather.Told::class,
@@ -71,7 +75,8 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 		)
 		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, NavballModule.Hold::class, FlightComputers.Edit::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
 			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class, ShipOrbits.Ask::class, TimeWarp.Ask::class,
-			Satellites.Ask::class, Structures.Ask::class, SharedMaps.Have::class, SharedMaps.Give::class, SurveyScanner.Set::class)
+			Satellites.Ask::class, Structures.Ask::class, SharedMaps.Have::class, SharedMaps.Give::class, SatelliteBlocks.Set::class,
+			Constellations.Ask::class, Constellations.Keep::class, Constellations.Drop::class)
 		register()
 	}
 }

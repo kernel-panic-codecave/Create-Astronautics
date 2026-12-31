@@ -7,6 +7,8 @@ import net.kernelpanicsoft.astronautics.client.space.NovaFlash
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Constellations
+import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
@@ -63,6 +65,8 @@ object MapClient {
 		MapSurvey.init()
 		FlightComputerBlock.onOpen = { open() }
 		MapSharing.init()
+		Gps.onTold = Guide::told
+		Constellations.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.satellites?.told(told) }
 		ShipOrbits.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.told(told) }
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick() }
 		NeoForge.EVENT_BUS.addListener<ClientPlayerNetworkEvent.LoggingOut> { leave(true) }
@@ -75,7 +79,7 @@ object MapClient {
 	private fun leave(wait: Boolean) {
 		here?.let { it.textures.close(); it.map.close(wait) }
 		here = null
-		if (wait) MapSurvey.forget()
+		if (wait) { MapSurvey.forget(); Guide.forget() }
 	}
 
 	private fun tick() {
@@ -96,6 +100,7 @@ object MapClient {
 		}
 		while (MAP.consumeClick()) open()
 		WarpBar.tick()
+		Guide.tick()
 		while (WAYPOINT.consumeClick()) here?.let { game.setScreen(WaypointScreen(null, it.waypoints, null, newWaypoint())) }
 		while (MINIMAP.consumeClick()) {
 			AstronauticsConfig.Client.Map.minimap = !AstronauticsConfig.Client.Map.minimap

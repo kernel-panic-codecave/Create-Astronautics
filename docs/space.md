@@ -1191,7 +1191,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
-4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS; 6. walking routes; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
+4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS (built, but for the autopilot's part) and the satellite planner; 6. walking routes, then the plane's and wheeled craft's autopilots for short trips; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
@@ -1206,6 +1206,32 @@ Over them a pyramid of painted tiles, each pixel the mean of four, height too, s
 Everything but the reading of a loaded chunk's columns and the upload of a finished picture is on the map's own thread. A chunk is read as it loads, then
 again in turn while it's near. Past a planet's edges the map's drawn again as its ground folds (PlanetNoise.Shape.onto), so it has no edge.
 A level with a roof (the Nether) is mapped at the height you're at.
+
+### GPS
+
+The user's, 2026-12-31 (map/Gps, client/map/Guide): a ship with a **GPS transmitter** on it, left in orbit, is a positioning satellite. It reaches what's in
+straight sight of it: 41% of Earth from 6,176 km, where it stays over one spot; 14% from 500 km; 2% from 52 km.
+- **It takes three** ("gps normally triangulates"): a place is the crossing of its distances from three. With one in sight of someone they're somewhere in a
+  circle 1,500 blocks about, with two 400; and that's all the server tells. The fourth of real GPS, for the clocks, is left out.
+- **Who's seen:** players and their ships, live, however far apart, by satellites both have. A **public** one tells anyone where they are themself, and nobody
+  where anyone else is (Gps.together): that takes a team, or a satellite shared with chosen players.
+- **Whose a ship is:** whoever was nearest as it was first seen, so whoever built it (map/ShipOwners). The system's map shows only your own and those of
+  who you share satellites with (it was every ship, to everyone), and nobody's.
+- **The way there:** a waypoint, member or ship clicked on the map: a line to it, how far, and how long at the speed it's come nearer to, on the minimap and in
+  the world too. It takes an exact place for you. Along the land comes with the walking routes.
+- **The autopilot** (to come, once it's merged): sent to a waypoint, a member (followed till the last approach) or a shared ship, and to no other's; it lands right on the
+  spot where three see it, a few hundred blocks off where they don't.
+
+### The satellite planner
+
+The user's, 2026-12-31 (physics Constellation, map/Constellations, client/map/ConstellationView): a button on the system's map plans satellites that go up together
+round the world that's looked at.
+- **Picked:** what for (GPS, survey), how high, over all of it or one side; it says the fewest that do it. For exact places all over Earth: 10 at 6,176 km, 13 at 2,000,
+  31 at 500, a plane each (Walker's patterns, looked through). Over one side: three over the equator that turn with it.
+- **Shown:** each one's place and way round, and the ground marked by how many see it (red none, green three).
+- **Set together:** who they're for is set once for all of it, and changed for all of it, one player clicked to add them; its maker's satellites take that as they come to
+  their places, far off and unloaded too, and their own blocks' screens only show it. Whoever it's for sees the plan as well.
+- **To come:** ships sent to their places by the autopilot (a place is a ship to meet that isn't there), and kept to them; then a carrier that drops several.
 
 ## Probes
 
