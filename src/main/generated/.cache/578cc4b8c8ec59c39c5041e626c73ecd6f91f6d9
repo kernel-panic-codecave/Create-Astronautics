@@ -1,4 +1,6 @@
-// 1.21.1	2026-12-31T09:23:17.725993862	Create: Astronautics/Block States
+// 1.21.1	2026-12-31T10:05:22.832704011	Create: Astronautics/Block States
+8e1c9e90891cdd745f0b25489840a47d45db21c2 assets/astronautics/blockstates/accelerator_chamber.json
+f5396b3fc3b22853f5bfa5fca96bf697a4aef6cf assets/astronautics/blockstates/accelerator_ring.json
 9f8bc3427ab2180e8e9ee2e6d57005e15ed9b6b2 assets/astronautics/blockstates/atmospheric_thruster.json
 ebeac94d55af20f3b2a1b406bbcde72d486271b0 assets/astronautics/blockstates/bounding.json
 69b04c96c3833a147c77ce35071e4e758f69b1f8 assets/astronautics/blockstates/compact_warp_drive.json
@@ -19,6 +21,7 @@ c87d33be50b46c9065e1c63c428af7b1d5778e67 assets/astronautics/blockstates/synchro
 25abd53b30ce5025823b6176cc729fdd792b1708 assets/astronautics/blockstates/synchrotron_ring.json
 3819f90f583a51d94a35d0dd29415813f08929e4 assets/astronautics/blockstates/warp_coil.json
 9562cc1cb6a89e68c3ae867bdc4736d604cf3978 assets/astronautics/blockstates/warp_core.json
+5c4d6cdb4c243eeb0f518806435173995d07831e assets/astronautics/models/block/accelerator_ring.json
 3ca696c9bd77dee8c33ffcb62deaab81343efe12 assets/astronautics/models/block/atmospheric_thruster.json
 85c701d80e4572b606201f6720ff1e39979eaa78 assets/astronautics/models/block/bounding.json
 3ca696c9bd77dee8c33ffcb62deaab81343efe12 assets/astronautics/models/block/hydrogen_thruster.json
@@ -31,6 +34,7 @@ ce7235c4d4c7dd750b3a9c9a0775aaf4cd167da0 assets/astronautics/models/block/large_
 9ba37e6719fa1ae0ad16852ee1eeb7220060998f assets/astronautics/models/block/survey_scanner.json
 5c4d6cdb4c243eeb0f518806435173995d07831e assets/astronautics/models/block/synchrotron_ring.json
 3125b556cf716c6d768a737f7aac234ecf972fee assets/astronautics/models/block/warp_coil.json
+631a2efa7fb6d7dc98271c3598198dd35a085f08 assets/astronautics/models/item/accelerator_chamber.json
 dfde629e7e3ced128184c73b2e6df4ecd89b91fc assets/astronautics/models/item/atmospheric_thruster.json
 eacd7f4a681762ee1cfe2560ead836164671c414 assets/astronautics/models/item/compact_warp_drive.json
 f3c580d6d6b6d69a4e3a0ea6f2378b93634b2e09 assets/astronautics/models/item/control_panel.json
