@@ -35,23 +35,34 @@ object NavballPick {
 		Matrix4f().translate(0.5f, 0.5f, 0.5f).also { PanelLook.orient(panel, it) }.translate(-0.5f, -0.5f, -0.5f)
 			.mul(PanelLook.NavballLook.ball(PanelSlots.frame(panel.blockState.getValue(ControlPanelBlock.SHAPE), fitted.slot, fitted.wide)))
 
-	/** Where [mark] is on it, on the ball's face (the level's place, or its ship's plot's); null if it's round the back, or there's none. */
+	/** Where this player looks from, in [panel]'s block's frame, its ship's or the level's: the camera, or in the third person their eyes. */
+	fun eye(panel: ControlPanelBlockEntity): Vector3f? {
+		val minecraft = Minecraft.getInstance()
+		val player = minecraft.player ?: return null
+		val seen = if (minecraft.options.cameraType.isFirstPerson) minecraft.gameRenderer.mainCamera.position else Sable.HELPER.projectOutOfSubLevel(player.level(), player.getEyePosition(1f))
+		val eye = Vector3d(seen.x, seen.y, seen.z)
+		(Sable.HELPER.getContaining(panel) as? ClientSubLevel)?.renderPose()?.transformPositionInverse(eye)
+		return panel.blockPos.let { Vector3f((eye.x - it.x).toFloat(), (eye.y - it.y).toFloat(), (eye.z - it.z).toFloat()) }
+	}
+
+	/** Where [mark] is on it, on the ball's face (the level's place, or its ship's plot's); null if it's out of this player's sight, or there's none. */
 	fun where(panel: ControlPanelBlockEntity, fitted: FittedModule, mark: FlightMark): Vec3? {
 		val at = effect(panel).attitude
 		val way = at.marks.firstOrNull { it.first == mark }?.second?.let { PanelLook.NavballLook.shown(at, it) }?.takeIf { it.z > 0.1f } ?: return null
-		val p = frame(panel, fitted).transformPosition(way.normalize(PanelLook.NavballLook.RADIUS))
+		val frame = frame(panel, fitted)
+		val from = Matrix4f(frame).invert().transformPosition(eye(panel) ?: return null)
+		way.normalize(PanelLook.NavballLook.RADIUS)
+		if (from.sub(way).normalize().dot(way) < 0.15f * PanelLook.NavballLook.RADIUS) return null
+		val p = frame.transformPosition(way)
 		return Vec3.atLowerCornerOf(panel.blockPos).add(p.x.toDouble(), p.y.toDouble(), p.z.toDouble())
 	}
 
 	/** The mark clicked, from this player's eye toward [at]; null for none near there. */
-	private fun mark(panel: ControlPanelBlockEntity, fitted: FittedModule, at: Vec3): FlightMark? {
-		val eye = Minecraft.getInstance().player?.getEyePosition(1f)?.let { Vector3d(it.x, it.y, it.z) } ?: return null
-		(Sable.HELPER.getContaining(panel) as? ClientSubLevel)?.renderPose()?.transformPositionInverse(eye)
+	fun mark(panel: ControlPanelBlockEntity, fitted: FittedModule, at: Vec3): FlightMark? {
 		val into = frame(panel, fitted).invert()
+		val from = into.transformPosition(eye(panel) ?: return null)
 		val pos = panel.blockPos
-		fun its(x: Double, y: Double, z: Double) = into.transformPosition(Vector3f((x - pos.x).toFloat(), (y - pos.y).toFloat(), (z - pos.z).toFloat()))
-		val from = its(eye.x, eye.y, eye.z)
-		val way = its(at.x, at.y, at.z).sub(from).normalize()
+		val way = into.transformPosition(Vector3f((at.x - pos.x).toFloat(), (at.y - pos.y).toFloat(), (at.z - pos.z).toFloat())).sub(from).normalize()
 		// (Where that meets the ball first.)
 		val r = PanelLook.NavballLook.RADIUS
 		val b = from.dot(way)

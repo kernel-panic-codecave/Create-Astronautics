@@ -223,10 +223,16 @@ class MapClientTest {
 			val (mark, at) = computeOnClient { mc -> ball(mc).let { (panel, fitted) ->
 				FlightMark.entries.filter { it != (FlightMark.of(panel.settings[ControlChannels.SAS_MODE.get()])) }.firstNotNullOfOrNull { mark -> NavballPick.where(panel, fitted, mark)?.let { mark to it } }
 			} } ?: error("no mark in sight on the navball")
-			runOnClient { mc -> mc.gameMode!!.useItemOn(mc.player!!, InteractionHand.MAIN_HAND, BlockHitResult(at, Direction.UP, ball(mc).first.blockPos, false)) }
+			// (Where a look at it from their eye meets the panel's shape, as the game has it.)
+			val done = computeOnClient { mc ->
+				val (panel, fitted) = ball(mc)
+				val eye = NavballPick.eye(panel)!!.let { Vec3(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }.add(Vec3.atLowerCornerOf(panel.blockPos))
+				val hit = panel.blockState.getShape(mc.level!!, panel.blockPos).clip(eye, eye.lerp(at, 1.5), panel.blockPos) ?: error("a look at $mark on the ball misses the panel")
+				"${mc.gameMode!!.useItemOn(mc.player!!, InteractionHand.MAIN_HAND, hit)}, picked ${NavballPick.mark(panel, fitted, hit.location)}"
+			}
 			waitTicks(5)
 			val set = computeOnClient { mc -> FlightMark.of(ball(mc).first.settings[ControlChannels.SAS_MODE.get()]) }
-			check(set == mark) { "$mark clicked on the navball, SAS holds $set" }
+			check(set == mark) { "$mark clicked on the navball, SAS holds $set ($done)" }
 			waitTicks(160)
 			val off = computeOnClient { Navball.attitude()!!.let { now -> now.marks.toMap()[mark]!!.dot(now.forward) } }
 			CreateAstronautics.LOGGER.info("Map: columns apart, navball's {} clicked: the nose is {} of it", mark, off)

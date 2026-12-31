@@ -862,8 +862,10 @@ push that way. For KSP's flight, by roles:
   (ComputerCraft can drive the same.)
   **Built, its first step** (the look and the order agreed with the user, 2026-12-30): the panels and their corners, the seat, the
   yoke, a throttle lever, a bank of four switches, an engine-cut button, gauges and the navball (`content/flight/panel`, drawn by
-  `client/flight/PanelLook`); the cockpit and control seat are gone. Still to come: actions on the hotbar and holding the navball's
-  marks; groups of engines, stage, gimbal and warp; holographic boxes; frequencies.
+  `client/flight/PanelLook`); the cockpit and control seat are gone. **Its second** (the same night): the ship's
+  actions on the hotbar (`client/flight/HelmBar`: SAS, a page of marks to hold, RCS, dampeners, engines, full, cut, let go), and SAS holding the
+  navball's marks, picked there or clicked on the ball (`content/flight/FlightMarks`: worked out the same on the server as the ball's
+  are drawn). Still to come: holding a target or a burn; groups of engines, stage, gimbal and warp; holographic boxes; frequencies.
   - **How it's kept:** what a ship's set to (ShipSettings: throttle, SAS, RCS, dampeners, engines) is on every panel aboard, each change
     numbered, the latest the ship's; so it goes wherever the blocks go, and a panel put aboard later takes it up. On the ground, panels that
     touch are one. The throttle stays as it's left with nobody aboard.
@@ -1114,7 +1116,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
 - **True north is up,** not the blocks' (Guyou's, above); the minimap turns with you or stays north up.
 - **In space, the navball** (the user's, 2026-12-30: "in space the map can have the ksp navball"; built: client/map/Navball): in the minimap's corner,
   and on the map screen at its foot, what the panel's module will be (Dampeners…, The navball): the nose the ship's if you fly it, else your own look; against
-  the body whose sphere you're in; the orbit's six marks, speed and height. SAS holding a clicked mark, targets and burns come with the flight computer.
+  the body whose sphere you're in; the orbit's six marks, speed and height. SAS holds a mark clicked on a panel's navball; targets and burns come with the flight computer.
 - **Its own scale** (the user's: as the other two mods'): the minimap, waypoints in the world, and the map with the marks on it are sized by the window,
   not by the interface's scale (MapLook.pixels: Auto; or the interface's, or so many pixels); only the map screen's buttons and words follow that.
 - **Latitude and longitude** (the user's): told under the blocks' numbers, yours and the mouse's, and on the minimap; and their lines over the map
