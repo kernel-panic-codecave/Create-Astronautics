@@ -5,6 +5,7 @@ import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.networking.ServerboundPacket
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.ShipOwners
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.network.UuidSerializer
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
@@ -33,12 +34,12 @@ object ShipOrbits {
 	@Serializable
 	data class Ship(@Serializable(with = UuidSerializer::class) val id: UUID, val name: String?, val round: String, val r: List<Double>, val v: List<Double>, val pace: Double = 1.0)
 
-	/** To the server: which are in [star]'s system? */
+	/** To the server: which are in [star]'s system (those the player may know of: [ShipOwners.shows])? */
 	@Serializable
 	data class Ask(val star: Long) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) {
 			val player = context.player as? ServerPlayer ?: return
-			AstronauticsNetwork.toPlayer(player, of(player.server, star))
+			AstronauticsNetwork.toPlayer(player, of(player.server, star).let { told -> told.copy(ships = told.ships.filter { ShipOwners.shows(player, it.id) }) })
 		}
 	}
 

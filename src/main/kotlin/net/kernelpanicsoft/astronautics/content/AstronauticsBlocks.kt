@@ -41,8 +41,9 @@ import net.kernelpanicsoft.astronautics.content.maglev.Maglev
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogey
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogeyBlock
 import net.kernelpanicsoft.astronautics.content.maglev.MaglevBogeyBlockEntity
-import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlock
-import net.kernelpanicsoft.astronautics.content.survey.SurveyScannerBlockEntity
+import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlock
+import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlockEntity
+import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlock
 import net.kernelpanicsoft.astronautics.content.warp.WarpCoilBlockEntity
@@ -186,13 +187,18 @@ object AstronauticsBlocks {
 		GyroscopeBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(3.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion())
 	}
 	/** What makes a ship left in orbit a satellite ([Satellites]). */
-	val SURVEY_SCANNER: DeferredBlock<SurveyScannerBlock> = BLOCKS.register("survey_scanner") { ->
-		SurveyScannerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion())
+	val SURVEY_SCANNER: DeferredBlock<SatelliteBlock> = BLOCKS.register("survey_scanner") { ->
+		SatelliteBlock(Satellites.Kind.SURVEY, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion())
 	}
-	val SURVEY_SCANNER_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<SurveyScannerBlockEntity>> = BLOCK_ENTITY_TYPES.register("survey_scanner") { ->
-		BlockEntityType.Builder.of(::SurveyScannerBlockEntity, SURVEY_SCANNER.get()).build(null)
+	/** The same, but what it does for whoever it's shared with is say where they are ([Gps]). */
+	val GPS_TRANSMITTER: DeferredBlock<SatelliteBlock> = BLOCKS.register("gps_transmitter") { ->
+		SatelliteBlock(Satellites.Kind.GPS, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion())
+	}
+	val SATELLITE_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<SatelliteBlockEntity>> = BLOCK_ENTITY_TYPES.register("satellite") { ->
+		BlockEntityType.Builder.of(::SatelliteBlockEntity, SURVEY_SCANNER.get(), GPS_TRANSMITTER.get()).build(null)
 	}
 	val SURVEY_SCANNER_ITEM = ITEMS.register("survey_scanner") { -> BlockItem(SURVEY_SCANNER.get(), Item.Properties()) }
+	val GPS_TRANSMITTER_ITEM = ITEMS.register("gps_transmitter") { -> BlockItem(GPS_TRANSMITTER.get(), Item.Properties()) }
 	/** What a ship's flown from ([ControlPanelBlock]): its modules are ControlModules'; and a seat to sit at it in. */
 	val CONTROL_PANEL: DeferredBlock<ControlPanelBlock> = BLOCKS.register("control_panel") { ->
 		ControlPanelBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(2.0f, 6.0f).sound(SoundType.NETHERITE_BLOCK).noOcclusion().dynamicShape())
@@ -265,6 +271,7 @@ object AstronauticsBlocks {
 				output.accept(FLIGHT_COMPUTER_ITEM.get())
 				output.accept(FLIGHT_PROGRAM.get())
 				output.accept(SURVEY_SCANNER_ITEM.get())
+				output.accept(GPS_TRANSMITTER_ITEM.get())
 			}
 			.build()
 	}
