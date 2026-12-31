@@ -59,7 +59,8 @@ class JoinedStyleClientTest {
 					(state.block as MultiblockMain).build(level, at, state)
 					style(at, material)
 				}
-				wall(level, thruster, 2, 1, andesite)
+				// (Its casing's the block of it away from its nozzle.)
+				wall(level, thruster.north(), 2, 1, andesite)
 				val blocks = wall(level, ship, 1, 0, brass) + ship
 				level.setBlock(ship, wheel, Block.UPDATE_ALL)
 				style(ship, brass)
@@ -90,7 +91,7 @@ class JoinedStyleClientTest {
 			val (tiles, taken) = joined(inWall)
 			check(tiles == setOf(SheetTile(6, 6)) && taken) { "a wheel in a wall of its casing has tiles $tiles, and is taken for casing: $taken" }
 			val (two, _) = joined(pair[0])
-			check(two.size == 1 && two.first() != SheetTile(0, 0) && two.first() != SheetTile(6, 6)) { "two wheels side by side: the first has tiles $two" }
+			check(two == setOf(SheetTile(0, 2))) { "two wheels side by side: the first has tiles $two" }
 			look("pair", pair[0], 3.0)
 			look("thruster", thruster, 6.5)
 			look("thruster_back", thruster, 6.5, -1)

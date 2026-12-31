@@ -74,11 +74,13 @@ object JoinedStyle {
 	}
 
 	private fun <T : FlightPartBlockEntity> surface(entity: T, look: FlightLook<T>, material: BlockState): List<SolidQuad> =
-		surfaces.computeIfAbsent(entity.blockState to material) {
-			look.parts(entity).filter { it.styleable }.flatMap { part ->
-				val mesh = FlightMeshes.meshes[part.mesh] ?: return@flatMap emptyList()
-				put(mesh.quads, SolidParts.placement(entity, look, part, mesh, null))
-			}
+		surfaces.computeIfAbsent(entity.blockState to material) { casing(entity, look) { true } }
+
+	/** [entity]'s casing, of those of its parts that are [of] it. */
+	private fun <T : BlockEntity> casing(entity: T, look: FlightLook<T>, of: (SolidPart) -> Boolean): List<SolidQuad> =
+		look.parts(entity).filter { it.styleable && of(it) }.flatMap { part ->
+			val mesh = FlightMeshes.meshes[part.mesh] ?: return@flatMap emptyList()
+			put(mesh.quads, SolidParts.placement(entity, look, part, mesh, null))
 		}
 
 	/** [quads] put by [place]: no longer cells of their own mesh. */
@@ -128,7 +130,7 @@ object JoinedStyle {
 		fun low(of: (Vector3f) -> Float) = floor(corners.minOf(of) + 0.01f).toInt() - 1
 		fun high(of: (Vector3f) -> Float) = ceil(corners.maxOf(of) - 0.01f).toInt()
 		val near = ArrayList<Any>()
-		val quads = ArrayList(own)
+		val quads = ArrayList<SolidQuad>()
 		val main = entity.blockPos
 		val parts = HashSet<BlockPos>().apply { add(main) }
 		for (at in BlockPos.betweenClosed(low { it.x }, low { it.y }, low { it.z }, high { it.x }, high { it.y }, high { it.z })) {
@@ -177,7 +179,9 @@ object JoinedStyle {
 			if (mesh == null || part.tile != null) Skin(joined.shift.target, JoinedCasing.whole(joined.shift.type), null, size)
 			else {
 				val back = SolidParts.placement(entity, look, part, mesh, null).invert()
-				Skin(joined.shift.target, null, JoinedCasing.tiles(mesh, put(joined.around, back), joined.shift.type), size)
+				// (And its other parts': its own faces, cut as they are, are looked at by its mesh.)
+				val others = casing(entity, look) { it.mesh != part.mesh || it.place != part.place }
+				Skin(joined.shift.target, null, JoinedCasing.tiles(mesh, put(joined.around + others, back), joined.shift.type), size)
 			}
 		}
 	}
