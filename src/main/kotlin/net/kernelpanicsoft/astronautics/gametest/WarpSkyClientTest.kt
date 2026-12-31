@@ -133,6 +133,7 @@ class WarpSkyClientTest {
 		(level.getBlockEntity(panel) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_LEFT, ControlModules.YOKE.get()))
 		val core = BlockPos(0, -4, 6)
 		put(core, AstronauticsBlocks.WARP_CORE.get().defaultBlockState().setValue(BlockStateProperties.FACING, Direction.NORTH))
+		(level.getBlockEntity(core) as WarpCoreBlockEntity).fill()
 		for (pos in WarpDrive.coils(core, Direction.Axis.Y, 2)) put(pos, AstronauticsBlocks.WARP_COIL.get().defaultBlockState())
 		return all
 	}

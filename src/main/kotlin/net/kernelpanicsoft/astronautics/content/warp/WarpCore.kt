@@ -8,6 +8,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueBoxTransform
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour
 import net.createmod.catnip.math.VecHelper
+import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.physics.WarpPower
 import net.kernelpanicsoft.astronautics.physics.WarpScale
@@ -18,6 +19,11 @@ import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.ItemInteractionResult
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelAccessor
@@ -27,7 +33,9 @@ import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.Vec3
+import net.neoforged.neoforge.items.IItemHandler
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -50,10 +58,25 @@ class WarpCoreBlock(properties: Properties, val compact: Boolean) : Block(proper
 	// (Drawn whole by its renderer, coils and all: WarpLook.)
 	override fun getRenderShape(state: BlockState): RenderShape = RenderShape.ENTITYBLOCK_ANIMATED
 
+	override fun useItemOn(stack: ItemStack, state: BlockState, level: Level, pos: BlockPos, player: Player, hand: InteractionHand, hit: BlockHitResult): ItemInteractionResult {
+		val core = getBlockEntity(level, pos)
+		val slot = WarpCoreBlockEntity.FUELS.indexOfFirst { stack.item === it() }
+		if (core == null || slot < 0) return super.useItemOn(stack, state, level, pos, player, hand, hit)
+		if (!level.isClientSide) {
+			val left = core.fuelled.insertItem(slot, stack.copy(), false)
+			if (!player.isCreative) player.setItemInHand(hand, left)
+			player.displayClientMessage(Component.translatable("message.astronautics.warp.fuelled", "%.2f".format(core.fuel(0)), "%.2f".format(core.fuel(1))), true)
+		}
+		return ItemInteractionResult.sidedSuccess(level.isClientSide)
+	}
+
 	override fun onRemove(state: BlockState, level: Level, pos: BlockPos, newState: BlockState, movedByPiston: Boolean) {
 		// (Its coils are blocks again; not when it's moved whole: Sable assembling a ship moves its blocks as a piston would.)
-		if (!state.`is`(newState.block) && !level.isClientSide && !movedByPiston)
+		if (!state.`is`(newState.block) && !level.isClientSide && !movedByPiston) {
+			// (Whole beads only: one begun's spent.)
+			getBlockEntity(level, pos)?.let { core -> for (slot in 0..1) core.fuelled.getStackInSlot(slot).let { if (!it.isEmpty) popResource(level, pos, it) } }
 			form(level, WarpDrive.coils(pos, state.getValue(BlockStateProperties.AXIS), state.getValue(WarpDrive.TIER)), false)
+		}
 		super.onRemove(state, level, pos, newState, movedByPiston)
 	}
 
@@ -109,6 +132,52 @@ class WarpCoreBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockS
 	private var asked = 0f
 	private var askedAt = 0L
 
+	/** How many beads it has in it of each it runs on ([FUELS]: exotic matter, degenerate), those it's on among them; and what's been told of that. */
+	private val held = DoubleArray(2)
+	private val told = DoubleArray(2)
+	fun fuel(slot: Int): Double = held[slot]
+
+	/** Whether there's what it runs on in it: some of each. */
+	val runs: Boolean get() = held.all { it > 0.0 } || AstronauticsConfig.Server.Flight.warpFuel <= 0.0
+
+	private fun hold(slot: Int, beads: Double) {
+		held[slot] = if (beads < 1e-9) 0.0 else beads
+		setChanged()
+		if (abs(held[slot] - told[slot]) > TOLD || (held[slot] == 0.0) != (told[slot] == 0.0)) {
+			held.copyInto(told)
+			if (level?.isClientSide == false) sendData()
+		}
+	}
+
+	/** Full of both. */
+	fun fill() = held.indices.forEach { hold(it, HOLDS.toDouble()) }
+
+	/** As beads are put in it, by hand or by pipe: they don't come out again. */
+	val fuelled = object : IItemHandler {
+		override fun getSlots() = held.size
+		override fun getStackInSlot(slot: Int): ItemStack = held[slot].toInt().let { if (it > 0) ItemStack(FUELS[slot](), it) else ItemStack.EMPTY }
+		override fun getSlotLimit(slot: Int) = HOLDS
+		override fun isItemValid(slot: Int, stack: ItemStack) = stack.item === FUELS[slot]()
+		override fun extractItem(slot: Int, amount: Int, simulate: Boolean): ItemStack = ItemStack.EMPTY
+
+		override fun insertItem(slot: Int, stack: ItemStack, simulate: Boolean): ItemStack {
+			if (stack.isEmpty || !isItemValid(slot, stack)) return stack
+			val taken = minOf(stack.count, (HOLDS - held[slot]).toInt())
+			if (taken <= 0) return stack
+			if (!simulate) hold(slot, held[slot] + taken)
+			return stack.copyWithCount(stack.count - taken)
+		}
+	}
+
+	// (Only one carrying its ship runs on anything: ShipWarp.)
+	override fun tick() {
+		super.tick()
+		val level = level ?: return
+		if (level.isClientSide || !formed || signal == 0 && asked <= 0f || warp <= 0.0) return
+		val takes = WarpPower.takes(power, warp, reach) / 20.0 * AstronauticsConfig.Server.Flight.warpFuel
+		if (takes > 0.0 && ShipWarp.drives(level).any { it.core === this }) for (slot in held.indices) hold(slot, held[slot] - takes)
+	}
+
 	/** How much power it has (one tier's, 1). */
 	val power: Double get() = if (compact) WarpPower.COMPACT else WarpPower.of(tier)
 
@@ -159,6 +228,11 @@ class WarpCoreBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockS
 		val strongest = if (formed) (WarpDrive.coils(worldPosition, axis, tier) + worldPosition).maxOf { level.getBestNeighborSignal(it) } else 0
 		if (asked > 0f && level.gameTime - askedAt > ASKED_FOR) ask(0f)
 		val reaches = ShipWarp.reach(this) ?: WarpDrive.TOP.toDouble()
+		// (Those aboard told, one that'd run but for want of fuel.)
+		if (!runs && warp > 0.0 && level.gameTime / 11 % 4 == 0L) ShipWarp.aboard(this)?.let { ship ->
+			val at = ship.logicalPose().position().let { Vec3(it.x(), it.y(), it.z()) }
+			for (player in level.players()) if (player.position().distanceTo(at) < NEAR) player.displayClientMessage(Component.translatable("message.astronautics.warp.dry"), true)
+		}
 		if (strongest != signal || abs(reaches - reach) > 0.01) {
 			signal = strongest
 			reach = reaches
@@ -170,12 +244,16 @@ class WarpCoreBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockS
 		super.write(tag, registries, clientPacket)
 		tag.putInt("Signal", signal)
 		tag.putDouble("Reach", reach)
+		tag.putDouble("Exotic", held[0])
+		tag.putDouble("Degenerate", held[1])
 		if (clientPacket) tag.putFloat("Asked", asked)
 	}
 
 	override fun read(tag: CompoundTag, registries: HolderLookup.Provider, clientPacket: Boolean) {
 		super.read(tag, registries, clientPacket)
 		signal = tag.getInt("Signal")
+		held[0] = tag.getDouble("Exotic")
+		held[1] = tag.getDouble("Degenerate")
 		if (tag.contains("Reach")) reach = tag.getDouble("Reach")
 		if (clientPacket) asked = tag.getFloat("Asked")
 	}
@@ -186,13 +264,24 @@ class WarpCoreBlockEntity(type: BlockEntityType<*>, pos: BlockPos, state: BlockS
 		if (!formed) return add(ChatFormatting.GRAY, "not_built")
 		if (!compact) add(ChatFormatting.GRAY, "tiers", tier, WarpDrive.TIERS)
 		if (reach < WarpDrive.TOP) add(ChatFormatting.AQUA, "reach", "%.1f".format(reach))
+		if (AstronauticsConfig.Server.Flight.warpFuel > 0.0) add(if (runs) ChatFormatting.AQUA else ChatFormatting.RED, "fuel", "%.2f".format(held[0]), "%.2f".format(held[1]), HOLDS)
 		add(ChatFormatting.GOLD, "now", "%.1f".format(warp))
 		return true
 	}
 
-	private companion object {
+	companion object {
+		/** What it runs on, some of each at once. */
+		internal val FUELS: List<() -> Item> = listOf({ AstronauticsBlocks.EXOTIC_MATTER.get() }, { AstronauticsBlocks.DEGENERATE_MATTER.get() })
+
+		/** How many beads of each it takes, and how much of one goes before it's told of. */
+		const val HOLDS = 16
+		private const val TOLD = 0.01
+
+		/** How near a ship's middle one is to be told of it (blocks). */
+		private const val NEAR = 128.0
+
 		/** How long what a panel asked for holds (ticks), with nothing more said. */
-		const val ASKED_FOR = 20
+		private const val ASKED_FOR = 20
 	}
 
 	/** Its setting's value box, in the frame on its front. */

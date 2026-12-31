@@ -1050,14 +1050,19 @@ push that way. For KSP's flight, by roles:
   carried, small by then); under the plane, over the place it aimed for, a block for a block; antigravity on,
   dampeners on, down. Up, the same backwards. (Arriving slow keeps terrain's chunks loading ahead of it.)
 
-**Fuels, and what opens what** (decided with the user; the synchrotron, its fuel and the engine's are built, the rest planned):
+**Fuels, and what opens what** (decided with the user; all built but the End's place past Neptune as the only way there):
 - **Degenerate matter** fuels impulse engines. A **synchrotron** makes it, from what the Overworld and its system have. Built (Synchrotron, as proposed to the user):
   the chamber's put down, then a magnet's clicked across from it and the ring's laid between them from what's carried, as Create lays track, 4 to 64 blocks in radius;
   up to three of its quarters are cavities, which Create's rotation turns. Any heavy metal (`astronautics:heavy_metals`) goes in, 36 ingots a bead; the bigger the ring and the
   higher its beam, the more it makes. Aresite's only in its magnets. A bead's put in an impulse engine (four at most) and burnt by mass × change of speed: a small
   ship is to Mars and back on about one (`flight.impulse_fuel`).
 - **Exotic matter** and degenerate matter both are needed for warp. A larger **particle accelerator** makes the two of them; building it
-  takes materials from the End.
+  takes materials from the End (dragon's breath, an end crystal, shulker shells, end rods). Built (Accelerator): laid as the synchrotron is, 24 to 192 blocks across, with
+  up to five boosters (an impulse engine's coils) at the sixths of its ring. It has no push of its own: beams are led into it by beam lines, from synchrotrons and from
+  smaller accelerators, one ring feeding one. What pushes is radius × beam; it takes on half as much again as it's sent, and a fifth of that more with each booster (three
+  times, with five), up to its own radius. A bead of degenerate matter takes it 24 ingots; exotic matter four beads and four times as long, and a ring 96 across at full beam.
+- **Warp's fuel** (built: WarpPower.takes): a bead of each in the core or the compact drive, 16 at most, by hand or by pipe. One of each is some 5 light years between stars
+  whatever the drive's size, as far at a low warp as at a high one; a compact drive's gets about half as far (`flight.warp_fuel`).
 - **Feeding the accelerator** (the user's): its ring can be boosted with impulse parts, and fed by many synchrotrons round it, as real ones are by smaller
   rings. A ring's size sets the most it can put out; what feeds it and its boosters bring it up to that.
   Smaller accelerators can feed a larger one as synchrotrons do (the user's, 2026-12-31), so rings can be chained: synchrotrons into an accelerator, that into a bigger one.
@@ -1114,7 +1119,7 @@ square block of the bubble's wall: a small ship on one tier warp 5, on four near
 compact drive. The bubble carries the ship's *frame*, as impulse does, so nothing aboard moves; out of it, the ship goes as it did before. Between the stars, where nothing curves
 space, a warp goes farther (as Cochrane's factor in Star Trek's own notes): up to 250 times (`flight.interstellar_warp`), rising from 1 at a system's edge, half of it 1 000 AU out, so a ship slows of itself on its way in.
 Four light years are then 47 minutes at warp 3, eight and a half at 5, a little over one at 9; Neptune's some seconds off. Run at a world or a star, it's stopped, in orbit round it. It's switched on by B, the helm's or a
-panel's switch, the throttle how far up; or by redstone. No fuel yet (exotic and degenerate matter, with the accelerator).
+panel's switch, the throttle how far up; or by redstone. It runs on exotic and degenerate matter together (Fuels, above).
 
 **A wake in spacetime** (the user's; its look's built: WarpWake, wake.fsh): at warp a ship drags something like a wake, or a Mach cone, through spacetime
 behind it, besides what else relativity does there. From aboard:

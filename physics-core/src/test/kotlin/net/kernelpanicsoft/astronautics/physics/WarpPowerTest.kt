@@ -27,6 +27,20 @@ class WarpPowerTest {
 		assertTrue(WarpPower.reaches(WarpPower.COMPACT, capital) < 1.0, "A capital ship on a compact drive goes past light")
 	}
 
+	/** How far a bead of each takes a small ship between the stars at each tier's highest: some light years, whichever it is; and as far at half that. */
+	@Test
+	fun aBeadIsAsFarByAny() {
+		fun far(power: Double, share: Double = 1.0): Double {
+			val top = WarpPower.reaches(power, small)
+			// (Years of light's: 63 241 astronomical units, 99.7 seconds of light each.)
+			return WarpScale.speed(top * share) * 250.0 / WarpPower.takes(power, top * share, top) / 99.7 / 63_241.0
+		}
+		val each = (1..4).map { far(WarpPower.of(it)) }
+		println("Light years to a bead of each, by tiers: ${each.map { "%.1f".format(it) }}, compact ${"%.1f".format(far(WarpPower.COMPACT))}")
+		assertTrue(each.all { it in 3.0..12.0 } && abs(far(5.0, 0.5) / far(5.0) - 1.0) < 1e-9)
+		assertEquals(0.0, WarpPower.takes(1.0, 0.0, 5.0))
+	}
+
 	/** Four light years (73 days of light's own at the game's scale), a tick at a time, from one system's edge to the next's: minutes at a high warp, most of an hour on a compact drive. */
 	@Test
 	fun betweenTwoStars() {

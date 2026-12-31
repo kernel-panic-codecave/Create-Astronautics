@@ -31,6 +31,7 @@ import net.minecraft.core.Direction
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
@@ -141,6 +142,8 @@ class WarpDriveGameTest {
 				val entity = getBlockEntity<WarpCoreBlockEntity>(core)
 				assertTrue(entity.formed && entity.signal == 15) { "Drive formed ${entity.formed}, signal ${entity.signal}" }
 				entity.setting.value = 10
+				assertTrue(entity.fuelled.insertItem(0, ItemStack(AstronauticsBlocks.EXOTIC_MATTER.get()), false).isEmpty && !entity.runs && entity.fuelled.insertItem(1, ItemStack(AstronauticsBlocks.EXOTIC_MATTER.get()), false).count == 1) { "It runs on exotic matter alone" }
+				assertTrue(entity.fuelled.insertItem(1, ItemStack(AstronauticsBlocks.DEGENERATE_MATTER.get(), 20), false).count == 4 && entity.runs) { "It isn't fuelled as it's to be" }
 				val blocks = (shell + core + core.offset(0, 2, 0)).map(::absolutePos)
 				val bounds = BoundingBox3i(absolutePos(core.offset(-1, -1, -1)), absolutePos(core.offset(1, 2, 1)))
 				ship = SubLevelAssemblyHelper.assembleBlocks(level as ServerLevel, absolutePos(core), blocks, bounds)
@@ -210,6 +213,7 @@ class WarpDriveGameTest {
 			}
 			if (tick == 40) {
 				drive()!!.setting.value = 90
+				drive()!!.fill()
 				redstone(true)
 			}
 			if (tick == 240) {
@@ -219,6 +223,10 @@ class WarpDriveGameTest {
 				CreateAstronautics.LOGGER.info("Warp: at {} of {} it reaches, {} times light's speed, in {}; the ship going {} in its frame, its clock {}", going.factor, reach, speed(), frame.parent.location(), still, LocalClocks.rateAt(inside, drive()!!.blockPos))
 				assertTrue(reach in 5.5..7.5 && abs(going.factor - reach) < 0.02 && abs(speed() / WarpScale.speed(reach) - 1.0) < 0.02) { "At warp ${going.factor} of $reach, ${speed()} times light's speed" }
 				assertTrue(frame.parent == SystemDimensions.key(galaxy.home.id) && still < 0.5 && LocalClocks.rateAt(inside, drive()!!.blockPos) > 0.999) { "In ${frame.parent.location()}, the ship going $still in its frame" }
+				// (Some ten seconds of the six hundred a bead of each lasts.)
+				val spent = (0..1).map { 16.0 - drive()!!.fuel(it) }
+				CreateAstronautics.LOGGER.info("Warp: {} beads of each spent", spent)
+				assertTrue(spent[0] in 0.002..0.02 && spent[0] == spent[1]) { "$spent beads spent" }
 				redstone(false)
 			}
 			if (tick == 270) {

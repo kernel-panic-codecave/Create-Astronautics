@@ -72,7 +72,7 @@ object ShipWarp {
 		for (pos in WarpDrive.loaded(level)) {
 			if (!container.inBounds(pos)) continue
 			val core = level.getBlockEntity(pos) as? WarpCoreBlockEntity ?: continue
-			if (!core.formed || core.speed <= 0.0) continue
+			if (!core.formed || !core.runs || core.speed <= 0.0) continue
 			val ship = container.getPlot(ChunkPos(pos))?.subLevel ?: continue
 			if (ship.isRemoved) continue
 			val facing = core.blockState.getValue(BlockStateProperties.FACING)
@@ -83,11 +83,15 @@ object ShipWarp {
 		return byShip.values.toList()
 	}
 
+	/** The ship [core]'s aboard, if it is one. */
+	fun aboard(core: WarpCoreBlockEntity): SubLevel? {
+		val container = SubLevelContainer.getContainer(core.level ?: return null)?.takeIf { it.inBounds(core.blockPos) } ?: return null
+		return container.getPlot(ChunkPos(core.blockPos))?.subLevel?.takeUnless { it.isRemoved }
+	}
+
 	/** The highest warp [core] gets the ship it's aboard to; null aboard none. */
 	fun reach(core: WarpCoreBlockEntity): Double? {
-		val level = core.level ?: return null
-		val container = SubLevelContainer.getContainer(level)?.takeIf { it.inBounds(core.blockPos) } ?: return null
-		val ship = container.getPlot(ChunkPos(core.blockPos))?.subLevel?.takeUnless { it.isRemoved } ?: return null
+		val ship = aboard(core) ?: return null
 		val (a, b, c) = bubble(ship, Vector3d(1.0, 0.0, 0.0), 0.0).axes.map { it.length() }
 		return WarpPower.reaches(core.power, WarpPower.wall(a, b, c))
 	}

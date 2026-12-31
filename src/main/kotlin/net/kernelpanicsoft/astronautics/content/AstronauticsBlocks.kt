@@ -372,6 +372,7 @@ object AstronauticsBlocks {
 			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ACCELERATOR_CHAMBER_ENTITY.get()) { chamber, _ -> chamber.piped }
 			// (Its frame's floor and posts are its own.)
 			event.registerBlock(Capabilities.ItemHandler.BLOCK, { level, pos, state, _, _ -> if (state.getValue(AcceleratorRingBlock.PART) == AcceleratorRingBlock.RING) null else Accelerator.of(level, pos)?.piped }, ACCELERATOR_RING.get())
+			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, WARP_CORE_ENTITY.get()) { core, _ -> core.fuelled }
 			event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, THRUSTER_ENTITY.get()) { thruster, _ -> thruster.fuelled }
 		}
 	}

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "L": {
+      "item": "astronautics:warp_coil"
+    },
+    "W": {
+      "item": "astronautics:warp_core"
+    },
+    "X": {
+      "item": "astronautics:exotic_matter"
+    }
+  },
+  "pattern": [
+    "SLS",
+    "LWL",
+    "SXS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:compact_warp_drive"
+  }
+}
