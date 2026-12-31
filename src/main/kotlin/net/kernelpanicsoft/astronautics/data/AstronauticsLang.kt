@@ -124,7 +124,7 @@ internal object AstronauticsLang {
 		add("force_group.astronautics.spacetime_curvature", "Spacetime Curvature")
 		add("force_group.astronautics.spacetime_curvature.description", "Geodesic acceleration from nearby gravitational sources")
 		add("force_group.astronautics.thrust", "Thrust")
-		add("force_group.astronautics.thrust.description", "Thrusters, RCS thrusters and gyroscopes, flown from a control panel")
+		add("force_group.astronautics.thrust.description", "Thrusters, RCS thrusters and reaction wheels, flown from a control panel")
 		add("block.astronautics.ion_thruster", "Ion Thruster")
 		add("block.astronautics.hydrogen_thruster", "Hydrogen Thruster")
 		add("block.astronautics.atmospheric_thruster", "Atmospheric Thruster")
@@ -133,7 +133,7 @@ internal object AstronauticsLang {
 		add("block.astronautics.large_atmospheric_thruster", "Large Atmospheric Thruster")
 		add("block.astronautics.bounding", "Multiblock Space")
 		add("block.astronautics.rcs_jet", "RCS Thruster")
-		add("block.astronautics.gyroscope", "Gyroscope")
+		add("block.astronautics.gyroscope", "Reaction Wheel")
 		add("block.astronautics.control_panel", "Control Panel")
 		add("block.astronautics.helm_seat", "Helm Seat")
 		add("block.astronautics.survey_scanner", "Survey Scanner")
@@ -336,10 +336,10 @@ internal object AstronauticsLang {
 		add("config.astronautics.flight.large_thrust.comment", "Force a large (3x3x3) ion thruster gives at full throttle (Space Engineers' 10 times a small one); hydrogen 3 times it, atmospheric 2 times.")
 		add("config.astronautics.flight.rcs_thrust", "RCS Thruster Thrust")
 		add("config.astronautics.flight.rcs_thrust.comment", "Force each of an RCS thruster's four nozzles gives at full throttle: small, for turning and fine moves.")
-		add("config.astronautics.flight.gyro_torque", "Gyroscope Torque")
-		add("config.astronautics.flight.gyro_torque.comment", "The most torque a gyroscope turns its ship with (and holds it against off-centre thrust).")
+		add("config.astronautics.flight.gyro_torque", "Reaction Wheel Torque")
+		add("config.astronautics.flight.gyro_torque.comment", "The most torque a reaction wheel turns its ship with (and holds it against off-centre thrust).")
 		add("config.astronautics.flight.turn_rate", "Turn Rate")
-		add("config.astronautics.flight.turn_rate.comment", "How fast (radians a second) a ship turns at full stick, if its gyroscopes and jets can manage it.")
+		add("config.astronautics.flight.turn_rate.comment", "How fast (radians a second) a ship turns at full stick, if its reaction wheels and jets can manage it.")
 		add("config.astronautics.flight.dampener_time", "Dampener Time")
 		add("config.astronautics.flight.dampener_time.comment", "How quickly (seconds) inertial dampeners take out a ship's drift and hold it against gravity.")
 		add("config.astronautics.galaxy", "Galaxy")
@@ -632,5 +632,8 @@ internal object AstronauticsLang {
 
 	private fun ALanguageProvider.items() {
 		add(AstronauticsBlocks.BLACK_HOLE_ITEM.get(), "Black Hole")
+		val metals = mapOf("inconel_block" to "Block of Inconel", "nickel_block" to "Block of Nickel", "chromium_block" to "Block of Chromium", "raw_nickel_block" to "Block of Raw Nickel")
+		// (The rest are called what their ids say: Deepslate Nickel Ore, Crushed Raw Chromium.)
+		for (item in AstronauticsBlocks.METAL_ITEMS) add(item.get(), metals[item.id.path] ?: item.id.path.split('_').joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } })
 	}
 }

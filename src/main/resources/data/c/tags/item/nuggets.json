@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "#c:nuggets/inconel",
+    "#c:nuggets/nickel",
+    "#c:nuggets/chromium"
+  ]
+}

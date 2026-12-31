@@ -40,7 +40,7 @@ import org.joml.Vector3d
 import org.joml.Vector3f
 import org.lwjgl.glfw.GLFW
 
-/** A helm and its modules, a gyroscope and a styled thruster as they're drawn; and a helm worked by its player's own hands. */
+/** A helm and its modules, a reaction wheel at work and a styled thruster as they're drawn; and a helm worked by its player's own hands. */
 @Suppress("unused")
 class FlightPartsClientTest {
 	private val setup = listOf("gamerule doDaylightCycle false", "gamerule doMobSpawning false", "kill @e[type=!player]", "time set noon")
@@ -87,7 +87,7 @@ class FlightPartsClientTest {
 				level.setBlock(BlockPos(11, -59, 1), AstronauticsBlocks.CONTROL_PANEL.get().defaultBlockState().setValue(ControlPanelBlock.FACING, Direction.WEST), Block.UPDATE_ALL)
 				(level.getBlockEntity(BlockPos(12, -59, 2)) as ControlPanelBlockEntity).fit(FittedModule(PanelSlot.FAR_RIGHT, ControlModules.NAVBALL.get()))
 				level.setBlock(gyro, AstronauticsBlocks.GYROSCOPE.get().defaultBlockState(), Block.UPDATE_ALL)
-				(level.getBlockEntity(gyro) as? GyroscopeBlockEntity)?.drive(0.9f)
+				(level.getBlockEntity(gyro) as? GyroscopeBlockEntity)?.drive(y = 0.9f)
 				(level.getBlockEntity(gyro) as? FlightPartBlockEntity)?.style(Blocks.BRICKS.defaultBlockState())
 			}
 			// (A ship turned 30 degrees: white concrete either side of a thruster styled as it, which should shade as they do, and a helm.)

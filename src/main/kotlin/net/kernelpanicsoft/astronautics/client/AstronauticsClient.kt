@@ -1,7 +1,12 @@
 package net.kernelpanicsoft.astronautics.client
 
+import com.simibubi.create.CreateClient
 import com.simibubi.create.content.trains.bogey.BogeyBlockEntityRenderer
 import com.simibubi.create.content.trains.bogey.BogeyBlockEntityVisual
+import com.simibubi.create.foundation.block.connected.AllCTTypes
+import com.simibubi.create.foundation.block.connected.CTModel
+import com.simibubi.create.foundation.block.connected.CTSpriteShifter
+import com.simibubi.create.foundation.block.connected.SimpleCTBehaviour
 import dev.engine_room.flywheel.lib.visualization.SimpleBlockEntityVisualizer
 import dev.nyon.klf.MOD_BUS
 import net.createmod.ponder.foundation.PonderIndex
@@ -77,6 +82,10 @@ import net.kernelpanicsoft.astronautics.client.lens.look.Lens
 object AstronauticsClient {
 	fun init() {
 		PlayerOrientationClient.init()
+		// (The inconel casing's faces joined, as Create joins its own casings'.)
+		val casing = AstronauticsBlocks.INCONEL_CASING.id
+		val joined = CTSpriteShifter.getCT(AllCTTypes.OMNIDIRECTIONAL, casing.withPrefix("block/"), casing.withPath { "block/${it}_connected" })
+		CreateClient.MODEL_SWAPPER.customBlockModels.register(casing) { model -> CTModel(model, SimpleCTBehaviour(joined)) }
 		FrameShifts.init()
 		SeatedLook.init()
 		VentSteam.init()

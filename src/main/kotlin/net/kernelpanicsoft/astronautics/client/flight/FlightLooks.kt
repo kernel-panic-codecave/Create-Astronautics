@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.GyroscopeBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ThrusterBlockEntity
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
+import net.minecraft.core.Direction
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.level.block.DirectionalBlock
@@ -62,9 +63,7 @@ abstract class FlightLook<T : FlightPartBlockEntity> {
 	protected fun mesh(model: String, part: String): ResourceLocation = CreateAstronautics.id("$model/$part")
 
 	companion object {
-		val CASING_METAL = Vector3f(0.5f, 0.53f, 0.57f)
 		val DARK_METAL = Vector3f(0.32f, 0.33f, 0.36f)
-		val ROTOR_METAL = Vector3f(0.7f, 0.62f, 0.42f)
 		private const val DEGREES = (PI / 180.0).toFloat()
 
 		/** Rotates [m] by the effect's [x], [y], [z] values (degrees, by name; none: 0) as Flare's XYZ. */
@@ -125,17 +124,42 @@ object ThrusterLook : FlightLook<ThrusterBlockEntity>() {
 	}
 }
 
-/** A gyroscope: its base (styleable), its gimbal (swung about Y), its rotor (swung with it, spinning about Z). */
+/**
+ * A gyroscope (a reaction wheel): its casing (styleable), a window in each face, and in them a pair of flywheels on a
+ * shaft for each axis it turns its ship about, each spun by the turn it's giving about it. In inconel, on Create's dark
+ * metal; its meshes (and its item, the same) are src/main/models/flare/reaction_wheel_obj.py's.
+ */
 object GyroscopeLook : FlightLook<GyroscopeBlockEntity>() {
 	override fun effect(entity: GyroscopeBlockEntity) = GyroscopeEffect(entity)
 
+	private val WHITE = Vector3f(1f)
+	private val DARK = ResourceLocation.fromNamespaceAndPath("create", "block/dark_metal_block")
+
 	private val parts = listOf(
-		SolidPart(mesh("gyroscope", "casing"), CASING_METAL, styleable = true),
-		SolidPart(mesh("gyroscope", "gimbal"), DARK_METAL) { e, m -> turn(e, m, y = "gimbal") },
-		SolidPart(mesh("gyroscope", "rotor"), ROTOR_METAL) { e, m -> turn(e, m, y = "gimbal", z = "spin") },
-	)
+		SolidPart(mesh("reaction_wheel", "casing"), WHITE, styleable = true, texture = CreateAstronautics.id("block/inconel_casing")),
+		SolidPart(mesh("reaction_wheel", "core"), Vector3f(0.62f, 0.62f, 0.68f), texture = DARK),
+	) + Direction.Axis.entries.flatMap { axis ->
+		listOf(
+			SolidPart(mesh("reaction_wheel", "rim"), WHITE, texture = CreateAstronautics.id("block/inconel_block")) { e, m -> wheel(e, m, axis) },
+			SolidPart(mesh("reaction_wheel", "weights"), WHITE, texture = DARK) { e, m -> wheel(e, m, axis) },
+			SolidPart(mesh("reaction_wheel", "spokes"), Vector3f(0.7f, 0.74f, 0.78f)) { e, m -> wheel(e, m, axis) },
+		)
+	}
+
+	/** Turns [m] from the wheels' own frame (their shaft on Y) to [axis], spun about it. */
+	private fun wheel(effect: FlareEffect<*>, m: Matrix4f, axis: Direction.Axis) {
+		when (axis) {
+			Direction.Axis.X -> m.rotateZ(-PI.toFloat() / 2f)
+			Direction.Axis.Y -> {}
+			Direction.Axis.Z -> m.rotateX(PI.toFloat() / 2f)
+		}
+		turn(effect, m, y = GyroscopeEffect.spin(axis))
+	}
 
 	override fun parts(entity: GyroscopeBlockEntity): List<SolidPart> = parts
+
+	/** The meshes it's drawn with. */
+	fun meshes(): Set<ResourceLocation> = parts.mapTo(HashSet()) { it.mesh }
 
 	override fun orient(entity: GyroscopeBlockEntity, matrix: Matrix4f) {}
 }

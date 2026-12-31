@@ -1,0 +1,14 @@
+{
+  "type": "create:splashing",
+  "ingredients": [
+    {
+      "item": "astronautics:crushed_raw_chromium"
+    }
+  ],
+  "results": [
+    {
+      "count": 9,
+      "id": "astronautics:chromium_nugget"
+    }
+  ]
+}
