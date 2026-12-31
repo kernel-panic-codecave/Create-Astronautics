@@ -906,14 +906,14 @@ class FlightGameTest {
 			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Up: tick {} in {}, {} radii out, {} to {}, going {}; {} burns, {} s left, {}", tick, inside.dimension().location(), far, orbit.periapsis / earth.radius, orbit.apoapsis / earth.radius,
 				handle(ship).getLinearVelocity(Vector3d()), computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning)
 			if (computer.plan.goal != null && tick < 39_900) {
-				val frame = LocalFrames.about(inside)(inside.dimension())
+				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
 				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
 				return@onEachTick
 			}
 			over = true
 			for ((l, kept) in forced) for (c in kept) l.setChunkForced(c.x, c.z, false)
-			LocalFrames.about(inside)(inside.dimension())?.let { LocalFrames.remove(server, it.id) }
+			LocalFrames.frame(server, inside.dimension())?.let { LocalFrames.remove(server, it.id) }
 			assertTrue(LocalFrames.ships(overworld).none { it.uniqueId == id } && abs(orbit.periapsis / earth.radius / high - 1.0) < 0.03 && abs(orbit.apoapsis / earth.radius / high - 1.0) < 0.03,
 				"it's in ${inside.dimension().location()}, ${orbit.periapsis / earth.radius} to ${orbit.apoapsis / earth.radius} radii, after $tick ticks")
 			succeed()
@@ -960,7 +960,7 @@ class FlightGameTest {
 			if (tick % 200 == 0) CreateAstronautics.LOGGER.info("Down: tick {} in {}, {} radii out, {} blocks off, at {} going {}; {} burns, {} s left, {}", tick, inside.dimension().location(), far / moon.radius, off, ship.logicalPose().position(), speed,
 				computer.plan.burns.size, FlightComputers.left(id!!), computer.guide?.burning)
 			if (computer.plan.goal != null && tick < 39_900) {
-				val frame = LocalFrames.about(inside)(inside.dimension())
+				val frame = LocalFrames.frame(server, inside.dimension())
 				val left = FlightComputers.left(id!!)
 				if (frame != null && computer.guide?.burning != true && TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
 				return@onEachTick
