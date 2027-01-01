@@ -715,6 +715,7 @@
   "map.astronautics.satellites.owner": "%s's",
   "map.astronautics.satellites.send": "Send %s to place %s",
   "map.astronautics.satellites.sending": "%s is on its way",
+  "map.astronautics.satellites.sending_this": "This ship is on its way",
   "map.astronautics.satellites.share": "Exact places: %s%% of it",
   "map.astronautics.satellites.side": "This side only",
   "map.astronautics.satellites.survey": "Survey",
