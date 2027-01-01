@@ -1,6 +1,7 @@
 package net.kernelpanicsoft.astronautics.client.map
 
 import net.kernelpanicsoft.astronautics.map.Gps
+import net.kernelpanicsoft.astronautics.physics.land.Walk
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -91,7 +92,7 @@ object Guide {
 
 	fun to(it: Waypoint) { val was = isTo(it); stop(); if (!was) { waypoint = it; called = it.name } }
 	fun to(it: UUID, name: String) { val was = isTo(it); stop(); if (!was) { other = it; called = name } }
-	fun stop() { waypoint = null; other = null; last = Double.NaN; closing = 0.0 }
+	fun stop() { waypoint = null; other = null; last = Double.NaN; closing = 0.0; Routes.forget() }
 
 	/** Where it's to, nearest ([x], [z]); null if that's nowhere, or not known. */
 	fun goal(x: Double, z: Double): Goal? {
@@ -104,7 +105,9 @@ object Guide {
 	fun tick() {
 		val player = Minecraft.getInstance().player ?: return
 		waypoint?.let { if (MapClient.here?.waypoints?.all?.contains(it) != true) stop() }
-		val goal = goal(player.x, player.z) ?: run { last = Double.NaN; return }
+		val goal = goal(player.x, player.z)
+		Routes.tick(goal?.takeIf { it.rough == 0.0 }?.at)
+		if (goal == null) { last = Double.NaN; return }
 		val away = away(goal, player.x, player.z)
 		if (waypoint != null && away < THERE) {
 			player.displayClientMessage(Component.translatable("map.astronautics.gps.there", goal.name), true)
@@ -124,6 +127,8 @@ object Guide {
 		if (!exact) return Component.translatable("map.astronautics.gps.lost", called)
 		val goal = goal(player.x, player.z) ?: return Component.translatable("map.astronautics.gps.unknown", called)
 		val away = away(goal, player.x, player.z)
+		// (By land: how long it takes at a walk, over what there is on the way.)
+		Routes.route?.let { return Component.translatable("map.astronautics.gps.walk", goal.name, WaypointMarks.distance(it.blocks), time(it.seconds)) }
 		val far = WaypointMarks.distance(away)
 		return if (goal.rough > 0.0) Component.translatable("map.astronautics.gps.near", goal.name, far)
 			else if (closing > SLOWEST) Component.translatable("map.astronautics.gps.to", goal.name, far, time(away / closing))
@@ -138,6 +143,7 @@ object Guide {
 	/** The way there drawn from the player at ([x], [y], [z]), by where the map has each place ([screen]). */
 	fun way(graphics: GuiGraphics, x: Double, y: Double, z: Double, screen: (Double, Double, Double) -> Pair<Double, Double>?) {
 		val goal = goal(x, z) ?: return
+		Routes.route?.let { return land(graphics, it, x, y, z, 1.0, screen) }
 		var was: Pair<Double, Double>? = null
 		val lines = (0..WAY_PARTS).mapNotNull { k ->
 			val part = k / WAY_PARTS.toDouble()
@@ -147,6 +153,28 @@ object Guide {
 		for ((wide, colour) in listOf(3f to 0xA0000000.toInt(), 1.4f to WAY)) for ((a, b) in lines) MapLook.line(graphics, a.first, a.second, b.first, b.second, wide * MapLook.scale().toFloat(), colour)
 	}
 
+	/** The [route] along the land from the player at ([x], [y], [z]): fainter where nobody's seen the ground; only what's of it [within] the map. */
+	fun land(graphics: GuiGraphics, route: Routes.Route, x: Double, y: Double, z: Double, wide: Double, screen: (Double, Double, Double) -> Pair<Double, Double>?, within: (Double, Double) -> Boolean = { _, _ -> true }) {
+		class Part(val a: Pair<Double, Double>, val b: Pair<Double, Double>, val seen: Boolean)
+		val parts = ArrayList<Part>()
+		val w = route.way
+		var high = y
+		var was = screen(x, y, z)
+		for (k in route.at + 1 until w.size) {
+			if (!w.y[k].isNaN()) high = w.y[k] + 1.0
+			val at = screen(w.x[k], high, w.z[k])
+			// (No shorter than shows.)
+			val a = was
+			if (a != null && at != null && k < w.size - 1 && hypot(at.first - a.first, at.second - a.second) < 2.5 * MapLook.scale()) continue
+			if (a != null && at != null && within(a.first, a.second) && within(at.first, at.second)) parts += Part(a, at, w.kinds[k] != Walk.UNSEEN)
+			was = at
+		}
+		val scale = (MapLook.scale() * wide).toFloat()
+		for (it in parts) MapLook.line(graphics, it.a.first, it.a.second, it.b.first, it.b.second, 3f * scale, if (it.seen) 0xA0000000.toInt() else 0x50000000)
+		for (it in parts) MapLook.line(graphics, it.a.first, it.a.second, it.b.first, it.b.second, 1.6f * scale, if (it.seen) WAY else FAINT)
+	}
+
+	private const val FAINT = 0xB0B8B0A0.toInt()
 	private const val WAY_PARTS = 32
 
 	/** The circle [it]'s in, if it's not known better; only what's of it [within] the map. */

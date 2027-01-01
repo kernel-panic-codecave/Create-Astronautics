@@ -558,6 +558,7 @@
   "map.astronautics.gps.there": "You are at %s",
   "map.astronautics.gps.to": "To %s: %s, %s",
   "map.astronautics.gps.unknown": "To %s: not in view",
+  "map.astronautics.gps.walk": "To %s: %s, %s on foot",
   "map.astronautics.grid": "Grid",
   "map.astronautics.ground": "Ground: where you are",
   "map.astronautics.navball.nowhere": "Between stars",

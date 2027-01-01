@@ -175,6 +175,7 @@ internal object AstronauticsLang {
 		add("map.astronautics.gps", "GPS: %s satellites in view")
 		add("map.astronautics.gps.few", "GPS: %s of 3 satellites in view")
 		add("map.astronautics.gps.to", "To %s: %s, %s")
+		add("map.astronautics.gps.walk", "To %s: %s, %s on foot")
 		add("map.astronautics.gps.away", "To %s: %s")
 		add("map.astronautics.gps.near", "To %s: about %s")
 		add("map.astronautics.gps.unknown", "To %s: not in view")

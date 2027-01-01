@@ -14,6 +14,7 @@ import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
+import net.kernelpanicsoft.astronautics.world.MapMove
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -399,8 +400,9 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			}
 		}
 		val at = player.getPosition(partialTick)
-		val (ax, az) = MapClient.shape()?.near(at.x, at.z, x, z)?.let { it.x(at.x) to it.z(at.z) } ?: (at.x to at.z)
-		Guide.way(graphics, ax, at.y, az) { wx, wy, wz -> screen(view, wx, wy, wz) }
+		val move = MapClient.shape()?.near(at.x, at.z, x, z) ?: MapMove.NONE
+		val ax = move.x(at.x); val az = move.z(at.z)
+		Guide.way(graphics, at.x, at.y, at.z) { wx, wy, wz -> screen(view, move.x(wx), wy, move.z(wz)) }
 		if (config.players) for (it in Guide.shown(x, z)) {
 			Guide.circle(graphics, it, (1.5 * scale).toFloat(), { wx, wy, wz -> screen(view, wx, wy, wz) })
 			val (px, py) = screen(view, it.at.x, it.at.y + 1.0, it.at.z) ?: continue
