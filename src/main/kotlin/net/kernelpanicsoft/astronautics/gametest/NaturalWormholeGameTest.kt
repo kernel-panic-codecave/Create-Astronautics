@@ -180,7 +180,9 @@ class NaturalWormholeGameTest {
 		var stand: UUID? = null
 		var gone = 0
 		var seen = 0
+		var over = false
 		onEachTick {
+			if (over) return@onEachTick
 			tick++
 			// (One of the rocks round the mouth in the same frame, heavier than it: it goes in in a frame of its own.)
 			if (LocalFrames.ships(there).none { it.uniqueId == own }) LocalFrames.frames(server).firstNotNullOfOrNull { of ->
@@ -236,6 +238,12 @@ class NaturalWormholeGameTest {
 				since = tick
 			} else {
 				val left = NaturalWormholes.made(server).any { it.link == link.id }
+				// (A rock from round the mouth may have gone in after it: it's for that then, and stays.)
+				if (left && tick - since >= 60 && LocalFrames.frames(server).any { of -> (of.passage?.link ?: of.mouth?.link) == link.id && server.getLevel(of.key)?.let { LocalFrames.ships(it).isNotEmpty() } == true }) {
+					CreateAstronautics.LOGGER.info("Natural wormhole test: still there, for a rock gone in after the ship")
+					over = true
+					return@onEachTick succeed()
+				}
 				assertTrue(!left || tick - since < 60) { "the wormhole's still there with nothing by it" }
 				if (!left) succeed()
 			}
