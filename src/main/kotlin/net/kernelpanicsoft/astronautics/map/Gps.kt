@@ -80,6 +80,22 @@ object Gps {
 			of(player).any { it.access != Satellites.Access.EVERYONE && it.has(player.server, other, name) }
 	}
 
+	/** Whether [ship]'s owner has enough of them in sight of it for its exact place. */
+	fun exact(server: MinecraftServer, ship: UUID): Boolean {
+		val place = FarShips.data(server).known.values.firstNotNullOfOrNull { it.by[ship] }?.place ?: return false
+		val owner = ShipOwners.of(server, ship)
+		return Sky(server).over(place).count { if (owner == null) it.access == Satellites.Access.EVERYONE else it.has(server, owner.id, owner.name) } >= EXACT
+	}
+
+	/** Where [id], a player or a ship, is as [player] has it told by their satellites; null if it isn't. */
+	fun find(player: ServerPlayer, id: UUID): Mark? {
+		val server = player.server
+		val sky = Sky(server)
+		if (sky.place(player)?.let { sky.over(it) }.orEmpty().none { it.has(server, player.uuid, player.scoreboardName) }) return null
+		val thing = server.playerList.getPlayer(id)?.let { player(sky, it) } ?: FarShips.data(server).known.entries.firstNotNullOfOrNull { (level, ships) -> ships.by[id]?.let { ship(sky, level, it) } } ?: return null
+		return if (together(player, thing.owner, thing.ownerName)) mark(thing, by(player, thing)) else null
+	}
+
 	/** How much of [planet] one [high] over it (blocks) is in sight of, 0 to a half. */
 	fun share(server: MinecraftServer, planet: Satellites.Planet, high: Double): Double {
 		val galaxy = GalaxyWorld.of(server)
@@ -108,6 +124,16 @@ object Gps {
 
 	private class Thing(val id: UUID, val name: String, val ship: Boolean, val owner: UUID, val ownerName: String, val level: String, val at: Vector3d, val over: List<Satellites.Satellite>)
 
+	private fun player(sky: Sky, it: ServerPlayer): Thing? = sky.place(it)?.let { at -> Thing(it.uuid, it.scoreboardName, false, it.uuid, it.scoreboardName, it.level().dimension().location().toString(), Vector3d(it.x, it.y, it.z), sky.over(at)) }
+
+	private fun ship(sky: Sky, level: ResourceKey<Level>, it: FarShips.Known): Thing? {
+		val owner = ShipOwners.of(sky.server, it.id) ?: return null
+		return Thing(it.id, it.name ?: "", true, owner.id, owner.name, level.location().toString(), Vector3d(it.at), sky.over(it.place ?: return null))
+	}
+
+	/** How many of those in sight of [thing] tell [player] of it: theirs, and its owner's. */
+	private fun by(player: ServerPlayer, thing: Thing) = thing.over.count { it.has(player.server, player.uuid, player.scoreboardName) && it.has(player.server, thing.owner, thing.ownerName) }
+
 	private fun tick(server: MinecraftServer) {
 		if (all(server).isEmpty()) {
 			for (id in told) server.playerList.getPlayer(id)?.let { AstronauticsNetwork.toPlayer(it, Told(0, emptyList())) }
@@ -115,15 +141,10 @@ object Gps {
 			return
 		}
 		val sky = Sky(server)
-		val players = server.playerList.players.mapNotNull { player -> sky.place(player)?.let { player to sky.over(it) } }.toMap()
-		val things = players.filter { !it.key.isSpectator }.map { (it, over) -> Thing(it.uuid, it.scoreboardName, false, it.uuid, it.scoreboardName, it.level().dimension().location().toString(), Vector3d(it.x, it.y, it.z), over) } +
-			FarShips.data(server).known.flatMap { (level, ships) -> ships.by.values.mapNotNull { ship ->
-				val owner = ShipOwners.of(server, ship.id) ?: return@mapNotNull null
-				Thing(ship.id, ship.name ?: "", true, owner.id, owner.name, level.location().toString(), Vector3d(ship.at), sky.over(ship.place ?: return@mapNotNull null))
-			} }
+		val players = server.playerList.players.mapNotNull { player -> player(sky, player)?.let { player to it } }.toMap()
+		val things = players.filter { !it.key.isSpectator }.values + FarShips.data(server).known.flatMap { (level, ships) -> ships.by.values.mapNotNull { ship(sky, level, it) } }
 		for (player in server.playerList.players) {
-			fun mine(each: Satellites.Satellite) = each.has(server, player.uuid, player.scoreboardName)
-			val sight = players[player]?.count(::mine) ?: 0
+			val sight = players[player]?.over?.count { it.has(server, player.uuid, player.scoreboardName) } ?: 0
 			if (sight == 0) {
 				if (told.remove(player.uuid)) AstronauticsNetwork.toPlayer(player, Told(0, emptyList()))
 				continue
@@ -133,7 +154,7 @@ object Gps {
 			val knows = HashMap<UUID, Boolean>()
 			AstronauticsNetwork.toPlayer(player, Told(sight, things.mapNotNull { thing ->
 				if (thing.id == player.uuid || thing.id == on || !knows.getOrPut(thing.owner) { together(player, thing.owner, thing.ownerName) }) return@mapNotNull null
-				mark(thing, thing.over.count { mine(it) && it.has(server, thing.owner, thing.ownerName) })
+				mark(thing, by(player, thing))
 			}))
 		}
 	}

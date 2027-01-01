@@ -450,7 +450,14 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
 			else Component.translatable("map.astronautics.unseen", askedX, askedZ))
 		Guide.told()?.let { MapLook.strip(graphics, width / 2, if (shape == null) 20 else 33, it, if (Guide.going) 0xFFB84D else 0xC0C0C0) }
-		if (!listing) guided(mouseX.toDouble(), mouseY.toDouble())?.let { (to, _) -> MapLook.strip(graphics, mouseX, mouseY - 16, Component.translatable("map.astronautics.gps.${if (!Guide.exact) "needs" else if (to) "stop" else "guide"}")) }
+		if (!listing) guided(mouseX.toDouble(), mouseY.toDouble())?.let { (to, _) -> MapLook.strip(graphics, mouseX, mouseY - 16, Component.translatable("map.astronautics.gps.${if (to) "stop" else if (Guide.exact) "guide" else if (Sending.lands) "pick" else "needs"}")) }
+		if (sends()) sending(shape != null).let { (x, y) ->
+			val words = Component.translatable("map.astronautics.gps.${if (Sending.sent) "sent" else "send"}")
+			MapLook.plate(graphics, x - SEND / 2, y, SEND, 14, MapLook.STEEL)
+			MapLook.plate(graphics, x - SEND / 2 + 1, y + 1, SEND - 2, 12, MapLook.HULL or (0xFF shl 24))
+			graphics.drawCenteredString(font, words, x, y + 3, if (Sending.sent) 0xFFFF6050.toInt() else MapLook.AMBER)
+		}
+		Sending.told(graphics, width / 2, height - 67)
 		dial(graphics)
 		if (listing) {
 			graphics.flush()
@@ -480,6 +487,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			painted.draw(graphics, here.textures, doubleArrayOf(0.0, 0.0, w, 0.0, w, h, 0.0, h), MapClient.shape(), gone, 1.0)
 		}
 		view.satellites.marks(graphics, width, mouseX, mouseY)
+		Sending.told(graphics, width / 2, height - 67)
 		MapLook.strip(graphics, width / 2, 7, view.title())
 		MapLook.strip(graphics, width / 2, 20, view.told())
 		NovaFlash.warning(level, view.play.system.star.id)?.let { MapLook.strip(graphics, width / 2, 33, it, 0xFF6050) }
@@ -606,6 +614,13 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		return Guide.isTo(it.id) to { Guide.to(it.id, it.name.string) }
 	}
 
+	/** Whether there's a ship here to be sent where the guide's to, or that's been; and where the button for that is: its middle, and its top. */
+	private fun sends() = here != null && Sending.lands && (Guide.going || Sending.sent)
+	private fun sending(round: Boolean) = width / 2 to (if (round) 46 else 33)
+
+	/** That button's middle (tests). */
+	fun sending(): Pair<Double, Double>? = if (sends()) sending(MapClient.shape() != null).let { (x, y) -> x + 0.0 to y + 7.0 } else null
+
 	private fun edit(waypoint: Waypoint) = here?.let { minecraft?.setScreen(WaypointScreen(this, it.waypoints, waypoint, waypoint)) }
 
 	override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
@@ -616,6 +631,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		if (system != null && (WarpBar.pressed(mouseX, mouseY) || list.clicked(mouseX, mouseY))) return true
 		if (system?.satellites?.pressed(mouseX, mouseY) == true) return true
 		system?.let { view -> pressX = mouseX; pressY = mouseY; dragging = view.satellites.open || !view.plan.pressed(mouseX, mouseY, button); return true }
+		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && sending()?.let { (x, y) -> abs(mouseX - x) <= SEND / 2 && abs(mouseY - y) <= 7 } == true) { Sending.guided(); return true }
 		if (inList(mouseX, mouseY)) {
 			val waypoint = rowAt(mouseX, mouseY)?.let { marks[it] } ?: return true
 			if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) edit(waypoint) else MapClient.nearest(waypoint, x, z).let { (wx, wz) -> following = false; x = wx; z = wz; home() }
@@ -644,8 +660,9 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		// (A click on a body, not a drag: that's looked at.)
 		if (dragging && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && hypot(mouseX - pressX, mouseY - pressY) < 3) system?.let { view ->
 			extra = 0.0
+			if (view.satellites.pick(mouseX, mouseY) || !view.satellites.open && view.spots.pick(mouseX, mouseY)) return@let
 			view.shipAt(mouseX, mouseY)?.let(view::go) ?: view.at(mouseX, mouseY)?.let { view.go(it) }
-		} ?: if (Guide.exact && galaxy == null) guided(mouseX, mouseY)?.second?.invoke() else Unit
+		} ?: if ((Guide.exact || Sending.lands) && galaxy == null) guided(mouseX, mouseY)?.second?.invoke() else Unit
 		dragging = false
 		if (dialing) { dialing = false; return true }
 		if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) turning?.let { turned -> turning = null; if (!turned) mark(mouseX, mouseY); return true }
@@ -726,6 +743,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		const val CROSSING = 450.0
 		const val ASK_AGAIN = 500L
 		const val ROW = 14
+		/** How wide the button that sends a ship is. */
+		const val SEND = 92
 		const val LIST = 160
 		/** The navball's middle to its edge, in space (the map's pixels). */
 		const val BALL = 42

@@ -97,6 +97,10 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.OrbitState
 import net.kernelpanicsoft.astronautics.space.LocalFrames
 import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.TimeWarp
+import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlockEntity
+import net.kernelpanicsoft.astronautics.map.Constellations
+import net.kernelpanicsoft.astronautics.map.Satellites
+import net.kernelpanicsoft.astronautics.physics.galaxy.Constellation
 import net.kernelpanicsoft.astronautics.space.SpaceClock
 import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.Grid
@@ -117,7 +121,7 @@ class FlightGameTest {
 	 * A ship like [buildShip]'s, built in [level] round [origin] (its stone platform's corner): with [rcs], RCS
 	 * blocks on its sides, top and bottom too, pushing each way along each of its axes.
 	 */
-	private fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean, vararg more: BlockPos, engine: Block = AstronauticsBlocks.HYDROGEN_THRUSTER.get()): ServerSubLevel {
+	internal fun buildShipIn(level: ServerLevel, origin: BlockPos, rcs: Boolean, vararg more: BlockPos, engine: Block = AstronauticsBlocks.HYDROGEN_THRUSTER.get()): ServerSubLevel {
 		val placed = HashMap<BlockPos, BlockState>()
 		fun at(x: Int, y: Int, z: Int) = origin.offset(x, y, z)
 		fun thruster(nozzle: Direction) = engine.defaultBlockState().setValue(DirectionalBlock.FACING, nozzle)
@@ -1207,13 +1211,14 @@ class FlightGameTest {
 	@GameTest(template = MEDIUM, batch = "astronautics_let_down", timeoutTicks = 4000)
 	fun GameTestHelper.letDownOnTheMoon() = asked("letDownOnTheMoon") { down(2000.0) }
 
-	/** From orbit round the Moon, or [high] blocks over its ground, onto it. */
+	/** From orbit round the Moon, or [high] blocks over its ground, onto it: just there with GPS over it, as from over its ground it has; without, some way off. With nothing but itself to keep it going. */
 	private fun GameTestHelper.down(high: Double?, carried: Boolean = false) {
 		val server = level.server
 		val galaxy = GalaxyWorld.of(server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.home))
 		val moon = play.bodies.single { it.name == "Moon" }
 		val forced = HashMap<ServerLevel, HashSet<ChunkPos>>()
+		var gps = emptyList<Pair<Long, UUID>>()
 		// (A little off its orbit's plane, a quarter of the way round.)
 		var site = doubleArrayOf(0.3, 0.25, 1.0).let { s -> val l = sqrt(s.sumOf { it * it }); List(3) { s[it] / l } }
 		var id: UUID? = null
@@ -1247,7 +1252,6 @@ class FlightGameTest {
 			}
 			if (tick < 10) return@onEachTick
 			val (inside, ship) = find(server, id!!) ?: return@onEachTick
-			if (high == null) keep(forced, inside, ship)
 			val at = Flight.loaded(inside).firstOrNull { inside.getBlockEntity(it) is FlightComputerBlockEntity && PilotInput.shipAt(inside, it) == id } ?: return@onEachTick
 			if (tick == 10 && high != null) Voyages.motion(server, id!!, true)!!.let { m ->
 				// (150 blocks aside, by the middle's angle.)
@@ -1256,7 +1260,12 @@ class FlightGameTest {
 				val way = GlobeChart.toPlanet(DoubleArray(3) { m.r[it] / far }, SphereFrames.spin(m.play, m.body, m.t))
 				site = doubleArrayOf(way[0] - 0.6 * aside, way[1] + 0.8 * aside, way[2]).let { s -> val l = sqrt(s.sumOf { it * it }); List(3) { s[it] / l } }
 			}
-			if (tick == 10) FlightComputers.go(inside, at, galaxy.home.id, moon.path, moon.radius, site)?.let { fail(it.string) }
+			if (tick == 10) {
+				if (high != null) gps = GpsCover.over(server, moon, site.toDoubleArray()) { it.access = Satellites.Access.EVERYONE }
+				FlightComputers.go(inside, at, galaxy.home.id, moon.path, moon.radius, site)?.let { fail(it.string) }
+			}
+			// (On its own from here: nobody by, and nothing else keeping its level going.)
+			if (tick == 10 && high == null) { for ((l, kept) in forced) for (c in kept) l.setChunkForced(c.x, c.z, false); forced.clear() }
 			val computer = inside.getBlockEntity(at) as FlightComputerBlockEntity
 			val going = Voyages.motion(server, id!!, true) ?: return@onEachTick
 			val far = sqrt(going.r.sumOf { it * it })
@@ -1278,7 +1287,71 @@ class FlightGameTest {
 			CreateAstronautics.LOGGER.info("Down: {}", stands)
 			SubLevelContainer.getContainer(inside)!!.removeSubLevel(ship, SubLevelRemovalReason.REMOVED)
 			for ((l, kept) in forced) for (c in kept) l.setChunkForced(c.x, c.z, false)
-			assertTrue(planet?.body?.path == moon.path && off < 40.0 && speed.length() < 1.0, stands)
+			GpsCover.drop(server, gps)
+			assertTrue(planet?.body?.path == moon.path && (if (high != null) off < 40.0 else off in 110.0..340.0) && speed.length() < 1.0, stands)
+			succeed()
+		}
+	}
+
+	/** A GPS satellite sent from low orbit to a place of a constellation's, nobody with it: it goes there, is the constellation's, and from then on is as long going round as its place is. */
+	@GameTest(template = MEDIUM, batch = "astronautics_go_to_place", timeoutTicks = 20_000)
+	fun GameTestHelper.fillsItsPlace() = asked("fillsItsPlace") {
+		val server = level.server
+		val galaxy = GalaxyWorld.of(server)
+		val earth = SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true }
+		val key = SphereFrames.mapKey(galaxy.home.id, earth.path)
+		val k = SphereFrames.SYSTEM_GRID / Grid.scale(galaxy, key)
+		val owner = hand()
+		val plan = Constellations.Plan(UUID.randomUUID(), Satellites.Kind.GPS, galaxy.home.id, earth.path, SpaceClock.now(server), Constellation(3, 3, 1, 0.3, 1.25 * earth.radius), Satellites.Access.EVERYONE, emptyList())
+		lateinit var frame: LocalFrames.Frame
+		lateinit var inside: ServerLevel
+		var id: UUID? = null
+		var tick = 0
+		var there = 0
+		var over = false
+		onEachTick {
+			tick++
+			if (over) return@onEachTick
+			if (tick == 2) {
+				Constellations.put(server, plan, owner.uuid, owner.scoreboardName)
+				val from = circle(earth, 1.1, SpaceClock.now(server))
+				LocalFrames.make(server, key, DoubleArray(3) { from.r[it] * k }, DoubleArray(3) { from.v[it] * k }).let { (f, l) -> frame = f; inside = l }
+				for (x in -3..3) for (z in -3..3) inside.setChunkForced(x, z, true)
+				val origin = BlockPos(0, 64, 0)
+				inside.setBlock(origin.offset(2, 1, 1), AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
+				inside.setBlock(origin.offset(2, 1, 0), AstronauticsBlocks.GPS_TRANSMITTER.get().defaultBlockState(), Block.UPDATE_ALL)
+				(inside.getBlockEntity(origin.offset(2, 1, 0)) as SatelliteBlockEntity).own(owner)
+				id = buildShipIn(inside, origin, false, origin.offset(2, 1, 1), origin.offset(2, 1, 0)).uniqueId
+			}
+			if (tick < 10) return@onEachTick
+			// (There, it's let be, and put away.)
+			val at = if (there > 0) BlockPos.ZERO else Flight.loaded(inside).firstOrNull { inside.getBlockEntity(it) is FlightComputerBlockEntity } ?: return@onEachTick assertTrue(tick < 200 || over, "put away on its way, at tick $tick")
+			if (tick == 10) FlightComputers.meet(inside, at, Constellations.place(plan.id, 1))?.let { fail(it.string) }
+			if (tick == 10) for (x in -3..3) for (z in -3..3) inside.setChunkForced(x, z, false)
+			val computer = inside.getBlockEntity(at) as? FlightComputerBlockEntity
+			if (tick % 400 == 0) CreateAstronautics.LOGGER.info("To its place: tick {}, {} burns, pace {}, {}", tick, computer?.plan?.burns?.size, frame.pace, computer?.plan?.goal)
+			if (computer?.plan?.goal != null && tick < 19_000) {
+				val left = FlightComputers.left(id!!)
+				if (TimeWarp.asked(frame) <= 1.0 && !Voyages.finding(id!!) && !Voyages.holds(id!!) && (left == null || left > 5.0)) TimeWarp.ask(server, frame, 1000.0)
+				return@onEachTick
+			}
+			// (Kept there: once what it ran ahead by is let go of.)
+			val r = DoubleArray(3); val v = DoubleArray(3)
+			frame.at(SpaceClock.now(server), r, v)
+			val to = Constellations.place(server, Constellations.place(plan.id, 1))!!
+			// (The ship: it needn't be in the middle of its frame.)
+			val ship = Voyages.motion(server, id!!) ?: return@onEachTick
+			val off = sqrt((0..2).sumOf { (ship.r[it] - to.r[it]).pow(2) }) * SphereFrames.SYSTEM_GRID
+			if (there % 200 == 0) CreateAstronautics.LOGGER.info("To its place: {} blocks off, {} ticks after it came, {} blocks from its frame's middle", off, there, sqrt((0..2).sumOf { (r[it] / k - ship.r[it]).pow(2) }) * SphereFrames.SYSTEM_GRID)
+			if (there++ < 1600) return@onEachTick
+			over = true
+			val a = 1.0 / (2.0 / sqrt(r.sumOf { it * it }) - v.sumOf { it * it } / frame.fall.gm) / k
+			val satellite = Satellites.data(server).satellites.values.firstOrNull { it.ship == id }
+			val stands = "$off blocks off its place, its orbit ${a / plan.radius} as big, ${if (satellite?.plan == plan.id) "" else "not "}the constellation's and for ${satellite?.access}, after $tick ticks"
+			CreateAstronautics.LOGGER.info("To its place: {}", stands)
+			Constellations.forget(server, plan.id)
+			LocalFrames.remove(server, frame.id)
+			assertTrue(off < 2000.0 && abs(a / plan.radius - 1.0) < 1e-8 && satellite?.plan == plan.id && satellite.access == Satellites.Access.EVERYONE, stands)
 			succeed()
 		}
 	}

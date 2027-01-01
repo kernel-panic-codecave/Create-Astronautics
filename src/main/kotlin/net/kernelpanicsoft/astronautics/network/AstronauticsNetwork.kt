@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.content.flight.panel.NavballModule
+import net.kernelpanicsoft.astronautics.content.flight.plan.Errands
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovSync
 import net.kernelpanicsoft.astronautics.content.krasnikov.KrasnikovWarpControl
@@ -73,7 +74,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			LodTiles.Tile::class,
 			LodTiles.Surface::class,
 		)
-		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, NavballModule.Hold::class, FlightComputers.Edit::class, FlightComputers.Go::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
+		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, NavballModule.Hold::class, FlightComputers.Edit::class, FlightComputers.Go::class, Errands.Send::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
 			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class, ShipOrbits.Ask::class, TimeWarp.Ask::class,
 			Satellites.Ask::class, Structures.Ask::class, SharedMaps.Have::class, SharedMaps.Give::class, SatelliteBlocks.Set::class,
 			Constellations.Ask::class, Constellations.Keep::class, Constellations.Drop::class)

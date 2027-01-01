@@ -1,7 +1,9 @@
 package net.kernelpanicsoft.astronautics.content.flight.plan
 
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.Falling
@@ -27,10 +29,14 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 /**
  * Ships up off the ground to orbit, and down to it again (docs/space.md: the autopilot), flown all the way ([Guidance]): these aren't burns at
@@ -50,7 +56,11 @@ object Arrivals {
 	/** How it's come down, so far: turning to pass over its place; waiting to brake; braking; let down. */
 	private enum class Down { TURN, WAIT, BRAKE, DROP }
 
-	private class Landing(val site: List<Double>) {
+	private class Landing(var site: List<Double>) {
+		/** Where it comes down with no exact place to go by ([Gps]): some way off, some way or other; and whether it has one. */
+		val off = MISSES * (1.0 + Random.nextDouble()) to Random.nextDouble() * 2 * PI
+		var exact = false
+		var looked = false
 		var stage = Down.TURN
 		var turns = 0
 		var burn: Burn? = null
@@ -188,7 +198,9 @@ object Arrivals {
 		val d = length(r)
 		val gravity = SphereFrames.gm(body) / (d * d)
 		val land = goal.land?.takeIf { goal.body == body.path && going.star == plan.star }
-		val landing = land?.let { site -> landings[id]?.takeIf { it.site == site } ?: Landing(site) }
+		// (Beside somebody, it's the same way down as they go: put right as it's let down.)
+		val landing = land?.let { site -> landings[id]?.takeIf { it.site == site || goal.beside != null && apart(it.site, site) * radius < (if (it.stage == Down.TURN) STRAYS else NEARBY * radius) }
+			?.also { if (it.stage == Down.DROP) it.site = site } ?: Landing(site) }
 		if (landing == null) landings.remove(id)
 		val guidance = guidance(body, carry)
 		fun over(told: Component): Flown { rising.remove(id); landings.remove(id); tell(told); return Flown(plan.with(plan.star, if (plan.before) plan.burns else emptyList(), null, plan.before), null, going.t, 0.0, 0.0) }
@@ -199,7 +211,7 @@ object Arrivals {
 
 		// (Let down where it's to land: over it already, however it came there.)
 		if (landing != null && landing.stage != Down.DROP && local != null) {
-			val site = place(going.play, body, land, going.t, d)
+			val site = place(going.play, body, landing.site, going.t, d)
 			if (length(DoubleArray(3) { site[it] - r[it] }) < NEARBY * radius) { landing.stage = Down.DROP; rising.remove(id) }
 		}
 		if (landing?.stage == Down.DROP) {
@@ -233,7 +245,7 @@ object Arrivals {
 				if (plan.burns.isNotEmpty()) return null
 				val job = landing.job
 				if (job == null) {
-					val site = place(going.play, body, land, going.t, high)
+					val site = place(going.play, body, landing.site, going.t, high)
 					landing.job = GalaxyWorld.async { runCatching { guidance.over(conic, going.t, going.t + 2 * FlightComputers.TURNS, site, LAPS) } }
 					return Flown(plan, null, Double.POSITIVE_INFINITY, 0.0, 0.0)
 				}
@@ -243,7 +255,7 @@ object Arrivals {
 				landing.over = over
 				if (burn.size > TURNED && landing.turns++ < TURNS) return Flown(plan.with(plan.star, listOf(burn.copy(prograde = burn.prograde / grid, normal = burn.normal / grid, radial = burn.radial / grid)), goal), null, Double.POSITIVE_INFINITY, 0.0, 0.0)
 				val begin = max(going.t + FlightComputers.TURNS, over - conic.period / 2)
-				val (from, takes) = guidance.start(conic, begin, place(going.play, body, land, begin, high), sinking, pull, over - begin + 0.1 * conic.period)
+				val (from, takes) = guidance.start(conic, begin, place(going.play, body, landing.site, begin, high), sinking, pull, over - begin + 0.1 * conic.period)
 					?: return over(Component.translatable("message.astronautics.computer.weak"))
 				landing.from = from; landing.end = from + takes
 				landing.stage = Down.WAIT
@@ -254,17 +266,17 @@ object Arrivals {
 				if (going.t < landing.from) {
 					// (Turned to how it's to start.)
 					conic.at(landing.from, there, then)
-					val push = guidance.brake(there, then, place(going.play, body, land, landing.from, high), sinking, landing.end - landing.from)
+					val push = guidance.brake(there, then, place(going.play, body, landing.site, landing.from, high), sinking, landing.end - landing.from)
 					return Flown(plan, turned(push.thrust), landing.from, landing.end - landing.from, (landing.end - landing.from) * pull * 0.8)
 				}
-				landing.end = going.t + guidance.easiest(r, v, place(going.play, body, land, going.t, high), sinking, pull).first
+				landing.end = going.t + guidance.easiest(r, v, place(going.play, body, landing.site, going.t, high), sinking, pull).first
 				landing.stage = Down.BRAKE
 			}
 			else -> {}
 		}
 		val left = landing.end - going.t
 		if (left < 0.5) { landing.stage = Down.DROP; return drop(level, ship, plan, going, local, landing, guidance, r, v, pull, gravity) }
-		val push = guidance.brake(r, v, place(going.play, body, land, going.t, high), sinking, left)
+		val push = guidance.brake(r, v, place(going.play, body, landing.site, going.t, high), sinking, left)
 		return Flown(plan, turned(push.thrust), landing.from, left, left * pull * 0.8, held(push.lift))
 	}
 
@@ -278,7 +290,9 @@ object Arrivals {
 		if (local != null) warm(level, ship)
 		val high = if (local != null) height(level, ship) else d - SphereFrames.trueRadius(going.body)
 		if (local != null && high < NEAR && length(over) < LANDED) { if (++landing.still > RESTS) return null } else landing.still = 0
-		val site = place(going.play, going.body, landing.site, going.t, d)
+		// (By GPS just there; without, only thereabouts: it's as it was once it's nearly down.)
+		if (!landing.looked || high > KNOWS && level.gameTime % KNOW_EVERY == 0L) { landing.looked = true; landing.exact = Gps.exact(level.server, ship.uniqueId) }
+		val site = place(going.play, going.body, if (landing.exact) landing.site else missed(going.body, landing), going.t, d)
 		val aside = DoubleArray(3) { site[it] - r[it] }
 		val off = length(aside)
 		// (Sideways: toward its place, slower the nearer, leaning no more than it can hold itself up at.)
@@ -290,13 +304,38 @@ object Arrivals {
 		val push = DoubleArray(3) { k -> ((if (off > 1e-6) aside[k] / off * goes else 0.0) - (over[k] - rising * up[k])) / STEADIES }
 		val sideways = length(push)
 		if (sideways > lean) for (k in 0..2) push[k] *= lean / sideways
-		val sinks = min(FALLS * sqrt(gravity * d), sqrt(2.0 * EASY * max(most + holds - gravity, 0.05 * gravity) * max(high - 1.0, 0.0)) + SETTLES)
+		val sinks = min(FALLS * sqrt(gravity * d), sqrt(2.0 * EASY * max(most + holds - gravity, 0.05 * gravity) * max(high - 1.0, 0.0)) + SETTLES).let { if (off > FAR) min(it, high * goes / off) else it }
 		val lift = ((-sinks - rising) / STOPS + gravity).coerceIn(0.0, holds + sqrt(max(most * most - min(sideways, lean).let { it * it }, 0.0)))
 		val own = max(lift - holds, min(lift, min(sideways, lean) / LEANS))
 		// (Upright even as it only falls.)
 		val thrust = DoubleArray(3) { push[it] + max(own, 0.02 * gravity) * up[it] }
 		return Flown(plan, Vector3d(thrust[0], thrust[1], thrust[2]).also { local?.axes?.transform(it) }, going.t, high / max(-rising, 1.0), length(over),
 			if (lift > own) Vector3d(up[0], up[1], up[2]).mul(lift - own).also { local?.axes?.transform(it) } else null)
+	}
+
+	/** Where [landing] is without GPS, on [body]. */
+	private fun missed(body: PlayBody, landing: Landing): List<Double> {
+		val (far, way) = landing.off
+		val s = landing.site
+		// (East of it, and north.)
+		val l = hypot(s[0], s[2]).coerceAtLeast(1e-9)
+		val e = doubleArrayOf(-s[2] / l, 0.0, s[0] / l)
+		val n = doubleArrayOf(s[1] * e[2] - s[2] * e[1], s[2] * e[0] - s[0] * e[2], s[0] * e[1] - s[1] * e[0])
+		val by = far / SphereFrames.trueRadius(body)
+		return List(3) { s[it] + by * (cos(way) * e[it] + sin(way) * n[it]) }.let { out -> length(out.toDoubleArray()).let { r -> out.map { it / r } } }
+	}
+
+	/** How far apart two places are (ways out from a body's middle), in its radii. */
+	private fun apart(a: List<Double>, b: List<Double>) = length(DoubleArray(3) { a[it] - b[it] })
+
+	/** Whether [ship], as [going] has it in [level], is on the ground (or hardly off it) so near [land] that there's no going there by orbit. */
+	fun beside(level: ServerLevel, ship: UUID, going: ShipMotion, land: List<Double>): Boolean {
+		if (PlanetGravity.of(level) == null) return false
+		val there = SubLevelContainer.getContainer(level)?.getSubLevel(ship) as? ServerSubLevel ?: return false
+		val site = place(going.play, going.body, land, going.t, 1.0)
+		val d = length(going.r)
+		val off = length(DoubleArray(3) { going.r[it] / d - site[it] }) * SphereFrames.trueRadius(going.body)
+		return off < NEARBY * SphereFrames.trueRadius(going.body) && height(level, there) < min(off, LOWEST)
 	}
 
 	/** The ground under [ship] coming down loaded before it's low enough to need it (PlanetGravity.isHigh: a ship lower than that over ground that isn't is put away). */
@@ -326,6 +365,20 @@ object Arrivals {
 
 	/** Within this (of the body's radius) of its place, on the body's surface, it's only let down there. */
 	private const val NEARBY = 0.004
+
+	/** How far off it lands without GPS: this to twice as much (blocks); how high it's last looked at whether it has any, and how often (ticks). */
+	private const val MISSES = 150.0
+	private const val KNOWS = 250.0
+	private const val KNOW_EVERY = 20L
+
+	/** Who it's to land beside gone farther than this (blocks) as it's turned to pass over them, it's turned anew. */
+	private const val STRAYS = 1000.0
+
+	/** Farther than this off (blocks), it's let down no faster than it gets there. */
+	private const val FAR = 40.0
+
+	/** Lower than this over the ground (blocks), it's not over a place near by to be let down on it. */
+	private const val LOWEST = 500.0
 
 	/** How round and near its height the circle it's to come down from is to be. */
 	private const val ROUND = 0.03

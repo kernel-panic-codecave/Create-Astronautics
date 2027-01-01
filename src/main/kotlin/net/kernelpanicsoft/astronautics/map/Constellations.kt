@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.networking.ClientboundPacket
 import net.kernelpanicsoft.archie.networking.IPacketContext
 import net.kernelpanicsoft.archie.networking.ServerboundPacket
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
+import net.kernelpanicsoft.astronautics.content.flight.plan.Voyages
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlocks.Someone
 import net.kernelpanicsoft.astronautics.map.Satellites.Access
@@ -11,11 +13,14 @@ import net.kernelpanicsoft.astronautics.map.Satellites.Kind
 import net.kernelpanicsoft.astronautics.map.Satellites.Satellite
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.network.UuidSerializer
+import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.Constellation
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
 import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.LocalFrames
+import net.kernelpanicsoft.astronautics.space.ShipMotion
 import net.kernelpanicsoft.astronautics.space.ShipOrbits
+import net.kernelpanicsoft.astronautics.space.SphereFrames
 import net.kernelpanicsoft.astronautics.space.SystemDimensions
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
@@ -29,7 +34,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cbrt
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -102,6 +109,7 @@ object Constellations {
 		val satellites = Satellites.data(server)
 		for (each in satellites.satellites.values) if (each.plan != null && !plans.containsKey(each.plan)) { each.plan = null; satellites.setDirty() }
 		for (it in plans.values) filled(server, it.plan) { each -> each.owner == it.owner && each.plan == null }.values.forEach { each -> each.plan = it.plan.id; set(server, each, it.plan) }
+		for (it in plans.values) for ((n, each) in filled(server, it.plan) { each -> each.plan == it.plan.id }) keep(server, it.plan, n, each)
 	}
 
 	private fun set(server: MinecraftServer, satellite: Satellite, plan: Plan) {
@@ -141,19 +149,76 @@ object Constellations {
 		return filled
 	}
 
+	/** Place [n] in [plan], as a ship's sent to it: an id of its own. */
+	fun place(plan: UUID, n: Int): UUID = UUID(plan.mostSignificantBits, plan.leastSignificantBits xor (n + 1L))
+
+	/** Which plan's place [id] is, of [plans], and which of its; null if it's none's. */
+	fun placeOf(plans: Collection<Plan>, id: UUID): Pair<Plan, Int>? = plans.firstNotNullOfOrNull { plan ->
+		if (plan.id.mostSignificantBits != id.mostSignificantBits) null else ((plan.id.leastSignificantBits xor id.leastSignificantBits) - 1).takeIf { it in 0 until plan.count }?.let { plan to it.toInt() }
+	}
+
+	/** Where place [id] is, and how what's there goes ([placeOf]); null if it's none. */
+	fun place(server: MinecraftServer, id: UUID): ShipMotion? {
+		val (plan, n) = placeOf(data(server).all.values.map { it.plan }, id) ?: return null
+		val galaxy = GalaxyWorld.of(server)
+		val play = SystemDimensions.play(galaxy.system(galaxy.star(plan.star) ?: return null))
+		val body = play.body(plan.path) ?: return null
+		val now = LocalFrames.now(server)
+		val r = DoubleArray(3); val v = DoubleArray(3)
+		plan.shape.orbit(n, body.gm, plan.begun, now).at(now, r, v)
+		return ShipMotion(plan.star, play, body, r, v, now)
+	}
+
+	/** Near this (blocks) to its place and hardly moving from it (blocks a second), a satellite's kept by it; drifting slower than this, it's let be. */
+	private const val BY = 2000.0
+	private const val STILL = 2.0
+	private const val DRIFTS = 0.005
+
+	/**
+	 * [satellite] in place [n] of [plan] kept there: once it's been brought by it, it's made to go round in just the time the place does, and level as the
+	 * place goes, so it's never much farther from it (what it still rose or sank by would have it swing ahead and behind). Only one alone in its frame: what else is there isn't to be moved.
+	 */
+	private fun keep(server: MinecraftServer, plan: Plan, n: Int, satellite: Satellite) {
+		val (key, ships) = FarShips.data(server).known.entries.firstOrNull { satellite.ship in it.value.by } ?: return
+		if (ships.by.size != 1 || server.playerList.players.any { it.level().dimension() == key } || FlightComputers.sent(server).containsKey(satellite.ship)) return
+		val frame = LocalFrames.frame(server, key)?.takeIf { it.pace == 1.0 && it.ahead == 0.0 && it.gain == 0.0 && it.warp == null && it.beside == null && it.passage == null } ?: return
+		val going = Voyages.motion(server, satellite.ship!!) ?: return
+		val to = place(server, place(plan.id, n)) ?: return
+		val grid = SphereFrames.SYSTEM_GRID
+		fun length(a: DoubleArray) = sqrt(a.sumOf { it * it })
+		if (length(DoubleArray(3) { going.r[it] - to.r[it] }) * grid > BY || length(DoubleArray(3) { going.v[it] - to.v[it] }) * grid > STILL) return
+		if (SphereFrames.mapKey(plan.star, plan.path) != frame.parent) return
+		// (Its frame as fast as it takes, where it is, for just as long a lap.)
+		val now = LocalFrames.now(server)
+		val r = DoubleArray(3); val v = DoubleArray(3)
+		frame.fall.at(now, r, v)
+		val scale = cbrt(frame.fall.gm / going.body.gm)
+		val fast = sqrt(max(frame.fall.gm * (2.0 / length(r) - 1.0 / (plan.radius * scale)), 0.0))
+		if (abs(fast - length(v)) / scale * grid < DRIFTS) return
+		val up = (0..2).sumOf { to.v[it] * r[it] } / r.sumOf { it * it }
+		val level = DoubleArray(3) { to.v[it] - up * r[it] }
+		frame.fall = Conic(r, DoubleArray(3) { level[it] * fast / length(level) }, frame.fall.gm, now)
+		LocalFrames.changed(server)
+	}
+
 	/** Whether [it]'s one there could be round [body]: nothing a player's sent may be taken as it comes. */
 	private fun sound(it: Plan, body: PlayBody): Boolean = it.count in 1..Constellation.MOST && it.planes in 1..it.count && it.count % it.planes == 0 && it.shift in 0 until it.planes &&
 		listOf(it.begun, it.tilt, it.radius, it.spread, it.turned).all(Double::isFinite) && it.radius > body.radius && it.radius < body.reach && abs(it.tilt) <= PI
 
-	/** One as it's told: whether it's the player's own, whose it is, and which places are filled. */
+	/** One as it's told: whether it's the player's own, whose it is, which places are filled, and which ships are on their way to. */
 	@Serializable
-	data class Shown(val plan: Plan, val mine: Boolean, val owner: String, val filled: List<Int>)
+	data class Shown(val plan: Plan, val mine: Boolean, val owner: String, val filled: List<Int>, val coming: List<Int> = emptyList())
 
 	/** To the server: which are there in [star]'s system? */
 	@Serializable
 	data class Ask(val star: Long) : ServerboundPacket {
 		override fun handleOnServer(context: IPacketContext) { (context.player as? ServerPlayer)?.let { tell(it, star) } }
 	}
+
+	/** [plan] kept, [owner]'s. */
+	fun put(server: MinecraftServer, plan: Plan, owner: UUID, name: String) = data(server).let { it.all[plan.id] = Kept(plan, owner, name); it.setDirty() }
+
+	fun forget(server: MinecraftServer, plan: UUID) = data(server).let { it.all -= plan; it.setDirty() }
 
 	/** To the server: this one's to be kept. */
 	@Serializable
@@ -167,8 +232,7 @@ object Constellations {
 			// (Only those it's for already, or who are here now.)
 			val names = data.all[plan.id]?.plan?.chosen.orEmpty().associate { it.id to it.name } + player.server.playerList.players.associate { it.uuid to it.scoreboardName }
 			val sound = plan.copy(chosen = plan.chosen.map { it.id }.distinct().mapNotNull { id -> names[id]?.let { Someone(id, it) } })
-			data.all[plan.id] = Kept(sound, player.uuid, player.scoreboardName)
-			data.setDirty()
+			put(player.server, sound, player.uuid, player.scoreboardName)
 			for (each in Satellites.data(player.server).satellites.values) if (each.plan == plan.id) set(player.server, each, sound)
 			tell(player, plan.star)
 		}
@@ -181,8 +245,7 @@ object Constellations {
 			val player = context.player as? ServerPlayer ?: return
 			val data = data(player.server)
 			val it = data.all[id]?.takeIf { it.owner == player.uuid } ?: return
-			data.all -= id
-			data.setDirty()
+			forget(player.server, id)
 			tell(player, it.plan.star)
 		}
 	}
@@ -197,6 +260,9 @@ object Constellations {
 	@JvmField
 	var onTold: (Told) -> Unit = {}
 
-	private fun tell(player: ServerPlayer, star: Long) = AstronauticsNetwork.toPlayer(player, Told(star, data(player.server).all.values.filter { it.plan.star == star && has(player, it) }
-		.map { Shown(it.plan, it.owner == player.uuid, it.ownerName, filled(player.server, it.plan) { each -> each.has(player.server, player.uuid, player.scoreboardName) }.keys.toList()) }))
+	private fun tell(player: ServerPlayer, star: Long) {
+		val sent = FlightComputers.sent(player.server).values.toSet()
+		AstronauticsNetwork.toPlayer(player, Told(star, data(player.server).all.values.filter { it.plan.star == star && has(player, it) }.map { Shown(it.plan, it.owner == player.uuid, it.ownerName, filled(player.server, it.plan) { each -> each.has(player.server, player.uuid, player.scoreboardName) }.keys.toList(),
+			(0 until it.plan.count).filter { n -> place(it.plan.id, n) in sent }) }))
+	}
 }

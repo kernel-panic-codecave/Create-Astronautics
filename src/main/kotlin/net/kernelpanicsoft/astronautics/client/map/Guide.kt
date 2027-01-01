@@ -49,8 +49,10 @@ object Guide {
 	private var known: Map<UUID, Known> = emptyMap()
 
 	/** Where to: a waypoint, or one of those told of by its id, and what it was called. */
-	private var waypoint: Waypoint? = null
-	private var other: UUID? = null
+	var waypoint: Waypoint? = null
+		private set
+	var other: UUID? = null
+		private set
 	private var called = ""
 	private var last = Double.NaN
 	/** How fast it's being come nearer to (blocks a second), evened out. */
@@ -85,6 +87,9 @@ object Guide {
 		val key = level.dimension().location().toString()
 		return known.values.filter { it.mark.level == key && (all || it.mark.ship || level.getPlayerByUUID(it.mark.id) == null) }.map { shown(it, x, z) }
 	}
+
+	/** Those told of in [level], where they are. */
+	fun on(level: String): List<Shown> = known.values.filter { it.mark.level == level }.map { it -> place(it, Util.getMillis()).let { at -> shown(it, at.x, at.z) } }
 
 	val going get() = waypoint != null || other != null
 	fun isTo(it: Waypoint) = waypoint === it

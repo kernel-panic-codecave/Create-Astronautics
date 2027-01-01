@@ -1237,7 +1237,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
-4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS (built, but for the autopilot's part) and the satellite planner; 6. walking routes (built), then the plane's and wheeled craft's autopilots for short trips; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
+4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS, the satellite planner and the autopilot's part in both (built); 6. walking routes (built), then the plane's and wheeled craft's autopilots for short trips; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
@@ -1265,8 +1265,14 @@ straight sight of it: 41% of Earth from 6,176 km, where it stays over one spot; 
   who you share satellites with (it was every ship, to everyone), and nobody's.
 - **The way there:** a waypoint, member or ship clicked on the map: a line to it, how far, and how long at the speed it's come nearer to, on the minimap and in
   the world too. It takes an exact place for you. On foot it goes along the land (Walking routes).
-- **The autopilot** (to come, once it's merged): sent to a waypoint, a member (followed till the last approach) or a shared ship, and to no other's; it lands right on the
-  spot where three see it, a few hundred blocks off where they don't.
+- **The autopilot** (content/flight/plan/Errands, client/map/Sending, Spots): with a flight computer that can land aboard, or beside you, whatever the map's guide is to has a
+  button that sends the ship there, and so has any place marked on a globe (your waypoints, and who and what GPS tells of). A member's followed as they go, till it's nearly
+  down, and it lands beside them; one aboard a ship in space, it comes alongside that. Only to those whose places you may know, asked again on the server each time; refused
+  within 5 km on the ground, which is for the plane's and wheeled craft's (to come).
+- **Landing by it:** with three of its owner's satellites in sight it lands right on the spot; without, 150 to 300 blocks off some way or other, put right if they come into
+  sight before it's 250 blocks up.
+- **With nobody aboard** (Unmanned): a ship whose autopilot has something to do is kept loaded, and its level going, wherever it's got to, till that's done, over a restart too.
+  Costly for a journey of days, so long coasts are to go on rails (Probes).
 
 ### Walking routes
 
@@ -1287,7 +1293,10 @@ round the world that's looked at.
 - **Shown:** each one's place and way round, and the ground marked by how many see it (red none, green three).
 - **Set together:** who they're for is set once for all of it, and changed for all of it, one player clicked to add them; its maker's satellites take that as they come to
   their places, far off and unloaded too, and their own blocks' screens only show it. Whoever it's for sees the plan as well.
-- **To come:** ships sent to their places by the autopilot (a place is a ship to meet that isn't there), and kept to them; then a carrier that drops several.
+- **Sent there:** with one picked, the ship you're by is sent to the first empty place, or another that's scrolled to or clicked, and goes with nobody aboard (to the
+  autopilot a place is a ship to meet that isn't there). Within 2,000 blocks of it and hardly moving from it, a satellite alone is kept there: its orbit's made to take just as
+  long as its place's (Constellations.keep; it costs no fuel).
+- **To come:** a carrier that drops several.
 
 ## Probes
 

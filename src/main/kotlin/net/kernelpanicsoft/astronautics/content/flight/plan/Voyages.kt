@@ -5,6 +5,7 @@ import dev.ryanhcode.sable.api.sublevel.SubLevelContainer
 import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.Constellations
 import net.kernelpanicsoft.astronautics.physics.galaxy.Conic
 import net.kernelpanicsoft.astronautics.physics.galaxy.Falling
 import net.kernelpanicsoft.astronautics.physics.galaxy.PlayBody
@@ -31,10 +32,13 @@ import kotlin.math.sqrt
 /**
  * Where a ship's plan is to take it: to a circle [radius] (the system's blocks) from the middle of the body at [body] in its system, or to
  * [ship], round that, or to the ground there at [land] (a way out from its middle, turning with it); and when it comes to that, or to the next on its way, if it's been found ([arrives], its own time).
- * At [impulse], it's to go to that body so ([Dashes]); or at [warp] ([Warps]), as it is to any other star's.
+ * At [impulse], it's to go to that body so ([Dashes]); or at [warp] ([Warps]), as it is to any other star's. What's at [land] is there to be [beside] somebody ([Errands]), and goes where they do.
  */
-data class Goal(val body: String, val radius: Double, val arrives: Double? = null, val ship: UUID? = null, val land: List<Double>? = null, val impulse: Boolean = false, val warp: Boolean = false) {
-	fun same(other: Goal) = ship == other.ship && (ship != null || body == other.body && radius == other.radius && land == other.land)
+data class Goal(val body: String, val radius: Double, val arrives: Double? = null, val ship: UUID? = null, val land: List<Double>? = null, val impulse: Boolean = false, val warp: Boolean = false, val beside: Beside? = null) {
+	fun same(other: Goal) = ship == other.ship && (ship != null || body == other.body && radius == other.radius && beside == other.beside && (beside != null || land == other.land))
+
+	/** To be by [who], a player or a ship, for the player [by]. */
+	data class Beside(val who: UUID, val by: UUID)
 }
 
 /**
@@ -94,8 +98,9 @@ object Voyages {
 	/** Which program it takes to go from [from] to [to]. */
 	fun takes(from: PlayBody, to: PlayBody): Int = if (from === to) ORBITS else TRANSFERS
 
-	/** Where ship [id] is and how it goes, wherever it is in space (or [anywhere]: on a planet's surface too): as it is, or was last seen (FarShips); null if it's not. */
+	/** Where ship [id] (or a place for one in a constellation) is and how it goes, wherever it is in space (or [anywhere]: on a planet's surface too): as it is, or was last seen (FarShips); null if it's not. */
 	fun motion(server: MinecraftServer, id: UUID, anywhere: Boolean = false): ShipMotion? {
+		Constellations.place(server, id)?.let { return it }
 		for (level in server.allLevels) {
 			val ship = SubLevelContainer.getContainer(level)?.getSubLevel(id) as? ServerSubLevel ?: continue
 			if (ship.isRemoved) continue
@@ -176,7 +181,7 @@ object Voyages {
 				?: return over(if (goal.ship != null) Component.translatable("message.astronautics.computer.lost_ship") else Component.translatable("message.astronautics.computer.lost", to.name))
 			val leg = found.leg
 			if (leg.done && goal.land != null) return plan.also { way.stale = false; way.at = level.gameTime }
-			if (leg.done) return over(if (goal.ship != null) Component.translatable("message.astronautics.computer.met") else Component.translatable("message.astronautics.computer.arrived", to.name))
+			if (leg.done) return over(if (goal.ship != null) Component.translatable(if (Constellations.place(level.server, goal.ship) != null) "message.astronautics.computer.placed" else "message.astronautics.computer.met") else Component.translatable("message.astronautics.computer.arrived", to.name))
 			// (A burn so long that it'd have to be begun, or turned to, before now: found over, for later.)
 			val half = leg.burns.firstOrNull()?.let { it.size * SphereFrames.SYSTEM_GRID / pull / 2 }?.takeIf { it.isFinite() } ?: 0.0
 			val first = leg.burns.firstOrNull()?.time

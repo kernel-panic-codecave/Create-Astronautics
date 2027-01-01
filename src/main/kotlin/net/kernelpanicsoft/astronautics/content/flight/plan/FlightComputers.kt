@@ -22,6 +22,7 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
 import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
+import net.kernelpanicsoft.astronautics.map.ShipOwners
 import net.kernelpanicsoft.astronautics.network.UuidSerializer
 import net.kernelpanicsoft.astronautics.physics.WarpScale
 import net.kernelpanicsoft.astronautics.physics.galaxy.Burn
@@ -129,6 +130,10 @@ object FlightComputers {
 		for (computer in computers) computer.adopt(next)
 	}
 
+	/** Whether [player]'s by enough to what's at [pos] to tell a computer there what to do. */
+	fun reaches(player: ServerPlayer, pos: BlockPos): Boolean = !player.isSpectator && player.serverLevel().isLoaded(pos) &&
+		Sable.HELPER.distanceSquaredWithSubLevels(player.serverLevel(), player.position(), Vec3.atCenterOf(pos)) <= REACH * REACH
+
 	/** One of a plan's burns, sent. */
 	@Serializable
 	data class Sent(val time: Double, val prograde: Double, val normal: Double, val radial: Double)
@@ -140,8 +145,7 @@ object FlightComputers {
 			val player = context.player as? ServerPlayer ?: return
 			val at = BlockPos.of(pos)
 			val level = player.serverLevel()
-			if (player.isSpectator || !level.isLoaded(at) || burns.size > FlightPlan.MOST) return
-			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
+			if (!reaches(player, at) || burns.size > FlightPlan.MOST) return
 			if (burns.any { b -> listOf(b.time, b.prograde, b.normal, b.radial).any { !it.isFinite() } }) return
 			if (before) return edit(level, at, star, burns.map { Burn(it.time, it.prograde, it.normal, it.radial) }, true)
 			// (By its ship's time as it was as they were made; as it's to be by when they're flown.)
@@ -164,8 +168,9 @@ object FlightComputers {
 			val player = context.player as? ServerPlayer ?: return
 			val at = BlockPos.of(pos)
 			val level = player.serverLevel()
-			if (player.isSpectator || !level.isLoaded(at) || !radius.isFinite()) return
-			if (Sable.HELPER.distanceSquaredWithSubLevels(level, player.position(), Vec3.atCenterOf(at)) > REACH * REACH) return
+			if (!reaches(player, at) || !radius.isFinite()) return
+			// (Only to one they may know of: ShipOwners.)
+			if (ship != null && !ShipOwners.shows(player, ship)) return
 			val computers = aboard(level, at).ifEmpty { return }
 			if (body == null && ship == null) return agree(computers).let {
 				// (At warp, it's not to go on for ever.)
@@ -176,19 +181,20 @@ object FlightComputers {
 		}
 	}
 
-	/** The ship of the computer at [pos] sent to a circle [radius] from the middle of [body] in [star]'s system, or down to the ground there at [land], its autopilot on; what's against it, if anything. */
-	fun go(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double, land: List<Double>? = null): Component? {
+	/** The ship of the computer at [pos] sent to a circle [radius] from the middle of [body] in [star]'s system, or down to the ground there at [land] (to be [beside] somebody), its autopilot on; what's against it, if anything. */
+	fun go(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double, land: List<Double>? = null, beside: Goal.Beside? = null): Component? {
 		val id = PilotInput.shipAt(level, pos) ?: return null
 		val going = Voyages.motion(level.server, id, true)
-		if (going?.star != star) return away(level, pos, star, body, radius, land)
+		if (going?.star != star) return away(level, pos, star, body, radius, land, beside = beside)
 		val to = going.play.body(body)?.takeIf { it.star < 0 } ?: return null
 		val far = land?.let { l -> sqrt(l.sumOf { it * it }) }
 		if (far != null && (far < 1e-9 || !Arrivals.ground(level, star, to))) return Component.translatable("message.astronautics.computer.no_landing")
-		return send(level, pos, star, Goal(body, if (far != null) Voyages.low(to) else radius.coerceIn(Voyages.low(to), Voyages.far(to)), land = land?.map { it / far!! }), if (far != null || grounded(level)) Voyages.ARRIVALS else Voyages.takes(going.body, to))
+		if (far != null && Arrivals.beside(level, id, going, land.map { it / far })) return Component.translatable("message.astronautics.computer.too_near")
+		return send(level, pos, star, Goal(body, if (far != null) Voyages.low(to) else radius.coerceIn(Voyages.low(to), Voyages.far(to)), land = land?.map { it / far!! }, beside = beside), if (far != null || grounded(level)) Voyages.ARRIVALS else Voyages.takes(going.body, to))
 	}
 
 	/** The same, to another star's: at warp; [body] may be the star itself, or [ship] one there. */
-	private fun away(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double, land: List<Double>? = null, ship: UUID? = null): Component? {
+	private fun away(level: ServerLevel, pos: BlockPos, star: Long, body: String, radius: Double, land: List<Double>? = null, ship: UUID? = null, beside: Goal.Beside? = null): Component? {
 		val id = PilotInput.shipAt(level, pos) ?: return null
 		val galaxy = GalaxyWorld.of(level.server)
 		val play = SystemDimensions.play(galaxy.system(galaxy.star(star) ?: return null))
@@ -198,7 +204,7 @@ object FlightComputers {
 		Warps.lacks(level, id, far, true)?.let { return it }
 		val length = land?.let { l -> sqrt(l.sumOf { it * it }) }
 		if (length != null && (length < 1e-9 || to.star >= 0 || !Arrivals.ground(level, star, to))) return Component.translatable("message.astronautics.computer.no_landing")
-		return send(level, pos, star, Goal(body, if (length != null) Voyages.low(to) else Warps.circle(to, radius), ship = ship, land = land?.map { it / length!! }), if (length != null || grounded(level)) Voyages.ARRIVALS else Voyages.TRANSFERS, away = true)
+		return send(level, pos, star, Goal(body, if (length != null) Voyages.low(to) else Warps.circle(to, radius), ship = ship, land = land?.map { it / length!! }, beside = beside), if (length != null || grounded(level)) Voyages.ARRIVALS else Voyages.TRANSFERS, away = true)
 	}
 
 	/** The ship of the computer at [pos] sent up off the ground to orbit, there to fly what's planned. */
@@ -241,6 +247,7 @@ object FlightComputers {
 
 	private fun tick(server: MinecraftServer) {
 		val seen = HashSet<UUID>()
+		val under = HashSet<UUID>()
 		flown.clear()
 		for (level in server.allLevels) {
 			val loaded = Flight.loaded(level).ifEmpty { continue }
@@ -257,6 +264,7 @@ object FlightComputers {
 				if (guide == null) guides.remove(ship.uniqueId) else guides[ship.uniqueId] = guide
 				if (guide == null) lefts.remove(ship.uniqueId) else lefts[ship.uniqueId] = if (guide.burning) 0.0 else guide.from - TURNS - SpaceClock.seconds(level)
 				for (computer in computers) computer.show(guide)
+				if (computers.any { it.flies } && !agree(computers).let { it.empty || it.before && it.goal == null } && panel(level, ship.uniqueId)?.let { ShipPanels.of(level, it).on(ControlChannels.AUTOPILOT.get()) } == true) under += ship.uniqueId
 			}
 		}
 		running.keys.retainAll(seen); guides.keys.retainAll(seen); lefts.keys.retainAll(seen); steering.keys.retainAll(seen)
@@ -264,6 +272,7 @@ object FlightComputers {
 		Arrivals.forget(seen)
 		Dashes.forget(seen)
 		Warps.forget(seen)
+		Unmanned.tick(server, under, seen)
 	}
 
 	/** [ship]'s next burn worked out, and flown if its autopilot's on. */
@@ -271,6 +280,7 @@ object FlightComputers {
 		val id = ship.uniqueId
 		var plan = agree(computers)
 		if (plan.empty) return null.also { running.remove(id) }
+		Errands.follow(level, ship, plan).let { if (it !== plan) { for (computer in computers) computer.adopt(it); plan = it } }
 		val velocity = RigidBodyHandle.of(ship)?.getLinearVelocity(Vector3d()) ?: return null
 		val local = if (plan.goal != null || plan.before) Arrivals.local(level, Vector3d(ship.logicalPose().position()), velocity) else null
 		val motion = local?.going ?: ShipMotion.of(level, ship, velocity)
@@ -503,6 +513,11 @@ object FlightComputers {
 
 	/** Whether any ship's own autopilot's turning or burning now. */
 	fun flying(server: MinecraftServer): Boolean = steering.values.any { abs(server.overworld().gameTime - it.tick) <= 2 }
+
+	/** Where each ship that's loaded and sent to another, or to a place for one, is to go. */
+	fun sent(server: MinecraftServer): Map<UUID, UUID> = server.allLevels.flatMap { level -> Flight.loaded(level).mapNotNull { pos ->
+		(level.getBlockEntity(pos) as? FlightComputerBlockEntity)?.plan?.goal?.ship?.let { to -> PilotInput.shipAt(level, pos)?.let { it to to } }
+	} }.toMap()
 
 	/** Whether [ship] in [level] has something planned. */
 	fun planning(level: ServerLevel, ship: UUID): Boolean = of(level, ship).any { !it.plan.empty }

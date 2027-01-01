@@ -99,6 +99,9 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 	/** Satellites planned round what's looked at. */
 	val satellites = ConstellationView(this)
 
+	/** The places known on the ground of what's looked at. */
+	val spots = Spots(this)
+
 	/** The body looked at before, and since when it hasn't been (ms): gone from it in a while. */
 	private var before: DoubleArray? = null
 	private var since = 0L
@@ -499,6 +502,8 @@ class SystemView(val play: PlaySystem, focus: PlayBody) {
 			}
 			if (mark.named) MapLook.scaled(graphics, mark.x, mark.y + mark.r, scale) { MapLook.strip(graphics, 0, 8, Component.literal(mark.body.name), if (mark.body === focus) 0xFFB84D else 0xFFFFFF) }
 		}
+		graphics.flush()
+		if (!satellites.open) spots.draw(graphics) { text, x, y -> words.claim(text, x, y, scale) }
 		// (Ships: each named where there's room, those in a bunch by one.)
 		val drawn = ArrayList<Moored>()
 		for (track in ships.sortedBy { it.ship.id != picked }) {

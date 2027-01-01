@@ -13,6 +13,8 @@ import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.registries.Registries
+import net.minecraft.resources.ResourceKey
+import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.state.BlockState
 import java.lang.Long.toHexString
 import java.nio.file.Files
@@ -303,10 +305,10 @@ class GroundMap(val dir: Path, private val painter: MapPainter) : MapPictures {
 
 		private val THREAD = Executors.newSingleThreadScheduledExecutor { Thread(it, "Astronautics map").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
 
-		/** Where [level]'s map is kept: its world's folder, or for a server's the game's, by which world of it this is (its seed, hashed). */
-		fun folder(level: ClientLevel): Path {
+		/** Where [level]'s map is kept, or that of the same world's [dimension]: its world's folder, or for a server's the game's, by which world of it this is (its seed, hashed). */
+		fun folder(level: ClientLevel, dimension: ResourceKey<Level> = level.dimension()): Path {
 			val base = VoxelLod.storeBase("map").let { if (Minecraft.getInstance().singleplayerServer != null) it else it.resolve(toHexString(VoxelLod.biomeSeed(level))) }
-			return base.resolve(level.dimension().location().toString().replace(':', '_').replace('/', '_'))
+			return base.resolve(dimension.location().toString().replace(':', '_').replace('/', '_'))
 		}
 
 		fun open(level: ClientLevel): GroundMap = GroundMap(folder(level), MapPainter(level.registryAccess().registryOrThrow(Registries.BIOME)))

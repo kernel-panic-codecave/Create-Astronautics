@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.astronautics.client.map
 
 import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlocks.Someone
+import net.kernelpanicsoft.astronautics.content.flight.PilotInput
+import net.kernelpanicsoft.astronautics.content.flight.plan.Voyages
 import net.kernelpanicsoft.astronautics.map.Constellations
 import net.kernelpanicsoft.astronautics.map.Constellations.Plan
 import net.kernelpanicsoft.astronautics.map.Gps
@@ -19,6 +21,7 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -61,7 +64,7 @@ class ConstellationView(private val view: SystemView) {
 	private var stale = false
 
 	/** Its panel's place, and its rows' (what each does pressed, and scrolled). */
-	private class Row(val y: Int, val press: (() -> Unit)?, val scroll: ((Int) -> Unit)?)
+	private class Row(val text: String, val y: Int, val press: (() -> Unit)?, val scroll: ((Int) -> Unit)?)
 	private var rows: List<Row> = emptyList()
 	private var corner = 0 to 0
 	private var tall = 0
@@ -110,19 +113,44 @@ class ConstellationView(private val view: SystemView) {
 	}
 
 	/** What's drawn: the one that's picked, or being made; with when it was begun, and which of its places are filled. */
-	private class Drawn(val shape: Constellation, val body: PlayBody, val begun: Double, val filled: List<Int>, val kind: Kind)
+	private class Drawn(val shape: Constellation, val body: PlayBody, val begun: Double, val filled: List<Int>, val kind: Kind, val kept: Constellations.Shown? = null)
 
 	private fun drawn(): Drawn? {
 		if (!open) return null
-		picked?.let { id -> told.firstOrNull { it.plan.id == id }?.let { shown -> view.play.body(shown.plan.path)?.let { return Drawn(shown.plan.shape, it, shown.plan.begun, shown.filled, shown.plan.kind) } } }
+		picked?.let { id -> told.firstOrNull { it.plan.id == id }?.let { shown -> view.play.body(shown.plan.path)?.let { return Drawn(shown.plan.shape, it, shown.plan.begun, shown.filled, shown.plan.kind, shown) } } }
 		return made?.let { Drawn(it, body!!, begun, emptyList(), kind) }
 	}
 
+	/** The place picked for the next ship, and those there's nothing in, nor on its way to; the first of those, with none picked. */
+	private var chosenPlace: Int? = null
+	private fun free(it: Constellations.Shown) = (0 until it.plan.count).filter { n -> n !in it.filled && n !in it.coming }
+	private fun next(it: Constellations.Shown): Int? = free(it).let { all -> chosenPlace?.takeIf { n -> n in all } ?: all.firstOrNull() }
+
+	/** Whether there's a ship by the player to send to one. */
+	private fun sends() = (Sending.computer()?.programs ?: 0) >= Voyages.TRANSFERS && !Sending.sent
+
+	/** Which place of those there are [id] is ([Constellations.placeOf]); null if it's none. */
+	fun place(id: UUID) = Constellations.placeOf(told.map { it.plan }, id)
+
+	/** The empty place at ([px], [py]) picked for the next ship; whether there's one. */
+	fun pick(px: Double, py: Double): Boolean {
+		val it = drawn()?.takeIf { d -> d.kept != null && sends() } ?: return false
+		val gone = it.shape.gone(it.body.gm, view.now - it.begun)
+		val way = DoubleArray(3); val at = DoubleArray(3)
+		for (n in free(it.kept!!)) {
+			it.shape.way(n, gone, way)
+			val p = DoubleArray(3) { c -> view.place(it.body)[c] + way[c] * it.shape.radius }
+			if (view.screen(p, at) && !view.hidden(p) && hypot(at[0] - px, at[1] - py) <= 7 * MapLook.scale()) { chosenPlace = n; return true }
+		}
+		return false
+	}
+
 	fun update() {
+		if (!open && !view.plan.toShip) return
+		if (Util.getMillis() - asked > ASK) { asked = Util.getMillis(); AstronauticsNetwork.toServer(Constellations.Ask(view.play.system.star.id)) }
 		if (!open) return
 		if (!planet(view.focus)) { open = false; return }
 		if (view.focus !== body) begin(view.focus)
-		if (Util.getMillis() - asked > ASK) { asked = Util.getMillis(); AstronauticsNetwork.toServer(Constellations.Ask(view.play.system.star.id)) }
 		if (picked != null && told.none { it.plan.id == picked }) picked = null
 		find()
 	}
@@ -165,11 +193,12 @@ class ConstellationView(private val view: SystemView) {
 				}
 			}
 			val way = DoubleArray(3)
+			val next = it.kept?.takeIf { sends() }?.let(::next)
 			for (n in 0 until it.shape.count) {
 				it.shape.way(n, gone, way)
 				for (c in 0..2) p[c] = centre[c] + way[c] * it.shape.radius
 				if (!view.screen(p, at) || view.hidden(p)) continue
-				MapLook.scaled(graphics, at[0], at[1], scale) { MapLook.diamond(graphics, 0, 0, if (n in it.filled) FILLED else EMPTY, 3) }
+				MapLook.scaled(graphics, at[0], at[1], scale) { MapLook.diamond(graphics, 0, 0, if (n in it.filled) FILLED else if (n == next) 0xFFFFFF else if (n in it.kept?.coming.orEmpty()) COMING else EMPTY, if (n == next) 4 else 3) }
 			}
 		}
 		graphics.flush()
@@ -182,7 +211,7 @@ class ConstellationView(private val view: SystemView) {
 		val here = told.filter { it.plan.path == body.path }
 		val shown = here.firstOrNull { it.plan.id == picked }
 		val lines = ArrayList<Triple<Component, Int, Row>>()
-		fun line(text: Component, colour: Int = 0xFFD0D0D0.toInt(), press: (() -> Unit)? = null, scroll: ((Int) -> Unit)? = null) { lines += Triple(text, colour, Row(lines.size * ROW, press, scroll)) }
+		fun line(text: Component, colour: Int = 0xFFD0D0D0.toInt(), press: (() -> Unit)? = null, scroll: ((Int) -> Unit)? = null) { lines += Triple(text, colour, Row(text.string, lines.size * ROW, press, scroll)) }
 		fun word(key: String, vararg of: Any) = Component.translatable("map.astronautics.satellites.$key", *of)
 		/** Who they're for, and those there are to choose from: pressed, [set]. */
 		fun settings(access: Access, chosen: List<Someone>, mine: Boolean, set: (Access, List<Someone>) -> Unit) {
@@ -203,6 +232,14 @@ class ConstellationView(private val view: SystemView) {
 				AstronauticsNetwork.toServer(Constellations.Keep(plan)); told = told.map { each -> if (each.plan.id == plan.id) Constellations.Shown(plan, each.mine, each.owner, each.filled) else each }
 			} }
 			line(word("filled", shown.filled.size, it.count), if (shown.filled.size == it.count) FILLED or MapLook.BLACK else MapLook.AMBER)
+			// (The ship the player's by sent to one of its places: scrolled, another.)
+			val computer = Sending.computer()
+			val to = computer?.plan?.goal?.ship
+			val name = Minecraft.getInstance().level?.let { level -> computer?.let { c -> PilotInput.shipAt(level, c.blockPos) } }?.let { id -> view.ships.firstOrNull { ship -> ship.ship.id == id } }?.ship?.name?.takeIf { n -> n.isNotBlank() }
+			if (to != null && Constellations.placeOf(listOf(it), to) != null) line(if (name == null) word("sending_this") else word("sending", name), 0xFFFFD8A0.toInt(), { Sending.stop() })
+			else if (sends()) next(shown)?.let { n ->
+				line(word("send", name ?: word("this_ship"), n + 1), MapLook.AMBER, { Sending.meet(it.star, Constellations.place(it.id, n)); chosenPlace = null }, { by -> free(shown).let { all -> chosenPlace = all[(all.indexOf(n) + by).mod(all.size)] } })
+			}
 			if (!shown.mine) line(word("owner", shown.owner))
 			else line(word("drop"), 0xFFFF8070.toInt(), { AstronauticsNetwork.toServer(Constellations.Drop(it.id)); picked = null })
 			line(word("new"), WHITE, { picked = null })
@@ -255,6 +292,7 @@ class ConstellationView(private val view: SystemView) {
 	fun made(): Constellation? = made?.takeIf { finding == null && !stale }
 	fun shares() = share
 	fun press(n: Int) = rows[n].press!!.invoke()
+	fun press(text: String) = (rows.firstOrNull { text in it.text } ?: error("no $text in ${rows.map { it.text }}")).press!!.invoke()
 	fun scroll(n: Int, by: Int) = rows[n].scroll!!.invoke(by)
 	fun kept() = told
 
@@ -271,6 +309,7 @@ class ConstellationView(private val view: SystemView) {
 		const val LINE = 0xB0FFB84D.toInt()
 		const val EMPTY = 0xFFB84D
 		const val FILLED = 0x60E070
+		const val COMING = 0x6FD3FF
 		/** As high as a survey's begun with (blocks). */
 		const val SURVEYS = 500_000.0
 		/** The ground's marks: their places, how big one is (the world's radii), and by how many see it. */

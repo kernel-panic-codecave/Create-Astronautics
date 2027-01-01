@@ -65,6 +65,7 @@ object MapClient {
 		MapSurvey.init()
 		FlightComputerBlock.onOpen = { open() }
 		MapSharing.init()
+		Sending.init()
 		Gps.onTold = Guide::told
 		Constellations.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.satellites?.told(told) }
 		ShipOrbits.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.told(told) }

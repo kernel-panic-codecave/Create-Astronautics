@@ -6,6 +6,7 @@ import net.kernelpanicsoft.astronautics.content.flight.Flight
 import net.kernelpanicsoft.astronautics.content.flight.FlightMark
 import net.kernelpanicsoft.astronautics.content.flight.PilotInput
 import net.kernelpanicsoft.astronautics.content.flight.plan.Arrivals
+import net.kernelpanicsoft.astronautics.content.flight.plan.Errands
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
@@ -361,6 +362,9 @@ class PlanView(private val view: SystemView) {
 		chosen[body] = radius(body)
 	}
 
+	/** Whether it's on its way to a ship, or a place for one. */
+	val toShip: Boolean get() = goal?.ship != null
+
 	/** Where in its panel (down it) going somewhere is. */
 	private val goes get() = if (burns.isEmpty()) 34 else 20 + burns.size * 12 + 4
 
@@ -389,12 +393,14 @@ class PlanView(private val view: SystemView) {
 	/** Whether it can be landed on [body], looked at: it's ground, and the computer has the program. */
 	private fun lands(body: PlayBody): Boolean = goal == null && meets == null && body === view.focus && body.body?.let(GlobeMaps::mapped) == true && (computer?.programs ?: 0) >= Voyages.ARRIVALS
 
-	/** The ship sent down to what's in the middle of the view. */
+	/** The ship sent down to the place that's picked, or to what's in the middle of the view. */
 	fun land() {
 		val computer = computer ?: return
 		val body = to?.takeIf(::lands) ?: return
 		waits = Minecraft.getInstance().isPaused
-		AstronauticsNetwork.toServer(FlightComputers.Go(computer.blockPos.asLong(), play.system.star.id, body.path, radius(body), land = view.middleGround().toList()))
+		val spot = view.spots.picked
+		if (spot?.who != null) AstronauticsNetwork.toServer(Errands.Send(computer.blockPos.asLong(), spot.who.id))
+		else AstronauticsNetwork.toServer(FlightComputers.Go(computer.blockPos.asLong(), play.system.star.id, body.path, radius(body), land = (spot?.way ?: view.middleGround()).toList()))
 	}
 
 	/** Where it'd be landed, marked in the middle; or where it's to be. */
@@ -402,7 +408,7 @@ class PlanView(private val view: SystemView) {
 		val goal = goal
 		val scale = MapLook.scale()
 		val at = DoubleArray(3)
-		if (goal == null) { if (to?.let(::lands) == true) view.screen(view.place(view.focus), at) else return }
+		if (goal == null) { if (to?.let(::lands) == true && view.spots.picked == null) view.screen(view.place(view.focus), at) else return }
 		else {
 			val site = goal.land ?: return
 			val body = play.body(goal.body) ?: return
@@ -439,7 +445,7 @@ class PlanView(private val view: SystemView) {
 		val goal = goal
 		if (goal != null) {
 			button(graphics, left + WIDE - 45, y + 4, 38, Component.translatable("map.astronautics.plan.stop"), BAD or (0xFF shl 24))
-			val words = font.split(if (from?.before == true) Component.translatable("map.astronautics.plan.up") else if (goal.land != null) Component.translatable("map.astronautics.plan.landing", body.name) else if (goal.ship != null) Component.translatable("map.astronautics.plan.meeting", meets?.let(view::called) ?: Component.translatable("map.astronautics.system.ship"))
+			val words = font.split(if (from?.before == true) Component.translatable("map.astronautics.plan.up") else if (goal.land != null) Component.translatable("map.astronautics.plan.landing", body.name) else if (goal.ship != null && view.satellites.place(goal.ship) != null) Component.translatable("map.astronautics.plan.placing", body.name) else if (goal.ship != null) Component.translatable("map.astronautics.plan.meeting", meets?.let(view::called) ?: Component.translatable("map.astronautics.system.ship"))
 				else Component.translatable("map.astronautics.plan.going", body.name, up(body, goal.radius)), WIDE - 58)
 			for ((k, line) in words.withIndex()) graphics.drawString(font, line, left + 7, y + 7 + k * 10, 0xFFFFD8A0.toInt())
 			val guide = computer?.guide
@@ -465,7 +471,7 @@ class PlanView(private val view: SystemView) {
 		button(graphics, left + 7, y + 20, 12, Component.literal("-"))
 		button(graphics, left + PLUS, y + 20, 12, Component.literal("+"))
 		graphics.drawCenteredString(font, Component.translatable("map.astronautics.plan.high", up(body, radius(body))), left + (19 + PLUS) / 2, y + 23, 0xFFFFFFFF.toInt())
-		if (lands(body)) button(graphics, left + 7, y + 36, WIDE - 14, Component.translatable("map.astronautics.plan.land"), MapLook.AMBER)
+		if (lands(body)) button(graphics, left + 7, y + 36, WIDE - 14, view.spots.picked?.let { Component.translatable(if (it.who == null) "map.astronautics.plan.land_at" else "map.astronautics.plan.go_to", it.name) } ?: Component.translatable("map.astronautics.plan.land"), MapLook.AMBER)
 	}
 
 	private fun up(body: PlayBody, radius: Double) = WaypointMarks.distance((radius - body.radius) * SphereFrames.SYSTEM_GRID)

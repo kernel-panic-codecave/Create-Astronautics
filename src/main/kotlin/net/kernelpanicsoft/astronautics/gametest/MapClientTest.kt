@@ -1,5 +1,8 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import net.kernelpanicsoft.astronautics.map.Constellations
+import net.kernelpanicsoft.astronautics.client.map.Sending
+import net.kernelpanicsoft.astronautics.content.flight.plan.Goal
 import net.minecraft.world.level.levelgen.GenerationStep
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.core.registries.Registries
@@ -1080,6 +1083,150 @@ class MapClientTest {
 		waitTicks(100)
 		shown("far", from.first + 2500.0, from.second + 1650.0, 16.0)
 		runOnClient { Guide.stop(); MapClient.here!!.waypoints.remove(far) }
+	}
+
+	/**
+	 * A ship sent from the map: to a waypoint from the ground's map and from the globe; not to one too near; to a member, and after them as they go; not to a
+	 * stranger's ship; and to a place in a constellation.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.sending() {
+		if (!ClientTestInput.selected("sending")) return
+		val under = if (ModList.get().isLoaded("iris")) "_complementary" else ""
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			try {
+				command("gamemode creative @a")
+				command("time set noon")
+				command("gamerule doMobSpawning false")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				var from = 0 to 0
+				onServer { from = start(it) }
+				val (home, earth) = computeOnClient { val galaxy = GalaxyWorld.client!!; galaxy.home.id to SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true } }
+				fun ground(server: MinecraftServer, x: Int, z: Int) = server.overworld().let { it.getChunk(x shr 4, z shr 4); it.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) }
+				var other: ServerPlayer? = null
+				var ship: UUID? = null
+				var strange: UUID? = null
+				var at = BlockPos.ZERO
+				fun way(x: Double, z: Double) = computeOnClient { Sending.way(Level.OVERWORLD, x, z)!!.third.toList() }
+				onServer { server ->
+					val level = server.overworld()
+					val player = server.playerList.players.first()
+					// (Held still in the air: nowhere for it to rest on is as good as another.)
+					val high = ground(server, from.first, from.second)
+					player.teleportTo(level, from.first + 0.5, high + 1.0, from.second + 0.5, 0f, 10f)
+					player.abilities.flying = true; player.onUpdateAbilities()
+					other = mock(server, from.first + 700.5, ground(server, from.first + 700, from.second + 250) + 1.0, from.second + 250.5)
+				}
+				waitTicks(60)
+				val id = other!!.uuid
+				onServer { server ->
+					val level = server.overworld()
+					val player = server.playerList.players.first { it.uuid != id }
+					val origin = BlockPos(from.first + 6, ground(server, from.first + 6, from.second) + 1, from.second)
+					for (x in -1..4) for (z in -1..5) for (y in 0..5) level.setBlock(origin.offset(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
+					for (x in -1..4) for (z in -1..5) level.setBlock(origin.offset(x, -1, z), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL)
+					val computer = origin.offset(2, 1, 1)
+					level.setBlock(computer, AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, FlightComputerBlock.MOST), Block.UPDATE_ALL)
+					ship = FlightGameTest().buildShipIn(level, origin, false, computer).uniqueId
+					val stranger = UUID(3, 4)
+					// (A stranger's, in orbit: known of by nobody here.)
+					val out = Sending.way(Level.OVERWORLD, from.first.toDouble(), from.second.toDouble())!!.third
+					GpsCover.over(server, earth, out) { it.owner = player.uuid; it.ownerName = player.scoreboardName; it.chosen = mapOf(id to "Someone") }
+					strange = GpsCover.over(server, earth, out) { it.owner = stranger; it.ownerName = "Stranger"; ShipOwners.give(server, it.ship!!, stranger, "Stranger") }.first().let { (_, satellite) -> Satellites.data(server).satellites[satellite]!!.ship }
+					Satellites.data(server).satellites.values.removeIf { it.owner == stranger }
+				}
+				waitTicks(60)
+				check(computeOnClient { Guide.sight } == 3 && computeOnClient { Sending.lands }) { "${computeOnClient { Guide.sight }} satellites in view, and ${if (computeOnClient { Sending.lands }) "a" else "no"} ship here to send" }
+				at = computeOnClient { Sending.computer()!!.blockPos }
+				fun goal(): Goal? { var goal: Goal? = null; onServer { goal = (it.overworld().getBlockEntity(at) as? FlightComputerBlockEntity)?.plan?.goal }; return goal }
+				fun click(x: Double, y: Double) = runOnClient { mc -> mc.screen!!.let { it.mouseClicked(x, y, 0); it.mouseReleased(x, y, 0) } }
+				fun map() = runOnClient { it.setScreen(MapScreen(MapClient.here!!).also { map -> map.init(it, it.window.guiScaledWidth, it.window.guiScaledHeight); map.look(from.first + 3000.0, from.second + 2000.0, 24.0) }) }
+				fun send() { val (x, y) = computeOnClient { (it.screen as MapScreen).sending() } ?: error("no button to send a ship by"); click(x, y); waitTicks(5) }
+				fun off(a: List<Double>, b: List<Double>) = sqrt((0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) }) * SphereFrames.trueRadius(earth)
+
+				// (To a waypoint, from the ground's map.)
+				val camp = Waypoint("Far camp", from.first + 7000, 70, from.second + 5000, 0xFF70FF)
+				runOnClient { MapClient.here!!.waypoints.add(camp) }
+				map()
+				waitTicks(60)
+				runOnClient { Guide.to(camp) }
+				waitTicks(10)
+				takeScreenshot("map_send_ground$under")
+				send()
+				val sent = goal()?.land ?: error("it's not been sent: ${goal()}")
+				check(off(sent, way(camp.x + 0.5, camp.z + 0.5)) < 1.0) { "it's sent ${off(sent, way(camp.x + 0.5, camp.z + 0.5))} off the waypoint" }
+				waitTicks(10)
+				takeScreenshot("map_send_sent$under")
+				send()
+				check(goal() == null) { "stopped, it's still going" }
+
+				// (Not to one it could all but walk to.)
+				runOnClient { Guide.to(id, "Someone") }
+				waitTicks(5)
+				send()
+				waitTicks(5)
+				takeScreenshot("map_send_near$under")
+				check(goal() == null) { "it's sent 700 blocks off by way of space" }
+
+				// (The same waypoint, and Someone, on the globe.)
+				val base = Waypoint("North base", from.first - 500_000, 70, from.second - 500_000, 0x50E0F0)
+				runOnClient { MapClient.here!!.waypoints.add(base); it.setScreen(null); Guide.stop(); it.setScreen(MapScreen(MapClient.here!!)) }
+				waitTicks(20)
+				runOnClient { mc -> (mc.screen as MapScreen).toSystem(); (mc.screen as MapScreen).system!!.let { it.go(it.play.bodies.single { b -> b.body?.overworld == true }, 2.5 * earth.radius) } }
+				waitTicks(80)
+				fun spot(name: String) = computeOnClient { (it.screen as MapScreen).system!!.spots.shown(name) } ?: error("$name isn't on the globe")
+				spot("Someone")
+				spot("North base").let { (x, y) -> click(x, y) }
+				waitTicks(10)
+				val picked = computeOnClient { (it.screen as MapScreen).system!!.spots.picked?.name?.string }
+				takeScreenshot("map_send_globe$under")
+				check(picked == "North base") { "clicked on, it's $picked that's picked on the globe" }
+				runOnClient { (it.screen as MapScreen).system!!.plan.land() }
+				waitTicks(5)
+				check(goal()?.land?.let { off(it, way(base.x + 0.5, base.z + 0.5)) < 1.0 } == true) { "sent there from the globe, it's to go to ${goal()}" }
+				runOnClient { Sending.stop() }
+				waitTicks(5)
+
+				// (To a stranger's ship, not even asked for outright.)
+				runOnClient { Sending.meet(home, strange!!) }
+				waitTicks(5)
+				check(goal() == null) { "it's sent to a stranger's ship" }
+				runOnClient { Sending.to(strange!!) }
+				waitTicks(5)
+				check(goal() == null) { "it's sent after a stranger's ship" }
+
+				// (To a place in a constellation.)
+				val plan = Constellations.Plan(UUID.randomUUID(), Satellites.Kind.GPS, home, earth.path, 0.0, Constellation(6, 3, 1, 0.9, 1.9 * earth.radius), Satellites.Access.EVERYONE, emptyList())
+				onServer { server -> Constellations.put(server, plan, server.playerList.players.first { it.uuid != id }.uuid, "Player") }
+				runOnClient { mc -> (mc.screen as MapScreen).system!!.let { it.go(it.focus, 9.0 * earth.radius); if (!it.satellites.open) it.satellites.toggle() } }
+				waitTicks(60)
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press("in place") }
+				waitTicks(10)
+				takeScreenshot("map_send_place$under")
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press("to place 1") }
+				waitTicks(40)
+				check(goal()?.ship == Constellations.place(plan.id, 0)) { "sent to the first place, it's to go to ${goal()}" }
+				takeScreenshot("map_send_placed$under")
+				runOnClient { (it.screen as MapScreen).system!!.satellites.press("on its way") }
+				waitTicks(5)
+				check(goal() == null) { "stopped, it's still going to its place" }
+
+				// (To Someone far off, and after them.)
+				var far = 0.0 to 0.0
+				onServer { server -> (from.first + 9000 to from.second + 1000).let { (x, z) -> far = x + 0.5 to z + 0.5; other!!.teleportTo(server.overworld(), x + 0.5, ground(server, x, z) + 1.0, z + 0.5, 0f, 0f) } }
+				waitTicks(20)
+				runOnClient { Sending.to(id) }
+				waitTicks(5)
+				val first = goal() ?: error("it's not sent to Someone")
+				val beside = off(first.land!!, way(far.first, far.second))
+				check(first.beside?.who == id && beside in 8.0..60.0) { "it's sent $beside beside Someone: $first" }
+				onServer { server -> (from.first + 9000 to from.second + 1400).let { (x, z) -> far = x + 0.5 to z + 0.5; other!!.teleportTo(server.overworld(), x + 0.5, ground(server, x, z) + 1.0, z + 0.5, 0f, 0f) } }
+				var next = Double.NaN
+				for (i in 0 until 15) { waitTicks(10); next = goal()?.land?.let { off(it, way(far.first, far.second)) } ?: error("it's no longer on its way to Someone"); if (next < 60.0) break }
+				CreateAstronautics.LOGGER.info("Map: columns apart, sending: {} beside Someone, and {} once they'd gone 400 blocks on", beside, next)
+				check(next in 8.0..60.0) { "Someone gone on, it's still sent $next off them" }
+			} finally { runOnClient { it.setScreen(null); Minimap.hidden = false; Guide.stop() } }
+		}
 	}
 
 	/** The satellite planner: how many it takes for an exact place anywhere on Earth, and over one side; one kept, and a place in it filled by a satellite put there. */
