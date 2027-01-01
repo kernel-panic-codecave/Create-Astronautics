@@ -9,12 +9,14 @@ import net.kernelpanicsoft.astronautics.map.MapTile
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
 import net.kernelpanicsoft.astronautics.physics.galaxy.Survey
+import net.kernelpanicsoft.astronautics.physics.land.Walk
 import net.kernelpanicsoft.astronautics.space.LodTiles
 import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.client.Minecraft
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.tags.FluidTags
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
@@ -82,7 +84,7 @@ class SurveyMap(private val dimension: String, private val shape: PlanetNoise.Sh
 	}
 
 	/** A tile's samples in colour: [LodTiles.SAMPLES] a side. */
-	private class Ground(val colours: IntArray, val heights: ShortArray, val blocks: Array<BlockState>, val biomes: Array<String>)
+	private class Ground(val colours: IntArray, val heights: ShortArray, val blocks: Array<BlockState>, val biomes: Array<String>, val floors: ShortArray, val kinds: ByteArray)
 
 	override val ready = ConcurrentLinkedQueue<MapPictures.Ready>()
 	private val wanted = ConcurrentHashMap.newKeySet<MapKey>()
@@ -144,6 +146,7 @@ class SurveyMap(private val dimension: String, private val shape: PlanetNoise.Sh
 			asked -= at
 			ask()
 			waiting.remove(at)?.forEach(::draw)
+			if (needed.remove(at) && needed.isEmpty()) walked++
 			while (used.size > KEPT) used.keys.first().let { used -= it; here -= it }
 		}
 		return true
@@ -158,18 +161,22 @@ class SurveyMap(private val dimension: String, private val shape: PlanetNoise.Sh
 		val heights = ShortArray(n)
 		val tops = Array(n) { stone }
 		val biomes = Array(n) { tile.palette[s.biomes[it].toInt() and 0xFF] }
+		val floors = ShortArray(n)
+		val kinds = ByteArray(n)
 		val colours = IntArray(n) { k ->
 			val top = blocks.getOrNull((s.surface[0][k].toInt() and 0xFF) - 1) ?: stone
 			val over = blocks.getOrNull((s.canopy[k].toInt() and 0xFF) - 1)
 			val fluid = fluids.getOrNull((s.fluids[k].toInt() and 0xFF) - 1)
 			val floor = s.heights[k].toInt(); val level = s.fluidTops[k].toInt()
 			val wet = fluid != null && level > floor
+			floors[k] = (if (wet) level else floor).toShort()
+			kinds[k] = if (wet) (if (fluid!!.fluidState.`is`(FluidTags.LAVA)) Walk.LAVA else if (level - floor > 1) Walk.WATER else Walk.LAND) else if (over != null) Walk.WOODS else Walk.LAND
 			tops[k] = over ?: if (wet) fluid!! else top
 			heights[k] = (if (wet) level else floor + if (over != null) s.canopyHeights[k].toInt() / 2 else 0).toShort()
 			val c = painter.colour(top, biomes[k])
 			if (over != null) painter.colour(over, biomes[k]) else if (wet) painter.under(painter.colour(fluid!!, biomes[k]), c, level - floor) else c
 		}
-		return Ground(colours, heights, tops, biomes)
+		return Ground(colours, heights, tops, biomes, floors, kinds)
 	}
 
 	/** How finely what's at ([x], [z]) has been seen (null: it hasn't), its edges as they're drawn, and no finer than there are pictures of (any thread). */
@@ -256,13 +263,54 @@ class SurveyMap(private val dimension: String, private val shape: PlanetNoise.Sh
 	/** The next few asked of the server: the coarsest first, and of those the last wanted. */
 	private fun ask() {
 		if (asked.size >= ASKED) return
-		toAsk.removeIf { at -> at in here || waiting[at]?.any { it in wanted } != true }
+		toAsk.removeIf { at -> at in here || at !in needed && waiting[at]?.any { it in wanted } != true }
 		while (asked.size < ASKED) {
 			val most = toAsk.maxOfOrNull { it.level } ?: return
 			val at = toAsk.last { it.level == most }
 			toAsk -= at
 			asked += at
 			AstronauticsNetwork.toServer(LodTiles.Ask(dimension, at.level, at.x.toLong(), at.z.toLong(), -at.level.toDouble()))
+		}
+	}
+
+	/** Tiles a way over the ground still needs, and how many times all that were have come. */
+	private val needed = HashSet<At>()
+	@Volatile var walked = 0
+		private set
+
+	/** What's been seen from orbit of [walk]'s ground put in it, as finely as that's here and it takes, where nothing is yet; [done] once it is (on this map's thread). */
+	fun walk(walk: Walk, done: () -> Unit) {
+		if (closed) return done()
+		THREAD.execute {
+			runCatching {
+				needed.clear()
+				val by = 31 - Integer.numberOfLeadingZeros(walk.cell)
+				for (i in walk.kinds.indices) {
+					if (walk.kinds[i] != Walk.UNSEEN) continue
+					val wx = walk.x(i); val wz = walk.z(i)
+					val move = shape.onto(floor(wx).toLong(), floor(wz).toLong())
+					val x = move.x(wx); val z = move.z(wz)
+					val finest = finest(x.toLong(), z.toLong(), 1L) ?: continue
+					fun on(level: Int) = At(level, floor(x / LodTiles.span(level)).toInt(), floor(z / LodTiles.span(level)).toInt())
+					val want = on(maxOf(finest, by, LEVELS.first).coerceAtMost(TOP_TILE))
+					if (want !in here) needed += want
+					var from = want
+					while (from.level < TOP_TILE && from !in here) from = from.over(1)
+					val ground = here[from] ?: continue
+					used[from] = Unit
+					val n = LodTiles.SAMPLES
+					val cell = LodTiles.cell(from.level)
+					val sx = x / cell - from.x.toLong() * LodTiles.CELLS; val sz = z / cell - from.z.toLong() * LodTiles.CELLS
+					val i0 = sx.toInt().coerceIn(0, n - 2); val j0 = sz.toInt().coerceIn(0, n - 2)
+					val fx = (sx - i0).coerceIn(0.0, 1.0); val fz = (sz - j0).coerceIn(0.0, 1.0)
+					val f = ground.floors; val k = j0 * n + i0
+					walk.heights[i] = ((f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fz) + (f[k + n] * (1 - fx) + f[k + n + 1] * fx) * fz).roundToInt().toShort()
+					walk.kinds[i] = ground.kinds[(j0 + fz.roundToInt()) * n + i0 + fx.roundToInt()]
+				}
+				for (at in needed) if (at !in asked) toAsk += at
+				ask()
+			}.onFailure { CreateAstronautics.LOGGER.warn("Map: a way's ground failed in {}", dimension, it) }
+			done()
 		}
 	}
 

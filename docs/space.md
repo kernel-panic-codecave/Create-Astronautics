@@ -1107,6 +1107,10 @@ push that way. For KSP's flight, by roles:
     field out and floats without locking; what locks one in place is its flaws holding the field (flux pinning), so for that it's
     doped (the user's), with zinc, Create's own (agreed). Doped, it's what the synchrotron's and the impulse engine's coils take too:
     pinning's what lets one carry a big current in a strong field. Perhaps warp coils too, later.
+  - **How the tracks look** (the user's picks): an open ladder of ties between two inconel rails, standing on copper coils with red and blue
+    poles for the maglev, on violet and teal cells for Krasnikov track, which has a glowing channel down its middle too. Every part's sliced
+    where tracks meet (client/maglev/MaglevGuideway). The bogey: two inconel skids with aresite clamped in them, Create's slime window in its
+    top, a drawbar box at each end for the coupling. Its recipe's still Create's: a train casing on the track.
 - **Time warp's limit** (Flight computer, below) is for this: a ship's run at most 1 000 times as fast, and never past a tenth of light
   altogether, so it brings the Moon and Mars near and leaves the far planets and the stars to impulse and warp.
 - **To settle:** the wormhole's some 43 AU out, six and a half to seven and a half hours of real time at 0.9 to 0.8 of light, speeding up and slowing down besides, and warp can't be had before it.
@@ -1233,7 +1237,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
-4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS (built, but for the autopilot's part) and the satellite planner; 6. walking routes, then the plane's and wheeled craft's autopilots for short trips; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
+4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS (built, but for the autopilot's part) and the satellite planner; 6. walking routes (built), then the plane's and wheeled craft's autopilots for short trips; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
@@ -1260,9 +1264,19 @@ straight sight of it: 41% of Earth from 6,176 km, where it stays over one spot; 
 - **Whose a ship is:** whoever was nearest as it was first seen, so whoever built it (map/ShipOwners). The system's map shows only your own and those of
   who you share satellites with (it was every ship, to everyone), and nobody's.
 - **The way there:** a waypoint, member or ship clicked on the map: a line to it, how far, and how long at the speed it's come nearer to, on the minimap and in
-  the world too. It takes an exact place for you. Along the land comes with the walking routes.
+  the world too. It takes an exact place for you. On foot it goes along the land (Walking routes).
 - **The autopilot** (to come, once it's merged): sent to a waypoint, a member (followed till the last approach) or a shared ship, and to no other's; it lands right on the
   spot where three see it, a few hundred blocks off where they don't.
+
+### Walking routes
+
+On foot (or riding), the way to where GPS guides you goes along the land (physics Walk, client/map/Routes, MapWalk).
+- **The quickest, not the shortest:** each cell's crossed at a walk, slower the steeper it's climbed, much slower past a block a block (that takes digging or
+  building), at half the pace in water, and through lava only if there's nothing else. So a hill's gone round if that's sooner, and over if it isn't.
+- **Over what's been seen:** your own map (under its trees, the ground beside them), then what satellites have seen from orbit, as finely as that is; ground nobody's seen is
+  taken as flat but slow, and the way over it's drawn faint. Found again as more's seen, as you leave it, and as who you're going to moves.
+- **Far ones in two parts:** all of it in cells as coarse as it takes (512 a side), then the next 700 blocks in cells of 4. Up to 50 km; farther, straight there.
+- **Shown** on the map, the minimap, and as marks on the ground ahead where they're in sight; how far along it and how long on foot. Flying or aboard a ship, it's the straight line.
 
 ### The satellite planner
 

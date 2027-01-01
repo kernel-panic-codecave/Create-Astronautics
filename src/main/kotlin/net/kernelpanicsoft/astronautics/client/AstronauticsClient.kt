@@ -56,9 +56,9 @@ import net.kernelpanicsoft.astronautics.client.flight.WarpLook
 import net.kernelpanicsoft.astronautics.client.flight.WarpRenderer
 import net.kernelpanicsoft.astronautics.client.deform.NoodleRenderer
 import net.kernelpanicsoft.astronautics.client.light.LightDelay
-import net.kernelpanicsoft.astronautics.client.maglev.MaglevBogeyRender
 import net.kernelpanicsoft.astronautics.client.map.MapClient
 import net.kernelpanicsoft.astronautics.client.map.Surveyed
+import net.kernelpanicsoft.astronautics.client.maglev.MaglevCurves
 import net.kernelpanicsoft.astronautics.client.maglev.MaglevTrackModel
 import net.kernelpanicsoft.astronautics.client.ponder.AstronauticsPonderPlugin
 import net.kernelpanicsoft.astronautics.client.space.StarView
@@ -118,6 +118,7 @@ object AstronauticsClient {
 		FarShipView.init()
 		DebrisView.init()
 		VoxelLod.init()
+		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { Minecraft.getInstance().level?.let(MaglevCurves::relight) }
 		NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent::class.java, SpacetimeDebugRenderer::render)
 		NeoForge.EVENT_BUS.addListener(SpacetimeGrid::onClientTick)
 		// (Its scenes: the black hole's Ponder entries. Datagen runs on the client too, and reads their text from here.)
@@ -182,7 +183,6 @@ object AstronauticsClient {
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, CutGround::colour)
 		NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFogColor::class.java, ThroatSky::fogColour)
 		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevTrackModel::onModifyBakingResult)
-		MOD_BUS.addListener(ModelEvent.ModifyBakingResult::class.java, MaglevBogeyRender::onModifyBakingResult)
 		MOD_BUS.addListener(EntityRenderersEvent.RegisterRenderers::class.java) {
 			// Holes draw nothing themselves: the lens shows them (Lens).
 			it.registerEntityRenderer(AstronauticsEntities.BLACK_HOLE.get(), ::NoopRenderer)
@@ -217,7 +217,7 @@ object AstronauticsClient {
 				FlightPartVisual(context, entity, partialTick, AcceleratorLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.SYNCHROTRON_CAVITY_ENTITY.get()).factory { context, entity, partialTick ->
 				OrientedRotatingVisual(context, entity, partialTick, Direction.SOUTH, Direction.UP, Models.partial(AllPartialModels.SHAFT_HALF)) }.apply()
-			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(bogey).factory { context, entity, partialTick -> BogeyBlockEntityVisual(context, entity, partialTick) }.skipVanillaRender { true }.apply()
 		}
 	}
 }

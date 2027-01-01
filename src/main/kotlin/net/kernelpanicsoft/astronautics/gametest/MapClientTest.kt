@@ -73,6 +73,8 @@ import net.kernelpanicsoft.astronautics.physics.galaxy.Survey
 import net.kernelpanicsoft.astronautics.content.survey.SatelliteBlockEntity
 import net.kernelpanicsoft.astronautics.client.map.SatelliteScreen
 import net.kernelpanicsoft.astronautics.client.map.Surveyed
+import net.kernelpanicsoft.astronautics.client.map.Routes
+import net.kernelpanicsoft.astronautics.physics.land.Walk
 import net.kernelpanicsoft.astronautics.map.MapKey
 import net.kernelpanicsoft.astronautics.map.MapTile
 import net.kernelpanicsoft.astronautics.map.SharedMaps
@@ -1006,6 +1008,7 @@ class MapClientTest {
 				waitTicks(100)
 				takeScreenshot("map_gps_close$under")
 				runOnClient { it.setScreen(null); Guide.stop() }
+				walk(this@withTestWorld, from, id, Satellites.Planet(computeOnClient { GalaxyWorld.client!!.home.id }, earth.path), under)
 
 				// (For just anyone, they tell the player where they are, and nobody where another is; the player's own ship still is.)
 				fun access(to: Satellites.Access) { onServer { server -> for (it in Satellites.data(server).satellites.values) it.access = to }; waitTicks(40) }
@@ -1026,6 +1029,57 @@ class MapClientTest {
 				check(computeOnClient { Guide.sight } == 2) { "a stranger's satellite is still counted" }
 			} finally { runOnClient { it.setScreen(null); it.options.keyUp.isDown = false; Minimap.hidden = false; Guide.stop(); AstronauticsConfig.Client.Map.minimapCorner = corner } }
 		}
+	}
+
+	/** On foot: the way to Someone ([id]) along the land; then to a waypoint some 6 km off, over ground nobody's seen, and once it's been seen from orbit. */
+	private fun ClientGameTestContext.walk(world: TestSingleplayerContext, from: Pair<Int, Int>, id: UUID, planet: Satellites.Planet, under: String) {
+		fun land() {
+			world.onServer { server -> server.playerList.players.first { it.uuid != id }.let { it.abilities.flying = false; it.onUpdateAbilities(); it.teleportTo(server.overworld(), from.first + 0.5, server.overworld().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, from.first, from.second) + 0.5, from.second + 0.5, 0f, 10f) } }
+			waitTicks(40)
+		}
+		/** The way found, once [ok]. */
+		fun found(what: String, ok: (Routes.Route) -> Boolean): Routes.Route {
+			val start = System.nanoTime()
+			for (n in 0 until 200) { waitTicks(5); computeOnClient { Routes.route }?.takeIf(ok)?.let { route ->
+				val w = route.way
+				CreateAstronautics.LOGGER.info("Map: columns apart, way {}: {} blocks, {} s on foot, {} straight; {} places, {} finely, {} unseen, {} in water, after {} s: {}", what, w.length[0], w.seconds[0], hypot(w.x.last() - w.x[0], w.z.last() - w.z[0]), w.size, route.fine,
+					w.kinds.count { it == Walk.UNSEEN }, w.kinds.count { it == Walk.WATER }, (System.nanoTime() - start) / 1e9, computeOnClient { Guide.told()!!.string })
+				return route
+			} }
+			error("no way found, $what: ${computeOnClient { Guide.told()?.string }}, ${computeOnClient { Routes.route }?.way?.size} places")
+		}
+		fun shown(name: String, x: Double, z: Double, blocks: Double) {
+			runOnClient { Minimap.hidden = true; it.setScreen(MapScreen(MapClient.here!!).also { map -> map.init(it, it.window.guiScaledWidth, it.window.guiScaledHeight); map.look(x, z, blocks) }) }
+			waitTicks(80)
+			takeScreenshot("map_walk_$name$under")
+			runOnClient { it.setScreen(null); Minimap.hidden = false }
+		}
+		land()
+		runOnClient { Guide.to(id, "Someone") }
+		val near = found("to Someone") { true }
+		check(near.way.length[0] in 743.0..1500.0) { "the way's ${near.way.length[0]} blocks" }
+		check(near.way.kinds.none { it == Walk.LAVA }) { "through lava" }
+		check(computeOnClient { Guide.told()!!.string }.endsWith("on foot")) { "it's not told as on foot" }
+		runOnClient { mc -> Minimap.hidden = false; val to = Routes.ahead(16.0, 4.0).last(); mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3(to.x, to.y, to.z)) }
+		waitTicks(20)
+		takeScreenshot("map_walk_world$under")
+		shown("near", from.first + 350.0, from.second + 125.0, 2.0)
+		// (Off up in the air: straight there.)
+		world.onServer { server -> server.playerList.players.first { it.uuid != id }.let { it.teleportTo(it.x, it.y + 30.0, it.z); it.abilities.flying = true; it.onUpdateAbilities() } }
+		waitTicks(20)
+		check(computeOnClient { Routes.route } == null) { "flying, it's still along the land" }
+		land()
+		val far = Waypoint("Far camp", from.first + 5000, 70, from.second + 3300, 0xFF70FF)
+		runOnClient { MapClient.here!!.waypoints.add(far); Guide.to(far) }
+		found("far, unseen") { it.unseen }
+		shown("unseen", from.first + 2500.0, from.second + 1650.0, 16.0)
+		world.onServer { server -> Satellites.data(server).kept.getOrPut(server.playerList.players.first { it.uuid != id }.uuid, ::HashMap)[planet] = Satellites.Seen(Survey(ByteArray(Survey.WIDE * Survey.HIGH) { 6 }), 1) }
+		val seen = found("far, seen from orbit") { !it.unseen }
+		check(seen.fine < seen.way.size) { "none of it's coarse" }
+		check(seen.way.kinds.none { it == Walk.LAVA }) { "through lava" }
+		waitTicks(100)
+		shown("far", from.first + 2500.0, from.second + 1650.0, 16.0)
+		runOnClient { Guide.stop(); MapClient.here!!.waypoints.remove(far) }
 	}
 
 	/** The satellite planner: how many it takes for an exact place anywhere on Earth, and over one side; one kept, and a place in it filled by a satellite put there. */

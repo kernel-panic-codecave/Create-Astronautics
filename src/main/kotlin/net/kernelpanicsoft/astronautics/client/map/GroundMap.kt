@@ -7,6 +7,9 @@ import net.kernelpanicsoft.astronautics.map.MapKey
 import net.kernelpanicsoft.astronautics.map.MapPicture
 import net.kernelpanicsoft.astronautics.map.MapTile
 import net.kernelpanicsoft.astronautics.map.MapTile.Companion.SIZE
+import net.kernelpanicsoft.astronautics.physics.land.Walk
+import net.kernelpanicsoft.astronautics.world.MapMove
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.registries.Registries
@@ -19,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /** A chunk's columns as the map has them, by their place in it (z then x): read on the client's thread, put in the map on its own. */
 class ChunkColumns(val chunkX: Int, val chunkZ: Int, val time: Int) {
@@ -95,6 +99,7 @@ class GroundMap(val dir: Path, private val painter: MapPainter) : MapPictures {
 			held.unsaved = true
 			stale += key
 			redraw += key
+			fine -= key; coarse -= key
 		}
 	}
 
@@ -128,6 +133,7 @@ class GroundMap(val dir: Path, private val painter: MapPainter) : MapPictures {
 		held.unsaved = true
 		stale += key
 		redraw += key
+		fine -= key; coarse -= key
 	}
 
 	/** Whether slopes are lit: what's drawn is made again if that's news. */
@@ -143,6 +149,45 @@ class GroundMap(val dir: Path, private val painter: MapPainter) : MapPictures {
 		val i = (z and 255) * SIZE + (x and 255)
 		answer(if (tile == null || !tile.seen(i)) null
 			else MapSpot(x, z, tile.height(i).toInt(), tile.fluid(i).takeIf { !it.isAir } ?: tile.block(i), tile.biome(i)))
+	}
+
+	// (Tiles to walk over: every one that's kept anywhere, and what each is like, the finest few and all of them coarsely. The map's thread's.)
+	private var all: HashSet<MapKey>? = null
+	private val fine = LinkedHashMap<MapKey, MapWalk>(64, 0.75f, true)
+	private val coarse = HashMap<MapKey, MapWalk>()
+
+	private fun everyTile(): Set<MapKey> = all ?: HashSet<MapKey>(tiles.keys).also { set ->
+		val folder = dir.resolve("0")
+		if (Files.isDirectory(folder)) Files.newDirectoryStream(folder, "*.map").use { files ->
+			for (file in files) file.fileName.toString().removeSuffix(".map").split('_').mapNotNull(String::toIntOrNull).takeIf { it.size == 2 }?.let { (x, z) -> set += MapKey(0, x, z) }
+		}
+		all = set
+	}
+
+	/** The ground that's been seen of [walk]'s put in it, where [shape] has it nearest there; [done] once it all is (on the map's thread). */
+	fun walk(walk: Walk, shape: PlanetNoise.Shape?, done: () -> Unit) = later("a way's ground") {
+		val midX = walk.x0 + walk.wide * walk.cell / 2.0; val midZ = walk.z0 + walk.high * walk.cell / 2.0
+		val reachX = (walk.wide * walk.cell + SIZE) / 2.0; val reachZ = (walk.high * walk.cell + SIZE) / 2.0
+		val near = ArrayDeque<Pair<MapKey, MapMove>>()
+		for (key in everyTile()) {
+			val x = key.blockX + SIZE / 2.0; val z = key.blockZ + SIZE / 2.0
+			val move = shape?.near(x, z, midX, midZ) ?: MapMove.NONE
+			if (abs(move.x(x) - midX) < reachX && abs(move.z(z) - midZ) < reachZ) near += key to move
+		}
+		val sum = MapWalk.Sum(walk)
+		fun some() {
+			repeat(WALKED) {
+				val (key, move) = near.removeFirstOrNull() ?: run { sum.done(); done(); return }
+				val of = if (walk.cell < MapWalk.COARSE) fine else coarse
+				val lie = of[key] ?: MapWalk(tileAt(key)?.tile ?: return@repeat, if (walk.cell < MapWalk.COARSE) MapWalk.FINE else MapWalk.COARSE).also { of[key] = it }
+				sum.add(key, lie, move)
+			}
+			while (fine.size > LIES) fine.remove(fine.keys.first())
+			trim()
+			// (A few at a time: pictures asked for meanwhile come between.)
+			later("a way's ground") { some() }
+		}
+		some()
 	}
 
 	/** Everything written, and nothing more taken; [wait]ed for, or on its own time (one opened after it reads it as it's left). */
@@ -210,7 +255,7 @@ class GroundMap(val dir: Path, private val painter: MapPainter) : MapPictures {
 		return Held(tile).also { keep(key, it) }
 	}
 
-	private fun keep(key: MapKey, held: Held) { tiles[key] = held }
+	private fun keep(key: MapKey, held: Held) { tiles[key] = held; all?.add(key) }
 
 	private fun readPicture(key: MapKey): MapPicture? = stored(key)?.let { runCatching { MapPicture.read(it) }.getOrNull() }
 
@@ -251,6 +296,10 @@ class GroundMap(val dir: Path, private val painter: MapPainter) : MapPictures {
 		/** How many tiles and pictures are kept in memory (some 600 and 400 KB each). */
 		private const val TILES = 48
 		private const val PICTURES = 48
+
+		/** How many tiles of a way's ground are read at a time, and kept as finely as it's walked. */
+		private const val WALKED = 6
+		private const val LIES = 400
 
 		private val THREAD = Executors.newSingleThreadScheduledExecutor { Thread(it, "Astronautics map").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
 

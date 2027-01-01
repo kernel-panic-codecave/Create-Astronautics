@@ -24,8 +24,8 @@ import java.util.function.Supplier
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 
 /**
- * A maglev bogey: no wheels (they'd have to turn faster than light), a 2 x 2 of magnets hovering in the guideway, north
- * poles forward, under a chassis to Create's top plate. Runs only on maglev track (its track type); laid by using a
+ * A maglev bogey: no wheels (they'd have to turn faster than light), two skids of aresite hovering in the guideway,
+ * under a pivot to its top. Runs only on maglev track (its track type); laid by using a
  * train casing on maglev track, as Create's bogeys are on theirs (TrackBlockMixin).
  */
 class MaglevBogeyBlock(properties: Properties) : AbstractBogeyBlock<MaglevBogeyBlockEntity>(properties, BogeySizes.SMALL) {

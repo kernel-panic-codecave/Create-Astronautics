@@ -1,8 +1,0 @@
-{
-  "parent": "astronautics:block/maglev_track/obj_track",
-  "render_type": "minecraft:cutout_mipped",
-  "textures": {
-    "0": "astronautics:block/krasnikov_track",
-    "particle": "astronautics:block/krasnikov_track"
-  }
-}

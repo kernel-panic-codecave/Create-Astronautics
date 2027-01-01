@@ -121,12 +121,13 @@ object Minimap {
 			if (held(px, py, r - 5.0) != Mth.floor(px) to Mth.floor(py)) continue
 			PlayerFaceRenderer.draw(graphics, other.skin, px.toInt() - 4, py.toInt() - 4, 8)
 		}
-		Guide.goal(at.x, at.z)?.let { goal ->
+		val within = { px: Double, py: Double -> (if (round) hypot(px - x, py - y) else max(abs(px - x), abs(py - y))) < r }
+		Routes.route?.takeIf { Guide.going }?.let { Guide.land(graphics, it, at.x, at.y, at.z, 1.0 / MapLook.scale(), { wx, _, wz -> view.screenX(wx, wz) to view.screenY(wx, wz) }, within) } ?: Guide.goal(at.x, at.z)?.let { goal ->
 			val (gx, gy) = held(view.screenX(goal.at.x, goal.at.z), view.screenY(goal.at.x, goal.at.z), r - 1.0)
 			for ((wide, colour) in listOf(3f to 0xA0000000.toInt(), 1.4f to MapLook.AMBER)) MapLook.line(graphics, x.toDouble(), y.toDouble(), gx.toDouble(), gy.toDouble(), wide, colour)
 		}
 		if (config.players) for (it in Guide.shown(at.x, at.z)) {
-			Guide.circle(graphics, it, 1f, { wx, _, wz -> view.screenX(wx, wz) to view.screenY(wx, wz) }) { px, py -> (if (round) hypot(px - x, py - y) else max(abs(px - x), abs(py - y))) < r }
+			Guide.circle(graphics, it, 1f, { wx, _, wz -> view.screenX(wx, wz) to view.screenY(wx, wz) }, within)
 			val (px, py) = held(view.screenX(it.at.x, it.at.z), view.screenY(it.at.x, it.at.z), r - 3.0)
 			Guide.mark(graphics, it, px, py)
 		}
