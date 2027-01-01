@@ -9,6 +9,7 @@ import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockE
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.map.Constellations
+import net.kernelpanicsoft.astronautics.map.TrainLines
 import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.physics.toRadians
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
@@ -69,6 +70,10 @@ object MapClient {
 		MapSharing.init()
 		Sending.init()
 		Gps.onTold = Guide::told
+		TrainLines.onTold = Lines::told
+		TrainLines.onRunning = Lines::running
+		TrainLines.onCalls = StationLine::told
+		StationLine.init()
 		Constellations.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.satellites?.told(told) }
 		ShipOrbits.onTold = { told -> (Minecraft.getInstance().screen as? MapScreen)?.system?.told(told) }
 		NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { tick() }
@@ -82,7 +87,7 @@ object MapClient {
 	private fun leave(wait: Boolean) {
 		here?.let { it.textures.close(); it.map.close(wait) }
 		here = null
-		if (wait) { MapSurvey.forget(); Guide.forget() }
+		if (wait) { MapSurvey.forget(); Guide.forget(); Lines.forget() }
 	}
 
 	private fun tick() {

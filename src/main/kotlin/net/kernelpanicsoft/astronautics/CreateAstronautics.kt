@@ -35,6 +35,7 @@ import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.map.ShipOwners
 import net.kernelpanicsoft.astronautics.map.SharedMaps
 import net.kernelpanicsoft.astronautics.map.Structures
+import net.kernelpanicsoft.astronautics.map.TrainLines
 import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.NaturalWormholes
 import net.kernelpanicsoft.astronautics.space.LodTiles
@@ -177,6 +178,7 @@ object CreateAstronautics {
 		Constellations.init()
 		SharedMaps.init()
 		Structures.init()
+		TrainLines.init()
 		EndPortals.init()
 		GlobeMaps.init()
 		LodTiles.init()

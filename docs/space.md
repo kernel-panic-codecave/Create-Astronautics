@@ -1224,7 +1224,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   its colours coming as it's backed off, as anyone sees it in the sky.
 - **Lit as the globe is** (the user's, 2026-12-30): close up it's the same planet the system's view shows, so its star lights it, day and night, lamps at
   night; zoomed out it goes on into the globe, and that into the system's view. Between them the painted map is in full light.
-- **Routes** weigh slopes (walking the long way round a hill if that's quicker) and take a train line players have registered if it's faster.
+- **Routes** weigh slopes (walking the long way round a hill if that's quicker) and take a train line players have named if it's faster (built: Train lines).
 - **One screen** (the user, 2026-12-30: the galaxy's is the same one, zoomed all the way out): the ground scrolled out is the galaxy, and the galaxy
   scrolled in on where you are, the ground, with the globe and the system between them (built).
 - **True north is up,** not the blocks' (Guyou's, above); the minimap turns with you or stays north up.
@@ -1237,7 +1237,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
-4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS, the satellite planner and the autopilot's part in both (built); 6. walking routes (built), then the plane's and wheeled craft's autopilots for short trips (built); 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
+4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS, the satellite planner and the autopilot's part in both (built); 6. walking routes (built), then the plane's and wheeled craft's autopilots for short trips (built); 7. train lines (built); 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
@@ -1283,6 +1283,21 @@ On foot (or riding), the way to where GPS guides you goes along the land (physic
   taken as flat but slow, and the way over it's drawn faint. Found again as more's seen, as you leave it, and as who you're going to moves.
 - **Far ones in two parts:** all of it in cells as coarse as it takes (512 a side), then the next 700 blocks in cells of 4. Up to 50 km; farther, straight there.
 - **Shown** on the map, the minimap, and as marks on the ground ahead where they're in sight; how far along it and how long on foot. Flying or aboard a ship, it's the straight line.
+
+### Train lines
+
+A route takes the train when that's sooner than walking (the user's "do that", 2027-01-01; map/TrainLines, physics Rides, client/map/Lines, StationLine).
+- **Named at a station:** under a station's own screen there's what calls there by a schedule that goes round for ever, and a name and a colour to give it. What's named is a line, for everyone, as
+  Create's own train map is; a name rubbed out is none. Nothing else is to be set: its stops are its schedule's, in turn, and every train on the same track that makes the same ones is one of its. If its
+  trains are all given another round, the line's that.
+- **Its track** is the shortest Create's trains can take between each two stops, and **its times** those Create has measured (or, before it's been round, by its length and its train's top speed), how long it
+  stays by its schedule's set delay (15 s, if it waits for something else), and where its trains are now.
+- **A way by it:** walk to a station, wait, ride, change to another line up to 5 minutes' walk off, and walk on from the last stop. It's taken if it's to save a seventh of the time on foot, and then till walking's
+  sooner. The walk to the station is found along the land as any is; the walks after it are reckoned at a quarter more than straight there. A stop that may be any of several stations is
+  only used if they're all within 96 blocks (its platforms).
+- **Told all along:** which station to walk to and how long till its train leaves, which line to wait for, where to get off and how long till then. It sees which train you're in, in a seat or standing, so
+  the wrong one's worked on from too.
+- **Drawn** on the map and the minimap in its colour, with its stops, named close up, and its trains where they're due to be by now (a button on the map's right, and a setting). The station to walk to is marked in the world.
 
 ### Cars and planes
 

@@ -371,6 +371,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.map.structures.comment"),
 				default = true,
 			)
+			var trains by boolean(
+				title = Component.translatable("config.astronautics.map.trains"),
+				comment = Component.translatable("config.astronautics.map.trains.comment"),
+				default = true,
+			)
 			var grid by boolean(
 				title = Component.translatable("config.astronautics.map.grid"),
 				comment = Component.translatable("config.astronautics.map.grid.comment"),

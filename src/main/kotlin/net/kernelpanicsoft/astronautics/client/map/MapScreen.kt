@@ -247,16 +247,17 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		compass = addRenderableWidget(MapCompass(width - s - 4, height - s - 4, { closeUp?.eye?.let { it.turn + MapClient.north(x, z) } ?: 0.0 }) { closeUp?.set(0.0, null) }.also { it.visible = false })
 		// (What's on the map, on the right, bowed as the left's are.)
 		fun toggle(at: Int, icon: String, get: () -> Boolean, set: (Boolean) -> Unit) {
-			val y = height / 2 - s / 2 + (at - 3) * (s + 3)
-			button(width - s - MapDial.inward(y, 7.0 * (s + 3) - 3, height), y, icon, get) { set(!get()); AstronauticsConfig.Client.save() }
+			val y = height / 2 - s / 2 + (2 * at - 7) * (s + 3) / 2
+			button(width - s - MapDial.inward(y, 8.0 * (s + 3) - 3, height), y, icon, get) { set(!get()); AstronauticsConfig.Client.save() }
 		}
 		toggle(0, "relief", { config.relief }) { config.relief = it }
 		toggle(1, "player", { config.players }) { config.players = it }
 		toggle(2, "way", { config.waypoints }) { config.waypoints = it }
 		toggle(3, "structures", { config.structures }) { config.structures = it }
-		toggle(4, "grid", { config.grid }) { config.grid = it }
-		toggle(5, "degrees", { config.degrees }) { config.degrees = it }
-		toggle(6, "close_up", { config.closeUp }) { config.closeUp = it }
+		toggle(4, "trains", { config.trains }) { config.trains = it }
+		toggle(5, "grid", { config.grid }) { config.grid = it }
+		toggle(6, "degrees", { config.degrees }) { config.degrees = it }
+		toggle(7, "close_up", { config.closeUp }) { config.closeUp = it }
 		button(width / 2 - s / 2 - s - 3, height - s - 4, "follow", { following }) { follow() }
 		addRenderableWidget(MapButton(width / 2 - s / 2, height - s - 7, "list", Component.translatable("map.astronautics.waypoints"), { listing }) { listing = !listing })
 		button(width / 2 + s / 2 + 3, height - s - 4, "options") { minecraft?.setScreen(MapOptionsScreen(this)) }
@@ -411,7 +412,10 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val at = player.getPosition(partialTick)
 		val move = MapClient.shape()?.near(at.x, at.z, x, z) ?: MapMove.NONE
 		val ax = move.x(at.x); val az = move.z(at.z)
-		Guide.way(graphics, at.x, at.y, at.z) { wx, wy, wz -> screen(view, move.x(wx), wy, move.z(wz)) }
+		val frame = Lines.Frame(width / 2.0, height / 2.0, width / 2.0, height / 2.0)
+		if (config.trains) Lines.draw(graphics, here.dimension.location().toString(), x, z, scale, frame) { wx, wy, wz -> screen(view, wx, wy, wz) }
+		Guide.way(graphics, at.x, at.y, at.z, frame) { wx, wy, wz -> screen(view, move.x(wx), wy, move.z(wz)) }
+		if (config.trains) Lines.marks(graphics, here.dimension.location().toString(), x, z, scale, frame, blocks <= NAMED) { wx, wy, wz -> screen(view, wx, wy, wz) }
 		Sending.trip?.let { trip -> Sending.place()?.let { Guide.trip(graphics, trip, it) { wx, wy, wz -> screen(view, move.x(wx), wy, move.z(wz)) } } }
 		if (config.players) for (it in Guide.shown(x, z)) {
 			Guide.circle(graphics, it, (1.5 * scale).toFloat(), { wx, wy, wz -> screen(view, wx, wy, wz) })
@@ -727,6 +731,8 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		/** As near and far as it goes (blocks a pixel): the farthest, a pixel of the coarsest picture. */
 		const val NEAREST = 0.0625
 		const val FARTHEST = (1 shl GroundMap.TOP).toDouble()
+		/** Trains' stops are named so near (blocks a pixel). */
+		const val NAMED = 2.0
 		/** How many times over it doubles between them. */
 		const val DOUBLINGS = GroundMap.TOP + 4
 

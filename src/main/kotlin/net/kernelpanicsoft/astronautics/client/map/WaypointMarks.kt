@@ -83,6 +83,7 @@ object WaypointMarks {
 			val (x, z) = MapClient.nearest(waypoint, from.x, from.z)
 			mark(Component.literal(waypoint.name), waypoint.colour, x, waypoint.y + 1.0, z, Guide.isTo(waypoint))
 		}
+		Lines.going?.takeIf { !it.aboard }?.on?.let { stop -> Lines.near(stop.x, stop.z, from.x, from.z).let { (x, z) -> mark(Component.literal(stop.name), 0xFFB84D, x, stop.y + 2.0, z, true) } }
 		// (By GPS: one who's near enough to be seen has their own name over them.)
 		if (AstronauticsConfig.Client.Map.players) for (it in Guide.shown(from.x, from.z)) if (it.rough == 0.0) mark(it.name, it.colour, it.at.x, it.at.y + 1.0, it.at.z, Guide.isTo(it.id))
 	}
