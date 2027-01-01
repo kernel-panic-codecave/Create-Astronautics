@@ -124,6 +124,7 @@ repositories {
             includeGroup("dev.ryanhcode.sable-companion")
             includeGroup("dev.simulated_team.simulated")
             includeGroup("dev.eriksonn.aeronautics")
+            includeGroup("dev.ryanhcode.offroad")
         }
     }
     exclusiveContent {
@@ -245,6 +246,8 @@ dependencies {
     // POMs list optional integrations (JEI, Curios, CC: Tweaked, compasses) as hard deps.
     modImplementation("dev.simulated_team.simulated:simulated-neoforge-$mcVersion:${property("simulated_version")}") { isTransitive = false }
     modRuntimeOnly("dev.eriksonn.aeronautics:aeronautics-neoforge-$mcVersion:${property("simulated_version")}") { isTransitive = false }
+    // (Its wheels, for what's run here alone: the car the trips' tests drive.)
+    modLocalRuntime("dev.ryanhcode.offroad:offroad-neoforge-$mcVersion:${property("simulated_version")}") { isTransitive = false }
 
 }
 

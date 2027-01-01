@@ -20,6 +20,7 @@ import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannel
 import net.kernelpanicsoft.astronautics.content.flight.panel.ControlChannels
 import net.kernelpanicsoft.astronautics.content.flight.panel.Helm
 import net.kernelpanicsoft.astronautics.content.flight.panel.ShipPanels
+import net.kernelpanicsoft.astronautics.content.flight.trip.Trips
 import net.kernelpanicsoft.astronautics.content.warp.WarpFlight
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.map.ShipOwners
@@ -105,6 +106,16 @@ object FlightComputers {
 
 	/** Where [ship]'s autopilot's turning it, if it is (server, each physics step). */
 	fun steering(ship: UUID, tick: Long): Steering? = steering[ship]?.takeIf { tick - it.tick <= 2 }
+
+	/** [ship] turned so, for a tick or two (server: Trips). */
+	fun turn(ship: UUID, steering: Steering) { this.steering[ship] = steering }
+
+	/** Nothing planned any more for the ship of the computer at [pos]. */
+	fun forget(level: ServerLevel, pos: BlockPos) {
+		val computers = aboard(level, pos)
+		val plan = agree(computers)
+		if (!plan.empty) change(computers, plan.star, emptyList())
+	}
 
 	/** The computers aboard the ship at [pos] (either side), none on the ground. */
 	fun aboard(level: Level, pos: BlockPos): List<FlightComputerBlockEntity> {
@@ -229,6 +240,7 @@ object FlightComputers {
 		val computers = aboard(level, pos).ifEmpty { return null }
 		val id = PilotInput.shipAt(level, pos) ?: return null
 		if (computers.maxOf { it.programs } < takes) return Component.translatable("message.astronautics.computer.needs", FlightComputerBlock.program(takes).description)
+		Trips.stop(level, pos)
 		// (Its engines switched to impulse, or its drive to warp, it's to go so; to another star, always at warp.)
 		val panel = panel(level, id)
 		val impulse = panel != null && ShipPanels.of(level, panel).on(ControlChannels.IMPULSE.get()) && Flight.loaded(level).any { PilotInput.shipAt(level, it) == id && (level.getBlockEntity(it) as? ThrusterBlockEntity)?.kind === ThrusterKind.IMPULSE }
@@ -260,6 +272,7 @@ object FlightComputers {
 			}
 			for ((ship, computers) in by) {
 				seen += ship.uniqueId
+				if (Trips.tick(level, ship, computers) { aboardTold(level, computers, it) }) under += ship.uniqueId
 				val guide = work(level, ship, computers)
 				if (guide == null) guides.remove(ship.uniqueId) else guides[ship.uniqueId] = guide
 				if (guide == null) lefts.remove(ship.uniqueId) else lefts[ship.uniqueId] = if (guide.burning) 0.0 else guide.from - TURNS - SpaceClock.seconds(level)
@@ -268,6 +281,7 @@ object FlightComputers {
 			}
 		}
 		running.keys.retainAll(seen); guides.keys.retainAll(seen); lefts.keys.retainAll(seen); steering.keys.retainAll(seen)
+		Trips.forget()
 		Voyages.forget(seen)
 		Arrivals.forget(seen)
 		Dashes.forget(seen)

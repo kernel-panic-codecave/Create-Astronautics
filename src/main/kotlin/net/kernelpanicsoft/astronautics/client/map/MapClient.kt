@@ -5,6 +5,7 @@ import dev.nyon.klf.MOD_BUS
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.client.space.NovaFlash
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlock
+import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.map.Constellations
@@ -64,6 +65,7 @@ object MapClient {
 		NovaFlash.init()
 		MapSurvey.init()
 		FlightComputerBlock.onOpen = { open() }
+		FlightComputerBlock.onSignals = { pos -> (Minecraft.getInstance().level?.getBlockEntity(pos) as? FlightComputerBlockEntity)?.let { Minecraft.getInstance().setScreen(SignalsScreen(it)) } }
 		MapSharing.init()
 		Sending.init()
 		Gps.onTold = Guide::told

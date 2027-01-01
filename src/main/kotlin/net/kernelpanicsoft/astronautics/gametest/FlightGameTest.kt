@@ -158,6 +158,13 @@ class FlightGameTest {
 		return (under + motor + drive).toTypedArray()
 	}
 
+	/** A ship at [origin] with an engine, a gyroscope, an antigravity drive that lifts it and a computer to fly it (TripsGameTest). */
+	internal fun hoverer(level: ServerLevel, origin: BlockPos): ServerSubLevel {
+		val computer = origin.offset(2, 1, 1)
+		level.setBlock(computer, AstronauticsBlocks.FLIGHT_COMPUTER.get().defaultBlockState().setValue(FlightComputerBlock.PROGRAM, 1), Block.UPDATE_ALL)
+		return buildShipIn(level, origin, false, computer, *drive(level, origin))
+	}
+
 	private fun GameTestHelper.buildShip(gyroscope: Boolean = true): ServerSubLevel {
 		keepChunksLoaded()
 		val level = level as ServerLevel

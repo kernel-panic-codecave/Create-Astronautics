@@ -10,9 +10,10 @@ import kotlin.math.sqrt
 
 /**
  * Ground to find a way over on foot (docs/space.md: Walking routes): [wide] by [high] cells of [cell] blocks, the first's corner at ([x0], [z0]), each its
- * height and what it is. A way's cost is the seconds it takes: longer uphill, much longer where it's too steep to walk, slower in water.
+ * height and what it is. A way's cost is the seconds it takes: longer uphill, much longer where it's too steep to walk, slower in water. Or, on [wheels],
+ * a way fit to drive: round whatever's steep, out of the woods and the water.
  */
-class Walk(val cell: Int, val x0: Double, val z0: Double, val wide: Int, val high: Int) {
+class Walk(val cell: Int, val x0: Double, val z0: Double, val wide: Int, val high: Int, private val wheels: Boolean = false) {
 	val heights = ShortArray(wide * high)
 	val kinds = ByteArray(wide * high)
 
@@ -33,6 +34,13 @@ class Walk(val cell: Int, val x0: Double, val z0: Double, val wide: Int, val hig
 	/** Seconds over [along] blocks that rise [rise], on ground of [kind]. */
 	private fun seconds(along: Double, rise: Double, kind: Byte): Double {
 		val steep = abs(rise) / along * rough
+		if (wheels) return along / PACE * (1.0 + 2.0 * steep + ROLLS * max(0.0, steep - GENTLE)) * when (kind) {
+			UNSEEN -> 1.5
+			WOODS -> 8.0
+			WATER -> 60.0
+			LAVA -> 400.0
+			else -> 1.0
+		}
 		val slope = if (rise > 0.0) 1.0 + steep + CLIMB * max(0.0, steep - 1.0) else 1.0 + 0.2 * steep + DROP * max(0.0, steep - 1.0)
 		return along / PACE * when (kind) {
 			UNSEEN -> 1.4
@@ -137,6 +145,9 @@ class Walk(val cell: Int, val x0: Double, val z0: Double, val wide: Int, val hig
 		return Way(xs.toDoubleArray(), DoubleArray(size) { if (kinds[at[it]] == UNSEEN) Double.NaN else heights[at[it]].toDouble() }, zs.toDoubleArray(), seconds, length, ByteArray(size) { kinds[at[it]] })
 	}
 
+	/** Whether wheels can go all of [way] (but for what nobody's seen). */
+	fun drivable(way: Way): Boolean = (0 until way.size).none { way.kinds[it] == WATER || way.kinds[it] == LAVA }
+
 	/** Cells by how soon they might get there, the soonest first. */
 	private class Heap {
 		private var items = IntArray(1024)
@@ -191,6 +202,10 @@ class Walk(val cell: Int, val x0: Double, val z0: Double, val wide: Int, val hig
 		/** How much slower what's steeper than a block a block is: blocks to be put or dug, going up; a drop to be let down. */
 		private const val CLIMB = 8.0
 		private const val DROP = 3.0
+
+		/** On wheels: how steep is still gentle, and how much slower each that much steeper is. */
+		private const val GENTLE = 0.3
+		private const val ROLLS = 30.0
 
 		private val STEPS: List<Step> = (-2..2).flatMap { dz -> (-2..2).map { dx -> Step(dx, dz) } }.filter { val a = abs(it.dx); val b = abs(it.dz); max(a, b) == 1 || a + b == 3 }
 	}

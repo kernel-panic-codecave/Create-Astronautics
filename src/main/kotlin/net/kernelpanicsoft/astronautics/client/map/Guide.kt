@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.client.map
 
+import net.kernelpanicsoft.astronautics.content.flight.trip.Trip
 import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.physics.land.Walk
 import net.minecraft.Util
@@ -100,8 +101,10 @@ object Guide {
 	fun stop() { waypoint = null; other = null; last = Double.NaN; closing = 0.0; Routes.forget() }
 
 	/** Where it's to, nearest ([x], [z]); null if that's nowhere, or not known. */
-	fun goal(x: Double, z: Double): Goal? {
-		if (!exact) return null
+	fun goal(x: Double, z: Double): Goal? = if (exact) place(x, z) else null
+
+	/** The same, whether or not the player's own place is known. */
+	fun place(x: Double, z: Double): Goal? {
 		waypoint?.let { return Goal(it.name, near(Vector3d(it.x + 0.5, it.y + 0.0, it.z + 0.5), x, z), 0.0, it.colour) }
 		return other?.let { id -> shown(x, z, true).firstOrNull { it.id == id } }?.let { Goal(called, it.at, it.rough, it.colour) }
 	}
@@ -157,6 +160,19 @@ object Guide {
 		}
 		for ((wide, colour) in listOf(3f to 0xA0000000.toInt(), 1.4f to WAY)) for ((a, b) in lines) MapLook.line(graphics, a.first, a.second, b.first, b.second, wide * MapLook.scale().toFloat(), colour)
 	}
+
+	/** Where the ship here's been sent by land or air, from where it's got to. */
+	fun trip(graphics: GuiGraphics, trip: Trip, from: Vector3d, screen: (Double, Double, Double) -> Pair<Double, Double>?) {
+		val near = (trip.at until trip.size).minBy { hypot(trip.x[it] - from.x, trip.z[it] - from.z) }
+		val places = listOf(from.x to from.z) + (minOf(near + 1, trip.size - 1) until trip.size).map { trip.x[it] to trip.z[it] }
+		val shown = places.map { (x, z) -> screen(x, from.y, z) }
+		for ((wide, colour) in listOf(3f to 0xA0000000.toInt(), 1.6f to TRIP)) for (k in 1 until shown.size) {
+			val a = shown[k - 1] ?: continue; val b = shown[k] ?: continue
+			MapLook.line(graphics, a.first, a.second, b.first, b.second, wide * MapLook.scale().toFloat(), colour)
+		}
+	}
+
+	private const val TRIP = 0xFF9FE8FF.toInt()
 
 	/** The [route] along the land from the player at ([x], [y], [z]): fainter where nobody's seen the ground; only what's of it [within] the map. */
 	fun land(graphics: GuiGraphics, route: Routes.Route, x: Double, y: Double, z: Double, wide: Double, screen: (Double, Double, Double) -> Pair<Double, Double>?, within: (Double, Double) -> Boolean = { _, _ -> true }) {

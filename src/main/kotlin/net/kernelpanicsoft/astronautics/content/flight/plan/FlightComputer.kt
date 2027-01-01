@@ -5,6 +5,10 @@ import com.simibubi.create.AllItems
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 import net.kernelpanicsoft.astronautics.content.flight.FlightPartBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.ShipParts
+import net.kernelpanicsoft.astronautics.content.flight.trip.LinkHands
+import net.kernelpanicsoft.astronautics.content.flight.trip.Signals
+import net.kernelpanicsoft.astronautics.content.flight.trip.Trip
+import net.kernelpanicsoft.astronautics.content.flight.trip.Trips
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
@@ -51,6 +55,31 @@ class FlightComputerBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBl
 	var guide: BurnGuide? = null
 		private set
 
+	/** How its craft's driven or flown over short trips, and the one it's on, if it is ([Trips]). */
+	var signals = Signals()
+		private set
+	var trip: Trip? = null
+		private set
+	val hands = LinkHands(this)
+
+	fun signal(signals: Signals) {
+		hands.release()
+		this.signals = signals
+		setChanged()
+		tell()
+	}
+
+	fun go(trip: Trip?) {
+		this.trip = trip
+		setChanged()
+		tell()
+	}
+
+	override fun setRemoved() {
+		super.setRemoved()
+		hands.release()
+	}
+
 	/** How many of its programs are in it ([Voyages]' numbers), and whether it can fly the plan itself. */
 	val programs: Int get() = blockState.getValue(FlightComputerBlock.PROGRAM)
 	val flies: Boolean get() = programs >= Voyages.BURNS
@@ -80,6 +109,8 @@ class FlightComputerBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBl
 	override fun writeSynced(tag: CompoundTag) {
 		super.writeSynced(tag)
 		tag.put("plan", plan.save())
+		level?.let { tag.put("signals", signals.save(it.registryAccess())) }
+		tag.put("trip", trip?.save() ?: CompoundTag())
 		tag.put("guide", CompoundTag().also { to ->
 			guide?.let {
 				to.putDouble("x", it.way.x); to.putDouble("y", it.way.y); to.putDouble("z", it.way.z)
@@ -91,11 +122,15 @@ class FlightComputerBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBl
 	override fun saveAdditional(tag: CompoundTag, registries: HolderLookup.Provider) {
 		super.saveAdditional(tag, registries)
 		tag.put("plan", plan.save())
+		tag.put("signals", signals.save(registries))
+		tag.put("trip", trip?.save() ?: CompoundTag())
 	}
 
 	override fun loadAdditional(tag: CompoundTag, registries: HolderLookup.Provider) {
 		super.loadAdditional(tag, registries)
 		if (tag.contains("plan")) plan = FlightPlan.load(tag.getCompound("plan")).let { if (it.same(plan)) plan else it }
+		if (tag.contains("signals")) signals = Signals.load(tag.getCompound("signals"), registries)
+		if (tag.contains("trip")) trip = Trip.load(tag.getCompound("trip"))
 		if (tag.contains("guide")) guide = tag.getCompound("guide").takeIf { it.contains("left") }?.let {
 			BurnGuide(Vector3d(it.getDouble("x"), it.getDouble("y"), it.getDouble("z")), it.getDouble("left"), it.getDouble("lasts"), it.getDouble("from"), it.getBoolean("burning"))
 		}
@@ -105,7 +140,7 @@ class FlightComputerBlockEntity(pos: BlockPos, state: BlockState) : FlightPartBl
 /**
  * A flight computer (docs/space.md: flight plans): used, it opens the map on its ship's orbit, where burns are planned; aboard, it marks
  * the next one on the navball. Programs put in it (used on it, one after another; a wrench takes the last out) let it do more: fly them itself,
- * go to orbits, go to other bodies, take off and land ([PROGRAM]: how many).
+ * go to orbits, go to other bodies, take off and land ([PROGRAM]: how many). Used sneaking, it's told how its craft is driven or flown by land and air (Trips).
  */
 class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDirectionalBlock(properties), EntityBlock {
 	init {
@@ -149,7 +184,7 @@ class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDir
 	}
 
 	override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
-		if (level.isClientSide) onOpen(pos)
+		if (level.isClientSide) (if (player.isSecondaryUseActive) onSignals else onOpen)(pos)
 		return InteractionResult.sidedSuccess(level.isClientSide)
 	}
 
@@ -165,5 +200,9 @@ class FlightComputerBlock(properties: BlockBehaviour.Properties) : HorizontalDir
 		/** On the client: one's used (MapClient: the map opened on its ship). */
 		@JvmField
 		var onOpen: (BlockPos) -> Unit = {}
+
+		/** On the client: one's used sneaking (its signals' screen). */
+		@JvmField
+		var onSignals: (BlockPos) -> Unit = {}
 	}
 }

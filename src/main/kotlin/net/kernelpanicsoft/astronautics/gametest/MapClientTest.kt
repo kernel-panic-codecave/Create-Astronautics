@@ -13,6 +13,12 @@ import dev.ryanhcode.sable.api.SubLevelAssemblyHelper
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle
 import dev.ryanhcode.sable.companion.math.BoundingBox3i
 import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
+import net.kernelpanicsoft.astronautics.client.map.SignalsScreen
+import net.kernelpanicsoft.astronautics.content.flight.trip.Craft
+import net.kernelpanicsoft.astronautics.content.flight.trip.Signal
+import net.kernelpanicsoft.astronautics.content.flight.trip.Trip
+import dev.ryanhcode.sable.companion.math.JOMLConversion
+import dev.ryanhcode.sable.sublevel.ServerSubLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.world.InteractionHand
@@ -1229,6 +1235,106 @@ class MapClientTest {
 		}
 	}
 
+	/** Somewhere to drive: open plains some 300 blocks north of there, neither flat nor steep, and level where it starts. */
+	private fun plains(server: MinecraftServer): Pair<Int, Int> {
+		val level = server.overworld()
+		val land = PlanetSurfaces.land(level.chunkSource.randomState()) ?: error("no realistic land")
+		val random = Random(5)
+		fun open(x: Int, z: Int) = level.getUncachedNoiseBiome(x shr 2, 20, z shr 2).unwrapKey().get().location().path.endsWith("plains")
+		fun high(x: Int, z: Int) = land.column(x, z).takeIf { it.water == Land.NONE && it.height > 64 }?.height
+		return generateSequence { random.nextInt(2_400_000) - 1_200_000 to random.nextInt(1_600_000) - 800_000 }.take(200_000).filter { (x, z) -> open(x, z) && open(x + 50, z - 260) }.filter { (x, z) ->
+			val near = (-1..1).flatMap { i -> (-1..1).map { j -> high(x + 8 * i, z + 8 * j) ?: return@filter false } }
+			val way = (0..10).flatMap { k -> (-1..1).map { i -> if (!open(x + 5 * k + 40 * i, z - 26 * k)) return@filter false; high(x + 5 * k + 40 * i, z - 26 * k) ?: return@filter false } }
+			near.max() - near.min() < 1.5 && way.max() - way.min() in 6.0..30.0
+		}.firstOrNull() ?: error("no plains to drive over")
+	}
+
+	/** A car told on its computer's screen which links drive it, sent from the map to a waypoint over real land, and followed there. */
+	@ClientGameTest
+	fun ClientGameTestContext.driving() {
+		if (!ClientTestInput.selected("driving")) return
+		val under = if (ModList.get().isLoaded("iris")) "_complementary" else ""
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			try {
+				command("gamemode creative @a")
+				command("time set noon")
+				command("gamerule doMobSpawning false")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				var from = 0 to 0
+				onServer { from = plains(it) }
+				fun ground(server: MinecraftServer, x: Int, z: Int) = server.overworld().let { it.getChunk(x shr 4, z shr 4); it.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) }
+				fun stand(x: Int, z: Int, up: Int, yaw: Float, pitch: Float) = onServer { server -> server.playerList.players.first().let { it.teleportTo(server.overworld(), x + 0.5, ground(server, x, z) + up.toDouble(), z + 0.5, yaw, pitch); it.abilities.flying = true; it.onUpdateAbilities() } }
+				val camp = Waypoint("Camp", from.first + 50, 70, from.second - 260, 0xFF70FF)
+				// (Seen first: a car's only sent over ground its sender knows.)
+				for (k in listOf(2, 1, 0)) { stand(from.first + 25 * k, from.second - 130 * k, 20, 180f, 20f); waitTicks(40); mapped() }
+				var ship: ServerSubLevel? = null
+				onServer { server ->
+					val level = server.overworld()
+					val high = (-2..7).flatMap { i -> (-2..7).map { j -> ground(server, from.first + i, from.second + j) } }.max()
+					for (x in -2..7) for (z in -2..7) for (y in 0..6) level.setBlock(BlockPos(from.first + x, high + y, from.second + z), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
+					ship = TestCraft.car(level, BlockPos(from.first, high + 2, from.second))
+					val player = server.playerList.players.first()
+					for ((n, signal) in DRIVEN.withIndex()) player.inventory.setItem(n, TestCraft.signals(Craft.CAR).links[signal.ordinal].first.copyWithCount(16))
+				}
+				stand(from.first + 2, from.second + 12, 4, 180f, 20f)
+				waitTicks(60)
+				takeScreenshot("map_drive_car$under")
+				val at = computeOnClient { Sending.computer() }?.blockPos ?: error("no computer near")
+				fun click(x: Double, y: Double) { runOnClient { mc -> mc.screen!!.let { it.mouseClicked(x, y, 0); it.mouseReleased(x, y, 0) } }; waitTicks(2) }
+				fun place() = JOMLConversion.toMojang(ship!!.logicalPose().position())
+
+				// (Its signals, as they're set by hand.)
+				runOnClient { it.options.keyShift.isDown = true }
+				waitTicks(2)
+				runOnClient { mc -> mc.level!!.getBlockState(at).useWithoutItem(mc.level!!, mc.player!!, BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false)) }
+				runOnClient { it.options.keyShift.isDown = false }
+				waitTicks(5)
+				fun <T> screen(get: (SignalsScreen) -> T): T = computeOnClient { get(it.screen as? SignalsScreen ?: error("the signals' screen isn't open: ${it.screen}")) }
+				val corner = screen { it.slot(0) }.let { (x, y) -> x - 53.0 to y - 70.0 }
+				click(corner.first + 100, corner.second + 30)
+				for ((n, signal) in DRIVEN.withIndex()) {
+					val slot = screen { it.slot(signal.ordinal * 2) }; val own = screen { it.own(n) }
+					click(slot.first + 9.0, slot.second + 9.0)
+					click(own.first + 7.0, own.second + 7.0)
+				}
+				waitTicks(5)
+				takeScreenshot("map_drive_signals$under")
+				runOnClient { it.screen!!.onClose() }
+				waitTicks(10)
+				onServer { server ->
+					val signals = TestCraft.computer(server.overworld(), ship!!.uniqueId).signals
+					check(signals.craft == Craft.CAR && DRIVEN.all { signals.on(it) == TestCraft.signals(Craft.CAR).on(it) } && Signal.entries.all { it in DRIVEN || signals.on(it) == null }) { "what's set on the screen isn't what it's got: ${signals.craft}, ${signals.links}" }
+				}
+
+				// (Sent.)
+				runOnClient { MapClient.here!!.waypoints.add(camp); Guide.to(camp); it.setScreen(MapScreen(MapClient.here!!).also { map -> map.init(it, it.window.guiScaledWidth, it.window.guiScaledHeight); map.look(from.first + 25.0, from.second - 130.0, 1.5) }) }
+				waitTicks(60)
+				computeOnClient { (it.screen as MapScreen).sending() }.let { it ?: error("no button to send the car by") }.let { (x, y) -> click(x, y) }
+				var trip: Trip? = null
+				for (i in 0 until 60) { waitTicks(5); trip = computeOnClient { Sending.trip }; if (trip != null) break }
+				takeScreenshot("map_drive_sent$under")
+				val way = trip ?: error("it's not been sent")
+				runOnClient { it.setScreen(null) }
+				var ticks = 0
+				var last = place()
+				var gone = 0.0
+				while (ticks < 3000) {
+					waitTicks(5); ticks += 5
+					val now = place()
+					gone += now.distanceTo(last); last = now
+					onServer { server -> server.playerList.players.first().let { it.teleportTo(server.overworld(), now.x - 9.0, now.y + 7.0, now.z + 11.0, 218f, 25f); it.abilities.flying = true; it.onUpdateAbilities() } }
+					if (ticks == 300 || ticks == 600) takeScreenshot("map_drive_way_$ticks$under")
+					if (ticks % 100 == 0) CreateAstronautics.LOGGER.info("Map: columns apart, driving: {} ticks, {} {} {} from its start", ticks, (now.x - from.first).toInt(), now.y.toInt(), (now.z - from.second).toInt())
+					if (computeOnClient { Sending.trip } == null) break
+				}
+				val off = hypot(last.x - camp.x, last.z - camp.z)
+				CreateAstronautics.LOGGER.info("Map: columns apart, driving: {} blocks driven in {} ticks by {} corners, {} from the waypoint", gone, ticks, way.size, off)
+				takeScreenshot("map_drive_there$under")
+				check(off < 12.0) { "after $ticks ticks it's $off blocks from the waypoint" }
+			} finally { runOnClient { it.setScreen(null); it.options.keyShift.isDown = false; Minimap.hidden = false; Guide.stop() } }
+		}
+	}
+
 	/** The satellite planner: how many it takes for an exact place anywhere on Earth, and over one side; one kept, and a place in it filled by a satellite put there. */
 	@ClientGameTest
 	fun ClientGameTestContext.planner() {
@@ -1498,4 +1604,6 @@ class MapClientTest {
 			}
 		}
 	}
+
+	private companion object { val DRIVEN = listOf(Signal.LEFT, Signal.RIGHT, Signal.FASTER, Signal.BRAKE) }
 }

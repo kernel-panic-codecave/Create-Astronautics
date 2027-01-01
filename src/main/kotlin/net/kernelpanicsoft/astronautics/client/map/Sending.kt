@@ -7,6 +7,9 @@ import net.kernelpanicsoft.astronautics.content.flight.plan.Errands
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputerBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.content.flight.plan.Voyages
+import net.kernelpanicsoft.astronautics.content.flight.trip.Craft
+import net.kernelpanicsoft.astronautics.content.flight.trip.Trip
+import net.kernelpanicsoft.astronautics.content.flight.trip.Trips
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
@@ -23,7 +26,9 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.client.event.ClientChatReceivedEvent
 import net.neoforged.neoforge.common.NeoForge
+import org.joml.Vector3d
 import java.util.UUID
+import kotlin.math.hypot
 
 /** The ship the player's aboard, or beside, sent somewhere from the map by its flight computer (docs/space.md: GPS, the autopilot). */
 object Sending {
@@ -54,11 +59,34 @@ object Sending {
 		return near
 	}
 
-	/** Whether there's one that can land. */
+	private val craft get() = computer()?.signals?.craft ?: Craft.ROCKET
+
+	/** Whether there's one that can land; and one that can go somewhere here, by land or air too. */
 	val lands get() = (computer()?.programs ?: 0) >= Voyages.ARRIVALS
+	val goes get() = if (craft == Craft.ROCKET) lands else computer()?.flies == true
 
 	/** Whether it's been sent somewhere already. */
-	val sent get() = computer()?.plan?.goal != null
+	val sent get() = computer()?.let { it.plan.goal != null || it.trip != null } == true
+
+	/** The way it's driving or flying, if it is. */
+	val trip get() = computer()?.trip
+
+	private fun tell(what: Component) { said = what; since = Util.getMillis() }
+
+	/** Where it is. */
+	fun place(): Vector3d? = computer()?.let { it.level?.let { level -> Sable.HELPER.projectOutOfSubLevel(level, Vec3.atCenterOf(it.blockPos)) } }?.let { Vector3d(it.x, it.y, it.z) }
+
+	/** By land or air to ([x], [z]) here, [name]. */
+	private fun trip(name: String, x: Double, z: Double) {
+		val computer = computer() ?: return
+		val level = Minecraft.getInstance().level ?: return
+		val from = Sable.HELPER.projectOutOfSubLevel(level, Vec3.atCenterOf(computer.blockPos))
+		val pos = computer.blockPos.asLong()
+		fun go(xs: List<Double>, zs: List<Double>) = AstronauticsNetwork.toServer(Trips.Go(pos, name, xs, zs))
+		if (craft == Craft.PLANE) return go(listOf(x), listOf(z))
+		if (hypot(x - from.x, z - from.z) > Routes.DRIVES) return tell(Component.translatable("message.astronautics.trip.far", name))
+		Routes.drive(from.x, from.z, x, z) { way -> if (way == null || way.first.size > Trip.MOST) tell(Component.translatable("message.astronautics.trip.no_way", name)) else go(way.first, way.second) }
+	}
 
 	/** Which way out of its planet's middle ([PlayBody]: of which star's) the ground of level [dimension] at ([x], [z]) is, turning with it. */
 	fun way(dimension: ResourceKey<Level>, x: Double, z: Double): Triple<Long, PlayBody, DoubleArray>? {
@@ -82,12 +110,17 @@ object Sending {
 	fun meet(star: Long, ship: UUID) { computer()?.let { AstronauticsNetwork.toServer(FlightComputers.Go(it.blockPos.asLong(), star, null, 0.0, ship)) } }
 
 	/** It's to go nowhere any more. */
-	fun stop() { computer()?.let { AstronauticsNetwork.toServer(FlightComputers.Go(it.blockPos.asLong(), it.plan.star, null, 0.0)) } }
+	fun stop() { if (trip != null) computer()?.let { AstronauticsNetwork.toServer(Trips.Go(it.blockPos.asLong(), "", emptyList(), emptyList())) } else computer()?.let { AstronauticsNetwork.toServer(FlightComputers.Go(it.blockPos.asLong(), it.plan.star, null, 0.0)) } }
 
 	/** Where the guide's to, it's sent; or, on its way somewhere, no more. */
 	fun guided() {
 		if (sent) return stop()
 		val here = MapClient.here ?: return
+		if (craft != Craft.ROCKET) {
+			val at = Minecraft.getInstance().player ?: return
+			Guide.place(at.x, at.z)?.takeIf { it.rough == 0.0 }?.let { trip(it.name, it.at.x, it.at.z) }
+			return
+		}
 		Guide.waypoint?.let { to(here.dimension, it.x + 0.5, it.z + 0.5) } ?: Guide.other?.let(::to)
 	}
 

@@ -13,7 +13,8 @@ import kotlin.test.assertTrue
 
 class WalkTest {
 	/** 200 cells of 4 blocks a side, each by what's at its middle, from the middle of them all. */
-	private fun ground(kind: (Double, Double) -> Byte = { _, _ -> Walk.LAND }, height: (Double, Double) -> Double) = Walk(4, -400.0, -400.0, 200, 200).also { w ->
+	private fun ground(kind: (Double, Double) -> Byte = { _, _ -> Walk.LAND }, height: (Double, Double) -> Double) = ground(false, kind, height)
+	private fun ground(wheels: Boolean, kind: (Double, Double) -> Byte, height: (Double, Double) -> Double) = Walk(4, -400.0, -400.0, 200, 200, wheels).also { w ->
 		for (i in w.heights.indices) { w.heights[i] = height(w.x(i), w.z(i)).roundToInt().toShort(); w.kinds[i] = kind(w.x(i), w.z(i)) }
 	}
 
@@ -53,6 +54,20 @@ class WalkTest {
 		assertTrue(lake.kinds.none { it == Walk.WATER } && lake.aside() < 130.0, "${lake.aside()} aside")
 		val lava = ground({ x, z -> if (x in -6.0..6.0 && z < 300) Walk.LAVA else Walk.LAND }) { _, _ -> 64.0 }.way(-200.0, 0.0, 200.0, 0.0)
 		assertTrue(lava.kinds.none { it == Walk.LAVA })
+	}
+
+	@Test
+	fun `on wheels round woods and a hill that's walked over, and not through a stream`() {
+		val height = { x: Double, z: Double -> 64 + 30 * exp(-(x * x + z * z) / (2 * 40.0 * 40.0)) }
+		fun way(wheels: Boolean) = ground(wheels, { _, _ -> Walk.LAND }, height).way(-300.0, 0.0, 300.0, 0.0)
+		assertTrue(way(true).aside() > way(false).aside() + 15.0, "driving, it's ${way(true).aside()} aside, walking ${way(false).aside()}")
+		val woods = ground(true, { x, z -> if (hypot(x, z) < 80) Walk.WOODS else Walk.LAND }) { _, _ -> 64.0 }.way(-200.0, 0.0, 200.0, 0.0)
+		assertTrue(woods.kinds.none { it == Walk.WOODS }, "through the woods")
+		// (A stream all the way across, and one with a ford at its end.)
+		val across = ground(true, { x, _ -> if (x in -6.0..6.0) Walk.WATER else Walk.LAND }) { _, _ -> 64.0 }
+		assertTrue(!across.drivable(across.way(-200.0, 0.0, 200.0, 0.0)))
+		val ford = ground(true, { x, z -> if (x in -6.0..6.0 && z < 300) Walk.WATER else Walk.LAND }) { _, _ -> 64.0 }
+		assertTrue(ford.drivable(ford.way(-200.0, 0.0, 200.0, 0.0)))
 	}
 
 	@Test

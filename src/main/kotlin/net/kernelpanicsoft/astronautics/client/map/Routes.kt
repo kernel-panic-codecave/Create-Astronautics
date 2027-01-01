@@ -5,6 +5,7 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.physics.land.Walk
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
+import net.kernelpanicsoft.astronautics.world.PlanetNoise
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
@@ -101,12 +102,12 @@ object Routes {
 	}
 
 	/** Ground enough to go round things between those, in as fine cells as there may be. */
-	private fun ground(ax: Double, az: Double, bx: Double, bz: Double): Walk {
+	private fun ground(ax: Double, az: Double, bx: Double, bz: Double, wheels: Boolean = false): Walk {
 		val margin = hypot(bx - ax, bz - az) * 0.35 + 96.0
 		val wide = abs(bx - ax) + 2 * margin; val high = abs(bz - az) + 2 * margin
 		var cell = MapWalk.FINE
 		while (max(wide, high) / cell > CELLS) cell *= 2
-		return Walk(cell, minOf(ax, bx) - margin, minOf(az, bz) - margin, ceil(wide / cell).toInt(), ceil(high / cell).toInt())
+		return Walk(cell, minOf(ax, bx) - margin, minOf(az, bz) - margin, ceil(wide / cell).toInt(), ceil(high / cell).toInt(), wheels)
 	}
 
 	private fun find(player: LocalPlayer, goal: Vector3d, far: Double, survey: SurveyMap?) {
@@ -121,10 +122,7 @@ object Routes {
 			if (new != null) { route = new; Minecraft.getInstance().player?.let { onward(new, it) } }
 		}
 		/** [walk]'s ground filled in, then [then] on this one's thread. */
-		fun filled(walk: Walk, then: () -> Unit) {
-			val go = { THREAD.execute { runCatching(then).onFailure { CreateAstronautics.LOGGER.warn("Map: no way found", it); give(null) } } }
-			map.walk(walk, shape) { if (survey == null) go() else survey.walk(walk) { go() } }
-		}
+		fun filled(walk: Walk, then: () -> Unit) = filled(map, shape, survey, walk, { give(null) }, then)
 		val whole = ground(x, z, goal.x, goal.z)
 		filled(whole) {
 			val all = whole.way(x, z, goal.x, goal.z)
@@ -139,6 +137,55 @@ object Routes {
 				}
 			}
 		}
+	}
+
+	private fun filled(map: GroundMap, shape: PlanetNoise.Shape?, survey: SurveyMap?, walk: Walk, failed: () -> Unit, then: () -> Unit) {
+		val go = { THREAD.execute { runCatching(then).onFailure { CreateAstronautics.LOGGER.warn("Map: no way found", it); failed() } } }
+		map.walk(walk, shape) { if (survey == null) go() else survey.walk(walk) { go() } }
+	}
+
+	/** As far as a way to drive is found (blocks). */
+	const val DRIVES = 20_000.0
+
+	/**
+	 * A way to drive from ([ax], [az]) to ([bx], [bz]), all of it finely, found stretch by stretch along a coarse one; [done] with the corners of it, or null if
+	 * there's none wheels can go (on the game's thread).
+	 */
+	fun drive(ax: Double, az: Double, bx: Double, bz: Double, done: (Pair<List<Double>, List<Double>>?) -> Unit) {
+		val player = Minecraft.getInstance().player ?: return
+		val map = MapClient.here?.map ?: return
+		val shape = MapClient.shape()
+		val survey = survey(player)
+		fun give(it: Pair<List<Double>, List<Double>>?) = Minecraft.getInstance().execute { done(it) }
+		val xs = arrayListOf(ax); val zs = arrayListOf(az)
+		fun add(walk: Walk, way: Walk.Way): Boolean {
+			if (!walk.drivable(way)) return false.also { give(null) }
+			for (k in 1 until way.size) { xs += way.x[k]; zs += way.z[k] }
+			return true
+		}
+		val whole = ground(ax, az, bx, bz, true)
+		filled(map, shape, survey, whole, { give(null) }) {
+			val all = whole.way(ax, az, bx, bz)
+			if (whole.cell <= MapWalk.FINE) { if (add(whole, all)) give(corners(xs, zs)) }
+			else {
+				fun next(from: Int) {
+					if (from >= all.size - 1) return give(corners(xs, zs))
+					val to = (from + 1 until all.size).firstOrNull { all.length[from] - all.length[it] > STRETCH } ?: (all.size - 1)
+					val near = ground(xs.last(), zs.last(), all.x[to], all.z[to], true)
+					filled(map, shape, survey, near, { give(null) }) { if (add(near, near.way(xs.last(), zs.last(), all.x[to], all.z[to]))) next(to) }
+				}
+				next(0)
+			}
+		}
+	}
+
+	/** Only where it turns. */
+	private fun corners(x: List<Double>, z: List<Double>): Pair<List<Double>, List<Double>> {
+		val kept = x.indices.filter { k -> k == 0 || k == x.size - 1 || run {
+			val ax = x[k] - x[k - 1]; val az = z[k] - z[k - 1]; val bx = x[k + 1] - x[k]; val bz = z[k + 1] - z[k]
+			abs(ax * bz - az * bx) > 1e-3 * hypot(ax, az) * hypot(bx, bz) || ax * bx + az * bz < 0.0
+		} }
+		return kept.map { x[it] } to kept.map { z[it] }
 	}
 
 	private fun joined(a: Walk.Way, b: Walk.Way, from: Int): Walk.Way {

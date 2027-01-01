@@ -1237,7 +1237,7 @@ galaxy, for how high it's seen from (MapDial); the globe in its system and the g
   (MapDegrees, its own button), at round steps that suit the zoom, the equator and the prime meridian gold. They curve, the planet being folded out flat.
 
 **Order:** 1. your own map, its screen, waypoints and the minimap (built); 2. the voxels close up (built); 3. the globe and the system's view (built, moved up at the user's word), then unseen ground's profile (built);
-4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS, the satellite planner and the autopilot's part in both (built); 6. walking routes (built), then the plane's and wheeled craft's autopilots for short trips; 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
+4. survey satellites, who has them, merged maps (built); 5. ores and structures (built), then GPS, the satellite planner and the autopilot's part in both (built); 6. walking routes (built), then the plane's and wheeled craft's autopilots for short trips (built); 7. train lines; 8. JourneyMap and Xaero's; 9. the ship's course marked on the system's view.
 
 **With JourneyMap or Xaero's** (the user's, 2026-12-30: "we can also integrate"): theirs stays the player's own map, our minimap off to begin
 with, and what satellites give is drawn on it: ground a satellite's seen, routes, its members and ships, and waypoints shared both ways where
@@ -1268,7 +1268,7 @@ straight sight of it: 41% of Earth from 6,176 km, where it stays over one spot; 
 - **The autopilot** (content/flight/plan/Errands, client/map/Sending, Spots): with a flight computer that can land aboard, or beside you, whatever the map's guide is to has a
   button that sends the ship there, and so has any place marked on a globe (your waypoints, and who and what GPS tells of). A member's followed as they go, till it's nearly
   down, and it lands beside them; one aboard a ship in space, it comes alongside that. Only to those whose places you may know, asked again on the server each time; refused
-  within 5 km on the ground, which is for the plane's and wheeled craft's (to come).
+  within 5 km on the ground, which is for cars and planes (below).
 - **Landing by it:** with three of its owner's satellites in sight it lands right on the spot; without, 150 to 300 blocks off some way or other, put right if they come into
   sight before it's 250 blocks up.
 - **With nobody aboard** (Unmanned): a ship whose autopilot has something to do is kept loaded, and its level going, wherever it's got to, till that's done, over a restart too.
@@ -1283,6 +1283,23 @@ On foot (or riding), the way to where GPS guides you goes along the land (physic
   taken as flat but slow, and the way over it's drawn faint. Found again as more's seen, as you leave it, and as who you're going to moves.
 - **Far ones in two parts:** all of it in cells as coarse as it takes (512 a side), then the next 700 blocks in cells of 4. Up to 50 km; farther, straight there.
 - **Shown** on the map, the minimap, and as marks on the ground ahead where they're in sight; how far along it and how long on foot. Flying or aboard a ship, it's the straight line.
+
+### Cars and planes
+
+"Plane and wheeled autopilot works too" (the user's, 2026-12-31; content/flight/trip, client/map/SignalsScreen): a flight computer with its first program in it also takes a craft over
+short trips, by land or air, sent from the map by the same button as a rocket.
+- **Told once what it is:** used sneaking, the computer asks whether it's a rocket, a car or a plane, how fast it's to go, and how high over the land.
+- **Steered by Create's redstone links**, so it drives whatever was built, with other mods' wheels, wings and propellers, by what its pilot's levers work already: left, right, up, down,
+  faster and brake each go out on a frequency of two items picked on that screen, as strong as there's need of (0 to 15), and only to what's in a link's reach. Its front's the computer's back: the
+  screen faces whoever sits behind it. A plane's left and right are its rudder's; rolling it level is its builder's to see to.
+- **With none set,** a plane with our panel, gyroscope and engines is flown by those, as the rocket's autopilot does it, and its pilot takes it back by the yoke or the AUTOPILOT switch. With antigravity
+  enough to hold it up it doesn't need wings: it goes straight there and hangs over it.
+- **A car's way** is found on its sender's own map, as a walker's but for wheels: round steep ground and woods where it can, and refused if there's only water or lava. All of it finely, up to 20 km. Ground nobody's
+  seen is driven over unseen. It slows for bends, brakes at its end, and gives up, and says so, if it's stuck or a long way off its way.
+- **A plane** goes straight there, over the highest land up to 480 blocks ahead, then circles till someone lands it: landing's by hand.
+  With nobody by, it's only kept loaded till it's got there; it's left as it is then, and goes on circling once someone comes.
+- **Where a member is** is taken as it's sent: cars and planes don't go after them as they move.
+- **How it's steered is apart from where it goes** (Hands, Pilot), so another way of working a craft's controls takes no change to the rest.
 
 ### The satellite planner
 

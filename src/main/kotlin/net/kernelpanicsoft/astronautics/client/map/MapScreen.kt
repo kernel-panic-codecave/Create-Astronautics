@@ -412,6 +412,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 		val move = MapClient.shape()?.near(at.x, at.z, x, z) ?: MapMove.NONE
 		val ax = move.x(at.x); val az = move.z(at.z)
 		Guide.way(graphics, at.x, at.y, at.z) { wx, wy, wz -> screen(view, move.x(wx), wy, move.z(wz)) }
+		Sending.trip?.let { trip -> Sending.place()?.let { Guide.trip(graphics, trip, it) { wx, wy, wz -> screen(view, move.x(wx), wy, move.z(wz)) } } }
 		if (config.players) for (it in Guide.shown(x, z)) {
 			Guide.circle(graphics, it, (1.5 * scale).toFloat(), { wx, wy, wz -> screen(view, wx, wy, wz) })
 			val (px, py) = screen(view, it.at.x, it.at.y + 1.0, it.at.z) ?: continue
@@ -450,7 +451,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			Component.translatable("map.astronautics.under", askedX, spot.height, askedZ, spot.block.block.name, MapClient.biomeName(spot.biome))
 			else Component.translatable("map.astronautics.unseen", askedX, askedZ))
 		Guide.told()?.let { MapLook.strip(graphics, width / 2, if (shape == null) 20 else 33, it, if (Guide.going) 0xFFB84D else 0xC0C0C0) }
-		if (!listing) guided(mouseX.toDouble(), mouseY.toDouble())?.let { (to, _) -> MapLook.strip(graphics, mouseX, mouseY - 16, Component.translatable("map.astronautics.gps.${if (to) "stop" else if (Guide.exact) "guide" else if (Sending.lands) "pick" else "needs"}")) }
+		if (!listing) guided(mouseX.toDouble(), mouseY.toDouble())?.let { (to, _) -> MapLook.strip(graphics, mouseX, mouseY - 16, Component.translatable("map.astronautics.gps.${if (to) "stop" else if (Guide.exact) "guide" else if (Sending.goes) "pick" else "needs"}")) }
 		if (sends()) sending(shape != null).let { (x, y) ->
 			val words = Component.translatable("map.astronautics.gps.${if (Sending.sent) "sent" else "send"}")
 			MapLook.plate(graphics, x - SEND / 2, y, SEND, 14, MapLook.STEEL)
@@ -615,7 +616,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 	}
 
 	/** Whether there's a ship here to be sent where the guide's to, or that's been; and where the button for that is: its middle, and its top. */
-	private fun sends() = here != null && Sending.lands && (Guide.going || Sending.sent)
+	private fun sends() = here != null && (if (Sending.sent) true else Sending.goes && Guide.going)
 	private fun sending(round: Boolean) = width / 2 to (if (round) 46 else 33)
 
 	/** That button's middle (tests). */
@@ -662,7 +663,7 @@ class MapScreen(private val here: MapClient.Here?) : Screen(Component.translatab
 			extra = 0.0
 			if (view.satellites.pick(mouseX, mouseY) || !view.satellites.open && view.spots.pick(mouseX, mouseY)) return@let
 			view.shipAt(mouseX, mouseY)?.let(view::go) ?: view.at(mouseX, mouseY)?.let { view.go(it) }
-		} ?: if ((Guide.exact || Sending.lands) && galaxy == null) guided(mouseX, mouseY)?.second?.invoke() else Unit
+		} ?: if ((Guide.exact || Sending.goes) && galaxy == null) guided(mouseX, mouseY)?.second?.invoke() else Unit
 		dragging = false
 		if (dialing) { dialing = false; return true }
 		if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) turning?.let { turned -> turning = null; if (!turned) mark(mouseX, mouseY); return true }
