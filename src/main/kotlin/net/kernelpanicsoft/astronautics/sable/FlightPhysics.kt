@@ -23,6 +23,7 @@ import net.kernelpanicsoft.astronautics.content.flight.plan.FlightComputers
 import net.kernelpanicsoft.astronautics.space.TimeWarp
 import net.minecraft.world.level.ChunkPos
 import org.joml.Vector3d
+import org.joml.Vector3dc
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -72,6 +73,36 @@ object FlightPhysics {
 			if (aimed != tick || this.mark != mark) { aimed = tick; this.mark = mark; way = marks().firstOrNull { it.first == mark }?.second }
 			return way
 		}
+
+		/** What it takes besides its weight to hang still (an acceleration, up): what's not its weight has it creep off otherwise. */
+		private var trim = 0.0
+
+		/** That, [rising] so for [dt] and brought to rest in [time] seconds; none, [free] to rise and sink. */
+		fun trimmed(rising: Double, time: Double, dt: Double, free: Boolean): Double {
+			if (free) trim = 0.0 else if (abs(rising) < SETTLING) trim = (trim - rising * dt / (4.0 * time * time)).coerceIn(-MOST_TRIM, MOST_TRIM)
+			return trim
+		}
+
+		private val last = Vector3d()
+		private val sampled = Vector3d()
+		private val slip = Vector3d()
+		private var since = Long.MIN_VALUE
+		private var took = 0.0
+
+		/**
+		 * How much faster (blocks a second) it really got on, over the last tick, than the speeds it was asked for in it say, now going [velocity] from [at]: pulled and pushed
+		 * in each step, it goes on through it faster than it began, and one held still by those alone would creep off. None when it's been put elsewhere.
+		 */
+		fun slips(tick: Long, at: Vector3dc, velocity: Vector3dc, dt: Double): Vector3d {
+			if (since != tick) {
+				if (since == tick - 1 && took > 0.0) slip.set(at).sub(last).sub(sampled).div(took) else slip.zero()
+				if (slip.length() > MOST_SLIP) slip.zero()
+				last.set(at); sampled.zero(); took = 0.0; since = tick
+			}
+			sampled.fma(dt, velocity)
+			took += dt
+			return slip
+		}
 	}
 
 	private val holds = HashMap<UUID, Hold>()
@@ -88,6 +119,13 @@ object FlightPhysics {
 
 	/** A hold not used this long (ticks) is dropped: its ship gone or no longer flown. */
 	private const val FORGET_TICKS = 40L
+
+	/** More than this ([Hold.slips]) isn't from its steps. */
+	private const val MOST_SLIP = 1.0
+
+	/** Rising or sinking slower than this, a ship hung on its drives is trimmed to hang still, by this at most ([Hold.trimmed]). */
+	private const val SETTLING = 0.5
+	private const val MOST_TRIM = 0.5
 
 	fun onPrePhysicsTick(event: ForgeSablePrePhysicsTickEvent) {
 		val system = event.physicsSystem
@@ -164,6 +202,7 @@ object FlightPhysics {
 		if (!sas || !controls.piloted) hold.turned.zero()
 		hold.offset.add(handle.getLinearVelocity(Vector3d()).mul(dt))
 		hold.turned.add(handle.getAngularVelocity(Vector3d()).mul(dt))
+		val slip = pose.transformNormalInverse(Vector3d(hold.slips(tick, pose.position(), handle.getLinearVelocity(Vector3d()), dt)))
 		val offset = pose.transformNormalInverse(Vector3d(hold.offset))
 		val turned = pose.transformNormalInverse(Vector3d(hold.turned))
 		// (Where the main engines push, or its pilot moves it by its jets, the dampeners leave it be.)
@@ -180,7 +219,10 @@ object FlightPhysics {
 				val up = Vector3d(gravity).div(-pulled)
 				val wanted = controls.move.dot(up)
 				if (abs(wanted) > 1e-3) climbing.set(up)
-				carried.set(up).mul(Antigravity.carries(pulled, velocity.dot(up), wanted * Antigravity.CLIMBS, abs(pushed.dot(up)) > 1e-3 * mass, flight.dampenerTime, lifts))
+				val rising = velocity.dot(up) + slip.dot(up)
+				val driven = abs(pushed.dot(up)) > 1e-3 * mass
+				val trim = hold.trimmed(rising, flight.dampenerTime, dt, driven || abs(wanted) > 1e-3)
+				carried.set(up).mul(Antigravity.carries(pulled + trim, rising, wanted * Antigravity.CLIMBS, driven, flight.dampenerTime, lifts))
 			}
 			if (carried.length() > lifts) carried.normalize(lifts)
 			gravity.add(carried)

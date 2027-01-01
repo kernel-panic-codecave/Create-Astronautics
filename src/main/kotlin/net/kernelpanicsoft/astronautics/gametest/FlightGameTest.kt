@@ -373,9 +373,11 @@ class FlightGameTest {
 		var tick = 0
 		var held = 0.0
 		var steady = 0
+		var was = 0.0
 		onEachTick {
 			// (From 20 on once it's held, and still: it hangs where it was built till its chunks are ready, then falls while its shaft's coming up to speed.)
-			if (tick == 20 && steady < 10) steady = if (abs(drive().speed) == 256f && drive().effort > 0.1f && abs(rising()) < 0.03) steady + 1 else 0
+			if (tick == 20 && steady < 10) steady = if (abs(drive().speed) == 256f && drive().effort > 0.1f && abs(high() - was) < 0.0015) steady + 1 else 0
+			was = high()
 			if (tick < 20 || steady >= 10) tick++
 			val up = if (tick in 101..140) 1.0 else if (tick in 141..180) -1.0 else 0.0
 			if (tick == 3) set(level, ship, on to 1f)
@@ -384,7 +386,7 @@ class FlightGameTest {
 				when (tick) {
 					80 -> held = high()
 					100 -> {
-						assertTrue(abs(rising()) < 0.05 && abs(high() - held) < 0.1) { "it's not held: it went ${high() - held} blocks, at ${rising()}" }
+						assertTrue(abs(high() - held) < 0.01) { "it's not held: it went ${high() - held} blocks, at ${rising()}" }
 						val share = ship.massTracker.mass * 11.0 / drive().lift
 						assertTrue(abs(drive().effort - share) < 0.15 * share) { "its drive's at ${drive().effort} of what it can, with $share to carry" }
 					}
@@ -511,11 +513,13 @@ class FlightGameTest {
 		onEachTick {
 			tick++
 			Flight.setControls(ship.uniqueId, PilotInput.toShip(Direction.NORTH, PilotInput(Vector3d(), Vector3d()), level.gameTime))
+			if (tick == 1) handle(ship).teleport(Vector3d(ship.logicalPose().position()).add(0.0, 80.0, 0.0), Quaterniond(ship.logicalPose().orientation()))
 			if (tick == 20) {
 				heading = Quaterniond(ship.logicalPose().orientation())
 				handle(ship).addLinearAndAngularVelocity(Vector3d(), Vector3d(0.0, 0.6, 0.0))
 			}
-			if (tick == 140) {
+			// (Soon enough not to be down on the ground yet, which would hold it as it is.)
+			if (tick == 70) {
 				try {
 					val turned = Quaterniond(heading!!).conjugate().mul(ship.logicalPose().orientation()).angle()
 					assertTrue(turned < 0.05) { "Spun ship on SAS ended turned $turned rad from its heading" }
