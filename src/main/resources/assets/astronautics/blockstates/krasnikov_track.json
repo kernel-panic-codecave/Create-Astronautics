@@ -1,61 +1,61 @@
 {
   "variants": {
     "shape=zo": {
-      "model": "astronautics:block/krasnikov_track/zo"
+      "model": "astronautics:block/guideway"
     },
     "shape=xo": {
-      "model": "astronautics:block/krasnikov_track/xo"
+      "model": "astronautics:block/guideway"
     },
     "shape=pd": {
-      "model": "astronautics:block/krasnikov_track/pd"
+      "model": "astronautics:block/guideway"
     },
     "shape=nd": {
-      "model": "astronautics:block/krasnikov_track/nd"
+      "model": "astronautics:block/guideway"
     },
     "shape=as": {
-      "model": "astronautics:block/krasnikov_track/as"
+      "model": "astronautics:block/guideway"
     },
     "shape=an": {
-      "model": "astronautics:block/krasnikov_track/an"
+      "model": "astronautics:block/guideway"
     },
     "shape=ae": {
-      "model": "astronautics:block/krasnikov_track/ae"
+      "model": "astronautics:block/guideway"
     },
     "shape=aw": {
-      "model": "astronautics:block/krasnikov_track/aw"
+      "model": "astronautics:block/guideway"
     },
     "shape=cr_o": {
-      "model": "astronautics:block/krasnikov_track/cr_o"
+      "model": "astronautics:block/guideway"
     },
     "shape=cr_d": {
-      "model": "astronautics:block/krasnikov_track/cr_d"
+      "model": "astronautics:block/guideway"
     },
     "shape=cr_pdx": {
-      "model": "astronautics:block/krasnikov_track/cr_pdx"
+      "model": "astronautics:block/guideway"
     },
     "shape=cr_pdz": {
-      "model": "astronautics:block/krasnikov_track/cr_pdz"
+      "model": "astronautics:block/guideway"
     },
     "shape=cr_ndx": {
-      "model": "astronautics:block/krasnikov_track/cr_ndx"
+      "model": "astronautics:block/guideway"
     },
     "shape=cr_ndz": {
-      "model": "astronautics:block/krasnikov_track/cr_ndz"
+      "model": "astronautics:block/guideway"
     },
     "shape=none": {
       "model": "minecraft:block/air"
     },
     "shape=tn": {
-      "model": "astronautics:block/krasnikov_track/zo"
+      "model": "astronautics:block/guideway"
     },
     "shape=ts": {
-      "model": "astronautics:block/krasnikov_track/zo"
+      "model": "astronautics:block/guideway"
     },
     "shape=te": {
-      "model": "astronautics:block/krasnikov_track/xo"
+      "model": "astronautics:block/guideway"
     },
     "shape=tw": {
-      "model": "astronautics:block/krasnikov_track/xo"
+      "model": "astronautics:block/guideway"
     }
   }
 }

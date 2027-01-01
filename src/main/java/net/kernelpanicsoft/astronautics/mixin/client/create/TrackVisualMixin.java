@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Maglev curves are drawn as the guideway trough (MaglevCurves), not Create's ties and rails. */
+/** Maglev curves are drawn as the guideway (MaglevCurves), not Create's ties and rails. */
 @Mixin(value = TrackVisual.class, remap = false)
 public abstract class TrackVisualMixin extends AbstractVisual {
 	@Shadow @Final protected TrackBlockEntity blockEntity;
@@ -52,7 +52,7 @@ public abstract class TrackVisualMixin extends AbstractVisual {
 
 	@Unique
 	private void astronautics$deleteMaglev() {
-		if (astronautics$maglev != null) astronautics$maglev.forEach(Instance::delete);
+		if (astronautics$maglev != null) MaglevCurves.delete(astronautics$maglev);
 		astronautics$maglev = null;
 	}
 }

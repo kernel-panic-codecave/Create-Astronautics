@@ -7,33 +7,25 @@ import com.simibubi.create.content.trains.track.TrackBlockEntity
 import dev.engine_room.flywheel.api.instance.Instance
 import dev.engine_room.flywheel.api.instance.InstancerProvider
 import dev.engine_room.flywheel.lib.instance.InstanceTypes
+import dev.engine_room.flywheel.lib.instance.TransformedInstance
 import dev.engine_room.flywheel.lib.model.baked.BakedModelBuilder
 import net.kernelpanicsoft.astronautics.content.maglev.Maglev
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.LevelRenderer
-import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.block.model.BakedQuad
-import net.minecraft.client.renderer.block.model.ItemOverrides
-import net.minecraft.client.renderer.block.model.ItemTransforms
 import net.minecraft.client.renderer.texture.OverlayTexture
-import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.BlockPos
-import net.minecraft.core.Direction
-import net.minecraft.util.RandomSource
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
-import net.neoforged.neoforge.client.ChunkRenderTypeSet
-import net.neoforged.neoforge.client.model.IDynamicBakedModel
-import net.neoforged.neoforge.client.model.data.ModelData
 import net.minecraft.world.level.ChunkPos
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
- * Maglev track's curves: the guideway trough ([MaglevGuideway]) swept along each, one surface (no pieces stretched
- * between rail points, so nothing opens on the outside of a bend), cut where other maglev track runs through it, at
+ * Maglev track's curves: the guideway ([MaglevGuideway]) swept along each (no pieces stretched between rail points, so
+ * nothing opens on the outside of a bend), sliced where other maglev track runs through it, at
  * any angle (a junction: the straight going on, other curves leaving the same blocks; a crossing). Drawn as Flywheel
  * instances in Create's track visual (TrackVisualMixin), or straight into the buffer where Flywheel is off
  * (TrackRendererMixin); indexed by where they reach, for the blocks and curves they run through.
@@ -43,13 +35,12 @@ object MaglevCurves {
 	private const val DROP = 0.197
 
 	/**
-	 * Curves' floors' height ranks ([MaglevGuideway.build]) start here: above every straight direction's. Each curve
-	 * takes the lowest not taken by a curve its floor overlaps that comes before it ([key] order), so no two overlapping
-	 * curves' floors share a plane (they'd flicker: a junction's curves cross each other).
+	 * Curves' ranks ([MaglevGuideway.Line]) start here: above every straight direction's. Each curve takes the lowest not
+	 * taken by a curve its floor overlaps that comes before it ([key] order), so no two overlapping curves have the same.
 	 */
-	private const val RANK = 4
+	const val RANK = 4
 
-	/** [curve]'s floor's rank: [RANK] and up, the lowest the overlapping curves before it leave free. */
+	/** [curve]'s rank: [RANK] and up, the lowest the overlapping curves before it leave free. */
 	private fun rank(curve: BezierConnection, ranks: HashMap<Pair<BlockPos, BlockPos>, Int> = HashMap()): Int {
 		val self = key(curve)
 		ranks[self]?.let { return it }
@@ -72,7 +63,7 @@ object MaglevCurves {
 	/** Whether [a]'s and [b]'s floors overlap: their centre lines come within a floor's width of each other. */
 	private fun overlaps(a: BezierConnection, b: BezierConnection): Boolean {
 		val origin = a.bePositions.first
-		val line = centreLine(b, origin)
+		val line = centreLine(b, origin, RANK)
 		val width = 2 * FLOOR_HALF_WIDTH
 		for (segment in a) {
 			val p = segment.position
@@ -81,24 +72,24 @@ object MaglevCurves {
 		return false
 	}
 
-	/** A floor's half-width (blocks): MaglevGuideway's FLOOR. */
+	/** A floor's half-width (blocks): the ladder's, inside the rails. */
 	private const val FLOOR_HALF_WIDTH = 15.0 / 16.0
 
 	@JvmStatic
 	fun isMaglev(curve: BezierConnection): Boolean = Maglev.isGuideway(curve.material)
 
-	/** [curve]'s centre line, seen from above, relative to [origin]. (Its points are relative to its first block.) */
-	fun centreLine(curve: BezierConnection, origin: BlockPos): MaglevGuideway.Line {
+	/** [curve]'s centre line, of [rank], seen from above, relative to [origin]. (Its points are relative to its first block.) */
+	fun centreLine(curve: BezierConnection, origin: BlockPos, rank: Int): MaglevGuideway.Line {
 		val first = curve.bePositions.first
 		val points = ArrayList<Double>()
 		for (segment in curve) {
 			points += segment.position.x + first.x - origin.x
 			points += segment.position.z + first.z - origin.z
 		}
-		return MaglevGuideway.Line(points)
+		return MaglevGuideway.Line(points, rank)
 	}
 
-	/** [curve]'s cross-sections, relative to its first block (as its points are). */
+	/** [curve]'s cross-sections, relative to its first block (as its points are), a whole number of the pattern long. */
 	private fun frames(curve: BezierConnection): List<MaglevGuideway.Frame> {
 		val frames = ArrayList<MaglevGuideway.Frame>()
 		var s = 0.0
@@ -114,7 +105,8 @@ object MaglevCurves {
 				across.x, across.y, across.z, up.x, up.y, up.z, s,
 			)
 		}
-		return frames
+		val scale = if (s > 0) s.roundToInt().coerceAtLeast(1) / s else 1.0
+		return frames.map { MaglevGuideway.Frame(it.x, it.y, it.z, it.rx, it.ry, it.rz, it.ux, it.uy, it.uz, it.s * scale) }
 	}
 
 	/** What runs through [curve]: every maglev block along it (each its paths), every other maglev curve near it. */
@@ -131,7 +123,8 @@ object MaglevCurves {
 		}
 		for (block in blocks) lines += MaglevTrackModel.centreLines(level.getBlockState(block), block.x - origin.x, block.z - origin.z)
 		val self = key(curve)
-		for (other in near(bounds(curve))) if (key(other) != self) lines += centreLine(other, origin)
+		val ranks = HashMap<Pair<BlockPos, BlockPos>, Int>()
+		for (other in near(bounds(curve))) if (key(other) != self) lines += centreLine(other, origin, rank(other, ranks))
 		return lines.toList()
 	}
 
@@ -147,7 +140,7 @@ object MaglevCurves {
 	private val byColumn = ConcurrentHashMap<Long, MutableSet<BezierConnection>>()
 	private val byBlock = ConcurrentHashMap<BlockPos, List<BezierConnection>>()
 
-	/** [curve]'s extent seen from above (blocks: min x, min z, max x, max z), out to where its trough can cut another's. */
+	/** [curve]'s extent seen from above (blocks: min x, min z, max x, max z), out to where it can cut another's. */
 	private fun bounds(curve: BezierConnection): IntArray {
 		val origin = curve.bePositions.first
 		var minX = Double.MAX_VALUE
@@ -184,7 +177,7 @@ object MaglevCurves {
 	}
 
 	/**
-	 * Track at [pos] now leads [curves] (none: gone): indexes its maglev ones anew and re-meshes the blocks their troughs
+	 * Track at [pos] now leads [curves] (none: gone): indexes its maglev ones anew and re-meshes the blocks they
 	 * cut, before and after.
 	 */
 	@JvmStatic
@@ -195,6 +188,7 @@ object MaglevCurves {
 			byBlock.clear()
 			indexed = level
 		}
+		drawn.clear()
 		val old = byBlock.remove(pos) ?: emptyList()
 		for (curve in old) for (column in columns(bounds(curve))) byColumn[column]?.remove(curve)
 		val new = curves.filter { it.isPrimary && isMaglev(it) }
@@ -211,24 +205,54 @@ object MaglevCurves {
 	/** [curve]'s quads, relative to its first block. */
 	fun quads(level: Level, curve: BezierConnection): List<BakedQuad> {
 		val quads = ArrayList<BakedQuad>()
-		MaglevGuideway.build(MaglevGuideway.refined(frames(curve), 4), others(level, curve), rank(curve), MaglevTrackModel.spriteFor(curve.material), quads)
+		MaglevGuideway.build(frames(curve), false, others(level, curve), rank(curve), curve.material === Maglev.KRASNIKOV, quads)
 		return quads
 	}
 
-	/** Flywheel instances of [entity]'s maglev curves (those it leads), at [visualPos]. */
+	/** Flywheel instances of [entity]'s maglev curves (those it leads), at [visualPos]: to be [delete]d. */
 	@JvmStatic
 	fun instances(provider: InstancerProvider, entity: TrackBlockEntity, visualPos: BlockPos): List<Instance> {
 		val level = entity.level ?: return emptyList()
 		return entity.connections.values.filter { it.isPrimary && isMaglev(it) }.map { curve ->
 			val model = BakedModelBuilder(QuadsModel(quads(level, curve))).build()
-				provider.instancer(InstanceTypes.TRANSFORMED, model).createInstance().apply {
+			provider.instancer(InstanceTypes.TRANSFORMED, model).createInstance().apply {
 				setIdentityTransform()
 				translate(visualPos.x.toFloat(), visualPos.y.toFloat(), visualPos.z.toFloat())
-				// (Lit as at its middle, as Create lights a curve's pieces each where it is.)
+				// (Lit as at its middle.)
 				val middle = curve.getPosition(0.5)
-				light(LevelRenderer.getLightColor(level, BlockPos.containing(middle.x, middle.y + 0.5, middle.z)))
+				val pos = BlockPos.containing(middle.x, middle.y + 0.5, middle.z)
+				val now = LevelRenderer.getLightColor(level, pos)
+				light(now)
 				setChanged()
+				lit[this] = Lit(level, pos, now)
 			}
+		}
+	}
+
+	@JvmStatic
+	fun delete(instances: List<Instance>) {
+		for (instance in instances) {
+			lit.remove(instance)
+			instance.delete()
+		}
+	}
+
+	/** Where a curve's instance takes its light from, and what it was. */
+	private class Lit(val level: Level, val pos: BlockPos, var light: Int)
+	private val lit = ConcurrentHashMap<Instance, Lit>()
+
+	/**
+	 * Lights curves anew where it's changed, now and then: Flywheel isn't told of it (a curve may be made before its
+	 * chunk's light has come).
+	 */
+	fun relight(level: Level) {
+		if (level.gameTime % 10 != 0L) return
+		for ((instance, at) in lit) {
+			if (at.level !== level) continue
+			val now = LevelRenderer.getLightColor(level, at.pos)
+			if (now == at.light) continue
+			at.light = now
+			(instance as TransformedInstance).light(now).setChanged()
 		}
 	}
 
@@ -237,21 +261,14 @@ object MaglevCurves {
 	fun render(level: Level, curve: BezierConnection, pose: PoseStack, buffer: VertexConsumer) {
 		if (!curve.isPrimary) return
 		val light = LevelRenderer.getLightColor(level, curve.bePositions.first.above())
-		for (quad in quads(level, curve)) buffer.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, OverlayTexture.NO_OVERLAY)
+		val now = level.gameTime
+		val key = key(curve)
+		val drawn = drawn[key]?.takeIf { it.level === level && now - it.time in 0 until KEPT } ?: Drawn(level, now, quads(level, curve)).also { drawn[key] = it }
+		for (quad in drawn.quads) buffer.putBulkData(pose.last(), quad, 1f, 1f, 1f, 1f, light, OverlayTexture.NO_OVERLAY)
 	}
 
-	/** A model of given quads, to make a Flywheel model of. */
-	private class QuadsModel(private val quads: List<BakedQuad>) : IDynamicBakedModel {
-		override fun getQuads(state: BlockState?, side: Direction?, rand: RandomSource, data: ModelData, renderType: RenderType?): List<BakedQuad> =
-			if (side == null) quads else emptyList()
-		override fun useAmbientOcclusion() = false
-		override fun isGui3d() = false
-		override fun usesBlockLight() = true
-		override fun isCustomRenderer() = false
-		@Deprecated("Deprecated in Java")
-		override fun getParticleIcon(): TextureAtlasSprite = MaglevTrackModel.sprite
-		override fun getTransforms(): ItemTransforms = ItemTransforms.NO_TRANSFORMS
-		override fun getOverrides(): ItemOverrides = ItemOverrides.EMPTY
-		override fun getRenderTypes(state: BlockState, rand: RandomSource, data: ModelData): ChunkRenderTypeSet = ChunkRenderTypeSet.of(RenderType.solid())
-	}
+	/** A curve's quads as drawn straight into a buffer, made at [time]: kept [KEPT] ticks, for the blocks through it may change. */
+	private class Drawn(val level: Level, val time: Long, val quads: List<BakedQuad>)
+	private const val KEPT = 40L
+	private val drawn = HashMap<Pair<BlockPos, BlockPos>, Drawn>()
 }

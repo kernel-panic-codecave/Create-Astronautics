@@ -1,39 +1,44 @@
 package net.kernelpanicsoft.astronautics.client.maglev
 
 import net.minecraft.client.renderer.block.model.BakedQuad
-import net.minecraft.client.renderer.texture.TextureAtlasSprite
-import net.minecraft.core.Direction
-import net.neoforged.neoforge.client.model.pipeline.QuadBakingVertexConsumer
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.floor
+import kotlin.math.ceil
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import net.kernelpanicsoft.astronautics.content.maglev.Maglev
 
 /**
- * Maglev track's guideway trough |\_______/| (tools/maglev_track_models.py draws the same profile for the fallback
- * models), swept along any track: a block's straight path or a curve, as a chain of [Frame]s. Where other track runs
- * through it (a crossing, a curve leaving at a junction) its walls are cut away inside the other's channel, mitred where
- * they meet: a point of a wall is kept where it's at least as far from the other's centre line as from its own. So two
- * crossing troughs open into one floor, and where a curve leaves a straight, the walls between them rise out of the
- * floor together where the two have diverged.
+ * Guideway track, maglev's and Krasnikov's: an open ladder between two rails, its [Part]s swept along any track, a block's
+ * straight path or a curve, as a chain of [Frame]s. Where other track runs through it (a crossing, a curve leaving at a
+ * junction), every part of both is sliced, mitred where they meet: a point is kept where it's at least as far from the
+ * other's centre line as from its own. So two crossing tracks open into one floor, and where a curve leaves a straight,
+ * the rails between them rise where the two have diverged. The bogey's room is all within 15 px of the centre line, over
+ * 1 px up: nothing's there but the ladder.
  */
 object MaglevGuideway {
 	/**
 	 * A cross-section of the track: where the profile's origin (the centre line, at the bottom of a block's track) is,
 	 * which way is across ([r], toward +x of the profile) and up ([u]), unit vectors, and how far along the track it is
-	 * ([s], blocks).
+	 * ([s], in lengths of the pattern: a block, a little more or less so a whole number fits).
 	 */
 	class Frame(
 		val x: Double, val y: Double, val z: Double,
 		val rx: Double, val ry: Double, val rz: Double,
 		val ux: Double, val uy: Double, val uz: Double,
 		val s: Double,
-	)
+	) {
+		fun toward(o: Frame, t: Double): Frame {
+			fun mix(p: Double, q: Double) = p + (q - p) * t
+			return Frame(mix(x, o.x), mix(y, o.y), mix(z, o.z), mix(rx, o.rx), mix(ry, o.ry), mix(rz, o.rz), mix(ux, o.ux), mix(uy, o.uy), mix(uz, o.uz), mix(s, o.s))
+		}
+	}
 
-	/** Another track's centre line, seen from above: (x, z) pairs (in the frames' coordinates). */
-	data class Line(val points: List<Double>) {
+	/**
+	 * Another track's centre line, seen from above: (x, z) pairs (in the frames' coordinates), and its [rank]: what's as far
+	 * from two tracks is the lower rank's (each direction and overlapping curve has its own), so nothing's drawn twice.
+	 */
+	data class Line(val points: List<Double>, val rank: Int) {
 		/** How far (x, z) is from the line, anywhere along it (blocks). */
 		fun nearest(x: Double, z: Double): Double {
 			var best = Double.MAX_VALUE
@@ -82,6 +87,17 @@ object MaglevGuideway {
 			}
 			return best
 		}
+
+		/** Whether any piece of it doesn't run along the track at (cx, cz), unit tangent (tx, tz). */
+		fun leaves(cx: Double, cz: Double, tx: Double, tz: Double): Boolean {
+			for (i in 0..points.size - 4 step 2) {
+				val dx = points[i + 2] - points[i]
+				val dz = points[i + 3] - points[i + 1]
+				val length = hypot(dx, dz)
+				if (length > 0 && (abs(dx * tz - dz * tx) / length >= PARALLEL || abs((cx - points[i]) * dz - (cz - points[i + 1]) * dx) / length >= ON_LINE)) return true
+			}
+			return false
+		}
 	}
 
 	/** How far (blocks) past a line's end a point still counts as alongside it (its end's wall cap). */
@@ -94,85 +110,108 @@ object MaglevGuideway {
 	/** A profile point (pixels: across from the centre line, up from the bottom of a block's track). */
 	private data class P(val x: Double, val y: Double)
 
-	private const val FLOOR = 15.0
-	private const val TOP = 1.0
+	/**
+	 * A part: a convex profile on one side of the centre line ([side]: 1 or -1), [from] and [to] along the pattern (pixels;
+	 * null: all along). Its faces' texture runs along the track, and across from [row] at its inner or upper edge. [hidden]:
+	 * the edges (from their point to the next) and [capped]: whether the ends, against other parts, aren't drawn.
+	 */
+	private class Part(val points: List<P>, val skin: PartSkin, val from: Double?, val to: Double?, val row: Double, val hidden: Set<Int>, val capped: Boolean) {
+		fun mirrored() = Part(points.map { P(-it.x, it.y) }, skin, from, to, row, hidden, capped)
+	}
+
+	/** A track's parts, being listed: each with its mirror image. */
+	private class Look {
+		val parts = ArrayList<Part>()
+
+		fun shape(vararg points: Pair<Double, Double>, skin: PartSkin, from: Double? = null, to: Double? = null, row: Double = 0.0, hidden: Set<Int> = emptySet(), capped: Boolean = true) {
+			val part = Part(points.map { P(it.first, it.second) }, skin, from, to, row, hidden, capped)
+			parts += part
+			parts += part.mirrored()
+		}
+
+		/** (Its edges, for [hidden]: 0 its bottom, 1 its outer side, 2 its top, 3 its inner side.) */
+		fun box(x0: Double, y0: Double, x1: Double, y1: Double, skin: PartSkin, from: Double? = null, to: Double? = null, row: Double = 0.0, hidden: Set<Int> = emptySet(), capped: Boolean = true) =
+			shape(x0 to y0, x1 to y0, x1 to y1, x0 to y1, skin = skin, from = from, to = to, row = row, hidden = hidden, capped = capped)
+
+		/** The ladder's ties, from [inner] out, and the rails and posts either side. */
+		fun ladder(inner: Double) {
+			for (s in listOf(2.3, 10.3)) {
+				box(inner, BOTTOM, 13.0, 0.6, PartSkin.DARK, s, s + 3.4, hidden = setOf(1, 3))
+				box(13.0, BOTTOM, 15.0, 0.9, PartSkin.STEEL, s - 0.3, s + 3.7, hidden = setOf(1))
+			}
+			box(15.0, BOTTOM, 22.0, 0.6, PartSkin.INCONEL, row = 1.0)
+			box(16.6, 8.0, 21.0, 9.8, PartSkin.INCONEL, row = 1.0)
+			// (A strut a block, leaning on the rail from outside.)
+			shape(20.0 to 8.0, 20.0 to 5.6, 21.8 to 0.6, 23.0 to 0.6, 23.0 to 1.4, 21.0 to 8.0, skin = PartSkin.STEEL, from = 6.8, to = 9.2, hidden = setOf(5))
+		}
+	}
+
 	private const val BOTTOM = -2.0
-	private const val WALL_IN = 21.0
-	private const val WALL_OUT = 23.0
-	private const val WALL_TOP = 7.0
 
-	/** A trough's half-width (blocks): out to its walls' outer faces. */
-	const val HALF_WIDTH = WALL_OUT / 16.0
+	/** A track's half-width (blocks): out to its struts' feet. */
+	const val HALF_WIDTH = 23.0 / 16.0
 
-	/** Slack (blocks) in the cut, so a wall running exactly along another (where a curve leaves) isn't cut to slivers. */
-	private const val SLACK = 0.25 / 16.0
+	/** Maglev's: a spine down the ladder, and standing coils between the rails, red and blue poles by turns. */
+	private val MAGLEV = Look().apply {
+		ladder(1.8)
+		box(0.0, BOTTOM, 1.8, 1.0, PartSkin.INCONEL, row = 1.0, hidden = setOf(3))
+		for ((s, pole) in listOf(1.0 to PartSkin.RED, 9.0 to PartSkin.BLUE)) {
+			val e = s + 6.0
+			box(17.4, 0.6, 20.0, 2.1, PartSkin.COPPER, s, e, hidden = setOf(0))
+			box(17.4, 6.5, 20.0, 8.0, PartSkin.COPPER, s, e, hidden = setOf(2))
+			box(17.4, 2.1, 20.0, 6.5, PartSkin.COPPER_ACROSS, s, s + 1.5, hidden = setOf(0, 2))
+			box(17.4, 2.1, 20.0, 6.5, PartSkin.COPPER_ACROSS, e - 1.5, e, hidden = setOf(0, 2))
+			box(17.9, 2.1, 19.5, 6.5, pole, s + 1.5, e - 1.5, hidden = setOf(0, 2), capped = false)
+		}
+		for ((a, b) in listOf(0.0 to 1.0, 7.0 to 9.0, 15.0 to 16.0)) box(18.0, 0.6, 19.4, 8.0, PartSkin.DARK, a, b, hidden = setOf(0, 2), capped = false)
+	}.parts
 
-	private const val FLOOR_LIFT = 0.002
+	/** Krasnikov's: a glowing channel down the ladder, under bars, and glowing cells between the rails. */
+	private val KRASNIKOV = Look().apply {
+		ladder(3.8)
+		box(0.0, BOTTOM, 2.4, 0.2, PartSkin.VIOLET, hidden = setOf(1, 3))
+		box(2.4, BOTTOM, 3.8, 1.2, PartSkin.INCONEL, row = 1.0)
+		for (s in listOf(1.3, 5.3, 9.3, 13.3)) shape(0.0 to 0.2, 2.4 to 0.2, 2.4 to 1.0, 1.8 to 1.6, 0.0 to 1.6, skin = PartSkin.STEEL, from = s, to = s + 1.4, hidden = setOf(0, 1, 4))
+		for ((s, cell) in listOf(0.0 to PartSkin.VIOLET, 8.0 to PartSkin.TEAL)) {
+			box(17.6, 0.6, 19.8, 8.0, cell, s + 2.2, s + 5.8, hidden = setOf(0, 2), capped = false)
+			box(17.2, 0.6, 20.2, 8.0, PartSkin.DARK, s + 0.8, s + 2.2, hidden = setOf(0, 2))
+			box(17.2, 0.6, 20.2, 8.0, PartSkin.DARK, s + 5.8, s + 7.2, hidden = setOf(0, 2))
+		}
+	}.parts
 
-	private const val TEX_W = 32.0
-	private const val TEX_H = 64.0
-	private val BANDS = mapOf("floor" to (0.0 to 30.0), "slope" to (30.0 to 39.0), "top" to (39.0 to 41.0), "outer" to (41.0 to 50.0), "bottom" to (50.0 to 58.0), "cap" to (58.0 to 64.0))
-
-	// Convex parts, counter-clockwise; a null kind marks an edge inside the profile (between parts), not drawn.
-	private val FLOOR_PART = listOf(P(-FLOOR, BOTTOM) to "bottom", P(FLOOR, BOTTOM) to null, P(FLOOR, TOP) to "floor", P(-FLOOR, TOP) to null)
-	private val RIGHT_WALL = listOf(P(FLOOR, BOTTOM) to "bottom", P(WALL_OUT, BOTTOM) to "outer", P(WALL_OUT, WALL_TOP) to "top", P(WALL_IN, WALL_TOP) to "slope", P(FLOOR, TOP) to null)
-	private val LEFT_WALL = listOf(P(-WALL_OUT, BOTTOM) to "bottom", P(-FLOOR, BOTTOM) to null, P(-FLOOR, TOP) to "slope", P(-WALL_IN, WALL_TOP) to "top", P(-WALL_OUT, WALL_TOP) to "outer")
+	/** How finely (blocks) a track's cut follows what cuts it, and how finely it bends where nothing does. */
+	private const val CUT_STEP = 1.0 / 8.0
+	private const val BEND_STEP = 1.0 / 4.0
 
 	/**
-	 * The trough along [frames], its walls cut by [others], as quads textured from [sprite]. Its floor sits [rank] hairs
-	 * up (each direction its own: where floors overlap, no flicker).
+	 * The track along [frames] ([straight]: or a curve), of [rank], sliced by [others], as quads. [krasnikov]: Krasnikov's.
 	 */
-	fun build(track: List<Frame>, others: List<Line>, rank: Int, sprite: TextureAtlasSprite, out: MutableList<BakedQuad>) {
-		if (track.size < 2) return
-		val frames = tiled(track)
-		val lift = FLOOR_LIFT * rank
-		solid(frames, FLOOR_PART, emptyList(), lift, sprite, out)
-		for (wall in listOf(RIGHT_WALL, LEFT_WALL)) solid(frames, wall, others, 0.0, sprite, out)
+	fun build(frames: List<Frame>, straight: Boolean, others: List<Line>, rank: Int, krasnikov: Boolean, out: MutableList<BakedQuad>) {
+		if (frames.size < 2) return
+		val length = frames.last().s
+		for (part in if (krasnikov) KRASNIKOV else MAGLEV) {
+			if (part.from == null || part.to == null) piece(frames, straight, part, 0.0, length, others, rank, out)
+			else for (k in 0 until length.roundToInt()) piece(frames, straight, part, k + part.from / 16, k + part.to / 16, others, rank, out)
+		}
 	}
 
-	/** [frames] with one more wherever the texture's tile (2 blocks along) ends, so no face runs past it. */
-	private fun tiled(frames: List<Frame>): List<Frame> {
-		val out = ArrayList<Frame>()
-		for (i in 0 until frames.size - 1) {
-			val a = frames[i]
-			val b = frames[i + 1]
-			out += a
-			var edge = (floor(a.s / TILE) + 1) * TILE
-			while (edge < b.s - 1e-9) {
-				val w = (edge - a.s) / (b.s - a.s)
-				fun mix(p: Double, q: Double) = p + (q - p) * w
-				out += Frame(
-					mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.rx, b.rx), mix(a.ry, b.ry), mix(a.rz, b.rz),
-					mix(a.ux, b.ux), mix(a.uy, b.uy), mix(a.uz, b.uz), edge,
-				)
-				edge += TILE
-			}
+	/** One of [part]'s stretches, [a] to [b] along. */
+	private fun piece(frames: List<Frame>, straight: Boolean, part: Part, a: Double, b: Double, others: List<Line>, rank: Int, out: MutableList<BakedQuad>) {
+		if (others.isNotEmpty()) {
+			val sections = sections(frames, part, a, b, CUT_STEP, others, rank)
+			if (sections.all { it.all { v -> v.keep < 0 } }) return
+			if (sections.any { it.any { v -> v.keep < 0 } }) return solid(sections, part, out)
 		}
-		out += frames.last()
-		return out
+		solid(sections(frames, part, a, b, if (straight) b - a else BEND_STEP, emptyList(), rank), part, out)
 	}
 
-	/** The texture's tile along the track (blocks): its width. */
-	private const val TILE = TEX_W / 16.0
-
-	/** [frames] with [n] between each two (interpolated), for curves: the cut follows them closer. */
-	fun refined(frames: List<Frame>, n: Int): List<Frame> {
-		if (frames.size < 2 || n <= 1) return frames
-		val out = ArrayList<Frame>()
-		for (i in 0 until frames.size - 1) {
-			val a = frames[i]
-			val b = frames[i + 1]
-			for (k in 0 until n) {
-				val w = k.toDouble() / n
-				fun mix(p: Double, q: Double) = p + (q - p) * w
-				out += Frame(
-					mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.rx, b.rx), mix(a.ry, b.ry), mix(a.rz, b.rz),
-					mix(a.ux, b.ux), mix(a.uy, b.uy), mix(a.uz, b.uz), mix(a.s, b.s),
-				)
-			}
-		}
-		out += frames.last()
-		return out
+	/** Where [s] along [frames] is. */
+	private fun at(frames: List<Frame>, s: Double): Frame {
+		var i = 0
+		while (i < frames.size - 2 && frames[i + 1].s <= s) i++
+		val a = frames[i]
+		val b = frames[i + 1]
+		return a.toward(b, if (b.s > a.s) (s - a.s) / (b.s - a.s) else 0.0)
 	}
 
 	// A vertex while cutting: position, distance along the track, profile point (pixels), and how far it is inside
@@ -182,88 +221,97 @@ object MaglevGuideway {
 			x + (o.x - x) * t, y + (o.y - y) * t, z + (o.z - z) * t, s + (o.s - s) * t, qx + (o.qx - qx) * t, qy + (o.qy - qy) * t,
 			keep + (o.keep - keep) * t,
 		)
-
-		fun pos() = doubleArrayOf(x, y, z)
 	}
 
-	/**
-	 * One convex part of the profile along [frames], as the slabs between each two frames: each clipped to where it's
-	 * kept (no nearer any of [others] than its own centre line: the mitre), its section there capped, the part's ends capped.
-	 */
-	private fun solid(frames: List<Frame>, part: List<Pair<P, String?>>, others: List<Line>, lift: Double, sprite: TextureAtlasSprite, out: MutableList<BakedQuad>) {
-		val pts = part.map { it.first }
-		val n = pts.size
-		val vs = frames.mapIndexed { i, f ->
-			// (The track's direction here, seen from above.)
-			val prev = frames[maxOf(i - 1, 0)]
-			val next = frames[minOf(i + 1, frames.size - 1)]
-			val h = hypot(next.x - prev.x, next.z - prev.z).takeIf { it > 1e-12 } ?: 1.0
-			val tx = (next.x - prev.x) / h
-			val tz = (next.z - prev.z) / h
-			pts.map { q ->
-				val x = q.x / 16.0
-				val y = q.y / 16.0 + lift
+	/** [part]'s cross-sections from [a] to [b] along, no further than [step] (blocks) apart. */
+	private fun sections(frames: List<Frame>, part: Part, a: Double, b: Double, step: Double, others: List<Line>, rank: Int): List<List<V>> {
+		val n = ceil((b - a) / step - 1e-6).toInt().coerceAtLeast(1)
+		return List(n + 1) { i ->
+			val s = a + (b - a) * i / n
+			val f = at(frames, s)
+			// (The track's direction here, seen from above: square to across.)
+			val h = hypot(f.rx, f.rz).takeIf { it > 1e-9 } ?: 1.0
+			val tx = -f.rz / h
+			val tz = f.rx / h
+			part.points.map { q ->
+				val x = q.x / 16
+				val y = q.y / 16
 				val px = f.x + f.rx * x + f.ux * y
-				val py = f.y + f.ry * x + f.uy * y
 				val pz = f.z + f.rz * x + f.uz * y
 				// (Nothing that counts: kept, with room, so cuts between vertices interpolate sanely.)
-				val nearest = minOf(others.minOfOrNull { it.distance(px, pz, f.x, f.z, tx, tz) } ?: Double.MAX_VALUE, abs(x) + 1.0)
-				val keep = nearest - abs(x) + SLACK
-				V(px, py, pz, f.s, q.x, q.y, keep)
+				var nearest = abs(x) + 1.0
+				for (other in others) nearest = minOf(nearest, other.distance(px, pz, f.x, f.z, tx, tz) + when {
+					other.rank > rank -> TIE
+					other.rank < rank -> -TIE
+					else -> 0.0
+				})
+				V(px, f.y + f.ry * x + f.uy * y, pz, s, q.x, q.y, nearest - abs(x))
 			}
 		}
-		for (i in 0 until frames.size - 1) {
-			val a = vs[i]
-			val b = vs[i + 1]
-			if (a.all { it.keep < 0 } && b.all { it.keep < 0 }) continue
-			val f = frames[i]
-			val g = frames[i + 1]
+	}
+
+	/** What's this near (blocks) as far from two tracks is the lower rank's. */
+	private const val TIE = 0.02 / 16
+
+	/**
+	 * A convex [part] through its cross-sections ([vs]), as the slabs between each two: each clipped to where it's kept,
+	 * its section there capped, its ends capped.
+	 */
+	private fun solid(vs: List<List<V>>, part: Part, out: MutableList<BakedQuad>) {
+		val pts = part.points
+		val n = pts.size
+		val left = pts.minOf { it.x }
+		val low = pts.minOf { it.y }
+		fun section(points: List<V>, outward: DoubleArray) =
+			PartQuads.face(points.map { PartQuads.Corner(it.x, it.y, it.z, it.qx - left + part.row, it.qy - low + part.row) }, planeNormal(points, outward), part.skin, out)
+		for (i in 0 until vs.size - 1) {
+			val p = vs[i]
+			val q = vs[i + 1]
+			if (p.all { it.keep < 0 } && q.all { it.keep < 0 }) continue
 			// The faces along the track.
 			for (k in 0 until n) {
-				val kind = part[k].second ?: continue
+				if (k in part.hidden) continue
 				val k1 = (k + 1) % n
-				val poly = clip(listOf(a[k], a[k1], b[k1], b[k]))
-				if (poly.size < 3) continue
-				val nx = pts[k1].y - pts[k].y
-				val ny = -(pts[k1].x - pts[k].x)
-				val normal = doubleArrayOf(
-					(f.rx + g.rx) * nx + (f.ux + g.ux) * ny, (f.ry + g.ry) * nx + (f.uy + g.uy) * ny, (f.rz + g.rz) * nx + (f.uz + g.uz) * ny,
+				val face = clip(listOf(p[k], p[k1], q[k1], q[k]))
+				if (face.size < 3) continue
+				// (Which end of the edge its texture starts from: the inner one of a level edge, the upper of an upright one.)
+				val level = abs(pts[k1].x - pts[k].x) >= abs(pts[k1].y - pts[k].y)
+				val start = if (if (level) abs(pts[k].x) <= abs(pts[k1].x) else pts[k].y >= pts[k1].y) pts[k] else pts[k1]
+				// (Out from the part's middle, across the slab.)
+				val mx = (p[k].x + p[k1].x + q[k].x + q[k1].x) / 4 - (p.sumOf { it.x } + q.sumOf { it.x }) / (2 * n)
+				val my = (p[k].y + p[k1].y + q[k].y + q[k1].y) / 4 - (p.sumOf { it.y } + q.sumOf { it.y }) / (2 * n)
+				val mz = (p[k].z + p[k1].z + q[k].z + q[k1].z) / 4 - (p.sumOf { it.z } + q.sumOf { it.z }) / (2 * n)
+				PartQuads.face(
+					face.map { PartQuads.Corner(it.x, it.y, it.z, it.s * 16, part.row + hypot(it.qx - start.x, it.qy - start.y)) },
+					planeNormal(listOf(p[k], p[k1], q[k1], q[k]), doubleArrayOf(mx, my, mz)), part.skin, out,
 				)
-				val base = floor((f.s + g.s) / 2 / TILE) * TILE * 16
-				polygon(poly, poly.map { it.s * 16 - base to bandV(kind, pts[k], pts[k1], P(it.qx, it.qy)) }, normal, sprite, out)
 			}
 			// The cut: the slab's section where it stops being kept.
-			if ((a + b).any { it.keep < 0 } && (a + b).any { it.keep >= 0 }) {
-				val section = ArrayList<V>()
-				fun edge(p: V, q: V) {
-					if ((p.keep < 0) != (q.keep < 0)) section += p.toward(q, p.keep / (p.keep - q.keep))
-				}
-				for (k in 0 until n) {
-					edge(a[k], a[(k + 1) % n])
-					edge(b[k], b[(k + 1) % n])
-					edge(a[k], b[k])
-				}
-				if (section.size >= 3) {
-					val removed = (a + b).filter { it.keep < 0 }
-					val cx = section.sumOf { it.x } / section.size
-					val cy = section.sumOf { it.y } / section.size
-					val cz = section.sumOf { it.z } / section.size
-					val rx = removed.sumOf { it.x } / removed.size - cx
-					val ry = removed.sumOf { it.y } / removed.size - cy
-					val rz = removed.sumOf { it.z } / removed.size - cz
-					val ordered = ordered(section, doubleArrayOf(rx, ry, rz))
-					polygon(ordered, ordered.map { capUv(it) }, planeNormal(ordered, doubleArrayOf(rx, ry, rz)), sprite, out)
-				}
+			val all = p + q
+			val removed = all.filter { it.keep < 0 }
+			if (removed.isEmpty()) continue
+			val cut = ArrayList<V>()
+			fun edge(v: V, w: V) {
+				if ((v.keep < 0) != (w.keep < 0)) cut += v.toward(w, v.keep / (v.keep - w.keep))
 			}
+			for (k in 0 until n) {
+				edge(p[k], p[(k + 1) % n])
+				edge(q[k], q[(k + 1) % n])
+				edge(p[k], q[k])
+			}
+			if (cut.size < 3) continue
+			val outward = doubleArrayOf(
+				removed.sumOf { it.x } / removed.size - cut.sumOf { it.x } / cut.size,
+				removed.sumOf { it.y } / removed.size - cut.sumOf { it.y } / cut.size,
+				removed.sumOf { it.z } / removed.size - cut.sumOf { it.z } / cut.size,
+			)
+			val ordered = ordered(cut, outward)
+			if (ordered.size >= 3) section(ordered, outward)
 		}
-		// The ends.
-		for (index in listOf(0, frames.size - 1)) {
-			val poly = clip(vs[index])
-			if (poly.size < 3) continue
-			val other = frames[if (index == 0) 1 else frames.size - 2]
-			val f = frames[index]
-			val outward = doubleArrayOf(f.x - other.x, f.y - other.y, f.z - other.z)
-			polygon(poly, poly.map { capUv(it) }, planeNormal(poly, outward), sprite, out)
+		if (!part.capped) return
+		for ((end, next) in listOf(vs.first() to vs[1], vs.last() to vs[vs.size - 2])) {
+			val face = clip(end)
+			if (face.size >= 3) section(face, doubleArrayOf(end[0].x - next[0].x, end[0].y - next[0].y, end[0].z - next[0].z))
 		}
 	}
 
@@ -314,75 +362,5 @@ object MaglevGuideway {
 		}
 		if (n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2] < 0) for (i in 0..2) n[i] = -n[i]
 		return n
-	}
-
-	private fun capUv(v: V): Pair<Double, Double> {
-		val (lo, hi) = BANDS.getValue("cap")
-		return (v.qx + WALL_OUT) / (2 * WALL_OUT) * TEX_W to hi - (v.qy - BOTTOM) / (WALL_TOP - BOTTOM) * (hi - lo)
-	}
-
-	/** A convex polygon, as a fan of quads (triangles: their last corner twice). */
-	private fun polygon(poly: List<V>, uvs: List<Pair<Double, Double>>, normal: DoubleArray, sprite: TextureAtlasSprite, out: MutableList<BakedQuad>) {
-		if (poly.size == 4) {
-			quad(poly.map { it.pos() }, uvs, normal, sprite, out)
-			return
-		}
-		var k = 1
-		while (k + 1 < poly.size) {
-			if (k + 2 < poly.size) {
-				quad(listOf(poly[0].pos(), poly[k].pos(), poly[k + 1].pos(), poly[k + 2].pos()), listOf(uvs[0], uvs[k], uvs[k + 1], uvs[k + 2]), normal, sprite, out)
-				k += 2
-			} else {
-				quad(listOf(poly[0].pos(), poly[k].pos(), poly[k + 1].pos()), listOf(uvs[0], uvs[k], uvs[k + 1]), normal, sprite, out)
-				k += 1
-			}
-		}
-	}
-
-	private fun quad(corners: List<DoubleArray>, uvs: List<Pair<Double, Double>>, normal: DoubleArray, sprite: TextureAtlasSprite, out: MutableList<BakedQuad>) {
-		var points = corners
-		var coords = uvs
-		val e1 = DoubleArray(3) { points[1][it] - points[0][it] }
-		val e2 = DoubleArray(3) { points[2][it] - points[0][it] }
-		val gx = e1[1] * e2[2] - e1[2] * e2[1]
-		val gy = e1[2] * e2[0] - e1[0] * e2[2]
-		val gz = e1[0] * e2[1] - e1[1] * e2[0]
-		if (gx * normal[0] + gy * normal[1] + gz * normal[2] < 0) {
-			points = points.reversed()
-			coords = coords.reversed()
-		}
-		if (points.size == 3) {
-			points = points + listOf(points[2])
-			coords = coords + listOf(coords[2])
-		}
-		val n = sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).takeIf { it > 0 } ?: 1.0
-		val nx = (normal[0] / n).toFloat()
-		val ny = (normal[1] / n).toFloat()
-		val nz = (normal[2] / n).toFloat()
-		val baker = QuadBakingVertexConsumer()
-		baker.setSprite(sprite)
-		baker.setDirection(Direction.getNearest(nx, ny, nz))
-		baker.setShade(true)
-		baker.setHasAmbientOcclusion(false)
-		for ((p, uv) in points.zip(coords)) {
-			baker.addVertex(p[0].toFloat(), p[1].toFloat(), p[2].toFloat())
-			baker.setColor(255, 255, 255, 255)
-			baker.setUv(sprite.getU((uv.first / TEX_W).toFloat()), sprite.getV((uv.second / TEX_H).toFloat()))
-			baker.setNormal(nx, ny, nz)
-		}
-		out += baker.bakeQuad()
-	}
-
-	private fun bandV(kind: String, a: P, b: P, p: P): Double {
-		val (lo, hi) = BANDS.getValue(kind)
-		return when (kind) {
-			"floor" -> lo + (p.x + FLOOR) / (2 * FLOOR) * (hi - lo)
-			"slope", "top", "outer" -> {
-				val first = if (kind == "top") (if (abs(a.x) <= abs(b.x)) a else b) else (if (a.y <= b.y) a else b)
-				val length = hypot(b.x - a.x, b.y - a.y)
-				lo + (if (length > 0) hypot(p.x - first.x, p.y - first.y) / length else 0.0) * (hi - lo)
-			}
-			else -> lo + (p.x + WALL_OUT) / (2 * WALL_OUT) * (hi - lo)
-		}
 	}
 }

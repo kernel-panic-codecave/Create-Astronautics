@@ -21,8 +21,8 @@ import net.kernelpanicsoft.astronautics.content.AstronauticsBlocks
 
 /**
  * Maglev: track for trains that float (the warp trains': wheels on rails would have to turn faster than light). A
- * track material of its own type, so only maglev bogeys run on it. For now Create's track geometry, retextured: a
- * concrete guideway, steel rails, a magnet strip along each.
+ * track material of its own type, so only maglev bogeys run on it. Drawn by
+ * client/maglev/MaglevGuideway: an open inconel ladder, a rail over standing coils either side.
  */
 object Maglev {
 	/** Maglev track's type: what maglev bogeys run on (and only they). */
@@ -31,15 +31,15 @@ object Maglev {
 	val MATERIAL: TrackMaterial = TrackMaterialFactory.make(CreateAstronautics.id("maglev"))
 		.lang("Maglev")
 		.block { NonNullSupplier { AstronauticsBlocks.MAGLEV_TRACK.get() } }
-		.particle(CreateAstronautics.id("block/maglev_track"))
+		.particle(CreateAstronautics.id("block/track/steel"))
 		.trackType(TRACK_TYPE)
 		.sleeper(Items.SMOOTH_STONE_SLAB)
 		.rails(Items.IRON_NUGGET)
 		.noRecipeGen()
 		.customModels(
-			{ Supplier { MaglevModels.TIE } },
-			{ Supplier { MaglevModels.LEFT } },
-			{ Supplier { MaglevModels.RIGHT } },
+			{ Supplier { MaglevModels.NONE } },
+			{ Supplier { MaglevModels.NONE } },
+			{ Supplier { MaglevModels.NONE } },
 		)
 		.build()
 
@@ -50,19 +50,19 @@ object Maglev {
 	val KRASNIKOV: TrackMaterial = TrackMaterialFactory.make(CreateAstronautics.id("krasnikov"))
 		.lang("Krasnikov")
 		.block { NonNullSupplier { AstronauticsBlocks.KRASNIKOV_TRACK.get() } }
-		.particle(CreateAstronautics.id("block/krasnikov_track"))
+		.particle(CreateAstronautics.id("block/track/steel"))
 		.trackType(TRACK_TYPE)
 		.sleeper(Items.SMOOTH_STONE_SLAB)
 		.rails(Items.IRON_NUGGET)
 		.noRecipeGen()
 		.customModels(
-			{ Supplier { MaglevModels.TIE } },
-			{ Supplier { MaglevModels.LEFT } },
-			{ Supplier { MaglevModels.RIGHT } },
+			{ Supplier { MaglevModels.NONE } },
+			{ Supplier { MaglevModels.NONE } },
+			{ Supplier { MaglevModels.NONE } },
 		)
 		.build()
 
-	/** Track drawn as the guideway trough: maglev's and Krasnikov's. */
+	/** Track drawn as the guideway: maglev's and Krasnikov's. */
 	@JvmStatic
 	fun isGuideway(material: TrackMaterial?): Boolean = material === MATERIAL || material === KRASNIKOV
 
@@ -112,9 +112,7 @@ object Maglev {
 	}
 }
 
-/** Maglev track's pieces for curves (client only: Flywheel partial models). */
+/** The tracks' pieces for curves, to Create: none, as MaglevCurves draws them (client only: a Flywheel partial model). */
 object MaglevModels {
-	val TIE: PartialModel = PartialModel.of(CreateAstronautics.id("block/maglev_track/tie"))
-	val LEFT: PartialModel = PartialModel.of(CreateAstronautics.id("block/maglev_track/segment_left"))
-	val RIGHT: PartialModel = PartialModel.of(CreateAstronautics.id("block/maglev_track/segment_right"))
+	val NONE: PartialModel = PartialModel.of(CreateAstronautics.id("block/guideway"))
 }
