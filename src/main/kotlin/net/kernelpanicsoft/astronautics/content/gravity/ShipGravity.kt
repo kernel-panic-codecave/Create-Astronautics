@@ -201,7 +201,8 @@ object ShipGravity {
 	@JvmStatic
 	fun backOff(player: Player, step: Vec3): Vec3? {
 		val reach = player.maxUpStep().toDouble()
-		fun over(by: Vec3) = aboard(player, player.bbWidth.toDouble(), -reach, -1e-3, by)?.let { (_, box) -> !empty(player, box.deflate(1e-3)) }
+		// (Held by less than that, it's pushed off sideways: Sable takes the shortest way out of a block.)
+		fun over(by: Vec3) = aboard(player, player.bbWidth - 2.0 * BACK, -reach, -1e-3, by)?.let { (_, box) -> !empty(player, box.deflate(1e-3)) }
 		val own = PlayerOrientation.toOwn(player, step)
 		if (!(over(Vec3.ZERO) ?: return null) || own.y > 1e-6) return step
 		fun level(x: Double, z: Double) = PlayerOrientation.toLevel(player, Vec3(x, 0.0, z))

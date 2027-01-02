@@ -6,12 +6,15 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.ryanhcode.sable.ActiveSableCompanion;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.entity_collision.SubLevelEntityCollision;
+import dev.ryanhcode.sable.api.math.LevelReusedVectors;
 import net.kernelpanicsoft.astronautics.content.gravity.ShipGravity;
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
@@ -39,6 +42,21 @@ public abstract class ShipBodyMixin {
 	@WrapOperation(method = "collide", at = @At(value = "INVOKE", target = "Ldev/ryanhcode/sable/sublevel/entity_collision/SubLevelEntityCollision;getHitBoxYaw(Ldev/ryanhcode/sable/companion/math/Pose3dc;)D"))
 	private static double astronautics$square(Pose3dc pose, Operation<Double> original, @Share("turned") LocalRef<Boolean> turned) {
 		return Boolean.TRUE.equals(turned.get()) ? 0.0 : original.call(pose);
+	}
+
+	/** Standing on the ship it's turned with, it's turned about its feet, not its eyes: else they'd slide along the deck as the ship turns. */
+	@WrapOperation(method = "collide", at = @At(value = "INVOKE", target = "Ldev/ryanhcode/sable/sublevel/entity_collision/SubLevelEntityCollision;transformEntityBoundingBox(Lorg/joml/Quaterniondc;Lorg/joml/Quaterniond;Lorg/joml/Vector3d;)V"))
+	private static void astronautics$onItsFeet(Quaterniondc body, Quaterniond box, Vector3d up, Operation<Void> original, @Local(argsOnly = true) Entity entity, @Local(argsOnly = true) LevelReusedVectors sink, @Share("field") LocalRef<ShipGravity.Field> field, @Share("up") LocalRef<Vector3d> was) {
+		original.call(body, box, up);
+		ShipGravity.Field held = field.get();
+		if (held == null || Sable.HELPER.getTrackingSubLevel(entity) != held.getShip()) return;
+		Vector3d from = was.get();
+		if (from == null) {
+			Quaterniondc began = ShipGravity.body(entity, 0.0F, held);
+			from = began == null ? new Vector3d(up) : began.transform(new Vector3d(0.0, 1.0, 0.0));
+		}
+		sink.entityBoundsCenter.fma(entity.getEyeHeight(), up).fma(-entity.getEyeHeight(), from);
+		was.set(new Vector3d(up));
 	}
 
 	/** (Its eyes, before and after, in its feet's place: what's between them is how it's been carried. Followed by its ship, it's been put at its feet; else it's where it was.) */

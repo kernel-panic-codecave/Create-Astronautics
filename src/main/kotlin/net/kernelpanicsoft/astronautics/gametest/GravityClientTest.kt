@@ -201,7 +201,7 @@ class GravityClientTest {
 			val before = told("before the ship's turned")
 			for (i in 1..20) { onServer { ship.turn(Quaterniond(turn).rotateX(0.03 * i)) }; waitTick() }
 			waitTicks(20)
-			fine("turned with the ship", told("turned with it")) { it.feet.distanceTo(before.feet) < 0.6 }
+			fine("turned with the ship", told("turned with it")) { it.feet.distanceTo(before.feet) < 0.1 }
 			onServer { server -> server.playerList.players.first().let { it.setItemSlot(EquipmentSlot.HEAD, AllItems.GOGGLES.asStack()) } }
 			face(4.5, 1.5, 4.5)
 			waitTicks(15)
@@ -215,7 +215,7 @@ class GravityClientTest {
 			waitTicks(20)
 			val (two, kept) = computeOnClient { mc -> mc.player!!.position() to PlayerOrientation.toLevel(mc.player!!, Vec3(0.0, 1.0, 0.0)) }
 			CreateAstronautics.LOGGER.info("Gravity aboard: stepped off, at {} going {}, then {}; its up {}, then {}", one, v, two, up, kept)
-			if (computeOnClient { ShipGravity.holds(it.player!!) } || v.length() < 0.1 || two.subtract(one).distanceTo(v.scale(20.0)) > 0.5) problems += "stepped off, going $v, it went ${two.subtract(one)} in 20 ticks"
+			if (computeOnClient { ShipGravity.holds(it.player!!) } || v.length() < 0.1 || two.subtract(one).let { it.normalize().distanceTo(v.normalize()) > 0.01 || it.length() / (20.0 * v.length()) !in 0.9..1.2 }) problems += "stepped off, going $v, it went ${two.subtract(one)} in 20 ticks"
 			if (kept.distanceTo(up) > 1e-3) problems += "stepped off, its up went from $up to $kept"
 			face(4.5, 1.0, 4.5)
 			waitTicks(5)
