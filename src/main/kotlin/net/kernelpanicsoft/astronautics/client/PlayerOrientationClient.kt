@@ -2,6 +2,7 @@ package net.kernelpanicsoft.astronautics.client
 
 import dev.ryanhcode.sable.sublevel.SubLevel
 import net.kernelpanicsoft.astronautics.network.AstronauticsNetwork
+import net.kernelpanicsoft.astronautics.content.gravity.ShipGravity
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.physics.toDegrees
 import net.kernelpanicsoft.astronautics.physics.toRadians
@@ -33,7 +34,7 @@ import kotlin.math.sign
  * The client's own player's frame (PlayerOrientation): turned as the server says when it's carried through a wormhole
  * ([PlayerOrientation.Turn], once it's in the level the turn's for), its motion along its own axes kept as it was;
  * righted bit by bit in a throat, heading for a mouth into a level with gravity ([rightInThroat]), and eased upright
- * in a level with gravity ([settle]). Seated, none: the seat's camera is its ship's. The camera's turned by it
+ * in a level with gravity ([settle]), or to a ship's own gravity's up, carried round with its ship ([stand]). Seated, none: the seat's camera is its ship's. The camera's turned by it
  * ([cameraFrame], CameraOrientationMixin), between ticks as it went; and others are drawn turned by theirs
  * ([onRenderLiving]).
  */
@@ -58,8 +59,12 @@ object PlayerOrientationClient {
 	/** How the server was last told it moves, if it's to be. */
 	private var told: PlayerOrientation.Motion? = null
 
+	/** Other players' frames, as the server tells them, by their ids. */
+	private val others = HashMap<Int, Quaterniond>()
+
 	fun init() {
-		PlayerOrientation.clientFrame = { entity -> frame.takeIf { entity === Minecraft.getInstance().player } }
+		PlayerOrientation.clientFrame = { entity -> if (entity === Minecraft.getInstance().player) frame else others[entity.id] }
+		PlayerOrientation.onOther = { other -> if (PlayerOrientation.isUpright(other.frame)) others.remove(other.player) else others[other.player] = other.frame }
 		PlayerOrientation.clientTurn = { by -> if (PlayerOrientation.isFinite(by)) frame.premul(by).normalize() }
 		PlayerOrientation.onTurn = { turn ->
 			pending += turn
@@ -81,6 +86,7 @@ object PlayerOrientationClient {
 		lastVelocity = Vec3.ZERO
 		turns = 0
 		told = null
+		others.clear()
 	}
 
 	/**
@@ -145,7 +151,10 @@ object PlayerOrientationClient {
 				frameO.identity()
 			}
 		} else if (Throats.isThroat(level)) rightInThroat(player)
-		else if (!PlayerOrientation.weightless(level.dimension())) settle(player)
+		else {
+			val field = ShipGravity.at(player)
+			if (field != null) stand(player, field) else if (!PlayerOrientation.weightless(level.dimension())) settle(player)
+		}
 		if (!frame.equals(sent, 1e-6)) {
 			sent.set(frame)
 			AstronauticsNetwork.toServer(PlayerOrientation.Frame(Quaterniond(frame)))
@@ -226,7 +235,7 @@ object PlayerOrientationClient {
 	private val turned = ArrayDeque<Boolean>()
 
 	/**
-	 * A living thing drawn turned as it stands: the local player by its frame (seen from outside), about its middle, so it stays in its box. (Its yaw's its own,
+	 * A living thing drawn turned as it stands: a player by its frame (seen from outside), about its eyes, as its body hangs (ShipGravity.body; in a throat, its middle, so it stays in its box). (Its yaw's its own,
 	 * drawn as ever within that.)
 	 */
 	fun onRenderLiving(event: RenderLivingEvent.Pre<*, *>) {
@@ -238,7 +247,7 @@ object PlayerOrientationClient {
 		}
 		val pose = event.poseStack
 		pose.pushPose()
-		val half = entity.bbHeight / 2f
+		val half = if (Throats.isThroat(entity.level())) entity.bbHeight / 2f else entity.eyeHeight
 		pose.translate(0f, half, 0f)
 		pose.mulPose(Quaternionf(q.x.toFloat(), q.y.toFloat(), q.z.toFloat(), q.w.toFloat()))
 		pose.translate(0f, -half, 0f)
@@ -255,10 +264,31 @@ object PlayerOrientationClient {
 	 * a quarter of it a tick (at least 3°).
 	 */
 	private fun settle(player: LocalPlayer) {
-		if (PlayerOrientation.isUpright(frame)) return
+		if (!PlayerOrientation.isUpright(frame)) settle(player, Quaterniond())
+	}
+
+	/**
+	 * In a ship's own gravity: [player]'s frame carried round as the ship's turned, and stood up by the [field]'s up as by a level's ([settle]): what's
+	 * left of a roll eased away, its look where it was.
+	 */
+	private fun stand(player: LocalPlayer, field: ShipGravity.Field) {
+		val carried = field.turned()
+		if (PlayerOrientation.isFinite(carried)) frame.premul(carried).normalize()
+		val up = frame.transform(Vector3d(0.0, 1.0, 0.0))
+		val base = Quaterniond().rotationTo(up, field.up).mul(frame).normalize()
+		if (!PlayerOrientation.isFinite(base)) return
+		if (up.dot(field.up) > STOOD) frame.set(base) else settle(player, base)
+	}
+
+	/** So near its field's up (the cosine), it's stood up. */
+	private const val STOOD = 1.0 - 1e-7
+
+	/** [settle], to [base]: upright by that. */
+	private fun settle(player: LocalPlayer, base: Quaterniond) {
+		val back = Quaterniond(base).conjugate()
 		val yaw = player.yRot
 		val pitch = player.xRot
-		val view = Quaterniond(frame).mul(camera(yaw, pitch))
+		val view = Quaterniond(back).mul(frame).mul(camera(yaw, pitch))
 		val look = view.transform(Vector3d(0.0, 0.0, -1.0))
 		val up = view.transform(Vector3d(0.0, 1.0, 0.0))
 		val newPitch = toDegrees(-asin(look.y.coerceIn(-1.0, 1.0))).toFloat()
@@ -276,7 +306,7 @@ object PlayerOrientationClient {
 		if (roll < -PI) roll += 2.0 * PI
 		val left = sign(roll) * max(0.0, abs(roll) - max(abs(roll) * 0.25, toRadians(3.0)))
 		val motion = PlayerOrientation.turn(frame, player.deltaMovement)
-		val viewO = Quaterniond(frameO).mul(camera(player.yRotO, player.xRotO))
+		val viewO = Quaterniond(back).mul(frameO).mul(camera(player.yRotO, player.xRotO))
 		player.yRot = yaw + dYaw
 		player.yRotO += dYaw
 		player.xRot = newPitch
@@ -285,9 +315,9 @@ object PlayerOrientationClient {
 		player.yHeadRotO += dYaw
 		player.yBodyRot += dYaw
 		player.yBodyRotO += dYaw
-		frame.set(Quaterniond().fromAxisAngleRad(look.x, look.y, look.z, left))
+		frame.set(Quaterniond(base).mul(Quaterniond().fromAxisAngleRad(look.x, look.y, look.z, left)))
 		// (Last tick's frame to match its yaw and pitch handed over too: the camera doesn't swing between them.)
-		frameO.set(viewO.mul(camera(player.yRotO, player.xRotO).conjugate())).normalize()
+		frameO.set(Quaterniond(base).mul(viewO).mul(camera(player.yRotO, player.xRotO).conjugate())).normalize()
 		player.deltaMovement = PlayerOrientation.turn(Quaterniond(frame).conjugate(), motion)
 	}
 }

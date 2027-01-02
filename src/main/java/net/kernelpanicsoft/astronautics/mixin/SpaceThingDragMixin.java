@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.astronautics.mixin;
 
+import net.kernelpanicsoft.astronautics.content.gravity.ShipGravity;
 import net.kernelpanicsoft.astronautics.space.SpaceDimensions;
 import net.kernelpanicsoft.astronautics.throat.Throats;
 import net.minecraft.world.entity.Entity;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrowableProjectile;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
@@ -21,13 +23,19 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
  */
 @Mixin({ItemEntity.class, ExperienceOrb.class, FallingBlockEntity.class, AbstractArrow.class, ThrowableProjectile.class})
 public abstract class SpaceThingDragMixin {
+	@Unique
+	private boolean astronautics$airless() {
+		Entity self = (Entity) (Object) this;
+		return (SpaceDimensions.isSpace(self.level()) || Throats.isThroat(self.level())) && !ShipGravity.holds(self);
+	}
+
 	@ModifyConstant(method = "tick", constant = {@Constant(floatValue = 0.98F), @Constant(floatValue = 0.99F)}, require = 0)
 	private float astronautics$noAir(float kept) {
-		return (SpaceDimensions.isSpace(((Entity) (Object) this).level()) || Throats.isThroat(((Entity) (Object) this).level())) ? 1.0F : kept;
+		return astronautics$airless() ? 1.0F : kept;
 	}
 
 	@ModifyConstant(method = "tick", constant = @Constant(doubleValue = 0.98), require = 0)
 	private double astronautics$noAirUpAndDown(double kept) {
-		return (SpaceDimensions.isSpace(((Entity) (Object) this).level()) || Throats.isThroat(((Entity) (Object) this).level())) ? 1.0 : kept;
+		return astronautics$airless() ? 1.0 : kept;
 	}
 }

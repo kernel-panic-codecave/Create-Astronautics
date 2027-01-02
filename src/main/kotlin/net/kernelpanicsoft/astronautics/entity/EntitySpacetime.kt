@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyH
 import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.accretion.Accretion
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
+import net.kernelpanicsoft.astronautics.content.gravity.ShipGravity
 import net.kernelpanicsoft.astronautics.space.CelestialKind
 import net.kernelpanicsoft.astronautics.space.CompactStars
 import net.kernelpanicsoft.astronautics.spacetime.MassKind
@@ -125,7 +126,9 @@ object EntitySpacetime {
 		// Creative flight is a building tool, not a way to hover over a hole; survival flight (mods) still falls.
 		val creativeFlying = entity is Player && entity.isCreative && entity.abilities.flying
 		val owned = entity is FallingBlockEntity || entity is ItemEntity
-		if (entity.isControlledByLocalInstance && !creativeFlying) {
+		// (In a ship's own gravity, that's all that pulls it: ShipGravity. Not inside a horizon.)
+		val held = ShipGravity.holds(entity) && SpacetimeField.insideHorizon(level, center) == null
+		if (entity.isControlledByLocalInstance && !creativeFlying && !held) {
 			if (owned) drift(entity, center) else fall(entity, center)
 		}
 

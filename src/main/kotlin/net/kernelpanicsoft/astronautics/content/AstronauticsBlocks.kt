@@ -8,6 +8,8 @@ import net.kernelpanicsoft.astronautics.CreateAstronautics
 import net.kernelpanicsoft.astronautics.content.flight.AntigravityDriveBlock
 import net.kernelpanicsoft.astronautics.content.flight.AntigravityDriveBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.CompactAntigravityDriveBlock
+import net.kernelpanicsoft.astronautics.content.gravity.GravityGeneratorBlock
+import net.kernelpanicsoft.astronautics.content.gravity.GravityGeneratorBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.BoundingBlock
 import net.kernelpanicsoft.astronautics.content.flight.BoundingBlockEntity
 import net.kernelpanicsoft.astronautics.content.flight.MultiblockItem
@@ -271,6 +273,14 @@ object AstronauticsBlocks {
 	}
 	val ANTIGRAVITY_DRIVE_ITEM = ITEMS.register("antigravity_drive") { -> MultiblockItem(ANTIGRAVITY_DRIVE.get(), Item.Properties()) }
 	val COMPACT_ANTIGRAVITY_DRIVE_ITEM = ITEMS.register("compact_antigravity_drive") { -> BlockItem(COMPACT_ANTIGRAVITY_DRIVE.get(), Item.Properties()) }
+	/** A ship's own gravity (ShipGravity). */
+	val GRAVITY_GENERATOR: DeferredBlock<GravityGeneratorBlock> = BLOCKS.register("gravity_generator") { ->
+		GravityGeneratorBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3.0f, 9.0f).sound(SoundType.NETHERITE_BLOCK).lightLevel { 6 }.noOcclusion())
+	}
+	val GRAVITY_GENERATOR_ENTITY: DeferredHolder<BlockEntityType<*>, BlockEntityType<GravityGeneratorBlockEntity>> = BLOCK_ENTITY_TYPES.register("gravity_generator") { ->
+		BlockEntityType.Builder.of({ pos, state -> GravityGeneratorBlockEntity(GRAVITY_GENERATOR_ENTITY.get(), pos, state) }, GRAVITY_GENERATOR.get()).build(null)
+	}
+	val GRAVITY_GENERATOR_ITEM = ITEMS.register("gravity_generator") { -> BlockItem(GRAVITY_GENERATOR.get(), Item.Properties()) }
 	/** What makes a ship left in orbit a satellite ([Satellites]). */
 	val SURVEY_SCANNER: DeferredBlock<SatelliteBlock> = BLOCKS.register("survey_scanner") { ->
 		SatelliteBlock(Satellites.Kind.SURVEY, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.0f, 6.0f).sound(SoundType.METAL).noOcclusion())
@@ -369,6 +379,7 @@ object AstronauticsBlocks {
 				output.accept(GYROSCOPE_ITEM.get())
 				output.accept(ANTIGRAVITY_DRIVE_ITEM.get())
 				output.accept(COMPACT_ANTIGRAVITY_DRIVE_ITEM.get())
+				output.accept(GRAVITY_GENERATOR_ITEM.get())
 				output.accept(CONTROL_PANEL_ITEM.get())
 				ControlModules.items.forEach { output.accept(it.get()) }
 				output.accept(HELM_SEAT_ITEM.get())

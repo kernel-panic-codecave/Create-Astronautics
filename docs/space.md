@@ -1164,23 +1164,28 @@ light's speed all there is to see would be squeezed into one thin ring.
 
 ## Ship gravity
 
-Nothing pulls aboard a ship in space, so a **gravity generator** (a block, any ship's: Space Engineers') makes a down
-for its decks. Its field is a box (its size set on its value box, up to a limit), turned and carried with its ship, and
-pulls the way the generator faces, the ship's own down, at up to 1 g (its strength set too); its cost (power) grows
-with its volume and strength.
-- **Whom it pulls:** entities in its box: players, mobs, items, arrows (not ships, not the ship itself: it pushes on
-  nothing, as Space Engineers' doesn't).
+Nothing pulls aboard a ship in space, so a **gravity generator** (built: content/gravity/GravityGenerator, a heavy black ball in turning rings; any ship's:
+Space Engineers') makes a down for its decks. Its field is a box, turned and carried with its ship: from the side it stands on, as high as it's set and as far
+each way across from its middle, pulling toward that side at up to 1 g. Width, length, height (up to 64 blocks each) and strength are rows on its value box; a
+wrench in hand or goggles on, its box is outlined. It's turned by a shaft (Create's medium speed or faster) in the side it stands on, its stress growing with its
+volume times its strength (`gravityStress` a thousand blocks at 1 g), and a redstone signal switches it off.
+- **Whom it pulls:** entities in its box, by where their eyes are: players, mobs, items, arrows (not ships, not the ship itself: it pushes on
+  nothing, as Space Engineers' doesn't; nor in a wormhole's throat, which has its own).
 - **What they feel:** the generator works against whatever else pulls (a planet's, a star's, another field's), so the
   net pull in its box is its own: the ship's down at its strength. It replaces, not adds: a ship landed on its side
   still has its decks' down, and in a planet's gravity or out of it the decks feel the same. (Where its fields overlap,
-  the strongest one's.)
-- **Players** are stood up by it as on a planet's globe: their frames (PlayerOrientation) turned to its up, they walk
-  its deck, whichever way the ship's turned, and stepping out of it in space, they float, their frame kept.
+  the strongest one's. Inside a horizon, the hole's is there still.) There's air to fall through in it, in space too.
+- **Players** are stood up by it as on a planet's globe: their frames (PlayerOrientation) turned to its up and with the ship, they walk
+  its deck, whichever way the ship's turned, and stepping out of it in space, they float, their frame kept. Others see them stood so.
 - **Mobs and items** have no frames: they fall the field's way and rest on whatever's there; a mob walks only where the
-  field's down is near its level's (a ship upright), else lies where it falls till it's righted. (To look at: frames
+  field's up is within 15 degrees of its level's (a ship upright), else lies where it falls till it's righted. (To look at: frames
   for mobs.)
 - **Leaving a field** (out of its box, the generator switched off or broken) leaves an entity moving as it was, then
   pulled as the place pulls: weightless in space (things drift), the planet's own down on one.
+- **How** (content/gravity/ShipGravity, mixin/gravity): a player's motion is along its own axes already, so its gravity's its own down. What's turned against its level has an
+  orientation of its own for Sable's collisions, its body hung from its eyes.
+- **In a closed hull** (to come, the user's, 2027-01-01: "the artificial gravity only exists inside the hull"): the closed space a generator's in takes its box's place, by what the
+  hull system finds for its rooms and tanks; without one, its box. What's in a field is asked in one place (`ShipGravity.Field.holds`).
 - **Spin gravity**, a turning ring's, is Newton's own and needs no generator: whether Sable's riders are carried round a
   spinning ship well enough to stand on its rim is to check.
 

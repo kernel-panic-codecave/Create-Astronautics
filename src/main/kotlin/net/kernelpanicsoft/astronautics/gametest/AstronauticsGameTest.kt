@@ -69,6 +69,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<FarCavesGameTest>(only)) register<FarCavesGameTest>()
 			if (wants<MetalsGameTest>(only)) register<MetalsGameTest>()
 			if (wants<FlightRecipesGameTest>(only)) register<FlightRecipesGameTest>()
+			if (wants<GravityGameTest>(only)) register<GravityGameTest>()
 		}
 		client {
 			ClientTestCleanup.protect()
@@ -76,6 +77,7 @@ internal object AstronauticsGameTest : AGameTestEventObject(CreateAstronautics.M
 			if (wants<MapClientTest>(only)) register<MapClientTest>()
 			if (wants<DrivesClientTest>(only)) register<DrivesClientTest>()
 			if (wants<AntigravityClientTest>(only)) register<AntigravityClientTest>()
+			if (wants<GravityClientTest>(only)) register<GravityClientTest>()
 			if (wants<JoinedStyleClientTest>(only)) register<JoinedStyleClientTest>()
 			if (wants<SynchrotronClientTest>(only)) register<SynchrotronClientTest>()
 			if (wants<SwiftSkyClientTest>(only)) register<SwiftSkyClientTest>()

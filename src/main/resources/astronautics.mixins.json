@@ -54,7 +54,10 @@
     "client.SunnyShipsMixin",
     "client.ShipSunMixin",
     "client.SpaceLightingMixin",
-    "portal.VastPortalAreaMixin"
+    "portal.VastPortalAreaMixin",
+    "gravity.ShipStepSoundMixin",
+    "gravity.ShipCrouchMixin",
+    "gravity.ShipCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -92,6 +95,15 @@
     "CommonStorageLibInitMixin",
     "EntityThroatMixin",
     "EntityOrientationMixin",
+    "EntityGravityAccessor",
+    "gravity.ShipBodyMixin",
+    "gravity.ShipOrientationMixin",
+    "gravity.ShipFeetMixin",
+    "gravity.ShipFallMixin",
+    "gravity.ShipFallServerMixin",
+    "gravity.ShipStanceMixin",
+    "gravity.ShipStillMixin",
+    "gravity.ShipAimMixin",
     "portal.EdgePortalArrivalMixin",
     "portal.EndPortalViewMixin",
     "portal.EdgePortalLoadingMixin",

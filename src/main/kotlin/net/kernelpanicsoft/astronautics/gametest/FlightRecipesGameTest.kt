@@ -83,7 +83,7 @@ class FlightRecipesGameTest {
 		val INCONEL = linkedMapOf(
 			"atmospheric_thruster" to 5, "hydrogen_thruster" to 5, "ion_thruster" to 5, "rcs_jet" to 5, "gyroscope" to 5,
 			"control_panel" to 2, "helm_seat" to 1, "module_yoke" to 3, "module_throttle" to 1, "module_switches" to 1, "module_cutoff" to 1,
-			"module_gauge" to 1, "module_navball" to 1, "module_plan" to 2, "flight_computer" to 1, "flight_program" to 0, "survey_scanner" to 1, "gps_transmitter" to 1,
+			"module_gauge" to 1, "module_navball" to 1, "module_plan" to 2, "flight_computer" to 1, "flight_program" to 0, "survey_scanner" to 1, "gps_transmitter" to 1, "gravity_generator" to 6,
 			"large_atmospheric_thruster" to 34, "large_hydrogen_thruster" to 34, "large_ion_thruster" to 34,
 		)
 	}

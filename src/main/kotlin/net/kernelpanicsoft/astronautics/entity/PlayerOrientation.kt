@@ -64,7 +64,14 @@ object PlayerOrientation {
 			val player = context.player as? ServerPlayer ?: return
 			if (!isFinite(frame)) return
 			if (isUpright(frame)) frames.remove(player) else frames[player] = Quaterniond(frame).normalize()
+			AstronauticsNetwork.toPlayersTrackingEntity(player, false, Other(player.id, Quaterniond(frame)))
 		}
+	}
+
+	/** To the clients that see it: another [player]'s [frame] now (to draw it by). */
+	@Serializable
+	data class Other(val player: Int, @Serializable(with = QuaterniondSerializer::class) val frame: Quaterniond) : ClientboundPacket {
+		override fun handleOnClient(context: IPacketContext) = onOther(this)
 	}
 
 	/**
@@ -105,9 +112,13 @@ object PlayerOrientation {
 	@JvmField
 	var onTurn: (Turn) -> Unit = {}
 
+	/** On the client: what to do with an [Other] (PlayerOrientationClient). */
+	@JvmField
+	var onOther: (Other) -> Unit = {}
+
 	/**
-	 * [entity]'s frame against its level's axes, if it's a player whose frame turns anything (on the client, only its
-	 * own player's is known). In a throat, a player's own frame is held against the throat itself (B's level's axes
+	 * [entity]'s frame against its level's axes, if it's a player whose frame turns anything (on the client,
+	 * others' as the server tells them: [Other]). In a throat, a player's own frame is held against the throat itself (B's level's axes
 	 * at the direction round it it's at); against the slab's it's that, through ThroatSpace.chart.
 	 */
 	@JvmStatic
@@ -233,6 +244,10 @@ object PlayerOrientation {
 	fun init() {
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { (it.entity as? ServerPlayer)?.let(frames::remove) }
 		NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { (it.entity as? ServerPlayer)?.let { player -> frames.remove(player); motions.remove(player) } }
+		NeoForge.EVENT_BUS.addListener<PlayerEvent.StartTracking> { event ->
+			val seen = event.target as? ServerPlayer ?: return@addListener
+			(event.entity as? ServerPlayer)?.let { AstronauticsNetwork.toPlayer(it, Other(seen.id, Quaterniond(frames[seen] ?: Quaterniond()))) }
+		}
 		// (A command's teleport into another level means its yaw and pitch there as that level's: our crossings carry a
 		// frame across, a command doesn't.)
 		NeoForge.EVENT_BUS.addListener<EntityTeleportEvent.TeleportCommand> { (it.entity as? ServerPlayer)?.let(commanded::add) }

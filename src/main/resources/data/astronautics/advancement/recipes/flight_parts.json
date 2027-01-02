@@ -36,7 +36,8 @@
       "astronautics:flight_computer",
       "astronautics:flight_program",
       "astronautics:survey_scanner",
-      "astronautics:gps_transmitter"
+      "astronautics:gps_transmitter",
+      "astronautics:gravity_generator"
     ]
   }
 }

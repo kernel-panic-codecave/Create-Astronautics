@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "astronautics:models/block/thruster/gravity_generator.obj",
+  "textures": {
+    "casing": "astronautics:block/inconel_casing_connected",
+    "metal": "astronautics:block/inconel_block",
+    "coil": "astronautics:block/aresite_coil",
+    "glow": "astronautics:block/drive_glow",
+    "shaft": "create:block/axis",
+    "shaft_end": "create:block/axis_top",
+    "ball": "minecraft:block/netherite_block",
+    "particle": "astronautics:block/inconel_casing"
+  }
+}

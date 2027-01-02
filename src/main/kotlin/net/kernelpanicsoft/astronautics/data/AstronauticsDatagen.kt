@@ -310,6 +310,10 @@ internal object AstronauticsDatagen : ADatagenEventObject(CreateAstronautics.MOD
 				val small = blockModels().getExistingFile(modLoc("block/thruster/compact_antigravity_drive"))
 				simpleBlock(AstronauticsBlocks.COMPACT_ANTIGRAVITY_DRIVE.get(), small)
 				simpleBlockItem(AstronauticsBlocks.COMPACT_ANTIGRAVITY_DRIVE.get(), small)
+				// (The same: GravityLook, src/main/models/flare/gravity_obj.py.)
+				val gravity = blockModels().getExistingFile(modLoc("block/thruster/gravity_generator"))
+				directionalBlock(AstronauticsBlocks.GRAVITY_GENERATOR.get(), gravity)
+				simpleBlockItem(AstronauticsBlocks.GRAVITY_GENERATOR.get(), gravity)
 				// (Made by hand's scripts: panel_parts_obj.py. The panel's is its item's, and its crumbs': it draws itself, PanelLook.)
 				for (block in listOf(AstronauticsBlocks.CONTROL_PANEL.get(), AstronauticsBlocks.HELM_SEAT.get())) {
 					val model = blockModels().getExistingFile(modLoc("block/${BuiltInRegistries.BLOCK.getKey(block).path}"))

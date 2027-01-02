@@ -206,6 +206,11 @@ object AstronauticsConfig : ConfigContainer(CreateAstronautics.MOD) {
 				comment = Component.translatable("config.astronautics.flight.compact_lift.comment"),
 				default = 1200.0,
 			)
+			val gravityStress by double(
+				title = Component.translatable("config.astronautics.flight.gravity_stress"),
+				comment = Component.translatable("config.astronautics.flight.gravity_stress.comment"),
+				default = 16.0,
+			)
 			val turnRate by double(
 				title = Component.translatable("config.astronautics.flight.turn_rate"),
 				comment = Component.translatable("config.astronautics.flight.turn_rate.comment"),

@@ -65,6 +65,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			Weather.Told::class,
 			Throats.Records::class,
 			PlayerOrientation.Turn::class,
+			PlayerOrientation.Other::class,
 			Seated.Kept::class,
 			Helm.Held::class,
 			SpacetimeSync.Payload::class,

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "S": {
+      "tag": "c:plates/inconel"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "C": {
+      "item": "astronautics:inconel_casing"
+    },
+    "N": {
+      "tag": "c:ingots/netherite"
+    },
+    "H": {
+      "item": "create:shaft"
+    }
+  },
+  "pattern": [
+    "SPS",
+    "CNC",
+    "SHS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "astronautics:gravity_generator"
+  }
+}

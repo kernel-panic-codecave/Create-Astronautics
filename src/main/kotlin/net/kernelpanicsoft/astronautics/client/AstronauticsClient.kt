@@ -48,6 +48,9 @@ import net.kernelpanicsoft.astronautics.client.flight.GyroscopeRenderer
 import net.kernelpanicsoft.astronautics.client.flight.ThrusterRenderer
 import net.kernelpanicsoft.astronautics.client.flight.SynchrotronCavityRenderer
 import net.kernelpanicsoft.astronautics.client.flight.RingLaying
+import net.kernelpanicsoft.astronautics.client.flight.GravityFieldShown
+import net.kernelpanicsoft.astronautics.client.flight.GravityLook
+import net.kernelpanicsoft.astronautics.client.flight.GravityRenderer
 import net.kernelpanicsoft.astronautics.client.flight.AcceleratorLook
 import net.kernelpanicsoft.astronautics.client.flight.AcceleratorRenderer
 import net.kernelpanicsoft.astronautics.client.flight.SynchrotronLook
@@ -150,7 +153,7 @@ object AstronauticsClient {
 		ReferenceShot.init()
 		DebugCommands.init()
 		FlightClient.init()
-		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { RingLaying.tick() }
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post::class.java) { RingLaying.tick(); GravityFieldShown.tick() }
 		MapClient.init()
 		SpaceMusic.init()
 		ShipSounds.init()
@@ -196,6 +199,7 @@ object AstronauticsClient {
 			it.registerBlockEntityRenderer(AstronauticsBlocks.CONTROL_PANEL_ENTITY.get(), ::ControlPanelRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.GYROSCOPE_ENTITY.get(), ::GyroscopeRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.ANTIGRAVITY_DRIVE_ENTITY.get(), ::AntigravityRenderer)
+			it.registerBlockEntityRenderer(AstronauticsBlocks.GRAVITY_GENERATOR_ENTITY.get(), ::GravityRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.WARP_CORE_ENTITY.get(), ::WarpRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.SYNCHROTRON_CHAMBER_ENTITY.get(), ::SynchrotronRenderer)
 			it.registerBlockEntityRenderer(AstronauticsBlocks.ACCELERATOR_CHAMBER_ENTITY.get(), ::AcceleratorRenderer)
@@ -207,6 +211,8 @@ object AstronauticsClient {
 				FlightPartVisual(context, entity, partialTick, PanelLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.GYROSCOPE_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, GyroscopeLook) }.skipVanillaRender { false }.apply()
+			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.GRAVITY_GENERATOR_ENTITY.get()).factory { context, entity, partialTick ->
+				FlightPartVisual(context, entity, partialTick, GravityLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.ANTIGRAVITY_DRIVE_ENTITY.get()).factory { context, entity, partialTick ->
 				FlightPartVisual(context, entity, partialTick, AntigravityLook) }.skipVanillaRender { false }.apply()
 			SimpleBlockEntityVisualizer.builder(AstronauticsBlocks.WARP_CORE_ENTITY.get()).factory { context, entity, partialTick ->

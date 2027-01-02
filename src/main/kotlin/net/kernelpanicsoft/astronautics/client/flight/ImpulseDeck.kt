@@ -50,6 +50,9 @@ internal class Shine(private val dark: Vector3f, private val mid: Vector3f, priv
 		/** Violet, as end stone's lift shines. */
 		val VIOLET = Shine(Vector3f(0.09f, 0.04f, 0.14f), Vector3f(0.55f, 0.24f, 0.95f), Vector3f(0.92f, 0.76f, 1f))
 
+		/** Amber, as a field of a ship's own pull does. */
+		val AMBER = Shine(Vector3f(0.13f, 0.07f, 0.03f), Vector3f(1f, 0.52f, 0.12f), Vector3f(1f, 0.82f, 0.48f))
+
 		/** A crest passing at [phase] (whole turns), 0..1. */
 		fun crest(phase: Float): Float = cos(phase * 2f * PI.toFloat()).coerceAtLeast(0f).pow(4)
 	}

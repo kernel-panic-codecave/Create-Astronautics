@@ -20,6 +20,7 @@ import net.kernelpanicsoft.astronautics.content.krasnikov.WarpTrainSync
 import net.kernelpanicsoft.astronautics.create.ShaftTorsion
 import net.kernelpanicsoft.astronautics.data.AstronauticsDatagen
 import net.kernelpanicsoft.astronautics.entity.EntitySpacetime
+import net.kernelpanicsoft.astronautics.content.gravity.ShipGravity
 import net.kernelpanicsoft.astronautics.entity.PlayerOrientation
 import net.kernelpanicsoft.astronautics.entity.AstronauticsEntities
 import net.kernelpanicsoft.astronautics.galaxy.GalaxyWorld
@@ -182,6 +183,7 @@ object CreateAstronautics {
 		LodTiles.init()
 		Throats.init()
 		PlayerOrientation.init()
+		ShipGravity.init()
 		onClient { AstronauticsClient.init() }
 		// Only under runGametest(Client): the gametest library isn't on the production classpath.
 		if (AGameTestPlatform.isGameTest) {
