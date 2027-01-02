@@ -20,7 +20,6 @@ import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
-import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.level.block.Block
@@ -113,10 +112,6 @@ class GravityClientTest {
 				val level = player.serverLevel()
 				EntityType.PIG.create(level)!!.let { p -> val to = ship.out(6.0, 2.5, 6.5); p.moveTo(to.x, to.y - p.eyeHeight, to.z); level.addFreshEntity(p) }
 			}
-			for (i in 0 until 12) {
-				onServer { server -> for (p in server.playerList.players.first().serverLevel().getEntities(EntityType.PIG) { true }) CreateAstronautics.LOGGER.info("Gravity aboard: pig at {} ({}) going {}, on ground {}", ship.aboard(p.eyePosition), p.position(), p.deltaMovement, p.onGround()) }
-				waitTick()
-			}
 			if (under.isNotEmpty()) { PackSeen.reload(); waitTicks(60) }
 			waitTicks(60)
 			/** The player's feet, from the deck's corner as the server has it; how it's stood, and whether on ground. */
@@ -143,9 +138,6 @@ class GravityClientTest {
 			fun fine(what: String, at: Stood, wanted: (Stood) -> Boolean = { true }) {
 				if (abs(at.feet.y - 1.0) > 0.05 || at.up < 0.9999 || !at.ground || !wanted(at)) problems += "$what: $at"
 			}
-			fun pigs(what: String, pigs: List<Entity>) = CreateAstronautics.LOGGER.info("Gravity aboard: {} has pigs at {}", what, pigs.map { ship.aboard(it.eyePosition) })
-			onServer { server -> pigs("the server", server.playerList.players.first().serverLevel().getEntities(EntityType.PIG) { true }) }
-			runOnClient { mc -> pigs("the client", mc.level!!.entitiesForRendering().filter { it.type == EntityType.PIG }) }
 			val landed = told("landed")
 			fine("landed", landed)
 			onServer { server ->
@@ -179,11 +171,6 @@ class GravityClientTest {
 			waitTicks(10)
 			fine("crouched", told("crouched"))
 			takeScreenshot("gravity_${under}crouched")
-			runOnClient { mc ->
-				val player = mc.player!!
-				fun north(by: Double) = ship.out(0.0, 0.0, -by).subtract(ship.out(0.0, 0.0, 0.0))
-				CreateAstronautics.LOGGER.info("Gravity aboard: crouched, 2 north is {}, 12 north {} of it; fallen {}", ShipGravity.backOff(player, north(2.0))?.length(), ShipGravity.backOff(player, north(12.0))?.length(), player.fallDistance)
-			}
 			hold({ it.options.keyUp }, 160)
 			waitTicks(5)
 			fine("crouched at the edge", told("at the edge")) { it.feet.z in -0.4..0.1 }
