@@ -69,7 +69,7 @@ object Routes {
 	fun forget() { route = null; turn++; finding = false; since = 0L }
 
 	/** Whether the player goes by land: walking or riding, not flying nor aboard a ship. */
-	private fun afoot(player: LocalPlayer): Boolean =
+	fun afoot(player: LocalPlayer): Boolean =
 		!player.abilities.flying && !player.isFallFlying && !player.isSpectator && (player.vehicle == null || player.vehicle is LivingEntity) && Sable.HELPER.getTrackingSubLevel(player) == null
 
 	private fun survey(player: LocalPlayer): SurveyMap? = PlanetGravity.of(player.level())?.let { planet -> Surveyed.of(Satellites.Planet(planet.star, planet.body.path), planet.shape)?.map }

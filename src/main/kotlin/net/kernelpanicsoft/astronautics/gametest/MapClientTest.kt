@@ -1,5 +1,10 @@
 package net.kernelpanicsoft.astronautics.gametest
 
+import com.simibubi.create.content.trains.entity.Train
+import com.simibubi.create.content.trains.station.StationScreen
+import net.kernelpanicsoft.astronautics.client.map.Lines
+import net.kernelpanicsoft.astronautics.map.TrainLines
+import net.minecraft.client.gui.components.EditBox
 import net.kernelpanicsoft.astronautics.map.Constellations
 import net.kernelpanicsoft.astronautics.client.map.Sending
 import net.kernelpanicsoft.astronautics.content.flight.plan.Goal
@@ -1332,6 +1337,141 @@ class MapClientTest {
 				takeScreenshot("map_drive_there$under")
 				check(off < 12.0) { "after $ticks ticks it's $off blocks from the waypoint" }
 			} finally { runOnClient { it.setScreen(null); it.options.keyShift.isDown = false; Minimap.hidden = false; Guide.stop() } }
+		}
+	}
+
+	/**
+	 * A train line over real land: named and coloured on a station's own screen; drawn with its stops and train; and taken to a waypoint by its far end, on foot to
+	 * its station, waiting there, aboard, and on foot again.
+	 */
+	@ClientGameTest
+	fun ClientGameTestContext.trains() {
+		if (!ClientTestInput.selected("trains")) return
+		val under = if (ModList.get().isLoaded("iris")) "_complementary" else ""
+		withTestWorld(seed = "20", preset = PlanetLand.PRESET) {
+			try {
+				command("gamemode creative @a")
+				command("time set noon")
+				command("gamerule doMobSpawning false")
+				runOnClient { it.tutorial.setStep(TutorialSteps.NONE); Minimap.hidden = true }
+				var from = 0 to 0
+				onServer { server -> from = plains(server).let { (x, z) -> x to z - 260 } }
+				fun ground(server: MinecraftServer, x: Int, z: Int) = server.overworld().let { it.getChunk(x shr 4, z shr 4); it.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) }
+				fun stand(x: Int, z: Int, yaw: Float, pitch: Float, up: Int = 0) = onServer { server -> server.playerList.players.first().let { it.abilities.flying = up > 0; it.onUpdateAbilities(); it.teleportTo(server.overworld(), x + 0.5, ground(server, x, z) + up.toDouble(), z + 0.5, yaw, pitch) } }
+				val earth = computeOnClient { val galaxy = GalaxyWorld.client!!; SystemDimensions.play(galaxy.system(galaxy.home)).bodies.single { it.body?.overworld == true } }
+
+				// (The line: 240 blocks south, and 260 east.)
+				var test: TestTrain? = null
+				for ((x, z) in listOf(0 to 40, 0 to 200, 130 to 250, 270 to 250)) { stand(from.first + x, from.second + z, 0f, 30f, 30); waitTicks(40); mapped() }
+				onServer { server ->
+					val heights = (0..240 step 8).map { ground(server, from.first, from.second + it) } + (0..276 step 8).map { ground(server, from.first + it, from.second + 256) }
+					test = TestTrain(server.overworld(), from.first, heights.sorted()[heights.size / 2] + 1, from.second, 240, 260).also { it.lay() }
+				}
+				// (Each part's near for a while first: track joins up in its own tick, and a station on it would be made again by that, its train under way to the old one.)
+				for ((x, z) in listOf(270 to 250, 130 to 250, 10 to 220, 20 to 130, 20 to 60)) { stand(from.first + x, from.second + z, 90f, 20f, 20); waitTicks(40) }
+				val stations = ArrayList<BlockPos>()
+				onServer { test!!.let { stations += it.station(it.south(20), Direction.WEST, Direction.SOUTH); stations += it.station(it.south(130), Direction.WEST, Direction.NORTH); stations += it.station(it.east(240), Direction.NORTH, Direction.WEST) } }
+				for ((station, name) in stations.zip(listOf("Harbour", "Mill", "Summit")).reversed()) { stand(station.x + 8, station.z + 8, 90f, 20f, 20); waitTicks(40); onServer { test!!.named(station, name) } }
+				onServer { test!!.built(stations[0]) }
+				waitTicks(10)
+				var train: Train? = null
+				onServer { train = test!!.train(stations[0]); test!!.sent(train!!, listOf("Mill", "Summit", "Harbour"), 8) }
+				waitTicks(20)
+
+				// (Named, by hand.)
+				val here = stations[0]
+				stand(here.x - 2, here.z + 2, -140f, 20f)
+				waitTicks(20)
+				runOnClient { mc -> mc.gameMode!!.useItemOn(mc.player!!, InteractionHand.MAIN_HAND, BlockHitResult(Vec3.atCenterOf(here), Direction.UP, here, false)) }
+				waitTicks(20)
+				runOnClient { mc ->
+					val screen = mc.screen as? StationScreen ?: error("the station's screen isn't open: ${mc.screen}")
+					val box = screen.children().filterIsInstance<EditBox>().last()
+					check(box.isVisible) { "nothing's said to call at the station" }
+					val (x, y) = box.x + 20.0 to box.y + 6.0
+					screen.mouseClicked(x, y, 0); screen.mouseReleased(x, y, 0)
+					for (letter in "Coast Line") { screen.keyPressed(letter.uppercaseChar().code, 0, 0); screen.charTyped(letter, 0) }
+					check(mc.screen === screen && box.value == "Coast Line") { "what's typed is ${box.value}, on ${mc.screen}" }
+					// (The colour after the one it'd have had.)
+					screen.mouseClicked(box.x + box.width + 10.0, y, 0); screen.mouseReleased(box.x + box.width + 10.0, y, 0)
+				}
+				waitTicks(5)
+				takeScreenshot("map_trains_station$under")
+				runOnClient { it.screen!!.onClose() }
+				for (i in 0 until 40) { waitTicks(5); if (computeOnClient { Lines.all.isNotEmpty() }) break }
+				val line = computeOnClient { Lines.all.singleOrNull() } ?: error("no line's told of")
+				check(line.name == "Coast Line" && line.stops.map { it.name } == listOf("Harbour", "Mill", "Summit") && line.runs.all { it.isNotEmpty() }) { "the line is $line" }
+				runOnClient { Minimap.hidden = false }
+				waitTicks(300)
+				takeScreenshot("map_trains_minimap$under")
+				fun shown(name: String, x: Double, z: Double, blocks: Double) {
+					runOnClient { Minimap.hidden = true; it.setScreen(MapScreen(MapClient.here!!).also { map -> map.init(it, it.window.guiScaledWidth, it.window.guiScaledHeight); map.look(x, z, blocks) }) }
+					waitTicks(60)
+					takeScreenshot("map_trains_$name$under")
+					runOnClient { it.setScreen(null); Minimap.hidden = false }
+				}
+				shown("line", from.first + 130.0, from.second + 130.0, 1.0)
+				shown("near", from.first + 20.0, from.second + 230.0, 0.25)
+
+				// (To a camp past its far end.)
+				onServer { server -> server.playerList.players.first().let { player -> GpsCover.over(server, earth, Sending.way(Level.OVERWORLD, from.first.toDouble(), from.second.toDouble())!!.third) { it.owner = player.uuid; it.ownerName = player.scoreboardName } } }
+				val camp = Waypoint("Camp", from.first + 320, 70, from.second + 275, 0xFF70FF)
+				stand(from.first - 45, from.second + 50, -140f, 5f)
+				waitTicks(60)
+				check(computeOnClient { Guide.sight } == 3) { "${computeOnClient { Guide.sight }} satellites in view" }
+				runOnClient { MapClient.here!!.waypoints.add(camp); Guide.to(camp) }
+				fun told() = computeOnClient { Guide.told()?.string ?: "nothing" }
+				fun log(what: String) = CreateAstronautics.LOGGER.info("Map: columns apart, trains, {}: {}", what, told())
+				var n = 0
+				while (computeOnClient { Lines.going } == null) { if (n++ > 400) error("it's never by train: ${told()}"); if (n % 40 == 0) log("not yet"); waitTicks(5) }
+				log("to the station after ${n * 5} ticks")
+				check(computeOnClient { Lines.going!!.on.name } == "Harbour" && computeOnClient { Lines.going!!.off.name } == "Summit") { "it's ${told()}" }
+				for (i in 0 until 60) { if (computeOnClient { Routes.route } != null) break; waitTicks(5) }
+				check(computeOnClient { Routes.route!!.blocks } < 200.0) { "the way on foot is ${computeOnClient { Routes.route!!.blocks }} blocks: not to the station" }
+				takeScreenshot("map_trains_walk$under")
+				shown("way", from.first + 130.0, from.second + 130.0, 1.0)
+				stand(here.x - 2, here.z + 2, -110f, 10f)
+				waitTicks(20)
+				log("at the station")
+				check(told().contains("Wait here")) { "at the station, it's ${told()}" }
+				takeScreenshot("map_trains_wait$under")
+				fun at(): String? { var at: String? = null; onServer { at = train!!.getCurrentStation()?.name }; return at }
+				fun until(name: String, most: Int) { var k = 0; while (at() != name) { if (k++ > most / 2) error("the train hasn't come to $name in $most ticks: ${told()}"); if (k % 50 == 0) log("till $name"); waitTicks(2) } }
+				// (Just come, not about to go.)
+				if (at() == "Harbour") until("Mill", 2400)
+				until("Harbour", 2400)
+				onServer { server -> server.playerList.players.first().let { player -> train!!.carriages[0].forEachPresentEntity { it.addSittingPassenger(player, 0) } } }
+				waitTicks(20)
+				log("aboard")
+				val whole = computeOnClient { Lines.going }
+				check(whole?.aboard == true && whole.off.name == "Summit") { "aboard, it's ${told()}" }
+				val boarded = computeOnClient { it.level!!.gameTime }
+				val said = whole!!.first.comes
+				runOnClient { it.player!!.xRot = 10f }
+				until("Mill", 1200)
+				waitTicks(200)
+				log("under way")
+				takeScreenshot("map_trains_aboard$under")
+				shown("riding", from.first + 130.0, from.second + 200.0, 0.5)
+				until("Summit", 1200)
+				val took = (computeOnClient { it.level!!.gameTime } - boarded) / 20.0
+				waitTicks(10)
+				log("there")
+				CreateAstronautics.LOGGER.info("Map: columns apart, trains: said to take {} s, and took {}", said, took)
+				check(told().contains("Get off here")) { "there, it's ${told()}" }
+				takeScreenshot("map_trains_off$under")
+				check(abs(said - took) < 8.0) { "the ride was said to take $said s, and took $took" }
+				onServer { server -> server.playerList.players.first().stopRiding() }
+				stand(stations[2].x, stations[2].z - 3, -90f, 10f)
+				for (i in 0 until 100) { waitTicks(5); if (computeOnClient { Lines.going == null && Routes.route != null }) break }
+				log("on from there")
+				check(computeOnClient { Lines.going } == null && told().endsWith("on foot")) { "off the train, it's ${told()}" }
+
+				// (And no line, once it's given no name.)
+				onServer { server -> TrainLines.name(server, train!!.graph, test!!.at(stations[0]).station!!, line.stops.map { it.name }, "", 0) }
+				waitTicks(20)
+				check(computeOnClient { Lines.all.isEmpty() }) { "there's still a line: ${computeOnClient { Lines.all }}" }
+			} finally { runOnClient { it.setScreen(null); Minimap.hidden = false; Guide.stop() } }
 		}
 	}
 

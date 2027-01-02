@@ -3,6 +3,7 @@ package net.kernelpanicsoft.astronautics.client.map
 import net.kernelpanicsoft.astronautics.space.PlanetGravity
 import com.mojang.blaze3d.platform.NativeImage
 import net.kernelpanicsoft.astronautics.CreateAstronautics
+import org.joml.Vector3d
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapCorner
 import net.kernelpanicsoft.astronautics.config.AstronauticsConfig.MinimapShape
@@ -90,7 +91,9 @@ object Minimap {
 		val shape = MapClient.shape()
 		val guide = Guide.told().takeIf { Guide.going || config.minimapText }
 		val words = if (!config.minimapText) 0 else if (shape == null) 2 else 3
-		val lines = words + if (guide == null) 0 else 1
+		// (On as many lines as it takes, there being more to tell by train.)
+		val told = if (guide == null) emptyList() else game.font.split(guide, max(2 * r + 20, 150))
+		val lines = words + told.size
 		val (x, y) = middle(player, pixels, width, height, r, lines)
 		val facing = MapClient.facing(player.getViewYRot(partial))
 		val north = MapClient.north(at.x, at.z)
@@ -122,10 +125,16 @@ object Minimap {
 			PlayerFaceRenderer.draw(graphics, other.skin, px.toInt() - 4, py.toInt() - 4, 8)
 		}
 		val within = { px: Double, py: Double -> (if (round) hypot(px - x, py - y) else max(abs(px - x), abs(py - y))) < r }
-		Routes.route?.takeIf { Guide.going }?.let { Guide.land(graphics, it, at.x, at.y, at.z, 1.0 / MapLook.scale(), { wx, _, wz -> view.screenX(wx, wz) to view.screenY(wx, wz) }, within) } ?: Guide.goal(at.x, at.z)?.let { goal ->
+		val flat = { wx: Double, _: Double, wz: Double -> view.screenX(wx, wz) to view.screenY(wx, wz) }
+		val frame = Lines.Frame(x.toDouble(), y.toDouble(), r.toDouble(), r.toDouble(), round)
+		val level = game.level!!.dimension().location().toString()
+		val along = { it: Routes.Route -> Guide.land(graphics, it, at.x, at.y, at.z, 1.0 / MapLook.scale(), flat, within) }
+		if (config.trains) Lines.draw(graphics, level, at.x, at.z, 0.7, frame, flat)
+		if (Guide.goal(at.x, at.z)?.let { Lines.way(graphics, level, Vector3d(at.x, at.y, at.z), it.at, 1.0, frame, along, flat) } != true) Routes.route?.takeIf { Guide.going }?.let { Guide.land(graphics, it, at.x, at.y, at.z, 1.0 / MapLook.scale(), { wx, _, wz -> view.screenX(wx, wz) to view.screenY(wx, wz) }, within) } ?: Guide.goal(at.x, at.z)?.let { goal ->
 			val (gx, gy) = held(view.screenX(goal.at.x, goal.at.z), view.screenY(goal.at.x, goal.at.z), r - 1.0)
 			for ((wide, colour) in listOf(3f to 0xA0000000.toInt(), 1.4f to MapLook.AMBER)) MapLook.line(graphics, x.toDouble(), y.toDouble(), gx.toDouble(), gy.toDouble(), wide, colour)
 		}
+		if (config.trains) Lines.marks(graphics, level, at.x, at.z, 0.7, frame, false, flat)
 		if (config.players) for (it in Guide.shown(at.x, at.z)) {
 			Guide.circle(graphics, it, 1f, { wx, _, wz -> view.screenX(wx, wz) to view.screenY(wx, wz) }, within)
 			val (px, py) = held(view.screenX(it.at.x, it.at.z), view.screenY(it.at.x, it.at.z), r - 3.0)
@@ -145,7 +154,7 @@ object Minimap {
 			val out = (r + 2.0) / if (round) 1.0 else max(abs(dx), abs(dy))
 			graphics.drawString(game.font, wind, Mth.floor(x + dx * out - 2.5), Mth.floor(y + dy * out - 3.5), if (k == 0) 0xFFFF7050.toInt() else 0xFFFFFFFF.toInt())
 		}
-		if (guide != null) graphics.drawCenteredString(game.font, guide, (game.font.width(guide) / 2 + 2).let { half -> x.coerceIn(half, max(half, width - half)) }, y + r + FRAME + 5 + 11 * words, if (Guide.going) MapLook.AMBER else 0xFFA0A0A0.toInt())
+		for ((k, line) in told.withIndex()) graphics.drawCenteredString(game.font, line, (game.font.width(line) / 2 + 2).let { half -> x.coerceIn(half, max(half, width - half)) }, y + r + FRAME + 5 + 11 * (words + k), if (Guide.going) MapLook.AMBER else 0xFFA0A0A0.toInt())
 		if (words > 0) {
 			val below = y + r + FRAME + 5
 			val middle = x

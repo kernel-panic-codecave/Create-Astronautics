@@ -98,7 +98,7 @@ object Guide {
 
 	fun to(it: Waypoint) { val was = isTo(it); stop(); if (!was) { waypoint = it; called = it.name } }
 	fun to(it: UUID, name: String) { val was = isTo(it); stop(); if (!was) { other = it; called = name } }
-	fun stop() { waypoint = null; other = null; last = Double.NaN; closing = 0.0; Routes.forget() }
+	fun stop() { waypoint = null; other = null; last = Double.NaN; closing = 0.0; Routes.forget(); Lines.stop() }
 
 	/** Where it's to, nearest ([x], [z]); null if that's nowhere, or not known. */
 	fun goal(x: Double, z: Double): Goal? = if (exact) place(x, z) else null
@@ -114,7 +114,8 @@ object Guide {
 		val player = Minecraft.getInstance().player ?: return
 		waypoint?.let { if (MapClient.here?.waypoints?.all?.contains(it) != true) stop() }
 		val goal = goal(player.x, player.z)
-		Routes.tick(goal?.takeIf { it.rough == 0.0 }?.at)
+		// (By train if that's sooner: along the land to its station, then.)
+		Routes.tick(Lines.tick(player, goal?.takeIf { it.rough == 0.0 }?.at))
 		if (goal == null) { last = Double.NaN; return }
 		val away = away(goal, player.x, player.z)
 		if (waypoint != null && away < THERE) {
@@ -135,6 +136,7 @@ object Guide {
 		if (!exact) return Component.translatable("map.astronautics.gps.lost", called)
 		val goal = goal(player.x, player.z) ?: return Component.translatable("map.astronautics.gps.unknown", called)
 		val away = away(goal, player.x, player.z)
+		Lines.told(goal.name)?.let { return it }
 		// (By land: how long it takes at a walk, over what there is on the way.)
 		Routes.route?.let { return Component.translatable("map.astronautics.gps.walk", goal.name, WaypointMarks.distance(it.blocks), time(it.seconds)) }
 		val far = WaypointMarks.distance(away)
@@ -143,14 +145,16 @@ object Guide {
 			else Component.translatable("map.astronautics.gps.away", goal.name, far)
 	}
 
-	private fun time(seconds: Double): String {
+	fun time(seconds: Double): String {
 		val s = seconds.roundToInt()
 		return if (s < 60) "$s s" else if (s < 3600) "${(s / 60.0).roundToInt()} min" else if (s < 360_000) "${s / 3600} h ${s % 3600 / 60} min" else "${s / 3600} h"
 	}
 
 	/** The way there drawn from the player at ([x], [y], [z]), by where the map has each place ([screen]). */
-	fun way(graphics: GuiGraphics, x: Double, y: Double, z: Double, screen: (Double, Double, Double) -> Pair<Double, Double>?) {
+	fun way(graphics: GuiGraphics, x: Double, y: Double, z: Double, frame: Lines.Frame, screen: (Double, Double, Double) -> Pair<Double, Double>?) {
 		val goal = goal(x, z) ?: return
+		val level = Minecraft.getInstance().level ?: return
+		if (Lines.way(graphics, level.dimension().location().toString(), Vector3d(x, y, z), goal.at, MapLook.scale(), frame, { land(graphics, it, x, y, z, 1.0, screen) }, screen)) return
 		Routes.route?.let { return land(graphics, it, x, y, z, 1.0, screen) }
 		var was: Pair<Double, Double>? = null
 		val lines = (0..WAY_PARTS).mapNotNull { k ->

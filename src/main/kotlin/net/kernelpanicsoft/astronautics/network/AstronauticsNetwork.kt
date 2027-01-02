@@ -19,6 +19,7 @@ import net.kernelpanicsoft.astronautics.map.Gps
 import net.kernelpanicsoft.astronautics.map.Satellites
 import net.kernelpanicsoft.astronautics.map.SharedMaps
 import net.kernelpanicsoft.astronautics.map.Structures
+import net.kernelpanicsoft.astronautics.map.TrainLines
 import net.kernelpanicsoft.astronautics.space.Debris
 import net.kernelpanicsoft.astronautics.space.FarShips
 import net.kernelpanicsoft.astronautics.space.GlobeMaps
@@ -60,6 +61,9 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 			SatelliteBlocks.Show::class,
 			Gps.Told::class,
 			Constellations.Told::class,
+			TrainLines.Told::class,
+			TrainLines.Running::class,
+			TrainLines.Calls::class,
 			SpaceClock.Told::class,
 			TimeWarp.Told::class,
 			Weather.Told::class,
@@ -79,7 +83,7 @@ object AstronauticsNetwork : NetworkChannel(CreateAstronautics.id("main")) {
 		serverbound(PilotInput::class, Helm.LetGo::class, Helm.Set::class, NavballModule.Hold::class, FlightComputers.Edit::class, FlightComputers.Go::class, Errands.Send::class, Trips.Go::class, Trips.Set::class, PlayerOrientation.Frame::class, PlayerOrientation.Motion::class, KrasnikovWarpControl.Ask::class, KrasnikovWarpControl.Set::class, GlobeMaps.Ask::class,
 			LodTiles.Ask::class, LodTiles.Sooner::class, LodTiles.Find::class, ShipOrbits.Ask::class, TimeWarp.Ask::class,
 			Satellites.Ask::class, Structures.Ask::class, SharedMaps.Have::class, SharedMaps.Give::class, SatelliteBlocks.Set::class,
-			Constellations.Ask::class, Constellations.Keep::class, Constellations.Drop::class)
+			Constellations.Ask::class, Constellations.Keep::class, Constellations.Drop::class, TrainLines.Ask::class, TrainLines.Name::class)
 		register()
 	}
 }

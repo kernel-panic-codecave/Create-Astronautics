@@ -33,6 +33,7 @@
     "client.LightTextureAccessor",
     "client.NightLightMixin",
     "client.SpriteContentsAccessor",
+    "client.StationScreenAccessor",
     "client.VisibleSectionsAccessor",
     "client.MouseHandlerMixin",
     "client.EntityTurnMixin",
